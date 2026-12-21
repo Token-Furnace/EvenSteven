@@ -27,7 +27,19 @@ time. No credentials, no TLS, no PBX, no second handset.
 ```sh
 SERIAL=emulator-5598 scripts/lab-proof/ring-proof.sh
 SERIAL=emulator-5598 scripts/lab-proof/ring-proof.sh --apk from-builder/emulator-x86_64.apk
+SERIAL=emulator-5598 scripts/lab-proof/ring-proof.sh --transport tcp   # see below
 ```
+
+Default transport is SIP/UDP to `10.0.2.2` (the emulator's host alias), so no
+adb tunnel is involved: the app registers to the local registrar and the
+registrar sends the INVITE back to the registration peer. `--transport tcp`
+uses `adb reverse` plus `adb forward` to the app's listeners instead.
+
+Live status (2026-12-21): REGISTER works on both transports; liblinphone
+answers 481 to an INVITE sent on the registration connection and has not yet
+been observed accepting an INVITE from this registrar on the UDP path, so the
+ring cases below are the harness's target, not yet a green run. A real
+PBX-registered account on the emulator is the known-good alternative.
 
 What it does:
 

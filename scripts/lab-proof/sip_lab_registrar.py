@@ -115,11 +115,49 @@ class _Connection:
                 pass
 
 
+def _contact_uri(contact: str) -> str:
+    """The sip: URI inside a Contact value (angle brackets and parameters removed)."""
+    match = re.search(r"<([^>]+)>", contact or "")
+    if match:
+        return match.group(1).strip()
+    return (contact or "").split(";", 1)[0].strip()
+
+
+def _origin_port(header: str) -> int | None:
+    """Port in a Contact/Via value (sip:user@host:PORT or host:PORT), None when absent."""
+    match = re.search(r"(?:sip:[^@\s;>]*@)?(?:\[[0-9A-Fa-f:.]+\]|[0-9A-Za-z.-]+):(\d{1,5})", header or "")
+    if not match:
+        return None
+    port = int(match.group(1))
+    return port if 0 < port < 65536 else None
+
+
+class _UdpConnection:
+    """One UDP peer, shaped like _Connection so _handle stays transport-blind."""
+
+    def __init__(self, sock: socket.socket, peer):
+        self.sock = sock
+        self.peer = peer
+        self.closed = False
+
+    def send(self, data: bytes) -> None:
+        if self.closed:
+            raise OSError("UDP peer is closed")
+        self.sock.sendto(data, self.peer)
+
+    def close(self) -> None:
+        self.closed = True
+
+
 class _Account:
-    def __init__(self, user: str, contact: str, conn: _Connection):
+    def __init__(self, user: str, contact: str, conn, local_port: int | None = None,
+                 domain: str = ""):
         self.user = user
         self.contact = contact
+        self.uri = _contact_uri(contact)
+        self.domain = domain
         self.conn = conn
+        self.local_port = local_port
         self.registered_at = time.time()
 
 
@@ -143,9 +181,16 @@ class SipLabRegistrar:
     :meth:`cancel`, and :meth:`stop` at the end.
     """
 
-    def __init__(self, port: int = 15060, host: str = "127.0.0.1", log=None):
+    def __init__(self, port: int = 15060, host: str = "127.0.0.1", log=None, udp: bool = False,
+                 advertise: str | None = None):
         self.port = port
         self.host = host
+        self.udp = udp
+        # Address written into Via/From/Contact of our requests. With an
+        # emulator the server binds the host loopback but the guest reaches it
+        # as 10.0.2.2, so responses must be addressed there.
+        self.advertise = advertise or host
+        self.transport = "UDP" if udp else "TCP"
         self._log = log or (lambda *_args: None)
         self._cond = threading.Condition()
         self._accounts: dict[str, _Account] = {}
@@ -153,19 +198,24 @@ class SipLabRegistrar:
         self._sock: socket.socket | None = None
         self._stop = threading.Event()
         self._accept_thread: threading.Thread | None = None
+        self._udp_conns: dict = {}
 
     # -- lifecycle -------------------------------------------------------
 
     def start(self) -> "SipLabRegistrar":
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        kind = socket.SOCK_DGRAM if self.udp else socket.SOCK_STREAM
+        sock = socket.socket(socket.AF_INET, kind)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind((self.host, self.port))
-        sock.listen(8)
+        if not self.udp:
+            sock.listen(8)
         sock.settimeout(0.2)
         self._sock = sock
-        self._accept_thread = threading.Thread(target=self._accept_loop, daemon=True)
+        target = self._udp_loop if self.udp else self._accept_loop
+        self._accept_thread = threading.Thread(target=target, daemon=True)
         self._accept_thread.start()
-        self._log("registrar listening on %s:%d" % (self.host, self.port))
+        self._log("registrar listening on %s:%d/%s" % (
+            self.host, self.port, "udp" if self.udp else "tcp"))
         return self
 
     def stop(self) -> None:
@@ -182,6 +232,21 @@ class SipLabRegistrar:
             self._cond.notify_all()
 
     # -- server internals ------------------------------------------------
+
+    def _udp_loop(self) -> None:
+        assert self._sock is not None
+        while not self._stop.is_set():
+            try:
+                data, peer = self._sock.recvfrom(65535)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            conn = self._udp_conns.get(peer)
+            if conn is None:
+                conn = _UdpConnection(self._sock, peer)
+                self._udp_conns[peer] = conn
+            self._handle(conn, SipMessage(data))
 
     def _accept_loop(self) -> None:
         assert self._sock is not None
@@ -243,6 +308,8 @@ class SipLabRegistrar:
             self._log("response %d for %s" % (msg.status_code, call_id[:16]))
             return
         method = msg.method
+        if not method and not msg.start_line.strip():
+            return                      # CRLF keepalive (RFC 5626 s4.4.1) - not a request
         if method == "REGISTER":
             self._on_register(conn, msg)
         elif method == "OPTIONS":
@@ -261,6 +328,10 @@ class SipLabRegistrar:
         contact = contacts[0] if contacts else "sip:%s@%s:%d" % (user, self.host, self.port)
         expires_zero = msg.header("Expires") == "0" or re.search(
             r";\s*expires\s*=\s*0\b", contact.replace(" ", ""))
+        local_port = _origin_port(contact) or _origin_port(msg.header("Via") or "")
+        to_uri = msg.header("To") or ""
+        to_match = re.search(r"sip:[^@;>]*@([^;>:]+)", to_uri)
+        domain = to_match.group(1) if to_match else ""
         if expires_zero:
             with self._cond:
                 self._accounts.pop(user, None)
@@ -268,9 +339,9 @@ class SipLabRegistrar:
             self._log("deregister %s" % user)
         else:
             with self._cond:
-                self._accounts[user] = _Account(user, contact, conn)
+                self._accounts[user] = _Account(user, contact, conn, local_port, domain)
                 self._cond.notify_all()
-            self._log("register %s contact=%s" % (user, contact))
+            self._log("register %s contact=%s local_port=%s" % (user, contact, local_port))
         conn.send(self._response(msg, 200, "OK", extra=[("Contact", contact)]))
 
     def _response(self, req: SipMessage, code: int, reason: str,
@@ -303,16 +374,31 @@ class SipLabRegistrar:
                 self._cond.wait(min(0.5, max(0.0, deadline - time.time())))
         return False
 
-    def invite(self, user: str, sdp_port: int = 40000) -> _Call:
+    def account_port(self, user: str) -> int | None:
+        with self._cond:
+            account = self._accounts.get(user)
+        return account.local_port if account else None
+
+    def invite(self, user: str, sdp_port: int = 40000, target_port: int | None = None) -> _Call:
         with self._cond:
             account = self._accounts.get(user)
         if account is None or account.conn.closed:
             raise RuntimeError("account %r is not registered" % user)
-        call_id = _token(16) + "@" + self.host
+        conn = account.conn
+        if target_port:
+            # The app listens on its own port; adb forward makes it reachable
+            # from here. A fresh connection is a normal inbound transport
+            # (an INVITE on the app's outbound registration connection is
+            # answered 481 by liblinphone).
+            sock = socket.create_connection((self.host, target_port), timeout=5)
+            conn = _Connection(sock, (self.host, target_port))
+            threading.Thread(target=self._read_loop, args=(conn,), daemon=True).start()
+        call_id = _token(16) + "@" + self.advertise
         branch = "z9hG4bK-" + _token(12)
         from_tag = _token(8)
-        to_uri = "sip:%s@%s:%d" % (user, self.host, self.port)
-        call = _Call(user, call_id, branch, from_tag, to_uri, account.conn)
+        to_uri = "sip:%s@%s" % (user, account.domain) if account.domain else (
+            account.uri or "sip:%s@%s:%d" % (user, self.host, self.port))
+        call = _Call(user, call_id, branch, from_tag, to_uri, conn)
         sdp = CRLF.join([
             "v=0",
             "o=- 1 1 IN IP4 %s" % self.host,
@@ -324,7 +410,7 @@ class SipLabRegistrar:
         ]) + CRLF
         message = CRLF.join([
             "INVITE %s SIP/2.0" % to_uri,
-            "Via: SIP/2.0/TCP %s:%d;branch=%s;rport" % (self.host, self.port, branch),
+            "Via: SIP/2.0/%s %s:%d;branch=%s;rport" % (self.transport, self.advertise, self.port, branch),
             "Max-Forwards: 70",
             'From: "Lab proof caller" <sip:caller@%s>;tag=%s' % (CALLER_DOMAIN, from_tag),
             "To: <%s>" % to_uri,
@@ -336,8 +422,9 @@ class SipLabRegistrar:
             "Content-Type: application/sdp",
             "Content-Length: %d" % len(sdp.encode()),
         ]) + CRLF + sdp
-        account.conn.send(message.encode())
-        self._log("INVITE sent user=%s call-id=%s" % (user, call_id[:16]))
+        conn.send(message.encode())
+        self._log("INVITE sent user=%s call-id=%s target=%s" % (
+            user, call_id[:16], "forward:%d" % target_port if target_port else "registration-connection"))
         return call
 
     def responses(self, call_id: str) -> list[int]:
@@ -367,7 +454,7 @@ class SipLabRegistrar:
             self._ack(call, to_header, "ACK")
             bye = CRLF.join([
                 "BYE %s SIP/2.0" % call.to_uri,
-                "Via: SIP/2.0/TCP %s:%d;branch=z9hG4bK-%s" % (self.host, self.port, _token(12)),
+                "Via: SIP/2.0/%s %s:%d;branch=z9hG4bK-%s" % (self.transport, self.advertise, self.port, _token(12)),
                 "Max-Forwards: 70",
                 'From: "Lab proof caller" <sip:caller@%s>;tag=%s' % (CALLER_DOMAIN, call.from_tag),
                 "To: %s" % to_header,
@@ -382,7 +469,7 @@ class SipLabRegistrar:
             return
         cancel = CRLF.join([
             "CANCEL %s SIP/2.0" % call.to_uri,
-            "Via: SIP/2.0/TCP %s:%d;branch=%s;rport" % (self.host, self.port, call.branch),
+            "Via: SIP/2.0/%s %s:%d;branch=%s;rport" % (self.transport, self.advertise, self.port, call.branch),
             "Max-Forwards: 70",
             'From: "Lab proof caller" <sip:caller@%s>;tag=%s' % (CALLER_DOMAIN, call.from_tag),
             "To: <%s>" % call.to_uri,
@@ -401,7 +488,7 @@ class SipLabRegistrar:
     def _ack(self, call: _Call, to_header: str, method: str) -> None:
         ack = CRLF.join([
             "ACK %s SIP/2.0" % call.to_uri,
-            "Via: SIP/2.0/TCP %s:%d;branch=%s;rport" % (self.host, self.port, call.branch),
+            "Via: SIP/2.0/%s %s:%d;branch=%s;rport" % (self.transport, self.advertise, self.port, call.branch),
             "Max-Forwards: 70",
             'From: "Lab proof caller" <sip:caller@%s>;tag=%s' % (CALLER_DOMAIN, call.from_tag),
             "To: %s" % to_header,

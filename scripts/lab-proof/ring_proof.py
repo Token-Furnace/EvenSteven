@@ -56,6 +56,10 @@ LAB_RING_TAG = "EvenStevenLabRing"
 ADB = os.environ.get("ADB", "adb")
 SERIAL = ""
 PORT = 15060
+TRANSPORT = "udp"
+SIP_HOST = "10.0.2.2"
+FORWARDS: set[int] = set()
+CHOICE_PORT: int | None = None
 
 
 class SetupError(Exception):
@@ -130,6 +134,8 @@ def restart_app(timeout: int = 30) -> None:
     done = shell("am start -W -n %s/.ui.MainActivity" % PKG, timeout=timeout)
     if "Error" in done.stdout or done.returncode:
         raise SetupError("could not launch %s: %s" % (PKG, done.stdout[-800:] + done.stderr[-800:]))
+    global CHOICE_PORT
+    CHOICE_PORT = None
     time.sleep(2)
 
 
@@ -152,9 +158,9 @@ def fixture_account(display: str, user: str) -> dict:
         "displayName": display,
         "username": user,
         "password": "lab-" + user,       # dummy: the registrar never authenticates
-        "domain": "127.0.0.1",
+        "domain": SIP_HOST,
         "port": PORT,
-        "transport": "TCP",
+        "transport": TRANSPORT.upper(),
         "enabled": True,
         "mediaEncryption": "NONE",
     }
@@ -196,7 +202,78 @@ def recent_logcat() -> str:
     keep = [l for l in done.stdout.splitlines()
             if RING_TAG in l or LAB_RING_TAG in l or "SipForeground" in l
             or "Linphone" in l or "sip" in l.lower()]
-    return "\n".join(keep[-40:])
+    return "\n".join((keep or done.stdout.splitlines())[-60:])
+
+
+def app_listen_ports() -> list[int]:
+    """TCP ports the app itself listens on (0.0.0.0/::), read from the app
+    uid's /proc/net/tcp entries - the Contact advertises the outbound socket,
+    not the listener, so it is not usable as a dial target."""
+    listing = shell("pm list packages -U").stdout
+    match = re.search(r"org\.evensteven\.phone uid:(\d+)", listing)
+    if not match:
+        return []
+    uid = int(match.group(1))
+    ports = []
+    for line in shell("cat /proc/net/tcp /proc/net/tcp6").stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 10 or parts[0] == "sl" or parts[3] != "0A":
+            continue
+        try:
+            owner = int(parts[7])
+        except ValueError:
+            continue
+        if owner != uid:
+            continue
+        address, _, port = parts[1].partition(":")
+        if address in ("00000000", "00000000000000000000000000000000"):
+            ports.append(int(port, 16))
+    return sorted(set(ports))
+
+
+def ensure_forwards() -> list[int]:
+    """Forward every SIP listener so an inbound INVITE can be sent on a normal
+    inbound connection (liblinphone answers 481 on the registration
+    connection)."""
+    ports = app_listen_ports()
+    usable = []
+    for port in ports:
+        if port not in FORWARDS:
+            done = adb("forward", "tcp:%d" % port, "tcp:%d" % port)
+            if done.returncode:
+                log("adb forward tcp:%d failed: %s"
+                    % (port, (done.stderr or done.stdout).strip()[:200]))
+                continue
+            FORWARDS.add(port)
+        usable.append(port)
+    if not usable:
+        log("no app SIP listener to forward; falling back to the registration connection")
+    return usable
+
+
+def invite(username: str):
+    """INVITE to the account. UDP goes straight back to the registration peer;
+    TCP needs a forwarded app listener (liblinphone answers 481 on the
+    registration connection)."""
+    global CHOICE_PORT
+    if TRANSPORT == "udp":
+        return registrar.invite(username)
+    ports = ensure_forwards()
+    order = ([CHOICE_PORT] if CHOICE_PORT in ports else []) + [p for p in ports if p != CHOICE_PORT]
+    if not order:
+        return registrar.invite(username)
+    for port in order:
+        call = registrar.invite(username, target_port=port)
+        if registrar.wait_response(call.call_id, (100, 180, 200, 400, 401, 403, 404, 405, 406,
+                                                  408, 415, 416, 420, 423, 480, 481, 482,
+                                                  483, 484, 485, 486, 487, 488, 489, 491,
+                                                  493, 500, 501, 503, 504, 505, 513), timeout=4):
+            CHOICE_PORT = port
+            log("INVITE answered through forwarded listener %d" % port)
+            return call
+        registrar.cancel(call)
+    log("no forwarded listener answered; last resort: registration connection")
+    return registrar.invite(username)
 
 
 def wait_ring_stopped(needle: str, timeout: float = 10.0) -> bool:
@@ -214,7 +291,7 @@ def wait_ring_stopped(needle: str, timeout: float = 10.0) -> bool:
 def ring_once(username: str, uuid: str | None, timeout: int) -> str | None:
     """Send one incoming INVITE and return its ring_decision line (or None)."""
     adb("logcat", "-c")
-    call = registrar.invite(username)
+    call = invite(username)
     needle = "account=sip:%s" % uuid if uuid else "ring_decision"
     deadline = time.time() + timeout
     line = None
@@ -238,7 +315,7 @@ def expect(name: str, username: str, uuid: str, checks: dict[str, object],
            timeout: int) -> str | None:
     """One ring check. ``checks`` maps field -> expected value or predicate."""
     adb("logcat", "-c")
-    call = registrar.invite(username)
+    call = invite(username)
     needle = "account=sip:%s" % uuid
     deadline = time.time() + timeout
     line = None
@@ -354,12 +431,19 @@ def main(argv: list[str]) -> int:
                         help="seconds to wait for each ring_decision (default 30)")
     parser.add_argument("--keep", action="store_true",
                         help="keep the test ring settings (default: set them back to default)")
+    parser.add_argument("--transport", choices=("udp", "tcp"), default="udp",
+                        help="SIP transport for the fixture (default udp to the host alias)")
+    parser.add_argument("--sip-host", default="10.0.2.2",
+                        help="host the emulator registers to (default 10.0.2.2 = the emulator's host)")
     parser.add_argument("--skip-build-line", action="store_true")
     args = parser.parse_args(argv)
 
+    global TRANSPORT, SIP_HOST
     ADB = os.environ.get("ADB", ADB)
     SERIAL = args.serial
     PORT = args.port
+    TRANSPORT = args.transport
+    SIP_HOST = args.sip_host
     if not SERIAL:
         print("ring-proof: --serial or SERIAL is required", file=sys.stderr)
         return 2
@@ -401,8 +485,11 @@ def main(argv: list[str]) -> int:
         shell("settings put global zen_mode 0")
         shell("cmd notification set_dnd off")
 
-        adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT, check=True)
-        registrar = SipLabRegistrar(port=PORT, log=lambda line: log("sip: " + line))
+        if TRANSPORT == "tcp":
+            adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT, check=True)
+        registrar = SipLabRegistrar(port=PORT, udp=TRANSPORT == "udp",
+                                    advertise=SIP_HOST if TRANSPORT == "udp" else None,
+                                    log=lambda line: log("sip: " + line))
         try:
             registrar.start()
         except OSError as error:
@@ -415,7 +502,10 @@ def main(argv: list[str]) -> int:
             if not args.keep:
                 for key in getattr(prove, "keys", []):
                     set_ring(key, "default")
-            adb("reverse", "--remove", "tcp:%d" % PORT)
+            for port in sorted(FORWARDS):
+                adb("forward", "--remove", "tcp:%d" % port)
+            if TRANSPORT == "tcp":
+                adb("reverse", "--remove", "tcp:%d" % PORT)
             registrar.stop()
     except SetupError as error:
         print("ring-proof: SETUP FAILED: %s" % error, file=sys.stderr, flush=True)
