@@ -91,7 +91,6 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
             f = FlightSmsRxRecorder.wapPushIntentFields(context, intent),
             id = mmsId,
         )
-        val pending = runCatching { goAsync() }.getOrDefault(null)
         val refusal = SmsRoleEntry.MMS.inspect(intent, org.evensteven.phone.sms.AndroidSmsRoleGate(context), smsRoleLogger)
         when (refusal.refusal) {
             EntryRefusal.WRONG_INTENT -> {
@@ -103,7 +102,9 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
                     ),
                     id = mmsId,
                 )
-                mmsFinishPending(pending, intent, mmsId, deliverMono)
+                // goAsync() was never taken before the action match: close with
+                // FINISHED via finishPending(null) and return (spec B.5 MMS paragraph).
+                mmsFinishPending(null, intent, mmsId, deliverMono)
                 return
             }
             EntryRefusal.ROLE_REQUIRED -> {
@@ -123,11 +124,18 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
                         id = mmsId,
                     )
                 }
-                mmsFinishPending(pending, intent, mmsId, deliverMono)
+                // Same gate exit as WRONG_INTENT: no goAsync() before the role gate, so
+                // close with FINISHED via finishPending(null) and return (spec B.5 MMS).
+                mmsFinishPending(null, intent, mmsId, deliverMono)
                 return
             }
             EntryRefusal.UNIMPLEMENTED -> Unit
         }
+        // goAsync() only after the action match and the role gate, per the B.5 MMS
+        // paragraph ("same idea, smaller"): every exit before it closes with FINISHED
+        // via mmsFinishPending(null) before return, so the broadcast window never
+        // extends past the gates (ordering as the SMS receiver, spec B.5 table).
+        val pending = runCatching { goAsync() }.getOrDefault(null)
         context.logMmsDescriptorOutcome(intent)
         val app = context.applicationContext
         // Measured, after the delivery is actually queued (spec B.5 QUEUED row).
