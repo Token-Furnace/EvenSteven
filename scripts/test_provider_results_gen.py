@@ -412,5 +412,248 @@ class ProviderResultsGenTest(unittest.TestCase):
         self.assertEqual(SOURCE_JSON.read_bytes(), ASSET_JSON.read_bytes())
 
 
+class LeakhuntFixTests(unittest.TestCase):
+    """Planted leak-hunt regression tests: every bypass case fails closed
+    (CLI exit 1, error output, nothing written) and every false-positive
+    control still renders."""
+
+    def _reject_cli(self, rows, case):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "in.json"
+            out = Path(tmp) / "voipms.md"
+            write_json(src, make_data(rows))
+            out.write_text("sentinel\n", encoding="utf-8")
+            result = run_cli("--input", str(src), "--output", str(out),
+                             "--as-of", "2026-06-02")
+            self.assertEqual(result.returncode, 1,
+                             "%s: rc=%d err=%r" % (case, result.returncode,
+                                                   result.stderr))
+            self.assertTrue(result.stderr.strip(),
+                            "%s: no error output" % case)
+            self.assertNotIn("wrote", result.stdout)
+            self.assertEqual(out.read_text(encoding="utf-8"), "sentinel\n",
+                             "%s: output written on failure" % case)
+
+    def _renders(self, rows, case):
+        try:
+            out = render(rows)
+        except gen.GenError as exc:
+            self.fail("%s: control failed closed: %s" % (case, exc))
+        return out
+
+    # -- item 1: marked message id exact-span exemption ----------------------
+    def test_item1_marked_id_smuggle_rejected(self):
+        smuggle = ["11195370 pve.warp-tailnet-lab.ts.net",
+                   "11195370 Bearer abcdef123456",
+                   "11195370 ops@example.com",
+                   "11195370 604-555-0101",
+                   "11195370 sip:alice@voip.ms"]
+        for value in smuggle:
+            with self.subTest(value=value):
+                self._reject_cli(
+                    [make_row(messageIds=[{"value": value, "mayPublish": True}])],
+                    "F141 smuggle %r" % value)
+
+    def test_item1_marked_id_host_glued_rejected(self):
+        self._reject_cli(
+            [make_row(messageIds=[{"value": "11195370-pve.corp", "mayPublish": True}])],
+            "F141 glued host")
+
+    def test_item1_marked_id_shape_digits_allowed(self):
+        out = self._renders(
+            [make_row(messageIds=[{"value": "1234567890", "mayPublish": True},
+                                 {"value": "123456789012", "mayPublish": True}])],
+            "F140/F150 marked digit ids render")
+        self.assertIn("1234567890", out)
+        self.assertIn("123456789012", out)
+
+    def test_item1_marked_id_exact_span_exemption_note(self):
+        row = make_row(messageIds=[{"value": "11195370", "mayPublish": True}],
+                       fallbackNote="id 11195370 here (fake)")
+        out = self._renders([row], "F147 marked id in note")
+        self.assertIn("id 11195370 here (fake)", out)
+
+    def test_item1_marked_id_prefix_run_in_note_caught(self):
+        row = make_row(messageIds=[{"value": "11195370", "mayPublish": True}],
+                       fallbackNote="id 1119537012345 (fake)")
+        self._reject_cli([row], "F151")
+
+    def test_item1_marked_id_host_after_id_in_note_caught(self):
+        row = make_row(messageIds=[{"value": "11195370", "mayPublish": True}],
+                       fallbackNote="id 11195370 pve.warp-tailnet-lab.ts.net")
+        self._reject_cli([row], "F146")
+
+    def test_item1_unmarked_10digit_message_id_caught(self):
+        row = make_row(messageIds=[{"value": "1234567890", "mayPublish": False}])
+        self._reject_cli([row], "F010")
+
+    # -- item 2: formatted phone separators ----------------------------------
+    def test_item2_formatted_phone_separator_bypasses_caught(self):
+        texts = ["call 555/555/0101", "call 555\n555\n0101", "call 555\t555\t0101",
+                 "call 555\u00a0555\u00a00101", "call 555_555_0101",
+                 "call 555-555-0101x12", "call (555) 555-0101",
+                 "call 555 - 555 . 0101", "call +1 555 555 0101"]
+        for text in texts:
+            with self.subTest(text=text):
+                self._reject_cli([make_row(plainText=text)], "F024-F030 %r" % text)
+
+    def test_item2_formatted_phone_inline_output_scanned(self):
+        self._reject_cli([make_row(fallbackNote="call 555\n555\n0101")],
+                         "F025 inline")
+
+    # -- item 3: email / SIP / URI -------------------------------------------
+    def test_item3_email_sip_uri_caught(self):
+        texts = ["contact ops@example.com", "alice@voip.ms", "see mailto:",
+                 "uri sip:5551234567", "see www.example.com/path",
+                 "see example.com/path", "ftp:/example.com",
+                 "https://example.com", "sip:alice@pbx.ts.net"]
+        for text in texts:
+            with self.subTest(text=text):
+                self._reject_cli([make_row(fallbackNote="x " + text)],
+                                 "F100-F109 %r" % text)
+
+    def test_item3_public_provider_domain_kept(self):
+        out = self._renders([make_row(route="voip.ms token route")], "voip.ms keep")
+        self.assertIn("voip.ms token route", out)
+
+    # -- item 4: IPv4 boundary / IPv6 -----------------------------------------
+    def test_item4_ipv4_glued_and_ipv6_caught(self):
+        texts = ["x10.0.0.5", "ip_10.0.0.5", "fd7a:115c:a1e0::1", "::1",
+                 "fe80::1"]
+        for text in texts:
+            with self.subTest(text=text):
+                self._reject_cli([make_row(fallbackNote="x " + text)],
+                                 "F086-F089 %r" % text)
+
+    def test_item4_port_and_time_controls_pass(self):
+        self._renders([make_row(fallbackNote="at 12:30 on host:5060")],
+                      "port/time control")
+
+    # -- item 5: tailnet / hostname classes -----------------------------------
+    def test_item5_host_classes_caught(self):
+        texts = ["pve.tailnet.ts.net", "pve.tail1234.ts.net", "warp-tailnet-lab",
+                 "pve", "vm-1042", "pve.localdomain", "pve.corp"]
+        for text in texts:
+            with self.subTest(text=text):
+                self._reject_cli([make_row(fallbackNote="x " + text)],
+                                 "F063b-F068 F071 %r" % text)
+
+    def test_item5_ordinary_words_control_pass(self):
+        out = self._renders(
+            [make_row(fallbackNote="the label and collaboration stay available")],
+            "ordinary words")
+        self.assertIn("the label and collaboration stay available", out)
+
+    # -- item 6: bare 6-9 digit account ids -----------------------------------
+    def test_item6_bare_account_ids_caught(self):
+        texts = ["account 12345678", "acct=48213", "voip.ms account 12345678",
+                 "bare 12345678 run"]
+        for text in texts:
+            with self.subTest(text=text):
+                self._reject_cli([make_row(fallbackNote="x " + text)],
+                                 "F011/F012/F014 %r" % text)
+
+    def test_item6_dashed_dates_control_pass(self):
+        self._renders([make_row(fallbackNote="tested 2026-01-05 and 2026-06-01")],
+                      "dates control")
+
+    # -- item 7: token regex gaps ----------------------------------------------
+    def test_item7_token_gaps_caught(self):
+        texts = ["base64url abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_",
+                 "39char AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+                 "32hex aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                 "Bearer abc123", "token is abc123"]
+        for text in texts:
+            with self.subTest(text=text):
+                self._reject_cli([make_row(fallbackNote="x " + text)],
+                                 "F045-F048 %r" % text[:30])
+
+    def test_item7_token_ordinary_words_control_pass(self):
+        self._renders([make_row(fallbackNote="token bucket full of water")],
+                      "token ordinary")
+
+    # -- item 8: carrier brands in free text ------------------------------------
+    def test_item8_carrier_brands_caught(self):
+        brands = ["Telus Mobility", "Rogers", "bell", "vodafone", "atnt",
+                  "Verizon", "tmobile", "sprint", "koodo", "fido", "virgin",
+                  "chatr", "publicmobile", "sasktel", "videotron"]
+        for brand in brands:
+            with self.subTest(brand=brand):
+                self._reject_cli([make_row(fallbackNote="on %s egress" % brand)],
+                                 "F122 %r" % brand)
+        self._reject_cli([make_row(route="voip.ms via Telus Mobility egress")],
+                         "F122 route")
+        self._reject_cli([make_row(plainText="Rogers rejects")], "F123 plainText")
+        self._reject_cli([make_row(triggerWhen="Telus Mobility applies")],
+                         "F124 triggerWhen")
+
+    def test_item8_carrier_field_generic_control(self):
+        out = self._renders([make_row(carrier="Telus Mobility")],
+                            "F120 carrier generic")
+        self.assertIn("Carrier: a Canadian mobile carrier", out)
+        self.assertNotIn("Telus", out)
+        self._reject_cli([make_row(carrier="Telus 604-555-0101")], "F121")
+
+    # -- item 9: github-slugger anchors ------------------------------------------
+    def test_item9_resuffix_collision_matches_slugger(self):
+        anchors = gen.heading_anchors(
+            ["Provider results", "Audio", "Audio", "Audio-1", "Audio"])
+        self.assertEqual(anchors[-4:], ["audio", "audio-1", "audio-1-1", "audio-2"])
+
+    def test_item9_provider_case_sort_anchors_correct(self):
+        rows = [make_row(id="provider.zeta.audio-test", provider="Zeta",
+                         attachmentType="audio", tier="works",
+                         resultsPageAnchor="audio-zeta"),
+                make_row(id="provider.beta.audio-test", provider="beta",
+                         attachmentType="audio", tier="works",
+                         resultsPageAnchor="audio-beta")]
+        out = render(rows)
+        self.assertLess(out.index("## beta"), out.index("## Zeta"))
+        self.assertLess(out.index("### Audio (beta)"), out.index("### Audio (Zeta)"))
+        slugs = heading_anchors_of(out)
+        self.assertEqual(slugs.count("audio-beta"), 1)
+        self.assertEqual(slugs.count("audio-zeta"), 1)
+
+    # -- item 10: unicode / entity obfuscation -----------------------------------
+    def test_item10_entity_zwsp_shy_digits_caught(self):
+        texts = ["call &#53;&#53;&#53;&#53;&#53;&#53;&#48;&#49;&#48;&#49;",
+                 "call 555555\u200b0101", "call 555555\u00ad0101",
+                 "call \uff11\uff10\uff10\uff10\uff10\uff10\uff10\uff10\uff10\uff10"]
+        for text in texts:
+            with self.subTest(text=text):
+                self._reject_cli([make_row(plainText=text)],
+                                 "F162-F170 %r" % text[:24])
+
+    def test_item10_plain_text_control_clean(self):
+        self._renders([make_row(plainText="Audio sometimes does not go through.")],
+                      "plain control")
+
+    # -- item 11: evidencePath full checks ----------------------------------------
+    def test_item11_evidence_path_full_checks_caught(self):
+        paths = ["lab-not-published/pve.tailnet.ts.net/x.log",
+                 "lab-not-published/555-555-0101/x.log",
+                 "lab-not-published/token=abc123/x.log",
+                 "lab-not-published/ops@example.com/x.log"]
+        for path in paths:
+            with self.subTest(path=path):
+                self._reject_cli([make_row(evidencePath=path)],
+                                 "F191/F194-F196 %r" % path[:40])
+
+    def test_item11_evidence_path_standard_control(self):
+        self._renders([make_row()], "F190 standard evidence")
+
+    # -- item 12: spoofed markers ---------------------------------------------------
+    def test_item12_spoofed_markers_caught(self):
+        self._reject_cli([make_row(fallbackNote="see lab-not-published/x.log")],
+                         "F132")
+        self._reject_cli([make_row(fallbackNote="Carrier: Telus Mobility")],
+                         "fake Carrier line")
+
+    def test_item12_ordinary_note_control(self):
+        self._renders(
+            [make_row(fallbackNote="per carrier results can change")],
+            "ordinary note")
+
+
 if __name__ == "__main__":
     unittest.main()
