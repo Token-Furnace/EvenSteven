@@ -944,7 +944,7 @@
         "tap -> onAddFavorite(rec): upsert favorite by canonical number"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:331",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:377",
       "dataSource": "UnifiedCallRecord",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:15",
       "enginePaths": {
@@ -953,7 +953,7 @@
         "parity": "identical"
       },
       "conditions": "!compact (maxWidth >= 340dp and fontScale < 1.2) and not in selection mode",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:331",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:377",
       "stringRef": "app/src/main/res/values/strings.xml:40 (add_to_favorites)"
     },
     {
@@ -1098,7 +1098,7 @@
         "tap -> onSetLabel(record, label.trim()) and close"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:512",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:576",
       "dataSource": "local label field",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:302",
       "enginePaths": {
@@ -1107,7 +1107,7 @@
         "parity": "identical"
       },
       "conditions": "visible when parent (caller_label_dialog) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:512",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:576",
       "stringRef": "app/src/main/res/values/strings.xml:52 (save)"
     },
     {
@@ -1128,7 +1128,7 @@
         "tap -> onClearLabel(record) and close"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:522",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:584",
       "dataSource": "UnifiedCallRecord.personalLabel",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:28",
       "enginePaths": {
@@ -1137,7 +1137,7 @@
         "parity": "identical"
       },
       "conditions": "hasLabel (!record.personalLabel.isNullOrBlank())",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:522",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:584",
       "stringRef": "app/src/main/res/values/strings.xml:369 (caller_label_remove)"
     },
     {
@@ -1158,16 +1158,16 @@
         "tap -> dismiss without saving"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:526",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:588",
       "dataSource": "none",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:526",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:588",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "visible when parent (caller_label_dialog) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:526",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:588",
       "stringRef": "app/src/main/res/values/strings.xml:50 (cancel)"
     },
     {
@@ -1458,6 +1458,37 @@
       },
       "conditions": "visible when parent (favorites_card) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:201"
+    },
+    {
+      "id": "recents_sip_video_button",
+      "parent": "recents_row",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.video",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_video_account_exists",
+        "enabled_when_line_usable"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:390",
+      "dataSource": "recentsVideoEligibility(record, lines) (#750 Part B)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:390",
+      "enginePaths": {
+        "baresip": "none (UI action)",
+        "linphone": "none (UI action)",
+        "parity": "engine-neutral",
+        "parityNote": "places the call with video to the record line"
+      },
+      "conditions": "Shown on SIP records whose account resolves; hidden for SIM records, unresolved accounts, and when no video-enabled account exists; disabled when the line cannot place video now.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:390"
     }
   ]
 }

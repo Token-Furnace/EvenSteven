@@ -14,11 +14,11 @@
     },
     {
       "area": "history-favorites",
-      "entries": 49
+      "entries": 50
     },
     {
       "area": "incall-incoming",
-      "entries": 105
+      "entries": 107
     },
     {
       "area": "messages",
@@ -37,7 +37,7 @@
       "entries": 162
     }
   ],
-  "entryCount": 626,
+  "entryCount": 629,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -271,7 +271,7 @@
         "onClick callback supplied per instance"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:471",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:498",
       "dataSource": "caller-supplied icon, label, colors and onClick",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:454",
       "enginePaths": {
@@ -3171,16 +3171,16 @@
         "tap -> dismiss without saving"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:526",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:588",
       "dataSource": "none",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:526",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:588",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "visible when parent (caller_label_dialog) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:526",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:588",
       "stringRef": "app/src/main/res/values/strings.xml:50 (cancel)",
       "area": "history-favorites"
     },
@@ -3235,7 +3235,7 @@
         "tap -> onClearLabel(record) and close"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:522",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:584",
       "dataSource": "UnifiedCallRecord.personalLabel",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:28",
       "enginePaths": {
@@ -3244,7 +3244,7 @@
         "parity": "identical"
       },
       "conditions": "hasLabel (!record.personalLabel.isNullOrBlank())",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:522",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:584",
       "stringRef": "app/src/main/res/values/strings.xml:369 (caller_label_remove)",
       "area": "history-favorites"
     },
@@ -3267,7 +3267,7 @@
         "tap -> onSetLabel(record, label.trim()) and close"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:512",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:576",
       "dataSource": "local label field",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:302",
       "enginePaths": {
@@ -3276,7 +3276,7 @@
         "parity": "identical"
       },
       "conditions": "visible when parent (caller_label_dialog) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:512",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:576",
       "stringRef": "app/src/main/res/values/strings.xml:52 (save)",
       "area": "history-favorites"
     },
@@ -5407,7 +5407,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog.close",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1418",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1435",
       "dataSource": "local Compose state showAudioDialog",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1418",
       "enginePaths": {
@@ -5469,7 +5469,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog.option.bluetooth",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1382",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1399",
       "dataSource": "call.availableRoutes element BLUETOOTH + routeDisplay.primary",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:28",
       "enginePaths": {
@@ -6405,7 +6405,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1558",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1623",
       "dataSource": "InCallLogic.DTMF_ROWS digit '0'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -7026,6 +7026,68 @@
       "area": "incall-incoming"
     },
     {
+      "id": "in_call_video_copy_support_button",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.copy",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_on_upgrade_rejected_with_detail"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1500",
+      "dataSource": "coordinator supportMessageForCall (clipboard)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1500",
+      "enginePaths": {
+        "baresip": "none (UI action)",
+        "linphone": "none (UI action)",
+        "parity": "engine-neutral",
+        "parityNote": "no engine effect"
+      },
+      "conditions": "Shown on the video-failure banner when a parsed SIP answer detail exists; copies the support message.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1500",
+      "area": "incall-incoming"
+    },
+    {
+      "id": "in_call_video_turn_off_button",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sip_video_turn_off_account",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_on_upgrade_rejected"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1516",
+      "dataSource": "coordinator turnOffVideoForCall (persists videoEnabled=false)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1516",
+      "enginePaths": {
+        "baresip": "none (UI action)",
+        "linphone": "none (UI action)",
+        "parity": "engine-neutral",
+        "parityNote": "writes the account preference; current call continues audio"
+      },
+      "conditions": "Shown on the video-failure banner after a rejected upgrade when the account still allows video.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1516",
+      "area": "incall-incoming"
+    },
+    {
       "id": "incall_action_answer_intent",
       "parent": "incall_screen",
       "kind": "behavior",
@@ -7139,7 +7201,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.statsDialog",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1031",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1013",
       "dataSource": "onLoadSipCallStats(callId) polled every 1000 ms while open (SipCallStatsSnapshot)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:165",
       "enginePaths": {
@@ -7597,7 +7659,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.toggle",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:774",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:791",
       "dataSource": "recordingActive + recordingEnabled (coordinator.recordingTileNow(RECORD_AUDIO granted))",
       "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:866",
       "enginePaths": {
@@ -8258,7 +8320,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.zrtpBanner.verify",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:569",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:558",
       "dataSource": "local Compose state showZrtpDialog",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:569",
       "enginePaths": {
@@ -8377,7 +8439,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.zrtpDialog.reject",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1275",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292",
       "dataSource": "UnifiedCallInfo.zrtpSasToken",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:38",
       "enginePaths": {
@@ -12165,7 +12227,7 @@
         "tap -> onAddFavorite(rec): upsert favorite by canonical number"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:331",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:377",
       "dataSource": "UnifiedCallRecord",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:15",
       "enginePaths": {
@@ -12174,7 +12236,7 @@
         "parity": "identical"
       },
       "conditions": "!compact (maxWidth >= 340dp and fontScale < 1.2) and not in selection mode",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:331",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:377",
       "stringRef": "app/src/main/res/values/strings.xml:40 (add_to_favorites)",
       "area": "history-favorites"
     },
@@ -12302,6 +12364,38 @@
       },
       "conditions": "visible when parent (recents_row) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:402",
+      "area": "history-favorites"
+    },
+    {
+      "id": "recents_sip_video_button",
+      "parent": "recents_row",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.video",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_video_account_exists",
+        "enabled_when_line_usable"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:390",
+      "dataSource": "recentsVideoEligibility(record, lines) (#750 Part B)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:390",
+      "enginePaths": {
+        "baresip": "none (UI action)",
+        "linphone": "none (UI action)",
+        "parity": "engine-neutral",
+        "parityNote": "places the call with video to the record line"
+      },
+      "conditions": "Shown on SIP records whose account resolves; hidden for SIM records, unresolved accounts, and when no video-enabled account exists; disabled when the line cannot place video now.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:390",
       "area": "history-favorites"
     },
     {
