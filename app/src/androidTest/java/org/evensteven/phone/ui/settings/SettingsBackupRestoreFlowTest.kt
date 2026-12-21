@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.EvenStevenApp
@@ -126,8 +127,9 @@ class SettingsBackupRestoreFlowTest {
         assertEquals("", app.sipAccountRepository.getTailscaleAuthKey())
         assertEquals(ThemeMode.LIGHT, app.settingsRepository.current.themeMode)
 
-        // Right passphrase: everything is back.
-        composeRule.onNodeWithTag(BackupTags.RESTORE_PASSPHRASE).performTextInput(phrase)
+        // Right passphrase: everything is back. (Replace, not append: the dialog keeps the wrong
+        // attempt in the field, as a user would need to select-all or retype it themselves.)
+        composeRule.onNodeWithTag(BackupTags.RESTORE_PASSPHRASE).performTextReplacement(phrase)
         composeRule.onNodeWithTag(BackupTags.RESTORE_GO).performClick()
         composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) }
         val line = app.sipAccountRepository.getAccount("flow-line")
