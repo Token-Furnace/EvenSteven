@@ -185,6 +185,41 @@ class ProviderResultsGenTest(unittest.TestCase):
         with self.assertRaisesRegex(gen.GenError, "sanitization"):
             render(rows)
 
+    def test_sanitizer_email_address_fails(self):
+        rows = [make_row(triggerWhen="contact alice@example.com before send (fake).")]
+        with self.assertRaisesRegex(gen.GenError, "sanitization"):
+            render(rows)
+
+    def test_sanitizer_single_label_lab_host_fails(self):
+        rows = [make_row(triggerWhen="contact labbox before send (fake).")]
+        with self.assertRaisesRegex(gen.GenError, "sanitization"):
+            render(rows)
+
+    def test_sanitizer_single_label_internalgw_host_fails(self):
+        rows = [make_row(triggerWhen="contact internalgw before send (fake).")]
+        with self.assertRaisesRegex(gen.GenError, "sanitization"):
+            render(rows)
+
+    def test_sanitizer_internal_domain_label_fails(self):
+        rows = [make_row(triggerWhen="contact internal.example.com (fake).")]
+        with self.assertRaisesRegex(gen.GenError, "sanitization"):
+            render(rows)
+
+    def test_sanitizer_labelled_account_id_fails(self):
+        rows = [make_row(triggerWhen="account acct-7788 used (fake).")]
+        with self.assertRaisesRegex(gen.GenError, "sanitization"):
+            render(rows)
+
+    def test_sanitizer_labelled_account_id_glued_fails(self):
+        rows = [make_row(fallbackNote="login acct7788 (fake).")]
+        with self.assertRaisesRegex(gen.GenError, "sanitization"):
+            render(rows)
+
+    def test_sanitizer_marker_stopwords_still_publish(self):
+        row = make_row(fallbackNote="the label and collaboration stay (fake).")
+        out = render([row])
+        self.assertIn("the label and collaboration stay (fake).", out)
+
     def test_sanitizer_ipv4_fails(self):
         rows = [make_row(triggerWhen="Host 192.168.1.20 (fake fixture).")]
         with self.assertRaisesRegex(gen.GenError, "sanitization"):
@@ -248,6 +283,67 @@ class ProviderResultsGenTest(unittest.TestCase):
         fixture_out = gen.render(fixtures, include_unpublished=True)
         self.assertIn("provider.exampleprovider.audio-unreliable", fixture_out)
         self.assertNotIn("example-msg-unmarked-0002", fixture_out)
+
+    # -- E3-2 anchor scoping ---------------------------------------------------
+    def test_two_real_providers_shared_kind_get_provider_prefixed_anchors(self):
+        rows = [make_row(id="provider.acme.audio-test", provider="acme",
+                         attachmentType="audio", tier="works",
+                         resultsPageAnchor="audio-acme"),
+                make_row(id="provider.voipms.audio-test", provider="voip.ms",
+                         attachmentType="audio", tier="works",
+                         resultsPageAnchor="audio-voipms"),
+                make_row(id="provider.voipms.video-test", provider="voip.ms",
+                         attachmentType="video", tier="works", arrived=0,
+                         resultsPageAnchor="video")]
+        out = render(rows)
+        self.assertIn("### Audio (acme)", out)
+        self.assertIn("### Audio (voip.ms)", out)
+        slugs = heading_anchors_of(out)
+        self.assertIn("audio-acme", slugs)
+        self.assertIn("audio-voipms", slugs)
+        self.assertIn("video", slugs)
+        self.assertEqual(slugs.count("audio-voipms"), 1)
+
+    def test_include_unpublished_cli_exit_zero_with_shipped_fixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "full.md"
+            result = run_cli("--input", str(SOURCE_JSON), "--output", str(out),
+                             "--include-unpublished")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("provider.exampleprovider.audio-unreliable",
+                          out.read_text(encoding="utf-8"))
+            self.assertIn("provider.voipms.audio-mp3-40kb-token",
+                          out.read_text(encoding="utf-8"))
+
+    def test_shipped_default_page_byte_equals_committed_page(self):
+        shipped = json.loads(SOURCE_JSON.read_text(encoding="utf-8"))
+        self.assertEqual(gen.render(shipped),
+                         GENERATED_PAGE.read_text(encoding="utf-8"))
+
+    # -- E3-1 interim wording flag --------------------------------------------
+    def test_interim_plaintext_status_renders_flag_line(self):
+        row = make_row(plainText="draft wording (fake fixture).",
+                       plainTextStatus="INTERIM draft, product-lead approval owed")
+        out = render([row])
+        self.assertIn("  - Plain text: draft wording (fake fixture).", out)
+        self.assertIn("  - Wording: INTERIM draft, product-lead approval owed", out)
+
+    def test_final_wording_rows_render_no_flag_line(self):
+        row = make_row(plainText="final wording (fake fixture).")
+        out = render([row])
+        self.assertNotIn("Wording:", out)
+        row2 = make_row(plainText="approved wording (fake fixture).",
+                        plainTextStatus="approved by product lead")
+        out2 = render([row2])
+        self.assertNotIn("Wording:", out2)
+
+    def test_plaintextstatus_validation_optional_string_or_null(self):
+        good = make_row(plainText="w (fake).", plainTextStatus=None)
+        render([good])
+        for bad in (True, 5, ["INTERIM"], ""):
+            row = make_row(plainText="w (fake).", plainTextStatus=bad)
+            with self.subTest(value=bad), self.assertRaises(gen.GenError):
+                render([row])
 
     def test_template_placeholders_rendered_and_row_fields_shown(self):
         out = render([make_row()])

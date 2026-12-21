@@ -16,17 +16,32 @@ data-only row edit, refresh it with:
 Output is deterministic: rows sort by (provider, section, id), no wall-clock
 timestamps are emitted, and the stale ("not recently tested") reference date
 is --as-of when given, otherwise the latest lastTested in the published rows.
+Section anchors are scoped per provider: a kind shared by two real providers
+renders as "Audio (<provider>)" so slugs never collide; fixture providers
+render after the real ones with plain headings and are excluded from the
+public anchor map (validated against their own fixture-only page).
 
 Only rows with publish=true are emitted unless --include-unpublished is
 given (the fixture rows shipped in this slice are publish=false and are
 never published by default). evidencePath is never rendered. carrier is
 always rendered as the generic phrase. Provider message ids are rendered
-only when their mayPublish mark is true.
+only when their mayPublish mark is true. plainTextStatus is optional:
+when a published row's plain text wording is INTERIM the generator renders
+a "Wording:" flag line next to it, so draft wording is never published
+unmarked; final wording rows omit the field and render no flag.
 
-Fail-closed sanitization runs before any write: an unmarked 10-11 digit
-run (or longer / formatted phone-shaped run), a lab/internal host or any
-IPv4 literal, a URL, or a token/secret assignment in a publishable field
-or in the rendered page aborts with exit 1 and writes nothing.
+Fail-closed sanitization runs before any write. Covered patterns, in every
+publishable field and in the rendered page: an unmarked 10+ digit run (or
+longer / formatted phone-shaped run), an IPv4 literal, a lab/internal host
+(dotted lab/internal/intranet labels, private-suffix hosts, single-label
+lab/internal hostnames such as labbox or internalgw), an e-mail address, a
+labelled account id (acct-7788 / account7788 shape: label + optional
+separator + 4-8 digits), a URL, or a token/secret assignment aborts with
+exit 1 and writes nothing. NOT covered, by design: personal names (Alice)
+- names need a separate PII review gate, not a regex; bare 4-8 digit runs
+without an id label (message ids follow their own mayPublish rule); bare
+marker words (lab, internal) that are not hostnames; public provider
+domains (voip.ms) which the page must keep.
 
 Exit codes: 0 ok, 1 validation/sanitization/--check mismatch, 2 usage/IO.
 """
@@ -67,6 +82,10 @@ REQUIRED_FIELDS = (
     "triggerWhen", "fallbackNote", "supportMessageTemplate",
     "plainText", "exactWords", "publish",
 )
+# plainTextStatus is OPTIONAL (absent rows are final wording): when present it
+# qualifies the row's plainText wording, and an INTERIM status renders the
+# flag line so draft wording is never published unmarked.
+OPTIONAL_FIELDS = ("plainTextStatus",)
 STRING_FIELDS = (
     "id", "provider", "route", "attachmentType", "resultsPageAnchor",
 )
@@ -86,7 +105,29 @@ FORMATTED_PHONE_RE = re.compile(r"(?<![\dA-Za-z])\+?\d(?:[ .()\-]*\d){9,10}(?![\
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 LAB_HOST_RE = re.compile(
     r"(?i)(?:\blocalhost\b|\b[a-z0-9-]+\.(?:local|lan|internal|home|lab|intranet)\b"
-    r"|\b[a-z0-9-]*lab[a-z0-9-]*\.[a-z]{2,}\b)")
+    r"|\b[a-z0-9-]*(?:lab|internal|intranet)[a-z0-9-]*\.[a-z]{2,}\b)")
+# Single-label internal host: one word carrying a lab/internal marker
+# (labbox, internalgw). Common words that merely contain the marker
+# (label, collaborate, ...) are excluded so ordinary copy stays clean.
+LABWORD_RE = re.compile(
+    r"(?i)(?<![A-Za-z0-9-])[a-z0-9-]*(?:lab|internal|intranet|sbc|pbx|gw)"
+    r"[a-z0-9-]*(?![A-Za-z0-9-])")
+LABWORD_STOPWORDS = {
+    "label", "labels", "labelled", "labelling", "labour", "labourer",
+    "laboratory", "elaborate", "elaborated", "collaborate", "collaborates",
+    "collaboration", "collaborative",
+    # bare marker words on their own are not hostnames; a host carries more
+    # (labbox, internalgw) or sits in a dotted domain (LAB_HOST_RE)
+    "lab", "internal", "intranet", "sbc", "pbx", "gw",
+}
+# E-mail address anywhere in publishable text.
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+# Labelled account id: acct-7788 / account7788 / user 12345678 shape
+# (label + optional separator + 4-8 digits). Bare digit runs are the
+# message-id rules' business, not this pattern's.
+ACCOUNT_ID_RE = re.compile(
+    r"(?i)(?<![A-Za-z0-9])(?:acct|account|user|login|uid|member|client|id)"
+    r"[-_]?\d{4,8}(?![A-Za-z0-9])")
 TOKEN_RE = re.compile(
     r"(?i)(?:\b(?:token|secret|password|passwd|api[_-]?key|authorization)\b\s*[:=]"
     r"|\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"
@@ -148,6 +189,12 @@ def validate_rows(rows):
             if field not in row:
                 raise GenError("%s (%s): missing required field %r"
                                % (where, row_id, field))
+        for field in OPTIONAL_FIELDS:
+            if field in row and row[field] is not None:
+                if not isinstance(row[field], str) or not row[field].strip():
+                    raise GenError("%s (%s): optional field %r must be a "
+                                   "non-empty string or null"
+                                   % (where, row_id, field))
         for field in STRING_FIELDS:
             if not isinstance(row[field], str) or not row[field].strip():
                 raise GenError("%s: %s must be a non-empty string" % (row_id, field))
@@ -225,11 +272,16 @@ def _scan_text(text, where, allow=(), formatted_phone=True):
         checks.append(("formatted phone-shaped run", FORMATTED_PHONE_RE))
     checks += [("IPv4 address", IPV4_RE),
                ("lab/internal host", LAB_HOST_RE),
+               ("single-label lab/internal host", LABWORD_RE),
+               ("e-mail address", EMAIL_RE),
+               ("labelled account id", ACCOUNT_ID_RE),
                ("URL", URL_RE),
                ("token/secret pattern", TOKEN_RE)]
     for label, pattern in checks:
-        match = pattern.search(cleaned)
-        if match:
+        for match in pattern.finditer(cleaned):
+            token = match.group(0).strip().lower()
+            if label == "single-label lab/internal host" and token in LABWORD_STOPWORDS:
+                continue
             raise GenError("sanitization: %s in %s: %r"
                            % (label, where, match.group(0)))
 
@@ -250,6 +302,10 @@ def sanitize_rows(rows):
                       "supportMessageTemplate", "plainText"):
             if row[field]:
                 _scan_text(row[field], "%s.%s" % (row_id, field))
+        for field in OPTIONAL_FIELDS:
+            value = row.get(field)
+            if value:
+                _scan_text(value, "%s.%s" % (row_id, field))
         # carrier is substituted with the generic phrase, but a carrier
         # string carrying a leak pattern still fails closed here via the
         # generic scans below (a plain carrier *name* is substituted).
@@ -269,8 +325,14 @@ def sanitize_rows(rows):
             for label, pattern in (("10+ digit run", DIGITS_RE),
                                    ("IPv4 address", IPV4_RE),
                                    ("lab/internal host", LAB_HOST_RE),
+                                   ("single-label lab/internal host", LABWORD_RE),
+                                   ("e-mail address", EMAIL_RE),
+                                   ("labelled account id", ACCOUNT_ID_RE),
                                    ("URL", URL_RE)):
-                if pattern.search(stripped):
+                for match in pattern.finditer(stripped):
+                    token = match.group(0).strip().lower()
+                    if label == "single-label lab/internal host" and token in LABWORD_STOPWORDS:
+                        continue
                     raise GenError("sanitization: %s in %s.evidencePath"
                                    % (label, row_id))
 
@@ -290,18 +352,58 @@ def _marked_message_ids(row):
     return [e["value"] for e in row["messageIds"] if e["mayPublish"]]
 
 
-def section_anchor_map(published):
+def _provider_order(published, all_rows):
+    """Render order: real providers first (alphabetical), then fixture
+    providers (publish=false-only) so fixtures never shift real anchors."""
+    provs = sorted({r["provider"] for r in published},
+                   key=lambda p: (p.lower(), p))
+    fixture = {p for p in provs
+               if all(not x["publish"] for x in all_rows if x["provider"] == p)}
+    real = [p for p in provs if p not in fixture]
+    return real + sorted(fixture, key=lambda p: (p.lower(), p))
+
+
+def section_plan(published, all_rows):
+    """Render order, real providers, shared kinds and per-section titles.
+
+    Anchors are scoped per provider: a section kind shared by more than one
+    real provider renders as 'Audio (<provider>)' so its GitHub slug carries
+    the provider prefix (audio-voipms) and never collides document-wide.
+    Fixture providers are excluded from the public anchor map: they render
+    after the real providers with plain headings and never shift a real
+    provider's anchor (a fixture-only page keeps the plain slugs, so fixture
+    rows stay consistent in both include modes).
+    """
+    providers = _provider_order(published, all_rows)
+    real = [p for p in providers
+            if any(x["publish"] for x in all_rows if x["provider"] == p)]
+    shared = {kind for kind in ATTACHMENT_TYPES
+              if sum(1 for p in real
+                     if any(r["provider"] == p and r["attachmentType"] == kind
+                            for r in published)) > 1}
+    titles = {}
+    for provider in providers:
+        for kind in ATTACHMENT_TYPES:
+            if any(r["provider"] == provider and r["attachmentType"] == kind
+                   for r in published):
+                title = SECTION_TITLES[kind]
+                if provider in real and kind in shared:
+                    title = "%s (%s)" % (title, provider)
+                titles[(provider, kind)] = title
+    return providers, real, shared, titles
+
+
+def section_anchor_map(published, all_rows):
     """(provider, attachmentType) -> GitHub anchor, in render order."""
-    providers = sorted({row["provider"] for row in published})
+    providers, real, shared, titles = section_plan(published, all_rows)
     headings = [PAGE_TITLE]
     keys = []
     for provider in providers:
         headings.append(provider)
         keys.append(("provider", provider))
         for kind in ATTACHMENT_TYPES:
-            if any(r["provider"] == provider and r["attachmentType"] == kind
-                   for r in published):
-                headings.append(SECTION_TITLES[kind])
+            if (provider, kind) in titles:
+                headings.append(titles[(provider, kind)])
                 keys.append(("section", provider, kind))
     anchors = heading_anchors(headings)
     # anchors[0] is the page title; the remaining anchors align with keys.
@@ -329,14 +431,27 @@ def render(data, as_of=None, include_unpublished=False):
             if dates[row["id"]][1] > as_of:
                 raise GenError("%s: lastTested %s is after --as-of %s"
                                % (row["id"], row["lastTested"], as_of))
-    anchors = section_anchor_map(published)
+    anchors = section_anchor_map(published, rows)
+    providers_order, real_providers, shared_kinds, titles = section_plan(
+        published, rows)
+    fixture_providers = providers_order[len(real_providers):]
+    fixture_rows_pub = [r for r in published if r["provider"] in fixture_providers]
+    fixture_anchors = (section_anchor_map(fixture_rows_pub, rows)
+                       if fixture_rows_pub else {})
     for row in published:
         expected = anchors[("section", row["provider"], row["attachmentType"])]
+        if row["provider"] in fixture_providers:
+            # Fixtures are excluded from the public anchor map: validate them
+            # against their own fixture-only page so their plain anchors stay
+            # consistent in every include mode.
+            expected = fixture_anchors.get(
+                ("section", row["provider"], row["attachmentType"]), expected)
         if row["resultsPageAnchor"] != expected:
             raise GenError("%s: resultsPageAnchor %r does not match the "
                            "generated section anchor %r (heading %r)"
                            % (row["id"], row["resultsPageAnchor"], expected,
-                              SECTION_TITLES[row["attachmentType"]]))
+                              titles[(row["provider"],
+                                      row["attachmentType"])]))
 
     lines = [
         "# %s" % PAGE_TITLE,
@@ -353,9 +468,7 @@ def render(data, as_of=None, include_unpublished=False):
     ]
     if not published:
         lines += ["No provider results have been recorded yet.", ""]
-    providers = sorted({r["provider"] for r in published},
-                       key=lambda p: (p.lower(), p))
-    for provider in providers:
+    for provider in providers_order:
         lines += ["## %s" % _inline(provider), ""]
         for kind in ATTACHMENT_TYPES:
             section_rows = [r for r in published
@@ -363,7 +476,7 @@ def render(data, as_of=None, include_unpublished=False):
                             and r["attachmentType"] == kind]
             if not section_rows:
                 continue
-            lines += ["### %s" % SECTION_TITLES[kind], ""]
+            lines += ["### %s" % titles[(provider, kind)], ""]
             for row in section_rows:
                 lines += _render_row(row, dates[row["id"]], as_of)
     text = "\n".join(lines)
@@ -423,6 +536,11 @@ def _render_row(row, row_dates, as_of):
         lines.append("  - Fallback: %s" % _inline(row["fallbackNote"]))
     if row["plainText"]:
         lines.append("  - Plain text: %s" % _inline(row["plainText"]))
+    wording_status = row.get("plainTextStatus")
+    if wording_status and row["plainText"] and "interim" in wording_status.lower():
+        # INTERIM wording must never be published unmarked: flag line rides
+        # the row so draft wording carries its approval status.
+        lines.append("  - Wording: %s" % _inline(wording_status))
     if row["supportMessageTemplate"]:
         lines.append("  - Support message template: %s"
                      % _code_span(row["supportMessageTemplate"]))

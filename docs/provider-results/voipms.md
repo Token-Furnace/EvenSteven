@@ -60,7 +60,7 @@ Each row is a recorded result, not a promise: it lists the content-detected atta
 ### Video
 
 - **id:** `provider.voipms.video-not-carried`
-  - Route: voip.ms direct SIP legs (toronto3, atlanta2 board quote)
+  - Route: voip.ms direct SIP legs (POP anonymized)
   - Tier: inconclusive
   - Attachment: video (content-detected)
   - Attempts: 4; arrived: 0
@@ -73,3 +73,4 @@ Each row is a recorded result, not a promise: it lists the content-detected atta
   - When this applies: video call or video-first INVITE offered on a voip.ms-classified audio-only account
   - Fallback: audio call still works on voip.ms (recorded audio controls all PASS); every recorded voip.ms 488 carries Server: voip.ms, no Warning/Reason header recorded
   - Plain text: voip.ms does not carry video calls
+  - Wording: INTERIM draft, product-lead approval owed

@@ -228,7 +228,7 @@
     {
       "id": "provider.voipms.video-not-carried",
       "provider": "voip.ms",
-      "route": "voip.ms direct SIP legs (toronto3, atlanta2 board quote)",
+      "route": "voip.ms direct SIP legs (POP anonymized)",
       "attachmentType": "video",
       "size": null,
       "sizeMinBytes": 0,
@@ -248,6 +248,7 @@
       "fallbackNote": "audio call still works on voip.ms (recorded audio controls all PASS); every recorded voip.ms 488 carries Server: voip.ms, no Warning/Reason header recorded",
       "supportMessageTemplate": null,
       "plainText": "voip.ms does not carry video calls",
+      "plainTextStatus": "INTERIM draft, product-lead approval owed",
       "exactWords": [
         "SIP/2.0 488 Not acceptable here",
         "Server: voip.ms"

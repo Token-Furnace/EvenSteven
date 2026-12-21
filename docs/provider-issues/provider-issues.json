@@ -13,6 +13,8 @@
         "Server: voip.ms"
       ],
       "supportMessage": "I placed a {what I did} from my {provider} account. I expected {expected}. Instead {exactly happened}.\n{provider} answered: {exact error}\nCall id / time (UTC): {call id/time UTC}\nMy number: {my number} — other number: {other number}\nCould you tell me why this was rejected / enable video calls / fix this?",
+      "supportMessageAttachment": "n/a",
+      "supportMessageAttachmentNote": "call-only exception (handoff section 1.1: attachment type and size where the issue has one - n/a for a call row): this call row's template omits the Attachment line; ProviderIssueFill.attachment stays null and fillSupportMessage leaves no {attachment type and size} placeholder unfilled",
       "resultsPageAnchor": "video",
       "triggerWhen": "account is a voip.ms SIP account (domain classifier *.voip.ms / voip.ms, AudioOnlyProviderPolicy.isAudioOnlyProviderDomain); dialpad video button while a voip.ms line is selected/effective; in-call video tile on an active/connecting SIP call on a voip.ms line",
       "fallbackNote": "audio call still works on voip.ms (recorded audio controls all PASS); the 488 safety net is unchanged: auto audio redial + sip_video_not_supported_line banner for unclassified domains, generic sip_video_not_available wording for unknown providers - the info button is additive on top, never replaces the rejection surfaces"
