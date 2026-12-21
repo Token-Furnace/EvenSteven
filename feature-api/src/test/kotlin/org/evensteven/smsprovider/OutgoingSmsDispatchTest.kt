@@ -501,6 +501,26 @@ class OutgoingSmsDispatchTest {
         assertTrue(restarted.messageComplete("m1"))
         assertEquals(1, sender.sent.size)
     }
+
+    // J4b Steve case 1 at the carrier seam: part bodies reach the
+    // sender byte-identical to the authored text (quotes, backslash,
+    // emoji, authored zero-width char, trailing space). No id,
+    // marker or hidden character is appended anywhere in the
+    // dispatch machine; the platform divideMessage split upstream
+    // of this seam is source-audited in the J4b FINDINGS.
+    @Test
+    fun partBodiesReachTheSenderByteIdentical() {
+        val sender = sender()
+        val bodies = listOf(
+            " hi \"there\" \\ ",
+            "emoji \uD83D\uDE00 zwsp\u200B end ",
+        )
+        dispatcher.queueMessage("byte-identical", 1, bodies)
+
+        dispatcher.dispatchMessage("byte-identical")
+
+        assertEquals(bodies, sender.sent.map { it.body })
+    }
 }
 
 /** Recording sender with per-call results and a hook that models mid-send loss. */
