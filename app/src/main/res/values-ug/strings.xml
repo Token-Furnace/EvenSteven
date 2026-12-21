@@ -461,7 +461,6 @@
     <string name="cause_label_reason_protocol">Reason protocol</string>
     <string name="cause_label_reason_cause">Reason cause</string>
     <string name="cause_label_reason_text">Reason text</string>
-    <string name="cause_call_failed">Call failed (code %1$s)</string>
     <string name="caller_label_add_title">بەلگە قوشۇش</string>
     <string name="caller_label_edit_title">بەلگىنى تەھرىرلەش</string>
     <string name="caller_label_hint">شەخسىي بەلگە</string>

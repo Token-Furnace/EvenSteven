@@ -455,7 +455,6 @@
     <string name="cause_label_reason_protocol">Reason protocol</string>
     <string name="cause_label_reason_cause">Reason cause</string>
     <string name="cause_label_reason_text">Reason text</string>
-    <string name="cause_call_failed">Call failed (code %1$s)</string>
     <string name="caller_label_add_title">ラベルを追加</string>
     <string name="caller_label_edit_title">ラベルを編集</string>
     <string name="caller_label_hint">個人用ラベル</string>
