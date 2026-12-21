@@ -242,6 +242,13 @@
     <string name="ts_embedded_connected">Connected (%1$s) • No VPN slot used</string>
     <string name="ts_embedded_error">Error: %1$s</string>
     <string name="ts_embedded_off_system_vpn">Off (system VPN in use)</string>
+    <string name="sip_account_video_subtitle">Allow video calls on this account</string>
+    <string name="sip_account_video_info">Why no video?</string>
+    <string name="sip_video_why_body">%1$s does not accept video calls. Video calls on this account will be audio-only.</string>
+    <string name="sip_video_recorded_answer">Their recorded answer to a video offer: %1$s</string>
+    <string name="sip_video_not_evensteven">This is a %1$s limitation, not EvenSteven</string>
+    <string name="sip_video_support_message">Hello %1$s support, please enable SIP video calling on my account. When video is offered, your servers answer %2$s. Thank you.</string>
+    <string name="sip_video_open_portal">Open a support ticket in your %1$s customer portal and paste this message.</string>
     <string name="ts_embedded_sign_in">Sign in</string>
     <string name="ts_embedded_login_explainer">To sign in to your Tailnet, open the browser or copy the link below. Device hostname and control URL are set in Configure.</string>
     <string name="ts_embedded_copy">Copy</string>

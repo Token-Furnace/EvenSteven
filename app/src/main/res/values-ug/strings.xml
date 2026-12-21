@@ -234,6 +234,13 @@
     <string name="ts_embedded_connected">ئۇلاندى (%1$s) • VPN ئورنى بىكار</string>
     <string name="ts_embedded_error">خاتالىق: %1$s</string>
     <string name="ts_embedded_off_system_vpn">ئۆچۈك (سىستېما VPN ئىشلىتىلىۋاتىدۇ)</string>
+    <string name="sip_account_video_subtitle">بۇ ھېساباتتا سىنلىق چاقىرىشنى رۇخسەت قىلىش</string>
+    <string name="sip_account_video_info">نېمە ئۈچۈن سىن يوق؟</string>
+    <string name="sip_video_why_body">%1$s سىنلىق چاقىرىشنى قوبۇل قىلمايدۇ. بۇ ھېساباتتىكى سىنلىق چاقىرىشلار پەقەت ئاۋازلىق بولىدۇ.</string>
+    <string name="sip_video_recorded_answer">ئۇلارنىڭ سىن تەكلىپىگە خاتىرىلەنگەن جاۋابى: %1$s</string>
+    <string name="sip_video_not_evensteven">بۇ %1$s نىڭ چەكلىمىسى، EvenSteven نىڭ ئەمەس</string>
+    <string name="sip_video_support_message">سالام %1$s قوللاش گۇرۇپپىسى، ھېساباتىمدا SIP سىنلىق چاقىرىشنى قوزغىتىڭ. سىن تەكلىپ قىلىنغاندا سېرۋېرلىرىڭىز %2$s دەپ جاۋاب بېرىدۇ. رەھمەت.</string>
+    <string name="sip_video_open_portal">%1$s خېرىدار پورتالىدا قوللاش بېلىتى ئېچىپ بۇ ئۇچۇرنى چاپلاڭ.</string>
     <string name="ts_embedded_sign_in">كىرىش</string>
     <string name="ts_embedded_login_explainer">Tailnet ىڭىزغا كىرىش ئۈچۈن توركۆرگۈنى ئېچىڭ ياكى تۆۋەندىكى ئۇلانمىنى كۆچۈرۈڭ. ئۈسكۈنە ھوسىت نامى ۋە كونترول URL ى تەڭشەكتە بەلگىلىنىدۇ.</string>
     <string name="ts_embedded_copy">كۆچۈرۈش</string>

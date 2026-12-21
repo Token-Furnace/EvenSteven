@@ -234,6 +234,13 @@
     <string name="ts_embedded_connected">Verbunden (%1$s) • Kein VPN-Slot belegt</string>
     <string name="ts_embedded_error">Fehler: %1$s</string>
     <string name="ts_embedded_off_system_vpn">Aus (System-VPN aktiv)</string>
+    <string name="sip_account_video_subtitle">Videoanrufe für dieses Konto erlauben</string>
+    <string name="sip_account_video_info">Warum kein Video?</string>
+    <string name="sip_video_why_body">%1$s akzeptiert keine Videoanrufe. Videoanrufe auf diesem Konto sind nur Audio.</string>
+    <string name="sip_video_recorded_answer">Ihre aufgezeichnete Antwort auf ein Videoangebot: %1$s</string>
+    <string name="sip_video_not_evensteven">Dies ist eine Einschränkung von %1$s, nicht von EvenSteven</string>
+    <string name="sip_video_support_message">Hallo %1$s-Support, bitte aktivieren Sie SIP-Videoanrufe für mein Konto. Bei einem Videoangebot antworten Ihre Server mit %2$s. Danke.</string>
+    <string name="sip_video_open_portal">Öffnen Sie ein Supportticket in Ihrem %1$s-Kundenportal und fügen Sie diese Nachricht ein.</string>
     <string name="ts_embedded_sign_in">Anmelden</string>
     <string name="ts_embedded_login_explainer">Um dich bei deinem Tailnet anzumelden, öffne den Browser oder kopiere den Link unten. Gerätehostname und Steuerungs-URL werden in Konfigurieren festgelegt.</string>
     <string name="ts_embedded_copy">Kopieren</string>

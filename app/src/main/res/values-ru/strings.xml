@@ -255,6 +255,13 @@
     <string name="ts_embedded_connected">Подключено (%1$s) • VPN-слот свободен</string>
     <string name="ts_embedded_error">Ошибка: %1$s</string>
     <string name="ts_embedded_off_system_vpn">Выключено (используется системный VPN)</string>
+    <string name="sip_account_video_subtitle">Разрешить видеозвонки на этой учётной записи</string>
+    <string name="sip_account_video_info">Почему нет видео?</string>
+    <string name="sip_video_why_body">%1$s не принимает видеозвонки. Видеозвонки на этой учётной записи будут только аудио.</string>
+    <string name="sip_video_recorded_answer">Их записанный ответ на предложение видео: %1$s</string>
+    <string name="sip_video_not_evensteven">Это ограничение %1$s, а не EvenSteven</string>
+    <string name="sip_video_support_message">Здравствуйте, поддержка %1$s, включите SIP-видеозвонки в моей учётной записи. Когда предлагается видео, ваши серверы отвечают %2$s. Спасибо.</string>
+    <string name="sip_video_open_portal">Откройте обращение в службу поддержки в клиентском портале %1$s и вставьте это сообщение.</string>
     <string name="ts_embedded_sign_in">Войти</string>
     <string name="ts_embedded_login_explainer">Чтобы войти в свой Tailnet, откройте браузер или скопируйте ссылку ниже. Имя хоста устройства и URL контроллера задаются в настройках.</string>
     <string name="ts_embedded_copy">Копировать</string>

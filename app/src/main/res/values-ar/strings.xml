@@ -250,6 +250,13 @@
     <string name="ts_embedded_connected">متصل (%1$s) • بدون حجز VPN</string>
     <string name="ts_embedded_error">خطأ: %1$s</string>
     <string name="ts_embedded_off_system_vpn">غير مفعّل (VPN النظام قيد الاستخدام)</string>
+    <string name="sip_account_video_subtitle">السماح بمكالمات الفيديو على هذا الحساب</string>
+    <string name="sip_account_video_info">لماذا لا يوجد فيديو؟</string>
+    <string name="sip_video_why_body">‏%1$s لا يقبل مكالمات الفيديو. ستكون مكالمات الفيديو على هذا الحساب صوتية فقط.</string>
+    <string name="sip_video_recorded_answer">ردهم المسجل على عرض فيديو: %1$s</string>
+    <string name="sip_video_not_evensteven">هذا قيد من %1$s، وليس من EvenSteven</string>
+    <string name="sip_video_support_message">مرحباً فريق دعم %1$s، يرجى تفعيل مكالمات الفيديو SIP على حسابي. عندما يتم عرض فيديو، ترد خوادمكم بـ%2$s. شكراً لكم.</string>
+    <string name="sip_video_open_portal">افتح تذكرة دعم في بوابة عملاء %1$s والصق هذه الرسالة</string>
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
     <string name="ts_embedded_login_explainer">لتسجيل الدخول إلى Tailnet، افتح المتصفح أو انسخ الرابط أدناه. يتم تعيين اسم الجهاز ورابط التحكم في التكوين.</string>
     <string name="ts_embedded_copy">نسخ</string>
