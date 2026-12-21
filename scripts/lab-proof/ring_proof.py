@@ -353,7 +353,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--timeout", type=int, default=int(os.environ.get("RING_TIMEOUT", "30")),
                         help="seconds to wait for each ring_decision (default 30)")
     parser.add_argument("--keep", action="store_true",
-                        help="keep the test ring settings and the reverse port (default: restore)")
+                        help="keep the test ring settings (default: set them back to default)")
     parser.add_argument("--skip-build-line", action="store_true")
     args = parser.parse_args(argv)
 
@@ -460,6 +460,7 @@ def prove(args) -> int:
 
     # 4. A silent: no tone player, no vibration.
     expect("ring A silent: no tone, no vibrate", "ringa", uuid_a, {
+        "transport": "SIP",
         "mode": "SILENT",
         "tone_started": "false",
         "vibrate": "false",
@@ -467,6 +468,7 @@ def prove(args) -> int:
 
     # 5. B default: the system default tone starts.
     line = expect("ring B default: default tone starts", "ringb", uuid_b, {
+        "transport": "SIP",
         "tone_started": "true",
         "fallback": "false",
         "tone": lambda t: t != "none",
@@ -484,6 +486,7 @@ def prove(args) -> int:
     value = set_ring("sip:" + uuid_b, "custom", device_tone)
     RESULTS.add("file:" in value, "ring setting B persists as custom", value)
     expect("ring B custom: picked file starts", "ringb", uuid_b, {
+        "transport": "SIP",
         "tone_started": "true",
         "tone": "file:" + tone_name,
         "fallback": "false",
@@ -493,6 +496,7 @@ def prove(args) -> int:
     missing = "/data/user/0/%s/files/ringtones/does-not-exist.mp3" % PKG
     set_ring("sip:" + uuid_b, "custom", missing)
     expect("ring B missing file: falls back to default", "ringb", uuid_b, {
+        "transport": "SIP",
         "tone_started": "true",
         "fallback": "true",
         "tone": default_tone or (lambda t: t != "none"),
@@ -501,6 +505,7 @@ def prove(args) -> int:
     # 8. A vibrate-only: still no tone (negative check).
     set_ring("sip:" + uuid_a, "vibrate-only")
     expect("ring A vibrate-only: no tone", "ringa", uuid_a, {
+        "transport": "SIP",
         "tone_started": "false",
     }, args.timeout)
 
@@ -508,6 +513,7 @@ def prove(args) -> int:
     set_ring("sip:" + uuid_a, "silent")
     set_ring("sip:" + uuid_b, "default")
     expect("ring B still rings while A is silent", "ringb", uuid_b, {
+        "transport": "SIP",
         "tone_started": "true",
     }, args.timeout)
 
