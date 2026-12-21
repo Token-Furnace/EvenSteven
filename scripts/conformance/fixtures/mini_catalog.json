@@ -1223,7 +1223,7 @@
    "area": "incall-incoming"
   },
   {
-   "id": "incall_switch_camera",
+   "id": "incall_switch_camera_tile",
    "parent": "incall_control_deck",
    "kind": "tile",
    "role": "switch_camera",
