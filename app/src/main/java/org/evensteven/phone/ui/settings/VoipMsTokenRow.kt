@@ -67,13 +67,17 @@ internal fun VoipMsTokenRow(account: SipAccount) {
                     storedToken = trimmed
                     tokenInput = ""
                 },
+                modifier = Modifier.testTag("voipms_token_save"),
             ) { Text(stringResource(R.string.save)) }
             if (voipMsTokenIsSet(storedToken)) {
-                TextButton(onClick = {
-                    app.sipAccountRepository.setVoipMsToken(account.id, null)
-                    storedToken = null
-                    tokenInput = ""
-                }) { Text(stringResource(R.string.remove)) }
+                TextButton(
+                    onClick = {
+                        app.sipAccountRepository.setVoipMsToken(account.id, null)
+                        storedToken = null
+                        tokenInput = ""
+                    },
+                    modifier = Modifier.testTag("voipms_token_remove"),
+                ) { Text(stringResource(R.string.remove)) }
             }
         }
     }
