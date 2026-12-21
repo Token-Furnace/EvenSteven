@@ -30,6 +30,7 @@ import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.TransportLivenessPolicy
 import org.evensteven.phone.sip.VoipEngineListener
+import org.evensteven.phone.sip.PcmTapSink
 import org.evensteven.phone.sip.sendDtmfOnce
 
 /**
@@ -255,6 +256,10 @@ class BaresipSipEngine(
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
     private val nativeBindings = LinkedHashMap<String, CallBinding>()
+    // #834 captions: PCM tap consumers by logical call key (engine thread
+    // only). A tap starts when the sink attaches to a live call and stops
+    // at call end, sink detach or engine close.
+    private val pcmTapSinks = LinkedHashMap<String, PcmTapSink>()
     // Remove-first local teardown in flight (hangup/decline): incarnations
     // whose entry+binding were removed before the port call. A synchronous
     // CallEnded for one of these during the port call stashes its reason
@@ -874,7 +879,11 @@ class BaresipSipEngine(
                 removeBinding(entry)
                 markEnded(entry.nativeId, entry.epoch)
             }
+            stopPcmTap(key)
         }
+        // Any tap whose call is already gone (defensive: entry removed by a
+        // native end while the sink detach never arrived).
+        pcmTapSinks.keys.toList().forEach { stopPcmTap(it) }
         accounts.keys.toList().forEach { id ->
             accounts.remove(id)
             // Issue #755: account reset ends tracked transport state too, so
@@ -1389,6 +1398,41 @@ class BaresipSipEngine(
         if (result is BaresipNativePort.Result.Ok) this.muted = muted
     }
 
+    /**
+     * #834 captions: attaches or detaches the PCM tap consumer for [callKey].
+     * The port pulls native tap frames on its own drain thread and pushes
+     * them into [sink] tagged with this logical key; the audio thread never
+     * sees JNI. Only a live call can be tapped; a detach is idempotent.
+     */
+    override fun setPcmTapSink(callKey: String, sink: PcmTapSink?) {
+        if (closed) return
+        if (sink == null) {
+            if (pcmTapSinks.remove(callKey) != null)
+                port.stopPcmTap(callKey)
+            return
+        }
+        val entry = calls[callKey]
+        if (entry == null) {
+            listener.onSipLog("evensteven: pcm tap refused: unknown call")
+            return
+        }
+        if (pcmTapSinks[callKey] === sink) return
+        // Replacement (never two drainers for one key): stop the old tap
+        // before the new one starts.
+        stopPcmTap(callKey)
+        pcmTapSinks[callKey] = sink
+        if (!port.startPcmTap(callKey, entry.nativeId, sink)) {
+            pcmTapSinks.remove(callKey)
+            listener.onSipLog("evensteven: pcm tap unsupported by this baresip build")
+        }
+    }
+
+    /** Stops the tap of [callKey] if one is running (engine thread). */
+    private fun stopPcmTap(callKey: String) {
+        if (pcmTapSinks.remove(callKey) != null)
+            port.stopPcmTap(callKey)
+    }
+
     override fun canHold(): Boolean = !closed && port.capabilities().hold // #57.
 
     override fun setHold(key: String, hold: Boolean): Boolean {
@@ -1764,6 +1808,7 @@ class BaresipSipEngine(
                     calls.remove(entry.key)
                     removeBinding(entry)
                     markEnded(entry.nativeId, entry.epoch)
+                    stopPcmTap(entry.key)
                     // #532: the shim's reason text is the only code source on
                     // this engine; never forward a blank reason as-is.
                     listener.onCallEnded(entry.key, event.reason.ifBlank { "Call ended" })

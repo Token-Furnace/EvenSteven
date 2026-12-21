@@ -24,6 +24,7 @@ class RealInterfaceConformanceTest {
         "isLiveIncomingCall", // #55 live gate
         "reinviteActiveRelayCalls", "terminateRelayCallsOnFailure", // #52/#53 SOCKS+TURN relay lifecycle
         "canNativeRelay", // #53 engine-level relay capability
+        "setPcmTapSink", // #834 G1 PCM tap attach/detach
     )
 
     private val callbacks = setOf(
@@ -59,11 +60,11 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe41Operations() {
+    fun realEngineSurfaceIsExactlyThe42Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
-        // + canNativeRelay (#53) = 41.
-        assertEquals(41, operations.size)
+        // + canNativeRelay (#53) + setPcmTapSink (#834 captions) = 42.
+        assertEquals(42, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
