@@ -172,7 +172,7 @@ The #16 slices landed in
 the `:engine-baresip` moves landed in
 [#400](https://github.com/WikiSteve/EvenSteven/pull/400),
 [#418](https://github.com/WikiSteve/EvenSteven/pull/418) and
-[#793](https://github.com/WikiSteve/EvenSteven/pull/793) (issue #21 completion).
+[#793](https://github.com/WikiSteve/EvenSteven/pull/793) (issue #21 extraction complete; issue stays open for the device upgrade proof).
 Prerequisite PRs for the extraction (all merged, verified with
 `gh pr view --json title,state,mergedAt`): the engine-free build variant
 [#549](https://github.com/WikiSteve/EvenSteven/pull/549), the baresip boundary
