@@ -1,0 +1,14 @@
+{
+  "cell_id": "baresip__tailnet-only__captive-portal",
+  "engine": "baresip",
+  "binding": "tailnet-only",
+  "scenario": "captive-portal",
+  "mode": "live",
+  "seat": "138",
+  "status": "BLOCKED",
+  "rx_packets": "-",
+  "tx_packets": "-",
+  "leak_count": "-",
+  "reason": "libbaresip.so not bundled in APK (pending #44/#21)",
+  "evidence_dir": "/var/tmp/opencode/b481/nmr-apk-real/baresip__tailnet-only__captive-portal"
+}

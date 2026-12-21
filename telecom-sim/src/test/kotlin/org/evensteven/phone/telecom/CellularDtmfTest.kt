@@ -1,6 +1,8 @@
 package org.evensteven.phone.telecom
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CellularDtmfTest {
@@ -142,5 +144,30 @@ class CellularDtmfTest {
         assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), trace)
         tones.finish()
         assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), trace)
+    }
+
+    // Issue #749: send reports acceptance honestly — the coordinator/UI
+    // present a digit as entered only on true.
+    @Test
+    fun acceptedDigitReturnsTrue() {
+        assertTrue(dtmf.send("a", '5'))
+        assertEquals(listOf("a:5"), events)
+    }
+
+    @Test
+    fun invalidDigitReturnsFalseWithoutPlaying() {
+        assertFalse(dtmf.send("a", 'x'))
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun failedPlayReturnsFalse() {
+        val tones = CellularDtmf<String>(
+            play = { _, _ -> error("play failed") },
+            stop = { call -> events += "$call:stop" },
+            schedule = { task, _ -> timers.add(task) },
+        )
+        assertFalse(tones.send("a", '1'))
+        assertEquals(listOf("a:stop"), events)
     }
 }

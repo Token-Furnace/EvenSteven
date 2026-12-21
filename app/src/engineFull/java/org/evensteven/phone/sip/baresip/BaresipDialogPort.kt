@@ -76,6 +76,20 @@ interface BaresipDialogBridge {
     /** 0 = alive, 1 = ended, anything else = unknown (fail-closed default). */
     fun nativeDialogState(callId: String, epoch: Long): Int = 2
 
+    /**
+     * Read the pinned shim's per-call media counters for [callId].
+     *
+     * Null = no native entry point, unknown/ended dialog, or the shim
+     * cannot say. The caller must then report no evidence at all - never a
+     * zero-filled snapshot pretending a measurement (#754: the media
+     * watchdog treats zero counters as "nothing received").
+     *
+     * Call ids are minted unique per dialog incarnation by the shim
+     * (`bc-<epoch>-<seq>`, monotonic seq), so no epoch is needed here;
+     * lifecycle actions keep their epoch checks.
+     */
+    fun nativeCallStats(callId: String): NativeCallStats? = null
+
     /** Trigger in-dialog SIP re-INVITE on [callId]. Null = no native entry point. */
     fun nativeReinviteCall(callId: String): Int? = null
 
@@ -85,6 +99,79 @@ interface BaresipDialogBridge {
      * pinned build's callback shim is wired.
      */
     fun attachEventListener(listener: (BaresipNativePort.Event) -> Unit) {}
+}
+
+/**
+ * One raw media-stats read from the pinned shim (`nativeCallStatsOp`).
+ *
+ * Slot order mirrors the `call_stats_slot` enum in
+ * `engine-baresip/src/main/cpp/jni_baresip_shim.c`: eight RTP slots per
+ * stream (rx packets, rx bytes, tx packets, tx bytes, rx bitrate, tx
+ * bitrate, rx errors, tx errors), then the RTCP SR/RR snapshot (rx
+ * sent/lost/jitter us, rtt us, tx sent/lost/jitter us), then the audio RX
+ * sample rate. Every value is a real baresip/re counter; an absent stream
+ * is 0, never a synthesized rate. The RTCP fields are a snapshot refreshed
+ * only when RTCP is processed (see [RtcpFreshnessTracker]).
+ */
+data class NativeCallStats(
+    val audioRxPackets: Long,
+    val audioRxBytes: Long,
+    val audioTxPackets: Long,
+    val audioTxBytes: Long,
+    val audioRxBitrate: Long,
+    val audioTxBitrate: Long,
+    val audioRxErrors: Long,
+    val audioTxErrors: Long,
+    val videoRxPackets: Long,
+    val videoRxBytes: Long,
+    val videoTxPackets: Long,
+    val videoTxBytes: Long,
+    val videoRxBitrate: Long,
+    val videoTxBitrate: Long,
+    val videoRxErrors: Long,
+    val videoTxErrors: Long,
+    val rtcpRxSent: Long,
+    val rtcpRxLost: Long,
+    val rtcpRxJitterUs: Long,
+    val rtcpRttUs: Long,
+    val rtcpTxSent: Long,
+    val rtcpTxLost: Long,
+    val rtcpTxJitterUs: Long,
+    val audioSampleRateHz: Int,
+)
+
+/** Slot count of `nativeCallStatsOp` (`call_stats_slot` in the shim). */
+internal const val NATIVE_CALL_STATS_SLOTS: Int = 24
+
+/** Parse the shim's `jlongArray`; null on an absent or wrongly sized read. */
+internal fun parseNativeCallStats(raw: LongArray?): NativeCallStats? {
+    if (raw == null || raw.size != NATIVE_CALL_STATS_SLOTS) return null
+    return NativeCallStats(
+        audioRxPackets = raw[0],
+        audioRxBytes = raw[1],
+        audioTxPackets = raw[2],
+        audioTxBytes = raw[3],
+        audioRxBitrate = raw[4],
+        audioTxBitrate = raw[5],
+        audioRxErrors = raw[6],
+        audioTxErrors = raw[7],
+        videoRxPackets = raw[8],
+        videoRxBytes = raw[9],
+        videoTxPackets = raw[10],
+        videoTxBytes = raw[11],
+        videoRxBitrate = raw[12],
+        videoTxBitrate = raw[13],
+        videoRxErrors = raw[14],
+        videoTxErrors = raw[15],
+        rtcpRxSent = raw[16],
+        rtcpRxLost = raw[17],
+        rtcpRxJitterUs = raw[18],
+        rtcpRttUs = raw[19],
+        rtcpTxSent = raw[20],
+        rtcpTxLost = raw[21],
+        rtcpTxJitterUs = raw[22],
+        audioSampleRateHz = raw[23].toInt(),
+    )
 }
 
 /**
@@ -197,6 +284,15 @@ internal class JniBaresipDialogBridge : BaresipDialogBridge {
         }
     }
 
+    override fun nativeCallStats(callId: String): NativeCallStats? {
+        if (!ensureLoaded()) return null
+        return try {
+            parseNativeCallStats(nativeCallStatsOp(callId))
+        } catch (_: UnsatisfiedLinkError) {
+            null
+        }
+    }
+
     // JNI entry points a pinned shim must export; absent until staged.
     private external fun nativeMakeCallOp(accountId: String, target: String, video: Boolean, epoch: Long): String?
     private external fun nativeAnswerOp(callId: String, video: Boolean): Int
@@ -204,6 +300,7 @@ internal class JniBaresipDialogBridge : BaresipDialogBridge {
     private external fun nativeHangupOp(callId: String, epoch: Long): Int
     private external fun nativeDialogStateOp(callId: String, epoch: Long): Int
     private external fun nativeReinviteCallOp(callId: String): Int
+    private external fun nativeCallStatsOp(callId: String): LongArray?
 
     // Extra symbol beyond the packet's 13 (listed separately per packet §5.2):
     // primes the shim's callback state (JavaVM + sink class cache).
@@ -229,6 +326,7 @@ internal class JniBaresipDialogBridge : BaresipDialogBridge {
 class NativeBaresipDialogPort(
     private val delegate: BaresipNativePort,
     private val bridge: BaresipDialogBridge = JniBaresipDialogBridge(),
+    private val rtcpFreshness: RtcpFreshnessTracker = RtcpFreshnessTracker(),
 ) : BaresipNativePort by delegate {
 
     override fun makeCall(accountId: String, target: String, video: Boolean): BaresipNativePort.Result {
@@ -312,6 +410,22 @@ class NativeBaresipDialogPort(
     }
 
     /**
+     * Real per-call media statistics (#754 Defect A on baresip).
+     *
+     * The capability bit comes from the same pinned library that exports
+     * the stats getter, and the shim's revision pairing makes a stale .so
+     * fail loudly at initialize (-4305), so a null here is a real "no
+     * evidence now" (unknown/ended dialog or absent entry point), never a
+     * capability lie. Zero-filled counters are NOT returned for an absent
+     * read: the media watchdog would treat them as confirmed inactivity.
+     */
+    override fun callStats(callId: String): BaresipNativePort.CallStats? {
+        if (!delegate.capabilities().callStats) return null
+        val stats = bridge.nativeCallStats(callId) ?: return null
+        return stats.toCallStats(rtcpRecent = rtcpFreshness.observe(callId, stats))
+    }
+
+    /**
      * One listener, delivered from both sources: registration events from
      * [delegate], dialog events from [bridge]. The #43 delegate currently
      * attaches no event source of its own, so no event is delivered twice;
@@ -321,5 +435,117 @@ class NativeBaresipDialogPort(
     override fun setEventListener(listener: (BaresipNativePort.Event) -> Unit) {
         delegate.setEventListener(listener)
         bridge.attachEventListener(listener)
+    }
+}
+
+/**
+ * Map one native read onto the engine-neutral [BaresipNativePort.CallStats].
+ *
+ * Only fields with real evidence are filled; everything else keeps the
+ * same honest-unknown fillers the Linphone path uses when its SDK exposes
+ * nothing (empty text, 0 rate/loss, `"unknown"` ICE). [rtcpRecent] is the
+ * one RTCP evidence bit: the shim has no RTCP RX bandwidth, only an RTCP
+ * report snapshot, so freshness is decided by [RtcpFreshnessTracker].
+ * Never fabricate an `"None"` encryption claim or a codec name.
+ */
+private fun NativeCallStats.toCallStats(rtcpRecent: Boolean): BaresipNativePort.CallStats =
+    BaresipNativePort.CallStats(
+        remotePeer = "",
+        sipCallId = "",
+        audioCodec = "",
+        audioSampleRateHz = audioSampleRateHz,
+        videoCodec = "",
+        encryption = "",
+        downloadKbps = audioRxBitrate / 1000f,
+        uploadKbps = audioTxBitrate / 1000f,
+        packetsRecv = saturatedInt(audioRxPackets + videoRxPackets),
+        packetsSent = saturatedInt(audioTxPackets + videoTxPackets),
+        bytesRecv = saturatedInt(audioRxBytes + videoRxBytes),
+        bytesSent = saturatedInt(audioTxBytes + videoTxBytes),
+        lossRateRxPercent = lossPercent(rtcpRxLost, rtcpRxSent),
+        lossRateTxPercent = lossPercent(rtcpTxLost, rtcpTxSent),
+        // No honest baresip source for discarded packets in this shim.
+        discardedPackets = 0,
+        jitterMs = rtcpRxJitterUs / 1000f,
+        roundTripMs = rtcpRttUs / 1000f,
+        iceState = "unknown",
+        rtcpRecent = rtcpRecent,
+    )
+
+/**
+ * The snapshot model is Int-based and per call; counters restart every
+ * call. Saturate instead of wrapping negative so a display can never show
+ * a negative packet count (a wrap would still be read as activity by the
+ * monitor, but only after >2 GiB in one call - unreachable in practice).
+ */
+private fun saturatedInt(value: Long): Int =
+    value.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+
+/** Loss percentage from an RTCP report pair; 0 when no report exists. */
+private fun lossPercent(lost: Long, received: Long): Float {
+    val lostNonNegative = lost.coerceAtLeast(0L)
+    val total = received.coerceAtLeast(0L) + lostNonNegative
+    if (total == 0L) return 0f
+    return (lostNonNegative.toDouble() * 100.0 / total.toDouble())
+        .toFloat()
+        .coerceIn(0f, 100f)
+}
+
+/**
+ * RTCP freshness for baresip.
+ *
+ * `stream_rtcp_stats` is a snapshot refreshed only when an RTCP SR/RR is
+ * processed, so a change of any report field between two reads is real
+ * evidence that RTCP arrived (our sent count also advances with every
+ * report while we transmit). Unlike a one-shot delta - which the first
+ * reader would consume, starving the watchdog when the in-call UI polls
+ * too - the last change time is kept per call, so every reader gets the
+ * same answer for [freshWindowMs] after the change.
+ *
+ * Residual limit, deliberately conservative: a peer whose reports are
+ * byte-identical for the whole window reads as no RTCP evidence. RTP
+ * counters still cover that case whenever media flows. Bounded LRU: a
+ * port can outlive many calls.
+ */
+class RtcpFreshnessTracker(
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val freshWindowMs: Long = DEFAULT_FRESH_WINDOW_MS,
+) {
+    private class Seen(var tuple: List<Long>) {
+        /** Long.MIN_VALUE = no report change observed yet. */
+        var changedAtMs: Long = Long.MIN_VALUE
+    }
+
+    private val seen = object : LinkedHashMap<String, Seen>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, Seen>?,
+        ): Boolean = size > MAX_TRACKED_CALLS
+    }
+
+    @Synchronized
+    fun observe(callId: String, stats: NativeCallStats): Boolean {
+        val tuple = listOf(
+            stats.rtcpRxSent, stats.rtcpRxLost, stats.rtcpRxJitterUs, stats.rtcpRttUs,
+            stats.rtcpTxSent, stats.rtcpTxLost, stats.rtcpTxJitterUs,
+        )
+        val now = nowMs()
+        val previous = seen[callId]
+        if (previous == null) {
+            // First read: the snapshot may be old, so it proves nothing yet.
+            seen[callId] = Seen(tuple)
+            return false
+        }
+        if (previous.tuple != tuple) {
+            previous.tuple = tuple
+            previous.changedAtMs = now
+        }
+        return previous.changedAtMs != Long.MIN_VALUE &&
+            now - previous.changedAtMs <= freshWindowMs
+    }
+
+    companion object {
+        /** Longer than the RFC 3550 report interval (2.5-7.5 s). */
+        const val DEFAULT_FRESH_WINDOW_MS: Long = 10_000L
+        const val MAX_TRACKED_CALLS: Int = 64
     }
 }

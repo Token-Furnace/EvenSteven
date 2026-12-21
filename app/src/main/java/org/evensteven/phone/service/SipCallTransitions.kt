@@ -780,6 +780,29 @@ object SipCallTransitions {
         listOfNotNull(active, secondary).none {
             it.callId != endingCallId && it.phase == CallPhase.INCOMING
         }
+
+    /**
+     * Issue #754: media is expected only on a fully active, unheld call.
+     * Hold (local, pending or remote) legitimately stops media - RTCP
+     * behaviour while held is engine/PBX dependent - so the media-inactivity
+     * watchdog pauses instead of deciding anything there.
+     */
+    fun mediaExpected(info: UnifiedCallInfo?): Boolean =
+        info != null && info.phase == CallPhase.ACTIVE && !info.isOnHold && !info.holdPending
+
+    /**
+     * Issue #754: the call is still up but no RTP/RTCP arrived from the peer
+     * for the whole inactivity window. Move the visible state to
+     * DISCONNECTING with the "connection lost" label before the coordinator
+     * ends the call through the normal hangup path. Null when the call is
+     * gone or already ended (idempotent, stale-safe like the other
+     * transitions).
+     */
+    fun mediaLost(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
+        if (current == null || current.callId != callKey) return null
+        if (current.phase == CallPhase.ENDED || current.phase == CallPhase.DISCONNECTING) return null
+        return current.copy(phase = CallPhase.DISCONNECTING, detailBadge = label)
+    }
 }
 
 // Top-level aliases for the nested result types (same underlying types).

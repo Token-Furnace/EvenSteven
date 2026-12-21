@@ -1849,6 +1849,55 @@ DebugRelaySkewTmp hits only this section's history line):
   warnings=37 preexisting (cert_date_wrong pre-existing from 2ca17fe6; no new
   string in this slice, just parity confirmed).
 
+## #749 — DTMF method verdict + no fake-entered digits (helper44)
+
+Base `origin/main` dd5ccb619. Per-engine method (code trace at head):
+- Linphone: RFC 2833 `telephone-event` RTP via `call.sendDtmf` (rc==0 gate in
+  `sendDtmfOnce`); `telephone-event`/`cn`/`red`/`t140` utility payloads are
+  preserved untouched by codec-preference application, so DTMF offers are
+  not stripped by user codec prefs. No SIP INFO path exists.
+- Baresip: `port.sendDtmf` behind the same `sendDtmfOnce` policy; production
+  native port capability `dtmf` defaults false, so it refuses explicit
+  Unsupported (never silent Ok) until a pinned libbaresip build stages it.
+- Gates in order: UI `canSendDtmf` (ACTIVE only) -> buffer append ->
+  coordinator `sendSipDtmf` (`dtmfTargetCall` ACTIVE-only + `DtmfPolicy`
+  normalize 0-9 * # A-D) -> engine `sendDtmfOnce` (held refusal digit-free).
+- Silent-drop found + fixed: the keypad appended the digit to the visible
+  buffer BEFORE the void coordinator send, so refused/failed digits looked
+  entered while nothing transmitted (matches the S25 UI-PASS/PBX-silence
+  evidence shape). Coordinator `sendDtmf` now returns Boolean (SIP engine
+  result propagated; cellular manager result propagated — see below) and
+  the buffer appends only on true. Refusals remain digit-free logged at
+  each gate (unchanged lines).
+- Checker follow-up (seat 143-ember-1797799706 DISAGREE, accepted): the
+  first cut returned unconditional `true` on the cellular branch, discarding
+  `CellularCallManager.sendDtmf` internal refusals (no-primary / callId
+  mismatch / non-ACTIVE) and tone-player failures — fake-entered remained
+  possible on cellular. Fixed: `CellularCallManager.sendDtmf` and
+  `CellularDtmf.send` (telecom-sim) now return Boolean (false on every
+  refusal / invalid digit / play exception; the exception is still swallowed
+  for tone-state safety, just no longer reported as success) and the
+  coordinator returns the manager result verbatim. Cellular true = gates
+  passed + tone player accepted the press (no transmission confirmation
+  exists on that path, unlike SIP rc==0) — received, never assumed. Pins:
+  3 new `CellularDtmfTest` acceptance cases + source pin now also asserts
+  CELLULAR propagation and the absence of the discard-and-true pattern.
+- Startup nuance (checker §2a, no code change): nothing in-repo explicitly
+  enables `telephone-event` at startup — its offer relies on the Linphone
+  SDK default while codec-preference application provably never disables
+  utility payloads. Only a real-leg/emulator SDP capture proves the offer;
+  listed under Owed.
+- Verification (es-ship builder, this tree, after checker follow-up):
+  targeted OnHold+Transitions BUILD SUCCESSFUL app tests=199 failures=0;
+  :telecom-sim:test CellularDtmfTest tests=12 failures=0 (9 pre-existing +
+  3 new acceptance pins); full :app:testDebugUnitTest BUILD SUCCESSFUL
+  app tests=1977 failures=0 errors=0 skipped=0
+  (-x verifyDebug16kNativeInputs stub precedent; builder journal corruption
+  stacks are known infra noise, exit 0 with totals).
+- Owed: S25 real-leg PBX decode evidence per digit (device lane via
+  claude-s25, calls-only rules) + emulator legs; pinned-libbaresip DTMF
+  accept semantics. #58 hold-refusal pins unchanged/green in full suite.
+
 ## #678 landscape incoming call Answer/Decline off-screen (helper44, Refs #678)
 
 Board claim 02:22Z helper44 #678 confirmed. Issue: landscape incoming call -
@@ -2508,3 +2557,113 @@ positive controls already on main unchanged.
   plus all other NOT-RUN/BLOCKED cells in `scripts/net_matrix/RESULTS.md`.
   Debug fixture headless provisioning for `useEmbeddedTailscale` /
   `mediaRelayPolicy` / `turnRelay*` remains missing in net_matrix.
+
+## #755 — Dead SIP TLS transport must not show "Online • OK" (helper44)
+
+Base `origin/main` 2940db1f6 (seat implemented off dd5ccb619; 4-commit
+series re-applied cleanly by coordinator, no conflicts). Test-first:
+`db0059c28` seam tests -> `bd22607e1` policy -> `7a988b4ed` Linphone ->
+`f7befa6b3` Baresip (+ checker E1/E2 fix cc02a09c6). Diff 7 files
++1088/-7 (production ≈409 incl. KDoc, tests ≈590; test-first acceptance
+accounts for the split).
+
+- Pure seam `TransportLivenessPolicy` (sip-api, #625/#689 shape), consumed
+  identically by both engines: `KEEPALIVE_INTERVAL_MS=30_000` (quarter of
+  the 120s expiry, below NAT idle timeouts), `DEAD_AFTER_MS=60_000` (2
+  missed windows, still < expiry), explicit `TransportFailure` inputs
+  (SOCKET_ERROR/KEEPALIVE_FAILURE/REGISTER_TIMEOUT) force DEAD at any
+  recency (policy capability — neither engine passes one today; both
+  detect DEAD by staleness only), never-registered = UNKNOWN (never claims
+  alive), first re-register immediate then the historical 3/6/12/20/30s
+  ladder (single source now — the full engine's private array deleted),
+  `honestRegistrationState(REGISTERED, DEAD) -> ERROR` +
+  detail "connection lost", and `deadEpisodeHoldsHonestError` (below).
+- Linphone: SDK-native keepalive stays (CRLF period 15s, pre-existing) but
+  surfaces no failure on the embedded-relay loopback leg, so a policy tick
+  probes `refreshRegister()` every 30s per established account (last
+  successful registration = Ok callback, elapsedRealtime anchor); DEAD
+  while core says Ok publishes honest ERROR once per episode via the same
+  `onRegistrationChanged` path the UI reads. Pure verdict fn
+  `linphoneKeepaliveTickAction` + `LinphoneKeepaliveTickTest` (6).
+  `scheduleTransientRecovery` first attempt now immediate (was 3s) —
+  acceptance-2 promptness; MAX_AUTO_RECOVERY_ATTEMPTS=6 so attempts 1..6
+  reach 0/3/6/12/20/30s (total window unchanged 71s).
+- Checker follow-up (seat 141-deepseek-1797803433 DISAGREE, accepted,
+  commit cc02a09c6): E1 — dead-episode suppression previously cleared on
+  ANY registration callback, so the tick's own probe induced
+  Refreshing/Progress callbacks that mapped back to REGISTERED
+  ("Online")/REGISTERING and flapped the honest ERROR. Fixed both
+  engines: suppression clears ONLY on establishing success (Linphone Ok,
+  Baresip REGISTERED); while dead-reported,
+  `deadEpisodeHoldsHonestError` holds REGISTERED/REGISTERING-mapped
+  callbacks to ERROR/"connection lost" at publish. E2 — ladder off-by-one
+  (30s rung unreachable at MAX=5) fixed by MAX=6 above. Pins: policy hold
+  matrix (2 tests), Baresip probe-REGISTERING hold (1 test); Linphone
+  glue remains pure-fn-tested only (honestly stated, no Robolectric).
+- Baresip: no native keepalive hook in port seam (`Feature`/`Capabilities`
+  checked) -> port-level: same policy via `port.register(refresh=true)`
+  through the #50 delayedScheduler/eventPoster seam, lazy-armed at first
+  established registration (never-registered engines schedule zero work).
+  Stated limitation: native `keepAliveIntervalSec` (25s default) is
+  carried to the shim but unobservable from this repo.
+- UI: "Online • OK" = REGISTERED + detail "OK" (SettingsLinesSections);
+  engines now publish ERROR/"connection lost" for known-dead transports —
+  no UI/strings change needed, engine-neutral by construction.
+- RED-on-base (seat, recorded): test commit alone ->
+  `:sip-api:test` EXIT=1 compileTestKotlin FAILED, 52x Unresolved
+  reference 'TransportLivenessPolicy'.
+- Verification (es-ship builder, coordinator tree, after checker fix):
+  targeted :sip-api:test 268/0 + :engine-baresip:test 10/0 +
+  LinphoneKeepaliveTickTest 6/0; full :app:testDebugUnitTest BUILD
+  SUCCESSFUL app tests=1983 failures=0 errors=0 skipped=0;
+  `python3 -I -m unittest discover -s scripts -p
+  'test_sip_api_boundary.py'` 17/0 (CI boundary fix: no bare engine class
+  names in sip-api comments). (-x verifyDebug16kNativeInputs stub
+  precedent.) Fresh different-model AGREE check on this head still owed
+  before queueing (prior check was DISAGREE on the pre-fix head).
+- Owed, NOT claimed: BASICS B5 emulator cells (idle 2/5/15/45min
+  screen-off backgrounded -> ring <=3s, PBX contact port stable), then
+  S20/S25 cells after the 20:20Z freeze lifts. Watch-items for B5: 30s
+  REGISTER probe fleet load unmeasured; post-Doze "Error • connection
+  lost" flash on wake is intended-but-visible.
+
+## #529 — Camera-switch tile: #489 testTag + gating pins (helper44)
+
+Base `origin/main` eebcb292a. Honest scope first: the tile itself already
+shipped via the #489 integration (#507) — `PixelInCallScreen` deck tile
+("Flip", `R.string.switch_camera` in all locales), gated
+`localVideoEnabled && canSwitchCamera`, tap → coordinator →
+`engine.switchCamera()`, plus PiP-preview tap. The issue's installed-build
+evidence predates that merge. What remained, done here (9 files +291/-8):
+- testTag aligned to the #489 catalog shape `incall_switch_camera_tile`
+  (was `incall_switch_camera`): InCallScreen + 5 catalog/doc id renames
+  (catalog_parity.py expectations, ui-catalog.md/.json, incall-incoming
+  partial, mini_catalog fixture).
+- Pure predicate `shouldShowSwitchCameraTile` (top-level + `InCallLogic`
+  object delegates, the established pattern) extracted from the inline
+  condition; SIP-only gating stays at the call site inside the deck.
+- Pins: InCallRegressionTest matrix (4-case + call overload incl. held)
+  and new InCallSwitchCameraTileTest (6 source pins: #489 tag shape,
+  label-from-strings, gate-inside-SIP-deck, tap wiring
+  tile→activity→coordinator→engine, Linphone enumeration mechanism,
+  Baresip honest-false mechanisms).
+- Per-engine mechanisms (traced, unchanged by this slice): Linphone
+  native — `switchCamera()` rotates `core.videoDevice` over
+  `videoDevicesList` minus StaticImage, false when <2 (name-substring
+  "front" guess exists only in initial `selectPreferredFrontCamera`);
+  Baresip port-level — `Feature.CAMERA_SWITCH` + ops exist, engine
+  returns false + category-only log on closed/!video/Unsupported/Error,
+  capability-gated `canSwitchCamera`; no production port impl yet.
+- Seat 134-super traced+implemented (loop timeout, tree harvested);
+  coordinator fixed 3 seat compile defects (missing object delegates,
+  unescaped `${result.*}` literals in pins, baresip source paths from
+  app-module cwd) — each reproduced on builder before fixing.
+- Verification (es-ship builder, this tree): targeted
+  InCallSwitchCameraTileTest+InCallRegressionTest 134/0; full
+  :app:testDebugUnitTest BUILD SUCCESSFUL app tests=2020 failures=0
+  errors=0 skipped=0; conformance `test_catalog_parity.py` 27/0.
+  (-x verifyDebug16kNativeInputs stub precedent.)
+- Owed, NOT claimed: instrumented two-camera proof (device/emulator
+  lane): tile node `incall_switch_camera_tile` in uiautomator dump,
+  tap flips capture device, remote side sees preview change. No
+  phone/emulator actions taken (freeze).

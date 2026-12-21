@@ -137,6 +137,24 @@ fun shouldShowRemoteVideoSurface(call: UnifiedCallInfo?): Boolean =
 fun shouldShowRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
     call != null && shouldShowVideoStage(call) && !remoteVideoActive(call)
 
+/**
+ * The front/back camera-switch tile is offered only when the local camera is
+ * sending and the engine can switch to another device (a second real camera or
+ * an engine-reported capability). A held call or a remote-video-off peer
+ * follows the same gate: [localVideoEnabled] is false while the local camera is
+ * paused/stopped, and [canSwitchCamera] is false when there is no second device
+ * or the engine reports no switch capability. SIP-only gating stays at the
+ * call site (the tile is only composed inside the SIP control deck), so this
+ * predicate stays transport-neutral like [shouldShowLocalVideoPip].
+ */
+fun shouldShowSwitchCameraTile(localVideoEnabled: Boolean, canSwitchCamera: Boolean): Boolean =
+    localVideoEnabled && canSwitchCamera
+
+/** Null call never shows the tile; otherwise delegates to the primitive form. */
+fun shouldShowSwitchCameraTile(call: UnifiedCallInfo?): Boolean =
+    call != null &&
+        shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)
+
 // ---------------------------------------------------------------------------
 // Video overlay: identity scrim + control auto-hide (media slice)
 // ---------------------------------------------------------------------------
@@ -995,6 +1013,17 @@ object InCallLogic {
     /** Delegates to the top-level [shouldShowRemoteVideoOffPlaceholder] (issue #631). */
     fun showRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.shouldShowRemoteVideoOffPlaceholder(call)
+
+    /** Delegates to the top-level [shouldShowSwitchCameraTile] (issue #529). */
+    fun shouldShowSwitchCameraTile(localVideoEnabled: Boolean, canSwitchCamera: Boolean): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowSwitchCameraTile(
+            localVideoEnabled = localVideoEnabled,
+            canSwitchCamera = canSwitchCamera,
+        )
+
+    /** Delegates to the top-level [shouldShowSwitchCameraTile] call overload (issue #529). */
+    fun shouldShowSwitchCameraTile(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowSwitchCameraTile(call)
 
     /** Alias for [showVideoStage] with nullable inputs (test-peer proposed name). */
     fun showsVideoStage(

@@ -82,6 +82,7 @@
     <string name="sip_video_not_available">Video nicht verfügbar</string>
     <string name="in_call_camera_failed">Kamera nicht verfügbar - Ihr Bild wird nicht gesendet</string>
     <string name="in_call_video_display_failed">Videoproblem - Sie sehen die andere Person möglicherweise nicht</string>
+    <string name="in_call_connection_lost">Verbindung unterbrochen</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameraerlaubnis verweigert - Video nicht gestartet</string>
     <string name="sip_call_rejected">Anruf abgelehnt: %1$s</string>
@@ -531,4 +532,11 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">Gesteuert über %1$s</string>
+    <string name="remote_control_banner_tap_to_end">Tippen, um Sitzung zu beenden</string>
+    <string name="remote_control_banner_cd">Fernsteuerung ist aktiv. Tippen, um die Sitzung zu beenden.</string>
+    <string name="remote_control_settings_title">Fernsteuerung (#489)</string>
+    <string name="remote_control_settings_subtitle">Wenn aktiviert, kann ein gekoppelter Controller diese App lesen und steuern. Sitzungen enden nach 5 Minuten Inaktivität. Ausschalten beendet jede aktive Sitzung.</string>
+    <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
 </resources>

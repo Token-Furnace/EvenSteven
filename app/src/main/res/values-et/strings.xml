@@ -82,6 +82,7 @@
     <string name="sip_video_not_available">Video pole saadaval</string>
     <string name="in_call_camera_failed">Kaamera pole saadaval - teie pilti ei saadeta</string>
     <string name="in_call_video_display_failed">Videokuva probleem - te ei pruugi teist inimest näha</string>
+    <string name="in_call_connection_lost">Ühendus katkes</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
     <string name="sip_call_rejected">Kõne tagasi lükatud: %1$s</string>
@@ -531,4 +532,11 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
+    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
+    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
+    <string name="remote_control_settings_title">Remote control (#489)</string>
+    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
+    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
 </resources>
