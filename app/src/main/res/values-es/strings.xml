@@ -538,6 +538,13 @@
     <string name="messages_mms_dismiss">Descartar</string>
     <string name="messages_mms_access_unavailable">Mensaje no disponible</string>
     <string name="messages_mms_empty_carrier_messages">Sin mensajes del operador</string>
+    <string name="counterjoin_sent_k_of_m">Enviados %1$d de %2$d</string>
+    <string name="counterjoin_too_many_parts">El mensaje es demasiado largo para enviarlo en partes; acórtalo</string>
+    <string name="counterjoin_pacer_refused">Se enviaron demasiadas partes de mensajes recientemente; inténtalo de nuevo más tarde</string>
+    <string name="counterjoin_offer_title">¿Enviar en partes?</string>
+    <string name="counterjoin_offer_sends_as">Se envía como %1$d partes en lugar de %2$d</string>
+    <string name="counterjoin_offer_original">Enviar el original</string>
+    <string name="counterjoin_offer_replacement">Enviar caracteres simples</string>
     <string name="retry_button">Reintentar</string>
     <string name="account_caller_id_name">Nombre de identificación de llamada:</string>
     <string name="account_caller_id_name_hint">Opcional, hasta 15 caracteres. Se muestra como tu nombre de llamada. Déjalo vacío para la búsqueda del operador.</string>

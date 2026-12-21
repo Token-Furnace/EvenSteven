@@ -550,6 +550,13 @@
     <string name="messages_mms_dismiss">Адхіліць</string>
     <string name="messages_mms_access_unavailable">Паведамленне недаступнае</string>
     <string name="messages_mms_empty_carrier_messages">Няма аператарскіх паведамленняў</string>
+    <string name="counterjoin_sent_k_of_m">Адпраўлена %1$d з %2$d</string>
+    <string name="counterjoin_too_many_parts">Паведамленне занадта доўгае, каб адправіць часткамі; скараціце яго</string>
+    <string name="counterjoin_pacer_refused">Нядаўна адпраўлена занадта шмат частак паведамленняў; паспрабуйце пазней</string>
+    <string name="counterjoin_offer_title">Адправіць часткамі?</string>
+    <string name="counterjoin_offer_sends_as">Адпраўляецца часткамі: %1$d замест %2$d</string>
+    <string name="counterjoin_offer_original">Адправіць арыгінал</string>
+    <string name="counterjoin_offer_replacement">Адправіць простыя сімвалы</string>
     <string name="retry_button">Паўтарыць</string>
     <string name="account_caller_id_name">Імя ідэнтыфікатара выкліку:</string>
     <string name="account_caller_id_name_hint">Неабавязкова, да 15 сімвалаў. Паказваецца як імя выкліку. Пакіньце пустым для пошуку аператара.</string>

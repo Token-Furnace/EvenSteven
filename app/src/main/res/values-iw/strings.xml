@@ -608,4 +608,12 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+
+    <string name="counterjoin_sent_k_of_m">נשלחו %1$d מתוך %2$d</string>
+    <string name="counterjoin_too_many_parts">ההודעה ארוכה מדי – נדרשים יותר מ-20 חלקים</string>
+    <string name="counterjoin_pacer_refused">השליחה נדחתה עקב מגבלת קצב השליחה</string>
+    <string name="counterjoin_offer_title">ההודעה תישלח במספר חלקים</string>
+    <string name="counterjoin_offer_sends_as">נשלח ב-%1$d חלקים במקום %2$d</string>
+    <string name="counterjoin_offer_original">מקור</string>
+    <string name="counterjoin_offer_replacement">חלופה</string>
 </resources>

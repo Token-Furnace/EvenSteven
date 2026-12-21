@@ -590,4 +590,11 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="counterjoin_sent_k_of_m">已傳送 %1$d / %2$d</string>
+    <string name="counterjoin_too_many_parts">分段數量過多</string>
+    <string name="counterjoin_pacer_refused">傳送速率受限，已拒絕傳送</string>
+    <string name="counterjoin_offer_title">分段傳送建議</string>
+    <string name="counterjoin_offer_sends_as">將分為 %1$d 段傳送，而非 %2$d 段</string>
+    <string name="counterjoin_offer_original">原始內容</string>
+    <string name="counterjoin_offer_replacement">替換內容</string>
 </resources>

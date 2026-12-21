@@ -608,4 +608,12 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+
+    <string name="counterjoin_sent_k_of_m">Надіслано %1$d з %2$d</string>
+    <string name="counterjoin_too_many_parts">Повідомлення задовге — потрібно понад 20 частин</string>
+    <string name="counterjoin_pacer_refused">Надсилання відхилено через обмеження темпу надсилання</string>
+    <string name="counterjoin_offer_title">Повідомлення буде надіслано частинами</string>
+    <string name="counterjoin_offer_sends_as">Буде надіслано %1$d частинами замість %2$d</string>
+    <string name="counterjoin_offer_original">Оригінал</string>
+    <string name="counterjoin_offer_replacement">Заміна</string>
 </resources>
