@@ -62,7 +62,7 @@ class SipAccountCardTurnOnTailscaleTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val actionText = ctx.getString(R.string.turn_on_builtin_tailscale)
         composeRule.onNodeWithText(actionText, substring = true).assertExists()
-        composeRule.onNodeWithTag("turn_on_builtin_tailscale").performClick()
+        composeRule.onNodeWithTag("settings_sip_turn_on_builtin_tailscale").performClick()
         assertEquals(1, turns.size)
     }
 
@@ -83,8 +83,52 @@ class SipAccountCardTurnOnTailscaleTest {
         }
         // Absence must be asserted with assertDoesNotExist: fetching the
         // semantics node throws AssertionError when nothing matches.
-        composeRule.onNodeWithTag("turn_on_builtin_tailscale").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_sip_turn_on_builtin_tailscale").assertDoesNotExist()
         composeRule.onNodeWithText(BUILT_IN_TAILSCALE_OFFLINE_DETAIL, substring = true)
+            .assertExists()
+    }
+
+    @Test
+    fun disabledAccountNeverShowsAction() {
+        composeRule.setContent {
+            MaterialTheme {
+                SipAccountCard(
+                    acc = account().copy(enabled = false),
+                    status = status(),
+                    onToggle = { _, _ -> },
+                    onEditClick = {},
+                    onDeleteClick = {},
+                    onTurnOnBuiltInTailscale = { throw AssertionError("must not fire") },
+                    builtInTailscaleEnabled = false,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("settings_sip_turn_on_builtin_tailscale")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun nonExactDetailNeverShowsAction() {
+        composeRule.setContent {
+            MaterialTheme {
+                SipAccountCard(
+                    acc = account(),
+                    status = AccountStatus(
+                        accountId = "acc-relay",
+                        state = RegistrationState.UNREGISTERED,
+                        detail = "Signaling proxy unavailable",
+                    ),
+                    onToggle = { _, _ -> },
+                    onEditClick = {},
+                    onDeleteClick = {},
+                    onTurnOnBuiltInTailscale = { throw AssertionError("must not fire") },
+                    builtInTailscaleEnabled = false,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("settings_sip_turn_on_builtin_tailscale")
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("Signaling proxy unavailable", substring = true)
             .assertExists()
     }
 }

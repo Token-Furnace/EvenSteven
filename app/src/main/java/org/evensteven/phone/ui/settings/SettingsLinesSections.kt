@@ -318,7 +318,7 @@ internal fun SipAccountCard(
                         onClick = onTurnOnBuiltInTailscale,
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("turn_on_builtin_tailscale"),
+                            .testTag("settings_sip_turn_on_builtin_tailscale"),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                     ) {
                         Text(

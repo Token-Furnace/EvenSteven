@@ -17815,7 +17815,7 @@
       },
       "states": [
         "visible only when acc.enabled && !builtInTailscaleEnabled && status.isBuiltInTailscaleOffline()",
-        "testTag = turn_on_builtin_tailscale",
+        "testTag = settings_sip_turn_on_builtin_tailscale (id == tag)",
         "status line shows '<state label> • <turn_on_builtin_tailscale>' in place of the raw built-in-offline detail"
       ],
       "actions": [

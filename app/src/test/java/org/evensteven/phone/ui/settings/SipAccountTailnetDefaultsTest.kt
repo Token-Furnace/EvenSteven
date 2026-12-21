@@ -11,6 +11,8 @@ import org.junit.Test
 /**
  * Issue #365: the per-account relay switch default. A saved choice always wins;
  * only a new account (null) follows the built-in Tailscale enabled state.
+ * Also hosts the issue #752 built-in-offline classifier matrix
+ * ([builtInOfflineActionMatchesOnlyTheExactRefusal]).
  */
 class SipAccountTailnetDefaultsTest {
 
