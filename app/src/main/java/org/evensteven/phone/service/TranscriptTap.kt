@@ -1,8 +1,9 @@
 package org.evensteven.phone.service
 
 import android.util.Log
+import org.evensteven.phone.sip.PcmChunk
+import org.evensteven.phone.sip.PcmChunkSink
 import org.evensteven.phone.sip.PcmTapDirection
-import org.evensteven.phone.sip.PcmTapSink
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
@@ -14,8 +15,9 @@ import java.util.concurrent.ConcurrentHashMap
  * NPU-transcript spike sink above the engine port: per-direction PCM tap that
  * writes 16 kHz mono 16-bit WAV files into app-private storage while enabled.
  *
- * Engine-neutral: both SIP engines push frames through [PcmTapSink]; this is
- * the app-side consumer that turns them into WAVs for the transcript spike.
+ * Debug aid: consumes the 16 kHz drain of the per-leg tap queue ([PcmChunkSink])
+ * and turns it into WAVs, so the captured audio can be inspected offline. The
+ * queue does the resampling; the WAV header is therefore honestly 16 kHz.
  * Filenames carry only the call token and the direction label (letters,
  * underscores and hyphens only - no numbers, no remote identity), never call
  * content. When [enabled] is false every entry point is inert: no files, no
@@ -24,30 +26,30 @@ import java.util.concurrent.ConcurrentHashMap
 class TranscriptTap(
     private val storageDir: File,
     private val enabled: () -> Boolean,
-) : PcmTapSink {
+) : PcmChunkSink {
 
     private val startedCalls = ConcurrentHashMap.newKeySet<String>()
     private val writers = ConcurrentHashMap<String, TapWriter>()
 
-    override fun tapStarted(callKey: String) {
+    fun tapStarted(callKey: String) {
         if (!enabled()) return
         startedCalls.add(callKey)
     }
 
-    override fun onPcmFrames(callKey: String, direction: PcmTapDirection, samples: ShortArray) {
+    override fun onChunk(chunk: PcmChunk) {
         if (!enabled()) return
-        if (!startedCalls.contains(callKey)) return
-        if (samples.isEmpty()) return
-        val key = keyOf(callKey, direction)
+        if (!startedCalls.contains(chunk.callKey)) return
+        if (chunk.sampleCount == 0) return
+        val key = keyOf(chunk.callKey, chunk.direction)
         var writer = writers[key]
         if (writer == null) {
-            writer = LiveWriter.open(storageDir, callKey, direction) ?: DeadWriter
+            writer = LiveWriter.open(storageDir, chunk.callKey, chunk.direction) ?: DeadWriter
             writers[key] = writer
         }
-        writer.write(samples)
+        writer.write(chunk.samples)
     }
 
-    override fun tapStopped(callKey: String) {
+    fun tapStopped(callKey: String) {
         startedCalls.remove(callKey)
         PcmTapDirection.values().forEach { direction ->
             writers.remove(keyOf(callKey, direction))?.close()

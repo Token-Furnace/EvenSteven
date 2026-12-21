@@ -52,8 +52,8 @@ class TranscriptionStubTest {
         listOf<Transcriber>(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()).forEach { t ->
             t.start()
             t.stop()
-            t.pushPcm(PcmTapDirection.NEAR, shortArrayOf(1, 2), 16000)
-            t.pushPcm(PcmTapDirection.FAR, shortArrayOf(3), 8000)
+            t.pushPcm(stubChunk(PcmTapDirection.NEAR, shortArrayOf(1, 2)))
+            t.pushPcm(stubChunk(PcmTapDirection.FAR, shortArrayOf(3)))
         }
     }
 
@@ -78,7 +78,17 @@ class TranscriptionStubTest {
         assertTrue(unavailable[2] is UnavailableReason.Backend)
         assertEquals(UnavailableReason.AllBackends, unavailable[3])
         // inert: frames dropped, stop safe, no partials/finals surfaced
-        engine.pushPcm(PcmTapDirection.NEAR, shortArrayOf(5), 16000)
+        engine.pushPcm(stubChunk(PcmTapDirection.NEAR, shortArrayOf(5)))
         engine.stop()
     }
+
+    private fun stubChunk(direction: PcmTapDirection, samples: ShortArray): PcmChunk =
+        PcmChunk(
+            callKey = "call",
+            direction = direction,
+            generation = 1L,
+            startSeq = 0L,
+            samples = samples,
+            capturedAtMs = 0L,
+        )
 }

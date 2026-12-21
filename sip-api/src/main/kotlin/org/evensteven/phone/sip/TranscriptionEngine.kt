@@ -1,34 +1,51 @@
 package org.evensteven.phone.sip
 
 /**
- * NPU-transcript spike: transcription backend fallback chain.
+ * Transcription backend selection and single-active-backend binding (#834).
  *
- * Selection order is fixed [TranscriptionBackendId.LITERT] ->
- * [TranscriptionBackendId.ORT_QNN] -> [TranscriptionBackendId.WHISPER_CPP]
- * regardless of [backends] list order; the first backend whose
- * [Transcriber.isAvailable] verdict is available wins and receives [start].
- * Every backend skipped for unavailability is reported through
- * [TranscriptionListener.onUnavailable] with its typed reason before the next
- * candidate is tried; when none is available the listener receives
- * [UnavailableReason.AllBackends] and the engine stays inert.
+ * Selection is EXPLICIT when [requested] is set (the settings choice): only
+ * that backend is considered and its unavailability is reported, never worked
+ * around. With [requested] == null the legacy spike fallback order applies
+ * ([TranscriptionBackendId.LITERT] -> [TranscriptionBackendId.ORT_QNN] ->
+ * [TranscriptionBackendId.WHISPER_CPP] -> product engines); that chain is not
+ * v1 product behavior, it only keeps the spike stubs working.
+ *
+ * The first available candidate receives [Transcriber.start]. Every backend
+ * skipped for unavailability is reported through [TranscriptionListener.onUnavailable]
+ * with its typed reason before the next candidate is tried; when none is
+ * available the listener receives [UnavailableReason.AllBackends] and the
+ * engine stays inert.
  *
  * The engine never throws: backend or listener failures are contained (a
  * crashing backend counts as unavailable and the chain continues). Starting is
- * the caller's gated decision (toggle on); this class assumes the caller
+ * the caller's gated decision (captions enabled); this class assumes the caller
  * enables transcription before calling [start].
  */
 class TranscriptionEngine(
     private val backends: List<Transcriber>,
     private val listener: TranscriptionListener,
+    /**
+     * Explicit backend requested by the settings choice; null keeps the
+     * legacy spike fallback order. A requested backend that is not in
+     * [backends] is reported unavailable, never silently replaced.
+     */
+    private val requested: TranscriptionBackendId? = null,
 ) {
 
     private var active: Transcriber? = null
     private var droppedBeforeStart = 0
 
-    /** Pick the first available backend in LITERT -> ORT_QNN -> WHISPER_CPP order. */
+    /** The bound backend, if any. */
+    fun activeBackend(): Transcriber? = active
+
+    /** Start the requested backend, or the first available in fallback order. */
     fun start() {
         if (active != null) return // already started: idempotent
-        val ordered = backends.sortedBy { priorityOf(it.id) }
+        val ordered = if (requested != null) {
+            backends.filter { it.id == requested }.sortedBy { priorityOf(it.id) }
+        } else {
+            backends.sortedBy { priorityOf(it.id) }
+        }
         for (candidate in ordered) {
             val verdict = safeAvailability(candidate)
             if (!verdict.available) {
@@ -57,16 +74,26 @@ class TranscriptionEngine(
     }
 
     /**
-     * Forward one PCM chunk to the active backend. Frames pushed before [start]
-     * (or after every backend proved unavailable) are dropped silently; the
-     * drop counter is bookkeeping only, nothing is logged per frame.
+     * Forward one drained 16 kHz chunk to the active backend. Chunks pushed
+     * before [start] (or after every backend proved unavailable) are dropped
+     * silently; the drop counter is bookkeeping only, nothing is logged per
+     * chunk.
      */
-    fun pushPcm(direction: PcmTapDirection, frames: ShortArray, sampleRateHz: Int) {
+    fun pushPcm(chunk: PcmChunk) {
         val current = active ?: run {
             droppedBeforeStart++
             return
         }
-        safe { current.pushPcm(direction, frames, sampleRateHz) }
+        safe { current.pushPcm(chunk) }
+    }
+
+    /**
+     * Pull-mode writer for one leg of the active backend, or null when the
+     * active backend is push-style (or nothing is active).
+     */
+    fun legWriter(callKey: String, direction: PcmTapDirection): LegPcmWriter? {
+        val current = active as? PullTranscriber ?: return null
+        return runCatching { current.legWriter(callKey, direction) }.getOrNull()
     }
 
     /** Bookkeeping counter of chunks dropped before a backend started. */
@@ -91,5 +118,8 @@ class TranscriptionEngine(
         TranscriptionBackendId.LITERT -> 0
         TranscriptionBackendId.ORT_QNN -> 1
         TranscriptionBackendId.WHISPER_CPP -> 2
+        TranscriptionBackendId.MLKIT_ADVANCED -> 3
+        TranscriptionBackendId.MOONSHINE -> 4
+        TranscriptionBackendId.MLKIT_BASIC -> 5
     }
 }

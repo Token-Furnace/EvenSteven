@@ -1,7 +1,6 @@
 package org.evensteven.phone.service
 
 import org.evensteven.phone.sip.BackendAvailability
-import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionBackendId
 
@@ -34,7 +33,7 @@ class WhisperCppTranscriber : Transcriber {
         // No-op until started; engine stop is idempotent.
     }
 
-    override fun pushPcm(direction: PcmTapDirection, frames: ShortArray, sampleRateHz: Int) {
+    override fun pushPcm(chunk: PcmChunk) {
         // No-op until the native runtime is bundled and this backend is active.
     }
 }

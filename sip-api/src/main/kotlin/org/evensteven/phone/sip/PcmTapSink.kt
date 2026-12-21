@@ -1,8 +1,8 @@
 package org.evensteven.phone.sip
 
 /**
- * NPU-transcript spike: engine-neutral PCM tap contract shared by every SIP
- * engine adapter (Linphone, baresip) and the app-side sink above the port.
+ * Engine-neutral PCM tap contract shared by every SIP engine adapter
+ * (Linphone, baresip) and the app-side sink above the port (#834).
  *
  * Directions: [NEAR] is this device's own uplink (microphone -> peer),
  * [FAR] is the peer's downlink (peer -> this device's playback). A tap
@@ -21,6 +21,17 @@ enum class PcmTapDirection {
  * frame of a call, [tapStopped] when the call ends (closes whatever the sink
  * opened for that call). Frames for an unknown/stopped call are dropped.
  *
+ * [onPcmFrames] carries the observed [sampleRateHz] of the frame: the tap
+ * seam must never assume 16 kHz (codec rates vary: 8 kHz G711, 16 kHz G722,
+ * 48 kHz Opus). Resampling to the decoder rate happens downstream on the
+ * consumer thread, never on the audio thread.
+ *
+ * Control callbacks ([tapPaused], [tapResumed], [tapNearMuted]) have no-op
+ * defaults so engines that do not implement them still compile; a sink that
+ * does care overrides them. Pause is per direction and per call; mute applies
+ * to the NEAR leg only (privacy: a muted microphone is never transcribed,
+ * FAR is unaffected).
+ *
  * Default-off: an engine or coordinator that has not enabled the tap never
  * calls these; a sink implementation must itself stay inert (no file I/O)
  * while disabled.
@@ -32,11 +43,28 @@ interface PcmTapSink {
 
     /**
      * One decoded PCM frame for [callKey] from [direction]. [samples] are
-     * 16-bit mono at the tap's negotiated rate (16 kHz for this spike);
-     * ownership stays with the caller, the sink must copy what it keeps.
+     * 16-bit mono at [sampleRateHz]; ownership stays with the caller, the sink
+     * must copy what it keeps.
      */
-    fun onPcmFrames(callKey: String, direction: PcmTapDirection, samples: ShortArray)
+    fun onPcmFrames(
+        callKey: String,
+        direction: PcmTapDirection,
+        samples: ShortArray,
+        sampleRateHz: Int,
+    )
 
     /** The call ended; stop tapping it and close what was opened for it. */
     fun tapStopped(callKey: String)
+
+    /** Media for this direction is paused (hold, SIM interruption, ...). */
+    fun tapPaused(callKey: String, direction: PcmTapDirection) {}
+
+    /** Media for this direction may flow again after a pause. */
+    fun tapResumed(callKey: String, direction: PcmTapDirection) {}
+
+    /**
+     * The microphone mute changed. While [muted] the NEAR direction must not
+     * be transcribed; FAR keeps flowing.
+     */
+    fun tapNearMuted(callKey: String, muted: Boolean) {}
 }

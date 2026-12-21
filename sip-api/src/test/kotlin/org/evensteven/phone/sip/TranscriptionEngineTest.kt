@@ -14,8 +14,22 @@ import org.junit.Test
  */
 class TranscriptionEngineTest {
 
-    private fun engine(backends: List<Transcriber>, listener: RecordingListener = RecordingListener()): TranscriptionEngine =
-        TranscriptionEngine(backends, listener)
+    private fun engine(
+        backends: List<Transcriber>,
+        listener: RecordingListener = RecordingListener(),
+        requested: TranscriptionBackendId? = null,
+    ): TranscriptionEngine = TranscriptionEngine(backends, listener, requested)
+
+    private var seq = 0L
+    private fun chunk(direction: PcmTapDirection, samples: ShortArray): PcmChunk =
+        PcmChunk(
+            callKey = "call",
+            direction = direction,
+            generation = 1L,
+            startSeq = seq.also { seq += samples.size },
+            samples = samples,
+            capturedAtMs = 0L,
+        )
 
     private class FakeTranscriber(
         override val id: TranscriptionBackendId,
@@ -43,9 +57,9 @@ class TranscriptionEngineTest {
             stopped++
         }
 
-        override fun pushPcm(direction: PcmTapDirection, frames: ShortArray, sampleRateHz: Int) {
+        override fun pushPcm(chunk: PcmChunk) {
             if (pushThrows) throw IllegalStateException("fake push crash")
-            pushed.add("dir=$direction frames=${frames.size} hz=$sampleRateHz")
+            pushed.add("dir=${chunk.direction} frames=${chunk.sampleCount} seq=${chunk.startSeq}")
         }
     }
 
@@ -141,7 +155,7 @@ class TranscriptionEngineTest {
             listener.unavailable
         )
         // stays inert: frames pushed afterwards are dropped silently, stop is a no-op
-        engine.pushPcm(PcmTapDirection.NEAR, shortArrayOf(1, 2), 16000)
+        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(1, 2)))
         engine.stop()
         assertEquals(0, listener.partials)
         assertEquals(0, listener.finals)
@@ -184,8 +198,8 @@ class TranscriptionEngineTest {
         val listener = RecordingListener()
         val engine = engine(listOf(backend), listener)
 
-        engine.pushPcm(PcmTapDirection.NEAR, shortArrayOf(7), 16000)
-        engine.pushPcm(PcmTapDirection.FAR, shortArrayOf(8, 9), 8000)
+        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(7)))
+        engine.pushPcm(chunk(PcmTapDirection.FAR, shortArrayOf(8, 9)))
 
         assertEquals(0, backend.pushed.size)
         assertEquals(2, engine.droppedBeforeStartCount())
@@ -193,10 +207,9 @@ class TranscriptionEngineTest {
         assertEquals(0, listener.finals)
 
         engine.start()
-        engine.pushPcm(PcmTapDirection.NEAR, shortArrayOf(7), 16000)
+        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(7)))
         assertEquals(1, backend.pushed.size)
         assertTrue(backend.pushed.first().contains("dir=NEAR"))
-        assertTrue(backend.pushed.first().contains("hz=16000"))
     }
 
     @Test
@@ -204,7 +217,7 @@ class TranscriptionEngineTest {
         val backend = FakeTranscriber(TranscriptionBackendId.LITERT, available = false, reason = "nope")
         val engine = engine(listOf(backend), RecordingListener())
         engine.start()
-        engine.pushPcm(PcmTapDirection.FAR, shortArrayOf(1), 16000)
+        engine.pushPcm(chunk(PcmTapDirection.FAR, shortArrayOf(1)))
         assertEquals(0, backend.pushed.size)
     }
 
@@ -216,7 +229,7 @@ class TranscriptionEngineTest {
             override fun isAvailable(): BackendAvailability = throw IllegalStateException("probe crash")
             override fun start() {}
             override fun stop() {}
-            override fun pushPcm(direction: PcmTapDirection, frames: ShortArray, sampleRateHz: Int) {}
+            override fun pushPcm(chunk: PcmChunk) {}
         }
         val whisper = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true)
         val listener = RecordingListener()
@@ -263,7 +276,7 @@ class TranscriptionEngineTest {
         val backend = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true, pushThrows = true)
         val engine = engine(listOf(backend), RecordingListener())
         engine.start()
-        engine.pushPcm(PcmTapDirection.NEAR, shortArrayOf(1), 16000) // must not throw
+        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(1))) // must not throw
         assertEquals(1, backend.started)
     }
 
@@ -280,5 +293,55 @@ class TranscriptionEngineTest {
         val report = listener.unavailable.first() as UnavailableReason.Backend
         assertEquals(TranscriptionBackendId.LITERT, report.backend)
         assertTrue(report.reason.contains("contract-violation"))
+    }
+
+    @Test
+    fun explicitRequestedBackendWinsOverFallbackOrder() {
+        val litert = FakeTranscriber(TranscriptionBackendId.LITERT, available = true)
+        val moonshine = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+        val listener = RecordingListener()
+        val engine = engine(listOf(litert, moonshine), listener, requested = TranscriptionBackendId.MOONSHINE)
+
+        engine.start()
+
+        assertEquals(0, litert.started)
+        assertEquals(1, moonshine.started)
+        assertTrue(listener.unavailable.isEmpty())
+    }
+
+    @Test
+    fun explicitRequestedBackendUnavailableIsReportedNeverReplaced() {
+        val litert = FakeTranscriber(TranscriptionBackendId.LITERT, available = true)
+        val mlkit = FakeTranscriber(
+            TranscriptionBackendId.MLKIT_ADVANCED,
+            available = false,
+            reason = "checkStatus=DOWNLOADABLE",
+        )
+        val listener = RecordingListener()
+        val engine = engine(listOf(litert, mlkit), listener, requested = TranscriptionBackendId.MLKIT_ADVANCED)
+
+        engine.start()
+
+        assertEquals(0, litert.started)
+        assertEquals(0, mlkit.started)
+        assertEquals(
+            listOf(
+                UnavailableReason.Backend(TranscriptionBackendId.MLKIT_ADVANCED, "checkStatus=DOWNLOADABLE"),
+                UnavailableReason.AllBackends,
+            ),
+            listener.unavailable
+        )
+    }
+
+    @Test
+    fun requestedBackendNotInListIsReportedAllBackends() {
+        val litert = FakeTranscriber(TranscriptionBackendId.LITERT, available = true)
+        val listener = RecordingListener()
+        val engine = engine(listOf(litert), listener, requested = TranscriptionBackendId.MOONSHINE)
+
+        engine.start()
+
+        assertEquals(0, litert.started)
+        assertEquals(listOf<UnavailableReason>(UnavailableReason.AllBackends), listener.unavailable)
     }
 }

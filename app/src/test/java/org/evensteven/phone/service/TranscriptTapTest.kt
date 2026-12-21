@@ -1,5 +1,7 @@
 package org.evensteven.phone.service
 
+import org.evensteven.phone.sip.PcmChunk
+import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.PcmTapDirection.FAR
 import org.evensteven.phone.sip.PcmTapDirection.NEAR
 import org.junit.Assert.assertArrayEquals
@@ -27,8 +29,8 @@ class TranscriptTapTest {
         try {
             val sink = tap(dir, enabled = false)
             sink.tapStarted("callOne")
-            sink.onPcmFrames("callOne", NEAR, shortArrayOf(1, 2, 3))
-            sink.onPcmFrames("callOne", FAR, shortArrayOf(4, 5))
+            sink.onChunk(chunk("callOne", NEAR, shortArrayOf(1, 2, 3)))
+            sink.onChunk(chunk("callOne", FAR, shortArrayOf(4, 5)))
             sink.tapStopped("callOne")
             assertTrue("disabled tap must not create files", dir.listFiles().orEmpty().isEmpty())
         } finally {
@@ -44,8 +46,8 @@ class TranscriptTapTest {
             sink.tapStarted("callOne")
             val near = shortArrayOf(1000, 2000, 3000)
             val far = shortArrayOf(-1000, -2000)
-            sink.onPcmFrames("callOne", NEAR, near)
-            sink.onPcmFrames("callOne", FAR, far)
+            sink.onChunk(chunk("callOne", NEAR, near))
+            sink.onChunk(chunk("callOne", FAR, far))
             sink.tapStopped("callOne")
 
             val nearFile = File(dir, "callOne-near.wav")
@@ -66,7 +68,7 @@ class TranscriptTapTest {
         val dir = File.createTempFile("tap", "early").apply { delete(); mkdir() }
         try {
             val sink = tap(dir, enabled = true)
-            sink.onPcmFrames("callOne", NEAR, shortArrayOf(7, 8))
+            sink.onChunk(chunk("callOne", NEAR, shortArrayOf(7, 8)))
             assertTrue("unstarted call must not create files", dir.listFiles().orEmpty().isEmpty())
         } finally {
             dir.deleteRecursively()
@@ -80,7 +82,7 @@ class TranscriptTapTest {
             val sink = tap(dir, enabled = true)
             sink.tapStarted("callTwo")
             val samples = shortArrayOf(11, 22, 33, 44)
-            sink.onPcmFrames("callTwo", NEAR, samples)
+            sink.onChunk(chunk("callTwo", NEAR, samples))
             sink.tapStopped("callTwo")
 
             val file = File(dir, "callTwo-near.wav")
@@ -94,7 +96,7 @@ class TranscriptTapTest {
             assertEquals(bytes.size - 44, dataSize)
 
             // Frames after the end must not reopen or extend the file.
-            sink.onPcmFrames("callTwo", NEAR, shortArrayOf(99))
+            sink.onChunk(chunk("callTwo", NEAR, shortArrayOf(99)))
             assertEquals(bytes.size, file.readBytes().size)
         } finally {
             dir.deleteRecursively()
@@ -107,8 +109,8 @@ class TranscriptTapTest {
         try {
             val sink = tap(dir, enabled = true)
             sink.tapStarted("cal l-123/../x@y")
-            sink.onPcmFrames("cal l-123/../x@y", NEAR, shortArrayOf(1))
-            sink.onPcmFrames("cal l-123/../x@y", FAR, shortArrayOf(2))
+            sink.onChunk(chunk("cal l-123/../x@y", NEAR, shortArrayOf(1)))
+            sink.onChunk(chunk("cal l-123/../x@y", FAR, shortArrayOf(2)))
             sink.tapStopped("cal l-123/../x@y")
             val names = dir.listFiles().orEmpty().map { it.name }.sorted()
             assertEquals(listOf("call-xy-far.wav", "call-xy-near.wav"), names)
@@ -119,6 +121,17 @@ class TranscriptTapTest {
             dir.deleteRecursively()
         }
     }
+
+    private var seq = 0L
+    private fun chunk(callKey: String, direction: PcmTapDirection, samples: ShortArray): PcmChunk =
+        PcmChunk(
+            callKey = callKey,
+            direction = direction,
+            generation = 1L,
+            startSeq = seq.also { seq += samples.size },
+            samples = samples,
+            capturedAtMs = 0L,
+        )
 
     private fun assertWav(file: File, samples: ShortArray) {
         val bytes = file.readBytes()
