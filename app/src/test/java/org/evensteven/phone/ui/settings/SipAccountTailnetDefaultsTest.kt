@@ -1,5 +1,9 @@
 package org.evensteven.phone.ui.settings
 
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.BUILT_IN_TAILSCALE_OFFLINE_DETAIL
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.isBuiltInTailscaleOffline
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,5 +35,32 @@ class SipAccountTailnetDefaultsTest {
         // fail-closed with "Built-in Tailscale offline" instead of silently
         // downgrading the account to a direct connection.
         assertTrue(defaultUseEmbeddedTailscale(saved = true, embeddedTailscaleEnabled = false))
+    }
+
+    @Test
+    fun builtInOfflineActionMatchesOnlyTheExactRefusal() {
+        // Issue #752: the one-tap remedy keys on the exact gate refusal
+        // detail + UNREGISTERED state — nothing broader (a REGISTERED
+        // or ERROR line must never offer to flip the built-in switch).
+        assertTrue(
+            AccountStatus("a", RegistrationState.UNREGISTERED, BUILT_IN_TAILSCALE_OFFLINE_DETAIL)
+                .isBuiltInTailscaleOffline()
+        )
+        assertFalse(
+            AccountStatus("a", RegistrationState.REGISTERED, BUILT_IN_TAILSCALE_OFFLINE_DETAIL)
+                .isBuiltInTailscaleOffline()
+        )
+        assertFalse(
+            AccountStatus("a", RegistrationState.ERROR, BUILT_IN_TAILSCALE_OFFLINE_DETAIL)
+                .isBuiltInTailscaleOffline()
+        )
+        assertFalse(
+            AccountStatus("a", RegistrationState.UNREGISTERED, "Signaling proxy unavailable")
+                .isBuiltInTailscaleOffline()
+        )
+        assertFalse(
+            AccountStatus("a", RegistrationState.UNREGISTERED, "")
+                .isBuiltInTailscaleOffline()
+        )
     }
 }
