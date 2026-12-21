@@ -229,6 +229,7 @@
     <string name="ts_embedded_needs_login">Anmelden, um dieses Gerät mit deinem Tailnet zu verbinden</string>
     <string name="ts_embedded_connected">Verbunden (%1$s) • Kein VPN-Slot belegt</string>
     <string name="ts_embedded_error">Fehler: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Aus (System-VPN aktiv)</string>
     <string name="ts_embedded_sign_in">Anmelden</string>
     <string name="ts_embedded_login_explainer">Um dich bei deinem Tailnet anzumelden, öffne den Browser oder kopiere den Link unten. Gerätehostname und Steuerungs-URL werden in Konfigurieren festgelegt.</string>
     <string name="ts_embedded_copy">Kopieren</string>

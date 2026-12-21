@@ -2714,3 +2714,39 @@ evidence predates that merge. What remained, done here (9 files +291/-8):
   (second engine joins [factories] only together with a real implementation
   and factory; absent persisted choice -> absentDefault Linphone today) is
   accurate.
+
+## #751 — Built-in Tailscale card honest OFF state (helper44)
+
+Base `origin/main` 32d63b9ba (seat implemented off 7a91fcee; patch applied
+clean, catalog regenerated). Diff 26 files +292/-103 (19 localepar files
+are one string each).
+- Leak confirmed at derivation: `embeddedTailscaleStatusText`
+  (SettingsSectionLogic) had no embeddedEnabled input; STOPPED + system
+  VPN connected returned SYSTEM_CONNECTED(argument = systemTailscaleIp)
+  — the 100.103.x system address entered card state; dot/icon also went
+  green from `state.systemConnected` alone. Lab6012 line derivation was
+  already honest and is untouched.
+- Fix: derivation gains `embeddedEnabled` — disabled always yields
+  OFF_SYSTEM_VPN (system VPN present) or OFF (existing `access_state_off`)
+  with null argument, winning over every embedded state incl. stale
+  RUNNING; `systemVpnAddress` is accepted but never placed in the result.
+  Enabled paths unchanged (CONNECTED carries only the embedded IP).
+  Card dot/icon/text/error-color all derive from the single derived kind.
+  New string `ts_embedded_off_system_vpn` = "Off (system VPN in use)" in
+  EN + all 18 locales (machine translations, plain).
+- Tests test-first (seat commits a4605b8b/2e364364 RED on base:
+  compileDebugUnitTestKotlin unresolved embeddedEnabled/OFF kinds):
+  SettingsSheetRegressionTest matrix (disabled×all-states -> OFF kinds
+  null-arg; enabled RUNNING -> embedded ip even with system address
+  present) + TailscaleCardOffGuardTest source pins. Seat-local Gradle
+  (stub tailscale AAR sha256 4703f2ce…, labeled stub; real-builder
+  sha-verify owed): targeted 69/0, full :app:testDebugUnitTest 2043/0
+  (140 classes) (-x verifyDebug16kNativeInputs stub precedent).
+  Coordinator re-verified on merged tree: locale parity failures=0,
+  build_ui_catalog --check errors=0 (entries=627), check_testtags 0.
+- Owed: real-builder (es-ship, currently down) compile/sha-verify;
+  S20/S25 visual proof (switch OFF + system VPN on -> "Off (system VPN
+  in use)", no 100.103.x, dot not green; toggle ON -> embedded address
+  only). Wording note: "Off (system VPN in use)" under the card title
+  (not literal "Built-in Tailscale: OFF ..." prefix); enabled+STOPPED
+  keeps the pre-existing subtitle wording by design.

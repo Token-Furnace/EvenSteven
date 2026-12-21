@@ -237,6 +237,7 @@
     <string name="ts_embedded_needs_login">Prisijunkite, kad susietumėte įrenginį su Tailnet</string>
     <string name="ts_embedded_connected">Prisijungta (%1$s) • VPN lizdas laisvas</string>
     <string name="ts_embedded_error">Klaida: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Išjungta (naudojamas sistemos VPN)</string>
     <string name="ts_embedded_sign_in">Prisijungti</string>
     <string name="ts_embedded_login_explainer">Norėdami prisijungti prie Tailnet, atidarykite naršyklę arba nukopijuokite žemiau esančią nuorodą. Įrenginio prieglobos vardas ir valdymo URL nustatomi konfigūracijoje.</string>
     <string name="ts_embedded_copy">Kopijuoti</string>

@@ -245,6 +245,7 @@
     <string name="ts_embedded_needs_login">سجّل الدخول لربط هذا الجهاز بشبكة Tailnet</string>
     <string name="ts_embedded_connected">متصل (%1$s) • بدون حجز VPN</string>
     <string name="ts_embedded_error">خطأ: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">غير مفعّل (VPN النظام قيد الاستخدام)</string>
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
     <string name="ts_embedded_login_explainer">لتسجيل الدخول إلى Tailnet، افتح المتصفح أو انسخ الرابط أدناه. يتم تعيين اسم الجهاز ورابط التحكم في التكوين.</string>
     <string name="ts_embedded_copy">نسخ</string>
