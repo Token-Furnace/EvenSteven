@@ -394,9 +394,11 @@ private fun overlayWindowsOf(hostView: View): List<RemoteControlWindow> {
     val activity = hostView.context.findActivity() ?: return emptyList()
     return WindowInspector.getGlobalWindowViews()
         .filter { window ->
+            // Attached, not VISIBLE: a sheet over a STOPPED activity reports
+            // not-visible to WindowManager, but its window is attached and
+            // readable — exactly the headless case bg tests need (#752).
             window !== hostView.rootView &&
                 window.isAttachedToWindow &&
-                window.windowVisibility == View.VISIBLE &&
                 window.composeViews().any { it.context.findActivity() === activity }
         }
         .flatMapIndexed { index, window ->
