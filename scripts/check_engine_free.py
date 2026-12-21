@@ -45,8 +45,6 @@ PROGUARD = Path("app/proguard-rules.pro")
 
 LANGUAGE_IMPORT = re.compile(r"(?m)^\s*import\s+org\.linphone\.")
 BARESIP_IMPORT = re.compile(r"(?m)^\s*import\s+org\.evensteven\.phone\.sip\.baresip\.")
-LANG_TOKEN = re.compile(r"org\.linphone\.")
-BARESIP_TOKEN = re.compile(r"org\.evensteven\.phone\.sip\.baresip\.")
 SYSTEM_LOAD_CALL = "System.load("
 ENGINE_KIND_TOKENS = (
     "SipEngineKind.BARESIP",
@@ -85,9 +83,11 @@ def _guard_window(text, needle, before=400):
 def _inside_baresip_native_guard(text, index):
     """True when index sits inside an `if (.. baresipNative ..) {` block."""
     guard = re.compile(r"if\s*\([^)]*\bbaresipNative\b[^)]*\)\s*\{")
+    saw_guard = False
     for m in guard.finditer(text):
         if m.start() >= index:
             continue
+        saw_guard = True
         depth = 1
         closed = False
         for ch in text[m.end():index]:
@@ -100,14 +100,31 @@ def _inside_baresip_native_guard(text, index):
                     break
         if not closed and depth >= 1:
             return True
+    single = re.compile(r"if\s*\([^)]*\bbaresipNative\b[^)]*\)\s*(?!\{)")
+    for m in single.finditer(text):
+        if m.start() >= index:
+            continue
+        semi = text.find(";", m.end())
+        if semi == -1 or index < semi:
+            if "{" not in text[m.end():index]:
+                return True
+    if saw_guard:
+        return False
+    window_start = max(0, index - 400)
+    j = text.rfind("baresipNative", window_start, index)
+    if j >= 0:
+        seg = text[j:index]
+        net = seg.count("{") - seg.count("}")
+        if net > 0:
+            return True
     return False
 
 
-def _token_lines(text, token):
+def _token_lines(text, token, import_re):
     """Line numbers (1-based) whose text contains token, skipping import lines."""
     hits = []
     for n, line in enumerate(text.splitlines(), 1):
-        if token in line and not re.match(r"\s*import\b", line):
+        if token in line and not import_re.match(line):
             hits.append(n)
     return hits
 
@@ -191,9 +208,9 @@ def problems(root):
                 out.append(f"{rel}: org.linphone import outside engineFull")
             if BARESIP_IMPORT.search(text):
                 out.append(f"{rel}: :engine-baresip import outside engineFull")
-            for n in _token_lines(text, "org.linphone."):
+            for n in _token_lines(text, "org.linphone.", LANGUAGE_IMPORT):
                 out.append(f"{rel}:{n}: org.linphone reference outside engineFull")
-            for n in _token_lines(text, "org.evensteven.phone.sip.baresip."):
+            for n in _token_lines(text, "org.evensteven.phone.sip.baresip.", BARESIP_IMPORT):
                 out.append(f"{rel}:{n}: :engine-baresip reference outside engineFull")
             if SYSTEM_LOAD_CALL in text:
                 for n, line in enumerate(text.splitlines(), 1):
@@ -217,9 +234,9 @@ def problems(root):
                 out.append(f"{rel}: org.linphone import in always-compiled test source")
             if BARESIP_IMPORT.search(text):
                 out.append(f"{rel}: :engine-baresip import in always-compiled test source")
-            for n in _token_lines(text, "org.linphone."):
+            for n in _token_lines(text, "org.linphone.", LANGUAGE_IMPORT):
                 out.append(f"{rel}:{n}: org.linphone reference in always-compiled test source")
-            for n in _token_lines(text, "org.evensteven.phone.sip.baresip."):
+            for n in _token_lines(text, "org.evensteven.phone.sip.baresip.", BARESIP_IMPORT):
                 out.append(f"{rel}:{n}: :engine-baresip reference in always-compiled test source")
 
     engine_full = root / ENGINE_FULL

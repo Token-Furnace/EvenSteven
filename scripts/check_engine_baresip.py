@@ -37,7 +37,8 @@ APP_PORT_DIR = Path("app/src/main/java/org/evensteven/phone/sip/baresip")
 # "LinphoneEngine" deliberately not a token: engine KDoc legitimately
 # references the other engine in comments; SDK dependence is banned via
 # the org.linphone token + import purity below.
-FORBIDDEN_TOKENS = ("org.linphone", "com.tutpro", "loadLibrary")
+# "System.load(" (paren directly after load) must not match System.loadLibrary(.
+FORBIDDEN_TOKENS = ("org.linphone", "com.tutpro", "loadLibrary", "System.load(")
 APP_LAYER_IMPORT = re.compile(
     r"^import\s+org\.evensteven\.phone\.(telecom|service|data|ui|push|network|messaging)\b",
     re.M,
@@ -83,6 +84,18 @@ def problems(root):
         m = APP_LAYER_IMPORT.search(text)
         if m:
             out.append(f"{rel}: app-layer import {m.group(0)!r}")
+
+    cpp_dir = root / MODULE / "src/main/cpp"
+    if cpp_dir.is_dir():
+        for path in sorted(cpp_dir.rglob("*")):
+            if not path.is_file() or path.suffix not in (".c", ".h"):
+                continue
+            ctext = path.read_text(encoding="utf-8", errors="replace")
+            crel = path.relative_to(root)
+            for n, line in enumerate(ctext.splitlines(), 1):
+                for token in ("org.linphone", "com.tutpro"):
+                    if token in line:
+                        out.append(f"{crel}:{n}: engine/native reference {token!r}")
 
     build_path = root / BUILD
     if not build_path.is_file():

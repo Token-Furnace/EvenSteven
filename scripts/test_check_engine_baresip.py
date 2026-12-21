@@ -121,6 +121,27 @@ class EngineBaresipBoundary(unittest.TestCase):
         p.write_text(p.read_text().replace("interface BaresipNativePort", "interface BaresipNativePortRemoved"))
         self.assert_problem("no longer declares")
 
+    # --- issue #21 acceptance B regression shapes (scripts/check_engine_baresip.py) ---
+
+    def test_system_load_call_in_module_kotlin_fails(self):
+        self.append(PORT, '\nval l = System.load("/tmp/libbaresip.so")\n')
+        self.assert_problem("System.load(")
+
+    def test_system_load_library_not_matched_by_system_load_call(self):
+        self.append(PORT, '\nval l = System.loadLibrary("baresip")\n')
+        found = eng.problems(self.root)
+        self.assertFalse(any("'System.load('" in p for p in found), found)
+
+    def test_linphone_token_in_module_cpp_fails(self):
+        leak = self.root / "engine-baresip/src/main/cpp/leak_probe.c"
+        leak.write_text('#include <stdio.h>\n// org.linphone.core.Factory leak\n', encoding="utf-8")
+        self.assert_problem("engine/native reference 'org.linphone'")
+
+    def test_tutpro_token_in_module_cpp_header_fails(self):
+        leak = self.root / "engine-baresip/src/main/cpp/leak_probe.h"
+        leak.write_text('#include <com.tutpro.evil.h>\n', encoding="utf-8")
+        self.assert_problem("engine/native reference 'com.tutpro'")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
