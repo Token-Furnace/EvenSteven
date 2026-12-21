@@ -1,12 +1,15 @@
 package org.evensteven.phone.ui.dialpad
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import org.evensteven.phone.model.DialpadSkin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -63,6 +66,33 @@ class DialpadCallButtonsSemanticsTest {
         setSipAudioVideoContent(DialpadSkin.MINIMAL_FLAT, events)
 
         assertSipAudioVideoDescriptionsAndClicks(events)
+    }
+
+    @Test
+    fun dialpadKeysMergeDigitAndLettersIntoTheClickableNode() {
+        // #8 census follow-up: a dialpad key is one TalkBack focus stop.
+        // The digit and its letter sub-label merge into the clickable
+        // node's text instead of surfacing as separate text nodes.
+        val taps = mutableListOf<String>()
+        composeRule.setContent {
+            MaterialTheme {
+                DialpadKeypadRows(
+                    skin = DialpadSkin.CLASSIC_CIRCLES,
+                    onKeyTap = { taps += it.digit },
+                    onKeyLongPress = {}
+                )
+            }
+        }
+
+        val key2 = composeRule.onNodeWithTag("dialpad_key_2")
+        key2.assertHasClickAction()
+        val texts = key2.fetchSemanticsNode().config[SemanticsProperties.Text]
+            .map { it.text }
+        assertTrue("merged key text should carry the digit: $texts", texts.any { it.contains("2") })
+        assertTrue("merged key text should carry the letters: $texts", texts.any { it.contains("ABC") })
+
+        key2.performClick()
+        assertEquals(listOf("2"), taps)
     }
 
     private fun setSipAudioVideoContent(skin: DialpadSkin, events: MutableList<String>) {
