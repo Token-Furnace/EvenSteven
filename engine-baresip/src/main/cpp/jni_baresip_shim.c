@@ -1,5 +1,5 @@
 /*
- * EvenSteven libbaresip JNI shim (issue #44, build s1-baresip44-002).
+ * EvenSteven libbaresip JNI shim (issue #44, build s1-baresip44-003).
  *
  * Implements the JNI entry points declared by
  * org.evensteven.phone.sip.baresip.JniBaresipBridge (account lifecycle)
@@ -988,7 +988,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeRevisionString(JNIE
 {
     (void)thiz;
     remember_vm(env);
-    return (*env)->NewStringUTF(env, "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-002");
+    return (*env)->NewStringUTF(env, "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-003");
 }
 
 JNIEXPORT jint JNICALL
@@ -996,13 +996,18 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeCapabilities(JNIEnv
 {
     (void)env;
     (void)thiz;
-    /* TLS=1 SRTP=2 DTLS=4 AUDIO=1<<8 (mirrors NativeBaresipPort CAP_*).
-     * SRTP/DTLS/AUDIO bits follow actual module-load outcomes. */
+    /* TLS=1 SRTP=2 DTLS=4 CALL_STATS=1<<6 AUDIO=1<<8 (mirrors
+     * NativeBaresipPort CAP_*). SRTP/DTLS/AUDIO bits follow actual
+     * module-load outcomes. CALL_STATS is compile-time: this shim always
+     * exports nativeCallStatsOp and reads only public baresip/re API
+     * (stream metrics + RTCP stats), so the bit is honest whenever this
+     * library is loaded. */
     int mask = (1 << 0); /* TLS: OpenSSL is linked in, always present. */
     if (g_mod_srtp)
         mask |= (1 << 1);
     if (g_mod_dtls)
         mask |= (1 << 2);
+    mask |= (1 << 6);
     if (g_mod_aaudio)
         mask |= (1 << 8);
     return (jint)mask;
@@ -1378,6 +1383,117 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeDialogStateOp
     if (snap.ua)
         mem_deref(snap.ua);
     return state;
+}
+
+/* ------------------------------------------------------------------ */
+/* Per-call media statistics (#754 Defect A on baresip)                */
+/* ------------------------------------------------------------------ */
+
+/* Slot layout of nativeCallStatsOp's jlongArray. Keep in sync with
+ * NativeCallStats in BaresipDialogPort.kt. Every value is a real counter
+ * read from the pinned baresip/re public API: stream metrics
+ * (baresip.h stream_metric_get_*) and stream_rtcp_stats
+ * (re_rtp.h struct rtcp_stats). An absent stream stays 0, which the
+ * Kotlin side treats as "no received media", never as a fabricated rate. */
+enum call_stats_slot {
+    CS_AUDIO_RX_PACKETS = 0,
+    CS_AUDIO_RX_BYTES,
+    CS_AUDIO_TX_PACKETS,
+    CS_AUDIO_TX_BYTES,
+    CS_AUDIO_RX_BITRATE, /* bits/s, baresip 3 s window */
+    CS_AUDIO_TX_BITRATE,
+    CS_AUDIO_RX_ERR,
+    CS_AUDIO_TX_ERR,
+    CS_VIDEO_RX_PACKETS,
+    CS_VIDEO_RX_BYTES,
+    CS_VIDEO_TX_PACKETS,
+    CS_VIDEO_TX_BYTES,
+    CS_VIDEO_RX_BITRATE,
+    CS_VIDEO_TX_BITRATE,
+    CS_VIDEO_RX_ERR,
+    CS_VIDEO_TX_ERR,
+    CS_RTCP_RX_SENT,    /* RTP packets the peer received, as of its last RTCP */
+    CS_RTCP_RX_LOST,
+    CS_RTCP_RX_JIT_US,
+    CS_RTCP_RTT_US,
+    CS_RTCP_TX_SENT,    /* our RTP packets sent, per the last RTCP snapshot */
+    CS_RTCP_TX_LOST,
+    CS_RTCP_TX_JIT_US,
+    CS_AUDIO_RX_SRATE,
+    CS_SLOT_COUNT
+};
+
+/* Eight consecutive RTP slots for one stream; all-zero for an absent one. */
+static void fill_rtp_slots(jlong *v, const struct stream *strm)
+{
+    if (!strm)
+        return;
+    v[0] = (jlong)stream_metric_get_rx_n_packets(strm);
+    v[1] = (jlong)stream_metric_get_rx_n_bytes(strm);
+    v[2] = (jlong)stream_metric_get_tx_n_packets(strm);
+    v[3] = (jlong)stream_metric_get_tx_n_bytes(strm);
+    v[4] = (jlong)stream_metric_get_rx_bitrate(strm);
+    v[5] = (jlong)stream_metric_get_tx_bitrate(strm);
+    v[6] = (jlong)stream_metric_get_rx_n_err(strm);
+    v[7] = (jlong)stream_metric_get_tx_n_err(strm);
+}
+
+JNIEXPORT jlongArray JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeCallStatsOp(
+    JNIEnv *env, jobject thiz, jstring call_id)
+{
+    (void)thiz;
+    char cid_b[128];
+    const char *v_cid = jstring_get(env, call_id, cid_b, sizeof(cid_b));
+    if (!g_initialized || !v_cid)
+        return NULL;
+    struct call_snapshot snap;
+    if (snapshot_call(v_cid, 0, &snap) != 0 || snap.ended || !snap.call) {
+        if (snap.call)
+            mem_deref(snap.call);
+        if (snap.ua)
+            mem_deref(snap.ua);
+        return NULL;
+    }
+
+    jlong v[CS_SLOT_COUNT];
+    memset(v, 0, sizeof(v));
+
+    struct audio *au = call_audio(snap.call);
+    struct video *vid = call_video(snap.call);
+    struct stream *as = audio_strm(au);
+    struct stream *vs = video_strm(vid);
+
+    fill_rtp_slots(v + CS_AUDIO_RX_PACKETS, as);
+    fill_rtp_slots(v + CS_VIDEO_RX_PACKETS, vs);
+
+    /* rx/tx are snapshots refreshed only when an RTCP SR/RR is processed
+     * (stream_process_rtcp -> rtcp_stats), so a change between two reads is
+     * real RTCP evidence, not an RTP-derived guess. */
+    const struct rtcp_stats *rtcp = stream_rtcp_stats(as);
+    if (rtcp) {
+        v[CS_RTCP_RX_SENT] = (jlong)rtcp->rx.sent;
+        v[CS_RTCP_RX_LOST] = (jlong)rtcp->rx.lost;
+        v[CS_RTCP_RX_JIT_US] = (jlong)rtcp->rx.jit;
+        v[CS_RTCP_RTT_US] = (jlong)rtcp->rtt;
+        v[CS_RTCP_TX_SENT] = (jlong)rtcp->tx.sent;
+        v[CS_RTCP_TX_LOST] = (jlong)rtcp->tx.lost;
+        v[CS_RTCP_TX_JIT_US] = (jlong)rtcp->tx.jit;
+    }
+    const struct aucodec *ac = audio_codec(au, false);
+    if (ac)
+        v[CS_AUDIO_RX_SRATE] = (jlong)ac->srate;
+
+    /* The call ref keeps the streams alive until the reads above are done. */
+    mem_deref(snap.call);
+    if (snap.ua)
+        mem_deref(snap.ua);
+
+    jlongArray out = (*env)->NewLongArray(env, CS_SLOT_COUNT);
+    if (!out)
+        return NULL;
+    (*env)->SetLongArrayRegion(env, out, 0, CS_SLOT_COUNT, v);
+    return out;
 }
 
 JNIEXPORT void JNICALL
