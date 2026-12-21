@@ -13,7 +13,6 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.ui.settings.SipAccountCard
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -82,10 +81,9 @@ class SipAccountCardTurnOnTailscaleTest {
                 )
             }
         }
-        assertTrue(
-            composeRule.onNodeWithTag("turn_on_builtin_tailscale")
-                .fetchSemanticsNode() == null
-        )
+        // Absence must be asserted with assertDoesNotExist: fetching the
+        // semantics node throws AssertionError when nothing matches.
+        composeRule.onNodeWithTag("turn_on_builtin_tailscale").assertDoesNotExist()
         composeRule.onNodeWithText(BUILT_IN_TAILSCALE_OFFLINE_DETAIL, substring = true)
             .assertExists()
     }
