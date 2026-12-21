@@ -19,41 +19,61 @@ class SmsProofFlightReceivers : FlightRecorderExtraSmsReceivers {
 
     private val rejectedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val result = runCatching { intent.getIntExtra("result", -1) }.getOrDefault(-1)
-            FlightSmsRxRecorder.emit(
-                SmsRxCode.REJECTED,
-                f = mapOf(
-                    "result" to result,
-                    "result_code" to resultCodeName(result),
-                    "sub_id" to subscriptionOf(intent),
-                    "extra_names" to runCatching { intent.extras?.keySet()?.toList() }.getOrDefault(emptyList()),
-                ),
-                sub = subscriptionOf(intent),
-            )
+            // One delivery per receiver call: bind a fresh id (which also clears any
+            // stale terminal flag on this thread) and clear it afterwards, so a
+            // REJECTED/SIM_FULL on main can neither eat the next delivery's terminal
+            // nor inherit a stale id (spec B.5 exactly one terminal per intent).
+            val rxId = FlightSmsRxRecorder.nextRxId().takeIf { it.isNotEmpty() } ?: "rx-rejected"
+            FlightSmsRxRecorder.bindRxId(rxId)
+            try {
+                val result = runCatching { intent.getIntExtra("result", -1) }.getOrDefault(-1)
+                FlightSmsRxRecorder.emit(
+                    SmsRxCode.REJECTED,
+                    f = mapOf(
+                        "result" to result,
+                        "result_code" to resultCodeName(result),
+                        "sub_id" to subscriptionOf(intent),
+                        "extra_names" to runCatching { intent.extras?.keySet()?.toList() }.getOrDefault(emptyList()),
+                    ),
+                    sub = subscriptionOf(intent),
+                    id = rxId,
+                )
+            } finally {
+                FlightSmsRxRecorder.clearRxId()
+            }
         }
     }
 
     private val simFullReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            FlightSmsRxRecorder.emit(
-                SmsRxCode.SIM_FULL,
-                f = mapOf(
-                    "extra_names" to runCatching { intent.extras?.keySet()?.toList() }.getOrDefault(emptyList()),
-                    "sub_id" to subscriptionOf(intent),
-                ),
-                sub = subscriptionOf(intent),
-            )
+            val rxId = FlightSmsRxRecorder.nextRxId().takeIf { it.isNotEmpty() } ?: "rx-simfull"
+            FlightSmsRxRecorder.bindRxId(rxId)
+            try {
+                FlightSmsRxRecorder.emit(
+                    SmsRxCode.SIM_FULL,
+                    f = mapOf(
+                        "extra_names" to runCatching { intent.extras?.keySet()?.toList() }.getOrDefault(emptyList()),
+                        "sub_id" to subscriptionOf(intent),
+                    ),
+                    sub = subscriptionOf(intent),
+                    id = rxId,
+                )
+            } finally {
+                FlightSmsRxRecorder.clearRxId()
+            }
         }
     }
 
     override fun register(context: Context?, hooks: FlightRecorderHooks) {
         if (!hooks.recording) return
         val c = context ?: return
+        // B.6: listener callbacks run on the recorder executor, never on main.
+        val handler = hooks.recorderHandler()
         runCatching {
-            c.registerReceiver(rejectedReceiver, IntentFilter(Telephony.Sms.Intents.SMS_REJECTED_ACTION))
+            c.registerReceiver(rejectedReceiver, IntentFilter(Telephony.Sms.Intents.SMS_REJECTED_ACTION), null, handler)
         }
         runCatching {
-            c.registerReceiver(simFullReceiver, IntentFilter(Telephony.Sms.Intents.SIM_FULL_ACTION))
+            c.registerReceiver(simFullReceiver, IntentFilter(Telephony.Sms.Intents.SIM_FULL_ACTION), null, handler)
         }
     }
 

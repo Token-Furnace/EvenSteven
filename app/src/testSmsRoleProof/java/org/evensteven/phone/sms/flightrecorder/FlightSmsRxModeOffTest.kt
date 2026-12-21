@@ -19,6 +19,10 @@ class FlightSmsRxModeOffTest {
             registered++
             return null
         }
+        override fun registerReceiver(receiver: android.content.BroadcastReceiver?, filter: android.content.IntentFilter?, broadcastPermission: String?, handler: android.os.Handler?): android.content.Intent? {
+            registered++
+            return null
+        }
         override fun unregisterReceiver(receiver: android.content.BroadcastReceiver?) { registered-- }
     }
 

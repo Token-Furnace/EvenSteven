@@ -19,7 +19,9 @@ import java.io.File
  */
 class FlightSmsRxReceiverExitTableTest {
 
-    private fun fakeContext(): Context = object : android.content.ContextWrapper(null) {}
+    private fun fakeAppContext(): Context = object : android.content.ContextWrapper(null) {
+        override fun getApplicationContext(): android.content.Context = this
+    }
 
     private class FakeIntent(action: String) : Intent(action) {
         private val stored = action
@@ -33,7 +35,7 @@ class FlightSmsRxReceiverExitTableTest {
     private fun startCapture(root: File): FakeFlightPlatform {
         val fake = FakeFlightPlatform(root)
         FlightRecorderHooks.testPlatform = fake
-        FlightRecorderHooks.start(fakeContext())
+        FlightRecorderHooks.start(fakeAppContext())
         FlightSmsRxRecorder.monoClock = { 1_000_000L }
         return fake
     }
@@ -72,7 +74,7 @@ class FlightSmsRxReceiverExitTableTest {
         startCapture(root)
         try {
             val receiver = SmsDeliveryEligibilityReceiver()
-            receiver.onReceive(fakeContext(), FakeIntent("android.provider.Telephony.SMS_RECEIVED"))
+            receiver.onReceive(fakeAppContext(), FakeIntent("android.provider.Telephony.SMS_RECEIVED"))
             waitForFinish(root)
             assertShape(lines(root), "EXIT_NOT_SMS_ACTION")
         } finally { stopCapture() }
@@ -84,9 +86,97 @@ class FlightSmsRxReceiverExitTableTest {
         startCapture(root)
         try {
             val receiver = SmsDeliveryEligibilityReceiver()
-            receiver.onReceive(fakeContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
+            receiver.onReceive(fakeAppContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
             waitForFinish(root)
             assertShape(lines(root), "EXIT_GATE_EXCEPTION")
+        } finally { stopCapture() }
+    }
+
+    private class FakeHeldGate : org.evensteven.smsprovider.SmsRoleGate {
+        override fun isSmsRoleHeld(): Boolean = true
+    }
+
+    private class ExitIntake(
+        private val outcome: IntakeOutcome? = null,
+        private val throwIt: Boolean = false,
+        private val terminal: org.evensteven.flightrecorder.SmsRxCode? = null,
+    ) : SmsCompleteMessageIntake() {
+        override fun accept(intent: android.content.Intent, role: org.evensteven.smsprovider.SmsRoleGate,
+                           contacts: org.evensteven.smsprovider.ContactLookup, durable: Boolean): IntakeOutcome {
+            if (throwIt) throw RuntimeException("worker boom")
+            terminal?.let { FlightSmsRxRecorder.emit(it, f = mapOf("probe" to "exit")) }
+            return outcome ?: IntakeOutcome.Refused
+        }
+    }
+
+    private fun completeOutcome(): IntakeOutcome.Complete = IntakeOutcome.Complete(
+        message = org.evensteven.smsinbound.AssembledMessage(
+            key = org.evensteven.smsinbound.MessageKey(1, "+15550001111", 7),
+            body = "hello", partCount = 1, completedAt = 100L,
+        ),
+        contact = org.evensteven.smsprovider.ContactResult.Found,
+        wireIdentity = "wire-table",
+        alertAllowed = true,
+    )
+
+    private fun receiverWith(
+        intake: SmsCompleteMessageIntake,
+        delivery: (android.content.Context, IntakeOutcome.Complete) -> Unit = { _, _ -> },
+    ): SmsDeliveryEligibilityReceiver =
+        SmsDeliveryEligibilityReceiver(intake, {}, delivery) { FakeHeldGate() }
+
+    @Test
+    fun decodeExitThroughReceiver() {
+        val root = File("/var/tmp/opencode/partC-exit-decode-${System.nanoTime()}").apply { mkdirs() }
+        startCapture(root)
+        try {
+            val receiver = receiverWith(ExitIntake(terminal = org.evensteven.flightrecorder.SmsRxCode.EXIT_DECODE_FAILED))
+            receiver.onReceive(fakeAppContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
+            waitForFinish(root)
+            assertShape(lines(root), "EXIT_DECODE_FAILED")
+        } finally { stopCapture() }
+    }
+
+    @Test
+    fun intakeExitThroughReceiver() {
+        val root = File("/var/tmp/opencode/partC-exit-intake-${System.nanoTime()}").apply { mkdirs() }
+        startCapture(root)
+        try {
+            val receiver = receiverWith(ExitIntake(terminal = org.evensteven.flightrecorder.SmsRxCode.EXIT_PART_MISMATCH))
+            receiver.onReceive(fakeAppContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
+            waitForFinish(root)
+            assertShape(lines(root), "EXIT_PART_MISMATCH")
+        } finally { stopCapture() }
+    }
+
+    @Test
+    fun workerExceptionExitThroughReceiver() {
+        val root = File("/var/tmp/opencode/partC-exit-workerex-${System.nanoTime()}").apply { mkdirs() }
+        startCapture(root)
+        try {
+            val receiver = receiverWith(ExitIntake(throwIt = true))
+            receiver.onReceive(fakeAppContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
+            waitForFinish(root)
+            assertShape(lines(root), "EXIT_EXCEPTION")
+        } finally { stopCapture() }
+    }
+
+    @Test
+    fun alertScreeningExitThroughReceiver() {
+        val root = File("/var/tmp/opencode/partC-exit-screen-${System.nanoTime()}").apply { mkdirs() }
+        startCapture(root)
+        try {
+            val receiver = receiverWith(
+                ExitIntake(outcome = completeOutcome()),
+            ) { _, _ ->
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.SmsRxCode.EXIT_SCREENING_BLOCKED,
+                    f = mapOf("reason" to "deny", "stage" to "delivery_runtime"),
+                )
+            }
+            receiver.onReceive(fakeAppContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
+            waitForFinish(root)
+            assertShape(lines(root), "EXIT_SCREENING_BLOCKED")
         } finally { stopCapture() }
     }
 }

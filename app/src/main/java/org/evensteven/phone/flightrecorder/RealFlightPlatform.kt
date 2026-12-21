@@ -92,6 +92,8 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
         return Handler(looper)
     }
 
+    override fun handlerFor(loop: FlightRecorderLoop): Handler? = handlerOf(loop)
+
     // ---------------------------------------------------------- telephony cb
 
     private var telephonyDelegate: HooksTelephonyCallback? = null

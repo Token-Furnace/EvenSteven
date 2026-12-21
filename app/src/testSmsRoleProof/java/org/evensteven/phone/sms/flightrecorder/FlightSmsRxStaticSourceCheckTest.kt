@@ -5,9 +5,11 @@ import org.junit.Test
 import java.io.File
 
 /**
- * PART C slice 1 (spec B.5): no silent hole can grow back - every
- * `return IntakeOutcome.Refused` and every `catch` in the three receive-path
- * classes is preceded by (or contains) a recorder call. Parses the .kt sources.
+ * PART C slice 1 (spec B.5): no silent hole can grow back - every early return
+ * (`IntakeOutcome.Refused`, `clearPending()`, RoleLost/Duplicate/Pending,
+ * `DurableDeliveryResult(...)`, `roleLost(...)`) and every `catch` - including
+ * the `} catch (...) {` form - in the receive-path classes is preceded by (or
+ * contains) a recorder call. Parses the .kt sources.
  */
 class FlightSmsRxStaticSourceCheckTest {
 
@@ -26,19 +28,32 @@ class FlightSmsRxStaticSourceCheckTest {
         findSource("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/DurableSmsDelivery.kt"),
     )
 
+    /** Every early-return form the receive path can take without a record. */
+    private val earlyReturnMarkers = listOf(
+        "IntakeOutcome.Refused",
+        "clearPending()",
+        "IntakeOutcome.RoleLost",
+        "IntakeOutcome.Duplicate",
+        "IntakeOutcome.Pending",
+        "DurableDeliveryResult(",
+        "roleLost(",
+    )
+
     @Test
-    fun everyRefusedReturnIsPrecededByARecorderCall() {
+    fun everyEarlyReturnIsPrecededByARecorderCall() {
         val problems = mutableListOf<String>()
         for (file in files) {
             val lines = file.readLines()
             for (i in lines.indices) {
-                if (!lines[i].contains("return IntakeOutcome.Refused")) continue
+                val line = lines[i]
+                if (!line.contains("return")) continue
+                if (earlyReturnMarkers.none { line.contains(it) }) continue
                 if (!precededByRecorder(lines, i)) {
-                    problems.add("${file.name}:${i + 1}: ${lines[i].trim()}")
+                    problems.add("${file.name}:${i + 1}: ${line.trim()}")
                 }
             }
         }
-        assertTrue("unrecorded Refused returns: $problems", problems.isEmpty())
+        assertTrue("unrecorded early returns: $problems", problems.isEmpty())
     }
 
     @Test
@@ -47,7 +62,7 @@ class FlightSmsRxStaticSourceCheckTest {
         for (file in files) {
             val lines = file.readLines()
             for (i in lines.indices) {
-                if (!lines[i].trim().startsWith("catch")) continue
+                if (!isCatchLine(lines[i])) continue
                 val block = catchBlock(lines, i)
                 if (block.none { isRecorderCall(it) }) {
                     problems.add("${file.name}:${i + 1}: catch without recorder call")
@@ -57,16 +72,20 @@ class FlightSmsRxStaticSourceCheckTest {
         assertTrue("unrecorded catches: $problems", problems.isEmpty())
     }
 
+    private fun isCatchLine(line: String): Boolean =
+        Regex("^[}\\s]*catch\\b").containsMatchIn(line.trim())
+
     private fun precededByRecorder(lines: List<String>, returnIndex: Int): Boolean {
         var i = returnIndex - 1
         while (i >= 0) {
             val t = lines[i].trim()
-            if (t.contains("FlightSmsRxRecorder.emit") || t.contains("FlightRecorderHooks.record") ||
-                t.contains("FlightSmsRxRecorder.noteDeliver")
-            ) return true
+            if (t.contains("FlightSmsRxRecorder.") || t.contains("FlightRecorderHooks.")) return true
             val skeleton = t.replace(",", "").trim()
-            val argOrBrace = skeleton.isEmpty() || skeleton.all { it == ')' || it == '}' || it == ']' || it == '{' } ||
-                t.startsWith("f =") || t.startsWith("SmsRxCode.") || t.startsWith("mapOf(") ||
+            val control = t.startsWith("if (") || t.startsWith("if!") || t.startsWith("else") ||
+                t.startsWith("when") || t.startsWith("->") || t.startsWith("try") || t.startsWith("} catch")
+            val argOrBrace = control || skeleton.isEmpty() || skeleton.all { it == ')' || it == '}' || it == ']' || it == '{' } ||
+                t.startsWith("f =") || t.startsWith("SmsRxCode.") || t.startsWith("MmsRxCode.") ||
+                t.startsWith("mapOf(") ||
                 t.startsWith("\"") || t.startsWith("org.evensteven") || t.startsWith("id =") ||
                 t.startsWith("sub =") || t.startsWith("slot =") || t.endsWith(",")
             if (!argOrBrace) return false
@@ -76,13 +95,12 @@ class FlightSmsRxStaticSourceCheckTest {
     }
 
     private fun isRecorderCall(line: String): Boolean =
-        line.contains("FlightSmsRxRecorder.emit") || line.contains("FlightRecorderHooks.record") ||
-            line.contains("FlightSmsRxRecorder.noteDeliver")
+        line.contains("FlightSmsRxRecorder.") || line.contains("FlightRecorderHooks.")
 
     private fun catchBlock(lines: List<String>, catchIndex: Int): List<String> {
         val out = mutableListOf<String>()
-        var depth = 0
-        var started = false
+        var depth = if (lines[catchIndex].contains("{")) 1 else 0
+        var started = lines[catchIndex].contains("{")
         for (i in catchIndex until lines.size) {
             val line = lines[i]
             out.add(line)

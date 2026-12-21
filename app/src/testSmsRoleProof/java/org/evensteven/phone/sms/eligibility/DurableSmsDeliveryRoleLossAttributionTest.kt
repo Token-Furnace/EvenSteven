@@ -197,8 +197,7 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         return DurableSmsDelivery(
             store, journal, gateway, role, log = log,
             alertMode = InboundAlertMode.SAVED_SENDERS_ONLY,
-            postSavedAlert = postSavedAlert,
-        )
+        ) { AlertOutcome.Posted }
     }
 
     private fun assertNoSensitiveContent(lines: List<String>) {

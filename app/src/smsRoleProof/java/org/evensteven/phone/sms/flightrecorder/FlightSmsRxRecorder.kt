@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import android.os.SystemClock
-import android.provider.Settings
 import org.evensteven.flightrecorder.FlightCode
 import org.evensteven.flightrecorder.FlightEvent
 import org.evensteven.flightrecorder.FlightWall
@@ -28,26 +27,26 @@ object FlightSmsRxRecorder {
 
     private val counter = java.util.concurrent.atomic.AtomicLong(0L)
 
-    private val processStartMono: Long = runCatching { monoClock() }.getOrDefault(0L)
-
-    /** One id per SMS_DELIVER intent: `rx-<counter>` (spec B.5). */
-    fun nextRxId(): String = "rx-%06d".format(counter.incrementAndGet())
+    /** One id per SMS_DELIVER intent: `rx-<counter>` (spec B.5). Allocated only while the mode is on (spec B.6 zero cost off). */
+    fun nextRxId(): String =
+        if (!FlightRecorderHooks.recording) "" else "rx-%06d".format(counter.incrementAndGet())
 
     private val mmsCounter = java.util.concurrent.atomic.AtomicLong(0L)
 
-    fun nextMmsId(): String = "mms-%06d".format(mmsCounter.incrementAndGet())
+    fun nextMmsId(): String =
+        if (!FlightRecorderHooks.recording) "" else "mms-%06d".format(mmsCounter.incrementAndGet())
 
     /** Thread-local delivery id so downstream classes record under the same id. */
     private val rxIdLocal = ThreadLocal<String>()
 
-    fun bindRxId(id: String) { rxIdLocal.set(id); terminalLocal.remove() }
+    fun bindRxId(id: String) { if (!FlightRecorderHooks.recording) return; rxIdLocal.set(id); terminalLocal.remove() }
     fun clearRxId() { rxIdLocal.remove(); terminalLocal.remove(); deliverMonoLocal.remove() }
     fun currentRxId(): String? = rxIdLocal.get()
 
     /** Monotonic DELIVER_INTENT stamp of the in-flight delivery, for total-ms fields. */
     private val deliverMonoLocal = ThreadLocal<Long>()
 
-    fun bindDeliverMono(monoMs: Long) { deliverMonoLocal.set(monoMs) }
+    fun bindDeliverMono(monoMs: Long) { if (!FlightRecorderHooks.recording) return; deliverMonoLocal.set(monoMs) }
     fun clearDeliverMono() { deliverMonoLocal.remove() }
     fun deliverMonoMs(): Long = deliverMonoLocal.get() ?: 0L
 
@@ -68,7 +67,7 @@ object FlightSmsRxRecorder {
             seq = 0L,
             wall = FlightWall.formatUtcMs(runCatching { wallClock() }.getOrDefault(System.currentTimeMillis())),
             mono = mono,
-            boot = bootId(),
+            boot = currentBootId(),
             pid = pid(),
             src = code.source,
             code = code,
@@ -100,27 +99,40 @@ object FlightSmsRxRecorder {
 
     // ------------------------------------------------------------- environment
 
-    private var bootCache: Long? = null
+    /** Boot id consistent with every other record: BOOT_COUNT first, derived id only as fallback (spec B.2). */
+    fun currentBootId(): Long = runCatching { FlightRecorderHooks.currentBootId() }.getOrDefault(derivedBootId())
 
-    fun bootId(context: Context? = null): Long {
-        val cached = bootCache
-        if (cached != null) return cached
-        val resolver = context?.contentResolver
-        val fromSettings = if (resolver == null) 0L else runCatching {
-            Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT, 0).toLong()
-        }.getOrDefault(0L)
-        val boot = if (fromSettings > 0L) fromSettings else {
-            val deltaMs = runCatching { wallClock() }.getOrDefault(System.currentTimeMillis()) -
-                runCatching { monoClock() }.getOrDefault(0L)
-            kotlin.math.round(deltaMs / 10000.0).toLong()
-        }
-        bootCache = boot
-        return boot
+    private fun derivedBootId(): Long {
+        val deltaMs = runCatching { wallClock() }.getOrDefault(System.currentTimeMillis()) -
+            runCatching { monoClock() }.getOrDefault(0L)
+        return kotlin.math.round(deltaMs / 10000.0).toLong()
     }
 
     private fun pid(): Int = runCatching { Process.myPid() }.getOrDefault(0)
 
-    fun processStartMonoMs(): Long = processStartMono
+    /**
+     * `mono` of process start in the elapsedRealtime timebase (spec B.5 row 1),
+     * from ApplicationStartInfo's process-start timestamp (API 35+), never the
+     * first-touch time of this object. Below API 35 the best-effort fallback is
+     * the mono clock at call time.
+     */
+    fun processStartMonoMs(context: Context?): Long {
+        val fallback = runCatching { monoClock() }.getOrDefault(0L)
+        if (android.os.Build.VERSION.SDK_INT < 35) return fallback
+        val am = runCatching { context?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager }.getOrDefault(null)
+            ?: return fallback
+        val reasons = runCatching { am.getHistoricalProcessStartReasons(1) }.getOrDefault(emptyList()) ?: emptyList()
+        val mine = reasons.firstOrNull { it.pid == android.os.Process.myPid() } ?: reasons.firstOrNull()
+        val ts = mine?.startupTimestamps ?: emptyMap()
+        val forkNs = ts[android.app.ApplicationStartInfo.START_TIMESTAMP_FORK]
+            ?: ts[android.app.ApplicationStartInfo.START_TIMESTAMP_LAUNCH]
+        if (forkNs == null || forkNs <= 0L) return fallback
+        // The startup timestamps are monotonic-uptime nanoseconds; convert into the
+        // elapsedRealtime timebase every other mono value uses (spec B.2).
+        val forkUptimeMs = forkNs / 1_000_000L
+        val sleepMs = android.os.SystemClock.elapsedRealtime() - android.os.SystemClock.uptimeMillis()
+        return forkUptimeMs + sleepMs
+    }
 
     /** Cold start or not: the newest process-start reason is the SMS broadcast (API 35+ only). */
     fun coldStart(context: Context? = null): Boolean = runCatching {
@@ -213,6 +225,7 @@ object FlightSmsRxRecorder {
 
     /** Spec B.5 last paragraph: WAP_PUSH_INTENT fields, all extras, header and data hex. */
     fun wapPushIntentFields(context: Context?, intent: Intent): Map<String, Any?> {
+        if (!FlightRecorderHooks.recording) return emptyMap() // spec B.6: zero cost when off
         val extras = intent.extras
         val names = extras?.keySet()?.toList().orEmpty()
         fun hex(key: String): String? = runCatching {
@@ -237,6 +250,7 @@ object FlightSmsRxRecorder {
 
     /** Spec B.5 table row 1 fields for the SMS_DELIVER intent, complete and unmasked. */
     fun deliverIntentFields(context: Context?, intent: Intent): Map<String, Any?> {
+        if (!FlightRecorderHooks.recording) return emptyMap() // spec B.6: zero cost when off
         val extras = intent.extras
         val names = extras?.keySet()?.toList().orEmpty()
         val pdus = runCatching {
@@ -258,7 +272,7 @@ object FlightSmsRxRecorder {
             "message_id" to messageIdOfIntent(intent),
             "pdus" to perPdu,
             "proc_importance" to processImportance(),
-            "proc_start_mono" to processStartMonoMs(),
+            "proc_start_mono" to processStartMonoMs(context),
             "cold_start" to coldStart(context),
             "doze" to dozeState(context),
             "role_held" to roleHeld(context),
