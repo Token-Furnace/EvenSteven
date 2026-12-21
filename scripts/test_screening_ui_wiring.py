@@ -167,9 +167,10 @@ class ScreeningUiWiring(unittest.TestCase):
                 ["git", "show", f"{BASE}:app/src/main/AndroidManifest.xml"],
                 cwd=ROOT, capture_output=True, text=True).stdout
             # #19 slice 2 moved the UnifiedPush receiver/service and the
-            # distributor REGISTER query to :feature-push-android; every
-            # other manifest change since BASE is still a screening-guard
-            # failure.
+            # distributor REGISTER query to :feature-push-android; #643
+            # owns InCallActivity's rotation attrs (configChanges added,
+            # screenOrientation portrait -> fullSensor); every other
+            # manifest change since BASE is still a screening-guard failure.
             self.assertEqual(
                 self._without_push(base_text),
                 self._without_push(manifest.read_text()),
@@ -189,7 +190,8 @@ class ScreeningUiWiring(unittest.TestCase):
 
     @staticmethod
     def _without_push(text):
-        """Serialize a manifest with push-owned declarations removed."""
+        """Serialize a manifest with push-owned declarations and the #643
+        InCallActivity rotation attrs (configChanges/screenOrientation) removed."""
         root = ET.fromstring(text)
         for app in root.findall("application"):
             for tag in ("receiver", "service"):
@@ -198,6 +200,11 @@ class ScreeningUiWiring(unittest.TestCase):
                     if ".push." in name or name.endswith(
                             ("UnifiedPushReceiver", "RaiseToForegroundService")):
                         app.remove(node)
+            for activity in app.findall("activity"):
+                if activity.get(ANDROID + "name") == ".ui.incall.InCallActivity":
+                    # #643 owns in-call rotation: orientation/configChanges.
+                    for attr in ("configChanges", "screenOrientation"):
+                        activity.attrib.pop(ANDROID + attr, None)
         for queries in root.findall("queries"):
             for intent in list(queries.findall("intent")):
                 if any(
