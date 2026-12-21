@@ -10,6 +10,7 @@ import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
+import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.labelRes
@@ -1772,18 +1773,19 @@ class InCallRegressionTest {
 
     @Test
     fun videoFailureBannerDetailOnlyForRejectedUpgrade() {
-        // #595 R4: only a rejected upgrade can show the SIP code detail.
+        // #833 layout: only a rejected upgrade can show the two-line detail.
+        val twoLine = SipFailureText("Not Acceptable Here", "SIP 488")
         assertEquals(
-            "SIP 488",
-            videoFailureBannerDetail(VideoFailure.UPGRADE_REJECTED, "SIP 488")
+            twoLine,
+            videoFailureBannerDetail(VideoFailure.UPGRADE_REJECTED, twoLine)
         )
         // Blank or absent detail keeps the generic banner text.
-        assertNull(videoFailureBannerDetail(VideoFailure.UPGRADE_REJECTED, " "))
+        assertNull(videoFailureBannerDetail(VideoFailure.UPGRADE_REJECTED, SipFailureText(" ")))
         assertNull(videoFailureBannerDetail(VideoFailure.UPGRADE_REJECTED, null))
         // Camera/display failures never inherit a SIP reason.
-        assertNull(videoFailureBannerDetail(VideoFailure.CAMERA_NOT_WORKING, "SIP 488"))
-        assertNull(videoFailureBannerDetail(VideoFailure.VIDEO_DISPLAY_ERROR, "SIP 488"))
-        assertNull(videoFailureBannerDetail(null, "SIP 488"))
+        assertNull(videoFailureBannerDetail(VideoFailure.CAMERA_NOT_WORKING, twoLine))
+        assertNull(videoFailureBannerDetail(VideoFailure.VIDEO_DISPLAY_ERROR, twoLine))
+        assertNull(videoFailureBannerDetail(null, twoLine))
     }
 
     // ---------------------------------------------------------------- label / state references

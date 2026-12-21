@@ -5,6 +5,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.SecondaryCallInfo
+import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import java.util.Locale
@@ -773,13 +774,14 @@ fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
         shouldShowVideoFailureBanner(call.transportType, call.phase, call.videoFailure)
 
 /**
- * Issue #595 R4: optional SIP detail for the video-failure banner. Only a
- * rejected upgrade can carry one, and only when the engine reason parsed to a
- * SIP final response (the coordinator stores just the bounded code); camera
- * and display failures stay generic.
+ * Issue #595 R4, layout per #833: optional SIP detail for the video-failure
+ * banner. Only a rejected upgrade can carry one, and only when the engine
+ * reason parsed to a SIP final response (main line = reason phrase as
+ * received, code line = SIP code + Q.850 cause when a Reason header carried
+ * it); camera and display failures stay generic.
  */
-fun videoFailureBannerDetail(failure: VideoFailure?, detail: String?): String? =
-    detail?.takeIf { failure == VideoFailure.UPGRADE_REJECTED && it.isNotBlank() }
+fun videoFailureBannerDetail(failure: VideoFailure?, detail: SipFailureText?): SipFailureText? =
+    detail?.takeIf { failure == VideoFailure.UPGRADE_REJECTED && it.main.isNotBlank() }
 
 /**
  * Issue #60 S1 recording-tile eligibility, staged default-off and unconsumed
@@ -1152,8 +1154,8 @@ object InCallLogic {
     fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.shouldShowVideoFailureBanner(call)
 
-    /** Delegates to the top-level [videoFailureBannerDetail] (#595 R4). */
-    fun videoFailureBannerDetail(failure: VideoFailure?, detail: String?): String? =
+    /** Delegates to the top-level [videoFailureBannerDetail] (#595 R4/#833). */
+    fun videoFailureBannerDetail(failure: VideoFailure?, detail: SipFailureText?): SipFailureText? =
         org.evensteven.phone.ui.incall.videoFailureBannerDetail(failure, detail)
 
     /** Delegates to the top-level [isPulsing]. */
