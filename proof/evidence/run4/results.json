@@ -1,0 +1,212 @@
+{
+  "load_ms": 2947,
+  "loaded": true,
+  "update_interval": 0.2,
+  "arch": 5,
+  "device": {
+    "fingerprint": "google\/sdk_gphone64_x86_64\/emu64xa:16\/BE2A.250530.026.F3\/13894323:userdebug\/dev-keys",
+    "abis": "x86_64,arm64-v8a",
+    "cores": 4
+  },
+  "runs": [
+    {
+      "name": "phrase1",
+      "reference": "The weather in Vancouver is rainy again this afternoon.",
+      "actual_final": "The weather in Vancouver is rainy again this afternoon.",
+      "partials": [
+        "The weather.",
+        "The weather in Vancouver is very cold",
+        "The weather in Vancouver is rainy again this weekend.",
+        "The weather in Vancouver is rainy again this afternoon."
+      ],
+      "partial_events": [
+        {
+          "t_ms": 416,
+          "text": "The weather."
+        },
+        {
+          "t_ms": 1203,
+          "text": "The weather in Vancouver is very cold"
+        },
+        {
+          "t_ms": 2264,
+          "text": "The weather in Vancouver is rainy again this weekend."
+        },
+        {
+          "t_ms": 3296,
+          "text": "The weather in Vancouver is rainy again this afternoon."
+        }
+      ],
+      "final_events": [
+        {
+          "t_ms": 3296,
+          "text": "The weather in Vancouver is rainy again this afternoon."
+        }
+      ],
+      "wer": 0,
+      "audio_sec": 2.6935625,
+      "wall_sec": 2.264144353,
+      "rtf": 1.1896602336467723,
+      "pass_calls": 3,
+      "pass_rtf": 0.9903281173908246,
+      "latency_first_correct_partial_ms": 1203,
+      "latency_final_ms": 3296,
+      "engine_last_latency_ms": 1019
+    },
+    {
+      "name": "phrase2",
+      "reference": "Please send the package to the front desk before noon.",
+      "actual_final": "Please send the package to the front desk before noon.",
+      "partials": [
+        "Please do.",
+        "Please send the package.",
+        "Please send the package to the front desk.",
+        "Please send the package to the front desk before noon."
+      ],
+      "partial_events": [
+        {
+          "t_ms": 325,
+          "text": "Please do."
+        },
+        {
+          "t_ms": 1001,
+          "text": "Please send the package."
+        },
+        {
+          "t_ms": 1893,
+          "text": "Please send the package to the front desk."
+        },
+        {
+          "t_ms": 2972,
+          "text": "Please send the package to the front desk before noon."
+        }
+      ],
+      "final_events": [
+        {
+          "t_ms": 2972,
+          "text": "Please send the package to the front desk before noon."
+        }
+      ],
+      "wer": 0,
+      "audio_sec": 2.705125,
+      "wall_sec": 1.8931369320000002,
+      "rtf": 1.4289114296355607,
+      "pass_calls": 3,
+      "pass_rtf": 1.0994387010756312,
+      "latency_first_correct_partial_ms": 1001,
+      "latency_final_ms": 2972,
+      "engine_last_latency_ms": 1064
+    }
+  ],
+  "real_speech": {
+    "name": "realSpeechTwoCities12s",
+    "reference": "",
+    "actual_final": "It was the best of times, it was the worst of times. It was the age of wisdom, It was the age of foolishness. It was the epoch of belief. It was the epoch of engagement.",
+    "partials": [
+      "It was the.",
+      "It was the best of times.",
+      "It was the best of times, it was the worst.",
+      "It was the best of times, it was the worst of times.",
+      "It was the age of wisdom,",
+      "it was the age of four.",
+      "It was the age of foolishness.",
+      "It was the only",
+      "It was the epoch of belief.",
+      "It was",
+      "It was the epoch of engagement."
+    ],
+    "partial_events": [
+      {
+        "t_ms": 682,
+        "text": "It was the."
+      },
+      {
+        "t_ms": 1728,
+        "text": "It was the best of times."
+      },
+      {
+        "t_ms": 2783,
+        "text": "It was the best of times, it was the worst."
+      },
+      {
+        "t_ms": 4403,
+        "text": "It was the best of times, it was the worst of times."
+      },
+      {
+        "t_ms": 5408,
+        "text": "It was the age of wisdom,"
+      },
+      {
+        "t_ms": 6182,
+        "text": "it was the age of four."
+      },
+      {
+        "t_ms": 7252,
+        "text": "It was the age of foolishness."
+      },
+      {
+        "t_ms": 7815,
+        "text": "It was the only"
+      },
+      {
+        "t_ms": 8654,
+        "text": "It was the epoch of belief."
+      },
+      {
+        "t_ms": 9665,
+        "text": "It was"
+      },
+      {
+        "t_ms": 10485,
+        "text": "It was the epoch of engagement."
+      }
+    ],
+    "final_events": [
+      {
+        "t_ms": 4403,
+        "text": "It was the best of times, it was the worst of times."
+      },
+      {
+        "t_ms": 5408,
+        "text": "It was the age of wisdom,"
+      },
+      {
+        "t_ms": 7252,
+        "text": "It was the age of foolishness."
+      },
+      {
+        "t_ms": 9665,
+        "text": "It was the epoch of belief."
+      },
+      {
+        "t_ms": 10485,
+        "text": "It was the epoch of engagement."
+      }
+    ],
+    "wer": -1,
+    "audio_sec": 12,
+    "wall_sec": 9.663562015000002,
+    "rtf": 1.2417781332983973,
+    "pass_calls": 12,
+    "pass_rtf": 1.1679121321506172,
+    "latency_first_correct_partial_ms": -1,
+    "latency_final_ms": 10485,
+    "engine_last_latency_ms": 801
+  },
+  "silence": {
+    "raw_text_events": 0,
+    "raw_text": "",
+    "gated_chunks_fed": 0,
+    "gated_chunks_total": 125,
+    "rtf": 70.97869477235598
+  },
+  "two_stream": {
+    "stream1_text": "The weather. The weather. The weather in Vancouver The weather in Vancouver The weather in Vancouver is rainy again this afternoon. The weather in Vancouver is rainy again this afternoon. The weather in Vancouver is rainy again this afternoon.",
+    "stream2_text": "Please do. Please do. Please send the package to Please send the package to Please send the package to the front desk before noon. Please send the package to the front desk before noon.",
+    "rtf1": 0.7157459564671154,
+    "rtf2": 1.172254651238865,
+    "cross_contamination_stream1": false,
+    "cross_contamination_stream2": false,
+    "threads_finished": true
+  }
+}

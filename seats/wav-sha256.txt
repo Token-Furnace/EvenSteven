@@ -1,0 +1,4 @@
+e5a26b3d29e5b0bc8dbd72c11d16a3808a4ec0ac45b21f12a27d2a2fe5c5ae61  mat/moonshine/test-assets/beckett.wav
+78f44dc6d3da32ecab0c37f391700f0569f4612b8e0be2ecbaf33e1d3d566474  mat/moonshine/test-assets/endgame_nagg_nell.wav
+a753e211ece19e31d1c42247cbf72aef3e85b9ded0d39869fb7fd64dbacb2667  mat/moonshine/test-assets/intent.wav
+14a5a09479cab470db7de4fd16c0e18a8a88c03cc6d92a09a658e857ee1f73a5  mat/moonshine/test-assets/two_cities_16k.wav

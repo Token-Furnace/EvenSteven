@@ -1,0 +1,159 @@
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+org.evensteven.phone.proof.MoonshineProofTest:
+INSTRUMENTATION_STATUS: test=a_modelLoads
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=a_modelLoads
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=b_phraseOneStreamsAndDecodes
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalArgumentException: missing speech asset p1-16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.b_phraseOneStreamsAndDecodes(MoonshineProofTest.kt:441)
+
+INSTRUMENTATION_STATUS: stream=
+Error in b_phraseOneStreamsAndDecodes(org.evensteven.phone.proof.MoonshineProofTest):
+java.lang.IllegalArgumentException: missing speech asset p1-16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.b_phraseOneStreamsAndDecodes(MoonshineProofTest.kt:441)
+
+INSTRUMENTATION_STATUS: test=b_phraseOneStreamsAndDecodes
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=c_phraseTwoStreamsAndDecodes
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=3
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalArgumentException: missing speech asset p2-16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.c_phraseTwoStreamsAndDecodes(MoonshineProofTest.kt:451)
+
+INSTRUMENTATION_STATUS: stream=
+Error in c_phraseTwoStreamsAndDecodes(org.evensteven.phone.proof.MoonshineProofTest):
+java.lang.IllegalArgumentException: missing speech asset p2-16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.c_phraseTwoStreamsAndDecodes(MoonshineProofTest.kt:451)
+
+INSTRUMENTATION_STATUS: test=c_phraseTwoStreamsAndDecodes
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=d_realSpeechSanity
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=4
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalArgumentException: missing speech asset two_cities_16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.d_realSpeechSanity(MoonshineProofTest.kt:461)
+
+INSTRUMENTATION_STATUS: stream=
+Error in d_realSpeechSanity(org.evensteven.phone.proof.MoonshineProofTest):
+java.lang.IllegalArgumentException: missing speech asset two_cities_16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.d_realSpeechSanity(MoonshineProofTest.kt:461)
+
+INSTRUMENTATION_STATUS: test=d_realSpeechSanity
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=e_silenceProducesNoText
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=5
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=e_silenceProducesNoText
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=f_twoStreamsConcurrently
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=org.evensteven.phone.proof.MoonshineProofTest
+INSTRUMENTATION_STATUS: current=6
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=6
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalArgumentException: missing speech asset p1-16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.f_twoStreamsConcurrently(MoonshineProofTest.kt:480)
+
+INSTRUMENTATION_STATUS: stream=
+Error in f_twoStreamsConcurrently(org.evensteven.phone.proof.MoonshineProofTest):
+java.lang.IllegalArgumentException: missing speech asset p1-16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.f_twoStreamsConcurrently(MoonshineProofTest.kt:480)
+
+INSTRUMENTATION_STATUS: test=f_twoStreamsConcurrently
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 6.948
+There were 4 failures:
+1) b_phraseOneStreamsAndDecodes(org.evensteven.phone.proof.MoonshineProofTest)
+java.lang.IllegalArgumentException: missing speech asset p1-16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.b_phraseOneStreamsAndDecodes(MoonshineProofTest.kt:441)
+2) c_phraseTwoStreamsAndDecodes(org.evensteven.phone.proof.MoonshineProofTest)
+java.lang.IllegalArgumentException: missing speech asset p2-16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.c_phraseTwoStreamsAndDecodes(MoonshineProofTest.kt:451)
+3) d_realSpeechSanity(org.evensteven.phone.proof.MoonshineProofTest)
+java.lang.IllegalArgumentException: missing speech asset two_cities_16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.d_realSpeechSanity(MoonshineProofTest.kt:461)
+4) f_twoStreamsConcurrently(org.evensteven.phone.proof.MoonshineProofTest)
+java.lang.IllegalArgumentException: missing speech asset p1-16k.wav
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.readWavAsset(MoonshineProofTest.kt:214)
+	at org.evensteven.phone.proof.MoonshineProofTest$Companion.access$readWavAsset(MoonshineProofTest.kt:78)
+	at org.evensteven.phone.proof.MoonshineProofTest.f_twoStreamsConcurrently(MoonshineProofTest.kt:480)
+
+FAILURES!!!
+Tests run: 6,  Failures: 4
+
+
+INSTRUMENTATION_CODE: -1

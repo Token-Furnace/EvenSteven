@@ -1,0 +1,19 @@
+{
+  "load_ms": 3572,
+  "loaded": true,
+  "update_interval": 0.2,
+  "arch": 5,
+  "device": {
+    "fingerprint": "google\/sdk_gphone64_x86_64\/emu64xa:16\/BE2A.250530.026.F3\/13894323:userdebug\/dev-keys",
+    "abis": "x86_64,arm64-v8a",
+    "cores": 4
+  },
+  "runs": [],
+  "silence": {
+    "raw_text_events": 0,
+    "raw_text": "",
+    "gated_chunks_fed": 0,
+    "gated_chunks_total": 125,
+    "rtf": 51.842463527323474
+  }
+}

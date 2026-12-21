@@ -34,6 +34,26 @@ val baresipNative = providers.gradleProperty("baresipNative").isPresent
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
+// Issue #834 proof (throwaway branch proof/834-moonshine-emu): lab-only Moonshine
+// model staging + x86_64 packaging for the emulator execution proof. Never set in
+// a shipping build; with the properties unset this file behaves exactly as main.
+// -PmoonshineProof enables the moonshine-voice dependency + the proof test.
+// -PmoonshineModelsDir=<the moonshine model dir> stages the 8 model files as root assets.
+val moonshineProof = providers.gradleProperty("moonshineProof").isPresent
+val moonshineModelsDir = providers.gradleProperty("moonshineModelsDir").orNull
+    ?.trim()?.takeIf { it.isNotEmpty() }
+if (moonshineProof) {
+    val dir = moonshineModelsDir
+        ?: throw org.gradle.api.GradleException(
+            "-PmoonshineProof requires -PmoonshineModelsDir=<the moonshine model dir>"
+        )
+    if (!File(dir, "streaming_config.json").isFile) {
+        throw org.gradle.api.GradleException(
+            "-PmoonshineModelsDir '$dir' has no streaming_config.json (the 8-file streaming model set)"
+        )
+    }
+}
+
 // Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
 // enables the smsRoleProof *release* variant for GitHub/F-Droid-style distribution.
 // The Play build never sets either property, so it stays SMS-free by construction.
@@ -70,7 +90,13 @@ val googlePush = when {
 }
 
 // APK splits and the pre-build check must agree on the ABIs we ship.
-val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
+// Issue #834 proof: x86_64 only for the emulator execution proof (the same ABI
+// the es-ship debug overlay adds); default builds are unchanged.
+val shippedAbis = if (moonshineProof) {
+    listOf("x86_64")
+} else {
+    listOf("arm64-v8a", "armeabi-v7a")
+}
 
 // Build commit identity (fresh-1 ask): versionName carries the source
 // commit so installed builds can name what they are (es-ship fresh
@@ -267,6 +293,12 @@ android {
                 // must stay .so-free (AGENTS.md, #44 dep-guard).
                 jniLibs.srcDir("../engine-baresip/src/main/jniLibs")
             }
+            if (!engineFree && moonshineProof) {
+                // Issue #834 proof: lab-only model staging. The 8 streaming files
+                // sit flat in the given dir and become root assets (the dir has
+                // no other content, so nothing else can leak into the APK).
+                assets.srcDir(moonshineModelsDir!!)
+            }
         }
         getByName("test") {
             if (!engineFree) {
@@ -313,7 +345,12 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+            // Issue #834 proof: x86_64 stays packaged for the emulator proof.
+            excludes += if (moonshineProof) {
+                listOf("lib/x86/**")
+            } else {
+                listOf("lib/x86/**", "lib/x86_64/**")
+            }
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -329,7 +366,7 @@ if (enableAbiSplits) {
     val abiCodes = mapOf(
         "armeabi-v7a" to 1,
         "arm64-v8a" to 2
-    )
+    ) + if (moonshineProof) mapOf("x86_64" to 4) else emptyMap()
     androidComponents {
         onVariants { variant ->
             val baseCode = android.defaultConfig.versionCode ?: 12
@@ -394,6 +431,12 @@ dependencies {
         }
     }
     implementation(files("libs/tailscale-bridge.aar"))
+    if (moonshineProof) {
+        // Issue #834 proof: Moonshine Voice Android binding (MIT), vendored
+        // CPU-only ONNX Runtime. Lab/proof builds only.
+        implementation("ai.moonshine:moonshine-voice:0.1.6")
+        androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")
+    }
 
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
