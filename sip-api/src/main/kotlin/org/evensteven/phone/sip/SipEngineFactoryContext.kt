@@ -40,6 +40,16 @@ data class SipEngineFactoryContext(
     val prepareTrustStore: () -> Unit,
     /** Opaque host handle; see the class KDoc. */
     val applicationContext: Any,
+    /** Debug build mirror (BuildConfig.DEBUG) so adapters can enable lab-only behaviour. */
+    val debugBuild: Boolean,
+    /** F-Droid source-only build mirror (BuildConfig.FDROID_WITHOUT_AMR). */
+    val fdroidWithoutAmr: Boolean,
+    /** SMS role-proof flavor mirror (BuildConfig.SMS_ROLE_PROOF). */
+    val smsRoleProof: Boolean,
+    /** Whether [host] is a Tailscale address; injected by the host app. */
+    val isTailscaleAddress: (String) -> Boolean,
+    /** Materialize the shared SIP TLS trust bundle roots PEM. */
+    val sipTrustRoots: () -> String,
     /**
      * Issue #755 REDIRECT: shared engine-neutral diagnostics recorder.
      * Null (the default) means diagnostics are off; engines then record

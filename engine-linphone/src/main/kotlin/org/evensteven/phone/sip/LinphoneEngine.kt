@@ -27,7 +27,6 @@ import org.linphone.core.PayloadType
 import org.linphone.core.Reason
 import org.evensteven.feature.BundledFeatures
 import org.evensteven.feature.OptionalFeature
-import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
@@ -39,8 +38,31 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
-import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.routing.SipTarget
+import org.evensteven.phone.sip.AudioDeviceKind
+import org.evensteven.phone.sip.AudioOnlyProviderPolicy
+import org.evensteven.phone.sip.BluetoothRetryPolicy
+import org.evensteven.phone.sip.DeferredEncryptionTermination
+import org.evensteven.phone.sip.EncryptionConfirmationPolicy
+import org.evensteven.phone.sip.EncryptionGuard
+import org.evensteven.phone.sip.IncomingAccountBinder
+import org.evensteven.phone.sip.IncomingAccountSnapshot
+import org.evensteven.phone.sip.MediaRelayGuard
+import org.evensteven.phone.sip.RefreshTrigger
+import org.evensteven.phone.sip.RelayTerminationPolicy
+import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.sip.SipAudioDevicePolicy
+import org.evensteven.phone.sip.SipDiagnostics
+import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sip.SocksTurnRelayPolicy
+import org.evensteven.phone.sip.TransportLivenessPolicy
+import org.evensteven.phone.sip.VoipEngineListener
+import org.evensteven.phone.sip.droppedOrClampedFields
+import org.evensteven.phone.sip.identityHostBracketedOrRaw
+import org.evensteven.phone.sip.resolve
+import org.evensteven.phone.sip.sendDtmfOnce
+import org.evensteven.phone.sip.toSignalingRouteInput
 import java.util.UUID
 import org.linphone.core.RegistrationState as LinRegState
 
@@ -76,6 +98,15 @@ class LinphoneEngine(
     // Issue #755 REDIRECT: instrumentation sink (shared with baresip and fed
     // at the same seams). Null = no diagnostics, no behavior change.
     private val diagnostics: SipDiagnostics? = null,
+    // Issue #22 seams injected by the app through SipEngineFactoryContext:
+    // the tailnet address check, the shared SIP TLS trust bundle roots and
+    // the build-capability mirrors. No defaults: the provider always passes
+    // the context fields.
+    private val isTailscaleAddress: (String) -> Boolean,
+    private val sipTrustRoots: () -> String,
+    private val debugBuild: Boolean,
+    private val fdroidWithoutAmr: Boolean,
+    private val smsRoleProof: Boolean,
 ) : SipEngine {
 
     // Retained for AudioManager communication-device release (BT-SCO
@@ -252,7 +283,7 @@ class LinphoneEngine(
         core = factory.createCore(null, null, context.applicationContext)
         // System store + bundled Mozilla roots + supplement (+ lab CA in debug), never
         // the lab CA alone: replacing the list broke every public TLS provider.
-        core.setRootCa(SipTrustStore.ensure(context, includeLabCa = BuildConfig.DEBUG))
+        core.setRootCa(sipTrustRoots())
         core.verifyServerCertificates(true)
         core.verifyServerCn(true)
         core.setUserAgent("EvenSteven", "1.0")
@@ -324,11 +355,11 @@ class LinphoneEngine(
         val loadedVideo = videoTypes.filter { it.enabled() }.joinToString(", ") { it.mimeType }
         log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
         val bundledFeatures = BundledFeatures.bundledFeatures(
-            fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-            smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+            fdroidWithoutAmr = fdroidWithoutAmr,
+            smsRoleProof = smsRoleProof,
         )
         if (OptionalFeature.AMR_CODEC !in bundledFeatures) {
-            log("AMR omitted (fdroidWithoutAmr): BuildConfig.FDROID_WITHOUT_AMR=${BuildConfig.FDROID_WITHOUT_AMR} bundledFeatures=$bundledFeatures")
+            log("AMR omitted (fdroidWithoutAmr): fdroidWithoutAmr=${fdroidWithoutAmr} bundledFeatures=$bundledFeatures")
         }
     }
 
@@ -584,6 +615,7 @@ class LinphoneEngine(
                 pushContactParamsProvider = pushContactParamsProvider,
                 embeddedTailscaleRelayProvider = embeddedTailscaleRelayProvider,
                 relayTokenProvider = relayTokenProvider,
+                isTailscaleAddress = isTailscaleAddress,
             )
             when (verdict) {
                 is LinphoneAccountGate.Refused -> {
@@ -673,7 +705,7 @@ class LinphoneEngine(
                 consecutive503Failures.remove(id)
                 cancelRecovery(id)
                 accountMeta[id]?.let { meta ->
-                    if (meta.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(meta.domain) || id in socksTurnBindings) {
+                    if (meta.useEmbeddedTailscale || isTailscaleAddress(meta.domain) || id in socksTurnBindings) {
                         onTransportRecovery(meta)
                     }
                 }
@@ -699,7 +731,7 @@ class LinphoneEngine(
                 consecutive503Failures.remove(id)
                 cancelRecovery(id)
                 accountMeta[id]?.let { meta ->
-                    if (meta.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(meta.domain) || id in socksTurnBindings) {
+                    if (meta.useEmbeddedTailscale || isTailscaleAddress(meta.domain) || id in socksTurnBindings) {
                         onTransportRecovery(meta)
                     }
                 }
@@ -721,7 +753,7 @@ class LinphoneEngine(
             consecutive503Failures.remove(id)
             cancelRecovery(id)
             accountMeta[id]?.let { meta ->
-                if (meta.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(meta.domain) || id in socksTurnBindings) {
+                if (meta.useEmbeddedTailscale || isTailscaleAddress(meta.domain) || id in socksTurnBindings) {
                     onTransportRecovery(meta)
                 }
             }
@@ -920,8 +952,8 @@ class LinphoneEngine(
         // SOCKS(+TURN)-bound accounts are not tailnet accounts even if a host
         // looks tailnet-shaped: per-account path binding.
         val isTailnet = !viaSocks && (routeSpec.requiresRelay ||
-            TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
-            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost))
+            isTailscaleAddress(routeSpec.routeHostBare) ||
+            isTailscaleAddress(routeSpec.identityHost))
         when (SocksTurnRelayPolicy.natMode(viaSocksTurn, isTailnet, isLocalAddress(routeSpec.identityHost))) {
             SocksTurnRelayPolicy.MediaNatMode.PLUGIN_RELAY_NO_STUN_ICE -> {
                 // Plugin-relayed SOCKS+TURN account: explicitly disable STUN and
@@ -2059,7 +2091,7 @@ class LinphoneEngine(
                 lastBluetoothDeviceRefresh = now
                 core.reloadSoundDevices()
                 selection = selectAudioDevices(route, currentOutput?.id)
-                if (BuildConfig.DEBUG) {
+                if (debugBuild) {
                     val types = core.extendedAudioDevices.map { it.type.name }.distinct().sorted()
                     log("Bluetooth audio device refresh: playback available=${selection.output != null}; types=$types")
                 }
@@ -2758,7 +2790,7 @@ class LinphoneEngine(
     }
 
     private fun log(line: String) {
-        if (BuildConfig.DEBUG) Log.i(TAG, line)
+        if (debugBuild) Log.i(TAG, line)
         listener.onSipLog(line)
     }
 

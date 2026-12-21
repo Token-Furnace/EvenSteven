@@ -21,7 +21,10 @@ Designated base module (default ``--base :shell``), determined from the tree:
 -> :core-model (pure JVM leaf; ThemeMode moved there in #409).
 
 :app is deliberately NOT the default base: it is the full engine app and
-legitimately declares libs.linphone.sdk today (app/build.gradle.kts:183;
+legitimately depends on the engine modules today (:engine-baresip /
+:engine-linphone behind if (!engineFree), app/build.gradle.kts:364-366; the
+Linphone SDK AAR itself is declared module-side in
+engine-linphone/build.gradle.kts:29-34 behind the engineFree-absence guard;
 README.md:22 "Linphone and the Tailscale bridge still ship in the APK").
 Guarding :app by default would flag that legitimate full build. Its engine
 deps are therefore reported as NOTE (informational), not VIOLATION. Use
