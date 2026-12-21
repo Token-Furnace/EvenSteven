@@ -2317,13 +2317,34 @@ class SipCallTransitionsTest {
     }
 
     @Test
-    fun telecomDisconnectText_remoteFinalResponseCarriesCodePhrase() {
+    fun telecomDisconnectText_remoteFinalResponseCarriesCodeOnly() {
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse("SIP 488 Not Acceptable Here")
         )
         assertEquals("SIP 488", text.label)
-        assertEquals("Not Acceptable Here", text.description)
-        assertEquals("SIP 488 Not Acceptable Here", text.reason)
+        assertEquals("SIP 488", text.description)
+        assertEquals("SIP 488", text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_peerPhraseAndServerNeverReachTelecom() {
+        // Peer-supplied free text (and any Server value embedded in it) must
+        // not reach a user-visible system surface; #595 R4 decided the same
+        // for the in-call banner.
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse(
+                "SIP 488 Not Acceptable Here Server: user:pass@pbx.evil.example.com\nsecond line"
+            )
+        )
+        assertEquals("SIP 488", text.label)
+        assertEquals("SIP 488", text.description)
+        assertEquals("SIP 488", text.reason)
+        for (field in listOfNotNull(text.label, text.description, text.reason)) {
+            assertFalse(field.contains("pbx.evil"))
+            assertFalse(field.contains("Server:"))
+            assertFalse(field.contains("user:pass"))
+            assertFalse(field.contains('\n'))
+        }
     }
 
     @Test
@@ -2332,7 +2353,7 @@ class SipCallTransitionsTest {
             SipEndReason.parse("503 Service Unavailable")
         )
         assertEquals("SIP 503", text.label)
-        assertEquals("Service Unavailable", text.description)
+        assertEquals("SIP 503", text.description)
     }
 
     @Test
@@ -2379,17 +2400,15 @@ class SipCallTransitionsTest {
     }
 
     @Test
-    fun telecomDisconnectText_phraseIsSingleLineAndBounded() {
+    fun telecomDisconnectText_localReasonIsSingleLineAndBounded() {
         val text = SipCallTransitions.telecomDisconnectText(
-            SipEndReason.parse("SIP 488 " + "x".repeat(500) + "\nsecond line")
+            SipEndReason.parse("Call ended"),
+            localReasonText = "x".repeat(500) + "\nsecond line"
         )
         val description = text.description!!
         assertFalse(description.contains('\n'))
         assertTrue("length ${description.length}", description.length <= 120)
-        val reason = text.reason!!
-        assertFalse(reason.contains('\n'))
-        assertTrue(reason.startsWith("SIP 488 "))
-        assertTrue("length ${reason.length}", reason.length <= 8 + 120)
+        assertEquals(description, text.reason)
     }
 
     @Test
