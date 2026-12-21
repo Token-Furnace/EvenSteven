@@ -15,6 +15,7 @@ import org.evensteven.phone.service.MergeAction
 import org.evensteven.phone.service.MergeLegDescriptor
 import org.evensteven.phone.service.UnifiedCallActionPlanner
 import org.evensteven.phone.sip.IncomingAccountSnapshot
+import org.evensteven.phone.sip.SipEndReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -2313,6 +2314,128 @@ class SipCallTransitionsTest {
         assertNull(SipCallTransitions.endedSipCode("SIP 48 Busy"))
         assertNull(SipCallTransitions.endedSipCode("SIP 4880 Weird"))
         assertNull(SipCallTransitions.endedSipCode("error 488 happened"))
+    }
+
+    @Test
+    fun telecomDisconnectText_remoteFinalResponseCarriesCodeOnly() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 488 Not Acceptable Here")
+        )
+        assertEquals("SIP 488", text.label)
+        assertEquals("SIP 488", text.description)
+        assertEquals("SIP 488", text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_peerPhraseAndServerNeverReachTelecom() {
+        // Peer-supplied free text (and any Server value embedded in it) must
+        // not reach a user-visible system surface; #595 R4 decided the same
+        // for the in-call banner.
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse(
+                "SIP 488 Not Acceptable Here Server: user:pass@pbx.evil.example.com\nsecond line"
+            )
+        )
+        assertEquals("SIP 488", text.label)
+        assertEquals("SIP 488", text.description)
+        assertEquals("SIP 488", text.reason)
+        for (field in listOfNotNull(text.label, text.description, text.reason)) {
+            assertFalse(field.contains("pbx.evil"))
+            assertFalse(field.contains("Server:"))
+            assertFalse(field.contains("user:pass"))
+            assertFalse(field.contains('\n'))
+        }
+    }
+
+    @Test
+    fun telecomDisconnectText_baresipBareCodeFormIsTheSame() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("503 Service Unavailable")
+        )
+        assertEquals("SIP 503", text.label)
+        assertEquals("SIP 503", text.description)
+    }
+
+    @Test
+    fun telecomDisconnectText_locallyEndedCallSuppressesSipResponseText() {
+        // Our own hangup/decline can still carry the network's final
+        // response for our CANCEL (487) or a 4xx racing the hangup. The
+        // banner and the redial already suppress those; Telecom must not
+        // present them as a peer rejection either.
+        for (reason in listOf(
+            "SIP 487 Request Terminated",
+            "SIP 488 Not Acceptable Here",
+            "SIP 603 Decline",
+            "SIP 486 Busy Here"
+        )) {
+            val text = SipCallTransitions.telecomDisconnectText(
+                SipEndReason.parse(reason), locallyEnded = true
+            )
+            assertNull(reason, text.label)
+            assertNull(reason, text.description)
+            assertNull(reason, text.reason)
+        }
+    }
+
+    @Test
+    fun telecomDisconnectText_locallyEndedKeepsLocallyKnownReason() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 487 Request Terminated"),
+            localReasonText = "Connection lost",
+            locallyEnded = true
+        )
+        assertNull(text.label)
+        assertEquals("Connection lost", text.description)
+        assertEquals("Connection lost", text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_remoteRejectionIsNotSuppressed() {
+        // The suppression is only for ends we initiated: a peer 488 with no
+        // pending local end keeps its text.
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 488 Not Acceptable Here"), locallyEnded = false
+        )
+        assertEquals("SIP 488", text.label)
+    }
+
+    @Test
+    fun telecomDisconnectText_localReasonIsSingleLineAndBounded() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("Call ended"),
+            localReasonText = "x".repeat(500) + "\nsecond line"
+        )
+        val description = text.description!!
+        assertFalse(description.contains('\n'))
+        assertTrue("length ${description.length}", description.length <= 120)
+        assertEquals(description, text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_bye200CarriesNoRejectionText() {
+        val text = SipCallTransitions.telecomDisconnectText(SipEndReason.parse("SIP 200 OK"))
+        assertNull(text.label)
+        assertNull(text.description)
+        assertNull(text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_genericEndWithoutLocalReasonIsCauseOnly() {
+        val text = SipCallTransitions.telecomDisconnectText(SipEndReason.parse("Call ended"))
+        assertNull(text.label)
+        assertNull(text.description)
+        assertNull(text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_genericEndKeepsLocallyKnownReason() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("Call ended"),
+            localReasonText = "Connection lost"
+        )
+        assertNull(text.label)
+        assertEquals("Connection lost", text.description)
+        assertEquals("Connection lost", text.reason)
     }
 
     @Test

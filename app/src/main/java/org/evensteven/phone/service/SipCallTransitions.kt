@@ -623,6 +623,65 @@ object SipCallTransitions {
     fun endedSipCode(reason: String): Int? = SipEndReason.parse(reason).code
 
     /**
+     * Issue #532 remainder (a): the text triple handed to Telecom's
+     * `Connection.setDisconnected` for a SIP call end. Pure Kotlin so the
+     * decision - which SIP response text is presented, and when it is
+     * suppressed - is host-testable; [VoipConnection.markDisconnected]
+     * applies it and keeps the platform call.
+     *
+     * A null/blank [description] and [reason] means Telecom gets the plain
+     * cause only (its existing `(REMOTE)`/`(LOCAL)` presentation).
+     */
+    data class TelecomDisconnectText(
+        val label: String? = null,
+        val description: String? = null,
+        val reason: String? = null,
+    )
+
+    /**
+     * Issue #532: builds the Telecom disconnect text from the engine's
+     * ended-reason text and an optional locally-known reason.
+     *
+     * Mirrors the coordinator's existing presentation rules: only a final
+     * SIP response (3xx-6xx) carries SIP text, and that text is the
+     * code-only shape already shipped to users by #737 ("SIP 488"). The
+     * response phrase and any embedded `Server` value are never copied into
+     * Telecom: #595 R4 made the same decision for the in-call banner because
+     * the phrase is peer-supplied free text, and the system call log is the
+     * same kind of user-visible surface. A locally initiated end
+     * ([locallyEnded]: our hangup/decline) suppresses the SIP text even when
+     * the engine still reports the network's final response for it (487 for
+     * our CANCEL, a 4xx racing the hangup) - the banner and the audio redial
+     * already do the same. A generic end falls back to [localReasonText];
+     * when both fields stay blank the label is dropped too, because Telecom
+     * ignores it in the single-argument form.
+     */
+    fun telecomDisconnectText(
+        endReason: SipEndReason,
+        localReasonText: String? = null,
+        locallyEnded: Boolean = false
+    ): TelecomDisconnectText {
+        val local = localReasonText?.let(::boundedSipText)?.takeIf { it.isNotBlank() }
+        val sipText = endReason
+            .takeIf { !locallyEnded && it.isFinalResponse }
+            ?.code
+            ?.let { "SIP $it" }
+        val description = sipText ?: local
+        val reason = sipText ?: local
+        if (description.isNullOrBlank() && reason.isNullOrBlank()) {
+            return TelecomDisconnectText()
+        }
+        return TelecomDisconnectText(label = sipText, description = description, reason = reason)
+    }
+
+    /**
+     * One line, bounded: locally supplied reason text is user-visible free
+     * text, so neither length nor line breaks are taken from it.
+     */
+    private fun boundedSipText(text: String): String =
+        text.replace('\r', ' ').replace('\n', ' ').trim().take(120)
+
+    /**
      * Issue #595 R4: bounded, engine-neutral detail for a refused video
      * upgrade. Only a parsed SIP final response is surfaced, as the "SIP "
      * prefix plus the numeric code (e.g. "SIP 488"); free-text engine
