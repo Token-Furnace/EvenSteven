@@ -409,7 +409,7 @@ Entries: 626
 | `incall_conference_participant_row` | list_item/conference_leg | R.string.history_unknown |  | cellular-only |
 | `incall_conference_summary` | badge/conference_participant_count | R.plurals.conference_call |  | cellular-only |
 | `incall_control_deck` | container/in_call_control_deck |  |  | engine-neutral |
-| `incall_detail_badge` | badge/call_detail | call.detailBadge |  | cellular-only |
+| `incall_detail_badge` | badge/call_detail | R.string.in_call_connection_lost |  | cellular-only |
 | `incall_dtmf_keypad` | keypad/dtmf_keypad |  | dtmf | cellular-only |
 | `incall_dtmf_typed_display` | text/entered_dtmf_digits | dtmfTyped |  | cellular-only |
 | `incall_encryption_badge` | badge/media_encryption_indicator | call.mediaEncryption.shortLabel (SRTP | DTLS | ZRTP) | tap | sip-only |
