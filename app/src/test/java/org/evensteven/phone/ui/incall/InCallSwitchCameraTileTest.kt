@@ -54,12 +54,14 @@ class InCallSwitchCameraTileTest {
 
     private val baresipEngine: String = listOf(
         File("engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt"),
-        File("app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt")
+        File("app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt"),
+        File("../engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt")
     ).first { it.exists() }.readText()
 
     private val baresipPort: String = listOf(
         File("engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipNativePort.kt"),
-        File("app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipNativePort.kt")
+        File("app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipNativePort.kt"),
+        File("../engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipNativePort.kt")
     ).first { it.exists() }.readText()
 
     private fun assertBefore(container: String, first: String, second: String, label: String) {
