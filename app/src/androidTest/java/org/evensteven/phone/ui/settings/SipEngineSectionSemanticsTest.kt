@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performClick
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.sip.SipEngineKind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -106,9 +105,10 @@ class SipEngineSectionSemanticsTest {
         composeRule.onNodeWithText("Linphone").assertIsDisplayed()
         composeRule.onNodeWithTag("sip_engine_radio_baresip").assertIsNotEnabled()
         composeRule.onNodeWithTag("sip_engine_radio_linphone").assertIsEnabled()
-        assertThrows(AssertionError::class.java) {
-            composeRule.onNodeWithTag("sip_engine_radio_baresip").performClick()
-        }
+        // A disabled selectable silently drops the up-event (no click
+        // action failure), so performClick is safe to call and must simply
+        // never reach onSelect.
+        composeRule.onNodeWithTag("sip_engine_radio_baresip").performClick()
         assertTrue(clicks.isEmpty())
     }
 
