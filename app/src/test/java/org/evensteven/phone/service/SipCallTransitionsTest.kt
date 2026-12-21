@@ -2500,7 +2500,6 @@ class SipCallTransitionsTest {
             endedElapsedMs = 123_456L,
         )
         assertEquals(488, summary.code)
-        assertEquals("Not Acceptable Here", summary.phrase)
         assertFalse(summary.locallyEnded)
         assertEquals(false, summary.connected)
         assertEquals(false, summary.incoming)
@@ -2510,7 +2509,7 @@ class SipCallTransitionsTest {
     }
 
     @Test
-    fun callEndSummary_genericReasonOmitsCodeAndPhrase() {
+    fun callEndSummary_genericReasonOmitsCode() {
         val summary = SipCallTransitions.callEndSummary(
             info = sipCall(),
             reason = "Call ended",
@@ -2519,7 +2518,6 @@ class SipCallTransitionsTest {
             endedElapsedMs = 2L,
         )
         assertNull(summary.code)
-        assertNull(summary.phrase)
     }
 
     @Test
@@ -2538,34 +2536,31 @@ class SipCallTransitionsTest {
     }
 
     @Test
-    fun callEndSummary_sanitizesAndCapsPhrase() {
-        val summary = SipCallTransitions.callEndSummary(
-            info = sipCall(),
-            reason = "SIP 500 " + "x".repeat(300) + "\r\nsecond line",
-            locallyEnded = false,
-            endedAtMs = 1L,
-            endedElapsedMs = 2L,
+    fun callEndSummary_neverCarriesReasonText() {
+        // The reason is peer-controlled free text: headers, URIs, credentials
+        // and CR/LF must not survive into the summary (only the code does).
+        val hostile = listOf(
+            "SIP 503 x (Server: sip.secret.example)",
+            "SIP 503 x (Server : secret)",
+            "SIP 503 x Contact: <sip:alice@secret.example>",
+            "SIP 503 x Authorization: Digest username=\"bob\",password=\"hunter2\"",
+            "SIP 500 " + "x".repeat(10_000) + "\r\nsecond",
         )
-        assertEquals(500, summary.code)
-        val phrase = checkNotNull(summary.phrase)
-        assertEquals(120, phrase.length)
-        assertFalse(phrase.contains('\r'))
-        assertFalse(phrase.contains('\n'))
-    }
-
-    @Test
-    fun callEndSummary_dropsPhraseWhenReasonEmbedsServerValue() {
-        val summary = SipCallTransitions.callEndSummary(
-            info = sipCall(),
-            reason = "SIP 503 Service Unavailable (Server: sip.secret.example)",
-            locallyEnded = false,
-            endedAtMs = 1L,
-            endedElapsedMs = 2L,
-        )
-        assertEquals(503, summary.code)
-        assertNull(summary.phrase)
-        // The Server value is never stored anywhere in the summary.
-        assertFalse(summary.toString().contains("sip.secret.example"))
+        hostile.forEach { reason ->
+            val summary = SipCallTransitions.callEndSummary(
+                info = sipCall(),
+                reason = reason,
+                locallyEnded = false,
+                endedAtMs = 1L,
+                endedElapsedMs = 2L,
+            )
+            val rendered = summary.toString()
+            assertFalse(rendered, rendered.contains("secret"))
+            assertFalse(rendered, rendered.contains("hunter2"))
+            assertFalse(rendered, rendered.contains('\r'))
+            assertFalse(rendered, rendered.contains('\n'))
+            assertTrue(rendered, rendered.length < 200)
+        }
     }
 
     @Test
@@ -2581,6 +2576,18 @@ class SipCallTransitionsTest {
         assertNull(summary.connected)
         assertNull(summary.incoming)
         assertNull(summary.video)
+    }
+
+    @Test
+    fun endSummaryTarget_matchesOnlyTheTrackedCall() {
+        val primary = sipCall(id = "a")
+        val secondary = sipCall(id = "b")
+        assertEquals("a", SipCallTransitions.endSummaryTarget("a", primary, secondary)?.callId)
+        assertEquals("b", SipCallTransitions.endSummaryTarget("b", primary, secondary)?.callId)
+        // A late/duplicate end for an already-cleared call is never summarized:
+        // it would overwrite a newer end with older facts.
+        assertNull(SipCallTransitions.endSummaryTarget("old", primary, secondary))
+        assertNull(SipCallTransitions.endSummaryTarget("a", null, null))
     }
 
     @Test

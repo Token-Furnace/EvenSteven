@@ -130,13 +130,12 @@ internal object SeenStateMapper {
 
     /**
      * #532: coordinator end summary -> wire telemetry DTO. Unknowns stay
-     * null so the DTO omits them; no peer address or Server value exists in
-     * the summary to map.
+     * null so the DTO omits them; the summary carries no peer address, reason
+     * phrase or Server value to map.
      */
     fun callEnd(summary: SipCallTransitions.CallEndSummary): SeenCallEnd =
         SeenCallEnd(
             code = summary.code,
-            phrase = summary.phrase,
             locallyEnded = summary.locallyEnded,
             connected = summary.connected,
             incoming = summary.incoming,

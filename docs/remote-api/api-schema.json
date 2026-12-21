@@ -995,15 +995,11 @@
             "lastEnd": {
               "type": "object",
               "additionalProperties": true,
-              "description": "#532: single-slot summary of the most recent ended SIP call. Emitted only after a call has ended (never null-filled). Every field optional; unknown facts are omitted, never fabricated. No peer address, call id, account id or Server value is carried.",
+              "description": "#532: single-slot summary of the most recent ended SIP call, process-lifetime (never cleared when a new call starts; order it with endedAtMs/endedElapsedMs). Emitted only after a call has ended (never null-filled). Every field optional; unknown facts are omitted, never fabricated. No peer address, call id, account id, reason phrase or Server value is carried: only the numeric SIP code survives from the engine's ended text.",
               "properties": {
                 "code": {
                   "type": "integer",
                   "description": "Parsed SIP response code from the engine's ended-reason text; absent when unparseable."
-                },
-                "phrase": {
-                  "type": "string",
-                  "description": "Response phrase, CR/LF-stripped and capped at 120 chars; absent when blank or when the reason embedded a Server value."
                 },
                 "locallyEnded": {
                   "type": "boolean",

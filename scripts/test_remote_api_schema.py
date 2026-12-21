@@ -397,7 +397,6 @@ class SeenTreeTests(unittest.TestCase):
             "call": {
                 "lastEnd": {
                     "code": 488,
-                    "phrase": "Not Acceptable Here",
                     "locallyEnded": False,
                     "connected": False,
                     "incoming": False,
@@ -408,6 +407,20 @@ class SeenTreeTests(unittest.TestCase):
             }
         }
         self.assertEqual(v.validate(doc, "seenTree"), [])
+
+    def test_telemetry_call_last_end_is_documented_in_schema(self):
+        """#532: the schema itself declares lastEnd (not just permissive parents)."""
+        schema = load_schema(str(SCHEMA_PATH))
+        last_end = (schema["definitions"]["telemetryExtension"]
+                    ["properties"]["call"]["properties"]["lastEnd"])
+        self.assertEqual("object", last_end["type"])
+        self.assertTrue(last_end["additionalProperties"])
+        props = last_end["properties"]
+        for name in ("code", "locallyEnded", "connected", "incoming",
+                     "video", "endedAtMs", "endedElapsedMs"):
+            self.assertIn(name, props)
+        # The peer-controlled reason phrase must not be part of the surface.
+        self.assertNotIn("phrase", props)
 
 
 class CliSmokeTests(unittest.TestCase):

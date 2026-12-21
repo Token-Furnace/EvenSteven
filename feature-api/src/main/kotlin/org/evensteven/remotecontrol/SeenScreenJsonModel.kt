@@ -98,14 +98,16 @@ data class SeenCallState(
  * the required live `call` object. Fields the app could not observe are
  * omitted from the JSON rather than emitted as null, per the schema rule
  * "absence means the build/engine does not expose it yet - never a
- * fabricated value". The phrase, when present, is already bounded by the
- * producer; it is escaped here like every other string.
+ * fabricated value".
+ *
+ * Only the numeric SIP code is kept from the engine's ended text: the reason
+ * phrase is peer-controlled free text that can carry SIP headers, URIs or
+ * credentials, so it is deliberately not part of this DTO (#595 R4 took the
+ * same code-only decision for the in-call banner).
  */
 data class SeenCallEnd(
     /** Parsed SIP response code, when the engine's ended text carried one. */
     val code: Int? = null,
-    /** Bounded response phrase; never a Server value. */
-    val phrase: String? = null,
     /** True when our own hangup/decline ended the call (e.g. CANCEL 487). */
     val locallyEnded: Boolean,
     /** Whether the call ever connected; null when unknown. */
@@ -125,9 +127,8 @@ data class SeenCallEnd(
      * always known at end time.
      */
     fun toTelemetryJson(): String {
-        val members = ArrayList<String>(8)
+        val members = ArrayList<String>(7)
         code?.let { members += "\"code\":$it" }
-        phrase?.let { members += "\"phrase\":" + escapeJsonString(it) }
         members += "\"locallyEnded\":$locallyEnded"
         connected?.let { members += "\"connected\":$it" }
         incoming?.let { members += "\"incoming\":$it" }

@@ -211,7 +211,6 @@ class SeenStateMapperTest {
         val mapped = SeenStateMapper.callEnd(
             SipCallTransitions.CallEndSummary(
                 code = 486,
-                phrase = "Busy Here",
                 locallyEnded = false,
                 connected = true,
                 incoming = null,
@@ -221,7 +220,6 @@ class SeenStateMapperTest {
             )
         )
         assertEquals(486, mapped.code)
-        assertEquals("Busy Here", mapped.phrase)
         assertFalse(mapped.locallyEnded)
         assertEquals(true, mapped.connected)
         assertNull(mapped.incoming)
