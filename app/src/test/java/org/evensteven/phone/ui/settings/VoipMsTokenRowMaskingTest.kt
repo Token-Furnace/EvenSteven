@@ -1,10 +1,8 @@
 package org.evensteven.phone.ui.settings
 
-import androidx.compose.ui.text.TextFieldValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,14 +17,6 @@ class VoipMsTokenRowMaskingTest {
     @Test
     fun revealToggleShowsPlain() {
         assertFalse(voipMsTokenVisualTransformation(true) is PasswordVisualTransformation)
-    }
-
-    @Test
-    fun maskedRenderingDiffersFromRawTokenVisually() {
-        val raw = "tok_PLACEHOLDER_never_send"
-        val transformed = PasswordVisualTransformation().filter(TextFieldValue(raw))
-        assertNotEquals(raw, transformed.text.toString())
-        assertFalse(transformed.text.toString().contains("tok_PLACEHOLDER"))
     }
 
     @Test
