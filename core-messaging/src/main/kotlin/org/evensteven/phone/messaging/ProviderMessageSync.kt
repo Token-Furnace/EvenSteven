@@ -14,7 +14,8 @@ interface ProviderMessageStore {
     /** False when the message is already stored. Must not touch a stored message (its read state stays). */
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
     fun status(clientRef: String): VoipMessageStatus?
-    fun setStatus(clientRef: String, status: VoipMessageStatus)
+    /** [errorDetail] is the provider's own words verbatim when it refused; blank keeps the stored words. */
+    fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String = "")
 
     /** Messages handed to [ProviderMessagePort.send] without an answer yet. */
     fun unanswered(): List<ProviderOutgoing>
@@ -68,25 +69,30 @@ class ProviderMessageSync(
 
     fun deliver(message: ProviderOutgoing) {
         when (val outcome = port.send(message)) {
-            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status)
+            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status, outcome.reason)
             ProviderSendOutcome.NoAnswer ->
                 if (port.retriesNoAnswer) Unit // stays SENDING; the next pass repeats it with the same reference
                 else apply(message.clientRef, ProviderStatus.UNKNOWN) // may have been sent; never retried, user resend only
         }
     }
 
-    private fun apply(clientRef: String, status: ProviderStatus) {
+    private fun apply(clientRef: String, status: ProviderStatus, reason: String = "") {
         val current = store.status(clientRef) ?: return
         val next = when (status) {
             ProviderStatus.PENDING -> return
             ProviderStatus.ACCEPTED -> VoipMessageStatus.SENT
             ProviderStatus.DELIVERED -> VoipMessageStatus.DELIVERED
-            ProviderStatus.REFUSED -> VoipMessageStatus.FAILED
+            // The provider refused this message: Rejected, with its own words when it gave them.
+            ProviderStatus.REFUSED -> VoipMessageStatus.REJECTED
             ProviderStatus.UNKNOWN -> VoipMessageStatus.UNKNOWN
         }
         // A late "accepted" never takes back a proven delivery.
-        if (next == current || current == VoipMessageStatus.DELIVERED) return
-        store.setStatus(clientRef, next)
+        if (next == current || current == VoipMessageStatus.DELIVERED) {
+            // A wordless refusal first, the provider's words later: keep them.
+            if (next == VoipMessageStatus.REJECTED && reason.isNotBlank()) store.setStatus(clientRef, next, reason)
+            return
+        }
+        store.setStatus(clientRef, next, reason)
     }
 
     private companion object {

@@ -63,9 +63,20 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
     override fun send(message: ProviderOutgoing): ProviderSendOutcome = try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {
-            200 -> ProviderSendOutcome.Answered(RelayMessageJson.status(JSONObject(String(answer.body)).getString("status")))
-            // The relay looked at it and did not take it: nothing was sent.
-            400, 409, 413, 422 -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+            200 -> {
+                val root = JSONObject(String(answer.body))
+                val status = RelayMessageJson.status(root.getString("status"))
+                // The relay's refused answer carries the provider's words when it has them.
+                if (status == ProviderStatus.REFUSED) ProviderSendOutcome.Answered(
+                    ProviderStatus.REFUSED,
+                    root.optString("reason")
+                ) else ProviderSendOutcome.Answered(status)
+            }
+            // The relay looked at it and did not take it: nothing was sent. Its error field says why.
+            400, 409, 413, 422 -> ProviderSendOutcome.Answered(
+                ProviderStatus.REFUSED,
+                runCatching { JSONObject(String(answer.body)).optString("error") }.getOrNull().orEmpty()
+            )
             else -> ProviderSendOutcome.NoAnswer
         }
     } catch (_: IOException) {

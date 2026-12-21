@@ -283,6 +283,9 @@
     <string name="msg_status_delivered">Zugestellt</string>
     <string name="msg_status_failed">Fehlgeschlagen</string>
     <string name="msg_status_not_confirmed">Nicht bestätigt</string>
+    <string name="msg_status_rejected">Rejected</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">Antworten</string>
     <string name="notif_carrier_not_sent">Nicht gesendet: %1$s</string>
     <string name="enter_number_or_sip">Nummer oder SIP-Adresse eingeben</string>

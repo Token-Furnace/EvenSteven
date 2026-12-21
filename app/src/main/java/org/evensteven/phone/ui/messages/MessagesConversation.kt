@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,16 +32,20 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +82,7 @@ internal fun registrationKindColor(kind: RegistrationKind, errorColor: Color, ou
  * Message order is exactly [items] order; [onRetry] acts on the long-pressed
  * item's raw body/id exactly as the original bubble retry did.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ThreadConversation(
     title: String,
@@ -92,7 +99,10 @@ fun ThreadConversation(
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
-    picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() }
+    picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() },
+    /** Provider name from the account's provider profile, for provider refusals. */
+    providerName: String = "the provider",
+    onCopyProviderWords: (String) -> Unit = {}
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -163,6 +173,9 @@ fun ThreadConversation(
     Spacer(Modifier.height(8.dp))
     HorizontalDivider()
 
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var infoItem by remember { mutableStateOf<MessageItemUi?>(null) }
+
     // Messages List
     LazyColumn(
         state = listState,
@@ -179,8 +192,35 @@ fun ThreadConversation(
                 onLongPress = { onLongPressMessage(msg) },
                 onRetry = { onRetryMessage(msg) },
                 onTap = { onTapMessage(msg) },
-                pictures = picturesOf(msg)
+                pictures = picturesOf(msg),
+                providerName = providerName,
+                onCopyProviderWords = { onCopyProviderWords(it) },
+                onProviderIssueInfo = { infoItem = msg }
             )
+        }
+    }
+
+    infoItem?.let { issue ->
+        ModalBottomSheet(
+            onDismissRequest = { infoItem = null },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 12.dp)
+            ) {
+                ProviderRefusalInfoSheet(
+                    item = issue,
+                    providerName = providerName,
+                    onCopyProviderWords = onCopyProviderWords,
+                    onDismiss = { infoItem = null }
+                )
+            }
         }
     }
 }
@@ -193,7 +233,10 @@ private fun MessageBubble(
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
     onTap: () -> Unit = {},
-    pictures: List<ProviderMediaStore.Item> = emptyList()
+    pictures: List<ProviderMediaStore.Item> = emptyList(),
+    providerName: String = "the provider",
+    onCopyProviderWords: (String) -> Unit = {},
+    onProviderIssueInfo: () -> Unit = {}
 ) {
     val view = LocalView.current
     Row(
@@ -294,6 +337,49 @@ private fun MessageBubble(
                                     tint = Color(0xFF34A853)
                                 )
                             }
+                            item.isRejected -> {
+                                Icon(
+                                    Icons.Rounded.ErrorOutline,
+                                    contentDescription = stringResource(R.string.msg_status_rejected),
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                                item.visibleErrorDetail?.let { detail ->
+                                    // The provider's own words: full width, copyable, never ellipsized.
+                                    SelectionContainer {
+                                        Text(
+                                            text = detail,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = onRetry,
+                                    enabled = isOnline,
+                                    modifier = Modifier.size(20.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Refresh,
+                                        contentDescription = stringResource(R.string.retry_button),
+                                        modifier = Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onProviderIssueInfo,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .testTag("provider_issue_info_rejected")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Info,
+                                        contentDescription = stringResource(R.string.msg_provider_refusal_info),
+                                        modifier = Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
                             item.canRetry -> {
                                 Icon(
                                     Icons.Rounded.ErrorOutline,
@@ -302,13 +388,13 @@ private fun MessageBubble(
                                     tint = MaterialTheme.colorScheme.error
                                 )
                                 item.visibleErrorDetail?.let { detail ->
-                                    Text(
-                                        text = detail,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    SelectionContainer {
+                                        Text(
+                                            text = detail,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
                                 }
                                 IconButton(
                                     onClick = onRetry,
@@ -334,8 +420,65 @@ private fun MessageBubble(
                             else -> Unit
                         }
                     }
+                    if (item.isRejected) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.provider_refusal_attribution, providerName),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+/**
+ * SLICE-B seam placeholder (PROVIDER-REJECT): the reusable provider-issue sheet
+ * belongs to slice B. This plain sheet keeps slice C self-contained: the
+ * attribution line and the provider's own words, copyable.
+ */
+@Composable
+fun ProviderRefusalInfoSheet(
+    item: MessageItemUi,
+    providerName: String,
+    onCopyProviderWords: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.provider_refusal_attribution, providerName),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error
+        )
+        item.errorDetail.takeIf { it.isNotBlank() }?.let { words ->
+            SelectionContainer(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = words,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(
+                onClick = { onCopyProviderWords(words) },
+                modifier = Modifier.size(20.dp).testTag("provider_issue_copy_words")
+            ) {
+                Icon(
+                    Icons.Rounded.ContentCopy,
+                    contentDescription = stringResource(R.string.messages_copy),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+        TextButton(onClick = onDismiss) {
+            Text(stringResource(R.string.close))
         }
     }
 }
