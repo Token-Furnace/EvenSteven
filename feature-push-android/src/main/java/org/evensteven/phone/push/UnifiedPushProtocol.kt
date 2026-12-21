@@ -40,22 +40,21 @@ object UnifiedPushProtocol {
             @Suppress("DEPRECATION")
             pm.queryBroadcastReceivers(intent, 0)
         }
-        return resolved
-            .mapNotNull { info ->
+        return selectDistributors(
+            resolved.mapNotNull { info ->
                 val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
-                if (pkg == context.packageName) return@mapNotNull null
                 val label = runCatching {
                     val appInfo = pm.getApplicationInfo(pkg, 0)
                     pm.getApplicationLabel(appInfo).toString()
                 }.getOrDefault(pkg)
                 PushDistributorInfo(packageName = pkg, label = label)
-            }
-            .distinctBy { it.packageName }
-            .sortedBy { it.label.lowercase() }
+            },
+            ownPackageName = context.packageName,
+        )
     }
 
     fun sendRegister(context: Context, distributorPackage: String, token: String) {
-        if (distributorPackage.isBlank() || token.isBlank()) return
+        if (!shouldSendBroadcast(distributorPackage, token)) return
         val dummyIntent = Intent("org.evensteven.phone.UP_IDENTITY").setPackage(context.packageName)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val pi = PendingIntent.getBroadcast(context, 4201, dummyIntent, flags)
@@ -71,7 +70,7 @@ object UnifiedPushProtocol {
     }
 
     fun sendUnregister(context: Context, distributorPackage: String, token: String) {
-        if (distributorPackage.isBlank() || token.isBlank()) return
+        if (!shouldSendBroadcast(distributorPackage, token)) return
         val broadcast = Intent(ACTION_UNREGISTER).apply {
             setPackage(distributorPackage)
             putExtra(EXTRA_TOKEN, token)
@@ -79,3 +78,29 @@ object UnifiedPushProtocol {
         runCatching { context.sendBroadcast(broadcast) }
     }
 }
+
+/**
+ * Pure tail of [UnifiedPushProtocol.discoverDistributors]: drops this app's
+ * own package, keeps the first entry per package, and sorts by lower-cased
+ * label. Extracted verbatim from `discoverDistributors` so the selection
+ * logic is JVM-testable without a PackageManager; the Android query and
+ * label lookup stay in the caller. (The label lookup now also runs for the
+ * own package before it is filtered out here; it is discarded unused and
+ * already runCatching-guarded, so the result is unchanged.)
+ */
+internal fun selectDistributors(
+    candidates: List<PushDistributorInfo>,
+    ownPackageName: String,
+): List<PushDistributorInfo> = candidates
+    .filter { it.packageName != ownPackageName }
+    .distinctBy { it.packageName }
+    .sortedBy { it.label.lowercase() }
+
+/**
+ * Whether a REGISTER/UNREGISTER broadcast should be sent at all: both the
+ * distributor package and the token must be non-blank. Extracted verbatim
+ * from the identical guards in `sendRegister`/`sendUnregister` so the
+ * no-send cases are JVM-testable without a Context/PendingIntent.
+ */
+internal fun shouldSendBroadcast(distributorPackage: String, token: String): Boolean =
+    distributorPackage.isNotBlank() && token.isNotBlank()

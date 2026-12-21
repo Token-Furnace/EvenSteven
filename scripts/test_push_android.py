@@ -222,6 +222,29 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("project dependencies")
 
+    def test_junit_test_dependency_allowed(self):
+        # The copied tree carries testImplementation(libs.junit) from the
+        # real build file; test-scoped junit alone is not a violation.
+        text = (self.root / LIB_BUILD).read_text()
+        self.assertIn("testImplementation(libs.junit)", text)
+        self.assertEqual(guard.problems(self.root), [])
+
+    def test_other_test_dependency_still_fails(self):
+        self.edit(
+            LIB_BUILD,
+            "testImplementation(libs.junit)",
+            'testImplementation("org.junit.jupiter:junit-jupiter:5.10.0")',
+        )
+        self.assert_problem("unexpected test dependency")
+
+    def test_androidtest_dependency_still_fails(self):
+        self.edit(
+            LIB_BUILD,
+            "testImplementation(libs.junit)",
+            "androidTestImplementation(libs.junit)",
+        )
+        self.assert_problem("unexpected test dependency")
+
     def test_application_plugin_fails(self):
         p = self.root / LIB_BUILD
         p.write_text(
