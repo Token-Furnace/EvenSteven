@@ -115,10 +115,9 @@ class OfferAnalysisTest {
         // 4000 UCS-2 chars will refuse (> 20*70)
         val text = "\u201C" + "é".repeat(4000) + "\u201D"
         val a = CounterJoinOffer.analyze(text)
-        // Must not crash. piecesBefore may be -1 (Refused) depending on impl
-        assertTrue("piecesBefore should be -1 or > 0", a.piecesBefore == -1 || a.piecesBefore > 0)
-        // piecesAfter after replacing quotes still has é's so still UCS-2 and over cap
-        assertTrue("piecesAfter should be -1 or > 0", a.piecesAfter == -1 || a.piecesAfter > 0)
+        // Must not crash. Over-cap before and after -> both counts are -1 (Refused).
+        assertEquals("piecesBefore should be -1 (Refused over cap)", -1, a.piecesBefore)
+        assertEquals("piecesAfter should be -1 (Refused over cap)", -1, a.piecesAfter)
         // no crash is the main assertion; candidates should still be detected
         assertTrue(a.candidates.isNotEmpty())
     }

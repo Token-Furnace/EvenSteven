@@ -145,9 +145,12 @@ class CounterJoinSplitterTest {
                         val prefixLen = pieces.take(idx).sumOf { it.payload.length }
                         val remaining = original.substring(prefixLen)
                         val allWhitespace = remaining.codePoints().toArray().all { isWhitespace(it) }
+                        val laterAllWhitespace = pieces.subList(idx, pieces.size).all { p2 ->
+                            p2.payload.all { isWhitespace(it.code) }
+                        }
                         assertTrue(
                             "I5: payload of piece ${idx + 1} starts with whitespace but remaining is not all-whitespace degenerate case",
-                            allWhitespace
+                            allWhitespace && laterAllWhitespace
                         )
                     }
                 }
@@ -335,8 +338,8 @@ class CounterJoinSplitterTest {
     @Test
     fun ucs2_exactFit_70Units() {
         // suffix (1/1) = 6 UTF-16 units. payload budget = 64 units.
-        // Use 63 ASCII 'a' (63 units) + 1 non-GSM char 'é' (U+00E9, 1 UTF-16 unit, non-GSM) = 64 units
-        val payload = "a".repeat(63) + "é"
+        // Use 63 ASCII 'a' (63 units) + 1 non-GSM char 'А' (U+0410, 1 UTF-16 unit, non-GSM) = 64 units
+        val payload = "a".repeat(63) + "А"
         assertFalse(Gsm7.isGsm7Encodable(payload))
         assertEquals(64, Utf16.units(payload))
         val r = ok(payload)
@@ -346,8 +349,8 @@ class CounterJoinSplitterTest {
 
     @Test
     fun ucs2_oneOver_70Units_splits() {
-        // 64 ASCII + 1 non-GSM = 65 units payload + 6 suffix = 71 -> split
-        val payload = "a".repeat(64) + "é"
+        // 64 ASCII + 1 non-GSM 'А' = 65 units payload + 6 suffix = 71 -> split
+        val payload = "a".repeat(64) + "А"
         assertFalse(Gsm7.isGsm7Encodable(payload))
         assertEquals(65, Utf16.units(payload))
         val r = ok(payload)
@@ -574,8 +577,8 @@ class CounterJoinSplitterTest {
     @Test
     fun over20Pieces_ucs2_refused() {
         // UCS-2: m=20 max payload = 20*70 - (9*7 + 11*8) = 1400 - 151 = 1249 UTF-16 units.
-        // Use 1250 non-GSM chars (e.g. 'é')
-        val text = "é".repeat(1250)
+        // Use 1250 non-GSM chars 'А'
+        val text = "А".repeat(1250)
         val r = refused(text)
         assertEquals("TOO_MANY_PIECES", r.reasonCode)
         assertTrue(r.message.isNotBlank())
@@ -806,7 +809,7 @@ class CounterJoinSplitterTest {
 
     @Test
     fun ucs2_exactlyAtLimit_singlePiece() {
-        val payload = "a".repeat(63) + "é" // 64 units + 6 suffix = 70
+        val payload = "a".repeat(63) + "А" // 64 units + 6 suffix = 70
         assertEquals(64, Utf16.units(payload))
         val r = ok(payload)
         assertEquals(1, r.pieces.size)
@@ -815,7 +818,7 @@ class CounterJoinSplitterTest {
 
     @Test
     fun ucs2_oneOverLimit_splits() {
-        val payload = "a".repeat(64) + "é" // 65 + 6 = 71
+        val payload = "a".repeat(64) + "А" // 65 + 6 = 71
         val r = ok(payload)
         assertTrue(r.pieces.size >= 2)
         assertRoundTripByteIdentical(payload)
@@ -984,7 +987,7 @@ class CounterJoinSplitterTest {
         val combining = listOf('\u0301', '\u0302', '\u0303', '\u0327')
         val emoji = listOf("😀", "😂", "🫠", "❤️", "👍", "🏳️‍🌈", "👨‍👩‍👧")
         val urls = listOf("https://example.com", "www.test.org/path", "http://a.b/c?d=e&f=g")
-        val nonGsm = listOf("é", "А", "中", "🙂", "—", "’")
+        val nonGsm = listOf("ë", "А", "中", "🙂", "—", "’")
 
         fun randInt(bound: Int): Int = if (bound <= 0) 0 else rng.nextInt(bound)
 
