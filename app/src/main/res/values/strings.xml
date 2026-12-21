@@ -568,6 +568,13 @@
     <string name="messages_mms_dismiss">Dismiss</string>
     <string name="messages_mms_access_unavailable">Message unavailable</string>
     <string name="messages_mms_empty_carrier_messages">No carrier messages</string>
+    <string name="counterjoin_sent_k_of_m">%1$d of %2$d sent</string>
+    <string name="counterjoin_too_many_parts">Message too long to send in parts; shorten it</string>
+    <string name="counterjoin_pacer_refused">Too many message parts sent recently; try again later</string>
+    <string name="counterjoin_offer_title">Send as parts?</string>
+    <string name="counterjoin_offer_sends_as">Sends as %1$d pieces instead of %2$d</string>
+    <string name="counterjoin_offer_original">Send original</string>
+    <string name="counterjoin_offer_replacement">Send plain characters</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
     <string name="media_relay_policy_label">Media relay</string>

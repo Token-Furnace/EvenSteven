@@ -639,4 +639,12 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+
+    <string name="counterjoin_sent_k_of_m">%2$d دىن %1$d ئەۋەتىلدى</string>
+    <string name="counterjoin_too_many_parts">ئۇچۇر بەك ئۇزۇن، 20 دىن ئارتۇق بۆلەككە بۆلۈش كېرەك</string>
+    <string name="counterjoin_pacer_refused">ئەۋەتىش چەكلىمىسى سەۋەبىدىن ئەۋەتىش رەت قىلىندى</string>
+    <string name="counterjoin_offer_title">ئۇچۇر بۆلۈپ ئەۋەتىلىدۇ</string>
+    <string name="counterjoin_offer_sends_as">%2$d ئورنىغا %1$d بۆلەك قىلىپ ئەۋەتىلىدۇ</string>
+    <string name="counterjoin_offer_original">ئەسلى</string>
+    <string name="counterjoin_offer_replacement">ئالماشتۇرۇلغان</string>
 </resources>

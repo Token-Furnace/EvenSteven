@@ -544,6 +544,13 @@
     <string name="messages_mms_dismiss">Schließen</string>
     <string name="messages_mms_access_unavailable">Nachricht nicht verfügbar</string>
     <string name="messages_mms_empty_carrier_messages">Keine Nachrichten vom Anbieter</string>
+    <string name="counterjoin_sent_k_of_m">%1$d von %2$d gesendet</string>
+    <string name="counterjoin_too_many_parts">Nachricht für den Versand in Teilen zu lang; bitte kürzen</string>
+    <string name="counterjoin_pacer_refused">Kürzlich zu viele Nachrichtenteile gesendet; später erneut versuchen</string>
+    <string name="counterjoin_offer_title">In Teilen senden?</string>
+    <string name="counterjoin_offer_sends_as">Wird als %1$d Teile statt %2$d gesendet</string>
+    <string name="counterjoin_offer_original">Original senden</string>
+    <string name="counterjoin_offer_replacement">Einfache Zeichen senden</string>
     <string name="retry_button">Erneut versuchen</string>
     <string name="account_caller_id_name">Anrufer-ID-Name:</string>
     <string name="account_caller_id_name_hint">Optional, bis zu 15 Zeichen. Wird als dein Anrufername angezeigt. Leer lassen für Anbieter-Abfrage.</string>

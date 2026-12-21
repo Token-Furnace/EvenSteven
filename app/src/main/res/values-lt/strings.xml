@@ -651,4 +651,12 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+
+    <string name="counterjoin_sent_k_of_m">Išsiųsta %1$d iš %2$d</string>
+    <string name="counterjoin_too_many_parts">Žinutė per ilga – reikėtų daugiau nei 20 dalių</string>
+    <string name="counterjoin_pacer_refused">Siuntimas atmestas dėl siuntimo dažnio apribojimo</string>
+    <string name="counterjoin_offer_title">Žinutė bus išsiųsta dalimis</string>
+    <string name="counterjoin_offer_sends_as">Bus išsiųsta %1$d dalimis vietoj %2$d</string>
+    <string name="counterjoin_offer_original">Originalas</string>
+    <string name="counterjoin_offer_replacement">Pakaitalas</string>
 </resources>

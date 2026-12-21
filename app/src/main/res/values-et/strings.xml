@@ -544,6 +544,13 @@
     <string name="messages_mms_dismiss">Loobu</string>
     <string name="messages_mms_access_unavailable">Sõnum pole saadaval</string>
     <string name="messages_mms_empty_carrier_messages">Operaatori sõnumeid pole</string>
+    <string name="counterjoin_sent_k_of_m">Saadetud %1$d %2$d-st</string>
+    <string name="counterjoin_too_many_parts">Sõnum on liiga pikk, et saata osadena; lühenda seda</string>
+    <string name="counterjoin_pacer_refused">Hiljuti saadeti liiga palju sõnumiosi; proovi hiljem uuesti</string>
+    <string name="counterjoin_offer_title">Saata osadena?</string>
+    <string name="counterjoin_offer_sends_as">Saadetakse %1$d osa %2$d asemel</string>
+    <string name="counterjoin_offer_original">Saada originaal</string>
+    <string name="counterjoin_offer_replacement">Saada tavalisi märke</string>
     <string name="retry_button">Proovi uuesti</string>
     <string name="account_caller_id_name">Helistaja ID nimi:</string>
     <string name="account_caller_id_name_hint">Valikuline, kuni 15 tähemärki. Kuvatakse teie helistajanimega. Jätke tühjaks operaatori otsingu jaoks.</string>
