@@ -41,7 +41,10 @@ import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.lab.LabAudioConfig
 import org.evensteven.phone.lab.LabAudioGate
 import org.evensteven.phone.lab.LabAudioRegistry
+import org.evensteven.phone.lab.LabAudioStage
+import org.evensteven.phone.lab.LabAudioStep
 import org.evensteven.phone.lab.LabWav
+import org.evensteven.phone.lab.labAudioSteps
 import org.evensteven.phone.routing.SipTarget
 import java.io.File
 import java.util.UUID
@@ -1951,7 +1954,10 @@ class LinphoneEngine(
      * ([LabAudioGate.callRefusal]): incoming calls and every other number
      * keep the normal soundcard path. With a record file set the far end is
      * written to it; with none the output file is null, so the local side
-     * still hears nothing. In this mode the SDK has no soundcard at all:
+     * still hears nothing. The record file is deliberately not handed to the
+     * SDK here: [labAudioSteps] splits the apply into steps, and
+     * `Core.setRecordFile()` only runs at StreamsRunning, when the stream's
+     * `soundwrite` filter exists. In this mode the SDK has no soundcard at all:
      * `linphone_core_set_use_files` clears the ring/play/capture/media cards
      * (`linphonecore.c:7506`, 5.4.129), `audio-stream.cpp:495-496` forces
      * `captcard = playcard = nullptr`, the output resource is
@@ -1978,12 +1984,7 @@ class LinphoneEngine(
             return false
         }
         val applied = runCatching {
-            core.setUseFiles(true)
-            core.setPlayFile(config.sourcePath)
-            config.recordPath?.let { path ->
-                File(path).parentFile?.mkdirs()
-                core.setRecordFile(path)
-            }
+            applyLabAudioSteps(LabAudioStage.CALL_CREATED, config)
             true
         }.getOrElse { error ->
             log("lab_audio_src apply failed: ${error.javaClass.simpleName}")
@@ -2039,9 +2040,34 @@ class LinphoneEngine(
         // The session applied at call start, not the registry: an adb clear
         // mid-call must not leave the running call without its re-assert.
         val config = labAudioConfig ?: return
-        runCatching { core.setPlayFile(config.sourcePath) }
+        // First moment the stream filters exist: this is where the record
+        // file is opened (it must never be set at INVITE time, see
+        // [labAudioSteps] and the tombstone in its KDoc).
+        runCatching { applyLabAudioSteps(LabAudioStage.STREAM_RUNNING, config) }
+            .onFailure { err -> log("lab_audio_src resync failed: ${err.javaClass.simpleName}") }
         scheduleLabAudioOneShot(config)
-        log("lab_audio_src resync account=$accountId active=true")
+        log(
+            "lab_audio_src resync account=$accountId " +
+                "record=${config.recordPath ?: "-"} active=true"
+        )
+    }
+
+    /**
+     * #845: executes the ordered steps from [labAudioSteps]. Splitting them by
+     * stage is what keeps `Core.setRecordFile()` away from a stream whose
+     * `soundwrite` filter does not exist yet.
+     */
+    private fun applyLabAudioSteps(stage: LabAudioStage, config: LabAudioConfig) {
+        for (step in labAudioSteps(stage, config.recordPath)) {
+            when (step) {
+                LabAudioStep.USE_FILES -> core.setUseFiles(true)
+                LabAudioStep.PLAY_FILE -> core.setPlayFile(config.sourcePath)
+                LabAudioStep.RECORD_FILE -> config.recordPath?.let { path ->
+                    File(path).parentFile?.mkdirs()
+                    core.setRecordFile(path)
+                }
+            }
+        }
     }
 
     /** #845: restores the microphone/speaker path; no-op for calls without lab audio. */

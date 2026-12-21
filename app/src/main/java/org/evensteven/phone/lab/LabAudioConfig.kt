@@ -42,6 +42,36 @@ enum class LabAudioCallRefusal {
     TARGET_NOT_ECHO,
 }
 
+/** #845: one SDK mutation when applying a lab session. */
+enum class LabAudioStep { USE_FILES, PLAY_FILE, RECORD_FILE }
+
+/** #845: the point in a call's life when a step may be applied. */
+enum class LabAudioStage { CALL_CREATED, STREAM_RUNNING }
+
+/**
+ * #845: ordered SDK steps for a lab session, split by what the SDK can
+ * safely take at that moment.
+ *
+ * `Core.setUseFiles(true)` only swaps soundcard pointers, and
+ * `Core.setPlayFile()` is guarded twice (`linphonecore.c:7549` requires
+ * `MSStreamStarted`, and `audio_stream_play` checks `soundread`), so both
+ * are safe as soon as the call object exists. `Core.setRecordFile()` is
+ * NOT: `linphonecore.c:7558` calls `audio_stream_record()` for any existing
+ * call stream, and `audiostream.c:2023` dereferences the stream's
+ * `soundwrite` filter, which only `audio_stream_start_full()` creates. So
+ * RECORD_FILE waits for STREAM_RUNNING (tombstone: `ms_filter_get_id` <-
+ * `audio_stream_record` <- `CoreImpl_setRecordFile`).
+ *
+ * PLAY_FILE repeats at STREAM_RUNNING: early media can detach the source.
+ */
+fun labAudioSteps(stage: LabAudioStage, recordPath: String?): List<LabAudioStep> = when (stage) {
+    LabAudioStage.CALL_CREATED -> listOf(LabAudioStep.USE_FILES, LabAudioStep.PLAY_FILE)
+    LabAudioStage.STREAM_RUNNING -> buildList {
+        add(LabAudioStep.PLAY_FILE)
+        if (recordPath != null) add(LabAudioStep.RECORD_FILE)
+    }
+}
+
 /** Why a lab audio command was refused. Names are safe to log. */
 enum class LabAudioRejection {
     /** Release/user build: the whole feature is debug-only. */
