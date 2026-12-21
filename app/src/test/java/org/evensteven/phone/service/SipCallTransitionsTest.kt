@@ -2321,9 +2321,9 @@ class SipCallTransitionsTest {
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse("SIP 488 Not Acceptable Here")
         )
-        assertEquals("488", text.label)
+        assertEquals("SIP 488", text.label)
         assertEquals("Not Acceptable Here", text.description)
-        assertEquals("488 Not Acceptable Here", text.reason)
+        assertEquals("SIP 488 Not Acceptable Here", text.reason)
     }
 
     @Test
@@ -2331,8 +2331,65 @@ class SipCallTransitionsTest {
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse("503 Service Unavailable")
         )
-        assertEquals("503", text.label)
+        assertEquals("SIP 503", text.label)
         assertEquals("Service Unavailable", text.description)
+    }
+
+    @Test
+    fun telecomDisconnectText_locallyEndedCallSuppressesSipResponseText() {
+        // Our own hangup/decline can still carry the network's final
+        // response for our CANCEL (487) or a 4xx racing the hangup. The
+        // banner and the redial already suppress those; Telecom must not
+        // present them as a peer rejection either.
+        for (reason in listOf(
+            "SIP 487 Request Terminated",
+            "SIP 488 Not Acceptable Here",
+            "SIP 603 Decline",
+            "SIP 486 Busy Here"
+        )) {
+            val text = SipCallTransitions.telecomDisconnectText(
+                SipEndReason.parse(reason), locallyEnded = true
+            )
+            assertNull(reason, text.label)
+            assertNull(reason, text.description)
+            assertNull(reason, text.reason)
+        }
+    }
+
+    @Test
+    fun telecomDisconnectText_locallyEndedKeepsLocallyKnownReason() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 487 Request Terminated"),
+            localReasonText = "Connection lost",
+            locallyEnded = true
+        )
+        assertNull(text.label)
+        assertEquals("Connection lost", text.description)
+        assertEquals("Connection lost", text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_remoteRejectionIsNotSuppressed() {
+        // The suppression is only for ends we initiated: a peer 488 with no
+        // pending local end keeps its text.
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 488 Not Acceptable Here"), locallyEnded = false
+        )
+        assertEquals("SIP 488", text.label)
+    }
+
+    @Test
+    fun telecomDisconnectText_phraseIsSingleLineAndBounded() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 488 " + "x".repeat(500) + "\nsecond line")
+        )
+        val description = text.description!!
+        assertFalse(description.contains('\n'))
+        assertTrue("length ${description.length}", description.length <= 120)
+        val reason = text.reason!!
+        assertFalse(reason.contains('\n'))
+        assertTrue(reason.startsWith("SIP 488 "))
+        assertTrue("length ${reason.length}", reason.length <= 8 + 120)
     }
 
     @Test

@@ -2960,8 +2960,13 @@ class UnifiedCallCoordinator(
         // #532: a final SIP rejection fills Telecom's Label/Description/
         // Reason instead of an empty (REMOTE) cause. Generic ends keep the
         // old single-argument cause (unchanged presentation). The pure
-        // builder holds the whole decision so it is host-testable.
-        val telecomText = SipCallTransitions.telecomDisconnectText(endReason, localReasonText)
+        // builder holds the whole decision so it is host-testable, and it
+        // gets the same locally-ended rule as the banner/redial below: our
+        // own hangup can still carry the network's final response for it.
+        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
+        val telecomText = SipCallTransitions.telecomDisconnectText(
+            endReason, localReasonText, locallyEnded
+        )
         sipConnections.remove(callKey)?.markDisconnected(
             cause = cause,
             label = telecomText.label,
@@ -3062,8 +3067,8 @@ class UnifiedCallCoordinator(
         // pre-cleanup snapshot; executed after clearSipActiveCall below.
         // #532 follow-up: a local cancel/hangup can still carry the final
         // response the network generated for it (487 for our CANCEL). That is
-        // our end, not a peer rejection: neither surface nor redial on it.
-        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
+        // our end, not a peer rejection: neither surface nor redial on it
+        // (locallyEnded is computed once, above, and also gates Telecom text).
         val audioRedial = !info.isConference &&
             SipCallTransitions.shouldRedialAudioAfterVideoReject(info, reason, locallyEnded)
         callLogRepository.addSipCallRecord(

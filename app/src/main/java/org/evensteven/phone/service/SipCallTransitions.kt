@@ -644,28 +644,43 @@ object SipCallTransitions {
      *
      * Mirrors the coordinator's existing presentation rules: only a final
      * SIP response (3xx-6xx) carries SIP text, and the label repeats the
-     * code-only shape already shipped to users by #737 ("SIP 488"). The
-     * response phrase is bounded to one line, and no `Server` header is
-     * added (the parser only exposes what the engine text already
-     * embeds). A generic end falls back to [localReasonText]; when both
-     * fields stay blank the label is dropped too, because Telecom ignores
-     * it in the single-argument form.
+     * code-only shape already shipped to users by #737 ("SIP 488"). A
+     * locally initiated end ([locallyEnded]: our hangup/decline) suppresses
+     * the SIP text even when the engine still reports the network's final
+     * response for it (487 for our CANCEL, a 4xx racing the hangup) - the
+     * banner and the audio redial already do the same. The response phrase
+     * is bounded to one line, and no `Server` header is added (the parser
+     * only exposes what the engine text already embeds). A generic end
+     * falls back to [localReasonText]; when both fields stay blank the
+     * label is dropped too, because Telecom ignores it in the
+     * single-argument form.
      */
     fun telecomDisconnectText(
         endReason: SipEndReason,
-        localReasonText: String? = null
+        localReasonText: String? = null,
+        locallyEnded: Boolean = false
     ): TelecomDisconnectText {
-        val local = localReasonText?.takeIf { it.isNotBlank() }
-        val label = endReason.code?.takeIf { endReason.isFinalResponse }?.toString()
-        val description = endReason.phrase
-            .takeIf { endReason.isFinalResponse && it.isNotBlank() } ?: local
-        val reason = endReason.display
-            .takeIf { endReason.isFinalResponse && it.isNotBlank() } ?: local
+        val local = localReasonText?.let(::boundedSipText)?.takeIf { it.isNotBlank() }
+        val remote = endReason.takeIf { !locallyEnded && it.isFinalResponse }
+        val phrase = remote?.phrase?.let(::boundedSipText).orEmpty()
+        val label = remote?.code?.let { "SIP $it" }
+        val description = phrase.ifBlank { null } ?: local
+        val reason = remote?.code?.let {
+            if (phrase.isBlank()) "SIP $it" else "SIP $it $phrase"
+        } ?: local
         if (description.isNullOrBlank() && reason.isNullOrBlank()) {
             return TelecomDisconnectText()
         }
         return TelecomDisconnectText(label = label, description = description, reason = reason)
     }
+
+    /**
+     * One line, bounded: the SIP engine's phrase is free text and the
+     * Telecom fields are user-visible, so neither length nor line breaks
+     * are taken from the peer.
+     */
+    private fun boundedSipText(text: String): String =
+        text.replace('\r', ' ').replace('\n', ' ').trim().take(120)
 
     /**
      * Issue #595 R4: bounded, engine-neutral detail for a refused video
