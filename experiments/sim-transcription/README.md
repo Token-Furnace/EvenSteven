@@ -8,10 +8,8 @@ This directory is outside the Android source sets and Gradle project list. Keep 
 Use a separate clean checkout of `8099d1d5f14febc673a215caaa42731733e86511`. From the checkout root, set `archive` to the absolute path of this archive in another checkout.
 
 ```sh
-git apply --check "$archive/integration.patch"
-cp -R "$archive/source/." .
-cp -R "$archive/tests/." .
-git apply "$archive/integration.patch"
+git apply --check "$archive/source.patch" "$archive/integration.patch"
+git apply "$archive/source.patch" "$archive/integration.patch"
 git add app sip-api gradle/libs.versions.toml
 git diff --cached --exit-code 396a143d66c82b563c16db398bc490648c754a06 --
 ```
