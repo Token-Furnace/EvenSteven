@@ -385,8 +385,10 @@ private fun semanticsRootOf(view: View): SemanticsNode? {
 
 /**
  * Modal sheets, dialogs, menus and popups do not live in the activity's Compose
- * view; Android gives each its own window. Returns the visible ones that belong to
- * the same activity as [hostView], topmost first. Android 10+ (WindowInspector);
+ * view; Android gives each its own window. Returns the attached ones that belong
+ * to the same activity as [hostView], topmost first (attached, not VISIBLE: a
+ * sheet over a stopped activity reports not-visible but stays readable).
+ * Android 10+ (WindowInspector);
  * older versions see the activity window only.
  */
 private fun overlayWindowsOf(hostView: View): List<RemoteControlWindow> {
