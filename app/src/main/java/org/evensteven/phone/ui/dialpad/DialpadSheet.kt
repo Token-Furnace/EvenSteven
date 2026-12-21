@@ -109,6 +109,8 @@ fun DialpadSheet(
     emergencyDetector: EmergencyNumberDetector,
     contacts: List<DeviceContact>,
     onSelectLine: (CallLineId) -> Unit,
+    dialpadCallFailureLabel: String? = null,
+    onClearCallFailure: () -> Unit = {},
     onCall: (number: String, lineId: CallLineId?, displayName: String, withVideo: Boolean) -> Unit,
     onAskLine: (
         number: String,
@@ -154,6 +156,11 @@ fun DialpadSheet(
         onDispose { runCatching { toneGen?.release() } }
     }
 
+    // #750: a dial-time refusal is inline only; typing or picking a line clears it.
+    LaunchedEffect(number) {
+        if (dialpadCallFailureLabel != null) onClearCallFailure()
+    }
+
     // --- Pure derived state (DialpadDecision.kt / DialpadState.kt) ---
     val resolved = resolveDialpadLines(lines, selectedLineId)
     val isEmergencyNumber = dialpadIsEmergency(number, emergencyDetector)
@@ -177,6 +184,47 @@ fun DialpadSheet(
         isSipLikeInput = isSipLikeInput,
         isEmergencyForced = isEmergencyForced
     )
+    // #750 live line availability -> grey/disabled buttons + one inline reason.
+    val selectedAvailability = selectedLineAvailability(selectedLineId, lines, currentLineLabel)
+    val dualAvailability = dialpadDualAvailability(lines)
+    val reasonAvailability = dialpadReasonFor(
+        callButtonMode = callButtonMode,
+        selectedLineId = selectedLineId,
+        selectedAvailability = selectedAvailability,
+        dualAvailability = dualAvailability,
+        isSipLikeInput = isSipLikeInput,
+        isEmergencyForced = isEmergencyForced
+    )
+    val reasonFallbackLabel = stringResource(R.string.select_line)
+    val reasonText = when {
+        dialpadCallFailureLabel != null -> stringResource(
+            R.string.dialpad_call_failed_offline,
+            isolateLtr(dialpadCallFailureLabel)
+        )
+        reasonAvailability == null -> null
+        else -> {
+            val rawLabel = reasonAvailability.label.ifBlank {
+                when (reasonAvailability.cause) {
+                    LineUnavailableCause.SIM_NO_SERVICE,
+                    LineUnavailableCause.SIM_AIRPLANE_MODE,
+                    LineUnavailableCause.SIM_ABSENT -> stringResource(R.string.sim_badge)
+                    else -> stringResource(R.string.sip_badge)
+                }
+            }
+            val template = when (reasonAvailability.cause) {
+                LineUnavailableCause.SIP_NOT_REGISTERED -> R.string.dialpad_line_offline
+                LineUnavailableCause.SIM_NO_SERVICE -> R.string.dialpad_sim_no_service
+                LineUnavailableCause.SIM_AIRPLANE_MODE -> R.string.dialpad_sim_airplane
+                LineUnavailableCause.SIM_ABSENT -> R.string.dialpad_sim_absent
+                null -> R.string.dialpad_line_offline
+            }
+            stringResource(template, isolateLtr(rawLabel.ifBlank { reasonFallbackLabel }))
+        }
+    }
+    val failureGrey = dialpadCallFailureLabel != null
+    val selectedGrey = !isEmergencyForced &&
+        (selectedAvailability?.enabled == false || failureGrey)
+    val availabilityUsable = !selectedGrey
     // Fast T9 / digits suggestion using pre-indexed fields (zero allocations per contact).
     // Only numeric queries participate; SIP addresses/names are not T9 input.
     val quickMatches = remember(number, contacts) { quickContactMatches(number, contacts) }
@@ -255,6 +303,7 @@ fun DialpadSheet(
                     },
                     onSelectLine = { pickedLineId ->
                         sessionPickedLine = true
+                        onClearCallFailure()
                         onSelectLine(pickedLineId)
                         showLineMenu = false
                         lineMenuSipOnly = false
@@ -499,15 +548,23 @@ fun DialpadSheet(
 
             Spacer(Modifier.height(18.dp))
 
+            if (reasonText != null) {
+                DialpadReasonLine(reason = reasonText)
+                Spacer(Modifier.height(10.dp))
+            }
+
             if (callButtonMode == DialpadCallButtonMode.SIM_AND_SIP) {
+                val dualButtonState = dialpadDualCallButtonState(
+                    rawNumber = number,
+                    lines = lines,
+                    isSipLikeInput = isSipLikeInput,
+                    isEmergencyNumber = isEmergencyNumber,
+                    forceEmergencyViaSim = forceEmergencyViaSim
+                ).let {
+                    if (failureGrey) it.copy(canCallSim = false, canCallSip = false) else it
+                }
                 DialpadDualCallButtons(
-                    state = dialpadDualCallButtonState(
-                        rawNumber = number,
-                        lines = lines,
-                        isSipLikeInput = isSipLikeInput,
-                        isEmergencyNumber = isEmergencyNumber,
-                        forceEmergencyViaSim = forceEmergencyViaSim
-                    ),
+                    state = dualButtonState,
                     simButtonLabel = dialpadSimButtonLabel(
                         lines = lines,
                         selectedSim = resolved.selectedSim,
@@ -522,7 +579,7 @@ fun DialpadSheet(
                 // An explicitly selected SIP account gets dedicated Audio and Video call buttons
                 DialpadSipAudioVideoButtons(
                     skin = skin,
-                    enabled = number.isNotBlank(),
+                    enabled = number.isNotBlank() && availabilityUsable,
                     onAudioClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = false)) },
                     onVideoClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = true)) }
                 )
@@ -530,7 +587,7 @@ fun DialpadSheet(
                 // Clean floating circular Call button (OxygenOS / Classic look)
                 DialpadSingleCircularCallButton(
                     buttonState = singleButtonState,
-                    enabled = number.isNotBlank(),
+                    enabled = number.isNotBlank() && availabilityUsable,
                     onClick = { execute(decideSingleCall(currentActionInput())) }
                 )
             } else {
@@ -539,7 +596,7 @@ fun DialpadSheet(
                     currentLineLabel = currentLineLabel,
                     selectedSimPresent = resolved.selectedSim != null,
                     selectedSipPresent = resolved.selectedSip != null,
-                    enabled = number.isNotBlank(),
+                    enabled = number.isNotBlank() && availabilityUsable,
                     onClick = { execute(decideSingleCall(currentActionInput())) }
                 )
             }

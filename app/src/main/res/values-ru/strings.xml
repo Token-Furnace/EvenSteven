@@ -72,7 +72,6 @@
     <string name="emergency_override_hint">Экстренный номер — вызов пойдёт через сотовую сеть</string>
 
     <!-- Строгие ошибки маршрутизации -->
-    <string name="route_error_title">Вызов отменён (строгий режим)</string>
     <string name="route_err_empty_number">Введите номер телефона или SIP-адрес.</string>
     <string name="route_err_no_line">Не выбрана линия вызова. Сначала выберите SIM-карту или SIP-аккаунт.</string>
     <string name="route_err_sim_unavailable">Выбранная SIM «%1$s» недоступна или извлечена. Вызов отменён — автопереключения на другую линию нет.</string>
@@ -94,6 +93,11 @@
     <string name="sip_call_rejected">Вызов отклонён: %1$s</string>
     <string name="route_err_cellular_failed">Не удалось выполнить звонок через SIM в Android Telecom.</string>
     <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
+    <string name="dialpad_line_offline">%1$s не в сети</string>
+    <string name="dialpad_sim_no_service">%1$s: нет сети</string>
+    <string name="dialpad_sim_airplane">%1$s: включён режим полёта</string>
+    <string name="dialpad_sim_absent">%1$s недоступен</string>
+    <string name="dialpad_call_failed_offline">Не удалось начать вызов: %1$s отключился</string>
 
     <!-- Экран вызова -->
     <string name="decline">Отклонить</string>

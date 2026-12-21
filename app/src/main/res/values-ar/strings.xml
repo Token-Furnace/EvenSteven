@@ -66,7 +66,6 @@
     <string name="call_via_line">عبر %1$s</string>
     <string name="emergency_override_hint">رقم طوارئ — سيتم الاتصال عبر الشبكة الخلوية</string>
 
-    <string name="route_error_title">تم حظر المكالمة (الوضع الصارم)</string>
     <string name="route_err_empty_number">أدخل رقم هاتف أو عنوان SIP.</string>
     <string name="route_err_no_line">لم يتم اختيار خط اتصال. اختر SIM أو SIP أولاً.</string>
     <string name="route_err_sim_unavailable">شريحة SIM «%1$s» غير متاحة. تم إلغاء المكالمة دون تبديل الخط.</string>
@@ -88,6 +87,11 @@
     <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
+    <string name="dialpad_line_offline">%1$s غير متصل</string>
+    <string name="dialpad_sim_no_service">%1$s لا يوجد به خدمة</string>
+    <string name="dialpad_sim_airplane">%1$s: وضع الطيران مفعّل</string>
+    <string name="dialpad_sim_absent">%1$s غير متاح</string>
+    <string name="dialpad_call_failed_offline">تعذّر بدء المكالمة: %1$s أصبح غير متصل</string>
 
     <string name="decline">رفض</string>
     <string name="answer">رد</string>

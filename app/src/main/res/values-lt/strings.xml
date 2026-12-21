@@ -66,7 +66,6 @@
     <string name="call_via_line">Per %1$s</string>
     <string name="emergency_override_hint">Skubios pagalbos numeris — bus skambinama per mobilųjį tinklą</string>
 
-    <string name="route_error_title">Skambutis užblokuotas (Griežtas režimas)</string>
     <string name="route_err_empty_number">Įveskite telefono numerį arba SIP adresą.</string>
     <string name="route_err_no_line">Nepasirinkta jokia linija. Pirmiausia pasirinkite SIM arba SIP.</string>
     <string name="route_err_sim_unavailable">Pasirinkta SIM „%1$s“ nepasiekiama. Skambutis atšauktas be linijos keitimo.</string>
@@ -88,6 +87,11 @@
     <string name="sip_call_rejected">Skambutis atmestas: %1$s</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
     <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
+    <string name="dialpad_line_offline">%1$s neprisijungusi</string>
+    <string name="dialpad_sim_no_service">%1$s neturi ryšio</string>
+    <string name="dialpad_sim_airplane">%1$s: įjungtas lėktuvo režimas</string>
+    <string name="dialpad_sim_absent">%1$s nepasiekiama</string>
+    <string name="dialpad_call_failed_offline">Nepavyko pradėti skambučio: %1$s tapo nepasiekiamas</string>
 
     <string name="decline">Atmesti</string>
     <string name="answer">Atsiliepti</string>

@@ -61,9 +61,8 @@ class CallIntentActivity : ComponentActivity() {
             // Full-identity gate before ordinary placement: only an Exact match
             // against the refreshed inventory may place; Missing / Ambiguous /
             // WrongProfile make zero placement attempts (no selected/default
-            // retry) and surface the strict SIM-unavailable error through the
-            // coordinator (the same dialog the Blocked path shows in
-            // MainActivity) instead of silently landing on the dialer.
+            // retry) and surface the SIM-unavailable notice through the
+            // coordinator instead of silently landing on the dialer.
             // Emergency-forced numbers bypass this gate unchanged so the router's
             // first-SIM emergency exception (maintainer decision pending) is
             // not altered by this fix.
@@ -73,7 +72,7 @@ class CallIntentActivity : ComponentActivity() {
                 coordinator.emergencyDetector.isEmergencyNumber(emergencyCandidate)
             val candidates = refreshedInventory.lines.map { it.id }
             if (!emergencyForced && matchExplicit(simId, candidates) !is ExplicitSimMatch.Exact) {
-                coordinator.reportStrictError(RouteError.SimUnavailable(simId.handleId))
+                coordinator.reportCallError(RouteError.SimUnavailable(simId.handleId))
                 openMain(number = rawNumber, openPicker = false)
                 return
             }
