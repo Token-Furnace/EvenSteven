@@ -101,7 +101,7 @@ class LinphoneEngine(
     // only end-to-end liveness proof observable here, because socket writes
     // on the embedded-relay loopback leg succeed even when the remote route
     // is dead. deadReported suppresses duplicate honest-state publishes for
-    // one dead episode (any registration callback clears it). keepaliveRunnable
+    // one dead episode (only an establishing Ok clears it — E1 follow-up). keepaliveRunnable
     // is the scheduled tick (main handler, like the recovery runnables).
     private val keepaliveLastTrafficMs = HashMap<String, Long>()
     private val keepaliveDeadReported = HashSet<String>()
@@ -2670,8 +2670,8 @@ internal data class LinphoneKeepaliveTickAction(
  * by the existing paths and are never doubled here. [coreStateIsOk] is the
  * account's current liblinphone registration state (Ok = the core still
  * believes it is registered). [deadAlreadyReported] suppresses duplicate
- * honest-state publishes within one dead episode (any registration callback
- * clears it in the engine).
+ * honest-state publishes within one dead episode (only an establishing Ok
+ * clears it in the engine — checker E1 follow-up).
  */
 internal fun linphoneKeepaliveTickAction(
     lastSuccessfulTrafficMs: Long,
