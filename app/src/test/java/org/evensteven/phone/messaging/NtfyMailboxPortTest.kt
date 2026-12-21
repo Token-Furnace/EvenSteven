@@ -249,6 +249,32 @@ class NtfyMailboxPortTest {
     }
 
     @Test
+    fun `same text with different ids is two legitimate messages never deduped by text`() {
+        val first = webhook(1160000111L).toString()
+        val second = webhook(1160000222L).toString()
+        val server2 = server()
+        server2.page = pageOf(ntfyLine("n1", body = first), ntfyLine("n2", body = second))
+        val port2 = NtfyMailboxPort(server2.topicUrl, line)
+        val page = port2.fetch("") as ProviderFetch.Page
+        assertEquals(2, page.incoming.size)
+        assertEquals(setOf("mailbox:1160000111", "mailbox:1160000222"), page.incoming.map { it.providerId }.toSet())
+    }
+
+    @Test
+    fun `same inbound id replayed with changed timestamp stays one incoming`() {
+        val body = webhook().toString()
+        val w = webhook()
+        w.getJSONObject("data").put("received_at", "2026-12-20T08:00:00Z")
+        val later = w.toString()
+        val server3 = server()
+        server3.page = pageOf(ntfyLine("n1", body = body), ntfyLine("n2", body = later.toString()))
+        val port3 = NtfyMailboxPort(server3.topicUrl, line)
+        val page = port3.fetch("") as ProviderFetch.Page
+        assertEquals(1, page.incoming.size)
+        assertEquals("mailbox:1160000001", page.incoming.single().providerId)
+    }
+
+    @Test
     fun `attachment body is fetched from the same ntfy server and parses identically`() {
         val server = server()
         val body = webhook().toString().toByteArray(Charsets.UTF_8)
