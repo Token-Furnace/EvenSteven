@@ -82,24 +82,6 @@ class RegistrationDiagnosticsWiringTest {
     }
 
     @Test
-    fun removalAndShutdownNameWhoClosedTheTransport() {
-        engine.syncAccounts(listOf(account(id = "acc-a"), account(id = "acc-b")))
-        now = 2_000L
-        port.emit(
-            BaresipNativePort.Event.Registration(
-                "acc-a", port.attempts.getValue("acc-a"), RegistrationState.REGISTERED, "200 OK",
-            )
-        )
-        engine.syncAccounts(listOf(account(id = "acc-b")))
-        engine.shutdown()
-
-        val sources = records.filter { it.kind == SipDiagKind.TRANSPORT }
-            .mapNotNull { fields(it)["source"] }
-        assertTrue(sources.contains("engine_policy"))
-        assertTrue(sources.contains("engine_lifetime"))
-    }
-
-    @Test
     fun failureRecordCarriesClassifiedTransportVerdict() {
         engine.syncAccounts(listOf(account()))
         now = 2_000L

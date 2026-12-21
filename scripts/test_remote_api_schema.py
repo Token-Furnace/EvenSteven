@@ -389,6 +389,39 @@ class SeenTreeTests(unittest.TestCase):
             "DTO-shaped seenTree must miss 'v' (and other schema members)",
         )
 
+    def test_telemetry_call_last_end_is_additive_valid(self):
+        """#532: optional telemetry.call.lastEnd must validate as-is."""
+        v = SchemaValidator(load_schema(str(SCHEMA_PATH)))
+        doc = valid_seen_tree()
+        doc["telemetry"] = {
+            "call": {
+                "lastEnd": {
+                    "code": 488,
+                    "locallyEnded": False,
+                    "connected": False,
+                    "incoming": False,
+                    "video": True,
+                    "endedAtMs": 1700000000000,
+                    "endedElapsedMs": 123456,
+                }
+            }
+        }
+        self.assertEqual(v.validate(doc, "seenTree"), [])
+
+    def test_telemetry_call_last_end_is_documented_in_schema(self):
+        """#532: the schema itself declares lastEnd (not just permissive parents)."""
+        schema = load_schema(str(SCHEMA_PATH))
+        last_end = (schema["definitions"]["telemetryExtension"]
+                    ["properties"]["call"]["properties"]["lastEnd"])
+        self.assertEqual("object", last_end["type"])
+        self.assertTrue(last_end["additionalProperties"])
+        props = last_end["properties"]
+        for name in ("code", "locallyEnded", "connected", "incoming",
+                     "video", "endedAtMs", "endedElapsedMs"):
+            self.assertIn(name, props)
+        # The peer-controlled reason phrase must not be part of the surface.
+        self.assertNotIn("phrase", props)
+
 
 class CliSmokeTests(unittest.TestCase):
     def test_cli_exits_zero_on_valid_doc(self):

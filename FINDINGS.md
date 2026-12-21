@@ -2668,6 +2668,53 @@ evidence predates that merge. What remained, done here (9 files +291/-8):
   tap flips capture device, remote side sees preview change. No
   phone/emulator actions taken (freeze).
 
+## #21 — :engine-baresip dependency-direction docs (arch-core docs subagent)
+
+- docs/ENGINE-BARESIP.md added (`# :engine-baresip — dependency direction`,
+  repo docs style), linked from README.md:78-83 (dependency-direction
+  paragraph) and README.md:175-182 (issue-#21 prerequisite line). Both
+  directions named exactly: consumers `:app` (implementation behind
+  `if (!engineFree)`, app/build.gradle.kts:364-366; baresip ServiceLoader
+  provider registered fail-closed in app/src/engineFull resources, merged by
+  packaging merges app/build.gradle.kts:316; settings include guarded
+  settings.gradle.kts:81-83) and dependencies `:core-model`, `:sip-api`
+  (SipEngine port + VoipEngineListener), `:core-routing`
+  (engine-baresip/build.gradle.kts:17-21; pure java-library kotlin.jvm, no
+  Android/Linphone/native loading in module; native staging opt-in
+  -PbaresipNative gated !engineFree && baresipNative, app/build.gradle.kts:255-262).
+- Prerequisite PRs linked, each verified merged via `gh pr view --json
+  title,state,mergedAt` (Token-Furnace/EvenSteven) before linking: #549
+  engine-free build variant (merged 2026-12-19), #469 baresip boundary
+  token/docs gap, #478 sip-api callback ordering/ownership contract; kept
+  #399/#402/#405 sip-api slices and #400/#418 moves. Titles + merged dates in
+  docs/ENGINE-BARESIP.md prerequisite table; only merged PRs linked.
+- scripts/check_engine_baresip.py:17 docstring whitelist wording fixed to
+  :core-model + :sip-api + :core-routing (ALLOWED_PROJECTS :46-50), text
+  only, no logic change: check still PASS; scripts.test_check_engine_baresip
+  + scripts.test_engine_free 26/0 OK.
+- README.md:154-159 milestone wording fixed minimally (was flagged stale): an
+  absent engine choice keeps Linphone as default today; selecting BARESIP
+  without the staged native library fails closed at initialize
+  (RegistrationState.ERROR, "initialize failed: -4301") instead of falling
+  back to Linphone (ccpump #793 correction: the localized unavailable
+  error is the engineFree/no-factory case only). Old "still uses Linphone for every
+  SIP call until the staged build is selected" contradicted the fail-closed
+  discovery (SipEngineFactoryRegistry absentDefault + no-fallback,
+  EvenStevenApp discovery comment).
+- Flagged stale and FIXED in this PR (text-only commit 3afc8253; code
+  identical) — an earlier draft of this entry wrongly said NOT touched
+  (ccpump #793 c1-r2):
+  app/src/main/java/org/evensteven/phone/sip/SipEngineFactoryRegistry.kt:6-7
+  "Production wires only the engines this build actually bundles (today:
+  Linphone — see EvenStevenApp)" is stale because both
+  LinphoneSipEngineFactoryProvider and
+  org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider register
+  in engineFull (app/src/engineFull/resources/META-INF/services/
+  org.evensteven.phone.sip.SipEngineFactoryProvider); the rest of that KDoc
+  (second engine joins [factories] only together with a real implementation
+  and factory; absent persisted choice -> absentDefault Linphone today) is
+  accurate.
+
 ## #751 — Built-in Tailscale card honest OFF state (helper44)
 
 Base `origin/main` 32d63b9ba (seat implemented off 7a91fcee; patch applied

@@ -682,6 +682,80 @@ object SipCallTransitions {
         text.replace('\r', ' ').replace('\n', ' ').trim().take(120)
 
     /**
+     * Issue #532: one-slot summary of the most recently ended SIP call, as
+     * far as the coordinator honestly knows it. Every field is optional in
+     * the wire form: a null means "not exposed for this end" and is omitted,
+     * never filled with a guess. No peer address, account id, call id,
+     * reason phrase or Server value is carried: the engine's ended text is
+     * peer-controlled free text, so only its parsed numeric code is kept.
+     *
+     * The slot is process-lifetime most-recent: it is never cleared when a
+     * new call starts. Consumers order it with [endedAtMs]/[endedElapsedMs]
+     * instead of assuming it describes the live call.
+     */
+    data class CallEndSummary(
+        /** Parsed SIP response code, from the engine's ended-reason text. */
+        val code: Int? = null,
+        /** True when the end was our own hangup/decline (CANCEL 487, race 4xx). */
+        val locallyEnded: Boolean,
+        /** Whether the call ever reached the connected state; null when unknown. */
+        val connected: Boolean? = null,
+        /** Whether the call was incoming; null when unknown. */
+        val incoming: Boolean? = null,
+        /** Whether the call was offered as video; null when unknown. */
+        val video: Boolean? = null,
+        /** Wall-clock end time (survives reboot; for ordering). */
+        val endedAtMs: Long,
+        /** Monotonic end time (elapsedRealtime; for duration math). */
+        val endedElapsedMs: Long,
+    )
+
+    /**
+     * Issue #532: build the single-slot end summary from facts that already
+     * exist at [UnifiedCallCoordinator.onCallEnded]. Request type (initial vs
+     * re-INVITE) and rejected m-lines are NOT reported by either engine, so
+     * they are absent here rather than inferred.
+     *
+     * Privacy: only the numeric response code survives from the engine's
+     * reason text. The phrase is peer/network-controlled free text that can
+     * embed SIP headers, URIs or credentials, so it is never copied into the
+     * summary (nor is the embedded Server value).
+     */
+    fun callEndSummary(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean,
+        endedAtMs: Long,
+        endedElapsedMs: Long,
+    ): CallEndSummary {
+        val end = SipEndReason.parse(reason)
+        return CallEndSummary(
+            code = end.code,
+            locallyEnded = locallyEnded,
+            connected = info?.let { it.connectedAtMs > 0L },
+            incoming = info?.isIncoming,
+            video = info?.isVideoCall,
+            endedAtMs = endedAtMs,
+            endedElapsedMs = endedElapsedMs,
+        )
+    }
+
+    /**
+     * Issue #532: which tracked call (if any) a terminal callback may
+     * describe. A callback whose key is no longer the primary or the
+     * secondary leg is late or duplicate; summarizing it would overwrite a
+     * newer end with older facts, so it is ignored. Engine tombstones are a
+     * mitigation, not a coordinator-side guarantee.
+     */
+    fun endSummaryTarget(
+        callKey: String,
+        primary: UnifiedCallInfo?,
+        secondary: UnifiedCallInfo?,
+    ): UnifiedCallInfo? =
+        primary?.takeIf { it.callId == callKey }
+            ?: secondary?.takeIf { it.callId == callKey }
+
+    /**
      * Issue #595 R4: bounded, engine-neutral detail for a refused video
      * upgrade. Only a parsed SIP final response is surfaced, as the "SIP "
      * prefix plus the numeric code (e.g. "SIP 488"); free-text engine

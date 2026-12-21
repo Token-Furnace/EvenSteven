@@ -991,6 +991,41 @@
             },
             "audioRoute": {
               "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+            },
+            "lastEnd": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "#532: single-slot summary of the most recent ended SIP call, process-lifetime (never cleared when a new call starts; order it with endedAtMs/endedElapsedMs). Emitted only after a call has ended (never null-filled). Every field optional; unknown facts are omitted, never fabricated. No peer address, call id, account id, reason phrase or Server value is carried: only the numeric SIP code survives from the engine's ended text.",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "description": "Parsed SIP response code from the engine's ended-reason text; absent when unparseable."
+                },
+                "locallyEnded": {
+                  "type": "boolean",
+                  "description": "True when our own hangup/decline caused the end (e.g. CANCEL 487), so the code is not a peer rejection."
+                },
+                "connected": {
+                  "type": "boolean",
+                  "description": "Whether the call ever connected; absent when unknown."
+                },
+                "incoming": {
+                  "type": "boolean",
+                  "description": "Whether the call was incoming; absent when unknown."
+                },
+                "video": {
+                  "type": "boolean",
+                  "description": "Whether video was offered; absent when unknown."
+                },
+                "endedAtMs": {
+                  "type": "integer",
+                  "description": "Wall-clock end time; for ordering a stale slot."
+                },
+                "endedElapsedMs": {
+                  "type": "integer",
+                  "description": "Monotonic (elapsedRealtime) end time; for duration math."
+                }
+              }
             }
           }
         },
