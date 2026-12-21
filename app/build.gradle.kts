@@ -166,6 +166,8 @@ tasks.configureEach {
 android {
     namespace = "org.evensteven.phone"
     compileSdk = 36
+    // simcap: pinned to what the builders have installed (no licences folder: nothing installs at build time).
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "org.evensteven.phone"
@@ -226,7 +228,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+            version = "3.31.6"
         }
     }
     defaultConfig {

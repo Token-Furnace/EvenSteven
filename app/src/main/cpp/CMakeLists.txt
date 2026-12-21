@@ -1,6 +1,6 @@
 # JNI wrapper around whisper.cpp (MIT, https://github.com/ggml-org/whisper.cpp), source fetched and
 # checksum-verified by the Gradle task fetchWhisperCpp (not committed). CPU only, no OpenMP.
-cmake_minimum_required(VERSION 3.18)
+cmake_minimum_required(VERSION 3.22)
 project(whisper_jni CXX C)
 set(CMAKE_CXX_STANDARD 17)
 
