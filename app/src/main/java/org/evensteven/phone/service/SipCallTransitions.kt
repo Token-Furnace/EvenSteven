@@ -175,7 +175,9 @@ object SipCallTransitions {
                     sipReasonCause = reasonHeader?.cause,
                     sipReasonText = reasonHeader?.text,
                     provisionalOnly = noFinalResponse,
-                    classKey = if (noFinalResponse) "noFinal-response" else null,
+                    classKey = if (noFinalResponse) {
+                        noFinalResponseClass(provisionalCodes ?: emptyList(), waitMs).classKey
+                    } else null,
                     endedAtMs = nowMs,
                 )
                 failureVerbatim = CallFailureDisplay.verbatimRowText(
