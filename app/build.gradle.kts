@@ -34,6 +34,52 @@ val baresipNative = providers.gradleProperty("baresipNative").isPresent
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
+// Issue #834: opt-in Moonshine captions engine (lab/proof builds only). The
+// moonshine-voice AAR and the real backend sources are compiled in ONLY when
+// -PmoonshineEngine is set; the default, engineFree and F-Droid builds use the
+// stub catalog (empty backend list) and never resolve the AAR.
+// -PmoonshineModelsDir stages the 8 pinned model files as APK assets
+// (assets/moonshine/medium-streaming-en/) for lab builds; it requires the engine.
+// -PmoonshineEmulatorAbi=x86_64 re-enables x86_64 packaging for emulator runs
+// (the proof branch's lab-only ABI change, same gating).
+val moonshineEngine = providers.gradleProperty("moonshineEngine").isPresent
+val moonshineModelsDir = providers.gradleProperty("moonshineModelsDir").orNull
+    ?.trim()?.takeIf { it.isNotEmpty() }
+val moonshineEmulatorAbi = providers.gradleProperty("moonshineEmulatorAbi").orNull
+    ?.trim()?.takeIf { it.isNotEmpty() } == "x86_64"
+if (moonshineEngine && engineFree) {
+    throw org.gradle.api.GradleException(
+        "-PmoonshineEngine is incompatible with -PengineFree (no SIP engine, no captions engine)"
+    )
+}
+if (moonshineModelsDir != null && !moonshineEngine) {
+    throw org.gradle.api.GradleException(
+        "-PmoonshineModelsDir requires -PmoonshineEngine"
+    )
+}
+if (moonshineEmulatorAbi && !moonshineEngine) {
+    throw org.gradle.api.GradleException(
+        "-PmoonshineEmulatorAbi requires -PmoonshineEngine"
+    )
+}
+if (moonshineEngine && moonshineModelsDir != null) {
+    if (!File(moonshineModelsDir, "streaming_config.json").isFile) {
+        throw org.gradle.api.GradleException(
+            "-PmoonshineModelsDir '$moonshineModelsDir' has no streaming_config.json " +
+                "(the 8-file Medium Streaming EN model set)"
+        )
+    }
+}
+
+// Issue #834: the pinned model set is staged as assets/moonshine/medium-streaming-en/
+// (DESIGN-B 4 asset layout) by a Sync task; only the 8 canonical files are copied,
+// so an extra SHA256SUMS or unrelated file in the source dir can never leak into the APK.
+val moonshineAssetsDir = layout.buildDirectory.dir("generated/moonshineAssets")
+val moonshineAssetFiles = listOf(
+    "adapter.ort", "cross_kv.ort", "decoder_kv.ort", "encoder.ort",
+    "frontend.model.ort", "frontend.weights.ort", "streaming_config.json", "tokenizer.bin",
+)
+
 // Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
 // enables the smsRoleProof *release* variant for GitHub/F-Droid-style distribution.
 // The Play build never sets either property, so it stays SMS-free by construction.
@@ -70,7 +116,14 @@ val googlePush = when {
 }
 
 // APK splits and the pre-build check must agree on the ABIs we ship.
-val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
+// Issue #834: a Moonshine emulator build ships x86_64 only (lab/proof builds;
+// the same ABI change the Moonshine proof branch ran). Default builds keep the
+// phone ABIs.
+val shippedAbis = if (moonshineEngine && moonshineEmulatorAbi) {
+    listOf("x86_64")
+} else {
+    listOf("arm64-v8a", "armeabi-v7a")
+}
 
 // Build commit identity (fresh-1 ask): versionName carries the source
 // commit so installed builds can name what they are (es-ship fresh
@@ -267,6 +320,18 @@ android {
                 // must stay .so-free (AGENTS.md, #44 dep-guard).
                 jniLibs.srcDir("../engine-baresip/src/main/jniLibs")
             }
+            // Issue #834: exactly one Moonshine catalog is on the source path.
+            // Full: real PUSH backend (imports ai.moonshine.*, AAR present).
+            // Stub: same function, empty list, no AAR import - so the default
+            // and engineFree builds compile and stay byte-identical.
+            if (moonshineEngine) {
+                java.srcDir("src/moonshineFull/java")
+                if (moonshineModelsDir != null) {
+                    assets.srcDir(moonshineAssetsDir)
+                }
+            } else {
+                java.srcDir("src/moonshineStub/java")
+            }
         }
         getByName("test") {
             if (!engineFree) {
@@ -274,6 +339,14 @@ android {
                 // an engine-free build has neither the classes nor modules
                 // they compile against.
                 java.srcDir("src/engineFullTest/java")
+            }
+        }
+        getByName("androidTest") {
+            // Issue #834: the Moonshine instrumented tests import the AAR, so
+            // they exist only in builds that carry it.
+            if (moonshineEngine) {
+                java.srcDir("src/androidTestMoonshine/java")
+                assets.srcDir("src/androidTestMoonshine/assets")
             }
         }
     }
@@ -313,7 +386,14 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+            // Issue #834: emulator builds keep x86_64 packaged (the proof
+            // branch's lab-only change, same gating); every other build
+            // excludes both 32-bit x86 and x86_64 as before.
+            excludes += if (moonshineEngine && moonshineEmulatorAbi) {
+                listOf("lib/x86/**")
+            } else {
+                listOf("lib/x86/**", "lib/x86_64/**")
+            }
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -329,7 +409,7 @@ if (enableAbiSplits) {
     val abiCodes = mapOf(
         "armeabi-v7a" to 1,
         "arm64-v8a" to 2
-    )
+    ) + if (moonshineEngine && moonshineEmulatorAbi) mapOf("x86_64" to 4) else emptyMap()
     androidComponents {
         onVariants { variant ->
             val baseCode = android.defaultConfig.versionCode ?: 12
@@ -394,6 +474,13 @@ dependencies {
         }
     }
     implementation(files("libs/tailscale-bridge.aar"))
+    if (moonshineEngine) {
+        // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only
+        // ONNX Runtime. Lab/proof builds only - the default, engineFree and
+        // F-Droid builds never resolve it (the stub catalog has no import).
+        implementation("ai.moonshine:moonshine-voice:0.1.6")
+        androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")
+    }
 
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
@@ -476,4 +563,22 @@ androidComponents.onVariants { variant ->
         }
     }
     variant.lifecycleTasks.registerPreBuild(verifyTask)
+}
+
+// ---------------------------------------------------------------------------
+// Issue #834: stage the pinned Moonshine model set into the generated assets
+// tree (assets/moonshine/medium-streaming-en/<8 files>) before AGP merges
+// assets. Incremental Sync: only the 8 canonical files are copied.
+// ---------------------------------------------------------------------------
+if (moonshineEngine && moonshineModelsDir != null) {
+    val modelsDir = moonshineModelsDir
+    val stageMoonshineModels = tasks.register<Sync>("stageMoonshineModels") {
+        from(modelsDir) { include(moonshineAssetFiles) }
+        // Eager dir resolution: buildDirectory is fixed at configuration time
+        // and Sync.into does not take a Provider on every supported Gradle.
+        into(moonshineAssetsDir.get().dir("moonshine/medium-streaming-en"))
+    }
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
+        .configureEach { dependsOn(stageMoonshineModels) }
+    tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(stageMoonshineModels) }
 }

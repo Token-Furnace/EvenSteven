@@ -35,6 +35,16 @@ class TranscriptionEngine(
     private var active: Transcriber? = null
     private var droppedBeforeStart = 0
 
+    /**
+     * Backends that ran [Transcriber.prepare] (they may hold real resources,
+     * e.g. a loaded model) but were never started. [stop] releases them too,
+     * so a call that ends between ringing and connect does not leak.
+     * Concurrent: prepare runs on a background dispatcher, stop on the call
+     * thread.
+     */
+    private val prepared: MutableSet<Transcriber> =
+        java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** The bound backend, if any. */
     fun activeBackend(): Transcriber? = active
 
@@ -61,16 +71,40 @@ class TranscriptionEngine(
                 continue
             }
             active = candidate
+            prepared.remove(candidate)
             return
         }
         safe { listener.onUnavailable(UnavailableReason.AllBackends) }
     }
 
+    /**
+     * Readiness pass over the candidate backends (model files, native load)
+     * without binding or delivering audio. Used by the coordinator at call
+     * ringing: the Moonshine model takes seconds to load, far too long to pay
+     * mid-speech. Never throws; each verdict is returned in candidate order.
+     */
+    fun prepare(): List<BackendAvailability> =
+        backends.map { candidate ->
+            val verdict = runCatching { candidate.prepare() }.getOrElse { err ->
+                BackendAvailability(
+                    candidate.id,
+                    false,
+                    "prepare crashed category=" + err.javaClass.simpleName,
+                )
+            }
+            prepared.add(candidate)
+            verdict
+        }
+
     /** Stop the active backend; safe and idempotent when nothing is active. */
     fun stop() {
-        val current = active ?: return
+        val current = active
         active = null
-        safe { current.stop() }
+        if (current != null) safe { current.stop() }
+        // Release backends that were prepared but never started (idempotent
+        // stop is part of the Transcriber contract).
+        for (candidate in prepared) safe { candidate.stop() }
+        prepared.clear()
     }
 
     /**

@@ -53,6 +53,7 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.service.moonshineEngineBundled
 
 /**
  * Strict call-routing block. Inputs are only the four values this block renders;
@@ -611,7 +612,11 @@ private fun CaptionsEnginePickerDialog(
                         engine == CaptionsEngine.MLKIT_BASIC || engine == CaptionsEngine.MLKIT_ADVANCED
                     // engine-free builds carry no Google deps: never offer ML Kit.
                     if (engineFree && mlKit) return@forEach
-                    val verdict = CaptionsEngineAvailability.verdict(engine, engineFree)
+                    val verdict = CaptionsEngineAvailability.verdict(
+                        engine,
+                        engineFree,
+                        moonshineBundled = moonshineEngineBundled(),
+                    )
                     val available = verdict is CaptionsEngineVerdict.Available
                     val engineLabelText =
                         if (engine == CaptionsEngine.AUTO) {
