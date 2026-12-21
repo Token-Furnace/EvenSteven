@@ -17,6 +17,8 @@ import org.evensteven.phone.routing.RoutingPolicy
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.shell.settings.ShellPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
 
 
@@ -362,6 +364,86 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    /**
+     * Settings backup (issue #22): every preference of the settings and SMS-screening files
+     * as typed entries, minus values that only make sense on this install (push token,
+     * custom ringback file). Secrets never live here (they are in SipAccountRepository).
+     */
+    fun exportPrefs(): JSONObject = JSONObject()
+        .put("settings", typedPrefs(prefs.all))
+        .put("smsScreening", typedPrefs(smsPrefs.all))
+
+    /** True when [backup] parses completely; used to validate before any write. */
+    fun canRestorePrefs(backup: JSONObject): Boolean = runCatching {
+        parseTyped(backup.getJSONObject("settings"))
+        parseTyped(backup.optJSONObject("smsScreening") ?: JSONObject())
+    }.isSuccess
+
+    /** Replaces both preference files with [backup] (from [exportPrefs]) and reloads state. False = unusable, nothing written. */
+    fun restorePrefs(backup: JSONObject): Boolean {
+        val main = backup.optJSONObject("settings") ?: return false
+        val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
+        val mainOps = try { parseTyped(main) } catch (_: Exception) { return false }
+        val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
+        val keep = prefs.all.filterKeys { it in DEVICE_ONLY_KEYS }
+        applyTyped(prefs.edit().clear(), mainOps + keep).commit()
+        applyTyped(smsPrefs.edit().clear(), smsOps).commit()
+        shellPreferences.themeMode = runCatching {
+            ThemeMode.valueOf(mainOps["theme_mode"] as? String ?: "")
+        }.getOrDefault(ThemeMode.SYSTEM)
+        _settings.value = load()
+        return true
+    }
+
+    private fun typedPrefs(all: Map<String, *>): JSONObject {
+        val out = JSONObject()
+        for ((k, v) in all) {
+            if (k in DEVICE_ONLY_KEYS) continue
+            val entry = when (v) {
+                is Boolean -> JSONObject().put("t", "b").put("v", v)
+                is String -> JSONObject().put("t", "s").put("v", v)
+                is Int -> JSONObject().put("t", "i").put("v", v)
+                is Long -> JSONObject().put("t", "l").put("v", v)
+                is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                is Set<*> -> JSONObject().put("t", "set").put("v", JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            out.put(k, entry)
+        }
+        return out
+    }
+
+    private fun parseTyped(obj: JSONObject): Map<String, Any> {
+        val out = HashMap<String, Any>()
+        for (k in obj.keys()) {
+            if (k in DEVICE_ONLY_KEYS) continue
+            val e = obj.getJSONObject(k)
+            out[k] = when (e.getString("t")) {
+                "b" -> e.getBoolean("v")
+                "s" -> e.getString("v")
+                "i" -> e.getInt("v")
+                "l" -> e.getLong("v")
+                "f" -> e.getDouble("v").toFloat()
+                "set" -> e.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                else -> throw IllegalArgumentException("type")
+            }
+        }
+        return out
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun applyTyped(ed: android.content.SharedPreferences.Editor, values: Map<String, Any?>): android.content.SharedPreferences.Editor {
+        for ((k, v) in values) when (v) {
+            is Boolean -> ed.putBoolean(k, v)
+            is String -> ed.putString(k, v)
+            is Int -> ed.putInt(k, v)
+            is Long -> ed.putLong(k, v)
+            is Float -> ed.putFloat(k, v)
+            is Set<*> -> ed.putStringSet(k, v as Set<String>)
+        }
+        return ed
+    }
+
     fun getOrCreatePushToken(): String {
         val existing = prefs.getString(KEY_PUSH_UP_TOKEN, null)
         if (!existing.isNullOrBlank()) return existing
@@ -404,5 +486,12 @@ class SettingsRepository(context: Context) {
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
+        /** Not exported and kept across a restore: they describe this install, not the user's choices. */
+        private val DEVICE_ONLY_KEYS = setOf(
+            KEY_PUSH_UP_TOKEN,
+            KEY_RINGBACK_ENABLED,
+            KEY_RINGBACK_PATH,
+            KEY_RINGBACK_NAME,
+        )
     }
 }

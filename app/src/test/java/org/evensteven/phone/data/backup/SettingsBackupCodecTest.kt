@@ -1,0 +1,238 @@
+package org.evensteven.phone.data.backup
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.nio.charset.StandardCharsets
+import java.util.Base64
+
+/**
+ * JVM unit tests for [SettingsBackupCodec].
+ *
+ * Everything here is fake data: made-up passphrases and made-up "secrets" that
+ * only exist to prove the encrypted envelope never leaks its plaintext.
+ */
+class SettingsBackupCodecTest {
+
+    @Test
+    fun roundTripRestoresPayloadContainingFakeSecrets() {
+        val payload = secretPayload()
+        val file = SettingsBackupCodec.encrypt(payload, PASSPHRASE.toCharArray())
+
+        val restored = SettingsBackupCodec.decrypt(file, PASSPHRASE.toCharArray())
+
+        assertTrue("payload should survive the round trip", payload.similar(restored))
+        assertEquals("FAKE-SIP-PASS-123", restored.getString("sipPassword"))
+        assertEquals("tskey-auth-FAKE", restored.getString("tsKey"))
+    }
+
+    @Test
+    fun wrongPassphraseReportsWrongPassphrase() {
+        val file = SettingsBackupCodec.encrypt(secretPayload(), PASSPHRASE.toCharArray())
+
+        assertBackupFailure(BackupFailure.WRONG_PASSPHRASE) {
+            SettingsBackupCodec.decrypt(file, WRONG_PASSPHRASE.toCharArray())
+        }
+    }
+
+    @Test
+    fun flippedCiphertextByteIsRejected() {
+        val file = SettingsBackupCodec.encrypt(secretPayload(), PASSPHRASE.toCharArray())
+        val envelope = envelopeOf(file)
+        val ciphertext = Base64.getDecoder().decode(envelope.getString("ciphertext"))
+        ciphertext[0] = (ciphertext[0].toInt() xor 0x01).toByte()
+        envelope.put("ciphertext", Base64.getEncoder().encodeToString(ciphertext))
+
+        assertBackupFailure(BackupFailure.WRONG_PASSPHRASE) {
+            SettingsBackupCodec.decrypt(envelope.toBytes(), PASSPHRASE.toCharArray())
+        }
+    }
+
+    @Test
+    fun changedHeaderFieldsAreRejected() {
+        val file = SettingsBackupCodec.encrypt(secretPayload(), PASSPHRASE.toCharArray())
+
+        // Version stays 1, only the iteration count changes: key and GCM associated data differ.
+        val iterations = envelopeOf(file)
+        assertEquals(SettingsBackupCodec.VERSION, iterations.getInt("version"))
+        iterations.put("iterations", SettingsBackupCodec.ITERATIONS + 1)
+        assertBackupFailure(BackupFailure.WRONG_PASSPHRASE) {
+            SettingsBackupCodec.decrypt(iterations.toBytes(), PASSPHRASE.toCharArray())
+        }
+
+        // Same version, different but still valid 16-byte salt.
+        val salt = envelopeOf(file)
+        val saltBytes = Base64.getDecoder().decode(salt.getString("salt"))
+        saltBytes[0] = (saltBytes[0].toInt() xor 0x01).toByte()
+        salt.put("salt", Base64.getEncoder().encodeToString(saltBytes))
+        assertBackupFailure(BackupFailure.WRONG_PASSPHRASE) {
+            SettingsBackupCodec.decrypt(salt.toBytes(), PASSPHRASE.toCharArray())
+        }
+    }
+
+    @Test
+    fun versionAndFormatChecks() {
+        val file = SettingsBackupCodec.encrypt(secretPayload(), PASSPHRASE.toCharArray())
+
+        val newer = envelopeOf(file).put("version", SettingsBackupCodec.VERSION + 1)
+        assertBackupFailure(BackupFailure.NEWER_VERSION) {
+            SettingsBackupCodec.decrypt(newer.toBytes(), PASSPHRASE.toCharArray())
+        }
+
+        val zero = envelopeOf(file).put("version", 0)
+        assertBackupFailure(BackupFailure.DAMAGED) {
+            SettingsBackupCodec.decrypt(zero.toBytes(), PASSPHRASE.toCharArray())
+        }
+
+        val missing = envelopeOf(file)
+        missing.remove("version")
+        assertBackupFailure(BackupFailure.DAMAGED) {
+            SettingsBackupCodec.decrypt(missing.toBytes(), PASSPHRASE.toCharArray())
+        }
+
+        assertBackupFailure(BackupFailure.NOT_A_BACKUP) {
+            SettingsBackupCodec.decrypt("this is not a backup".toByteArray(UTF8), PASSPHRASE.toCharArray())
+        }
+        assertBackupFailure(BackupFailure.NOT_A_BACKUP) {
+            SettingsBackupCodec.decrypt(ByteArray(0), PASSPHRASE.toCharArray())
+        }
+        assertBackupFailure(BackupFailure.NOT_A_BACKUP) {
+            SettingsBackupCodec.decrypt(
+                JSONObject().put("format", "some-other-app").toString().toByteArray(UTF8),
+                PASSPHRASE.toCharArray()
+            )
+        }
+    }
+
+    @Test
+    fun encryptedFileDoesNotContainPlaintextSecrets() {
+        val sipSecret = "FAKE-SIP-PASS-123"
+        val tsSecret = "tskey-auth-FAKE"
+        val payload = JSONObject()
+            .put("sipPassword", sipSecret)
+            .put("tsKey", tsSecret)
+            .put("host", "sip.example.invalid")
+            .put("port", 5060)
+
+        val file = SettingsBackupCodec.encrypt(payload, PASSPHRASE.toCharArray())
+
+        // Sanity check: the helper really finds the needles in plaintext.
+        assertTrue(containsBytes(payload.toString().toByteArray(UTF8), sipSecret.toByteArray(UTF8)))
+        assertTrue(containsBytes(payload.toString().toByteArray(UTF8), tsSecret.toByteArray(UTF8)))
+
+        val fileText = String(file, UTF8)
+        assertFalse("envelope must not leak the SIP secret", fileText.contains(sipSecret))
+        assertFalse("envelope must not leak the TS secret", fileText.contains(tsSecret))
+
+        val ciphertext = Base64.getDecoder().decode(envelopeOf(file).getString("ciphertext"))
+        assertFalse("ciphertext must not contain the SIP secret", containsBytes(ciphertext, sipSecret.toByteArray(UTF8)))
+        assertFalse("ciphertext must not contain the TS secret", containsBytes(ciphertext, tsSecret.toByteArray(UTF8)))
+        assertFalse("whole file must not contain the SIP secret", containsBytes(file, sipSecret.toByteArray(UTF8)))
+        assertFalse("whole file must not contain the TS secret", containsBytes(file, tsSecret.toByteArray(UTF8)))
+    }
+
+    @Test
+    fun plainEnvelopeRoundTripsWithoutSecrets() {
+        val payload = JSONObject()
+            .put("host", "sip.example.invalid")
+            .put("port", 5060)
+            .put("tls", true)
+
+        val file = SettingsBackupCodec.plain(payload)
+
+        assertFalse(SettingsBackupCodec.isEncrypted(file))
+        assertTrue(payload.similar(SettingsBackupCodec.decrypt(file, null)))
+        assertTrue(payload.similar(SettingsBackupCodec.decrypt(file, CharArray(0))))
+    }
+
+    @Test
+    fun shortPassphraseIsRejectedOnEncrypt() {
+        val tooShort = CharArray(SettingsBackupCodec.MIN_PASSPHRASE_CHARS - 1) { 'x' }
+        try {
+            SettingsBackupCodec.encrypt(secretPayload(), tooShort)
+            fail("passphrase shorter than ${SettingsBackupCodec.MIN_PASSPHRASE_CHARS} must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun twoEncryptionsOfTheSamePayloadDiffer() {
+        val payload = secretPayload()
+        val first = SettingsBackupCodec.encrypt(payload, PASSPHRASE.toCharArray())
+        val second = SettingsBackupCodec.encrypt(payload, PASSPHRASE.toCharArray())
+
+        assertFalse("ciphertexts must differ", first.contentEquals(second))
+
+        val firstEnvelope = envelopeOf(first)
+        val secondEnvelope = envelopeOf(second)
+        assertNotEquals(firstEnvelope.getString("salt"), secondEnvelope.getString("salt"))
+        assertNotEquals(firstEnvelope.getString("nonce"), secondEnvelope.getString("nonce"))
+        assertNotEquals(firstEnvelope.getString("ciphertext"), secondEnvelope.getString("ciphertext"))
+    }
+
+    @Test
+    fun isEncryptedReflectsTheEnvelope() {
+        val encrypted = SettingsBackupCodec.encrypt(secretPayload(), PASSPHRASE.toCharArray())
+        val plain = SettingsBackupCodec.plain(JSONObject().put("host", "sip.example.invalid"))
+
+        assertTrue(SettingsBackupCodec.isEncrypted(encrypted))
+        assertFalse(SettingsBackupCodec.isEncrypted(plain))
+    }
+
+    @Test
+    fun encryptedFileWithNullOrEmptyPassphraseNeedsAPassphrase() {
+        val file = SettingsBackupCodec.encrypt(secretPayload(), PASSPHRASE.toCharArray())
+
+        assertBackupFailure(BackupFailure.PASSPHRASE_REQUIRED) {
+            SettingsBackupCodec.decrypt(file, null)
+        }
+        assertBackupFailure(BackupFailure.PASSPHRASE_REQUIRED) {
+            SettingsBackupCodec.decrypt(file, CharArray(0))
+        }
+    }
+
+    // --- helpers -----------------------------------------------------------
+
+    private fun secretPayload(): JSONObject = JSONObject()
+        .put("sipPassword", "FAKE-SIP-PASS-123")
+        .put("tsKey", "tskey-auth-FAKE")
+        .put("host", "sip.example.invalid")
+        .put("port", 5060)
+        .put("tls", true)
+
+    private fun envelopeOf(file: ByteArray): JSONObject = JSONObject(String(file, UTF8))
+
+    private fun JSONObject.toBytes(): ByteArray = toString().toByteArray(UTF8)
+
+    private fun assertBackupFailure(expected: BackupFailure, block: () -> Unit) {
+        try {
+            block()
+            fail("expected BackupException($expected) but nothing was thrown")
+        } catch (e: BackupException) {
+            assertEquals("unexpected backup failure", expected, e.failure)
+        }
+    }
+
+    private fun containsBytes(haystack: ByteArray, needle: ByteArray): Boolean {
+        if (needle.isEmpty()) return true
+        if (haystack.size < needle.size) return false
+        outer@ for (start in 0..haystack.size - needle.size) {
+            for (offset in needle.indices) {
+                if (haystack[start + offset] != needle[offset]) continue@outer
+            }
+            return true
+        }
+        return false
+    }
+
+    private companion object {
+        const val PASSPHRASE = "correct-passphrase"
+        const val WRONG_PASSPHRASE = "wrong-passphrase"
+        val UTF8 = StandardCharsets.UTF_8
+    }
+}

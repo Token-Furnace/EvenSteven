@@ -539,6 +539,11 @@ fun LinesAndSettingsSheet(
                 )
             }
 
+            // Issue #22: passphrase-protected backup and restore of settings.
+            item(key = "backup_restore", contentType = "settings_block") {
+                SettingsBackupSection()
+            }
+
             item(key = "features", contentType = "settings_block") {
                 FeatureSettingsSection(model = featureModel, onAction = onFeatureAction)
             }

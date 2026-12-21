@@ -156,6 +156,106 @@ class SipAccountRepository(context: Context) {
         voipmsTokens = updated
     }
 
+    /**
+     * Settings backup (issue #22). Lines always; with [includeCredentials] also every
+     * secret (line passwords, proxy and TURN passwords, Tailscale auth key, ntfy token,
+     * relay and voip.ms tokens). Without it all secret fields are blanked.
+     */
+    @Synchronized
+    fun exportSnapshot(includeCredentials: Boolean): JSONObject {
+        val rows = JSONArray(records.encode())
+        val out = JSONObject()
+        if (!includeCredentials) {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                SECRET_ROW_FIELDS.forEach { if (row.has(it)) row.put(it, "") }
+            }
+        }
+        out.put("sipAccounts", rows)
+        if (includeCredentials) {
+            val relays = JSONObject()
+            getMessageRelays().forEach { (id, r) ->
+                relays.put(id, JSONObject().put("url", r.url).put("token", r.token).put("cert", r.certSha256))
+            }
+            val tokens = JSONObject()
+            getVoipMsTokens().forEach { (id, t) -> tokens.put(id, t) }
+            out.put(
+                "credentials",
+                JSONObject()
+                    .put("tailscaleAuthKey", getTailscaleAuthKey())
+                    .put("ntfyAuthToken", getNtfyAuthToken())
+                    .put("messageRelays", relays)
+                    .put("voipmsTokens", tokens)
+            )
+        }
+        return out
+    }
+
+    /**
+     * Replaces lines and (when present in [snapshot]) credentials, re-encrypting under THIS
+     * install's Keystore key. Everything is parsed and validated before the first write.
+     * When the snapshot has no credentials, existing secrets of lines with the same id are
+     * kept. Returns false (nothing written) if the data is unusable or the store refuses writes.
+     */
+    @Synchronized
+    fun restoreSnapshot(snapshot: JSONObject): Boolean {
+        if (isStoreUnreadable) return false
+        val rows = snapshot.optJSONArray("sipAccounts") ?: return false
+        val cred = snapshot.optJSONObject("credentials")
+        if (cred == null) {
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val existing = records.accounts.firstOrNull { it.id == row.optString("id") } ?: continue
+                SECRET_ROW_FIELDS.forEach { f ->
+                    if (row.optString(f).isEmpty()) {
+                        val v = when (f) {
+                            "password" -> existing.password
+                            "signalingProxyPassword" -> existing.signalingProxyPassword
+                            else -> existing.turnRelayPassword
+                        }
+                        row.put(f, v)
+                    }
+                }
+            }
+        }
+        val decoded = try {
+            SipAccountRecords.decode(rows.toString())
+        } catch (_: Exception) {
+            return false
+        }
+        if (decoded.quarantinedRowTexts.isNotEmpty()) return false
+        val relays: Map<String, MessageRelayConfig>?
+        val tokens: Map<String, String>?
+        try {
+            relays = cred?.getJSONObject("messageRelays")?.let { all ->
+                all.keys().asSequence().associateWith { id ->
+                    all.getJSONObject(id).let { MessageRelayConfig(it.getString("url"), it.getString("token"), it.optString("cert")) }
+                }
+            }
+            tokens = cred?.getJSONObject("voipmsTokens")?.let { all ->
+                all.keys().asSequence().associateWith { id -> all.getString(id) }
+            }
+        } catch (_: Exception) {
+            return false
+        }
+        if (!persistAccounts(decoded.withQuarantinedRowTexts(records.quarantinedRowTexts))) return false
+        if (cred != null) {
+            setTailscaleAuthKey(cred.optString("tailscaleAuthKey"))
+            setNtfyAuthToken(cred.optString("ntfyAuthToken"))
+            prefs.edit()
+                .putString(KEY_MESSAGE_RELAYS_ENC, encrypt(JSONObject().also { j ->
+                    relays?.forEach { (id, r) -> j.put(id, JSONObject().put("url", r.url).put("token", r.token).put("cert", r.certSha256)) }
+                }.toString()))
+                .putString(KEY_VOIPMS_3CX_TOKENS_ENC, encrypt(JSONObject().also { j ->
+                    tokens?.forEach { (id, t) -> j.put(id, t) }
+                }.toString()))
+                .apply()
+            messageRelays = relays ?: emptyMap()
+            voipmsTokens = tokens ?: emptyMap()
+        }
+        return true
+    }
+
     /** This device's encrypted Web Push (RFC 8291) keys, made on first use; kept encrypted like the tokens. */
     fun getOrCreateWebPushKeys(): WebPushCrypto.Keys {
         prefs.getString(KEY_WEBPUSH_KEYS_ENC, null)?.let(::decrypt)?.split('.')?.takeIf { it.size == 3 }?.let { p ->
@@ -329,6 +429,7 @@ class SipAccountRepository(context: Context) {
     }
 
     companion object {
+        private val SECRET_ROW_FIELDS = listOf("password", "signalingProxyPassword", "turnRelayPassword")
         private const val TAG = "EvenStevenSipAccounts"
         private const val PREFS_NAME = "evensteven_sip_accounts"
         private const val KEY_ACCOUNTS_ENC = "accounts_enc"
