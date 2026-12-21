@@ -339,7 +339,7 @@ class LinphoneEngine(
             smsRoleProof = smsRoleProof,
         )
         if (OptionalFeature.AMR_CODEC !in bundledFeatures) {
-            log("AMR omitted (fdroidWithoutAmr): BuildConfig.FDROID_WITHOUT_AMR=${fdroidWithoutAmr} bundledFeatures=$bundledFeatures")
+            log("AMR omitted (fdroidWithoutAmr): fdroidWithoutAmr=${fdroidWithoutAmr} bundledFeatures=$bundledFeatures")
         }
     }
 

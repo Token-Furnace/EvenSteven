@@ -73,7 +73,10 @@ class FeatureFlags(unittest.TestCase):
 
     def test_engine_surfaces_amr_omission(self):
         engine = ENGINE.read_text()
-        self.assertIn("BuildConfig.FDROID_WITHOUT_AMR", engine)
+        # #22 seam pin (ccpump #813 c3): the engine must feed its injected
+        # fdroidWithoutAmr field into BundledFeatures; the old
+        # BuildConfig.FDROID_WITHOUT_AMR literal only matched a log string.
+        self.assertIn("fdroidWithoutAmr = fdroidWithoutAmr,", engine)
         self.assertIn("smsRoleProof = smsRoleProof", engine)
         self.assertIn("BundledFeatures.bundledFeatures", engine)
         self.assertIn("AMR omitted (fdroidWithoutAmr)", engine)
