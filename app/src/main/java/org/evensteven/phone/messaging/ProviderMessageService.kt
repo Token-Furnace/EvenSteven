@@ -110,6 +110,10 @@ class ProviderMessageService(
         worker.execute {
             val message = repository.getMessage(messageId) ?: return@execute
             if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@execute
+            // A cached port answers a repeat clientRef from its outcomes cache
+            // without a second request, which would suppress this fresh attempt;
+            // rebuild so the re-send actually leaves (ES738 F1).
+            invalidatePort(message.accountId)
             repository.updateStatus(messageId, VoipMessageStatus.SENDING)
             runCatching { deliver(message) }
         }
