@@ -43,9 +43,13 @@ internal fun deliverOnAndroid(
         GateCheck.HELD -> Unit
         GateCheck.ROLE_LOST -> {
             log.logSafely("ROLE_LOST category=delivery_runtime")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.EXIT_ROLE_LOST, f = mapOf("stage" to "delivery_runtime"))
             return
         }
-        GateCheck.EXCEPTION -> return // gate_exception already logged
+        GateCheck.EXCEPTION -> {
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.EXIT_GATE_EXCEPTION, f = mapOf("stage" to "delivery_runtime"))
+            return // gate_exception already logged
+        }
     }
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
@@ -97,6 +101,10 @@ internal fun deliverOnAndroid(
                     ),
                 )
                 log.logSafely("SMS_SCREENED category=blocked reason=${reason.name}")
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.SmsRxCode.EXIT_SCREENING_BLOCKED,
+                    f = mapOf("reason" to reason.name, "stage" to "delivery_runtime"),
+                )
                 return
             }
             else -> Unit // Allow / NoResponse: fail open, existing path

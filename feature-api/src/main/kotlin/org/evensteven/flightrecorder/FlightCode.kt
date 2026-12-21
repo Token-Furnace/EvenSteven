@@ -58,6 +58,8 @@ enum class SmsRxCode(override val source: FlightSource = FlightSource.SMS_RX) : 
     FINISHED,
     REJECTED,
     SIM_FULL,
+    /** Delivery-runtime screening blocked the message before provider insert (spec B.5 early-return rule). */
+    EXIT_SCREENING_BLOCKED,
     ;
 }
 
