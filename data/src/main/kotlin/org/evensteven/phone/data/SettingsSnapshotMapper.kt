@@ -72,7 +72,7 @@ object SettingsSnapshotMapper {
         sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE),
         fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
         pushWakeChoice = pushWakeChoice,
-        debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, true)
+        debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, false)
         )
     }
 
