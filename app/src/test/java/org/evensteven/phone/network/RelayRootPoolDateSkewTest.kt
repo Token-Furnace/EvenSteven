@@ -132,17 +132,15 @@ class RelayRootPoolDateSkewTest {
         return format.parse("2020-01-01")
     }
 
-    private fun futureDate(): Date {
-        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        format.timeZone = TimeZone.getTimeZone("UTC")
-        return format.parse("2034-01-01")
-    }
+    // Cert dates are generated relative to the runner's clock so classification
+    // stays correct on any date (fixed 2030/2034 literals would flip the
+    // notYetValid/healthy verdicts once "now" passes them). Margins are years, so
+    // ordinary clock skew between fixture build and guard call cannot flip them.
+    private fun futureDate(): Date =
+        Date(System.currentTimeMillis() + 3650L * 24 * 3600 * 1000)
 
-    private fun futureFarDate(): Date {
-        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        format.timeZone = TimeZone.getTimeZone("UTC")
-        return format.parse("2030-01-01")
-    }
+    private fun futureFarDate(): Date =
+        Date(System.currentTimeMillis() + 1095L * 24 * 3600 * 1000)
 
     private fun seq(vararg parts: ByteArray): ByteArray {
         val body = parts.fold(ByteArray(0)) { acc, p -> acc + p }

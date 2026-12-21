@@ -2489,7 +2489,7 @@ class BaresipSipEngineTest {
             port.emitCallConnected(key, port.epochOf(key), "opus")
         }
         emitter.start()
-        emitter.join()
+        emitter.join(10_000); check(!emitter.isAlive)
         assertEquals(listOf("$key:opus"), listener.connected)
         val mismatch = listener.logs.single { it.contains("off-thread") }
         assertTrue(mismatch.contains("CallConnected"))
