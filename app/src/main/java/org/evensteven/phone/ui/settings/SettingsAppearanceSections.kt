@@ -219,6 +219,7 @@ internal fun AppearanceSettingsSection(
     onSetCaptionsEnabled: (Boolean) -> Unit = {},
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
     engineFree: Boolean = BuildConfig.ENGINE_FREE,
+    mlkitEngine: Boolean = BuildConfig.MLKIT_ENGINE,
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {},
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
@@ -481,6 +482,7 @@ internal fun AppearanceSettingsSection(
         CaptionsEnginePickerDialog(
             current = captionsEngine,
             engineFree = engineFree,
+            mlkitEngine = mlkitEngine,
             onSelect = { engine ->
                 onSetCaptionsEngine(engine)
                 showCaptionsEnginePicker = false
@@ -609,6 +611,7 @@ internal fun RecordingsSettingsSection(
 private fun CaptionsEnginePickerDialog(
     current: CaptionsEngine,
     engineFree: Boolean,
+    mlkitEngine: Boolean,
     onSelect: (CaptionsEngine) -> Unit,
     onDismiss: () -> Unit,
     onProvisionEngine: ((CaptionsEngine) -> Unit)? = null
@@ -630,6 +633,7 @@ private fun CaptionsEnginePickerDialog(
                         engine,
                         engineFree,
                         moonshineBundled = moonshineEngineBundled(),
+                        mlkitBundled = mlkitEngine,
                     )
                     val available = verdict is CaptionsEngineVerdict.Available
                     val needsProvisioning = verdict is CaptionsEngineVerdict.NeedsProvisioning

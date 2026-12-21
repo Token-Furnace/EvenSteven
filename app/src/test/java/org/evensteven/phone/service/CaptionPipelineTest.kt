@@ -94,9 +94,9 @@ class CaptionPipelineTest {
             callKey = "callA",
             connectElapsedMs = 0L,
             initialGeneration = 1L,
-            backendFactory = { sink ->
-                storeRef.set(sink)
-                listOf(FakeCaptionBackend(sink).also { backendRef.set(it) })
+            backendFactory = { backendContext ->
+                storeRef.set(backendContext.sink)
+                listOf(FakeCaptionBackend(backendContext.sink).also { backendRef.set(it) })
             },
             onLiveCaptions = { live.add(it) },
             nowMs = { System.nanoTime() / 1_000_000 },

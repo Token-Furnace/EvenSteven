@@ -3661,7 +3661,19 @@ class UnifiedCallCoordinator(
             callKey = callKey,
             connectElapsedMs = SystemClock.elapsedRealtime(),
             initialGeneration = generation,
-            backendFactory = { sink -> captionBackends(sink) },
+            // Spike stub backends stay for the legacy fallback order. Each
+            // engine catalog is empty in builds without its property (stub
+            // twin): Moonshine adds its PUSH backend with -PmoonshineEngine,
+            // ML Kit adds one PULL backend per mode with -PmlkitEngine.
+            backendFactory = { backendContext ->
+                captionBackends(backendContext.sink) +
+                    mlKitBackends(
+                        context = appContext,
+                        sink = backendContext.sink,
+                        listener = backendContext.listener,
+                        generation = backendContext.generation,
+                    )
+            },
             requested = requestedCaptionBackend(),
             onLiveCaptions = { live ->
                 val isPrimaryCall = _sipActiveCall.value?.callId == callKey

@@ -37,6 +37,25 @@ val baresipNative = providers.gradleProperty("baresipNative").isPresent
 // the default and engine-free builds never configure CMake, and the engine
 // tap is simply unavailable at runtime (fail-closed).
 val linphoneTapNative = providers.gradleProperty("linphoneTapNative").isPresent
+// Issue #834: opt-in ML Kit speech engine (lab/proof builds only). The Google
+// genai-speech-recognition AAR and the real PULL backend sources are compiled
+// in ONLY when -PmlkitEngine is set (presence semantics, like engineFree /
+// baresipNative / moonshineEngine); the default, engineFree and F-Droid builds
+// put the stub catalog on the source path (empty backend list) and never
+// resolve the AAR. scripts/check_dep_guard.py proves the confinement and
+// scripts/check_engine_free.py the stub/full split.
+val mlkitEngine = providers.gradleProperty("mlkitEngine").isPresent
+if (mlkitEngine && engineFree) {
+    throw org.gradle.api.GradleException(
+        "-PmlkitEngine is incompatible with -PengineFree: an engine-free build carries no Google deps"
+    )
+}
+if (mlkitEngine && fdroidWithoutAmr) {
+    throw org.gradle.api.GradleException(
+        "-PmlkitEngine is incompatible with -PfdroidWithoutAmr=true: " +
+            "F-Droid builds must not bundle Google ML Kit"
+    )
+}
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
@@ -229,6 +248,8 @@ android {
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
         buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
         buildConfigField("boolean", "GOOGLE_PUSH", googlePush.toString())
+        // Issue #834: runtime mirror of -PmlkitEngine (presence).
+        buildConfigField("boolean", "MLKIT_ENGINE", mlkitEngine.toString())
         // Mirrors -PversionSuffix=off so tests can skip suffix-carry
         // assertions on opt-out (exact-match release/F-Droid) builds.
         buildConfigField("boolean", "VERSION_SUFFIX_ENABLED", versionSuffixEnabled.toString())
@@ -350,6 +371,15 @@ android {
             } else {
                 java.srcDir("src/moonshineStub/java")
             }
+            // Issue #834: exactly one ML Kit catalog is on the source path.
+            // Full: real PULL backend over the ML Kit AAR. Stub: same
+            // functions, empty list, no Google import - so the default and
+            // engineFree builds compile and stay behavior-identical.
+            if (mlkitEngine) {
+                java.srcDir("src/mlkitFull/java")
+            } else {
+                java.srcDir("src/mlkitStub/java")
+            }
         }
         getByName("test") {
             if (!engineFree) {
@@ -357,6 +387,17 @@ android {
                 // an engine-free build has neither the classes nor modules
                 // they compile against.
                 java.srcDir("src/engineFullTest/java")
+            }
+            // Issue #834: ML Kit unit tests import the engine classes, so
+            // they exist only in builds that carry them.
+            if (mlkitEngine) {
+                java.srcDir("src/testMlkit/java")
+            }
+        }
+        getByName("androidTest") {
+            // Issue #834: the ML Kit instrumented tests import the AAR.
+            if (mlkitEngine) {
+                java.srcDir("src/androidTestMlkit/java")
             }
         }
         getByName("androidTest") {
@@ -525,6 +566,13 @@ dependencies {
         // F-Droid builds never resolve it (the stub catalog has no import).
         implementation("ai.moonshine:moonshine-voice:0.1.6")
         androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")
+    }
+    if (mlkitEngine) {
+        // Issue #834: ML Kit GenAI speech recognition (Basic + Advanced share
+        // this one BETA artifact). Only this guarded block may name it; the
+        // default/engineFree/F-Droid builds never resolve it.
+        implementation(libs.mlkit.genai.speech.recognition)
+        androidTestImplementation(libs.mlkit.genai.speech.recognition)
     }
 
     testImplementation(libs.junit)
