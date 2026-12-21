@@ -13,7 +13,8 @@ Checks:
   2. engine/native absence: no org.linphone, LinphoneEngine, com.tutpro
      tokens and no loadLibrary/System.loadLibrary native loading
   3. build shape: java-library + kotlin.jvm, no com.android/compose/
-     linphone/.aar; only permitted project dependency is :core-model
+     linphone/.aar; permitted project dependencies are :core-model,
+     :sip-api and :core-routing (ALLOWED_PROJECTS below)
   4. wiring: settings.gradle.kts includes :engine-baresip;
      app/build.gradle.kts depends on it
   5. anti-resurrection: interface BaresipNativePort is declared in
