@@ -61,8 +61,8 @@ jobs:
       - name: Check engine-free build boundary (#25)
         run: python3 scripts/check_engine_free.py --root .
 
-      - name: Check remote-control test tags (#489)
-        run: python3 scripts/check_test_tags.py --root .
+      - name: Check testTags on interactive elements (#489 slice A)
+        run: python3 scripts/check_testtags.py --root .
 
       - name: Check foreground service types
         run: python3 scripts/check_foreground_service_types.py --root .
@@ -75,8 +75,7 @@ jobs:
 
       - name: Check SIP TLS root bundle freshness (offline)
         run: python3 -I scripts/check_ca_bundle.py
-      - name: Check testTags on interactive elements (#489 slice A)
-        run: python3 scripts/check_testtags.py --root .
+
 
       - name: Check UI catalog coverage (#489 slice A)
         run: python3 scripts/build_ui_catalog.py --root . --check
