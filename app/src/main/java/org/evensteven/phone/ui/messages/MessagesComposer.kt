@@ -2,6 +2,7 @@ package org.evensteven.phone.ui.messages
 
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
@@ -41,14 +43,39 @@ fun MessageComposer(state: ThreadUiState, onDraftChanged: (String) -> Unit, onSe
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        OutlinedTextField(
-            value = state.draft,
-            onValueChange = onDraftChanged,
-            placeholder = { Text(stringResource(R.string.messages_input_hint)) },
-            maxLines = 4,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.weight(1f).testTag("messages_composer_field")
-        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            OutlinedTextField(
+                value = state.draft,
+                onValueChange = onDraftChanged,
+                placeholder = { Text(stringResource(R.string.messages_input_hint)) },
+                maxLines = 4,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth().testTag("messages_composer_field")
+            )
+            val composerHint = state.composerHint
+            if (composerHint.show) {
+                val separator = stringResource(R.string.display_separator_bullet)
+                val lines = composerCounterLines(composerHint)
+                var counterText = ""
+                for (index in lines.indices) {
+                    if (index > 0) counterText += separator
+                    counterText += composerCounterLineText(lines[index])
+                }
+                Text(
+                    text = counterText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (composerHint.overLimit) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.testTag("messages_composer_counter")
+                )
+            }
+        }
         IconButton(
             onClick = onSend,
             enabled = state.canSend,
@@ -65,4 +92,27 @@ fun MessageComposer(state: ThreadUiState, onDraftChanged: (String) -> Unit, onSe
             )
         }
     }
+}
+
+@Composable
+private fun composerCounterLineText(line: ComposerCounterLine): String = when (line.kind) {
+    ComposerCounterKind.CHARACTERS ->
+        stringResource(R.string.messages_composer_characters, line.chars)
+    ComposerCounterKind.MULTIPLE_TEXTS -> pluralStringResource(
+        R.plurals.messages_composer_multiple_texts,
+        line.parts,
+        line.chars,
+        line.parts
+    )
+    ComposerCounterKind.SPECIAL_CHARACTERS ->
+        stringResource(R.string.messages_composer_special_characters)
+    ComposerCounterKind.BYTES -> stringResource(
+        R.string.messages_composer_bytes,
+        line.bytes,
+        line.limitBytes
+    )
+    ComposerCounterKind.TOO_LONG ->
+        stringResource(R.string.messages_composer_too_long)
+    ComposerCounterKind.PICTURE ->
+        stringResource(R.string.messages_composer_picture)
 }

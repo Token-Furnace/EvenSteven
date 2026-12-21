@@ -281,6 +281,15 @@
     <string name="messages_to_hint">SIP URI tai numero (esim. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Viesti</string>
     <string name="messages_send">Lähetä</string>
+    <string name="messages_composer_characters">%1$d characters</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">%1$d character, sends as %2$d text</item>
+        <item quantity="other">%1$d characters, sends as %2$d texts</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Special characters: 70 per text</string>
+    <string name="messages_composer_bytes">%1$d of %2$d bytes</string>
+    <string name="messages_composer_too_long">Too long for this line</string>
+    <string name="messages_composer_picture">sent as one picture message</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
