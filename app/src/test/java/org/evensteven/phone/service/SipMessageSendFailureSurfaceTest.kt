@@ -31,7 +31,9 @@ class SipMessageSendFailureSurfaceTest {
     @Test
     fun coordinatorEngineNullMessageResultRecordsFailedAndSurfacesError() {
         val window = sendSipMessageWindow()
-        val engineCall = window.indexOf("val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)")
+        // counter-join #747: the legacy send passes effectiveBody via legacyBody
+        // (chosen replacement or cleanBody); pin stays variable-agnostic here.
+        val engineCall = window.indexOf("val msgId = eng.sendSipMessage(accountId, cleanTarget, legacyBody)")
         assertTrue("engine sendSipMessage call missing", engineCall >= 0)
         val refusal = window.substring(engineCall)
         val failedRecord = refusal.indexOf("status = VoipMessageStatus.FAILED")
@@ -57,7 +59,9 @@ class SipMessageSendFailureSurfaceTest {
     @Test
     fun coordinatorEngineMessageIdRecordsSendingRowAndDispatches() {
         val window = sendSipMessageWindow()
-        val engineCall = window.indexOf("val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)")
+        // counter-join #747: the legacy send passes effectiveBody via legacyBody
+        // (chosen replacement or cleanBody); pin stays variable-agnostic here.
+        val engineCall = window.indexOf("val msgId = eng.sendSipMessage(accountId, cleanTarget, legacyBody)")
         assertTrue("engine sendSipMessage call missing", engineCall >= 0)
         val accepted = window.substring(engineCall)
         assertTrue(
