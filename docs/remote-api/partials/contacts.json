@@ -682,7 +682,7 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:919",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:909",
       "dataSource": "searchQuery",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:372",
       "enginePaths": {
@@ -691,7 +691,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "trailing variant in the non-compact layout; same action as contacts_search_clear_inline",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:917"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:908"
     },
     {
       "id": "contacts_permission_prompt",
