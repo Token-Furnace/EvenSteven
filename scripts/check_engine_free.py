@@ -43,8 +43,25 @@ BARESIP_PROVIDER = "org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProv
 ENGINE_FREE_MANIFEST = Path("app/src/engineFree/AndroidManifest.xml")
 PROGUARD = Path("app/proguard-rules.pro")
 
-LANGUAGE_IMPORT = re.compile(r"(?m)^import\s+org\.linphone\.")
-BARESIP_IMPORT = re.compile(r"(?m)^import\s+org\.evensteven\.phone\.sip\.baresip\.")
+LANGUAGE_IMPORT = re.compile(r"(?m)^\s*import\s+org\.linphone\.")
+BARESIP_IMPORT = re.compile(r"(?m)^\s*import\s+org\.evensteven\.phone\.sip\.baresip\.")
+LANG_TOKEN = re.compile(r"org\.linphone\.")
+BARESIP_TOKEN = re.compile(r"org\.evensteven\.phone\.sip\.baresip\.")
+SYSTEM_LOAD_CALL = "System.load("
+ENGINE_KIND_TOKENS = (
+    "SipEngineKind.BARESIP",
+    "SipEngineKind.LINPHONE",
+    '"BARESIP"',
+    '"LINPHONE"',
+)
+# Allowlist (issue #21 acceptance B, shape G): the settings screen enumerates
+# the radio rows straight off the engine-kind enum (testTag at :438), so its
+# SipEngineKind.LINPHONE branch is pre-existing UI, not an engine-kind
+# behavior branch above the port; the guard skips this one file.
+G_ALLOWLIST = Path("app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt")
+REVERSE_LAYER_IMPORT = re.compile(
+    r"(?m)^[ \t]*import\s+org\.evensteven\.phone\.(service|telecom|ui|data|push|messaging)\b",
+)
 
 
 def _text(root, rel):
@@ -63,6 +80,36 @@ def _guard_window(text, needle, before=400):
             return True
         index = text.find(needle, index + 1)
     return False
+
+
+def _inside_baresip_native_guard(text, index):
+    """True when index sits inside an `if (.. baresipNative ..) {` block."""
+    guard = re.compile(r"if\s*\([^)]*\bbaresipNative\b[^)]*\)\s*\{")
+    for m in guard.finditer(text):
+        if m.start() >= index:
+            continue
+        depth = 1
+        closed = False
+        for ch in text[m.end():index]:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    closed = True
+                    break
+        if not closed and depth >= 1:
+            return True
+    return False
+
+
+def _token_lines(text, token):
+    """Line numbers (1-based) whose text contains token, skipping import lines."""
+    hits = []
+    for n, line in enumerate(text.splitlines(), 1):
+        if token in line and not re.match(r"\s*import\b", line):
+            hits.append(n)
+    return hits
 
 
 def problems(root):
@@ -117,6 +164,21 @@ def problems(root):
             out.append("app/build.gradle.kts does not register the engineFree manifest overlay")
         if "merges +=" not in app_build or str(SERVICE_REL) not in app_build:
             out.append("app/build.gradle.kts does not merge the provider service files")
+        for m in re.finditer(r"jniLibs\.srcDir\(", app_build):
+            if not _inside_baresip_native_guard(app_build, m.start()):
+                line_no = app_build.count("\n", 0, m.start()) + 1
+                out.append(
+                    f"app/build.gradle.kts:{line_no}: "
+                    "jniLibs.srcDir outside the baresipNative guard"
+                )
+        build_lines = app_build.splitlines()
+        for n, line in enumerate(build_lines, 1):
+            if "pickFirst" in line:
+                window = "\n".join(build_lines[n - 1 : n + 8])
+                if "libbaresip" in window:
+                    out.append(
+                        f"app/build.gradle.kts:{n}: packaging pickFirst mentions libbaresip"
+                    )
 
     main_dir = root / APP_MAIN
     if not main_dir.is_dir():
@@ -129,6 +191,19 @@ def problems(root):
                 out.append(f"{rel}: org.linphone import outside engineFull")
             if BARESIP_IMPORT.search(text):
                 out.append(f"{rel}: :engine-baresip import outside engineFull")
+            for n in _token_lines(text, "org.linphone."):
+                out.append(f"{rel}:{n}: org.linphone reference outside engineFull")
+            for n in _token_lines(text, "org.evensteven.phone.sip.baresip."):
+                out.append(f"{rel}:{n}: :engine-baresip reference outside engineFull")
+            if SYSTEM_LOAD_CALL in text:
+                for n, line in enumerate(text.splitlines(), 1):
+                    if SYSTEM_LOAD_CALL in line:
+                        out.append(f"{rel}:{n}: System.load( native loading outside engineFull")
+            if rel != G_ALLOWLIST:
+                for tok in ENGINE_KIND_TOKENS:
+                    for n, line in enumerate(text.splitlines(), 1):
+                        if tok in line:
+                            out.append(f"{rel}:{n}: engine-kind branch above the port {tok}")
 
     # app/src/test is compiled in BOTH variants: any engine-only import there
     # breaks -PengineFree unit-test compilation (ccpump defect 1 on #549).
@@ -142,6 +217,10 @@ def problems(root):
                 out.append(f"{rel}: org.linphone import in always-compiled test source")
             if BARESIP_IMPORT.search(text):
                 out.append(f"{rel}: :engine-baresip import in always-compiled test source")
+            for n in _token_lines(text, "org.linphone."):
+                out.append(f"{rel}:{n}: org.linphone reference in always-compiled test source")
+            for n in _token_lines(text, "org.evensteven.phone.sip.baresip."):
+                out.append(f"{rel}:{n}: :engine-baresip reference in always-compiled test source")
 
     engine_full = root / ENGINE_FULL
     linphone_engine = engine_full / "java/org/evensteven/phone/sip/LinphoneEngine.kt"
@@ -149,6 +228,13 @@ def problems(root):
         out.append(f"missing {linphone_engine.relative_to(root)}")
     elif not LANGUAGE_IMPORT.search(linphone_engine.read_text(encoding="utf-8", errors="replace")):
         out.append("engineFull LinphoneEngine.kt no longer imports org.linphone")
+    if engine_full.is_dir():
+        for path in sorted(engine_full.rglob("*.kt")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            rel = path.relative_to(root)
+            for n, line in enumerate(text.splitlines(), 1):
+                if REVERSE_LAYER_IMPORT.search(line):
+                    out.append(f"{rel}:{n}: engineFull reverse-layer import {line.strip()!r}")
 
     service_text = _text(root, LINPHONE_SERVICE)
     if service_text is None:
@@ -167,6 +253,23 @@ def problems(root):
                 f"{LINPHONE_SERVICE} must register exactly the two engine providers, "
                 f"found {entries}"
             )
+    allowed_service = root / ENGINE_FULL / "resources" / SERVICE_REL
+    app_src = root / "app/src"
+    if app_src.is_dir():
+        for path in sorted(app_src.rglob("META-INF/services/*")):
+            if not path.is_file():
+                continue
+            if path.name != SERVICE_REL.name:
+                continue
+            if path.resolve() != allowed_service.resolve():
+                out.append(
+                    f"duplicate provider service outside engineFull/resources: "
+                    f"{path.relative_to(root)}"
+                )
+        for path in sorted(app_src.rglob("libbaresip*.so")):
+            rel = path.relative_to(root)
+            if "jniLibs" in rel.parts:
+                out.append(f"{rel}: native creep libbaresip under jniLibs")
 
     manifest = _text(root, ENGINE_FREE_MANIFEST)
     if manifest is None:
