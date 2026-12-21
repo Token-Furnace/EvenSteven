@@ -77,8 +77,9 @@ internal open class SmsCompleteMessageIntake(
             FlightSmsRxRecorder.emit(SmsRxCode.EXIT_NOT_SMS_ACTION, f = mapOf("action" to runCatching { intent.action }.getOrDefault(null)))
             return IntakeOutcome.Refused
         }
-        if (!roleHeld(role)) {
-            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST, f = mapOf("category" to "intake"))
+        val entryGate = role.checkHeldWithError("intake", log)
+        if (entryGate.check != GateCheck.HELD) {
+            FlightSmsRxRecorder.emitRoleGateExit(entryGate, SmsRxCode.EXIT_ROLE_LOST, "intake")
             return clearPending()
         }
         val decoded = try {
@@ -88,8 +89,9 @@ internal open class SmsCompleteMessageIntake(
             FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = FlightSmsRxRecorder.exceptionFields(e))
             return IntakeOutcome.Refused
         }
-        if (!roleHeld(role)) {
-            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake"))
+        val midwayGate = role.checkHeldWithError("intake", log)
+        if (midwayGate.check != GateCheck.HELD) {
+            FlightSmsRxRecorder.emitRoleGateExit(midwayGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "intake", log = log)
             return clearPending()
         }
         val parts = (decoded as? AndroidInboundSmsAdapter.DecodeResult.Parts)?.parts
@@ -172,16 +174,18 @@ internal open class SmsCompleteMessageIntake(
         val wallNow = wallTime()
         val elapsedNow = elapsedTime()
         for (part in parts) {
-            if (!roleHeld(role)) {
-                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake", "part_index" to part.partIndex))
+            val partGate = role.checkHeldWithError("intake", log)
+            if (partGate.check != GateCheck.HELD) {
+                FlightSmsRxRecorder.emitRoleGateExit(partGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "intake", mapOf("part_index" to part.partIndex), log)
                 return clearPending()
             }
             val result = InboundAssembly.onPart(state, part, wallNow, elapsedNow, log = log)
             state = result.state
             when (result.outcome) {
                 PartOutcome.CONFLICT -> {
-                    if (!roleHeld(role)) {
-                        FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake", "part_index" to part.partIndex))
+                    val conflictGate = role.checkHeldWithError("intake", log)
+                    if (conflictGate.check != GateCheck.HELD) {
+                        FlightSmsRxRecorder.emitRoleGateExit(conflictGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "intake", mapOf("part_index" to part.partIndex), log)
                         return clearPending()
                     }
                     if (!durable && !standalone) multipart = state
@@ -216,8 +220,9 @@ internal open class SmsCompleteMessageIntake(
             }
         }
 
-        if (!roleHeld(role)) {
-            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake"))
+        val afterLoopGate = role.checkHeldWithError("intake", log)
+        if (afterLoopGate.check != GateCheck.HELD) {
+            FlightSmsRxRecorder.emitRoleGateExit(afterLoopGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "intake", log = log)
             return clearPending()
         }
         val message = complete
@@ -247,8 +252,9 @@ internal open class SmsCompleteMessageIntake(
             ),
         )
         val contact = contacts.lookup(message.key.sender)
-        if (!roleHeld(role)) {
-            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake"))
+        val contactGate = role.checkHeldWithError("intake", log)
+        if (contactGate.check != GateCheck.HELD) {
+            FlightSmsRxRecorder.emitRoleGateExit(contactGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "intake", log = log)
             return clearPending()
         }
 
@@ -268,15 +274,6 @@ internal open class SmsCompleteMessageIntake(
         }
         // Storage/unread state is unchanged by alert policy; suppression records no alert.
         return IntakeOutcome.Complete(message, contact, wireIdentity, alertAllowed)
-    }
-
-    private fun roleHeld(role: SmsRoleGate): Boolean = when (role.checkHeld("intake", log)) {
-        GateCheck.HELD -> true
-        GateCheck.ROLE_LOST -> {
-            log.logSafely("ROLE_LOST category=intake")
-            false
-        }
-        GateCheck.EXCEPTION -> false // gate_exception already logged
     }
 
     private fun clearPending(): IntakeOutcome {
@@ -468,6 +465,6 @@ class SmsDeliveryEligibilityReceiver internal constructor(
         )
         val contactWorker = Executors.newSingleThreadExecutor()
         // Unbounded: Android hands over each text once, so a full queue would lose it.
-        val deliveryWorker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
+        @Volatile var deliveryWorker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
     }
 }

@@ -29,6 +29,17 @@ data class FlightRegInfo(
     val rat: Int,
     val services: List<Int>,
     val rejectCause: Int,
+    val cellIdentity: FlightCellIdentity? = null,
+)
+
+/** Cell identity as ServiceState reports it; null when fine location is not granted (spec B.6). */
+data class FlightCellIdentity(
+    val type: String? = null,
+    val mcc: String? = null,
+    val mnc: String? = null,
+    val pci: Int? = null,
+    val tac: Int? = null,
+    val id: String? = null,
 )
 
 data class FlightDisplayInfo(
@@ -174,6 +185,8 @@ interface FlightPlatform {
     fun processImportance(): Int
     fun airplaneMode(): Boolean
     fun queryRawTable(): FlightRawSnapshot
+    /** Fine location granted: without it records say `cell: null` (spec B.6). */
+    fun fineLocationGranted(): Boolean = false
 
     // process history
     fun exitInfos(): List<FlightExitInfo>

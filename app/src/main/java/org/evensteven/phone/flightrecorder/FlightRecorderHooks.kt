@@ -66,9 +66,11 @@ object FlightRecorderHooks {
             serviceSummary = summary
             val changed = lastRegInfos?.let { it != regInfos } ?: true
             lastRegInfos = regInfos
+            refreshSnapshot()
             emitRadioService(summary, regInfos, changed)
         }
         override fun onDisplayInfoChanged(info: FlightDisplayInfo) {
+            refreshSnapshot()
             emit(
                 src = FlightSource.RADIO_DISPLAY,
                 code = RadioDisplayCode.DISPLAY_INFO_CHANGED,
@@ -83,7 +85,9 @@ object FlightRecorderHooks {
 
     private val subscriptionsListener = object : HooksSubscriptionsListener {
         override fun onSubscriptionsChanged() {
-            val subs = platform?.activeSubs() ?: emptyList()
+            refreshSnapshot()
+            val snap = stateSnapshot
+            val subs = snap?.activeSubs ?: emptyList()
             emit(
                 src = FlightSource.SUB,
                 code = SubCode.SUBSCRIPTIONS_CHANGED,
@@ -93,7 +97,7 @@ object FlightRecorderHooks {
                     "count" to subs.size,
                 ),
             )
-            val smsSub = platform?.defaultSmsSubId() ?: -1
+            val smsSub = snap?.defaultSmsSub ?: -1
             if (smsSub != lastDefaultSmsSub) {
                 lastDefaultSmsSub = smsSub
                 emit(
@@ -102,7 +106,7 @@ object FlightRecorderHooks {
                     f = mapOf("default_sms_sub" to smsSub),
                 )
             }
-            val dataSub = platform?.activeDataSubId() ?: -1
+            val dataSub = snap?.activeDataSub ?: -1
             if (dataSub != lastActiveDataSub) {
                 lastActiveDataSub = dataSub
                 emit(
@@ -117,6 +121,7 @@ object FlightRecorderHooks {
     private val imsNetworkListener = object : HooksNetworkCallback {
         override fun onAvailable(netHandle: Long, link: FlightLinkSnapshot?) {
             imsUp = true
+            refreshSnapshot()
             emit(
                 src = FlightSource.IMS_NET,
                 code = ImsNetCode.NET_IMS_UP,
@@ -130,23 +135,25 @@ object FlightRecorderHooks {
         }
         override fun onLost(netHandle: Long) {
             imsUp = false
+            refreshSnapshot()
             emit(
                 src = FlightSource.IMS_NET,
                 code = ImsNetCode.NET_IMS_LOST,
                 f = mapOf("net" to netHandle),
             )
         }
-        override fun onBlockedStatusChanged(blocked: Boolean) { imsBlocked = blocked }
+        override fun onBlockedStatusChanged(blocked: Boolean) { imsBlocked = blocked; refreshSnapshot() }
     }
 
     private val defaultNetworkListener = object : HooksNetworkCallback {
-        override fun onAvailable(netHandle: Long, link: FlightLinkSnapshot?) { defaultNet = netHandle }
-        override fun onLost(netHandle: Long) { defaultNet = null }
-        override fun onBlockedStatusChanged(blocked: Boolean) { defaultBlocked = blocked }
+        override fun onAvailable(netHandle: Long, link: FlightLinkSnapshot?) { defaultNet = netHandle; refreshSnapshot() }
+        override fun onLost(netHandle: Long) { defaultNet = null; refreshSnapshot() }
+        override fun onBlockedStatusChanged(blocked: Boolean) { defaultBlocked = blocked; refreshSnapshot() }
     }
 
     private val smsPackageReceiver = object : HooksBroadcastReceiver {
         override fun onReceive(action: String, extras: Map<String, Any?>) {
+            refreshSnapshot()
             val pkg = extras["android.telephony.extra.PACKAGE_NAME"] as? String
             lastDefaultSmsPackage = pkg
             emit(
@@ -176,8 +183,108 @@ object FlightRecorderHooks {
     @Volatile private var lastTxOkMonoMs: Long? = null
     @Volatile private var lastBeatMonoMs: Long = 0L
     @Volatile private var processStartRecorded: Boolean = false
+    @Volatile private var bootIdCached: Long? = null
 
     private val procPowerRing = ArrayDeque<Map<String, Any?>>()
+
+    /**
+     * Cached poll snapshot (spec B.6/B.7): every binder/content-provider poll the
+     * state records need lives HERE, refreshed asynchronously on the recorder
+     * loop only, so the receive path (caller threads) never blocks on a poll.
+     * [record]/[emit] attach a copy synchronously - one @Volatile read, no
+     * ContentResolver query, no binder call. Refresh triggers: the heartbeat
+     * tick (every 60 s), every listener callback, and service-state/power/
+     * process events.
+     */
+    @Volatile private var stateSnapshot: StateSnapshot? = null
+
+    private data class StateSnapshot(
+        val roleHeld: Boolean = false,
+        val defaultSmsPackage: String? = null,
+        val defaultSmsSub: Int = -1,
+        val activeDataSub: Int = -1,
+        val activeSubs: List<FlightSubInfo> = emptyList(),
+        val servicePoll: FlightServiceSummary? = null,
+        val regInfosPoll: List<FlightRegInfo> = emptyList(),
+        val imsUpPoll: Boolean = false,
+        val dozeDeep: Boolean = false,
+        val dozeLight: Boolean = false,
+        val batterySaver: Boolean = false,
+        val standbyBucket: Int = -1,
+        val backgroundRestricted: Boolean = false,
+        val exemptBatteryOpt: Boolean = false,
+        val procImportance: Int = -1,
+        val airplane: Boolean = false,
+        val raw: FlightRawSnapshot = FlightRawSnapshot(0, null),
+        val procStartMonoMs: Long? = null,
+        val coldStart: Boolean = false,
+        val fineLocation: Boolean = false,
+    )
+
+    // ------------------------------------------------------- state snapshot
+
+    /**
+     * Refreshes [stateSnapshot] from the platform polls. Recorder loop thread
+     * ONLY (listener callbacks and [beat]): every poll is its own isolated try,
+     * one failing poll never stops the rest (spec B.6/B.7 best effort). The
+     * receive path never calls this - it attaches the cached copy.
+     */
+    private fun refreshSnapshot() {
+        val p = platform ?: return
+        val snap = StateSnapshot(
+            roleHeld = poll { p.roleHeldSms() } ?: false,
+            defaultSmsPackage = poll { p.defaultSmsPackage() },
+            defaultSmsSub = poll { p.defaultSmsSubId() } ?: -1,
+            activeDataSub = poll { p.activeDataSubId() } ?: -1,
+            activeSubs = poll { p.activeSubs() } ?: emptyList(),
+            servicePoll = poll { p.serviceStateSnapshot() },
+            regInfosPoll = poll { p.regInfoSnapshot() } ?: emptyList(),
+            imsUpPoll = poll { p.imsNetworkUp() } ?: false,
+            dozeDeep = poll { p.dozeDeep() } ?: false,
+            dozeLight = poll { p.dozeLight() } ?: false,
+            batterySaver = poll { p.batterySaver() } ?: false,
+            standbyBucket = poll { p.standbyBucket() } ?: -1,
+            backgroundRestricted = poll { p.backgroundRestricted() } ?: false,
+            exemptBatteryOpt = poll { p.ignoringBatteryOptimizations() } ?: false,
+            procImportance = poll { p.processImportance() } ?: -1,
+            airplane = poll { p.airplaneMode() } ?: false,
+            raw = poll { p.queryRawTable() } ?: FlightRawSnapshot(0, null, "poll failed"),
+            fineLocation = poll { p.fineLocationGranted() } ?: false,
+            procStartMonoMs = procStartMonoFrom(p),
+            coldStart = coldStartFrom(p),
+        )
+        stateSnapshot = snap
+    }
+
+    /** Process-start mono in the elapsedRealtime timebase (spec B.5 row 1), API 35+ only. */
+    private fun procStartMonoFrom(p: FlightPlatform): Long? {
+        if (android.os.Build.VERSION.SDK_INT < 35) return null
+        val infos = poll { p.startInfos() } ?: return null
+        val mine = infos.firstOrNull() ?: return null
+        val ts = mine.timestamps
+        val forkNs = ts[android.app.ApplicationStartInfo.START_TIMESTAMP_FORK]
+            ?: ts[android.app.ApplicationStartInfo.START_TIMESTAMP_LAUNCH]
+        if (forkNs == null || forkNs <= 0L) return null
+        val forkUptimeMs = forkNs / 1_000_000L
+        val sleepMs = android.os.SystemClock.elapsedRealtime() - android.os.SystemClock.uptimeMillis()
+        return forkUptimeMs + sleepMs
+    }
+
+    /** Cold start or not: newest process-start reason is the SMS broadcast (API 35+ only). */
+    private fun coldStartFrom(p: FlightPlatform): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 35) return false
+        val infos = poll { p.startInfos() } ?: return false
+        val first = infos.firstOrNull() ?: return false
+        return first.reason == android.app.ApplicationStartInfo.START_REASON_BROADCAST
+    }
+
+    private fun <T> poll(block: () -> T): T? = runCatching { block() }.getOrNull()
+
+    /** Posts one snapshot refresh onto the recorder loop; never blocks the caller (spec B.6). */
+    private fun pokeSnapshotRefresh() {
+        val l = loop ?: return
+        l.post { refreshSnapshot() }
+    }
 
     // ------------------------------------------------------------- seam API
 
@@ -190,17 +297,24 @@ object FlightRecorderHooks {
         if (!recording) return
         val w = writer ?: return
         val isRx = e.src == FlightSource.SMS_RX
+        if (isRx || isStateTrigger(e)) pokeSnapshotRefresh()
         if (isRx && e.code != SmsRxCode.DELIVER_INTENT) buildStateRecord("sms-rx")
         else if (isStateTrigger(e)) buildStateRecord("event")
-        val stamped = w.offerStamped(e.copy(seq = 0L))
+        w.offer(e.copy(seq = 0L))
         if (isRx && e.code == SmsRxCode.DELIVER_INTENT) buildStateRecord("sms-deliver")
-        afterRecorded(stamped ?: e)
+        afterRecorded(e)
     }
 
     /** Boot id consistent across every record: BOOT_COUNT first, derived id only as fallback (spec B.2). */
     fun currentBootId(): Long {
+        val cached = bootIdCached
+        if (cached != null) return cached
         val p = platform ?: testPlatform
-        if (p != null) return p.bootId()
+        if (p != null) {
+            val b = p.bootId()
+            bootIdCached = b
+            return b
+        }
         val deltaMs = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
         return kotlin.math.round(deltaMs / 10000.0).toLong()
     }
@@ -219,6 +333,30 @@ object FlightRecorderHooks {
         // No state record here: DELIVER_INTENT's own record() builds it inline right
         // after the offer, so the intent's first line is never raced by a heartbeat.
     }
+
+    // ------------------------------------------------- cheap snapshot accessors
+
+    /** Cached process importance; no binder poll on the caller (spec B.6). */
+    fun snapshotProcImportance(): Int = stateSnapshot?.procImportance ?: -1
+
+    /** Cached process-start mono (API 35+); null below or before the first refresh. */
+    fun snapshotProcStartMonoMs(): Long? = stateSnapshot?.procStartMonoMs
+
+    /** Cached cold-start flag (API 35+). */
+    fun snapshotColdStart(): Boolean = stateSnapshot?.coldStart ?: false
+
+    /** Cached Doze deep/light + battery saver. */
+    fun snapshotDoze(): Map<String, Any?> {
+        val s = stateSnapshot
+        return mapOf(
+            "deep" to (s?.dozeDeep ?: false),
+            "light" to (s?.dozeLight ?: false),
+            "power_save" to (s?.batterySaver ?: false),
+        )
+    }
+
+    /** Cached role held. */
+    fun snapshotRoleHeld(): Boolean = stateSnapshot?.roleHeld ?: false
 
     // ------------------------------------------------------------- lifecycle
 
@@ -248,6 +386,11 @@ object FlightRecorderHooks {
         recording = true
         registerListeners(p, l)
         loadExtraSmsReceivers(context)
+        bootIdCached = p.bootId()
+        // One synchronous fill so the first records attach a complete snapshot; every
+        // later refresh is async on the recorder loop (spec B.6 receive path never polls).
+        refreshSnapshot()
+        pokeSnapshotRefresh()
         recordProcessStart(p)
         recordExitHistory(p)
     }
@@ -264,6 +407,29 @@ object FlightRecorderHooks {
         writer?.stop()
         writer = null
         platform = null
+        context = null
+        resetSessionState()
+    }
+
+    /** Per-session state: a mode off/on cycle starts clean (spec B.6/B.7). */
+    private fun resetSessionState() {
+        serviceSummary = null
+        imsUp = null
+        imsBlocked = false
+        defaultNet = null
+        defaultBlocked = false
+        lastDefaultSmsSub = -2
+        lastActiveDataSub = -2
+        lastRoleHeld = null
+        lastDefaultSmsPackage = null
+        lastRegInfos = null
+        lastRxMonoMs = null
+        lastTxOkMonoMs = null
+        lastBeatMonoMs = 0L
+        processStartRecorded = false
+        stateSnapshot = null
+        bootIdCached = null
+        synchronized(procPowerRing) { procPowerRing.clear() }
     }
 
     // ------------------------------------------------------------- listeners
@@ -325,9 +491,10 @@ object FlightRecorderHooks {
             f = f,
         )
         val w = writer ?: return
-        if (isStateTrigger(e)) buildStateRecord("event") // inline before the offer: ordering is deterministic
-        val stamped = w.offerStamped(e)
-        afterRecorded(stamped ?: e)
+        if (!recording) return // a callback already in flight during stop() must not emit (spec B.6)
+        if (isStateTrigger(e)) { pokeSnapshotRefresh(); buildStateRecord("event") } // inline before the offer: ordering is deterministic
+        w.offer(e)
+        afterRecorded(e)
     }
 
     private fun afterRecorded(e: FlightEvent) {
@@ -335,7 +502,7 @@ object FlightRecorderHooks {
             e.src == FlightSource.SMS_RX && e.code == SmsRxCode.DELIVER_INTENT -> {
                 lastRxMonoMs = e.mono
             }
-            e.src == FlightSource.SMS_TX -> lastTxOkMonoMs = e.mono
+            e.src == FlightSource.SMS_TX && txOkCode(e.code) -> lastTxOkMonoMs = e.mono
         }
         if (e.src == FlightSource.PROC || e.src == FlightSource.POWER) {
             synchronized(procPowerRing) {
@@ -345,7 +512,13 @@ object FlightRecorderHooks {
         }
     }
 
-    /** One proc/power event in full (spec B.7 QUIET carries the last five, complete). */
+    /**
+     * One proc/power event in full (spec B.7 QUIET carries the last five, complete).
+     * `seq` here is the PRE-WRITER value (0 until the writer thread stamps the
+     * event's on-disk seq, spec B.2/B.3): the ring captures the caller-side copy
+     * because the writer stamps after the offer. The written record's seq is the
+     * writer's; carried seqs are informational and must not be read as file order.
+     */
     private fun eventSummary(e: FlightEvent): Map<String, Any?> = mapOf(
         "v" to e.v,
         "seq" to e.seq,
@@ -367,6 +540,16 @@ object FlightRecorderHooks {
         else -> false
     }
 
+    /**
+     * `since_last_tx_ok_ms` counts successful sends only (spec B.7): a send that
+     * failed or was refused must not update it. Slice 2 owns the send-path codes
+     * ([SmsTxCode] is empty here); the success set stays empty until then, so no
+     * SMS_TX event can satisfy it before its codes exist.
+     */
+    private fun txOkCode(code: FlightCode): Boolean = code in TX_OK_CODES
+
+    private val TX_OK_CODES: Set<FlightCode> = emptySet()
+
     private fun emitRadioService(summary: FlightServiceSummary, regInfos: List<FlightRegInfo>, changed: Boolean) {
         emit(
             src = FlightSource.RADIO_SERVICE,
@@ -379,6 +562,7 @@ object FlightRecorderHooks {
                 "roaming" to summary.roaming,
                 "reject_cause" to summary.rejectCause,
                 "operator" to summary.operatorNumeric,
+                "cell" to cellOfRegInfos(regInfos, fineLocation = stateSnapshot?.fineLocation == true),
             ),
         )
         if (changed) {
@@ -394,6 +578,7 @@ object FlightRecorderHooks {
                             "rat" to it.rat,
                             "services" to it.services,
                             "reject_cause" to it.rejectCause,
+                            "cell" to cellOfRegInfos(listOf(it), fineLocation = stateSnapshot?.fineLocation == true),
                         )
                     },
                 ),
@@ -405,6 +590,7 @@ object FlightRecorderHooks {
 
     private fun beat() {
         if (!recording) return
+        refreshSnapshot()
         rolePollAtHeartbeat()
         buildStateRecord("timer")
         val l = loop ?: return
@@ -414,7 +600,8 @@ object FlightRecorderHooks {
     /** isRoleHeld has no change listener without OBSERVE_ROLE_HOLDERS: poll at heartbeat (spec A.1 row 68). */
     private fun rolePollAtHeartbeat() {
         val p = platform ?: return
-        val held = runCatching { p.roleHeldSms() }.getOrDefault(false)
+        val snap = stateSnapshot ?: return
+        val held = snap.roleHeld
         if (held != lastRoleHeld) {
             lastRoleHeld = held
             emit(
@@ -423,7 +610,7 @@ object FlightRecorderHooks {
                 f = mapOf("role_held" to held),
             )
         }
-        val pkg = runCatching { p.defaultSmsPackage() }.getOrNull()
+        val pkg = snap.defaultSmsPackage
         if (pkg != lastDefaultSmsPackage) {
             lastDefaultSmsPackage = pkg
             emit(
@@ -437,16 +624,18 @@ object FlightRecorderHooks {
     private fun buildStateRecord(trigger: String) {
         val p = platform ?: return
         val w = writer ?: return
+        val snap = stateSnapshot ?: StateSnapshot()
         val nowMono = p.nowMonoMs()
         val gapMs = nowMono - lastBeatMonoMs
         lastBeatMonoMs = nowMono
-        val service = serviceSummary ?: runCatching { p.serviceStateSnapshot() }.getOrNull()
+        val service = serviceSummary ?: snap.servicePoll
         val ps = service ?: FlightServiceSummary()
-        val raw = runCatching { p.queryRawTable() }.getOrNull() ?: FlightRawSnapshot(0, null, "poll failed")
+        val raw = snap.raw
         val drops = w.droppedCount()
         val sinceRx = lastRxMonoMs?.let { nowMono - it }
         val sinceTxOk = lastTxOkMonoMs?.let { nowMono - it }
-        val quiet = quietConditionHolds(p, service, sinceRx)
+        val ims = imsUp ?: snap.imsUpPoll
+        val quiet = quietConditionHolds(snap, service, sinceRx, ims)
         val code = if (quiet) HeartbeatCode.QUIET else HeartbeatCode.BEAT
         val f = mutableMapOf<String, Any?>(
             "trigger" to trigger,
@@ -455,23 +644,24 @@ object FlightRecorderHooks {
             "data_registered" to ps.dataRegistered,
             "rat" to ps.rat,
             "sms_service" to ps.smsAvailable,
-            "ims_up" to imsUp,
-            "role_held" to runCatching { p.roleHeldSms() }.getOrDefault(false),
-            "default_sms_sub" to runCatching { p.defaultSmsSubId() }.getOrDefault(-1),
-            "default_sms_package" to runCatching { p.defaultSmsPackage() }.getOrNull(),
-            "doze_deep" to p.dozeDeep(),
-            "doze_light" to p.dozeLight(),
-            "battery_saver" to p.batterySaver(),
-            "standby_bucket" to p.standbyBucket(),
-            "background_restricted" to p.backgroundRestricted(),
-            "exempt_battery_opt" to p.ignoringBatteryOptimizations(),
-            "proc_importance" to p.processImportance(),
+            "ims_up" to ims,
+            "role_held" to snap.roleHeld,
+            "default_sms_sub" to snap.defaultSmsSub,
+            "default_sms_package" to snap.defaultSmsPackage,
+            "doze_deep" to snap.dozeDeep,
+            "doze_light" to snap.dozeLight,
+            "battery_saver" to snap.batterySaver,
+            "standby_bucket" to snap.standbyBucket,
+            "background_restricted" to snap.backgroundRestricted,
+            "exempt_battery_opt" to snap.exemptBatteryOpt,
+            "proc_importance" to snap.procImportance,
             "raw_rows" to raw.rows,
             "raw_oldest_age_ms" to raw.oldestAgeMs,
             "raw_error" to raw.error,
             "since_last_rx_ms" to sinceRx,
             "since_last_tx_ok_ms" to sinceTxOk,
             "drops" to drops,
+            "cell" to cellOf(snap),
         )
         if (quiet) {
             synchronized(procPowerRing) {
@@ -481,14 +671,46 @@ object FlightRecorderHooks {
         emit(src = FlightSource.HEARTBEAT, code = code, f = f)
     }
 
-    private fun quietConditionHolds(p: FlightPlatform, service: FlightServiceSummary?, sinceRxMs: Long?): Boolean {
+    /** `cell` from the cached ServiceState cell identity: null unless fine location is granted (spec B.6). */
+    private fun cellOf(snap: StateSnapshot): Map<String, Any?>? {
+        if (!snap.fineLocation) return null
+        return cellOfRegInfos(lastRegInfos ?: snap.regInfosPoll, fineLocation = true)
+    }
+
+    /** Cell identity of the PS registration; null when fine location is not granted (spec B.6). */
+    private fun cellOfRegInfos(infos: List<FlightRegInfo>, fineLocation: Boolean): Map<String, Any?>? {
+        if (!fineLocation) return null
+        val ps = infos.firstOrNull { it.domain == android.telephony.NetworkRegistrationInfo.DOMAIN_PS } ?: return null
+        val ci = ps.cellIdentity ?: return null
+        return mapOf(
+            "type" to ci.type,
+            "mcc" to ci.mcc,
+            "mnc" to ci.mnc,
+            "pci" to ci.pci,
+            "tac" to ci.tac,
+            "id" to ci.id,
+        )
+    }
+
+    /**
+     * QUIET when ALL hold (spec B.7): in service on PS, IMS network up, role held,
+     * not in airplane mode, no DELIVER_INTENT for N minutes (N from the debug
+     * screen, default [DEFAULT_QUIET_MINUTES]). Every condition reads the cached
+     * snapshot or the cheap callback fields - no poll on this thread.
+     */
+    private fun quietConditionHolds(
+        snap: StateSnapshot,
+        service: FlightServiceSummary?,
+        sinceRxMs: Long?,
+        ims: Boolean?,
+    ): Boolean {
         if (sinceRxMs == null) return false
         if (sinceRxMs < DEFAULT_QUIET_MINUTES * 60_000L) return false
         val psRegistered = service?.dataRegistered == true
         if (!psRegistered) return false
-        if (imsUp != true) return false
-        if (runCatching { p.roleHeldSms() }.getOrDefault(false) != true) return false
-        if (p.airplaneMode()) return false
+        if (ims != true) return false
+        if (snap.roleHeld != true) return false
+        if (snap.airplane) return false
         return true
     }
 

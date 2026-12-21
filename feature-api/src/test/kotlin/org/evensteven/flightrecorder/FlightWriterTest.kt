@@ -90,7 +90,10 @@ class FlightWriterTest {
             fsync = fsync, queueCapacity = 64, flushIntervalMs = 10, flushEventCount = 10_000)
         writer.start()
         writer.offer(ev("rx", FlightSource.SMS_RX, SmsRxCode.STORED))
+        // the fsync happens at once on the writer, before any stop/drain: prove it
+        waitFor { fsync.calls >= 1 }
         writer.offer(ev("proc", FlightSource.PROC, ProcCode.EXIT))
+        waitFor { fsync.calls >= 2 }
         writer.offer(ev("beat", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
         writer.stop()
         // urgent: sms.rx and proc -> one fsync each at once; heartbeat is not urgent
@@ -148,6 +151,73 @@ class FlightWriterTest {
         waitFor { readLines(d).isNotEmpty() }
         assertTrue(readLines(d).isNotEmpty())
         writer.stop()
+    }
+
+    @Test
+    fun production_writer_rolls_segments_at_one_mib() {
+        val d = dir("roll")
+        val writer = FlightWriter(d, boot = 7L, pid = 99, sequenceStore = IncStore(),
+            fsync = CountingFsync(), queueCapacity = 64, flushIntervalMs = 10, flushEventCount = 10_000)
+        writer.start()
+        val big = "x".repeat(600_000)
+        writer.offer(ev("big1", FlightSource.HEARTBEAT, HeartbeatCode.BEAT).copy(f = mapOf("pad" to big)))
+        writer.offer(ev("big2", FlightSource.HEARTBEAT, HeartbeatCode.BEAT).copy(f = mapOf("pad" to big)))
+        writer.offer(ev("small", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
+        waitFor { readLines(d).size >= 3 }
+        writer.stop()
+        val segs = (d.listFiles() ?: emptyArray()).filter { it.name.startsWith("fr-") && it.name.endsWith(".jsonl") }
+            .sortedBy { it.name }
+        assertTrue("rolled into several segments", segs.size >= 2)
+        val seqs = segs.flatMap { it.readLines() }.map { FlightCodec.parse(it).seq }
+        assertEquals(seqs.sorted(), seqs)
+        val names = segs.map { it.name }
+        assertEquals(names.sorted(), names)
+        assertTrue("every segment at most 1 MiB", segs.all { it.length() <= 1024 * 1024 })
+    }
+
+    @Test
+    fun production_writer_total_cap_deletes_oldest_first() {
+        val d = dir("totalcap")
+        val writer = FlightWriter(d, boot = 7L, pid = 99, sequenceStore = IncStore(),
+            fsync = CountingFsync(), queueCapacity = 64, flushIntervalMs = 10, flushEventCount = 10_000,
+            caps = FlightCaps(maxTotalBytes = 2_000_000, maxSegmentAgeMs = Long.MAX_VALUE))
+        writer.start()
+        val pad = "y".repeat(400_000)
+        for (i in 1..8) {
+            writer.offer(ev("cap$i", FlightSource.HEARTBEAT, HeartbeatCode.BEAT).copy(f = mapOf("pad" to pad)))
+        }
+        waitFor { readLines(d).size >= 8 }
+        writer.stop()
+        val segs = (d.listFiles() ?: emptyArray()).filter { it.name.startsWith("fr-") && it.name.endsWith(".jsonl") }
+            .sortedBy { it.name }
+        assertTrue("cap enforced: oldest segments deleted", segs.size < 8)
+        val total = segs.sumOf { it.length() }
+        // deletion is whole-segment: the kept total is the cap plus at most one segment
+        assertTrue("total under cap plus one segment", total <= 2_000_000 + 1024 * 1024)
+        // oldest-first: the kept segments are the newest by firstSeq, in order
+        val firsts = segs.map { it.name.removePrefix("fr-7-").removeSuffix(".jsonl").toLong() }
+        assertEquals(firsts.sorted(), firsts)
+        val ids = segs.flatMap { it.readLines() }.mapNotNull { Regex("\"id\":\"(cap\\d+)\"").find(it)?.groupValues?.get(1) }
+        assertTrue("newest event kept", ids.contains("cap8"))
+    }
+
+    @Test
+    fun production_writer_age_cap_deletes_oldest_first() {
+        val d = dir("agecap")
+        val writer = FlightWriter(d, boot = 7L, pid = 99, sequenceStore = IncStore(),
+            fsync = CountingFsync(), queueCapacity = 64, flushIntervalMs = 10, flushEventCount = 10_000,
+            caps = FlightCaps(maxTotalBytes = Long.MAX_VALUE, maxSegmentAgeMs = 100))
+        writer.start()
+        val big = "z".repeat(600_000)
+        writer.offer(ev("old", FlightSource.HEARTBEAT, HeartbeatCode.BEAT).copy(f = mapOf("pad" to big)))
+        waitFor { readLines(d).isNotEmpty() }
+        Thread.sleep(300)
+        writer.offer(ev("new", FlightSource.HEARTBEAT, HeartbeatCode.BEAT).copy(f = mapOf("pad" to big)))
+        waitFor { readLines(d).size >= 2 }
+        writer.stop()
+        val all = readLines(d)
+        assertTrue("newest kept", all.any { it.contains("\"id\":\"new\"") })
+        assertFalse("stale oldest deleted", all.any { it.contains("\"id\":\"old\"") })
     }
 
 }

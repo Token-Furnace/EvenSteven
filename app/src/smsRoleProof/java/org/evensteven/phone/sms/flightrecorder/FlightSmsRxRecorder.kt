@@ -80,6 +80,30 @@ object FlightSmsRxRecorder {
         if (isTerminal(code)) markTerminal()
     }
 
+    /**
+     * One role-gate exit (spec B.5): a throwing gate is EXIT_GATE_EXCEPTION with
+     * the exception fields, a lost role is the caller's [lostCode]; exactly one
+     * terminal per delivery is kept by [emit]'s suppression.
+     */
+    internal fun emitRoleGateExit(
+        gate: org.evensteven.phone.sms.eligibility.GateCheckResult,
+        lostCode: FlightCode,
+        category: String,
+        extra: Map<String, Any?> = emptyMap(),
+        log: ((String) -> Unit)? = null,
+    ) {
+        when (gate.check) {
+            org.evensteven.phone.sms.eligibility.GateCheck.EXCEPTION -> emit(
+                org.evensteven.flightrecorder.SmsRxCode.EXIT_GATE_EXCEPTION,
+                f = exceptionFields(gate.error).plus("category" to category).plus(extra),
+            )
+            else -> {
+                log?.let { runCatching { it("ROLE_LOST category=$category") } }
+                emit(lostCode, f = mapOf("category" to category).plus(extra))
+            }
+        }
+    }
+
     private fun isTerminal(code: FlightCode): Boolean {
         val name = code.toString()
         return name.startsWith("EXIT_") || name == "STORED" || name == "PART_PENDING" || name == "REJECTED" || name == "SIM_FULL"
@@ -96,7 +120,6 @@ object FlightSmsRxRecorder {
         if (!FlightRecorderHooks.recording) return
         runCatching { FlightRecorderHooks.noteSmsRxDeliver(monoMs) }
     }
-
     // ------------------------------------------------------------- environment
 
     /** Boot id consistent with every other record: BOOT_COUNT first, derived id only as fallback (spec B.2). */
@@ -112,58 +135,24 @@ object FlightSmsRxRecorder {
 
     /**
      * `mono` of process start in the elapsedRealtime timebase (spec B.5 row 1),
-     * from ApplicationStartInfo's process-start timestamp (API 35+), never the
-     * first-touch time of this object. Below API 35 the best-effort fallback is
-     * the mono clock at call time.
+     * from the recorder's cached snapshot refresh (API 35+); below API 35 the
+     * best-effort fallback is the mono clock at call time. Never a binder poll
+     * on this thread (spec B.6 receive path never blocks).
      */
     fun processStartMonoMs(context: Context?): Long {
-        val fallback = runCatching { monoClock() }.getOrDefault(0L)
-        if (android.os.Build.VERSION.SDK_INT < 35) return fallback
-        val am = runCatching { context?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager }.getOrDefault(null)
-            ?: return fallback
-        val reasons = runCatching { am.getHistoricalProcessStartReasons(1) }.getOrDefault(emptyList()) ?: emptyList()
-        val mine = reasons.firstOrNull { it.pid == android.os.Process.myPid() } ?: reasons.firstOrNull()
-        val ts = mine?.startupTimestamps ?: emptyMap()
-        val forkNs = ts[android.app.ApplicationStartInfo.START_TIMESTAMP_FORK]
-            ?: ts[android.app.ApplicationStartInfo.START_TIMESTAMP_LAUNCH]
-        if (forkNs == null || forkNs <= 0L) return fallback
-        // The startup timestamps are monotonic-uptime nanoseconds; convert into the
-        // elapsedRealtime timebase every other mono value uses (spec B.2).
-        val forkUptimeMs = forkNs / 1_000_000L
-        val sleepMs = android.os.SystemClock.elapsedRealtime() - android.os.SystemClock.uptimeMillis()
-        return forkUptimeMs + sleepMs
+        val cached = FlightRecorderHooks.snapshotProcStartMonoMs()
+        if (cached != null) return cached
+        return runCatching { monoClock() }.getOrDefault(0L)
     }
 
-    /** Cold start or not: the newest process-start reason is the SMS broadcast (API 35+ only). */
-    fun coldStart(context: Context? = null): Boolean = runCatching {
-        if (android.os.Build.VERSION.SDK_INT < 35) return@runCatching false
-        val am = context?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@runCatching false
-        val reasons = am.getHistoricalProcessStartReasons(1)
-        if (reasons.isNullOrEmpty()) return@runCatching false
-        reasons.first().reason == android.app.ApplicationStartInfo.START_REASON_BROADCAST
-    }.getOrDefault(false)
+    /** Cold start or not: the newest process-start reason is the SMS broadcast (API 35+ only), cached snapshot. */
+    fun coldStart(context: Context? = null): Boolean = FlightRecorderHooks.snapshotColdStart()
 
-    fun dozeState(context: Context?): Map<String, Any?> {
-        val power = if (context == null) null else runCatching {
-            context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-        }.getOrDefault(null)
-        if (power == null) return emptyMap()
-        return mapOf(
-            "deep" to runCatching { power.isDeviceIdleMode }.getOrDefault(false),
-            "light" to runCatching { power.isDeviceLightIdleMode }.getOrDefault(false),
-            "power_save" to runCatching { power.isPowerSaveMode }.getOrDefault(false),
-        )
-    }
+    fun dozeState(context: Context?): Map<String, Any?> = FlightRecorderHooks.snapshotDoze()
 
-    fun processImportance(): Int = runCatching {
-        val info = ActivityManager.RunningAppProcessInfo()
-        ActivityManager.getMyMemoryState(info)
-        info.importance
-    }.getOrDefault(-1)
+    fun processImportance(): Int = FlightRecorderHooks.snapshotProcImportance()
 
-    fun roleHeld(context: Context?): Boolean = runCatching {
-        org.evensteven.phone.sms.AndroidSmsRoleGate(context!!).isSmsRoleHeld()
-    }.getOrDefault(false)
+    fun roleHeld(context: Context?): Boolean = FlightRecorderHooks.snapshotRoleHeld()
 
     // ------------------------------------------------------------- PDU fields
 

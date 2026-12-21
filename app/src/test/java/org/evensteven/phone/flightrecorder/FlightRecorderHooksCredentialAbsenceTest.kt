@@ -16,6 +16,14 @@ import java.io.File
  * digest response= value and the token strings must not occur in the output,
  * while the non-secret fields (method, status, call-id, cseq, timing, account
  * identity) must - otherwise the feed is vacuous.
+ *
+ * The credential strings are fed as plain strings through serializable `f`
+ * fields (not only inside objects the codec drops), under field names that name
+ * a credential: FlightCodec refuses those BY CONSTRUCTION (spec B.2 "the event
+ * API has no field type that takes a credential"), so the event never reaches a
+ * record. A canary string under a safe field name in its own event proves the
+ * serializable path really serializes, so the absence above is the refusal, not
+ * a dropped pipeline.
  */
 class FlightRecorderHooksCredentialAbsenceTest {
 
@@ -25,6 +33,7 @@ class FlightRecorderHooksCredentialAbsenceTest {
     private val turnPassword = "turn-pass-77"
     private val pushToken = "voipms-token-ABCDEF123456"
     private val webPushKey = "webpush-key-xyz789"
+    private val canary = "canary-serializable-ok-77"
 
     private class SecretsBag(
         val password: String,
@@ -40,6 +49,7 @@ class FlightRecorderHooksCredentialAbsenceTest {
     private val register2 = "REGISTER (retry) sip:pbx.lab SIP/2.0"
     private val callId = "labcall-4242@pbx"
     private val cseq = "1 REGISTER"
+    private val authorizationLine = "Authorization: Digest username=\"labuser\", response=$digestResponse, nonce=abc"
 
     @Test
     fun credentialsNeverReachTheOutput() {
@@ -77,17 +87,6 @@ class FlightRecorderHooksCredentialAbsenceTest {
                     ),
                 )
             )
-            // the credential strings themselves, fed through the entry points inside
-            // credential-bearing objects (the event API has no field type that takes
-            // them, so a leak would have to serialize the object to surface here)
-            val secretsBag = SecretsBag(password, digestResponse, proxyPassword, turnPassword, pushToken, webPushKey)
-            FlightRecorderHooks.record(
-                FlightEvent(
-                    seq = 0L, wall = "2026-12-20T00:00:00.004Z", mono = 1005L, boot = 7L, pid = 1,
-                    src = FlightSource.RECORDER, code = RecorderCode.MARK,
-                    f = mapOf("account_object" to account, "secrets_bag" to secretsBag),
-                )
-            )
             FlightRecorderHooks.record(
                 FlightEvent(
                     seq = 0L, wall = "2026-12-20T00:00:00.001Z", mono = 1001L, boot = 7L, pid = 1,
@@ -110,6 +109,48 @@ class FlightRecorderHooksCredentialAbsenceTest {
                     f = mapOf("account_label" to account.effectiveLabel, "port" to account.port),
                 )
             )
+            // the account object itself, fed through the entry points inside
+            // credential-bearing objects (a leak would have to serialize the object)
+            val secretsBag = SecretsBag(password, digestResponse, proxyPassword, turnPassword, pushToken, webPushKey)
+            FlightRecorderHooks.record(
+                FlightEvent(
+                    seq = 0L, wall = "2026-12-20T00:00:00.004Z", mono = 1005L, boot = 7L, pid = 1,
+                    src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                    f = mapOf("account_object" to account, "secrets_bag" to secretsBag),
+                )
+            )
+            // the credential strings themselves, fed as plain strings through
+            // serializable fields (the codec serializes strings, so only the
+            // construction refusal keeps them out) - one event per credential
+            FlightRecorderHooks.record(credentialEvent(1006L, "password", password))
+            FlightRecorderHooks.record(credentialEvent(1007L, "auth", digestResponse))
+            FlightRecorderHooks.record(credentialEvent(1008L, "proxy_authorization", proxyPassword))
+            FlightRecorderHooks.record(credentialEvent(1009L, "turn_password", turnPassword))
+            FlightRecorderHooks.record(credentialEvent(1010L, "push_token", pushToken))
+            FlightRecorderHooks.record(credentialEvent(1011L, "webpush_key", webPushKey))
+            FlightRecorderHooks.record(
+                FlightEvent(
+                    seq = 0L, wall = "2026-12-20T00:00:00.012Z", mono = 1012L, boot = 7L, pid = 1,
+                    src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                    f = mapOf("authorization" to authorizationLine),
+                )
+            )
+            // the REGISTER/401 exchange's raw lines, fed through serializable fields
+            FlightRecorderHooks.record(
+                FlightEvent(
+                    seq = 0L, wall = "2026-12-20T00:00:00.013Z", mono = 1013L, boot = 7L, pid = 1,
+                    src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                    f = mapOf("raw_register" to register, "raw_401" to status401),
+                )
+            )
+            // canary under a safe field name: proves the serializable path writes strings
+            FlightRecorderHooks.record(
+                FlightEvent(
+                    seq = 0L, wall = "2026-12-20T00:00:00.014Z", mono = 1014L, boot = 7L, pid = 1,
+                    src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                    f = mapOf("probe_canary" to canary),
+                )
+            )
 
             // the extra-receivers seam entry points, fed the same account context
             val seam = object : FlightRecorderExtraSmsReceivers {
@@ -126,6 +167,13 @@ class FlightRecorderHooksCredentialAbsenceTest {
                             seq = 0L, wall = "w", mono = 1006L, boot = 7L, pid = 1,
                             src = FlightSource.RECORDER, code = RecorderCode.MARK,
                             f = mapOf("secrets_bag" to secretsBag),
+                        )
+                    )
+                    hooks.record(
+                        FlightEvent(
+                            seq = 0L, wall = "w", mono = 1007L, boot = 7L, pid = 1,
+                            src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                            f = mapOf("password" to password),
                         )
                     )
                 }
@@ -159,10 +207,18 @@ class FlightRecorderHooksCredentialAbsenceTest {
             assertTrue("account user recorded", blob.contains("labuser"))
             assertTrue("domain recorded", blob.contains("pbx.lab"))
             assertTrue("seam entry recorded", blob.contains("seam_user"))
+            assertTrue("canary serialized through f", blob.contains(canary))
         } finally {
             FlightRecorderHooks.stop()
             FlightRecorderHooks.testPlatform = null
             FlightRecorderHooks.recording = false
         }
     }
+
+    private fun credentialEvent(mono: Long, key: String, value: String): FlightEvent =
+        FlightEvent(
+            seq = 0L, wall = "2026-12-20T00:00:00.000Z", mono = mono, boot = 7L, pid = 1,
+            src = FlightSource.RECORDER, code = RecorderCode.MARK,
+            f = mapOf(key to value),
+        )
 }

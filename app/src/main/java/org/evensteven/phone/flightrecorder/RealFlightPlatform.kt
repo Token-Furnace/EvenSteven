@@ -88,7 +88,8 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
     }
 
     private fun handlerOf(loop: FlightRecorderLoop): Handler {
-        val looper = loops[loop.threadName]?.looper ?: Looper.getMainLooper()
+        val looper = loops[loop.threadName]?.looper
+            ?: throw IllegalStateException("recorder loop ${loop.threadName} is not registered (never main, spec B.6)")
         return Handler(looper)
     }
 
@@ -97,38 +98,71 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
     // ---------------------------------------------------------- telephony cb
 
     private var telephonyDelegate: HooksTelephonyCallback? = null
+    private var phoneStateFallback: android.telephony.PhoneStateListener? = null
 
-    private val telephonyListener = object : TelephonyCallback(), TelephonyCallback.ServiceStateListener,
-        TelephonyCallback.DisplayInfoListener {
-        override fun onServiceStateChanged(state: ServiceState) {
-            telephonyDelegate?.onServiceStateChanged(toSummary(state), toRegInfos(state))
-        }
-        override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
-            telephonyDelegate?.onDisplayInfoChanged(
-                FlightDisplayInfo(
-                    networkType = info.networkType,
-                    overrideNetworkType = info.overrideNetworkType,
-                    roaming = info.isRoaming,
+    // TelephonyCallback (API 31+) is linked lazily: on API 26-30 the class does not
+    // exist on the device and the PhoneStateListener fallback carries ServiceState.
+    private val telephonyListener: TelephonyCallback? by lazy {
+        if (Build.VERSION.SDK_INT < 31) null
+        else object : TelephonyCallback(), TelephonyCallback.ServiceStateListener,
+            TelephonyCallback.DisplayInfoListener {
+            override fun onServiceStateChanged(state: ServiceState) {
+                telephonyDelegate?.onServiceStateChanged(toSummary(state), toRegInfos(state))
+            }
+            override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
+                telephonyDelegate?.onDisplayInfoChanged(
+                    FlightDisplayInfo(
+                        networkType = info.networkType,
+                        overrideNetworkType = info.overrideNetworkType,
+                        roaming = info.isRoaming,
+                    )
                 )
-            )
+            }
         }
     }
 
+    @Suppress("DEPRECATION")
     override fun registerTelephonyCallback(listener: HooksTelephonyCallback, loop: FlightRecorderLoop) {
         telephonyDelegate = listener
         val tm = telephony ?: return
         if (Build.VERSION.SDK_INT >= 31) {
-            tm.registerTelephonyCallback({ loop.execute(it) }, telephonyListener)
+            val cb = telephonyListener ?: return
+            tm.registerTelephonyCallback({ loop.execute(it) }, cb)
+        } else {
+            // minSdk 26 (spec B.8-slice1): TelephonyCallback.ServiceStateListener is API 31+;
+            // PhoneStateListener.LISTEN_SERVICE_STATE is the pre-31 surface and delivers the
+            // same ServiceState. DisplayInfoListener has no pre-31 equivalent: radio.display
+            // records are unavailable below API 31 by platform limitation.
+            val fallback = object : android.telephony.PhoneStateListener() {
+                override fun onServiceStateChanged(state: ServiceState) {
+                    telephonyDelegate?.onServiceStateChanged(toSummary(state), toRegInfos(state))
+                }
+            }
+            phoneStateFallback = fallback
+            tm.listen(fallback, android.telephony.PhoneStateListener.LISTEN_SERVICE_STATE)
         }
     }
 
+    @Suppress("DEPRECATION")
     override fun unregisterTelephonyCallback(listener: HooksTelephonyCallback) {
         telephonyDelegate = null
-        telephony?.unregisterTelephonyCallback(telephonyListener)
+        val tm = telephony
+        if (Build.VERSION.SDK_INT >= 31) {
+            val cb = telephonyListener
+            if (cb != null) tm?.unregisterTelephonyCallback(cb)
+        } else {
+            val fb = phoneStateFallback
+            phoneStateFallback = null
+            if (fb != null && tm != null) tm.listen(fb, android.telephony.PhoneStateListener.LISTEN_NONE)
+        }
     }
 
     private fun toSummary(state: ServiceState?): FlightServiceSummary {
         val s = state ?: return FlightServiceSummary()
+        if (Build.VERSION.SDK_INT < 30) {
+            // NetworkRegistrationInfo is API 30+; below it the summary falls back to the raw state
+            return FlightServiceSummary(voiceRegistered = s.state == ServiceState.STATE_IN_SERVICE)
+        }
         val ps = s.getNetworkRegistrationInfoList().firstOrNull { it.domain == NetworkRegistrationInfo.DOMAIN_PS }
         val cs = s.getNetworkRegistrationInfoList().firstOrNull { it.domain == NetworkRegistrationInfo.DOMAIN_CS }
         return FlightServiceSummary(
@@ -142,8 +176,9 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
         )
     }
 
-    private fun toRegInfos(state: ServiceState?): List<FlightRegInfo> =
-        (state?.getNetworkRegistrationInfoList() ?: emptyList()).map { nri ->
+    private fun toRegInfos(state: ServiceState?): List<FlightRegInfo> {
+        if (Build.VERSION.SDK_INT < 30) return emptyList()
+        return (state?.getNetworkRegistrationInfoList() ?: emptyList()).map { nri ->
             FlightRegInfo(
                 domain = nri.domain,
                 transport = nri.transportType,
@@ -151,8 +186,49 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
                 rat = nri.accessNetworkTechnology,
                 services = nri.availableServices ?: emptyList(),
                 rejectCause = if (Build.VERSION.SDK_INT >= 35) nri.rejectCause else -1,
+                cellIdentity = if (Build.VERSION.SDK_INT >= 30) {
+                    runCatching { nri.cellIdentity?.let(::cellIdentityOf) }.getOrNull()
+                } else null,
             )
         }
+    }
+
+    /** Cell identity from ServiceState without any CellInfo request; null when fine location is not granted (spec B.6). */
+    @Suppress("DEPRECATION")
+    private fun cellIdentityOf(ci: android.telephony.CellIdentity): FlightCellIdentity {
+        val type = ci.javaClass.simpleName
+        var mcc: String? = null
+        var mnc: String? = null
+        var pci: Int? = null
+        var tac: Int? = null
+        var id: String? = null
+        when {
+            Build.VERSION.SDK_INT >= 29 && ci is android.telephony.CellIdentityNr -> {
+                mcc = ci.mccString; mnc = ci.mncString; pci = ci.pci; tac = ci.tac
+                id = "nci=${ci.nci}"
+            }
+            ci is android.telephony.CellIdentityLte -> {
+                mcc = ci.mccString; mnc = ci.mncString; pci = ci.pci; tac = ci.tac
+                id = "ci=${ci.ci}"
+            }
+            ci is android.telephony.CellIdentityGsm -> {
+                mcc = ci.mccString; mnc = ci.mncString; pci = ci.psc; tac = ci.lac
+                id = "cid=${ci.cid}"
+            }
+            ci is android.telephony.CellIdentityWcdma -> {
+                mcc = ci.mccString; mnc = ci.mncString; pci = ci.psc; tac = ci.lac
+                id = "cid=${ci.cid}"
+            }
+            ci is android.telephony.CellIdentityCdma -> {
+                id = "base=${ci.basestationId} net=${ci.networkId} sys=${ci.systemId}"
+            }
+            ci is android.telephony.CellIdentityTdscdma -> {
+                mcc = ci.mccString; mnc = ci.mncString; tac = ci.lac
+                id = "cid=${ci.cid}"
+            }
+        }
+        return FlightCellIdentity(type = type, mcc = mcc, mnc = mnc, pci = pci, tac = tac, id = id)
+    }
 
     override fun serviceStateSnapshot(): FlightServiceSummary = toSummary(telephony?.serviceState)
     override fun regInfoSnapshot(): List<FlightRegInfo> = toRegInfos(telephony?.serviceState)
@@ -351,6 +427,12 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
     override fun airplaneMode(): Boolean =
         runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1 }
             .getOrDefault(false)
+
+    override fun fineLocationGranted(): Boolean =
+        runCatching {
+            context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
 
     override fun queryRawTable(): FlightRawSnapshot {
         val uri = android.net.Uri.parse("content://sms/raw")
