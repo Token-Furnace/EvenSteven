@@ -18,6 +18,14 @@ import org.evensteven.phone.model.CaptionsEngine
 sealed interface CaptionsEngineVerdict {
     data object Available : CaptionsEngineVerdict
     data class Unavailable(val reason: String) : CaptionsEngineVerdict
+
+    /**
+     * The engine exists in this build but needs a one-time on-device model
+     * download (ML Kit Advanced). Provisioning is offered in settings only,
+     * never mid-call; the download itself belongs to the engine backend.
+     * No engine reports this yet - it arrives with the ML Kit backend.
+     */
+    data object NeedsProvisioning : CaptionsEngineVerdict
 }
 
 object CaptionsEngineAvailability {

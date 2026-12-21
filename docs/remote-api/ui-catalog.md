@@ -35,6 +35,8 @@ Entries: 641
 | `contact_card_favorite_toast` | toast/favorite_feedback | add_to_favorites | feedback after contact_card_action_favorite | engine-neutral |
 | `contact_card_history_entry` | list_item/recent_call_display | rec.lineLabel • dd MMM, HH:mm; trailing rec.durationSec s when duration > 0 |  | engine-neutral |
 | `contact_card_history_header` | section_header/recent_calls | tab_recents |  | engine-neutral |
+| `contact_history_transcript` | button/text_button | R.string.transcript_view_action | click -> onViewTranscript(rec) opens the call transcript sheet; only when rec is SIP, has localDbId and is in transcriptCallIds | engine-neutral |
+| `contact_pinned_transcript` | navigation_row/transcript | R.string.transcript_this_call + R.string.transcript_view_action | click -> onViewTranscript(detailsRecord) opens the call transcript sheet; only when the opening record is SIP with a persisted transcript | engine-neutral |
 | `contact_card_name` | text/display_name | uiState.displayName (contact.name, no fallback) |  | engine-neutral |
 | `contact_card_number` | text/display_number | uiState.displayNumber (contact.number) |  | engine-neutral |
 | `contact_card_sim_line` | line_row/call_via_sim | sim.title; secondary sim.subtitle (SIM phone number when not blank) | onCallViaLine(sim.lineId) | cellular-only |
@@ -808,6 +810,8 @@ Entries: 641
 | `settings_privacy_notice_launch` | action_row/open_privacy_notice | R.string.privacy_policy | click -> onShowPrivacyNotice() -> showPrivacyNotice = true (opens settings_privacy_dialog) | engine-neutral |
 | `settings_privacy_row` | navigation_row/clickable surface | R.string.privacy_policy | click -> onClick -> showPrivacyNotice = true (opens settings_privacy_dialog) | engine-neutral |
 | `settings_recording_switch` | toggle/switch | R.string.recording_title | checked change -> onSetRecordingConsentEnabled(checked) | engine-neutral |
+| `settings_captions_switch` | toggle/switch | R.string.captions_title | checked change -> onSetCaptionsEnabled(checked); #834 | engine-neutral |
+| `settings_captions_engine_row` | navigation_row/engine_picker | R.string.captions_engine_title + resolved engine status | click -> opens settings_captions_engine_dialog; #834 | engine-neutral |
 | `settings_recordings_section` | section/recordings_list | R.string.recordings_title |  | engine-neutral |
 | `settings_ringback_pick` | button/outlined button | R.string.custom_ringback_pick (with name) | R.string.custom_ringback_none (when no name) | click -> onPickRingbackClick -> audioPickerLauncher.launch(arrayOf('audio/*')) | engine-neutral |
 | `settings_ringback_reset` | button/text button | R.string.reset | click -> onResetRingback -> onResetCustomRingback | engine-neutral |
@@ -1288,3 +1292,40 @@ Entries: 641
 | `voipms_token_input` | text_field/input | R.string.voipms_token_field |  | engine-neutral |
 | `voipms_token_remove_button` | text_button/button | R.string.remove | tap -> setVoipMsToken(account.id, null); storedToken = null | engine-neutral |
 | `voipms_token_save_button` | text_button/button | R.string.save | tap -> setVoipMsToken(account.id, trimmed); providerMessages.sourceChanged(account.id) | engine-neutral |
+
+## settings_captions_engine_dialog
+
+| id (testTag) | kind/role | label | actions | engine parity |
+|---|---|---|---|---|
+| `settings_captions_row_auto` | radio_row/engine_option | R.string.captions_engine_auto + resolved target status | click (enabled only when the verdict is Available) -> onSetCaptionsEngine(AUTO), closes the dialog; #834 | engine-neutral |
+| `settings_captions_row_moonshine` | radio_row/engine_option | R.string.captions_engine_moonshine | click (enabled only when Available) -> onSetCaptionsEngine(MOONSHINE), closes the dialog; #834 | engine-neutral |
+| `settings_captions_row_mlkit_basic` | radio_row/engine_option | R.string.captions_engine_mlkit_basic | click (enabled only when Available) -> onSetCaptionsEngine(MLKIT_BASIC), closes the dialog; hidden in engine-free builds unless persisted; #834 | engine-neutral |
+| `settings_captions_row_mlkit_advanced` | radio_row/engine_option | R.string.captions_engine_mlkit_advanced | click (enabled only when Available) -> onSetCaptionsEngine(MLKIT_ADVANCED), closes the dialog; never marked selected when unavailable; hidden in engine-free builds unless persisted; #834 | engine-neutral |
+| `settings_captions_radio_auto` | radio/engine_option |  | selected only when the stored engine is AUTO | engine-neutral |
+| `settings_captions_radio_moonshine` | radio/engine_option |  | selected only when stored MOONSHINE and available | engine-neutral |
+| `settings_captions_radio_mlkit_basic` | radio/engine_option |  | selected only when stored MLKIT_BASIC and available | engine-neutral |
+| `settings_captions_radio_mlkit_advanced` | radio/engine_option |  | selected only when stored MLKIT_ADVANCED and available | engine-neutral |
+| `settings_captions_download_model` | button/text_button | R.string.captions_engine_download_model | click -> onProvisionEngine(engine) when a provisioning backend is wired; shown only for NeedsProvisioning; #834 | engine-neutral |
+| `settings_captions_picker_cancel` | button/text_button | R.string.cancel | click -> dismiss without changing the engine | engine-neutral |
+
+## incall_captions_region
+
+| id (testTag) | kind/role | label | actions | engine parity |
+|---|---|---|---|---|
+| `incall_captions_region` | section/captions | R.string.captions_title |  | engine-neutral |
+| `incall_captions_list` | list/captions |  | liveRegion Polite; auto-scrolls only while pinned | engine-neutral |
+| `incall_captions_final` | list_item/caption_final | Speaker label + final text |  | engine-neutral |
+| `incall_captions_partial` | list_item/caption_partial | Speaker label + partial text (italic) |  | engine-neutral |
+| `incall_captions_gap` | list_item/caption_gap | R.string.captions_gap |  | engine-neutral |
+| `incall_captions_paused` | status_row/captions_paused | R.string.captions_paused_cant_keep_up |  | engine-neutral |
+| `incall_captions_locked` | placeholder/captions_locked | R.string.captions_locked_placeholder | replaces all caption content while the keyguard is locked | engine-neutral |
+| `incall_captions_jump` | button/jump_to_live | R.string.captions_jump_to_live | click -> re-pin and scroll to the newest line; shown only while unpinned | engine-neutral |
+
+## call_transcript_sheet
+
+| id (testTag) | kind/role | label | actions | engine parity |
+|---|---|---|---|---|
+| `transcript_engine` | text/engine_metadata | engine line from sip_call_transcript_meta (actual, requested when it fell back) |  | engine-neutral |
+| `transcript_final` | list_item/transcript_final | Speaker label • mm:ss + text |  | engine-neutral |
+| `transcript_gap` | divider/transcript_gap | R.string.captions_gap • Speaker label |  | engine-neutral |
+| `transcript_empty` | placeholder/no_transcript | R.string.transcript_empty |  | engine-neutral |

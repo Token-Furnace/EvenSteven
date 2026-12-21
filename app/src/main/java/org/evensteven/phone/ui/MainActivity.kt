@@ -361,6 +361,11 @@ private fun EvenStevenMainScreen(
     ) { mutableStateOf(RecentsFilter.ALL) }
     var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
+    // #834: the exact Recents row that opened the contact card (kept even when
+    // a contact matched) and the row whose transcript sheet is open.
+    var detailsRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    var transcriptRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    val transcriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
     // (activity recreation) must not silently drop the typed query (#9).
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -467,6 +472,9 @@ private fun EvenStevenMainScreen(
 
     fun selectContact(contact: DeviceContact?) {
         if (contact != null) refreshContactsPermission()
+        // #834: any card opened through this path starts without a pinned
+        // "this call" record; the Recents details path sets it right after.
+        detailsRecord = null
         contactDirectoryState.onContactSelected(contact)
         selectedContactForCard = contactDirectoryState.selectedContact
     }
@@ -1241,6 +1249,9 @@ private fun EvenStevenMainScreen(
                             number = rec.remoteNumber,
                             sourceCall = rec
                         )
+                        // #834: remember the exact row on BOTH paths; the sheet
+                        // offers its transcript even when a contact matched.
+                        detailsRecord = rec
                     },
                     onAddFavorite = { rec ->
                         app.callLogRepository.addFavorite(
@@ -1548,7 +1559,25 @@ private fun EvenStevenMainScreen(
                     FavoriteContact(name = contact.name, number = contact.number)
                 )
             },
-            onDismiss = { selectContact(null) }
+            onDismiss = { selectContact(null) },
+            detailsRecord = detailsRecord,
+            transcriptCallIds = transcriptCallIds,
+            onViewTranscript = { rec ->
+                // One sheet at a time: close the contact card, then open the
+                // transcript viewer for the exact record.
+                selectContact(null)
+                transcriptRecord = rec
+            }
+        )
+    }
+
+    // #834: transcript viewer for one call (DESIGN-C 3.4); the repository read
+    // runs on Dispatchers.IO inside the sheet.
+    transcriptRecord?.let { rec ->
+        CallTranscriptSheet(
+            record = rec,
+            onDismiss = { transcriptRecord = null },
+            loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) }
         )
     }
 

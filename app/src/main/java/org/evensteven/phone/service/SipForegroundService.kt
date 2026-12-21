@@ -580,6 +580,24 @@ class SipForegroundService : Service() {
             // pattern used elsewhere in this service, e.g. buildStatusNotification).
             val recordingActive = EvenStevenApp.instance.callCoordinator.sipRecordingActive.value
             val tapActive = EvenStevenApp.instance.callCoordinator.transcriptTapActive.value
+            // #834 (DESIGN-C 5.5): phase-aware captions marker. Category only,
+            // never transcript text. All active markers are combined so none
+            // shadows another.
+            val captionsActive = EvenStevenApp.instance.callCoordinator.captionsActive.value
+            val markerTexts = buildList {
+                if (captionsActive) add(context.getString(R.string.captions_active))
+                if (recordingActive) add(context.getString(R.string.recording_active))
+                if (tapActive) add(context.getString(R.string.transcript_tap_active))
+            }
+            val markerSuffix = markerTexts.joinToString(
+                context.getString(R.string.display_separator_bullet)
+            )
+            val displayName = call.remoteName.ifBlank { call.remoteNumber }
+            val displayTitle = if (markerSuffix.isEmpty()) {
+                displayName
+            } else {
+                context.getString(R.string.call_notification_title_with_markers, displayName, markerSuffix)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && service != null) {
                 val caller = Person.Builder()
                     .setName(call.remoteName.ifBlank { call.remoteNumber })
@@ -589,20 +607,8 @@ class SipForegroundService : Service() {
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     // Issue #60 slice C: CallStyle owns the notification
                     // content (setSubText is not rendered there), so the
-                    // recording marker goes on the title instead.
-                    .setContentTitle(
-                        when {
-                            tapActive -> context.getString(
-                                R.string.transcript_tap_title_with_marker,
-                                call.remoteName.ifBlank { call.remoteNumber }
-                            )
-                            recordingActive -> context.getString(
-                                R.string.recording_title_with_marker,
-                                call.remoteName.ifBlank { call.remoteNumber }
-                            )
-                            else -> call.remoteName.ifBlank { call.remoteNumber }
-                        }
-                    )
+                    // markers go on the title instead.
+                    .setContentTitle(displayTitle)
                     .setContentIntent(openIntent)
                     .setStyle(Notification.CallStyle.forOngoingCall(caller, hangupIntent))
                     .setUsesChronometer(true)
@@ -664,12 +670,7 @@ class SipForegroundService : Service() {
                 // version because the ongoing notification has no public
                 // fallback version (unlike the incoming-call builder).
                 .apply {
-                    val marker = when {
-                        tapActive -> context.getString(R.string.transcript_tap_active)
-                        recordingActive -> context.getString(R.string.recording_active)
-                        else -> null
-                    }
-                    if (marker != null) setSubText(marker)
+                    if (markerSuffix.isNotEmpty()) setSubText(markerSuffix)
                 }
                 .build()
             runCatching { nm.notify(CALL_NOTIFICATION_ID, fallback) }
