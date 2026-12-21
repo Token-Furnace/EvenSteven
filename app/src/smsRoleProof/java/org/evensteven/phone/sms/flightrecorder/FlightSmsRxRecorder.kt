@@ -215,8 +215,10 @@ object FlightSmsRxRecorder {
     /** Spec B.5 last paragraph: WAP_PUSH_INTENT fields, all extras, header and data hex. */
     fun wapPushIntentFields(context: Context?, intent: Intent): Map<String, Any?> {
         if (!FlightRecorderHooks.recording) return emptyMap() // spec B.6: zero cost when off
-        val extras = intent.extras
-        val names = extras?.keySet()?.toList().orEmpty()
+        // Hostile bundle: every extras access fails closed to empty fields, never a throw
+        // before the WAP_PUSH_INTENT emit (spec B.5 fail-closed, BadParcelableException reachable).
+        val extras = runCatching { intent.extras }.getOrDefault(null)
+        val names = runCatching { extras?.keySet() }.getOrDefault(null)?.toList().orEmpty()
         fun hex(key: String): String? = runCatching {
             val v = extras?.get(key)
             (v as? ByteArray)?.joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -240,8 +242,10 @@ object FlightSmsRxRecorder {
     /** Spec B.5 table row 1 fields for the SMS_DELIVER intent, complete and unmasked. */
     fun deliverIntentFields(context: Context?, intent: Intent): Map<String, Any?> {
         if (!FlightRecorderHooks.recording) return emptyMap() // spec B.6: zero cost when off
-        val extras = intent.extras
-        val names = extras?.keySet()?.toList().orEmpty()
+        // Hostile bundle: every extras access fails closed to empty fields, never a throw
+        // before the DELIVER_INTENT emit (spec B.5 fail-closed, BadParcelableException reachable).
+        val extras = runCatching { intent.extras }.getOrDefault(null)
+        val names = runCatching { extras?.keySet() }.getOrDefault(null)?.toList().orEmpty()
         val pdus = runCatching {
             extras?.get("pdus") as? Array<*>
         }.getOrDefault(null)

@@ -332,7 +332,7 @@ internal object MmsLive {
 }
 
 class MmsResultReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) { val code = resultCode; val p = goAsync(); Thread { try { MmsLive.result(context.applicationContext, intent, code) } catch (e: Exception) { MmsLive.log("RESULT category=${e.javaClass.simpleName}") } finally { p.finish() } }.start() }
+    override fun onReceive(context: Context, intent: Intent) { val code = resultCode; val p = goAsync(); Thread { try { MmsLive.result(context.applicationContext, intent, code) } catch (e: Throwable) { MmsLive.log("RESULT category=${e.javaClass.simpleName}") } finally { p.finish() } }.start() }
 }
 // Slice 4 owns the mms.tx/mms.rx download and send result records (B.8 slice 4: result-code
 // table for API names, MMS network request); this receiver's download outcomes stay

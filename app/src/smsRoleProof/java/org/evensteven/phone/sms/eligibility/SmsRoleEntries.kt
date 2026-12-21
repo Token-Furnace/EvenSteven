@@ -52,15 +52,29 @@ internal enum class SmsRoleEntry(
     RESPOND(TelephonyManager.ACTION_RESPOND_VIA_MESSAGE, needsMessagingScheme = true);
 
     fun matches(intent: Intent?): Boolean {
-        if (intent?.action != expectedAction || intent.type != expectedType) return false
-        return if (needsMessagingScheme) intent.scheme in MESSAGING_SCHEMES else intent.data == null
+        // Fail-closed getter reads (spec B.5): a throwing getter refuses as a non-match so
+        // the caller takes its wrong-action exit without a crash, mode off included.
+        val action = runCatching { intent?.action }
+        if (action.isFailure || action.getOrDefault(null) != expectedAction) return false
+        val type = runCatching { intent?.type }
+        if (type.isFailure || type.getOrDefault(null) != expectedType) return false
+        return if (needsMessagingScheme) {
+            val scheme = runCatching { intent?.scheme }
+            if (scheme.isFailure) return false
+            val s = scheme.getOrDefault(null)
+            s != null && s in MESSAGING_SCHEMES
+        } else {
+            val data = runCatching { intent?.data }
+            if (data.isFailure) return false
+            data.getOrDefault(null) == null
+        }
     }
 
     fun inspect(intent: Intent?, role: SmsRoleGate, log: (String) -> Unit = {}): EntryRefusalResult {
         if (!matches(intent)) return EntryRefusalResult(EntryRefusal.WRONG_INTENT)
         val held = try {
             role.isSmsRoleHeld()
-        } catch (e: RuntimeException) {
+        } catch (e: Throwable) {
             log.logSafely("GATE_EXCEPTION category=role_entry gate=${e.javaClass.simpleName}")
             return EntryRefusalResult(EntryRefusal.ROLE_REQUIRED, e)
         }
@@ -154,7 +168,7 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
                 f = mapOf("wait_in_queue_ms" to waitMs),
                 id = mmsId,
             )
-            try { MmsLive.arrived(app, intent) } catch (e: Exception) {
+            try { MmsLive.arrived(app, intent) } catch (e: Throwable) {
                 FlightSmsRxRecorder.emit(
                     org.evensteven.flightrecorder.MmsRxCode.EXIT_EXCEPTION,
                     f = FlightSmsRxRecorder.exceptionFields(e),
@@ -179,7 +193,7 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
         }
         try {
             mmsThread.start()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // Thread.start failure: QUEUED is already on file, so close this delivery with a
             // terminal, the FINISHED record and the in-flight cleanup (spec B.5 one terminal).
             FlightSmsRxRecorder.emit(

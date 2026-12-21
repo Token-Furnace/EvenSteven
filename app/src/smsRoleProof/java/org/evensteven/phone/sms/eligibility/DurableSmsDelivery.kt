@@ -1,5 +1,6 @@
 package org.evensteven.phone.sms.eligibility
 
+import android.telephony.SubscriptionManager
 import org.evensteven.smspersistence.CompletedMarker
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SmsStore
@@ -143,7 +144,21 @@ internal class DurableSmsDelivery(
             FlightSmsRxRecorder.emitRoleGateExit(entryGate, SmsRxCode.EXIT_ROLE_LOST, "delivery", log = log)
             return roleLost(null)
         }
-        val identity = complete.wireIdentity ?: run {
+        // Fail-closed validation of a Complete handed directly (spec B.5): an unusable
+        // subscription or wire identity refuses before any store/provider write.
+        val subscriptionId = complete.message.key.subscriptionId
+        if (subscriptionId < 0 || subscriptionId == SubscriptionManager.DEFAULT_SUBSCRIPTION_ID) {
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_BAD_SUBSCRIPTION,
+                f = mapOf(
+                    "subscription_id" to subscriptionId,
+                    "reason" to "invalid_subscription",
+                    "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
+                ),
+            )
+            return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+        }
+        val identity = complete.wireIdentity.takeIf { !it.isNullOrEmpty() } ?: run {
             FlightSmsRxRecorder.emit(
                 SmsRxCode.EXIT_HELD_UNCERTAIN,
                 f = mapOf(
@@ -155,7 +170,17 @@ internal class DurableSmsDelivery(
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         val assembled = complete.message
-        val receipt = journal.reserve(identity, assembled.completedAt.coerceAtLeast(1))
+        val receipt = try {
+            journal.reserve(identity, assembled.completedAt.coerceAtLeast(1))
+        } catch (e: Throwable) {
+            // Fail-closed seam guard (spec B.5 row 298): a throwing journal must never escape
+            // deliver() without a terminal; no store has happened yet, so refuse uncertain.
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_EXCEPTION,
+                f = FlightSmsRxRecorder.exceptionFields(e).plus("seam" to "journal.reserve"),
+            )
+            return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+        }
         if (receipt.providerId != null) {
             // reserve() already emitted EXIT_JOURNAL_DUPLICATE; the backstop is suppressed by
             // the one-terminal rule when it did (spec B.5 no silent return).
@@ -169,10 +194,20 @@ internal class DurableSmsDelivery(
             assembled.key.subscriptionId, assembled.key.sender, assembled.key.reference,
             assembled.body, receipt.receivedAt, receipt.generation,
         )
-        val saveResult = store.saveAssembled(
-            message, CompletedMarker(message.subscriptionId, message.sender, message.reference,
-                message.generation, receipt.receivedAt)
-        )
+        val saveResult = try {
+            store.saveAssembled(
+                message, CompletedMarker(message.subscriptionId, message.sender, message.reference,
+                    message.generation, receipt.receivedAt)
+            )
+        } catch (e: Throwable) {
+            // Fail-closed seam guard (spec B.5 row 298): a throwing store must never escape
+            // deliver() without a terminal; refuse uncertain, no provider write follows.
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_EXCEPTION,
+                f = FlightSmsRxRecorder.exceptionFields(e).plus("seam" to "store.saveAssembled"),
+            )
+            return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+        }
         FlightSmsRxRecorder.emit(
             SmsRxCode.APP_STORE_SAVED,
             f = mapOf(
@@ -192,7 +227,18 @@ internal class DurableSmsDelivery(
                 FlightSmsRxRecorder.emitRoleGateExit(preFindGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "delivery", mapOf("wire_identity" to identity), log)
                 return roleLost(identity)
             }
-            val existing = gateway.findProviderId(message)
+            val existing = try {
+                gateway.findProviderId(message)
+            } catch (e: Throwable) {
+                if (e is SecurityException || e is ProviderIdentityException) throw e // outer catch keeps attribution
+                // Fail-closed seam guard (spec B.5 row 298): a throwing gateway must never
+                // escape deliver() without a terminal.
+                FlightSmsRxRecorder.emit(
+                    SmsRxCode.EXIT_EXCEPTION,
+                    f = FlightSmsRxRecorder.exceptionFields(e).plus("seam" to "gateway.findProviderId"),
+                )
+                return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+            }
             when {
                 // A claimed attempt may have committed before its acknowledgment.
                 receipt.attempted -> existing
@@ -207,7 +253,18 @@ internal class DurableSmsDelivery(
                         FlightSmsRxRecorder.emitRoleGateExit(preBeginGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "delivery", mapOf("wire_identity" to identity), log)
                         return roleLost(identity)
                     }
-                    if (!journal.beginAttempt(identity)) {
+                    val began = try {
+                        journal.beginAttempt(identity)
+                    } catch (e: Throwable) {
+                        // Fail-closed seam guard (spec B.5 row 298): a throwing journal must
+                        // never escape deliver() without a terminal.
+                        FlightSmsRxRecorder.emit(
+                            SmsRxCode.EXIT_EXCEPTION,
+                            f = FlightSmsRxRecorder.exceptionFields(e).plus("seam" to "journal.beginAttempt"),
+                        )
+                        return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+                    }
+                    if (!began) {
                         FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ATTEMPT_REFUSED, f = mapOf("wire_identity" to identity))
                         null
                     } else {
@@ -216,7 +273,18 @@ internal class DurableSmsDelivery(
                             FlightSmsRxRecorder.emitRoleGateExit(postBeginGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "delivery", mapOf("wire_identity" to identity), log)
                             return roleLost(identity)
                         }
-                        val inserted = gateway.insert(message)
+                        val inserted = try {
+                            gateway.insert(message)
+                        } catch (e: Throwable) {
+                            // Fail-closed seam guard (spec B.5 row 298): a throwing gateway must
+                            // never escape deliver() without a terminal; the attempt was begun, so
+                            // refuse uncertain instead of a silent provider write.
+                            FlightSmsRxRecorder.emit(
+                                SmsRxCode.EXIT_EXCEPTION,
+                                f = FlightSmsRxRecorder.exceptionFields(e).plus("seam" to "gateway.insert"),
+                            )
+                            return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+                        }
                         when (inserted) {
                             is ProviderInsert.Inserted -> inserted.providerId
                             is ProviderInsert.Duplicate -> {
@@ -269,7 +337,23 @@ internal class DurableSmsDelivery(
             SmsRxCode.PROVIDER_INSERTED,
             f = mapOf("provider_row_id" to verifiedId),
         )
-        val acknowledgment = journal.acknowledge(identity, verifiedId)
+        val acknowledgment = try {
+            journal.acknowledge(identity, verifiedId)
+        } catch (e: Throwable) {
+            // Fail-closed seam guard: a throwing acknowledge after a successful provider insert
+            // must never escape deliver() without its step terminal - the ack is uncertain, so
+            // EXIT_HELD_UNCERTAIN (spec B.5 acknowledge row) closes the delivery, never STORED.
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_HELD_UNCERTAIN,
+                f = mapOf(
+                    "reason" to "ack_failed",
+                    "provider_id" to verifiedId,
+                    "wire_identity" to identity,
+                    "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
+                ).plus(FlightSmsRxRecorder.exceptionFields(e)),
+            )
+            return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+        }
         if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.DUPLICATE) {
             FlightSmsRxRecorder.emit(
                 SmsRxCode.EXIT_ACK_DUPLICATE,
@@ -302,13 +386,15 @@ internal class DurableSmsDelivery(
             if (suppressReason == null) {
                 val outcome = try {
                     postSavedAlert(identity)
-                } catch (e: RuntimeException) {
+                } catch (e: Throwable) {
                     // The message is stored, but the user-facing alert failed:
                     // record the category so the silent alert loss is diagnosable.
                     log.logSafely("ALERT_FAILED category=delivery error=${e.javaClass.simpleName}")
                     // The single ALERT_SUPPRESSED below carries the reason; this catch keeps a
                     // record-producing call so a silent hole cannot hide in it (spec B.5). A
                     // non-terminal code keeps the one-terminal rule intact for STORED.
+                    // Throwable (Error included) so a throwing alert lambda can never escape
+                    // deliver() without its terminal; RuntimeException paths unchanged.
                     FlightSmsRxRecorder.emit(
                         SmsRxCode.DECODED,
                         f = mapOf("alert_post_failed" to true, "exception" to e.javaClass.name),
@@ -353,7 +439,7 @@ internal class DurableSmsDelivery(
     private fun roleGateNow(): GateCheckResult = role.checkHeldWithError("delivery", log)
 
     private fun roleLost(identity: String?, logRoleLost: Boolean = false): DurableDeliveryResult {
-        if (identity != null) journal.suppressAlert(identity)
+        if (identity != null) runCatching { journal.suppressAlert(identity) }
         if (logRoleLost) log.logSafely("ROLE_LOST category=delivery")
         // Callers emit the terminal before roleLost(); the backstop is suppressed by the
         // one-terminal rule when they did (spec B.5 no silent return).
@@ -392,11 +478,13 @@ internal fun SmsRoleGate.checkHeld(category: String, log: (String) -> Unit): Gat
 
 internal fun SmsRoleGate.checkHeldWithError(category: String, log: (String) -> Unit): GateCheckResult = try {
     if (isSmsRoleHeld()) GateCheckResult(GateCheck.HELD) else GateCheckResult(GateCheck.ROLE_LOST)
-} catch (e: RuntimeException) {
+} catch (e: Throwable) {
     log.logSafely("GATE_EXCEPTION category=$category gate=${e.javaClass.simpleName}")
     // The caller emits EXIT_GATE_EXCEPTION with its fields; this catch keeps a
     // record-producing call so a silent hole cannot hide in it (spec B.5). A
     // non-terminal code leaves the caller's terminal and its fields intact.
+    // Throwable (Error included) so a failing gate can never crash onReceive or skip
+    // the caller's terminal/FINISHED (spec B.5 fail-closed); RuntimeException paths unchanged.
     FlightSmsRxRecorder.emit(
         SmsRxCode.DECODED,
         f = mapOf("gate_check_failed" to true, "category" to category, "exception" to e.javaClass.name),

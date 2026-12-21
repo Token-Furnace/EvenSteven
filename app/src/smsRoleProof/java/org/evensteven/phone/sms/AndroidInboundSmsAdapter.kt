@@ -75,7 +75,7 @@ class AndroidInboundSmsAdapter(
         // Trusted platform decoder: reads "pdus" (+ "format") itself.
         val messages: Array<SmsMessage> = try {
             Telephony.Sms.Intents.getMessagesFromIntent(intent)
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = FlightSmsRxRecorder.exceptionFields(error).plus("reason" to "pdu_undecodable"))
             return DecodeResult.Refused("pdu_undecodable")
         } ?: run {
