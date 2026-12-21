@@ -7,6 +7,8 @@ import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import com.android.build.api.variant.FilterConfiguration
 import java.io.FileInputStream
 import java.util.Properties
+import java.net.URL
+import java.security.MessageDigest
 
 val enableAbiSplits = providers.gradleProperty("abiSplits")
     .map { it.equals("true", ignoreCase = true) }
@@ -146,10 +148,10 @@ val fetchWhisperCpp = tasks.register("fetchWhisperCpp") {
     doLast {
         root.mkdirs()
         val tgz = File(root, "whisper.cpp-$whisperVersion.tar.gz")
-        java.net.URL("https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v$whisperVersion.tar.gz").openStream().use { i ->
+        URL("https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v$whisperVersion.tar.gz").openStream().use { i ->
             tgz.outputStream().use { o -> i.copyTo(o) }
         }
-        val got = java.security.MessageDigest.getInstance("SHA-256").digest(tgz.readBytes()).joinToString("") { "%02x".format(it) }
+        val got = MessageDigest.getInstance("SHA-256").digest(tgz.readBytes()).joinToString("") { "%02x".format(it) }
         check(got == whisperSha256) { "whisper.cpp tarball checksum mismatch: $got" }
         val rc = ProcessBuilder("tar", "xzf", tgz.absolutePath, "-C", root.absolutePath).inheritIO().start().waitFor()
         check(rc == 0) { "tar failed: $rc" }
