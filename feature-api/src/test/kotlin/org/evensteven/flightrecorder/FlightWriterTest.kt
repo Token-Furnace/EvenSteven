@@ -220,4 +220,36 @@ class FlightWriterTest {
         assertFalse("stale oldest deleted", all.any { it.contains("\"id\":\"old\"") })
     }
 
+    /**
+     * Spec B.3 edge (audit 139 item 2, reproduced by wall-clock jump / long idle): the ring
+     * must never delete the segment the writer still appends to. Age cap expires while the
+     * only segment is still open, a flush enforces caps, and the NEXT record must still land
+     * in that segment (not in an unlinked inode that vanished from the ring).
+     */
+    @Test
+    fun open_segment_survives_age_cap_flush_wall_clock_jump() {
+        val d = dir("openseg")
+        val clock = FakeClock(System.currentTimeMillis())
+        val writer = FlightWriter(d, boot = 7L, pid = 99, sequenceStore = IncStore(), clock = clock,
+            fsync = CountingFsync(), queueCapacity = 64, flushIntervalMs = 10, flushEventCount = 10_000,
+            caps = FlightCaps(maxTotalBytes = Long.MAX_VALUE, maxSegmentAgeMs = 100))
+        writer.start()
+        writer.offer(ev("first", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
+        waitFor { readLines(d).isNotEmpty() }
+        // wall-clock jump / long idle: the age cap is long passed while the segment is open
+        clock.nowMs += 100_000L
+        writer.offer(ev("second", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
+        writer.flush()
+        waitFor { readLines(d).size >= 2 }
+        writer.stop()
+        val segs = (d.listFiles() ?: emptyArray()).filter { it.name.startsWith("fr-") && it.name.endsWith(".jsonl") }
+            .sortedBy { it.name }
+        assertTrue("open segment kept on disk", segs.isNotEmpty())
+        val all = segs.flatMap { it.readLines() }
+        assertTrue("first record survived", all.any { it.contains("\"id\":\"first\"") })
+        assertTrue("next record survived in the same segment (not an unlinked inode)",
+            all.any { it.contains("\"id\":\"second\"") })
+        assertEquals("one segment still open and appending", 1, segs.size)
+    }
+
 }

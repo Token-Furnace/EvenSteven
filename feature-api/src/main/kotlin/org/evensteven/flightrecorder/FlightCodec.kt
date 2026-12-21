@@ -96,10 +96,22 @@ object FlightCodec {
      * not refused - the API cannot know values, only names.
      */
     private fun refuseCredentialKey(key: String) {
-        val lower = key.lowercase()
-        if (lower in CREDENTIAL_KEYS || credentialPattern(lower)) {
+        if (credentialRefused(key)) {
             throw FlightCodecException("credential field refused by construction: '$key'")
         }
+    }
+
+    /**
+     * True when [key] names a credential by the structural refusal above - the same
+     * test [refuseCredentialKey] throws on, exposed so collectors that map arbitrary
+     * platform extras by name can skip credential-named extras BY CONSTRUCTION
+     * (spec B.2: credentials are never collected; their values must not ride along
+     * under a name that says what they are, and an extras map keyed by such a name
+     * would make the whole record unencodable).
+     */
+    fun credentialRefused(key: String): Boolean {
+        val lower = key.lowercase()
+        return lower in CREDENTIAL_KEYS || credentialPattern(lower)
     }
 
     private fun credentialPattern(lower: String): Boolean {

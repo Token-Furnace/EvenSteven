@@ -340,25 +340,73 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
 
     private var subsDelegate: HooksSubscriptionsListener? = null
 
-    private val subsListener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
-        override fun onSubscriptionsChanged() { subsDelegate?.onSubscriptionsChanged() }
-    }
+    /** The registered listener object, whatever overload registered it (unregister is symmetric). */
+    @Volatile private var subsListener: SubscriptionManager.OnSubscriptionsChangedListener? = null
+
+    private fun makeSubsListener(): SubscriptionManager.OnSubscriptionsChangedListener =
+        object : SubscriptionManager.OnSubscriptionsChangedListener() {
+            override fun onSubscriptionsChanged() { subsDelegate?.onSubscriptionsChanged() }
+        }
 
     override fun registerSubscriptionsListener(listener: HooksSubscriptionsListener, loop: FlightRecorderLoop) {
         subsDelegate = listener
         val sm = subscriptions ?: return
-        if (Build.VERSION.SDK_INT >= 26) {
-            sm.addOnSubscriptionsChangedListener({ loop.execute(it) }, subsListener)
+        if (Build.VERSION.SDK_INT >= 30) {
+            // API 30+: the Executor overload delivers on the recorder loop's executor.
+            val l = makeSubsListener().also { subsListener = it }
+            sm.addOnSubscriptionsChangedListener({ loop.execute(it) }, l)
+        } else {
+            // minSdk 26 (spec B.8 slice1): addOnSubscriptionsChangedListener(Executor, ...) is
+            // API 30 (api-versions since="30"); on API 26-29 it throws NoSuchMethodError and the
+            // subscription listener B.6 requires would never register. The deprecated
+            // listener-only overload (API 22) is the pre-30 surface, but its no-arg ctor captures
+            // Looper.myLooper() at construction and every callback runs on that looper (checked
+            // against the API 29 signatures: OnSubscriptionsChangedListener(Looper) is @hide),
+            // so the listener is constructed ON the recorder loop and registered there: callbacks
+            // run recorder loop (spec B.6: never main), never the registering thread's looper.
+            val handler = handlerOf(loop)
+            val registered = java.util.concurrent.CountDownLatch(1)
+            handler.post {
+                try {
+                    val l = makeSubsListener().also { subsListener = it }
+                    @Suppress("DEPRECATION")
+                    sm.addOnSubscriptionsChangedListener(l)
+                } finally {
+                    registered.countDown()
+                }
+            }
+            registered.await(5, java.util.concurrent.TimeUnit.SECONDS)
         }
     }
 
     override fun unregisterSubscriptionsListener(listener: HooksSubscriptionsListener) {
         subsDelegate = null
-        subscriptions?.removeOnSubscriptionsChangedListener(subsListener)
+        val l = subsListener
+        subsListener = null
+        if (l != null) runCatching { subscriptions?.removeOnSubscriptionsChangedListener(l) }
     }
 
     override fun defaultSmsSubId(): Int = SubscriptionManager.getDefaultSmsSubscriptionId()
-    override fun activeDataSubId(): Int = SubscriptionManager.getActiveDataSubscriptionId()
+
+    /**
+     * Active data subscription id (spec B.7 active_data_sub / ACTIVE_DATA_SUB_CHANGED).
+     * API 30+ is the real poll; on API 26-29 getActiveDataSubscriptionId() does not exist
+     * (API 30, api-versions since="30") and would throw, so the closest public pre-30
+     * surface is polled instead: the default data subscription id (API 24) cross-checked
+     * against SubscriptionManager.getActiveSubscriptionInfoList so a stale default that no
+     * active subscription carries is not reported as active. Fail-safe -1, documented:
+     * the API<30 approximation is unavailable when it cannot be derived from the active
+     * subscription list.
+     */
+    override fun activeDataSubId(): Int {
+        if (Build.VERSION.SDK_INT >= 30) {
+            return runCatching { SubscriptionManager.getActiveDataSubscriptionId() }.getOrDefault(-1)
+        }
+        val def = runCatching { SubscriptionManager.getDefaultDataSubscriptionId() }.getOrDefault(-1)
+        if (def < 0) return -1
+        val active = runCatching { subscriptions?.activeSubscriptionInfoList.orEmpty() }.getOrDefault(emptyList())
+        return if (active.any { it.subscriptionId == def }) def else -1
+    }
 
     override fun activeSubs(): List<FlightSubInfo> =
         (subscriptions?.activeSubscriptionInfoList ?: emptyList()).map {
@@ -435,7 +483,14 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
         return runCatching { usm.getAppStandbyBucket() }.getOrDefault(-1)
     }
 
-    override fun backgroundRestricted(): Boolean = activity?.isBackgroundRestricted ?: false
+    /**
+     * Background restricted (spec B.7 background_restricted): ActivityManager
+     * .isBackgroundRestricted is API 28 (api-versions since="28"); on API 26-27 the
+     * field is unknown - fail-safe false (unknown), documented: below API 28 the poll
+     * reports false rather than throwing.
+     */
+    override fun backgroundRestricted(): Boolean =
+        if (Build.VERSION.SDK_INT >= 28) activity?.isBackgroundRestricted ?: false else false
 
     override fun processImportance(): Int {
         val info = ActivityManager.RunningAppProcessInfo()
