@@ -137,7 +137,7 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
             f = mapOf("queue_length" to queued),
             id = mmsId,
         )
-        Thread {
+        val mmsThread = Thread {
             FlightSmsRxRecorder.bindRxId(mmsId)
             FlightSmsRxRecorder.bindDeliverMono(deliverMono)
             val waitMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
@@ -168,7 +168,20 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
                 FlightSmsRxRecorder.clearDeliverMono()
                 pending?.finish()
             }
-        }.start()
+        }
+        try {
+            mmsThread.start()
+        } catch (e: Exception) {
+            // Thread.start failure: QUEUED is already on file, so close this delivery with a
+            // terminal, the FINISHED record and the in-flight cleanup (spec B.5 one terminal).
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.MmsRxCode.EXIT_EXCEPTION,
+                f = FlightSmsRxRecorder.exceptionFields(e),
+                id = mmsId,
+            )
+            mmsInFlight.decrementAndGet()
+            mmsFinishPending(pending, intent, mmsId, deliverMono)
+        }
         // This thread's delivery bookkeeping is done; clear so the next main-thread
         // delivery cannot inherit this id (spec B.5).
         FlightSmsRxRecorder.clearRxId()

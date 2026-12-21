@@ -185,7 +185,7 @@ object FlightRecorderHooks {
     @Volatile private var processStartRecorded: Boolean = false
     @Volatile private var bootIdCached: Long? = null
 
-    private val procPowerRing = ArrayDeque<Map<String, Any?>>()
+    private val procPowerRing = ArrayDeque<FlightEvent>()
 
     /**
      * Cached poll snapshot (spec B.6/B.7): every binder/content-provider poll the
@@ -396,7 +396,19 @@ object FlightRecorderHooks {
     }
 
     fun stop() {
-        if (!recording) return
+        if (!recording) {
+            // Partial start (spec B.6/B.8 leak): the writer construction threw after the
+            // recorder loop was created, so stop() never ran the full path. Clean the loop
+            // here - a HandlerThread left running with no cleanup path leaks a thread.
+            val l = loop
+            loop = null
+            l?.quit()
+            heartbeatCancellable?.cancel()
+            heartbeatCancellable = null
+            platform = null
+            context = null
+            return
+        }
         recording = false
         unregisterListeners()
         unloadExtraSmsReceivers()
@@ -426,7 +438,9 @@ object FlightRecorderHooks {
         lastRxMonoMs = null
         lastTxOkMonoMs = null
         lastBeatMonoMs = 0L
-        processStartRecorded = false
+        // processStartRecorded is process-scoped, NOT reset on stop: a mode off/on cycle
+        // inside one process must not record another recorder/PROCESS_START for a process
+        // start that did not happen again (spec B.3 ties the record to process start).
         stateSnapshot = null
         bootIdCached = null
         synchronized(procPowerRing) { procPowerRing.clear() }
@@ -506,7 +520,7 @@ object FlightRecorderHooks {
         }
         if (e.src == FlightSource.PROC || e.src == FlightSource.POWER) {
             synchronized(procPowerRing) {
-                procPowerRing.addLast(eventSummary(e))
+                procPowerRing.addLast(e)
                 while (procPowerRing.size > PROC_POWER_KEPT) procPowerRing.removeFirst()
             }
         }
@@ -514,12 +528,14 @@ object FlightRecorderHooks {
 
     /**
      * One proc/power event in full (spec B.7 QUIET carries the last five, complete).
-     * `seq` here is the PRE-WRITER value (0 until the writer thread stamps the
-     * event's on-disk seq, spec B.2/B.3): the ring captures the caller-side copy
-     * because the writer stamps after the offer. The written record's seq is the
-     * writer's; carried seqs are informational and must not be read as file order.
+     * `seq` is the event's ON-DISK seq, read from the writer's id->seq map which is
+     * filled at write time (spec B.2: seq is part of the event identity). Fallback,
+     * documented: an event offered but not yet stamped when QUIET is built carries
+     * its pre-writer seq (0) - the written record's seq is the writer's and wins.
      */
-    private fun eventSummary(e: FlightEvent): Map<String, Any?> = mapOf(
+    private fun eventSummary(e: FlightEvent, writer: FlightWriter?): Map<String, Any?> = mapOf(
+        "v" to e.v,
+        "seq" to (writer?.seqWrittenFor(e.id) ?: e.seq),
         "v" to e.v,
         "seq" to e.seq,
         "wall" to e.wall,
@@ -665,7 +681,7 @@ object FlightRecorderHooks {
         )
         if (quiet) {
             synchronized(procPowerRing) {
-                f["proc_power_last"] = procPowerRing.toList()
+                f["proc_power_last"] = procPowerRing.map { eventSummary(it, w) }
             }
         }
         emit(src = FlightSource.HEARTBEAT, code = code, f = f)
@@ -758,6 +774,10 @@ object FlightRecorderHooks {
             if (traceName != null) f["trace"] = traceName
             emit(src = FlightSource.PROC, code = ProcCode.EXIT, f = f)
         }
+        // Persist maxSeen only after the proc records have left the caller: flush best
+        // effort first so a full queue (or a kill before drain) cannot mark exits seen
+        // that were never written (spec B.3 exit history re-emitted until seen-written).
+        writer?.flush()
         runCatching { stateFile.writeText(maxSeen.toString()) }
     }
 

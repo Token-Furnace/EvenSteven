@@ -32,6 +32,11 @@ class FlightWriter(
     private val pid: Int,
     private val sequenceStore: SequenceStore,
     private val clock: FlightClock = FlightClock.system,
+    // FOOTGUN, do not rely on the default: it is System.nanoTime()/1e6, a DIFFERENT origin
+    // from spec B.2's mono (SystemClock.elapsedRealtime, keeps counting in sleep). Production
+    // injects elapsedRealtime (FlightRecorderHooks.start passes p.nowMonoMs()); any other
+    // caller must inject an elapsedRealtime-based clock or the DROPPED record's mono is
+    // incomparable. Unconfigured use is a latent API footgun by design of this default.
     private val monoClock: () -> Long = { System.nanoTime() / 1_000_000L },
     private val fsync: FlightFsync = FlightFsync.real,
     private val caps: FlightCaps = FlightCaps.DEFAULT,
@@ -44,6 +49,8 @@ class FlightWriter(
     private val queue: ArrayBlockingQueue<FlightEvent> = ArrayBlockingQueue(queueCapacity)
     private val droppedTotal = AtomicLong(0L)
     private val pendingDrop = AtomicLong(0L)
+    /** id -> on-disk seq, filled at write time (spec B.2 seq is part of event identity). */
+    private val writtenSeqById = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     @Volatile
     private var running = false
@@ -101,6 +108,13 @@ class FlightWriter(
     /** Events dropped because the queue was full (ever, on this instance). */
     fun droppedCount(): Long = droppedTotal.get()
 
+    /**
+     * On-disk seq of the last written record carrying [id], or null when nothing with
+     * that id has been stamped yet (spec B.2: seq is part of the event identity, so a
+     * carried event must read its seq from here, not from the pre-writer copy).
+     */
+    fun seqWrittenFor(id: String?): Long? = id?.let { writtenSeqById[it] }
+
     /** Explicit flush of everything buffered so far (best effort). */
     fun flush() {
         queue.offer(FLUSH_MARKER)
@@ -150,6 +164,7 @@ class FlightWriter(
     private fun writeEvent(event: FlightEvent) {
         if (pendingDrop.get() > 0L) writeDropRecord()
         val stamped = event.copy(seq = sequenceStore.next())
+        if (stamped.id != null) writtenSeqById[stamped.id] = stamped.seq // filled at write time
         val line = FlightCodec.encodeLine(stamped)
         emitLine(stamped, line)
         if (isUrgent(stamped.src)) {
@@ -185,9 +200,9 @@ class FlightWriter(
         if (writer == null || currentFile != file) openStream(file)
         writer?.write(line)
         currentFile = file
-        // the ring reads file length/mtime: push the buffer so caps see written truth
-        writer?.flush()
-        ring.enforceCaps()
+        // NO per-event flush: non-urgent events batch (spec B.3 flushed every 5 s or
+        // 64 events). The ring reads file length/mtime, so caps are enforced where the
+        // buffer is pushed: flush ticks, the urgent path and explicit flushes.
     }
 
     private fun segmentFileFor(event: FlightEvent, line: String): File {
@@ -217,13 +232,15 @@ class FlightWriter(
         try {
             w.flush()
             if (fsyncToo) {
-                val f = currentFile ?: return
-                fsync.fsync(f)
+                val f = currentFile
+                if (f != null) fsync.fsync(f)
             }
             lastFlushMs = clock.nowMs()
         } catch (e: Exception) {
             // the record path never throws
         }
+        // caps see written truth only once the buffer is pushed: enforce on every flush
+        runCatching { ring.enforceCaps() }
     }
 
     private fun closeStream() {

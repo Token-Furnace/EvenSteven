@@ -49,6 +49,16 @@ class SequenceStoreTest {
     }
 
     @Test
+    fun empty_store_is_corrupt_not_zero_only_missing_starts_zero() {
+        val missing = file("seq5-missing")
+        missing.delete()
+        assertEquals(1L, FileSequenceStore(missing).next())
+        val empty = file("seq5-empty")
+        empty.writeText("")
+        assertThrows(IllegalStateException::class.java) { FileSequenceStore(empty).next() }
+    }
+
+    @Test
     fun fake_store_feeds_writer_strictly_increasing_seqs() {
         val f = file("seq4")
         val d = File("/var/tmp/opencode/flightrecorder-test/seq4dir")

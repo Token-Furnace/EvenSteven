@@ -336,8 +336,13 @@ class AndroidInboundSmsAdapter(
         }
         val parts = when (val decoded = decode(intent)) {
             is DecodeResult.Refused -> {
-                // recorder touch: decode() already emitted EXIT_DECODE_FAILED for this refusal
-                FlightSmsRxRecorder.totalMsSinceDeliver()
+                // decode() already emitted EXIT_DECODE_FAILED for this refusal; the backstop
+                // below is suppressed by the one-terminal rule when it did, and records the
+                // exit itself if a future decode() refusal ever stops emitting (spec B.5).
+                FlightSmsRxRecorder.emit(
+                    SmsRxCode.EXIT_DECODE_FAILED,
+                    f = mapOf("reason" to decoded.reason),
+                )
                 return AdapterOutcome.Refused(decoded.reason)
             }
             is DecodeResult.Parts -> decoded.parts
