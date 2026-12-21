@@ -617,6 +617,8 @@ internal fun PixelInCallScreen(
                 VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
             }
 
+            org.evensteven.phone.simcap.SimCaptionPanel()
+
             // Secondary / Held Call Banner (Swap / Merge)
             val secondaryCall = secondary
             if (InCallLogic.showsSecondaryBanner(secondaryCall)) {

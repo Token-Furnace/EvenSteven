@@ -117,6 +117,8 @@ class EvenStevenApp : Application() {
     /** Latest committed feature read model (issue #13 activation wiring). */
     val featureReadModel = MutableStateFlow(FeatureReadModel(emptyList()))
 
+    val simCaptions: org.evensteven.phone.simcap.SimCaptionRuntime by lazy { org.evensteven.phone.simcap.SimCaptionRuntime(this) }
+
     val cellularCallManager: CellularCallManager
         get() = callCoordinator.cellularCallManager
 

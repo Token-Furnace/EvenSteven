@@ -13,6 +13,7 @@ firebaseMessaging = "26.0.3"
 zxingEmbedded = "4.3.0"
 
 [libraries]
+conscrypt-android = { group = "org.conscrypt", name = "conscrypt-android", version = "2.10.0" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }

@@ -346,6 +346,8 @@ internal fun AppearanceSettingsSection(
         testTag = "settings_auto_start_switch"
     )
 
+    org.evensteven.phone.simcap.SimCaptionSettingsCard()
+
     SettingsSwitchRow(
         title = stringResource(R.string.glyph_title),
         subtitle = stringResource(R.string.glyph_subtitle),

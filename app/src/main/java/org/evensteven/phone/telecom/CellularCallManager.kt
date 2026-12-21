@@ -168,6 +168,15 @@ class CellularCallManager(
         return false
     }
 
+    private fun simCaptions() = org.evensteven.phone.EvenStevenApp.instance.simCaptions
+
+    private fun simCaptionPhase(c: Call, state: Int): org.evensteven.phone.simcap.CallPhaseEvent? = when (state) {
+        Call.STATE_ACTIVE -> org.evensteven.phone.simcap.CallPhaseEvent.ACTIVE
+        Call.STATE_HOLDING -> org.evensteven.phone.simcap.CallPhaseEvent.HELD
+        Call.STATE_DISCONNECTED, Call.STATE_DISCONNECTING -> org.evensteven.phone.simcap.CallPhaseEvent.ENDED
+        else -> null
+    }
+
     fun onCallAdded(service: InCallService, call: Call) {
         val staleBinding = !binding.owns(service)
         if (staleBinding || shouldIgnoreCall(call)) {
@@ -195,6 +204,7 @@ class CellularCallManager(
             }
 
             override fun onStateChanged(c: Call, state: Int) {
+                simCaptionPhase(c, state)?.let { ph -> callIds[c]?.let { id -> simCaptions().controller.onCallState(id, ph) } }
                 refreshIfCurrent()
             }
 
@@ -249,6 +259,7 @@ class CellularCallManager(
     private fun releaseCall(call: Call): Boolean {
         val callback = callbacks.remove(call) ?: return false
         val callKey = callIds[call]
+        callKey?.let { runCatching { simCaptions().controller.onCallState(it, org.evensteven.phone.simcap.CallPhaseEvent.ENDED) } }
         dtmf.disconnected(call)
         runCatching { call.unregisterCallback(callback) }
         calls.remove(call)

@@ -4,6 +4,8 @@
 
     <!-- SIP / VoIP & Audio -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- SIM-call captions prototype (optional step 4): never requested at runtime; only usable if the user grants it once with `pm grant`. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
