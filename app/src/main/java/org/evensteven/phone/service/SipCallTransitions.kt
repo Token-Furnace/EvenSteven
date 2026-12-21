@@ -868,9 +868,10 @@ object SipCallTransitions {
      * audio-only; video INVITEs get 488). Domain-only check on the stored
      * account domain (scheme/port/brackets stripped). Pure and total.
      *
-     * Issue #49: the implementation lives once in
-     * [AudioOnlyProviderPolicy] (sip-api) so engines can evaluate the same
-     * policy at INVITE time; this entry point stays for app/UI callers.
+     * Issue #49/#750: the implementation lives once in
+     * [AudioOnlyProviderPolicy] (:core-model, re-exported by :sip-api) so
+     * engines, :data persistence and the app evaluate the same policy; this
+     * entry point stays for app/UI callers.
      */
     fun isAudioOnlyProviderDomain(domain: String?): Boolean =
         AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)

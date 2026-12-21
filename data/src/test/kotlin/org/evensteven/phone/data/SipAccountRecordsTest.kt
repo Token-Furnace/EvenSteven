@@ -18,6 +18,8 @@ class SipAccountRecordsTest {
     @Test fun absentFieldsKeepLegacyDefaults() {
         val account = SipAccountRecords.decode(JSONArray().put(line("old")).toString()).accounts.single()
         assertTrue(account.enabled)
+        // #750 Part B: non-voip.ms legacy row absent videoEnabled reads true.
+        assertTrue(account.videoEnabled)
         assertFalse(account.requiresPolicyReview)
         assertEquals(SipTransport.UDP, account.transport)
         assertEquals(SipMediaEncryption.NONE, account.mediaEncryption)
@@ -377,6 +379,114 @@ class SipAccountRecordsTest {
             val saved = records.save(records.accounts.last().copy(displayName = "Office"))
             val encoded = saved.encode()
             assertEquals(value, JSONArray(encoded).getJSONObject(0).get(key))
+            val restored = SipAccountRecords.decode(encoded)
+            assertEquals(listOf("b"), restored.accounts.filter { it.enabled }.map { it.id })
+        }
+    }
+
+    // #750 Part B: SipAccount.videoEnabled persistence. Explicit values win;
+    // a missing key (legacy row) defaults on read via the shared audio-only
+    // classifier (no one-time migration pass or marker).
+    @Test fun videoEnabledExplicitTrueAndFalseRoundTrip() {
+        val records = SipAccountRecords.decode(JSONArray().put(line("a")).toString())
+        val base = records.accounts.single()
+        for (value in listOf(false, true)) {
+            val account = base.copy(videoEnabled = value)
+            val encoded = records.save(account).encode()
+            val stored = JSONArray(encoded).getJSONObject(0)
+            assertTrue(stored.has("videoEnabled"))
+            assertEquals(value, stored.getBoolean("videoEnabled"))
+            val restored = SipAccountRecords.decode(encoded).accounts.single()
+            assertEquals(value, restored.videoEnabled)
+            assertEquals(account, restored)
+        }
+    }
+
+    @Test fun legacyRowWithoutVideoEnabledKey_voipMsAndSubdomainsDefaultFalse() {
+        val voipForms = listOf(
+            "voip.ms", "toronto3.voip.ms", "sip.voip.ms:5061",
+            "sips://atlanta.voip.ms", "  TORONTO3.VOIP.MS ", "https://voip.ms/path?q=1",
+        )
+        for (domain in voipForms) {
+            val raw = JSONArray().put(line("a").put("domain", domain))
+            val account = SipAccountRecords.decode(raw.toString()).accounts.single()
+            assertFalse("domain=$domain", account.videoEnabled)
+            assertFalse("domain=$domain", account.requiresPolicyReview)
+            assertTrue("domain=$domain", account.enabled)
+        }
+    }
+
+    @Test fun legacyRowWithoutVideoEnabledKey_otherAndBlankDomainDefaultTrue() {
+        // Blank/whitespace domain = unknown provider: keep today's behavior
+        // (Video enabled), same as every non-voip.ms legacy account.
+        val otherDomains = listOf(
+            "pbx.lab.example.net", "fakevoip.ms", "voip.ms.evil.example",
+            "sip.linphone.org", "192.168.1.10", "[2001:db8::1]:5061",
+            "", "   ",
+        )
+        for (domain in otherDomains) {
+            val raw = JSONArray().put(line("a").put("domain", domain))
+            val account = SipAccountRecords.decode(raw.toString()).accounts.single()
+            assertTrue("domain='$domain'", account.videoEnabled)
+            assertFalse("domain='$domain'", account.requiresPolicyReview)
+            assertTrue("domain='$domain'", account.enabled)
+        }
+    }
+
+    @Test fun legacyRowBlankDomainWithVoipMsOutboundProxy_defaultsTrue_domainOnlyClassifier() {
+        // AudioOnlyProviderPolicy is a domain-only check; outboundProxy
+        // never feeds it, so an unknown/blank domain keeps the legacy true.
+        val raw = JSONArray().put(
+            line("a").put("domain", "").put("outboundProxy", "toronto3.voip.ms:5061")
+        )
+        val account = SipAccountRecords.decode(raw.toString()).accounts.single()
+        assertTrue(account.videoEnabled)
+    }
+
+    @Test fun legacyVideoDefaultIsReadOnlyUntilAnExplicitWritePersistsIt() {
+        val raw = JSONArray().put(line("a").put("domain", "toronto3.voip.ms")).put(line("b"))
+        val records = SipAccountRecords.decode(raw.toString())
+        val voip = records.accounts.first()
+        val other = records.accounts.last()
+        assertFalse(voip.videoEnabled)
+        assertTrue(other.videoEnabled)
+        // Saving an unrelated row does not write a key onto the untouched
+        // legacy row: the default stays a read-time default, no flip-back.
+        val untouchedEncoded = records.save(other.copy(displayName = "Office")).encode()
+        assertFalse(JSONArray(untouchedEncoded).getJSONObject(0).has("videoEnabled"))
+        assertEquals(false, SipAccountRecords.decode(untouchedEncoded).accounts.first().videoEnabled)
+        // Explicit user edits are written and win on read, both directions.
+        val voipOn = records.save(voip.copy(videoEnabled = true)).encode()
+        assertTrue(JSONArray(voipOn).getJSONObject(0).getBoolean("videoEnabled"))
+        assertTrue(SipAccountRecords.decode(voipOn).accounts.first().videoEnabled)
+        val otherOff = records.save(other.copy(videoEnabled = false)).encode()
+        assertFalse(JSONArray(otherOff).getJSONObject(1).getBoolean("videoEnabled"))
+        assertFalse(SipAccountRecords.decode(otherOff).accounts.last().videoEnabled)
+    }
+
+    @Test fun videoEnabledSaveKeepsUnknownExtraKeys() {
+        val raw = JSONArray().put(line("a").put("futureField", "keep-me").put("futureCount", 7))
+        val records = SipAccountRecords.decode(raw.toString())
+        val encoded = records.save(records.accounts.single().copy(videoEnabled = false)).encode()
+        val row = JSONArray(encoded).getJSONObject(0)
+        assertFalse(row.getBoolean("videoEnabled"))
+        assertEquals("keep-me", row.getString("futureField"))
+        assertEquals(7, row.getInt("futureCount"))
+        assertFalse(SipAccountRecords.decode(encoded).accounts.single().videoEnabled)
+    }
+
+    @Test fun unknownVideoEnabledValueStaysDisabledAcrossSave() {
+        for (value in listOf<Any>("true", 1, JSONObject.NULL)) {
+            val raw = JSONArray().put(line("a").put("videoEnabled", value)).put(line("b"))
+            val records = SipAccountRecords.decode(raw.toString())
+            val bad = records.accounts.first()
+            assertTrue("value=$value", bad.requiresPolicyReview)
+            assertFalse("value=$value", bad.enabled)
+            assertFalse("value=$value", bad.videoEnabled)
+            assertSame(records, records.save(bad.copy(enabled = true)))
+            val saved = records.save(records.accounts.last().copy(displayName = "Office"))
+            val encoded = saved.encode()
+            assertEquals(value, JSONArray(encoded).getJSONObject(0).get("videoEnabled"))
             val restored = SipAccountRecords.decode(encoded)
             assertEquals(listOf("b"), restored.accounts.filter { it.enabled }.map { it.id })
         }

@@ -2750,3 +2750,42 @@ are one string each).
   only). Wording note: "Off (system VPN in use)" under the card title
   (not literal "Built-in Tailscale: OFF ..." prefix); enabled+STOPPED
   keeps the pre-existing subtitle wording by design.
+
+## #750 Part B Slices 1+2 — videoEnabled persistence + catalogue + eligibility (helper44)
+
+Base `origin/main` 5826cc67b. Design from super inventory (134-super
+DESIGN.md). Diff 12 files +471/-41. No UI (Slices 3-5 follow).
+- `SipAccount.videoEnabled` (core-model, in-memory default true =
+  today's behavior; toString includes it). Persistence in
+  SipAccountRecords: write puts the key; read — explicit key wins
+  (non-Boolean explicit -> policy-review path, never silent opt-in);
+  MISSING key (legacy rows) defaults to
+  `!AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)`
+  (voip.ms -> false, every other/blank -> true). No migration pass or
+  marker: first explicit write fixes the value, untouched rows stay
+  unrewritten. Slice 3 editor MUST set new unknown-provider accounts
+  explicitly OFF (in-memory default true is not the editor default).
+- Single classifier moved verbatim sip-api -> core-model
+  (`org.evensteven.phone.model.AudioOnlyProviderPolicy`); sip-api
+  re-exports via typealias (no logic dup, no :data->:sip-api edge);
+  SipCallTransitions delegate unchanged in shape. Same normalization
+  (scheme/port/bracket strip, voip.ms + subdomains).
+- `VideoCapabilityPolicy` (sip-api): UNSUPPORTED iff audio-only rule;
+  SUPPORTED never returned (supportedDomains empty, documented);
+  UNKNOWN otherwise (never unsupported). Pure `videoButtonEligibility`:
+  no video account -> HIDDEN; not-capable selected line ->
+  GREY(NOT_VIDEO_LINE) (wins over OFFLINE); capable but offline ->
+  GREY(OFFLINE); else VISIBLE.
+- Seat 133-deepseek test-first (93a94e26 RED: unresolved
+  AudioOnlyProviderPolicy in core-model test compile) + feat 5a35138d,
+  loop timeout after suites green; tree harvested, coordinator review.
+- Verification (es-ship REAL builder, restored mid-slice): :core-model
+  17/0, :data 180/0 (SipAccountRecordsTest 26), :sip-api 310/0
+  (VideoCapabilityPolicyTest 4, VideoButtonEligibilityTest 6),
+  :app:testDebugUnitTest 1989/0 (-x verifyDebug16kNativeInputs stub
+  precedent; count vs seat's 2043 reflects #792 engine-baresip test
+  moves landing on main meanwhile). Locale parity failures=0,
+  catalog --check errors=0 (627), testtags 0.
+- Owed: Slice 3 (editor checkbox/info sheet), Slice 4 (dialpad/in-call
+  gating, needs #784 merged), Slice 5 (contacts/call-log buttons +
+  refusal turn-off flow); emulator/device proof per surface.
