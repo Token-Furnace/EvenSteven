@@ -27,6 +27,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -141,6 +142,7 @@ import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import org.evensteven.counterjoin.*
 
 sealed class CallPlacementResult {
     data object Placed : CallPlacementResult()
@@ -194,7 +196,13 @@ class UnifiedCallCoordinator(
      * falls back to another engine kind or reroutes to a cellular line.
      * An empty map means no provider: likewise fail-closed.
      */
-    sipEngineFactories: Map<SipEngineKind, (VoipEngineListener) -> SipEngine> = emptyMap()
+    sipEngineFactories: Map<SipEngineKind, (VoipEngineListener) -> SipEngine> = emptyMap(),
+    var counterJoinSplitSeam: CounterJoinSplitSeam? = null,
+    var splitSeam: CounterJoinSplitSeam? = null,
+    var seam: CounterJoinSplitSeam? = null,
+    var counterJoinSeam: CounterJoinSplitSeam? = null,
+    var counterJoinPacer: CounterJoinPacer? = null,
+    var counterJoinOfferState: CounterJoinOfferState? = null
 ) : VoipEngineListener {
 
     private val engineFactoryRegistry = SipEngineFactoryRegistry(sipEngineFactories)
@@ -519,6 +527,51 @@ class UnifiedCallCoordinator(
 
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
+    // Counter-join group registry (rowId -> group). Public for tests/inspection.
+    val counterJoinGroups: MutableMap<Any, CounterJoinGroup> = LinkedHashMap()
+    val cjGroups: MutableMap<Any, CounterJoinGroup> get() = counterJoinGroups
+    val counterJoinGroupRegistry: MutableMap<Any, CounterJoinGroup> get() = counterJoinGroups
+    val groupRegistry: MutableMap<Any, CounterJoinGroup> get() = counterJoinGroups
+
+    data class CounterJoinGroup(
+        val accountId: String,
+        val target: String,
+        val text: String,
+        val displayName: String
+    )
+
+    var pacer: CounterJoinPacer?
+        get() = counterJoinPacer
+        set(v) { counterJoinPacer = v }
+    var offerState: CounterJoinOfferState?
+        get() = counterJoinOfferState
+        set(v) { counterJoinOfferState = v }
+
+    private val cjActiveRuns = mutableListOf<CjRun>()
+    private val cjRunsByMessageId = mutableMapOf<String, CjRun>()
+    private val cjOfferReplacementText = mutableMapOf<String, String?>()
+    private val cjOfferChoice = mutableMapOf<String, Boolean>()
+
+    private data class CjRun(
+        val accountId: String,
+        val target: String,
+        val canonicalRemote: String,
+        val displayName: String,
+        val text: String,
+        val accountDomain: String,
+        val threadKey: String,
+        val pieces: List<String>,
+        val pacer: CounterJoinPacer,
+        val sequencer: CounterJoinSequencer,
+        val messageIds: MutableList<String?> = MutableList(pieces.size) { null },
+        val rowIds: MutableList<Any?> = MutableList(pieces.size) { null },
+        var kSent: Int = 0,
+        var stopped: Boolean = false,
+        var stopReason: CounterJoinSequencer.StopReason? = null,
+        val timers: MutableList<Job> = mutableListOf(),
+        val unansweredJobs: MutableMap<String, Job> = mutableMapOf()
+    )
+
     val availableLines: StateFlow<AvailableLinesSnapshot> = combine(
         simRepository.inventory,
         sipAccountRepository.accounts,
@@ -602,6 +655,13 @@ class UnifiedCallCoordinator(
                 incomingRing.setLabWavRingEngineActive(active != null)
             }
         }
+        // Sync counter-join seam aliases to a single canonical field.
+        if (counterJoinSplitSeam == null) {
+            counterJoinSplitSeam = splitSeam ?: seam ?: counterJoinSeam
+        }
+        splitSeam = counterJoinSplitSeam
+        seam = counterJoinSplitSeam
+        counterJoinSeam = counterJoinSplitSeam
         // #834 K19: the captions / WAV-tap switches apply to the LIVE call at
         // once. The first emission is only the value already in force at
         // startup, so it is dropped; every later change goes through one
@@ -1833,6 +1893,22 @@ class UnifiedCallCoordinator(
         engine?.applyAudioCodecPreferences(preferences)
     }
 
+    private fun cjSeam(): CounterJoinSplitSeam? =
+        counterJoinSplitSeam ?: splitSeam ?: seam ?: counterJoinSeam
+
+    private fun cjPacer(): CounterJoinPacer =
+        (counterJoinPacer ?: pacer ?: CounterJoinPacer({ SystemClock.elapsedRealtime() })).also {
+            if (counterJoinPacer == null) counterJoinPacer = it
+        }
+
+    private fun cjOfferState(): CounterJoinOfferState =
+        (counterJoinOfferState ?: offerState ?: CounterJoinOfferState()).also {
+            if (counterJoinOfferState == null) counterJoinOfferState = it
+        }
+
+    private fun cjToCjStatus(s: VoipMessageStatus): CjStatus =
+        runCatching { CjStatus.valueOf(s.name) }.getOrElse { CjStatus.UNKNOWN }
+
     fun sendSipMessage(
         accountId: String,
         target: String,
@@ -1892,14 +1968,50 @@ class UnifiedCallCoordinator(
             ?: return VoipMessageSendResult.Failed(engineInitError ?: appContext.getString(R.string.route_err_sip_engine))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
         val canonicalThreadKey = VoipMessageRepository.threadKeyOf(accountId, canonicalRemote, usableAccount.domain)
-        val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)
+
+        // Counter-join engagement: seam non-null + plan pieces >= 2.
+        val seam = cjSeam()
+        val offerKey = "$accountId|$cleanTarget|$cleanBody"
+        val chosenReplacement = counterJoinOfferChosenText(offerKey)
+        val effectiveBody = chosenReplacement ?: cleanBody
+        val plan = seam?.planPieces(effectiveBody)
+        if (seam != null && plan is Plan.Refused) {
+            // Over m=20 cap (or other split refusal): refused with clear message before any send.
+            return VoipMessageSendResult.Failed(appContext.getString(R.string.counterjoin_too_many_parts))
+        }
+        val pieces = (plan as? Plan.Pieces)?.bodies
+        if (seam != null && pieces != null && pieces.size >= 2) {
+            val pacer = cjPacer()
+            if (pacer.tryConsume(accountId, canonicalRemote) is CounterJoinPacer.Verdict.Refused) {
+                return VoipMessageSendResult.Failed(appContext.getString(R.string.counterjoin_pacer_refused))
+            }
+            val seq = CounterJoinSequencer { SystemClock.elapsedRealtime() }
+            seq.begin(pieces)
+            val run = CjRun(
+                accountId = accountId,
+                target = cleanTarget,
+                canonicalRemote = canonicalRemote,
+                displayName = displayName,
+                text = effectiveBody,
+                accountDomain = usableAccount.domain,
+                threadKey = canonicalThreadKey,
+                pieces = pieces,
+                pacer = pacer,
+                sequencer = seq
+            )
+            cjActiveRuns += run
+            return cjSendPiece(run, 0)
+        }
+
+        val legacyBody = effectiveBody
+        val msgId = eng.sendSipMessage(accountId, cleanTarget, legacyBody)
         val label = displayName.trim().ifBlank { canonicalRemote.substringBefore('@').ifBlank { canonicalRemote } }
         return if (msgId != null) {
             voipMessageRepository?.recordOutgoing(
                 accountId = accountId,
                 remoteAddress = canonicalRemote,
                 remoteDisplayName = label,
-                body = cleanBody,
+                body = legacyBody,
                 status = VoipMessageStatus.SENDING,
                 transport = VoipMessageTransport.SIP_SIMPLE,
                 externalId = msgId
@@ -1913,7 +2025,7 @@ class UnifiedCallCoordinator(
                 accountId = accountId,
                 remoteAddress = canonicalRemote,
                 remoteDisplayName = label,
-                body = cleanBody,
+                body = legacyBody,
                 status = VoipMessageStatus.FAILED,
                 transport = VoipMessageTransport.SIP_SIMPLE,
                 errorDetail = err
@@ -3968,7 +4080,9 @@ class UnifiedCallCoordinator(
         status: VoipMessageStatus,
         errorDetail: String
     ) {
-        val repo = voipMessageRepository ?: return
+        // Cancel unanswered timer for known pieces (counter-join).
+        cjRunsByMessageId[messageId]?.unansweredJobs?.remove(messageId)?.cancel()
+        val repo = voipMessageRepository
         val outcome = when (status) {
             VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED ->
                 SipMessageOutcomePolicy.Outcome.Accepted
@@ -3977,18 +4091,29 @@ class UnifiedCallCoordinator(
             VoipMessageStatus.UNKNOWN ->
                 SipMessageOutcomePolicy.Outcome.NotConfirmed
             // SENDING/QUEUED/RECEIVED carry no verdict to settle.
-            else -> return
+            else -> null
         }
-        // A callback can beat the row insert (engine thread vs this call);
-        // the repository holds the status for the unknown id and applies it
-        // on insert, so never drop it here.
-        val current = repo.getMessage(messageId)?.status ?: VoipMessageStatus.SENDING
-        val update = SipMessageOutcomePolicy.decide(current, outcome)
-        if (update == null) {
-            onSipLog("sip_message_status_settled status=$current")
-            return
+        if (repo != null && outcome != null) {
+            // A callback can beat the row insert (engine thread vs this call);
+            // the repository holds the status for the unknown id and applies it
+            // on insert, so never drop it here.
+            val current = repo.getMessage(messageId)?.status ?: VoipMessageStatus.SENDING
+            val update = SipMessageOutcomePolicy.decide(current, outcome)
+            if (update == null) {
+                onSipLog("sip_message_status_settled status=$current")
+            } else {
+                repo.updateStatus(messageId, update.status, update.errorDetail)
+            }
         }
-        repo.updateStatus(messageId, update.status, update.errorDetail)
+        val run = cjRunsByMessageId[messageId] ?: return
+        // Track successful final answers.
+        if (status == VoipMessageStatus.SENT || status == VoipMessageStatus.DELIVERED) {
+            val idx = run.messageIds.indexOf(messageId)
+            if (idx >= 0 && idx + 1 > run.kSent) run.kSent = idx + 1
+        }
+        val cjStatus = cjToCjStatus(status)
+        val step = run.sequencer.onStatus(messageId, cjStatus, errorDetail)
+        cjHandleStep(run, step)
     }
 
     /**
@@ -4372,6 +4497,164 @@ class UnifiedCallCoordinator(
             Log.w(TAG, "launchInCallActivity: startActivity failed", result.exceptionOrNull())
         }
     }
+
+    // ---- Counter-join wiring helpers ----
+
+    private fun cjSendPiece(run: CjRun, index: Int): VoipMessageSendResult {
+        if (run.stopped) {
+            return VoipMessageSendResult.Failed(appContext.getString(R.string.counterjoin_sent_k_of_m, run.kSent, run.pieces.size))
+        }
+        if (index > 0) {
+            when (val v = run.pacer.tryConsume(run.accountId, run.canonicalRemote)) {
+                is CounterJoinPacer.Verdict.Refused -> {
+                    cjStopRun(run, run.kSent, run.pieces.size, CounterJoinSequencer.StopReason.PacerRefused)
+                    return VoipMessageSendResult.Failed(appContext.getString(R.string.counterjoin_pacer_refused))
+                }
+                else -> Unit
+            }
+        }
+        val eng = ensureEngine()
+            ?: return VoipMessageSendResult.Failed(engineInitError ?: appContext.getString(R.string.route_err_sip_engine))
+        val piece = run.pieces[index]
+        val msgId = eng.sendSipMessage(run.accountId, run.target, piece)
+        if (msgId == null) {
+            cjStopRun(run, run.kSent, run.pieces.size, CounterJoinSequencer.StopReason.EngineRefused)
+            return VoipMessageSendResult.Failed(appContext.getString(R.string.route_err_sip_engine))
+        }
+        val label = run.displayName.trim().ifBlank { run.canonicalRemote.substringBefore('@').ifBlank { run.canonicalRemote } }
+        val recorded = voipMessageRepository?.recordOutgoing(
+            accountId = run.accountId,
+            remoteAddress = run.canonicalRemote,
+            remoteDisplayName = label,
+            body = piece,
+            status = VoipMessageStatus.SENDING,
+            transport = VoipMessageTransport.SIP_SIMPLE,
+            externalId = msgId
+        )
+        val rowId = recorded?.id ?: msgId
+        run.messageIds[index] = msgId
+        run.rowIds[index] = rowId
+        counterJoinGroups[rowId] = CounterJoinGroup(run.accountId, run.target, run.text, run.displayName)
+        val seqStep = run.sequencer.pieceDispatched(index + 1, msgId)
+        cjHandleStep(run, seqStep)
+        val timeout = CounterJoinPaceConfig.unansweredTimeoutMs
+        val job = scope.launch {
+            delay(timeout)
+            cjHandleUnanswered(run, msgId)
+        }
+        run.timers += job
+        run.unansweredJobs[msgId] = job
+        cjRunsByMessageId[msgId] = run
+        return VoipMessageSendResult.Dispatched(msgId, run.threadKey)
+    }
+
+    private fun cjHandleStep(run: CjRun, step: CounterJoinSequencer.Step) {
+        when (step) {
+            is CounterJoinSequencer.Step.SendNext -> {
+                val idx = step.pieceIndex - 1
+                val delayMs = step.delayMs
+                val job = scope.launch {
+                    if (delayMs > 0) delay(delayMs)
+                    cjSendPiece(run, idx)
+                }
+                run.timers += job
+            }
+            is CounterJoinSequencer.Step.Stopped -> {
+                cjStopRun(run, step.kSent, step.m, step.reason)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun cjHandleUnanswered(run: CjRun, msgId: String) {
+        if (run.stopped) return
+        run.unansweredJobs.remove(msgId)?.cancel()
+        val step = run.sequencer.unansweredTimeout(msgId)
+        cjHandleStep(run, step)
+    }
+
+    private fun cjStopRun(run: CjRun, kSent: Int, m: Int, reason: CounterJoinSequencer.StopReason) {
+        if (run.stopped) return
+        run.stopped = true
+        run.stopReason = reason
+        run.kSent = kSent
+        run.timers.forEach { it.cancel() }
+        val errorDetail = appContext.getString(R.string.counterjoin_sent_k_of_m, kSent, m)
+        for (i in kSent until run.pieces.size) {
+            val mid = run.messageIds[i] ?: continue
+            voipMessageRepository?.updateStatus(mid, VoipMessageStatus.FAILED, errorDetail)
+        }
+    }
+
+    // Public counter-join APIs
+    fun counterJoinResendWhole(rowId: Any): Boolean {
+        val group = counterJoinGroups[rowId] ?: return false
+        val seam = cjSeam()
+        val account = sipAccountRepository.getAccounts().firstOrNull { it.id == group.accountId }
+        val domain = account?.domain ?: ""
+        val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(group.target, domain)
+        val threadKey = VoipMessageRepository.threadKeyOf(group.accountId, canonicalRemote, domain)
+        val pacer = cjPacer()
+        val plan = seam?.planPieces(group.text)
+        if (seam != null && plan is Plan.Refused) {
+            return false
+        }
+        val pieces = (plan as? Plan.Pieces)?.bodies
+        if (seam == null || pieces == null || pieces.size < 2) {
+            return false
+        }
+        if (pacer.tryConsume(group.accountId, canonicalRemote) is CounterJoinPacer.Verdict.Refused) {
+            return false
+        }
+        val seq = CounterJoinSequencer { SystemClock.elapsedRealtime() }
+        seq.begin(pieces)
+        val run = CjRun(
+            accountId = group.accountId,
+            target = group.target,
+            canonicalRemote = canonicalRemote,
+            displayName = group.displayName,
+            text = group.text,
+            accountDomain = domain,
+            threadKey = threadKey,
+            pieces = pieces,
+            pacer = pacer,
+            sequencer = seq
+        )
+        cjActiveRuns += run
+        cjSendPiece(run, 0)
+        return true
+    }
+
+    fun counterJoinOfferDecision(accountId: String, target: String, body: String): CounterJoinOfferState.OfferDecision {
+        val seam = cjSeam()
+        val messageKey = "$accountId|${target.trim()}|${body.trim()}"
+        val analysis = seam?.analysis(body.trim())
+        val sendsAs = analysis?.sendsAsNPieces
+        val insteadOf = analysis?.insteadOfMPieces ?: 0
+        // store replacement text
+        cjOfferReplacementText[messageKey] = analysis?.replacement
+        val state = cjOfferState()
+        return state.decide(messageKey, sendsAs, insteadOf)
+    }
+
+    fun counterJoinOfferChoose(messageKey: String, original: Boolean) {
+        val state = cjOfferState()
+        if (original) {
+            state.chooseOriginal(messageKey)
+            cjOfferChoice[messageKey] = false
+        } else {
+            state.chooseReplacement(messageKey)
+            cjOfferChoice[messageKey] = true
+        }
+    }
+
+    fun counterJoinOfferChosenText(messageKey: String): String? {
+        val chosenReplacement = cjOfferChoice[messageKey] == true
+        return if (chosenReplacement) cjOfferReplacementText[messageKey] else null
+    }
+
+    fun counterJoinOfferMessageKey(accountId: String, target: String, body: String): String =
+        "$accountId|${target.trim()}|${body.trim()}"
 
     private companion object {
         const val TAG = "UnifiedCallCoordinator"
