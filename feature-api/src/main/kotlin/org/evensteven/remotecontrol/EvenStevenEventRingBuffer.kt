@@ -83,10 +83,11 @@ class EvenStevenEventRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
 }
 
 /**
- * Debug-only emitter core (issue #489): builds sanitized events, stamps the
+ * Emitter core (issue #489, #624 HOLD rework): builds sanitized events, stamps the
  * caller's clocks and forwards each one to [sink] exactly once. When
  * [enabled] is false every method returns early with zero emissions - this is
- * the release-inert seam (the Android layer flips it from `BuildConfig.DEBUG`).
+ * the runtime-switch seam (the Android layer flips it from the master switch,
+ * OFF by default, in every variant - one app, one build).
  *
  * Pure JVM and thread-safe: no android.* types, no I/O. Clocks are injected
  * lambdas so tests are deterministic.
