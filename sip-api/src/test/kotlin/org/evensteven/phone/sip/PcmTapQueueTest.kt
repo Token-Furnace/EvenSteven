@@ -738,4 +738,32 @@ class PcmTapQueueTest {
         assertFalse(result.backpressured)
         assertEquals(0L, leg.gapEpoch())
     }
+
+    // ------------------------------------------------------------------
+    // Native staging-ring overflow injection (#834 G1)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun tapGapInjectsOneOverflowGapAfterTheStagedAudio() {
+        val queue = PcmTapQueue("call")
+        produce(queue, PcmTapDirection.NEAR, 0, 320)
+        // A native ring below the queue overflowed: 480 samples lost at 8 kHz.
+        queue.tapGap("call", PcmTapDirection.NEAR, 480, 8000)
+        assertEquals(1L, queue.leg(PcmTapDirection.NEAR).gapEpoch())
+
+        val gaps = mutableListOf<GapEvent>()
+        val chunks = drainAll(queue, PcmTapDirection.NEAR, gaps)
+        // Pre-gap audio is delivered first, then exactly one gap.
+        assertEquals(320, chunks.sumOf { it.sampleCount })
+        val gap = gaps.single()
+        assertEquals(GapReason.OVERFLOW, gap.reason)
+        assertEquals(PcmTapDirection.NEAR, gap.direction)
+        assertEquals(480L, gap.droppedSamples)
+        assertEquals(60L, gap.droppedMs) // 480 samples at 8 kHz
+        assertEquals(8000, gap.sampleRateHz)
+        // FAR is untouched by a NEAR gap, and a foreign call key is ignored.
+        assertEquals(0L, queue.leg(PcmTapDirection.FAR).gapEpoch())
+        queue.tapGap("other-call", PcmTapDirection.NEAR, 160, 8000)
+        assertEquals(1L, queue.leg(PcmTapDirection.NEAR).gapEpoch())
+    }
 }

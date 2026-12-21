@@ -118,6 +118,16 @@ class PcmTapQueue(
         }
     }
 
+    override fun tapGap(
+        callKey: String,
+        direction: PcmTapDirection,
+        droppedSamples: Long,
+        sampleRateHz: Int,
+    ) {
+        if (callKey != this.callKey || !runningAtomic.get()) return
+        leg(direction).injectGap(GapReason.OVERFLOW, droppedSamples, sampleRateHz)
+    }
+
     /** The stream for [direction]; the same instance for the life of this queue. */
     fun leg(direction: PcmTapDirection): LegPcmStream =
         if (direction == PcmTapDirection.NEAR) nearLeg else farLeg
@@ -486,6 +496,31 @@ class LegPcmStream internal constructor(
     fun pause() {
         synchronized(lock) {
             pausedLocked = true
+        }
+    }
+
+    /**
+     * Injects one externally detected discontinuity (a native staging ring
+     * below this queue overflowed): [droppedSamples] were lost before they
+     * could be enqueued. The gap carries an empty sequence span (this ring
+     * never saw those samples) but the real dropped count and rate, so the
+     * decoder resets exactly as for a local overflow.
+     */
+    fun injectGap(reason: GapReason, droppedSamples: Long, sampleRateHz: Int) {
+        if (droppedSamples <= 0L) return
+        val wallTimeMs = nowMs()
+        synchronized(lock) {
+            if (closedAtomic.get()) return
+            val seq = nextProducedSeq
+            appendPendingGapLocked(
+                reason = reason,
+                firstSeq = seq,
+                lastSeq = seq - 1L,
+                droppedSamples = droppedSamples,
+                rateHz = if (sampleRateHz > 0) sampleRateHz else currentRateLocked,
+                wallTimeMs = wallTimeMs,
+                fillRatioAtEvent = fillRatioLocked(),
+            )
         }
     }
 

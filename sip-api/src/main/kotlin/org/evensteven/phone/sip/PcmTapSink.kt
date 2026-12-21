@@ -63,6 +63,15 @@ interface PcmTapSink {
     fun tapResumed(callKey: String, direction: PcmTapDirection) {}
 
     /**
+     * An externally detected discontinuity on [direction]: [droppedSamples]
+     * were lost before they could be enqueued (for example an overflow of a
+     * native staging ring below this sink). The sink expresses it as one gap
+     * so the decoder resets; [sampleRateHz] is the rate of the lost span.
+     * Default no-op: an engine without such a ring never calls it.
+     */
+    fun tapGap(callKey: String, direction: PcmTapDirection, droppedSamples: Long, sampleRateHz: Int) {}
+
+    /**
      * The microphone mute changed. While [muted] the NEAR direction must not
      * be transcribed; FAR keeps flowing.
      */
