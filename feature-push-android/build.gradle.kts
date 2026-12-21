@@ -30,4 +30,6 @@ dependencies {
     implementation(project(":feature-push"))
     // StateFlow bridge for the settings UI over the pure session state.
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
 }
