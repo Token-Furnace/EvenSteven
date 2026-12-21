@@ -557,4 +557,10 @@
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
+    <string name="captions_title">Live captions</string>
+    <string name="captions_subtitle">Show live captions during calls and keep the transcript with the call</string>
+    <string name="captions_engine_title">Caption engine</string>
+    <string name="captions_engine_subtitle">On-device engine used to transcribe call audio</string>
+    <string name="captions_engine_auto">Automatic</string>
+    <string name="captions_engine_unavailable">Not available in this build</string>
 </resources>

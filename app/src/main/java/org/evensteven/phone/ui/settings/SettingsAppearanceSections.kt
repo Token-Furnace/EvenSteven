@@ -42,8 +42,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.shell.ui.R as ShellR
+import org.evensteven.phone.data.CaptionsEngineAvailability
+import org.evensteven.phone.data.CaptionsEngineVerdict
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -208,6 +212,11 @@ internal fun AppearanceSettingsSection(
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit,
+    captionsEnabled: Boolean = false,
+    captionsEngine: CaptionsEngine = CaptionsEngine.AUTO,
+    onSetCaptionsEnabled: (Boolean) -> Unit = {},
+    onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
+    engineFree: Boolean = BuildConfig.ENGINE_FREE,
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {},
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
@@ -216,6 +225,8 @@ internal fun AppearanceSettingsSection(
     showSipLogs: Boolean,
     onToggleSipLogs: () -> Unit
 ) {
+    var showCaptionsEnginePicker by remember { mutableStateOf(false) }
+
     Spacer(Modifier.height(14.dp))
     HorizontalDivider()
     Spacer(Modifier.height(14.dp))
@@ -367,6 +378,37 @@ internal fun AppearanceSettingsSection(
         testTag = "settings_recording_switch"
     )
 
+    // #834 live captions: persisted toggle, default off like recording consent.
+    SettingsSwitchRow(
+        title = stringResource(R.string.captions_title),
+        subtitle = stringResource(R.string.captions_subtitle),
+        checked = captionsEnabled,
+        onCheckedChange = onSetCaptionsEnabled,
+        testTag = "settings_captions_switch"
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { showCaptionsEnginePicker = true }
+            .testTag("settings_captions_engine_row")
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.captions_engine_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = stringResource(R.string.captions_engine_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
     // NPU-transcript spike: developer toggle for the call-audio tap. Default
     // off; while off the tap performs no I/O at all (see TranscriptTap).
     SettingsSwitchRow(
@@ -421,6 +463,18 @@ internal fun AppearanceSettingsSection(
     Spacer(Modifier.height(8.dp))
     TextButton(onClick = onToggleSipLogs) {
         Text(if (showSipLogs) "SIP Log ▲" else "SIP Log ▼")
+    }
+
+    if (showCaptionsEnginePicker) {
+        CaptionsEnginePickerDialog(
+            current = captionsEngine,
+            engineFree = engineFree,
+            onSelect = { engine ->
+                onSetCaptionsEngine(engine)
+                showCaptionsEnginePicker = false
+            },
+            onDismiss = { showCaptionsEnginePicker = false }
+        )
     }
 }
 
@@ -529,3 +583,106 @@ internal fun RecordingsSettingsSection(
         )
     }
 }
+
+/**
+ * Captions engine picker (#834, DESIGN-C 4.2). Lists AUTO, MOONSHINE,
+ * MLKIT_BASIC and MLKIT_ADVANCED; entries this build cannot run are disabled
+ * with the availability reason, ML Kit entries are hidden entirely in
+ * engine-free builds, and the current selection is marked. Selecting an
+ * available entry reports it through [onSelect]; [onDismiss] closes without
+ * changing anything.
+ */
+@Composable
+private fun CaptionsEnginePickerDialog(
+    current: CaptionsEngine,
+    engineFree: Boolean,
+    onSelect: (CaptionsEngine) -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.captions_engine_title)) },
+        text = {
+            Column {
+                CaptionsEngine.entries.forEach { engine ->
+                    val mlKit =
+                        engine == CaptionsEngine.MLKIT_BASIC || engine == CaptionsEngine.MLKIT_ADVANCED
+                    // engine-free builds carry no Google deps: never offer ML Kit.
+                    if (engineFree && mlKit) return@forEach
+                    val verdict = CaptionsEngineAvailability.verdict(engine, engineFree)
+                    val available = verdict is CaptionsEngineVerdict.Available
+                    val engineLabelText =
+                        if (engine == CaptionsEngine.AUTO) {
+                            stringResource(R.string.captions_engine_auto)
+                        } else {
+                            engine.name
+                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                when (engine) {
+                                    CaptionsEngine.AUTO ->
+                                        Modifier.clickable(enabled = available) { onSelect(engine) }
+                                            .testTag("settings_captions_row_auto")
+                                            .semantics { contentDescription = engineLabelText }
+                                    CaptionsEngine.MOONSHINE ->
+                                        Modifier.clickable(enabled = available) { onSelect(engine) }
+                                            .testTag("settings_captions_row_moonshine")
+                                            .semantics { contentDescription = engineLabelText }
+                                    CaptionsEngine.MLKIT_BASIC ->
+                                        Modifier.clickable(enabled = available) { onSelect(engine) }
+                                            .testTag("settings_captions_row_mlkit_basic")
+                                            .semantics { contentDescription = engineLabelText }
+                                    CaptionsEngine.MLKIT_ADVANCED ->
+                                        Modifier.clickable(enabled = available) { onSelect(engine) }
+                                            .testTag("settings_captions_row_mlkit_advanced")
+                                            .semantics { contentDescription = engineLabelText }
+                                }
+                            )
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = current == engine,
+                            onClick = null,
+                            enabled = available,
+                            modifier =
+                            when (engine) {
+                                CaptionsEngine.AUTO -> Modifier.testTag("settings_captions_radio_auto")
+                                CaptionsEngine.MOONSHINE -> Modifier.testTag("settings_captions_radio_moonshine")
+                                CaptionsEngine.MLKIT_BASIC -> Modifier.testTag("settings_captions_radio_mlkit_basic")
+                                CaptionsEngine.MLKIT_ADVANCED -> Modifier.testTag("settings_captions_radio_mlkit_advanced")
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = engineLabelText,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (!available) {
+                                Text(
+                                    text = stringResource(R.string.captions_engine_unavailable),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("settings_captions_picker_cancel")
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+

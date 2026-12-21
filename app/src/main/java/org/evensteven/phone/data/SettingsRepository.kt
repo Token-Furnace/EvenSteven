@@ -4,9 +4,11 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -63,7 +65,8 @@ class SettingsRepository(context: Context) {
     private fun load(): AppSettings {
         val base = SettingsSnapshotMapper.map(
             values = prefs.all,
-            themeMode = shellPreferences.themeMode
+            themeMode = shellPreferences.themeMode,
+            captionsDefault = BuildConfig.DEBUG
         )
         // #36 screening policy decodes from the same prefs map via its codec
         // (rebased onto the #211 mapper load; AppSettings defaults stay fail-open).
@@ -297,6 +300,20 @@ class SettingsRepository(context: Context) {
 
     fun isRecordingConsentEnabled(): Boolean = _settings.value.recordingConsentEnabled
 
+    fun setCaptionsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CAPTIONS, enabled).apply()
+        _settings.value = _settings.value.copy(captionsEnabled = enabled)
+    }
+
+    fun isCaptionsEnabled(): Boolean = _settings.value.captionsEnabled
+
+    fun setCaptionsEngine(engine: CaptionsEngine) {
+        prefs.edit().putString(KEY_CAPTIONS_ENGINE, engine.name).apply()
+        _settings.value = _settings.value.copy(captionsEngine = engine)
+    }
+
+    fun captionsEngine(): CaptionsEngine = _settings.value.captionsEngine
+
     fun setTranscriptTapEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
         _settings.value = _settings.value.copy(transcriptTapEnabled = enabled)
@@ -407,6 +424,8 @@ class SettingsRepository(context: Context) {
         private const val KEY_PUSH_RFC8599 = SettingsSnapshotMapper.KEY_PUSH_RFC8599
         private const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
+        private const val KEY_CAPTIONS = SettingsSnapshotMapper.KEY_CAPTIONS
+        private const val KEY_CAPTIONS_ENGINE = SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE
         private const val KEY_TRANSCRIPT_TAP = SettingsSnapshotMapper.KEY_TRANSCRIPT_TAP
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED

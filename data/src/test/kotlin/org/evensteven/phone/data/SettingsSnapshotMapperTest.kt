@@ -2,6 +2,7 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -233,6 +234,53 @@ class SettingsSnapshotMapperTest {
         assertNull(SettingsSnapshotMapper.map(emptyMap()).sipEngineChoiceRaw)
         assertNull(
             SettingsSnapshotMapper.map(mapOf<String, Any?>("sip_engine_choice" to null)).sipEngineChoiceRaw
+        )
+    }
+
+    @Test
+    fun captionsDefault_injectedByCallerOnlyWinsWhenAbsent() {
+        assertTrue(SettingsSnapshotMapper.map(emptyMap(), captionsDefault = true).captionsEnabled)
+        assertFalse(SettingsSnapshotMapper.map(emptyMap()).captionsEnabled)
+    }
+
+    @Test
+    fun captionsEnabled_storedValueBeatsInjectedDefault() {
+        // Persisted false beats the lab (debug) default true.
+        assertFalse(
+            SettingsSnapshotMapper.map(
+                mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to false),
+                captionsDefault = true
+            ).captionsEnabled
+        )
+        // Persisted true beats the release default false.
+        assertTrue(
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to true)).captionsEnabled
+        )
+    }
+
+    @Test
+    fun captionsEnabled_wrongTypeFallsToInjectedDefault() {
+        assertTrue(
+            SettingsSnapshotMapper.map(
+                mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to "true"),
+                captionsDefault = true
+            ).captionsEnabled
+        )
+        assertFalse(
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to 1)).captionsEnabled
+        )
+    }
+
+    @Test
+    fun captionsEngine_decodesStoredNameWithAutoFallback() {
+        assertEquals(CaptionsEngine.AUTO, SettingsSnapshotMapper.map(emptyMap()).captionsEngine)
+        assertEquals(
+            CaptionsEngine.MOONSHINE,
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "MOONSHINE")).captionsEngine
+        )
+        assertEquals(
+            CaptionsEngine.AUTO,
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "NOT_AN_ENGINE")).captionsEngine
         )
     }
 }
