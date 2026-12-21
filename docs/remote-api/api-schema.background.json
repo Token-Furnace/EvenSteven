@@ -5558,7 +5558,7 @@
         "type": [
          "null"
         ],
-        "description": "Opaque token or truthful null (NEVER COLLECTED per Steve ruling 17:48Z (4): credential-class tokens are not captured in any answer and never echoed; null or absent means no token in this answer) for explicit session.resume; absent-or-null allowed when resumable=true, presence no longer required; a token STRING here is INVALID (leak)."
+        "description": "Truthful null (NEVER COLLECTED per Steve ruling 17:48Z (4): credential-class tokens are not captured in any answer and never echoed; null or absent means no token in this answer) for explicit session.resume; absent-or-null allowed when resumable=true, presence no longer required; a token STRING here is INVALID (leak)."
        },
        "resume": {
         "enum": [

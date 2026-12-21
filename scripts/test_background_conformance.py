@@ -1224,8 +1224,10 @@ def test_nd70_text_send_payload_invalid():
 
 
 # ---------------------------------------------------------------- OW: owner hard constraints, envelope, E-spec, gaps
-# OW04, OW11, OW35, OW43, OW47 are expected to FAIL against the draft as
-# written (owner/description rule, schema accepts). See FINDINGS.md F-ids.
+# OW04, OW11 are expected to FAIL against the draft as written
+# (by-design deviations; shim asserts exactly this set). OW35/OW43 were
+# closed by hardening; OW47 was re-aimed by the P2-A resumeToken
+# never-collected amendment (absent/null VALID, string INVALID).
 
 def test_ow01_envelope_identical_to_base():
     for name in ["wireRequest", "wireResponse"]:
