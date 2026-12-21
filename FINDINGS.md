@@ -2817,8 +2817,8 @@ Diff vs #802 tip: 24 files +649/-47 (19 localepar files are 7 strings each).
   label reuses the sheet title string after a hardcoded-pure parity hit).
 - Catalog: 4 new entries (checkbox/info/copy/close) in
   settings-accounts-network partial; shifted refs updated for editor
-  insertions; regenerated (entries=631 on this branch incl. #802's 627
-  base +4). RED-on-base recorded (test commit alone: unresolved
+  insertions; regenerated (+4 entries vs base; errors=0).
+  RED-on-base recorded (test commit alone: unresolved
   presentation symbols on builder). Verification (es-ship real builder):
   targeted video-control+settings classes 78/0 earlier in slice; full
   :app:testDebugUnitTest 1998/0; locale parity failures=0; catalog
