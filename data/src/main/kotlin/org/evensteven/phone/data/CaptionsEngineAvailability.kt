@@ -25,14 +25,21 @@ object CaptionsEngineAvailability {
     /**
      * Availability of [engine] in this build. [engineFree] marks the
      * engine-free build flavour: ML Kit options are never offered there
-     * (no Google deps).
+     * (no Google deps). [mlkitBundled] mirrors `-PmlkitEngine`: without it the
+     * ML Kit backends are honestly unavailable even in a non-engineFree build.
      */
-    fun verdict(engine: CaptionsEngine, engineFree: Boolean): CaptionsEngineVerdict =
+    fun verdict(
+        engine: CaptionsEngine,
+        engineFree: Boolean,
+        mlkitBundled: Boolean = false,
+    ): CaptionsEngineVerdict =
         when (engine) {
             CaptionsEngine.AUTO -> CaptionsEngineVerdict.Available
             CaptionsEngine.MLKIT_BASIC, CaptionsEngine.MLKIT_ADVANCED ->
                 if (engineFree) {
                     CaptionsEngineVerdict.Unavailable("not available in this build")
+                } else if (mlkitBundled) {
+                    CaptionsEngineVerdict.Available
                 } else {
                     CaptionsEngineVerdict.Unavailable("engine not bundled in this build")
                 }
@@ -47,7 +54,7 @@ object CaptionsEngineAvailability {
      * resolves to [CaptionsEngine.AUTO] itself. Keep the order in this one
      * function so a later slice reorders a single line.
      */
-    fun resolveAuto(engineFree: Boolean): CaptionsEngine {
+    fun resolveAuto(engineFree: Boolean, mlkitBundled: Boolean = false): CaptionsEngine {
         val candidates =
             listOf(
                 CaptionsEngine.MLKIT_ADVANCED,
@@ -55,7 +62,7 @@ object CaptionsEngineAvailability {
                 CaptionsEngine.MLKIT_BASIC,
             )
         for (engine in candidates) {
-            if (verdict(engine, engineFree) is CaptionsEngineVerdict.Available) return engine
+            if (verdict(engine, engineFree, mlkitBundled) is CaptionsEngineVerdict.Available) return engine
         }
         return CaptionsEngine.AUTO
     }

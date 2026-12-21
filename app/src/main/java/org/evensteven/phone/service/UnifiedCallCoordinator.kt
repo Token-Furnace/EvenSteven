@@ -3600,8 +3600,18 @@ class UnifiedCallCoordinator(
             connectElapsedMs = SystemClock.elapsedRealtime(),
             initialGeneration = generation,
             // Spike stub backends are placeholders until slices F (Moonshine)
-            // and H (ML Kit) land real engines.
-            backendFactory = { _ -> listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) },
+            // and H (ML Kit) land real engines. The ML Kit catalog is empty in
+            // builds without -PmlkitEngine (stub twin) and adds one PULL
+            // backend per mode when the engine is compiled in.
+            backendFactory = { backendContext ->
+                listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
+                    mlKitBackends(
+                        context = appContext,
+                        sink = backendContext.sink,
+                        listener = backendContext.listener,
+                        generation = backendContext.generation,
+                    )
+            },
             requested = requestedCaptionBackend(),
             onLiveCaptions = { live ->
                 if (_sipActiveCall.value?.callId == callKey) _liveCaptions.value = live

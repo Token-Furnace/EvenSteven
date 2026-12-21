@@ -70,4 +70,29 @@ class CaptionsEngineAvailabilityTest {
         assertEquals(CaptionsEngine.AUTO, CaptionsEngineAvailability.resolveAuto(engineFree = false))
         assertEquals(CaptionsEngine.AUTO, CaptionsEngineAvailability.resolveAuto(engineFree = true))
     }
+
+    @Test
+    fun mlkitBundledMakesMlKitAvailableOutsideEngineFree() {
+        assertEquals(
+            CaptionsEngineVerdict.Available,
+            CaptionsEngineAvailability.verdict(
+                CaptionsEngine.MLKIT_BASIC, engineFree = false, mlkitBundled = true
+            )
+        )
+        // engineFree still wins: no Google deps in that build, ever.
+        assertEquals(
+            CaptionsEngineVerdict.Unavailable("not available in this build"),
+            CaptionsEngineAvailability.verdict(
+                CaptionsEngine.MLKIT_BASIC, engineFree = true, mlkitBundled = true
+            )
+        )
+    }
+
+    @Test
+    fun resolveAutoPrefersAdvancedWhenMlKitIsBundled() {
+        assertEquals(
+            CaptionsEngine.MLKIT_ADVANCED,
+            CaptionsEngineAvailability.resolveAuto(engineFree = false, mlkitBundled = true)
+        )
+    }
 }

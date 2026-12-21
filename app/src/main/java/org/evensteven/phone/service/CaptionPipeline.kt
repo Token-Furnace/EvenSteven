@@ -23,6 +23,18 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
+ * Everything a caption backend may need from the pipeline that serves it
+ * (#834): the keyed caption sink, the transcription listener for availability
+ * events, and the current call generation so engine events carry the epoch the
+ * store validates against.
+ */
+class CaptionBackendContext(
+    val sink: CaptionSink,
+    val listener: TranscriptionListener,
+    val generation: () -> Long,
+)
+
+/**
  * #834 foundation: one per-call captions pipeline owned by
  * [UnifiedCallCoordinator] (DESIGN-A 4/4b, DESIGN-C 1/5).
  *
@@ -46,11 +58,12 @@ class CaptionPipeline(
     private val connectElapsedMs: Long,
     initialGeneration: Long,
     /**
-     * Builds the backend list for this call. The [CaptionSink] is the
-     * pipeline's store, so a backend that emits keyed captions writes straight
-     * into the coordinator-owned live model.
+     * Builds the backend list for this call. The [CaptionBackendContext] carries
+     * the pipeline's store (a backend that emits keyed captions writes straight
+     * into the coordinator-owned live model), its listener and the current
+     * generation.
      */
-    private val backendFactory: (CaptionSink) -> List<Transcriber>,
+    private val backendFactory: (CaptionBackendContext) -> List<Transcriber>,
     /** Explicit engine choice from settings; null keeps the legacy stub order. */
     private val requested: TranscriptionBackendId? = null,
     private val onLiveCaptions: (LiveCaptions) -> Unit = {},
@@ -107,7 +120,11 @@ class CaptionPipeline(
         }
     }
 
-    private val engine = TranscriptionEngine(backendFactory(store), listener, requested)
+    private val engine = TranscriptionEngine(
+        backendFactory(CaptionBackendContext(store, listener, { generation.get() })),
+        listener,
+        requested,
+    )
 
     private val threads = ArrayList<Thread>(2)
     private val legsRunning = AtomicInteger(0)

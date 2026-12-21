@@ -218,6 +218,7 @@ internal fun AppearanceSettingsSection(
     onSetCaptionsEnabled: (Boolean) -> Unit = {},
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
     engineFree: Boolean = BuildConfig.ENGINE_FREE,
+    mlkitEngine: Boolean = BuildConfig.MLKIT_ENGINE,
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {},
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
@@ -470,6 +471,7 @@ internal fun AppearanceSettingsSection(
         CaptionsEnginePickerDialog(
             current = captionsEngine,
             engineFree = engineFree,
+            mlkitEngine = mlkitEngine,
             onSelect = { engine ->
                 onSetCaptionsEngine(engine)
                 showCaptionsEnginePicker = false
@@ -597,6 +599,7 @@ internal fun RecordingsSettingsSection(
 private fun CaptionsEnginePickerDialog(
     current: CaptionsEngine,
     engineFree: Boolean,
+    mlkitEngine: Boolean,
     onSelect: (CaptionsEngine) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -611,7 +614,7 @@ private fun CaptionsEnginePickerDialog(
                         engine == CaptionsEngine.MLKIT_BASIC || engine == CaptionsEngine.MLKIT_ADVANCED
                     // engine-free builds carry no Google deps: never offer ML Kit.
                     if (engineFree && mlKit) return@forEach
-                    val verdict = CaptionsEngineAvailability.verdict(engine, engineFree)
+                    val verdict = CaptionsEngineAvailability.verdict(engine, engineFree, mlkitEngine)
                     val available = verdict is CaptionsEngineVerdict.Available
                     val engineLabelText =
                         if (engine == CaptionsEngine.AUTO) {
