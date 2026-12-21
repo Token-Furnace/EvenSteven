@@ -31,7 +31,7 @@ class EvenStevenEventsGateTest {
     fun tearDown() {
         EvenStevenEvents.sinkOverride = null
         EvenStevenEvents.monoClockForTest = null
-        EvenStevenEvents.gateProvider = { org.evensteven.phone.BuildConfig.DEBUG }
+        EvenStevenEvents.gateProvider = { false }
         EvenStevenEvents.setEnabled(false)
         EvenStevenEvents.clear()
     }

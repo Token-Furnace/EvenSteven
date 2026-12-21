@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -21,7 +20,7 @@ import org.evensteven.remotecontrol.EvenStevenFrameStream
 import org.evensteven.remotecontrol.EvenStevenFrameWatchdog
 
 /**
- * #489 T3: live-call figures stream + debug call-mode switch.
+ * #489 T3: live-call figures stream + runtime call-mode switch.
  *
  * One 500 ms loop in the coordinator's existing Main scope drives two cadences:
  *  - [EvenStevenEvent.Stats] every 1 s while a SIP call is in a non-idle phase
@@ -30,20 +29,21 @@ import org.evensteven.remotecontrol.EvenStevenFrameWatchdog
  *  - [EvenStevenFrameWatchdog.tick] every 500 ms, only while video is active,
  *    so the 2 s no-frame rule is detected on the first check after it elapses.
  *
- * Everything is debug-only and double-gated: [EvenStevenEventStreamGate]
- * requires `BuildConfig.DEBUG` AND the persisted master switch, consulted
- * before every emission, so flipping the switch off mid-call silences the
- * stream within one tick. Release builds are inert by construction.
+ * One app, one build: the stream exists in every variant and [EvenStevenEventStreamGate]
+ * is a pure runtime switch - the persisted master switch, OFF by default,
+ * consulted before every emission, so flipping the switch off mid-call silences
+ * the stream within one tick. Nothing is compile-time-gated; a build with the
+ * switch off emits nothing because the gate is off, not because of the variant.
  */
 
-/** Single source of truth for "may the debug stream emit right now". */
+/** Single source of truth for "may the debug stream emit right now": the runtime master switch. */
 internal object EvenStevenEventStreamGate {
     /**
-     * Release is always off, whatever is stored: the debug build flag is
-     * compile-time false there. In debug the stored switch decides
-     * (default on).
+     * OFF by default and the only decision: the persisted switch decides,
+     * in every variant. There is deliberately no build-type term: one app,
+     * one build, runtime debug mode.
      */
-    fun enabled(debugBuild: Boolean, prefEnabled: Boolean): Boolean = debugBuild && prefEnabled
+    fun enabled(prefEnabled: Boolean): Boolean = prefEnabled
 }
 
 /** Which call phases keep the figures ticker running. */
@@ -200,7 +200,6 @@ internal class EvenStevenCallEventStream(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val watchdog: EvenStevenFrameWatchdog = EvenStevenFrameWatchdog(),
     private val planner: EvenStevenTickPlanner = EvenStevenTickPlanner(),
-    private val debugBuild: Boolean = BuildConfig.DEBUG,
 ) {
 
     /**
@@ -304,12 +303,13 @@ internal class EvenStevenCallEventStream(
 
     /**
      * Feeds the watchdog from the in-call TextureViews (remote -> SHOWN,
-     * preview -> SENT). Debug builds only; the listener only counts texture
-     * updates, it never touches the surface content or lifecycle. Views are
-     * accepted as Any? so the coordinator keeps no UI type dependency.
+     * preview -> SENT). Attached only while the stream is switched on; the
+     * listener only counts texture updates, it never touches the surface
+     * content or lifecycle. Views are accepted as Any? so the coordinator
+     * keeps no UI type dependency.
      */
     fun attachRendererWindows(remote: Any?, preview: Any?) {
-        if (!debugBuild) return
+        if (!isEnabled()) return
         (remote as? TextureView)?.surfaceTextureListener = rendererListener(EvenStevenFrameStream.SHOWN)
         (preview as? TextureView)?.surfaceTextureListener = rendererListener(EvenStevenFrameStream.SENT)
     }

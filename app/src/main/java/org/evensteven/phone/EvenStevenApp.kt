@@ -357,13 +357,11 @@ class EvenStevenApp : Application() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         settingsRepository = SettingsRepository(this)
-        // Debug-only EvenStevenEvent stream (issue #489): effective gate is
-        // DEBUG && persisted master switch, consulted per emission. Release inert.
+        // #624 HOLD rework: runtime master switch (pref debugEventStreamEnabled,
+        // OFF by default) is the single source of truth in every variant,
+        // consulted per emission. No build-type term: one app, one build.
         EvenStevenEvents.gateProvider = {
-            EvenStevenEventStreamGate.enabled(
-                debugBuild = BuildConfig.DEBUG,
-                prefEnabled = settingsRepository.current.debugEventStreamEnabled,
-            )
+            EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
         }
         EvenStevenEvents.setEnabled(EvenStevenEvents.isGateEnabled())
         // #489 W4: session manager + pairing store. Transport (W1/W5) sets
@@ -371,6 +369,13 @@ class EvenStevenApp : Application() {
         // onSessionOpened/onRequestObserved; nothing listens until then.
         remoteControlSessionManager =
             org.evensteven.phone.remote.RemoteControlSessionManager()
+        // #624 HOLD rework: an authenticated remote-control session auto-enables
+        // the debug event stream (#507 pattern) and session end auto-offs it;
+        // both go through the same master switch as the person-at-phone toggle
+        // (SettingsRepository.setDebugEventStreamEnabled, uiapi's seam).
+        remoteControlSessionManager.onEventStreamAutoEnable = { enable ->
+            settingsRepository.setDebugEventStreamEnabled(enable)
+        }
         // #489 W6: banner tap / kill switch / idle timeout close the W1
         // listener (contract: tapping the indicator ends the session).
         remoteControlSessionManager.onStopRequested = {

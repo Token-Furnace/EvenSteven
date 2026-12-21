@@ -47,7 +47,6 @@ class EvenStevenCallEventStreamTest {
         dispatcher = dispatcher(sink),
         isEnabled = enabled,
         clock = { now },
-        debugBuild = true,
     )
 
     private fun call(
@@ -110,20 +109,20 @@ class EvenStevenCallEventStreamTest {
         sink.events.filterIsInstance<EvenStevenEvent.Stats>()
 
     // ------------------------------------------------------------------
-    // debug call-mode switch (release inert)
+    // runtime call-mode switch (#624 HOLD rework: one app, one build, OFF
+    // by default, no build-type term anywhere in the gate)
     // ------------------------------------------------------------------
 
     @Test
-    fun gate_release_build_is_always_off_whatever_is_stored() {
-        assertFalse(EvenStevenEventStreamGate.enabled(debugBuild = false, prefEnabled = true))
-        assertFalse(EvenStevenEventStreamGate.enabled(debugBuild = false, prefEnabled = false))
+    fun gate_off_by_default_with_fresh_prefs() {
+        assertFalse(AppSettings().debugEventStreamEnabled)
+        assertFalse(EvenStevenEventStreamGate.enabled(prefEnabled = false))
     }
 
     @Test
-    fun gate_debug_build_follows_the_stored_switch_default_on() {
-        assertTrue(AppSettings().debugEventStreamEnabled)
-        assertTrue(EvenStevenEventStreamGate.enabled(debugBuild = true, prefEnabled = true))
-        assertFalse(EvenStevenEventStreamGate.enabled(debugBuild = true, prefEnabled = false))
+    fun gate_follows_the_runtime_switch_and_has_no_build_term() {
+        assertTrue(EvenStevenEventStreamGate.enabled(prefEnabled = true))
+        assertFalse(EvenStevenEventStreamGate.enabled(prefEnabled = false))
     }
 
     // ------------------------------------------------------------------
