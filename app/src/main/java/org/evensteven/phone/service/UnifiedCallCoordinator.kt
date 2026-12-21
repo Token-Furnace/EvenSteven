@@ -65,6 +65,7 @@ import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.VoipMessage
+import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.model.AvailableLinesSnapshot
@@ -3567,14 +3568,34 @@ class UnifiedCallCoordinator(
             voipMessageRepository?.markThreadRead(saved.threadKey)
         } else {
             val lineLabel = sipAccountRepository.getAccount(saved.accountId)?.effectiveLabel ?: "SIP"
+            // Counter-join (#747): the notification shows the joined text once
+            // a set completes; until then the piece body with its counter.
+            val body = notificationBodyFor(saved).ifEmpty {
+                appContext.getString(R.string.messages_mms_picture_message)
+            }
             SipForegroundService.showIncomingMessageNotification(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
-                body = saved.body.ifBlank { appContext.getString(R.string.messages_mms_picture_message) },
+                body = body,
                 threadKey = saved.threadKey
             )
         }
+    }
+
+    /**
+     * Notification body for an incoming message: the joined text once the
+     * counter-join set completes on this arrival, otherwise the piece body
+     * with its counter (provider/token-route messages: unchanged body).
+     */
+    private fun notificationBodyFor(saved: VoipMessage): String {
+        if (saved.transport != VoipMessageTransport.SIP_SIMPLE ||
+            saved.direction != VoipMessageDirection.INCOMING
+        ) {
+            return saved.body
+        }
+        val rows = voipMessageRepository?.getMessagesForThread(saved.threadKey).orEmpty()
+        return JoinNotificationPolicy.notificationBody(saved, rows)
     }
 
     override fun onSipMessageStateChanged(

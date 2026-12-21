@@ -1697,8 +1697,10 @@ private fun EvenStevenMainScreen(
                     // Carrier rows are provider-owned; deletion is out of
                     // scope for the history merge (no-op, close-only UI).
                     if (!isCarrier) {
-                        app.voipMessageRepository.deleteMessage(msgId)
-                        app.providerMessages.forget(listOf(msgId))
+                        // A joined bubble id names its piece rows; delete them all.
+                        val ids = org.evensteven.phone.ui.messages.resolveDeleteMessageIds(msgId)
+                        ids.forEach { app.voipMessageRepository.deleteMessage(it) }
+                        app.providerMessages.forget(ids)
                     }
                 },
                 onDeleteThread = {

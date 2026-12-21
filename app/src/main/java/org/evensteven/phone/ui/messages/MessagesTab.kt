@@ -119,7 +119,19 @@ fun MessageThreadSheet(
     // Render with the freshly computed availability (same value the effect stores).
     val effectiveState = threadState.copy(isOnline = online)
 
-    val messageItems = remember(messages) { messages.toMessageItems() }
+    // Counter-join receive presentation (#747): SIP threads render the joiner
+    // presentation of the stored rows (joined set -> one bubble at piece 1,
+    // incomplete sets keep every piece with its counter); carrier/MMS/blocked
+    // threads keep the plain row mapping untouched. Participation is filtered
+    // per row (incoming SIP_SIMPLE only), so mixed threads keep every
+    // provider-route row as an individual bubble in order.
+    val messageItems = remember(messages, conversation, isCarrier, isBlockedThread) {
+        if (!isCarrier && !isBlockedThread && !conversation.threadKey.startsWith("mms:")) {
+            messages.toJoinPresentedItems()
+        } else {
+            messages.toMessageItems()
+        }
+    }
 
     DisposableEffect(conversation.threadKey) {
         onActiveThreadChanged(conversation.threadKey)
