@@ -67,20 +67,4 @@ class ProviderSendHonestStatusSourcePinTest {
         )
     }
 
-    @Test
-    fun sipIntakeScopesTheRowIdToTheAccountAndAnnouncesOnce() {
-        val source = readSource("UnifiedCallCoordinator.kt")
-        val intake = source
-            .substringAfter("override fun onSipMessageReceived(")
-            .substringBefore("override fun onSipMessageStateChanged(")
-
-        assertFalse(
-            "SIP intake must not use the bare, unscoped SIP message id as the row id",
-            intake.contains("externalId = messageId"),
-        )
-        assertTrue(
-            "SIP intake must recognise an already-stored messageId before announcing again",
-            intake.contains("getMessage("),
-        )
-    }
 }

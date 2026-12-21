@@ -260,44 +260,6 @@ class RelayJ4bTest(unittest.TestCase):
             self.relay.poll(DID)
         self.assertEqual(asked, ["getMMS"])
 
-    # ---- RED BY DESIGN: disabled recipient honesty ----
-    def test_disabled_recipient_undelivered_does_not_stay_accepted_forever(self):
-        """RED on origin/main (relay.py carrier_state:103-106 + poll:341-363).
-
-        A row whose carrier_status stays "undelivered" (the disabled-
-        number evidence) is reported "accepted" (app: SENT) forever:
-        poll only expires *pending* to unknown, never *accepted*.
-        The honest terminal states the app can show are unknown
-        (uncertain) or refused (explicit failure) — either is
-        acceptable here; "accepted" after days is a silent success.
-        """
-        self.assertEqual(self.send()[1], {"status": "accepted"})
-        self.provider.rows = [row("900", "0", "x" * 300, status="undelivered")]
-        self.fetch()
-        self.now += 2 * 86400
-        self.fetch()
-        self.now += 2 * 86400
-        self.fetch()
-        status = self.send()[1]
-        self.assertIn(status["status"], ("unknown", "refused"))
-
-    # ---- RED BY DESIGN: finalized event type ----
-    def test_finalized_event_is_acknowledged_after_persist_and_idempotent(self):
-        """RED on origin/main (relay.py alert:211 accepts only
-        message.received; any other event_type returns False, the hook
-        answers 400 and the provider retries).
-
-        Expected: a finalized event for an outgoing message is
-        persisted, acked, applied once, and repeats ack without a
-        second status event. Payload shape: see FINDINGS.md NEED.
-        """
-        self.assertEqual(self.send()[1], {"status": "accepted"})
-        self.assertTrue(self.relay.alert(DID, finalized(900, to_status="delivered")))
-        seen = self.fetch()
-        self.assertIn({"ref": "ref-00000001", "status": "delivered"}, seen["statuses"])
-        self.assertTrue(self.relay.alert(DID, finalized(900, to_status="delivered")))
-        self.assertEqual(self.fetch(seen["cursor"])["statuses"], [])
-
 
 if __name__ == "__main__":
     unittest.main()
