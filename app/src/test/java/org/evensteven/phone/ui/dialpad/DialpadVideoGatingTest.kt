@@ -35,10 +35,14 @@ class DialpadVideoGatingTest {
         videoEnabled = video,
     )
 
+    private val simId = CallLineId.Sim(
+        "com.android.phone", "com.android.phone.TelephonyConnectionService", "sim_sub_1", 0,
+    )
+
     private fun lines(
         sips: List<SipLineDescriptor> = listOf(sip()),
         sims: List<SimLineDescriptor> = listOf(
-            SimLineDescriptor(CallLineId.Sim("sim-1"), 0, "SIM 1"),
+            SimLineDescriptor(simId, 0, "SIM 1"),
         ),
     ) = AvailableLinesSnapshot(sims = sims, sips = sips)
 
@@ -115,7 +119,7 @@ class DialpadVideoGatingTest {
     @Test
     fun selectedSimGreysNotVideoLineWhenVideoAccountExists() {
         val r = dialpadVideoButtonEligibility(
-            lines(), DialpadCallButtonMode.SELECTED_LINE, CallLineId.Sim("sim-1"),
+            lines(), DialpadCallButtonMode.SELECTED_LINE, simId,
         )
         assertEquals(VideoButtonState.GREY, r.state)
         assertEquals(VideoButtonReason.NOT_VIDEO_LINE, r.reason)
