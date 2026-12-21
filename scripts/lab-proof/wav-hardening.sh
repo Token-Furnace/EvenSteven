@@ -172,11 +172,22 @@ dial_600() {
 # file to be finalized) before the next cycle, otherwise the next call is
 # refused/never engaged.
 wait_call_released() {
-  local i
+  local i now new ch
   for i in $(seq 1 30); do
     adb_ logcat -d -s EvenStevenSip:I 2>/dev/null | grep -q "SIP state: Released" && { sleep 2; return 0; }
     sleep 0.5
   done
+  # KEYCODE_ENDCALL is not always delivered to a backgrounded call UI; a
+  # remote BYE from the PBX always releases the engine. Only channels that
+  # appeared during this cycle are touched.
+  if command -v es-pbx >/dev/null 2>&1; then
+    now=$(es-pbx calls 2>/dev/null | grep -oE 'PJSIP/[0-9]+-[0-9a-f]+' | sort -u)
+    new=$(comm -13 <(printf '%s\n' "${CALL_BASE:-}") <(printf '%s\n' "$now") | grep -v '^$' || true)
+    for ch in $new; do
+      echo "  release: hanging up leftover $ch on the PBX"
+      es-pbx hangup "$ch" >/dev/null 2>&1 || true
+    done
+  fi
   sleep 2
   return 1
 }
@@ -203,6 +214,9 @@ one_lab_cycle() {       # $1 case name -> 0/1
   fi
   if ! arm_source proof-src.wav "$rec" >/dev/null 2>"$WORK/err"; then
     record FAIL "$name" "arm refused: $(tail -1 "$WORK/err")"; return 1
+  fi
+  if command -v es-pbx >/dev/null 2>&1; then
+    CALL_BASE=$(es-pbx calls 2>/dev/null | grep -oE 'PJSIP/[0-9]+-[0-9a-f]+' | sort -u)
   fi
   dial_600
   sleep "$TALK"
