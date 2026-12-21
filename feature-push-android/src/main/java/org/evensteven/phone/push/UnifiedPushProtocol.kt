@@ -8,7 +8,7 @@ import android.os.Build
 
 /**
  * Pure zero-dependency implementation of the UnifiedPush Android Distributor/Connector protocol
- * (compatible with ntfy, Sunup, NextPush, MollySocket, and any standard UnifiedPush v1/v2/v3 distributor).
+ * (compatible with ntfy, Sunup, NextPush, Prism, and any standard UnifiedPush v1/v2/v3 distributor).
  */
 object UnifiedPushProtocol {
 
