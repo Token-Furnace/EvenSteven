@@ -561,6 +561,7 @@ internal fun PixelInCallScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
+                        .testTag(InCallTags.ZRTP_BANNER)
                         .clickable {
                             EvenStevenEvents.press(InCallTags.ZRTP_BANNER)
                             showZrtpDialog = true
@@ -654,6 +655,7 @@ internal fun PixelInCallScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
+                        .testTag(InCallTags.SECONDARY_BANNER)
                         .clickable {
                             EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                             onSwap()
