@@ -17,6 +17,7 @@ import android.telecom.DisconnectCause
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +30,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
@@ -89,12 +92,15 @@ import org.evensteven.phone.sip.DtmfPolicy
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
+import org.evensteven.phone.sip.MediaHealthMonitor
+import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VoipEngineListener
+import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
@@ -1278,13 +1284,22 @@ class UnifiedCallCoordinator(
         }
     }
 
-    fun sendDtmf(digit: Char) {
+    /**
+     * Issue #749: false means the digit was NOT transmitted (refused at any
+     * gate or accepted-by-nothing). The in-call UI appends to its visible
+     * buffer only on true, so a refused/failed send can never look entered.
+     * Cellular true means the manager's gates (primary exists, callId
+     * match, STATE_ACTIVE) passed and the tone player accepted the press
+     * without throwing — there is no transmission confirmation on that
+     * path, unlike SIP, but acceptance is received, never assumed.
+     */
+    fun sendDtmf(digit: Char): Boolean {
         val primary = callState.value.primaryCall
         if (primary == null) {
             onSipLog("DTMF refused: no primary call")
-            return
+            return false
         }
-        when (primary.transportType) {
+        return when (primary.transportType) {
             CallTransportType.CELLULAR -> cellularCallManager.sendDtmf(primary.callId, digit)
             CallTransportType.SIP -> sendSipDtmf(primary.callId, digit)
         }
@@ -2107,6 +2122,109 @@ class UnifiedCallCoordinator(
 
     fun getSipCallStats(callId: String): SipCallStatsSnapshot? = engine?.getCallStats(callId)
 
+    // ---- #754 media-inactivity watchdog ------------------------------------
+    // One watchdog for the primary call: it samples engine stats every second
+    // while media is expected and ends the call only when the peer has sent
+    // neither RTP nor RTCP long enough for a CONFIRMED loss (an interruption
+    // alone never hangs up: red-team §7.2 wants a recovery window). The policy
+    // itself is pure (sip-api MediaHealthMonitor); this block only feeds it and
+    // acts on the state. A held call is paused, never decided (media
+    // legitimately stops on hold). An engine without RX evidence (baresip
+    // today) reports UNSUPPORTED: no detection claim, never a fake ESTABLISHED.
+    private var mediaWatchdogJob: Job? = null
+    private var mediaWatchdogKey: String? = null
+    private var mediaWatchdogPaused = false
+    private var mediaWatchdogUnsupportedLogged = false
+    private var mediaWatchdogUnsupportedSamples = 0
+    private var mediaHealth = MediaHealthMonitor()
+    private var mediaLastState = MediaHealthState.NOT_MONITORING
+
+    private fun startMediaWatchdog(callKey: String) {
+        if (mediaWatchdogKey == callKey && mediaWatchdogJob?.isActive == true) return
+        stopMediaWatchdog()
+        mediaWatchdogKey = callKey
+        mediaWatchdogPaused = false
+        mediaWatchdogUnsupportedLogged = false
+        mediaWatchdogUnsupportedSamples = 0
+        mediaHealth = MediaHealthMonitor()
+        mediaLastState = MediaHealthState.NOT_MONITORING
+        mediaHealth.start(SystemClock.elapsedRealtime())
+        mediaWatchdogJob = scope.launch {
+            while (isActive) {
+                delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
+                if (!tickMediaWatchdog(callKey)) break
+            }
+        }
+    }
+
+    /** Returns false when the watchdog should stop. */
+    private fun tickMediaWatchdog(callKey: String): Boolean {
+        val info = sipCallById(callKey) ?: return false
+        val nowMs = SystemClock.elapsedRealtime()
+        if (!SipCallTransitions.mediaExpected(info)) {
+            mediaHealth.pause()
+            mediaWatchdogPaused = true
+            return true
+        }
+        if (mediaWatchdogPaused) {
+            mediaHealth.resume(nowMs)
+            mediaWatchdogPaused = false
+        }
+        val sample = engine?.getCallStats(callKey)?.toMediaActivitySample()
+        val state = mediaHealth.onSample(nowMs, sample)
+        if (state != mediaLastState) {
+            when (state) {
+                MediaHealthState.MEDIA_INTERRUPTED -> onSipLog("sip_media_interrupted")
+                MediaHealthState.RECOVERY_IN_PROGRESS -> onSipLog("sip_media_recovering")
+                MediaHealthState.CONFIRMED_CONNECTION_LOSS -> onSipLog("sip_media_lost")
+                else -> {}
+            }
+            mediaLastState = state
+        }
+        return when (state) {
+            MediaHealthState.ESTABLISHED, MediaHealthState.MEDIA_INTERRUPTED,
+            MediaHealthState.RECOVERY_IN_PROGRESS -> true
+            MediaHealthState.INTENTIONALLY_INACTIVE, MediaHealthState.NOT_MONITORING -> false
+            MediaHealthState.UNSUPPORTED -> {
+                // Three strikes: a transient SDK null is not "no evidence
+                // forever", but a permanently stats-less engine (baresip
+                // today) must not be polled every second either.
+                mediaWatchdogUnsupportedSamples++
+                if (!mediaWatchdogUnsupportedLogged) {
+                    mediaWatchdogUnsupportedLogged = true
+                    onSipLog("sip_media_watchdog_unsupported")
+                }
+                mediaWatchdogUnsupportedSamples < 3
+            }
+            MediaHealthState.CONFIRMED_CONNECTION_LOSS -> {
+                onSipMediaConnectionLost(info)
+                false
+            }
+        }
+    }
+
+    private fun onSipMediaConnectionLost(info: UnifiedCallInfo) {
+        val lostText = appContext.getString(R.string.in_call_connection_lost)
+        if (updateSipCallById(info.callId) { current ->
+                SipCallTransitions.mediaLost(current, info.callId, lostText)
+            }
+        ) {
+            _sipActiveCall.value?.let { SipForegroundService.showOngoingCallNotification(appContext, it) }
+        }
+        // Same toast surface the in-call screen uses for its notices: the
+        // screen may finish on hangup, the toast still reaches the user.
+        Toast.makeText(appContext, lostText, Toast.LENGTH_LONG).show()
+        requestSipEnd(info.callId, DisconnectCause.ERROR, reasonText = lostText)
+    }
+
+    private fun stopMediaWatchdog() {
+        mediaWatchdogJob?.cancel()
+        mediaWatchdogJob = null
+        mediaWatchdogKey = null
+        mediaWatchdogPaused = false
+        mediaHealth.stop()
+    }
+
     private fun stopCustomRingbackIfCellularIdle() {
         val cellPhase = cellularCallManager.snapshot.value.primary?.phase
         if (UnifiedCallActionPlanner.shouldStopCustomRingback(cellPhase)) {
@@ -2125,7 +2243,7 @@ class UnifiedCallCoordinator(
         }
     }
 
-    private fun requestSipEnd(callId: String, cause: Int) {
+    private fun requestSipEnd(callId: String, cause: Int, reasonText: String? = null) {
         val owner = engine ?: return
         val connection = sipConnections[callId]
         sipEnds.request(
@@ -2150,9 +2268,14 @@ class UnifiedCallCoordinator(
                     )) {
                     glyphManager.stop()
                 }
-                sipConnections.remove(callId)?.markDisconnected(cause)
+                sipConnections.remove(callId)?.markDisconnected(
+                    cause = cause,
+                    description = reasonText,
+                    reason = reasonText
+                )
                 clearSipActiveCall(callId)
             },
+            reasonText = reasonText,
         )
     }
 
@@ -2809,12 +2932,19 @@ class UnifiedCallCoordinator(
         } else {
             _sipActiveCall.value = updated
             SipForegroundService.showOngoingCallNotification(appContext, updated)
+            // #754: media may now be expected; the watchdog itself pauses on
+            // hold and on every non-ACTIVE phase.
+            startMediaWatchdog(callKey)
         }
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
-        val cause = sipEnds.ended(callKey) ?: DisconnectCause.REMOTE
+        // #754: a pending local end may carry its own user-visible reason
+        // ("connection lost") when the engine's ended text is generic.
+        val pendingEnd = sipEnds.ended(callKey)
+        val cause = pendingEnd?.cause ?: DisconnectCause.REMOTE
+        val localReasonText = pendingEnd?.reasonText
         // #532: structured view of the engine's ended-reason text. Both
         // engines report code+phrase in it when they have one; it is null
         // for generic ends ("Call ended", "local hangup").
@@ -2833,8 +2963,10 @@ class UnifiedCallCoordinator(
         sipConnections.remove(callKey)?.markDisconnected(
             cause = cause,
             label = endReason.code?.takeIf { endReason.isFinalResponse }?.toString(),
-            description = endReason.phrase.takeIf { endReason.isFinalResponse && it.isNotBlank() },
+            description = endReason.phrase.takeIf { endReason.isFinalResponse && it.isNotBlank() }
+                ?: localReasonText,
             reason = endReason.display.takeIf { endReason.isFinalResponse && it.isNotBlank() }
+                ?: localReasonText
         )
         val secondaryInfo = _sipSecondaryLeg.value
         if (secondaryInfo?.callId == callKey) {
@@ -3219,6 +3351,8 @@ class UnifiedCallCoordinator(
     }
 
     private fun clearSipActiveCall(callKey: String) {
+        // #754: the media watchdog only ever belongs to the primary call.
+        if (mediaWatchdogKey == callKey) stopMediaWatchdog()
         // Issue #60: ending the recorded call stops its recording first.
         stopSipRecordingForCallEnd(callKey)
         // Call end/replacement drops pending without rollback: nothing left to restore.

@@ -9,17 +9,25 @@ class CellularDtmf<T : Any>(
     private class Press<T>(val call: T)
     private var current: Press<T>? = null
 
-    fun send(call: T, digit: Char) {
-        if (digit !in "0123456789*#") return
+    /**
+     * Issue #749: false = the press was NOT accepted (invalid digit, or the
+     * tone player threw) so callers must not present it as entered. The
+     * exception is still swallowed for tone-state safety, just no longer
+     * reported as success.
+     */
+    fun send(call: T, digit: Char): Boolean {
+        if (digit !in "0123456789*#") return false
         finish()
         val press = Press(call)
         current = press
-        try {
+        return try {
             play(call, digit)
             val timeout = Runnable { if (current === press) finish() }
             if (!schedule(timeout, 180L)) timeout.run()
+            true
         } catch (_: RuntimeException) {
             if (current === press) finish()
+            false
         }
     }
 

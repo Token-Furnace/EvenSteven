@@ -82,6 +82,7 @@
     <string name="sip_video_not_available">视频不可用</string>
     <string name="in_call_camera_failed">相机不可用 - 您的画面未发送</string>
     <string name="in_call_video_display_failed">视频显示问题 - 您可能看不到对方</string>
+    <string name="in_call_connection_lost">连接已断开</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">相机权限被拒绝 - 视频未启动</string>
     <string name="sip_call_rejected">通话被拒绝：%1$s</string>
@@ -525,4 +526,11 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">通过 %1$s 控制</string>
+    <string name="remote_control_banner_tap_to_end">点按结束会话</string>
+    <string name="remote_control_banner_cd">远程控制已激活。点按以结束会话。</string>
+    <string name="remote_control_settings_title">远程控制 (#489)</string>
+    <string name="remote_control_settings_subtitle">开启后，已配对的控制器可以读取并操作此应用。会话在空闲 5 分钟后超时。关闭将结束任何活动会话。</string>
+    <string name="remote_control_paired_keys">已配对的控制器密钥: %1$d</string>
 </resources>

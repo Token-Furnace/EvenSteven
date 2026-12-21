@@ -411,6 +411,17 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("core path imports implementation push type")
 
+    def test_property_access_in_kotlin_root_fails(self):
+        # Review ruling 2 on #739: kotlin/ source roots compile too, so the
+        # member-access rule must scan them like the import boundary does.
+        core = (self.root / "app/src/main/kotlin/org/evensteven/phone/ui")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "SneakyKotlinRootAccess.kt").write_text(
+            "package org.evensteven.phone.ui\n"
+            "fun f() { app.pushNotificationManager.stop() }\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
     def test_core_path_fqn_in_string_literal_allowed(self):
         # ccpump defect on #726: string contents must not false-positive.
         core = (self.root / "app/src/main/java/org/evensteven/phone/data")
@@ -423,6 +434,51 @@ class PushAndroidBoundary(unittest.TestCase):
         self.assertFalse(
             any("core path references implementation push type" in p
                 for p in found), found)
+
+    def test_core_path_split_fqn_in_raw_string_allowed(self):
+        # Review ruling 3 on #739: the split-line pass must run on the same
+        # string-masked text as the inline scan, so a multi-line raw string
+        # never false-positives.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/data")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "LoggingRaw.kt").write_text(
+            "package org.evensteven.phone.data\n"
+            'val msg = """org.evensteven.phone.push.\n'
+            'PushNotificationManager failed"""\n'
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("core path references implementation push type" in p
+                for p in found), found)
+
+    def test_core_path_fqn_in_block_comment_allowed(self):
+        # ccpump gap on #739: /* */ block comments must be masked by
+        # _mask_kts_strings_comments too, so a commented FQN never trips the
+        # inline scan.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "BlockComment.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "/* org.evensteven.phone.push.PushNotificationManager */\n"
+            "val ok = 1\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("core path references implementation push type" in p
+                for p in found), found)
+
+    def test_core_path_fqn_after_char_literal_quote_fails(self):
+        # ccpump defect on #739: a Kotlin char literal '"' used to flip the
+        # masker into string state and blank the rest of the file, hiding a
+        # fully-qualified reference behind it.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "CharDesync.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "val c = '\"'\n"
+            "val m = org.evensteven.phone.push.PushNotificationManager::class.java\n"
+        )
+        self.assert_problem("core path references implementation push type")
 
     def test_core_path_wildcard_push_import_fails(self):
         core = (self.root / "app/src/main/java/org/evensteven/phone/data")
@@ -486,6 +542,58 @@ class PushAndroidBoundary(unittest.TestCase):
             "import org.evensteven.phone.push.*\n"
         )
         self.assert_problem("core path imports implementation push wildcard")
+
+    def test_core_path_import_non_last_line_fails(self):
+        # Review ruling 1 on #739: the import-boundary match must stay inside
+        # the per-line loop; an import followed by code (not the last line)
+        # used to pass silently.
+        ui = (self.root / "app/src/main/java/org/evensteven/phone/ui")
+        ui.mkdir(parents=True, exist_ok=True)
+        (ui / "SneakyUiMid.kt").write_text(
+            "package org.evensteven.phone.ui\n"
+            "import org.evensteven.phone.push.UnifiedPushProtocol\n"
+            "fun f() = Unit\n"
+        )
+        self.assert_problem("core path imports implementation push type")
+
+    def test_core_path_import_last_line_reported_once(self):
+        ui = (self.root / "app/src/main/java/org/evensteven/phone/ui")
+        ui.mkdir(parents=True, exist_ok=True)
+        (ui / "SneakyUiLast.kt").write_text(
+            "package org.evensteven.phone.ui\n"
+            "fun f() = Unit\n"
+            "import org.evensteven.phone.push.UnifiedPushProtocol\n"
+        )
+        found = guard.problems(self.root)
+        hits = [p for p in found if "SneakyUiLast.kt" in p
+                and "core path imports implementation push type" in p]
+        self.assertEqual(len(hits), 1, found)
+
+    def test_empty_core_path_file_passes(self):
+        # Review ruling 1 on #739: an empty core-path file used to crash the
+        # checker (UnboundLocalError on the stale loop variable).
+        for rel in (
+            "app/src/main/java/org/evensteven/phone/service/Empty.kt",
+            "app/src/main/kotlin/org/evensteven/phone/service/Empty.kt",
+            "app/src/main/java/org/evensteven/phone/ui/Empty.java",
+        ):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("")
+        self.assertEqual(guard.problems(self.root), [])
+
+    def test_core_path_wildcard_last_line_reported_once(self):
+        ui = (self.root / "app/src/main/java/org/evensteven/phone/data")
+        ui.mkdir(parents=True, exist_ok=True)
+        (ui / "SneakyWildLast.kt").write_text(
+            "package org.evensteven.phone.data\n"
+            "val x = 1\n"
+            "import org.evensteven.phone.push.*\n"
+        )
+        found = guard.problems(self.root)
+        hits = [p for p in found if "SneakyWildLast.kt" in p
+                and "core path imports implementation push wildcard" in p]
+        self.assertEqual(len(hits), 1, found)
 
     def test_ui_contract_import_allowed(self):
         # Settings UI legitimately uses the :feature-push contracts
@@ -572,6 +680,48 @@ class PushAndroidBoundary(unittest.TestCase):
         (core / "Strings.kt").write_text(
             "package org.evensteven.phone.service\n"
             "val s = \"pushNotificationManager.startOrUpdate()\"\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("pushNotificationManager member access" in p for p in found), found)
+
+    def test_property_access_after_char_literal_quote_fails(self):
+        # ccpump defect on #739: a Kotlin char literal '"' used to flip the
+        # masker into string state and blank the rest of the file, hiding a
+        # real member access behind it (real trigger SettingsSectionLogic.kt
+        # `it != '"'`).
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "CharQuote.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "fun f() {\n"
+            "    val c = '\"'\n"
+            "    app.pushNotificationManager.start()\n"
+            "}\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
+    def test_property_access_after_escaped_char_literal_fails(self):
+        # \\' inside a char literal must not close the region early either.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "CharEscape.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "fun f() {\n"
+            "    val c = '\\''\n"
+            "    app.pushNotificationManager.stop()\n"
+            "}\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
+    def test_property_access_char_literal_mention_allowed(self):
+        # A plain char literal must not false-positive on its own.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "CharOk.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "val sep = '\"'\n"
+            "val ok = 1\n"
         )
         found = guard.problems(self.root)
         self.assertFalse(

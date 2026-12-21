@@ -26,6 +26,7 @@ import org.evensteven.phone.sip.identityHostBracketedOrRaw
 import org.evensteven.phone.sip.SipAudioDevicePolicy
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sip.TransportLivenessPolicy
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.sendDtmfOnce
 
@@ -128,6 +129,11 @@ class BaresipSipEngine(
     // the last parameter - existing trailing-lambda callsites bind
     // delayedScheduler below.
     private val pushContactParamsProvider: () -> String? = { null },
+    // Issue #755: monotonic clock for transport-liveness timestamps. Default
+    // is a JVM monotonic source; tests inject a mutable fake to age the
+    // keepalive schedule deterministically. Must not be the last parameter
+    // (delayedScheduler stays last for trailing-lambda callsites).
+    private val monotonicClockMs: () -> Long = { System.nanoTime() / 1_000_000L },
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -150,6 +156,12 @@ class BaresipSipEngine(
         // re-register even when the stored account is otherwise unchanged
         // (#668 follow-up: ccpump defect).
         val contactParams: String,
+        // Issue #755: monotonic timestamp of the last successful registration
+        // (the only end-to-end liveness proof observable at this seam) and
+        // the dead-episode honest-state suppression flag (any native
+        // registration event clears it).
+        var lastTrafficAtMs: Long = 0,
+        var deadReported: Boolean = false,
     ) {
         val isSocksTurnPlugin: Boolean get() = socksTurnRoute != null && socksTurnSpec != null
     }
@@ -264,6 +276,9 @@ class BaresipSipEngine(
     private val closedFlag: Boolean
         get() = closed
     private var initialized = false
+    // Issue #755: the keepalive chain arms once (first established
+    // registration) and re-arms itself from each tick while not closed.
+    private var keepaliveChainArmed = false
     private var muted = false
 
     init {
@@ -758,6 +773,64 @@ class BaresipSipEngine(
         if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
         accounts.keys.toList().forEach { register(it, refresh = true) }
     }
+
+    /**
+     * Issue #755: scheduled keepalive/liveness chain (port-level mechanism —
+     * [BaresipNativePort.Feature] has no keepalive capability, so the same
+     * policy the Linphone engine consumes is applied here through the port's
+     * existing register call; limitation stated in the PR/FINDINGS: the
+     * per-account `keepAliveIntervalSec` carried to the native shim is not
+     * observable from this module, so this chain is the liveness proof).
+     * Every [TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS] each established
+     * account gets an end-to-end REGISTER probe when due, and an honest
+     * dead-transport state (never "Online • OK") when the policy says DEAD.
+     * Delivery confinement mirrors the #50 encryption-timeout seam:
+     * delayedScheduler -> eventPoster -> closed/engineEpoch guards.
+     */
+    private fun scheduleKeepaliveTick() {
+        if (closed || keepaliveChainArmed) return
+        keepaliveChainArmed = true
+        val capturedEpoch = engineEpoch.get()
+        delayedScheduler({
+            eventPoster {
+                if (closed || capturedEpoch != engineEpoch.get()) return@eventPoster
+                // The tick consumed this arm: clear the flag so the re-arm
+                // below schedules the next one (same-thread delivery makes
+                // clear+re-arm atomic against other engine mutations).
+                keepaliveChainArmed = false
+                runCatching { keepaliveTick() }
+                scheduleKeepaliveTick()
+            }
+        }, TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS)
+    }
+
+    private fun keepaliveTick() {
+        val now = monotonicNowMs()
+        for ((id, entry) in accounts.toList()) {
+            val last = entry.lastTrafficAtMs
+            // Never-registered accounts stay owned by the initial
+            // registration/recovery paths; the keepalive chain only
+            // maintains established transports.
+            if (last <= 0L) continue
+            val liveness = TransportLivenessPolicy.liveness(last, now)
+            if (liveness == TransportLivenessPolicy.Liveness.DEAD && !entry.deadReported) {
+                entry.deadReported = true
+                val honest = TransportLivenessPolicy.honestRegistrationState(
+                    RegistrationState.REGISTERED,
+                    TransportLivenessPolicy.Liveness.DEAD,
+                )
+                listener.onRegistrationChanged(
+                    AccountStatus(id, honest, TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL),
+                )
+            }
+            if (TransportLivenessPolicy.keepaliveDue(last, now)) {
+                register(id, refresh = true, announce = false)
+            }
+        }
+    }
+
+    /** Monotonic liveness clock (issue #755; injectable for tests). */
+    private fun monotonicNowMs(): Long = monotonicClockMs()
 
     private fun removeAccount(id: String) {
         accounts.remove(id)
@@ -1548,9 +1621,38 @@ class BaresipSipEngine(
         when (event) {
             is BaresipNativePort.Event.Registration -> {
                 if (accounts[event.accountId]?.attemptId != event.attemptId) return
-                listener.onRegistrationChanged(
-                    AccountStatus(event.accountId, event.state, event.detail),
-                )
+                val entry = accounts[event.accountId]
+                entry?.let {
+                    // Issue #755 E1 follow-up: ONLY an establishing success
+                    // ends dead-episode suppression (a probe-induced
+                    // REGISTERING event must not clear it and flap the UI —
+                    // see the honest-error hold at publish below); a
+                    // successful registration is the last proven traffic.
+                    if (event.state == RegistrationState.REGISTERED) {
+                        it.deadReported = false
+                        it.lastTrafficAtMs = monotonicNowMs()
+                        // Issue #755: the keepalive chain arms with the first
+                        // established transport (before that, the initial
+                        // registration/recovery paths own liveness; arming
+                        // lazily here also keeps never-registered engines —
+                        // including existing JVM tests — free of scheduled
+                        // work).
+                        scheduleKeepaliveTick()
+                    }
+                }
+                val status = if (
+                    entry != null &&
+                    TransportLivenessPolicy.deadEpisodeHoldsHonestError(entry.deadReported, event.state)
+                ) {
+                    AccountStatus(
+                        event.accountId,
+                        RegistrationState.ERROR,
+                        TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+                    )
+                } else {
+                    AccountStatus(event.accountId, event.state, event.detail)
+                }
+                listener.onRegistrationChanged(status)
             }
             is BaresipNativePort.Event.IncomingCall -> {
                 val binding = nativeBindings[event.callId]

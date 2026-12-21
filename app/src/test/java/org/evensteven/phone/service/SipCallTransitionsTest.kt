@@ -2847,4 +2847,30 @@ class SipCallTransitionsTest {
         assertEquals("PCMU", result.info?.detailBadge)
     }
 
+    // ------------------------------------------------- #754 media inactivity
+
+    @Test
+    fun mediaExpected_onlyForAFullyActiveUnheldCall() {
+        assertTrue(SipCallTransitions.mediaExpected(sipCall()))
+        assertFalse("null call", SipCallTransitions.mediaExpected(null))
+        assertFalse("not connected yet", SipCallTransitions.mediaExpected(sipCall(phase = CallPhase.DIALING)))
+        assertFalse("local hold", SipCallTransitions.mediaExpected(sipCall(localHold = LocalHoldState.HELD)))
+        assertFalse("pending hold", SipCallTransitions.mediaExpected(sipCall(localHold = LocalHoldState.PENDING_HOLD)))
+        assertFalse("pending resume", SipCallTransitions.mediaExpected(sipCall(localHold = LocalHoldState.PENDING_RESUME)))
+        assertFalse("remote hold", SipCallTransitions.mediaExpected(sipCall(remoteHold = true)))
+    }
+
+    @Test
+    fun mediaLost_movesToDisconnectingWithTheLabel() {
+        val updated = SipCallTransitions.mediaLost(sipCall(), callId, "Connection lost")
+        assertNotNull(updated)
+        assertEquals(CallPhase.DISCONNECTING, updated!!.phase)
+        assertEquals("Connection lost", updated.detailBadge)
+        // Never for a stale key, and idempotent once already ending/ended.
+        assertNull(SipCallTransitions.mediaLost(sipCall(), "other", "Connection lost"))
+        assertNull(SipCallTransitions.mediaLost(updated, callId, "Connection lost"))
+        assertNull(
+            SipCallTransitions.mediaLost(sipCall(phase = CallPhase.ENDED), callId, "Connection lost")
+        )
+    }
 }

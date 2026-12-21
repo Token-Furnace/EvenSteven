@@ -82,6 +82,7 @@
     <string name="sip_video_not_available">الفيديو غير متاح</string>
     <string name="in_call_camera_failed">الكاميرا غير متاحة - صورتك لا تُرسل</string>
     <string name="in_call_video_display_failed">مشكلة في عرض الفيديو - قد لا ترى الطرف الآخر</string>
+    <string name="in_call_connection_lost">انقطع الاتصال</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
     <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
@@ -555,4 +556,11 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">التحكم عبر %1$s</string>
+    <string name="remote_control_banner_tap_to_end">انقر لإنهاء الجلسة</string>
+    <string name="remote_control_banner_cd">التحكم عن بُعد نشط. انقر لإنهاء الجلسة.</string>
+    <string name="remote_control_settings_title">التحكم عن بُعد (#489)</string>
+    <string name="remote_control_settings_subtitle">عند التشغيل، يمكن لوحدة تحكم مقترنة قراءة هذا التطبيق والتحكم فيه. تنتهي الجلسات بعد 5 دقائق من الخمول. يؤدي إيقافه إلى إنهاء أي جلسة نشطة.</string>
+    <string name="remote_control_paired_keys">مفاتيح وحدة التحكم المقترنة: %1$d</string>
 </resources>

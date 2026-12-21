@@ -82,6 +82,7 @@
     <string name="sip_video_not_available">ویدیو در دسترس نیست</string>
     <string name="in_call_camera_failed">دوربین در دسترس نیست - تصویر شما ارسال نمی‌شود</string>
     <string name="in_call_video_display_failed">خطای نمایش ویدیو - ممکن است طرف دیگر را نبینید</string>
+    <string name="in_call_connection_lost">اتصال قطع شد</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
     <string name="sip_call_rejected">تماس رد شد: %1$s</string>
@@ -531,4 +532,11 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">کنترل از طریق %1$s</string>
+    <string name="remote_control_banner_tap_to_end">برای پایان جلسه ضربه بزنید</string>
+    <string name="remote_control_banner_cd">کنترل از راه دور فعال است. برای پایان جلسه ضربه بزنید.</string>
+    <string name="remote_control_settings_title">کنترل از راه دور (#489)</string>
+    <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
+    <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
 </resources>

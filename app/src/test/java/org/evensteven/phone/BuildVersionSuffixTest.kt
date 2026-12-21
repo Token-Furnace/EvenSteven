@@ -32,6 +32,42 @@ class BuildVersionSuffixTest {
         )
     }
 
+    /**
+     * Non-vacuous core pin (ccpump defect 2): when identity fields are
+     * populated (git checkout / overrides), VERSION_NAME must actually
+     * carry the composed suffix — deleting the versionNameSuffix
+     * assignment must fail here. Empty fields (no-.git builds) pass.
+     */
+    @Test
+    fun versionNameCarriesCommitSuffixWhenShaPresent() {
+        // Opt-out builds (-PversionSuffix=off) intentionally carry no
+        // suffix while fields stay populated — not a failure.
+        if (!BuildConfig.VERSION_SUFFIX_ENABLED) return
+        val sha = BuildConfig.GIT_SHA
+        if (sha.isNotEmpty()) {
+            assertTrue(
+                "VERSION_NAME must carry +g<sha9>: ${BuildConfig.VERSION_NAME}",
+                BuildConfig.VERSION_NAME.contains("+g${sha.take(9)}"),
+            )
+        }
+        val t = BuildConfig.GIT_COMMIT_TIME
+        if (t.isNotEmpty()) {
+            // Absurd epochs degrade build-side to no time part; mirror
+            // that here instead of erroring the test itself.
+            val expected = runCatching {
+                java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmm'Z'")
+                    .withZone(java.time.ZoneOffset.UTC)
+                    .format(java.time.Instant.ofEpochSecond(t.toLong()))
+            }.getOrNull()
+            if (expected != null) {
+                assertTrue(
+                    "VERSION_NAME must carry commit stamp .$expected: ${BuildConfig.VERSION_NAME}",
+                    BuildConfig.VERSION_NAME.contains(".$expected"),
+                )
+            }
+        }
+    }
+
     @Test
     fun gitCommitTimeEmptyOrEpochSeconds() {
         val t = BuildConfig.GIT_COMMIT_TIME
