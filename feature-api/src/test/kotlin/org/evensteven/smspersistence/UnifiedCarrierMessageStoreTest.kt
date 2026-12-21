@@ -98,21 +98,96 @@ class UnifiedCarrierMessageStoreTest {
         entries.map { it.kind }
 
     @Test
-    fun chronologicalSmsAndMmsMergeOrdersByReceivedAtRegardlessOfKind() {
+    fun smsAndMmsMergeOrdersByArrivalRegardlessOfKind() {
         val store = newStore()
+        // Imported 300 first, then 100, then 200: arrival order, not wall order.
         store.importMessage(sms(providerRowId = 3, receivedAt = 300))
         store.importMessage(mms(transactionId = "tx-1", receivedAt = 100))
         store.importMessage(sms(providerRowId = 2, receivedAt = 200))
 
         val inbox = store.inbox(1)
         assertEquals(3, inbox.size)
-        assertEquals(listOf(100L, 200L, 300L), inbox.map { it.receivedAt })
+        // Oldest first by arrival: row3, tx-1, row2 regardless of wall stamps.
+        assertEquals(listOf(300L, 100L, 200L), inbox.map { it.receivedAt })
         assertEquals(
-            listOf(CarrierMessageKind.MMS, CarrierMessageKind.SMS, CarrierMessageKind.SMS),
+            listOf(CarrierMessageKind.SMS, CarrierMessageKind.MMS, CarrierMessageKind.SMS),
             kindSequence(inbox),
         )
-        assertEquals("tx-1", inbox[0].transactionId)
-        assertEquals(2L, inbox[1].providerRowId)
+        assertEquals(3L, inbox[0].providerRowId)
+        assertEquals("tx-1", inbox[1].transactionId)
+        assertEquals(2L, inbox[2].providerRowId)
+    }
+
+    @Test
+    fun backwardClockJumpKeepsArrivalOldestFirst() {
+        val store = newStore()
+        // A arrives stamped 1000; the clock steps back 2h before B arrives stamped 800.
+        store.importMessage(sms(providerRowId = 1, receivedAt = 1000, body = "a"))
+        store.importMessage(sms(providerRowId = 2, receivedAt = 800, body = "b"))
+
+        assertEquals(listOf("a", "b"), store.all(1).map { it.body })
+        assertEquals(listOf("a", "b"), store.inbox(1).map { it.body })
+        // Wall stamps stay display-only labels; arrival order is unchanged.
+        assertEquals(listOf(1000L, 800L), store.all(1).map { it.receivedAt })
+    }
+
+    @Test
+    fun forwardClockJumpKeepsArrivalOldestFirst() {
+        val store = newStore()
+        // A is stamped far future while the clock ran ahead; the clock is
+        // corrected before B arrives stamped 100.
+        store.importMessage(sms(providerRowId = 1, receivedAt = 999_999L, body = "a"))
+        store.importMessage(sms(providerRowId = 2, receivedAt = 100L, body = "b"))
+
+        assertEquals(listOf("a", "b"), store.all(1).map { it.body })
+        assertEquals(listOf("a", "b"), store.inbox(1).map { it.body })
+    }
+
+    @Test
+    fun equalWallTiesKeepInsertionOrderOldestFirst() {
+        val store = newStore()
+        // X imported first stamped 900; Y and Z tie at 500 while the clock
+        // steps backward between their arrivals.
+        store.importMessage(sms(providerRowId = 1, receivedAt = 900, body = "x"))
+        store.importMessage(sms(providerRowId = 2, receivedAt = 500, body = "y"))
+        store.importMessage(sms(providerRowId = 3, receivedAt = 500, body = "z"))
+
+        assertEquals(listOf("x", "y", "z"), store.all(1).map { it.body })
+        assertEquals(listOf(900L, 500L, 500L), store.all(1).map { it.receivedAt })
+    }
+
+    @Test
+    fun reimportWallRefreshKeepsArrivalPosition() {
+        val store = newStore()
+        store.importMessage(sms(providerRowId = 1, receivedAt = 1000, body = "a"))
+        store.importMessage(sms(providerRowId = 2, receivedAt = 2000, body = "b"))
+        // Re-sync refreshes a's wall stamp far into the future; its arrival
+        // position (imported first) must not move and no second row appears.
+        assertEquals(
+            ImportResult.REIMPORTED,
+            store.importMessage(sms(providerRowId = 1, receivedAt = 999_999L, body = "a2")),
+        )
+
+        assertEquals(listOf("a2", "b"), store.all(1).map { it.body })
+        assertEquals(2, store.count(1)) // a refreshed in place, b untouched: no duplicate row
+        assertEquals("a2", store.entry(CarrierMessageRef(1, CarrierMessageKind.SMS, 1, null))!!.body)
+    }
+
+    @Test
+    fun mmsThreadEntriesOrderByArrivalNotWall() {
+        val store = newStore()
+        // Same thread; first MMS stamped 1000, clock steps back before the second stamped 800.
+        store.importMessage(
+            mms(transactionId = "tx-a", receivedAt = 1000, body = "mms-a", participants = listOf("p1", "p2")),
+        )
+        store.importMessage(
+            mms(transactionId = "tx-b", receivedAt = 800, body = "mms-b", participants = listOf("p1", "p2")),
+        )
+
+        val threads = store.mmsThreads(1)
+        assertEquals(1, threads.size)
+        assertEquals(listOf("mms-a", "mms-b"), threads[0].entries.map { it.body })
+        assertEquals(listOf(1000L, 800L), threads[0].entries.map { it.receivedAt })
     }
 
     @Test

@@ -108,6 +108,14 @@ private class PendingSqlDatabase : SqlDatabase {
                     ) + part
                 }
             }
+                // Dual-maintained with SELECT_PENDING: identity-key order
+                // (subscription_id, sender, reference, part_index) PRIMARY,
+                // clock-immune (#609); first_received_at display-only.
+                .sortedWith(compareBy(
+                    { it["subscription_id"] as Int },
+                    { it["sender"] as String },
+                    { it["reference"] as Int },
+                    { it["part_index"] as Int }))
             else -> error("unsupported SQL: $sql")
         }
 

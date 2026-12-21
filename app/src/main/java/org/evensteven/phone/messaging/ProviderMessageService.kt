@@ -27,6 +27,8 @@ class ProviderMessageService(
     private val accounts: () -> Set<String>,
     /** Where this line's messages come from, or null when it has no such source. The only place that knows the source. */
     private val portOf: (accountId: String) -> ProviderMessagePort?,
+    /** The line's relay, when it has one: long texts without a picture go there before the direct port refuses them. */
+    private val relayOf: (accountId: String) -> ProviderMessagePort? = { null },
     private val domainOf: (accountId: String) -> String,
     /** This phone's own push address, empty without push. The sources are told again whenever it changes. */
     private val wakeEndpoint: () -> String,
@@ -107,7 +109,13 @@ class ProviderMessageService(
     }
 
     private fun deliver(message: VoipMessage) {
-        val port = portOf(message.accountId) ?: return
+        var port = portOf(message.accountId) ?: return
+        // voip.ms' direct address takes 160 characters without a picture only;
+        // a longer text goes to the line's relay when there is one.
+        val pictures = media.outgoing(message.id)
+        if (port is VoipMsDirectPort && message.body.length > 160 && pictures.isEmpty()) {
+            relayOf(message.accountId)?.let { port = it }
+        }
         ProviderMessageSync(port, Store(message.accountId)).deliver(outgoing(message))
     }
 

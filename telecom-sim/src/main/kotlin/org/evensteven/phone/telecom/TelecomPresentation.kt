@@ -1,6 +1,8 @@
 package org.evensteven.phone.telecom
 
 import org.evensteven.phone.model.CallerPresentation
+import org.evensteven.phone.model.CallerPresentationDecision
+import org.evensteven.phone.model.presentationAllowsIdentity
 
 /**
  * Boundary mapping from Telecom presentation ints to the pure model.
@@ -21,3 +23,31 @@ fun mapTelecomPresentation(telecomPresentation: Int): CallerPresentation =
         5 -> CallerPresentation.UNAVAILABLE
         else -> CallerPresentation.UNKNOWN
     }
+
+/**
+ * Raw-int presentation-decision kernel moved from CellularCallManager's
+ * `Call.Details` member (#17 slice20): map both Telecom presentation ints,
+ * then apply the pure policy. The Android `Call.Details` overload stays in
+ * :app delegating here (slice10 pattern).
+ */
+fun presentationDecision(handlePresentation: Int, callerDisplayNamePresentation: Int): CallerPresentationDecision =
+    presentationAllowsIdentity(
+        mapTelecomPresentation(handlePresentation),
+        mapTelecomPresentation(callerDisplayNamePresentation),
+    )
+
+/**
+ * Winning no-identity presentation for a pair of Telecom presentation ints
+ * (#17 slice24): the handle presentation when it carries an identity label,
+ * else the caller-display-name presentation, else null. Mirrors the
+ * `labelRes` short-circuit in :app's CallerPresentationLabels, where
+ * `labelRes == null` exactly for ALLOWED; the Android shell keeps
+ * `context.getString` / `R` and maps the winner (or its history_unknown
+ * fallback) to a String. Unknown ints map via [mapTelecomPresentation].
+ */
+fun noIdentityLabelPresentation(handlePres: Int, namePres: Int): CallerPresentation? {
+    val handle = mapTelecomPresentation(handlePres)
+    if (handle != CallerPresentation.ALLOWED) return handle
+    val name = mapTelecomPresentation(namePres)
+    return if (name != CallerPresentation.ALLOWED) name else null
+}

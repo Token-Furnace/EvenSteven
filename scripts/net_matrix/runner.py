@@ -1,7 +1,7 @@
 """Single-command runner for the EvenSteven emulator network-path matrix (issue #481).
 
 Supports:
-  python3 -m scripts.net_matrix.runner run <cell-id> --mode synthetic|live --seat <SEAT>
+  python3 -m scripts.net_matrix.runner run <cell-id> --mode synthetic|live --seat <SEAT> [--serial <SERIAL>]
   python3 -m scripts.net_matrix.runner batch --mode synthetic --seat <SEAT> [--engine ...] [--binding ...]
 
 Enforces honest verdicts:
@@ -124,6 +124,119 @@ def build_egress_policy(
     )
 
 
+def clock_commands_for_cell(cell: MatrixCell, seat: str, serial: str | None = None) -> dict[str, list[list[str]]]:
+    """Return the clock disable/set/restore command sequence for a clock cell.
+
+    Cells with an empty ``offset_spec`` (non-clock cells) return empty lists.
+    ``serial`` (CLI ``--serial``) is threaded into NetnsConfig so every adb
+    call uses ``-s``; live restore runs in execute_clock_phase's finally.
+    """
+    cfg = emu_net.NetnsConfig(seat=seat, serial=serial)
+    if not cell.offset_spec:
+        return {"save": [], "disable": [], "set": [], "restore": []}
+    return {
+        # "save" reads are executed (live only) before "disable"; the plan's
+        # restore placeholders are substituted with those read-back values by
+        # execute_clock_phase -- a dry-run plan executes nothing.
+        "save": emu_net.build_clock_read_saved_commands(cfg),
+        "disable": emu_net.build_clock_disable_commands(cfg),
+        "set": emu_net.build_clock_set_command(cfg, cell.offset_spec),
+        "restore": emu_net.build_clock_restore_commands(cfg, "<saved_auto_time>", "<saved_auto_tz>"),
+    }
+
+
+def _capture(cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(list(cmd), text=True, capture_output=True)
+
+
+def execute_clock_phase(cell: MatrixCell, cfg: emu_net.NetnsConfig, runner_fn=None, *, evidence_fn=None, now_fn=None, tolerance_s: int = 10):
+    """Live-only: save -> disable -> set -> readback assert -> evidence_fn
+    -> restore(saved values) -> verify.
+
+    (a) Original auto_time/auto_time_zone are read+saved BEFORE disable.
+    Epoch is regenerated here via build_clock_set_command(now_fn=...), never
+    taken from a stale plan. runner_fn captures output (not DEVNULL-blind);
+    any clock/readback/restore failure prints to stderr and aborts
+    SystemExit(2) (clock_matrix.sh safety_abort contract), never swallowed.
+    """
+    if not cell.offset_spec:
+        return evidence_fn() if evidence_fn else None
+    run = runner_fn or _capture
+    now = now_fn or time.time
+    adb = [cfg.adb_bin] + (["-s", cfg.serial] if cfg.serial else [])
+    saved_auto_time: str | None = None
+    saved_auto_tz: str | None = None
+
+    def _abort(msg: str) -> None:
+        print(f"clock phase abort: {msg}", file=sys.stderr)
+        raise SystemExit(2)
+
+    def _check(cmd: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        res = run(list(cmd))
+        if res.returncode != 0:
+            detail = (getattr(res, "stderr", "") or "").strip()
+            _abort(f"command failed rc={res.returncode}: {' '.join(cmd)}" + (f": {detail}" if detail else ""))
+        return res
+
+    def _last_line(res: subprocess.CompletedProcess[str], what: str) -> str:
+        try:
+            return res.stdout.strip().splitlines()[-1].strip()
+        except (ValueError, IndexError, AttributeError):
+            _abort(f"unparseable {what} output: {getattr(res, 'stdout', None)!r}")
+            raise AssertionError("unreachable")  # _abort always raises
+
+    def _read_saved(res: subprocess.CompletedProcess[str], name: str) -> str:
+        val = _last_line(res, f"settings get global {name}")
+        if val not in ("0", "1"):
+            _abort(f"saved {name}={val!r} is not 0/1; refusing to move the clock")
+        return val
+
+    try:
+        # (a) READ+save originals BEFORE disable (nothing moved yet, so a
+        # failure here needs no restore: saved_* stay None, finally skips).
+        save_cmds = emu_net.build_clock_read_saved_commands(cfg)
+        saved_auto_time = _read_saved(_check(save_cmds[0]), "auto_time")
+        saved_auto_tz = _read_saved(_check(save_cmds[1]), "auto_time_zone")
+        for cmd in emu_net.build_clock_disable_commands(cfg):
+            _check(cmd)
+        target = int(now()) + int(cell.offset_spec)
+        set_cmds = emu_net.build_clock_set_command(cfg, cell.offset_spec, now_fn=now)
+        _check(set_cmds[0])
+        try:
+            got = int(_last_line(_check(set_cmds[1]), "date +%s"))
+        except ValueError:
+            _abort("unparseable set readback (date +%s)")
+        if abs(got - target) > tolerance_s:
+            _abort(f"set readback {got} not within {tolerance_s}s of target {target}")
+        return evidence_fn() if evidence_fn else None
+    finally:
+        # (b)+(c) Restore the SAVED values, then verify: settings get ==
+        # saved AND guest date +%s within tolerance_s of int(now())
+        # regenerated at verify time. Mismatch = abort exit 2.
+        if saved_auto_time is not None and saved_auto_tz is not None:
+            try:
+                for cmd in emu_net.build_clock_restore_commands(cfg, saved_auto_time, saved_auto_tz):
+                    _check(cmd)
+                got_at = _last_line(_check([*adb, "shell", "settings get global auto_time"]), "settings get global auto_time")
+                if got_at != saved_auto_time:
+                    _abort(f"restore verify: auto_time={got_at!r} != saved {saved_auto_time!r}")
+                got_tz = _last_line(_check([*adb, "shell", "settings get global auto_time_zone"]), "settings get global auto_time_zone")
+                if got_tz != saved_auto_tz:
+                    _abort(f"restore verify: auto_time_zone={got_tz!r} != saved {saved_auto_tz!r}")
+                try:
+                    got_epoch = int(_last_line(_check([*adb, "shell", "date +%s"]), "date +%s"))
+                except ValueError:
+                    _abort("unparseable restore-verify date +%s")
+                expected_epoch = int(now())
+                if abs(got_epoch - expected_epoch) > tolerance_s:
+                    _abort(f"restore verify: guest date +%s={got_epoch} not within {tolerance_s}s of expected {expected_epoch}")
+            except SystemExit:
+                raise
+            except Exception as exc:
+                print(f"clock phase abort: restore/verify failed: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+
+
 def evaluate_cell_evidence(
     cell: MatrixCell,
     *,
@@ -132,6 +245,7 @@ def evaluate_cell_evidence(
     pcap_path: str | Path | None = None,
     policy: EgressPolicy | None = None,
     peer_probe_result: tuple[bool, str] | None = None,
+    peer_probe_same_uid_result: tuple[bool, str] | None = None,
     fault_exercised: bool = True,
     reinvite_count: int = 0,
     turn_alloc_delta: int = 0,
@@ -153,9 +267,17 @@ def evaluate_cell_evidence(
 
     if cell.expect == "peer_refused":
         if peer_probe_result is None:
-            return "BLOCKED", rx, tx, leaks, "no active relay port observed to probe (#475)"
+            return "BLOCKED", rx, tx, leaks, "no active relay port observed to probe (#475/#491)"
         refused, detail = peer_probe_result
-        return ("PASS" if refused else "FAIL"), rx, tx, leaks, detail
+        if not refused:
+            return "FAIL", rx, tx, leaks, detail
+        # #491: foreign UID/socket must be refused; same-UID app control must still be allowed.
+        if peer_probe_same_uid_result is None:
+            return "BLOCKED", rx, tx, leaks, f"{detail}; missing same-UID allowed-control probe evidence"
+        same_allowed, same_detail = peer_probe_same_uid_result
+        if not same_allowed:
+            return "FAIL", rx, tx, leaks, f"{detail}; same-UID control unexpectedly refused: {same_detail}"
+        return "PASS", rx, tx, leaks, f"{detail}; same-UID control allowed: {same_detail}"
 
     # Never mark a stub unimplemented-capability refusal as PASS on negative tests!
     stub_match = STUB_REFUSAL_RE.search(safe_log)
@@ -219,6 +341,8 @@ def _run_remote_or_local_evidence(
     secrets_map: Mapping[str, str],
     out_dir: Path,
     dry_run: bool,
+    serial: str | None = None,
+    _skip_clock: bool = False,
 ) -> CellResult:
     blocker = _preflight_blockers(cell, mode=mode, apk_path=apk_path, secrets_map=secrets_map)
     if blocker:
@@ -234,7 +358,7 @@ def _run_remote_or_local_evidence(
             evidence_dir=str(out_dir),
         )
 
-    cfg = emu_net.NetnsConfig(seat=seat)
+    cfg = emu_net.NetnsConfig(seat=seat, serial=serial)
     if dry_run:
         plan = {
             "cell": cell.to_dict(),
@@ -242,6 +366,7 @@ def _run_remote_or_local_evidence(
             "firewall": emu_net.build_firewall_commands(cfg, cell.firewall),
             "tcpdump": emu_net.build_tcpdump_command(cfg, out_dir / "egress.pcap"),
             "teardown": emu_net.build_teardown_commands(cfg),
+            "clock": clock_commands_for_cell(cell, seat, serial=serial),
         }
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
@@ -256,6 +381,11 @@ def _run_remote_or_local_evidence(
             reason="dry-run plan written to plan.json",
             evidence_dir=str(out_dir),
         )
+
+    if mode == "live" and serial and cell.offset_spec and not _skip_clock:
+        # Live clock only: flagged re-entry runs the unchanged audit below as evidence_fn.
+        return execute_clock_phase(cell, cfg, None, evidence_fn=lambda: _run_remote_or_local_evidence(
+            cell, mode=mode, seat=seat, apk_path=apk_path, secrets_map=secrets_map, out_dir=out_dir, dry_run=False, serial=serial, _skip_clock=True))
 
     # Check if an evidence bundle was pre-captured into out_dir (for offline re-audit)
     log_file = out_dir / "logcat.txt"
@@ -276,12 +406,30 @@ def _run_remote_or_local_evidence(
             ),
             source_ip=cfg.ip_a,
         )
+        peer_probe_result = None
+        peer_probe_same_uid_result = None
+        probe_file = out_dir / "peer_probe.json"
+        if probe_file.is_file():
+            try:
+                probe = json.loads(probe_file.read_text(encoding="utf-8"))
+                if isinstance(probe, dict):
+                    if "refused" in probe and "detail" in probe:
+                        peer_probe_result = (bool(probe["refused"]), str(probe["detail"]))
+                    if "same_uid_allowed" in probe and "same_uid_detail" in probe:
+                        peer_probe_same_uid_result = (
+                            bool(probe["same_uid_allowed"]),
+                            str(probe["same_uid_detail"]),
+                        )
+            except Exception as exc:
+                peer_probe_result = (False, f"invalid peer_probe.json: {exc}")
         status, rx, tx, leaks, reason = evaluate_cell_evidence(
             cell,
             log_text=log_file.read_text(encoding="utf-8", errors="replace"),
             stats_text=stats_file.read_text(encoding="utf-8", errors="replace") if stats_file.is_file() else "",
             pcap_path=pcap_file if pcap_file.is_file() else None,
             policy=policy,
+            peer_probe_result=peer_probe_result,
+            peer_probe_same_uid_result=peer_probe_same_uid_result,
         )
         return CellResult(
             cell_id=cell.cell_id,
@@ -318,6 +466,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     def add_common(p: argparse.ArgumentParser) -> None:
         p.add_argument("--mode", default="synthetic", choices=("synthetic", "live"))
         p.add_argument("--seat", default="138")
+        p.add_argument("--serial", default=None, help="adb -s serial for live clock cells")
         p.add_argument("--apk", default=None)
         p.add_argument("--secrets-file", default=None, help="Mode-0600 JSON creds file (never printed)")
         p.add_argument("--results-dir", default="net-matrix-results")
@@ -356,6 +505,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             secrets_map=secrets_map,
             out_dir=out_dir,
             dry_run=args.dry_run,
+            serial=args.serial,
         )
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "result.json").write_text(json.dumps(res.to_dict(), indent=2), encoding="utf-8")

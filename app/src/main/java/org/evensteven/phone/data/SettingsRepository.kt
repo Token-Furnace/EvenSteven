@@ -15,6 +15,7 @@ import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.routing.RoutingPolicy
 import org.evensteven.phone.screening.ScreeningConfig
+import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.shell.settings.ShellPreferences
 import java.util.UUID
 
@@ -35,9 +36,22 @@ import java.util.UUID
             explicitAllow = screeningExplicitAllow,
         )
 
+    val AppSettings.smsScreeningConfig: SmsScreeningConfig
+        get() = SmsScreeningConfig(
+            enabled = smsScreeningEnabled,
+            rejectUnknown = smsScreeningRejectUnknown,
+            rejectWithheld = smsScreeningRejectWithheld,
+            foreignPrefixes = smsScreeningForeignPrefixes,
+            explicitDeny = smsScreeningExplicitDeny,
+            explicitAllow = smsScreeningExplicitAllow,
+            keywordRules = smsScreeningKeywordRules,
+        )
+
 class SettingsRepository(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val smsPrefs = context.applicationContext.getSharedPreferences(SMS_PREFS_NAME, Context.MODE_PRIVATE)
 
     private val shellPreferences = ShellPreferences(context)
 
@@ -54,6 +68,9 @@ class SettingsRepository(context: Context) {
         // #36 screening policy decodes from the same prefs map via its codec
         // (rebased onto the #211 mapper load; AppSettings defaults stay fail-open).
         val screening = ScreeningConfigCodec.decode(prefs.all)
+        // #448 SMS screening policy decodes from its own prefs file via its
+        // codec; AppSettings defaults stay fail-open until a writer lands.
+        val sms = SmsScreeningConfigCodec.decode(smsPrefs.all.filterValues { it != null })
         return base.copy(
             screeningEnabled = screening.enabled,
             screeningRejectUnknown = screening.rejectUnknown,
@@ -61,6 +78,13 @@ class SettingsRepository(context: Context) {
             screeningForeignPrefixes = screening.foreignPrefixes,
             screeningExplicitDeny = screening.explicitDeny,
             screeningExplicitAllow = screening.explicitAllow,
+            smsScreeningEnabled = sms.enabled,
+            smsScreeningRejectUnknown = sms.rejectUnknown,
+            smsScreeningRejectWithheld = sms.rejectWithheld,
+            smsScreeningForeignPrefixes = sms.foreignPrefixes,
+            smsScreeningExplicitDeny = sms.explicitDeny,
+            smsScreeningExplicitAllow = sms.explicitAllow,
+            smsScreeningKeywordRules = sms.keywordRules,
         )
     }
 
@@ -323,6 +347,33 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    /** #448 SMS screening config, mirrored verbatim from [setScreeningConfig]
+     * but writing the SMS codec keys into the SMS prefs file so SMS screening
+     * toggles never touch call-screening state (and vice versa). */
+    fun setSmsScreeningConfig(config: SmsScreeningConfig) {
+        val encoded = SmsScreeningConfigCodec.encode(config)
+        smsPrefs.edit()
+            .putBoolean(SmsScreeningConfigCodec.KEY_ENABLED, encoded[SmsScreeningConfigCodec.KEY_ENABLED] as Boolean)
+            .putBoolean(SmsScreeningConfigCodec.KEY_REJECT_UNKNOWN, encoded[SmsScreeningConfigCodec.KEY_REJECT_UNKNOWN] as Boolean)
+            .putBoolean(SmsScreeningConfigCodec.KEY_REJECT_WITHHELD, encoded[SmsScreeningConfigCodec.KEY_REJECT_WITHHELD] as Boolean)
+            .putString(SmsScreeningConfigCodec.KEY_FOREIGN_PREFIXES, encoded[SmsScreeningConfigCodec.KEY_FOREIGN_PREFIXES] as String)
+            .putString(SmsScreeningConfigCodec.KEY_EXPLICIT_DENY, encoded[SmsScreeningConfigCodec.KEY_EXPLICIT_DENY] as String)
+            .putString(SmsScreeningConfigCodec.KEY_EXPLICIT_ALLOW, encoded[SmsScreeningConfigCodec.KEY_EXPLICIT_ALLOW] as String)
+            .putString(SmsScreeningConfigCodec.KEY_KEYWORD_RULES, encoded[SmsScreeningConfigCodec.KEY_KEYWORD_RULES] as String)
+            .apply()
+        // Re-decode to normalize (trim/drop blanks) exactly as persisted.
+        val normalized = SmsScreeningConfigCodec.decode(encoded)
+        _settings.value = _settings.value.copy(
+            smsScreeningEnabled = normalized.enabled,
+            smsScreeningRejectUnknown = normalized.rejectUnknown,
+            smsScreeningRejectWithheld = normalized.rejectWithheld,
+            smsScreeningForeignPrefixes = normalized.foreignPrefixes,
+            smsScreeningExplicitDeny = normalized.explicitDeny,
+            smsScreeningExplicitAllow = normalized.explicitAllow,
+            smsScreeningKeywordRules = normalized.keywordRules,
+        )
+    }
+
     fun getOrCreatePushToken(): String {
         val existing = prefs.getString(KEY_PUSH_UP_TOKEN, null)
         if (!existing.isNullOrBlank()) return existing
@@ -333,6 +384,7 @@ class SettingsRepository(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "evensteven_settings"
+        private const val SMS_PREFS_NAME = "evensteven_sms_screening"
         private const val KEY_DYNAMIC_COLOR = SettingsSnapshotMapper.KEY_DYNAMIC_COLOR
         private const val KEY_FORCE_EMERGENCY_SIM = SettingsSnapshotMapper.KEY_FORCE_EMERGENCY_SIM
         private const val KEY_LIST_TAP_BEHAVIOR = SettingsSnapshotMapper.KEY_LIST_TAP_BEHAVIOR

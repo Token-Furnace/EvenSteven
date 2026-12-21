@@ -30,17 +30,23 @@ import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
+import org.evensteven.phone.messaging.VoipMsDirectConfig
+import org.evensteven.phone.messaging.VoipMsDirectPort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.push.AppPushWakeCallbacks
+import org.evensteven.phone.push.AndroidPushDistributorProvider
+import org.evensteven.phone.push.ManagerPushUiDelegate
 import org.evensteven.phone.push.PushConfigHelper
+import org.evensteven.phone.push.PushDistributorProvider
 import org.evensteven.phone.push.PushHostRegistry
 import org.evensteven.phone.push.PushLifecycle
 import org.evensteven.phone.push.PushManagerLifecycle
 import org.evensteven.phone.push.PushNotificationHost
 import org.evensteven.phone.push.PushNotificationManager
 import org.evensteven.phone.push.PushSettingsProvider
+import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeCallbacks
 import org.evensteven.phone.push.SettingsPushSettingsProvider
 import org.evensteven.phone.push.SipAccountWebPushKeyProvider
@@ -49,7 +55,11 @@ import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import java.util.ServiceLoader
 import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
@@ -87,11 +97,23 @@ class EvenStevenApp : Application() {
         private set
     lateinit var pushLifecycle: PushLifecycle
         private set
+    lateinit var pushDistributorProvider: PushDistributorProvider
+        private set
+    lateinit var pushUiDelegate: PushUiDelegate
+        private set
     lateinit var callCoordinator: UnifiedCallCoordinator
         private set
     lateinit var screeningCoordinator: ScreeningCoordinator
         private set
     lateinit var featureManager: FeatureManager
+        private set
+
+    /** #489 W4: remote-control session lifecycle (indicator/idle/kill). */
+    lateinit var remoteControlSessionManager: org.evensteven.phone.remote.RemoteControlSessionManager
+        private set
+
+    /** #489 W4: paired Ed25519 controller keys (adb-provisioned in debug). */
+    lateinit var remoteControlKeyStore: org.evensteven.phone.remote.RemoteControlKeyStore
         private set
 
     /** Latest committed feature read model (issue #13 activation wiring). */
@@ -309,6 +331,45 @@ class EvenStevenApp : Application() {
             )
         }
         EvenStevenEvents.setEnabled(EvenStevenEvents.isGateEnabled())
+        // #489 W4: session manager + pairing store. Transport (W1/W5) sets
+        // remoteControlSessionManager.onStopRequested and drives
+        // onSessionOpened/onRequestObserved; nothing listens until then.
+        remoteControlSessionManager =
+            org.evensteven.phone.remote.RemoteControlSessionManager()
+        // #489 W6: banner tap / kill switch / idle timeout close the W1
+        // listener (contract: tapping the indicator ends the session).
+        remoteControlSessionManager.onStopRequested = {
+            org.evensteven.phone.remote.RemoteControlIntegration.stopServer()
+        }
+        // #489 W6 (emulator finding): SipForegroundService normally only
+        // starts when SIP accounts exist, but the remote-control server
+        // lives in it. With the settings marker present (remote enabled),
+        // start the service explicitly so the listener comes up. The
+        // service's own keep-alive predicate honors the same marker.
+        runCatching {
+            if (org.evensteven.phone.remote.RemoteControlKeyLoader.isEnabled(filesDir)) {
+                org.evensteven.phone.service.SipForegroundService.start(this)
+            }
+        }
+        // #489 W2/W4 seam: seen snapshots stamp remoteControlActive from
+        // RemoteControlRegistry.sessionActive; keep it synced to the
+        // session manager (banner-visible == session active).
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            remoteControlSessionManager.state.collect { rc ->
+                org.evensteven.phone.remote.RemoteControlRegistry.sessionActive =
+                    rc.indicatorRequired && rc.activeSessionCount > 0
+            }
+        }
+        remoteControlKeyStore = org.evensteven.phone.remote.RemoteControlKeyStore(
+            java.io.File(
+                java.io.File(filesDir, org.evensteven.phone.remote.RemoteControlKeyStore.DIR_NAME),
+                org.evensteven.phone.remote.RemoteControlKeyStore.JSON_FILE_NAME
+            ),
+            java.io.File(
+                java.io.File(filesDir, org.evensteven.phone.remote.RemoteControlKeyStore.DIR_NAME),
+                org.evensteven.phone.remote.RemoteControlKeyStore.TXT_FILE_NAME
+            )
+        )
         screeningCoordinator = ScreeningCoordinator(
             snapshots = ScreeningRoleSnapshotSource(this),
             configProvider = { settingsRepository.current.screeningConfig },
@@ -324,14 +385,22 @@ class EvenStevenApp : Application() {
         providerMessages = ProviderMessageService(
             repository = voipMessageRepository,
             media = ProviderMediaStore(File(filesDir, "provider_media")),
-            accounts = { sipAccountRepository.getMessageRelays().keys },
+            accounts = { sipAccountRepository.getVoipMsTokens().keys + sipAccountRepository.getMessageRelays().keys },
             portOf = { id ->
-                sipAccountRepository.getMessageRelays()[id]
-                    ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
+                val account = sipAccountRepository.getAccount(id)
+                sipAccountRepository.getVoipMsTokens()[id]?.takeIf { account?.enabled == true }?.let { token ->
+                    VoipMsDirectPort(VoipMsDirectConfig(token, from = account!!.cleanUser))
+                } ?: sipAccountRepository.getMessageRelays()[id]
+                    ?.takeIf { it.isUsable && account?.enabled == true }
                     ?.let(::RelayMessagePort)
             },
             // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
             wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
+            relayOf = { id ->
+                sipAccountRepository.getMessageRelays()[id]
+                    ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
+                    ?.let(::RelayMessagePort)
+            },
             domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
             onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
             log = { line -> Log.i(TAG, line) },
@@ -373,7 +442,7 @@ class EvenStevenApp : Application() {
                 }
             }
         )
-        pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository)
+        pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository, sipAccountRepository)
         webPushKeyProvider = SipAccountWebPushKeyProvider(sipAccountRepository)
         pushWakeCallbacks = AppPushWakeCallbacks(
             wakeSip = {
@@ -398,15 +467,13 @@ class EvenStevenApp : Application() {
         )
         pushNotificationManager = PushNotificationManager(
             context = this,
-            settingsRepository = settingsRepository,
-            sipAccountRepository = sipAccountRepository,
-            logSink = { line -> pushWakeCallbacks.log(line) },
-            onEndpointChanged = {
-                pushWakeCallbacks.onEndpointChanged(settingsRepository.current.pushUnifiedEndpoint)
-            },
-            onWakeSip = { pushWakeCallbacks.onWakeSip() }
+            settings = pushSettingsProvider,
+            webPushKeys = webPushKeyProvider,
+            wakeCallbacks = pushWakeCallbacks,
         )
         pushLifecycle = PushManagerLifecycle(pushNotificationManager, pushSettingsProvider)
+        pushDistributorProvider = AndroidPushDistributorProvider(this)
+        pushUiDelegate = ManagerPushUiDelegate(pushNotificationManager)
         // Process-lifetime host for the UnifiedPush receiver. Registered once
         // in onCreate and never unregistered: it lives as long as the process.
         PushHostRegistry.register(PushNotificationHost(pushNotificationManager))

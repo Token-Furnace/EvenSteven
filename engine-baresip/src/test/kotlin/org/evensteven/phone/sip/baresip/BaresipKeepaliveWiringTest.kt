@@ -1,0 +1,252 @@
+package org.evensteven.phone.sip.baresip
+
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.AudioCodecPreference
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.sip.IncomingAccountSnapshot
+import org.evensteven.phone.sip.TransportLivenessPolicy
+import org.evensteven.phone.sip.VoipEngineListener
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Issue #755: BaresipSipEngine keepalive wiring pins (module-local fake —
+ * the app-module FakeBaresipPort is not visible from this pure-JVM module).
+ * Pinned behaviour, all above the port:
+ * - the keepalive chain arms with the FIRST established registration only;
+ * - a probe (port.register refresh=true) is issued when the policy says due,
+ *   never before the interval boundary;
+ * - a dead-transport verdict publishes the honest ERROR state once per
+ *   episode (never "Online • OK") and keeps probing;
+ * - a fresh successful registration ends the episode and re-anchors the
+ *   liveness clock.
+ */
+class BaresipKeepaliveWiringTest {
+
+    private var clockMs = 1_000_000L
+    private val scheduled = mutableListOf<Runnable>()
+    private val port = StubPort()
+    private val listener = StubListener()
+    private val engine = BaresipSipEngine(
+        port = port,
+        listener = listener,
+        eventPoster = { it.run() },
+        monotonicClockMs = { clockMs },
+        delayedScheduler = { runnable, _ -> scheduled += runnable },
+    )
+
+    private fun account(id: String = "acc-1") = SipAccount(
+        id = id,
+        displayName = "Alice",
+        username = "alice",
+        password = "secret",
+        domain = "example.com",
+        port = 5061,
+        transport = SipTransport.TLS,
+        mediaEncryption = SipMediaEncryption.SRTP,
+        mediaEncryptionMandatory = true,
+        enabled = true,
+    )
+
+    /** Runs the oldest scheduled tick (the tick re-arms itself). */
+    private fun fireTick() {
+        assertTrue("keepalive tick was not scheduled", scheduled.isNotEmpty())
+        scheduled.removeAt(0).run()
+    }
+
+    private fun establish(): Long {
+        engine.syncAccounts(listOf(account()))
+        val attempt = port.attempts.getValue("acc-1")
+        port.emit(BaresipNativePort.Event.Registration("acc-1", attempt, RegistrationState.REGISTERED))
+        return attempt
+    }
+
+    @Test
+    fun chainArmsOnlyAfterEstablishedRegistration() {
+        engine.syncAccounts(listOf(account()))
+        assertTrue("chain must not arm before the first registration", scheduled.isEmpty())
+        // A stale-attempt registration event is dropped by the existing
+        // attemptId guard and must not arm the chain either.
+        port.emit(
+            BaresipNativePort.Event.Registration(
+                "acc-1", port.attempts.getValue("acc-1") + 999, RegistrationState.REGISTERED,
+            ),
+        )
+        assertTrue("stale attempt must not arm the chain", scheduled.isEmpty())
+        establish()
+        assertEquals("chain must arm with the policy interval", 1, scheduled.size)
+    }
+
+    @Test
+    fun noProbeBeforeIntervalBoundary() {
+        establish()
+        clockMs += TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS - 1
+        fireTick()
+        assertEquals(
+            "only the initial announce registration, no probe yet",
+            listOf("acc-1" to false),
+            port.registered,
+        )
+    }
+
+    @Test
+    fun probeIssuedWhenDue() {
+        establish()
+        clockMs += TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS
+        fireTick()
+        assertEquals(
+            "initial announce + one refresh probe at the boundary",
+            listOf("acc-1" to false, "acc-1" to true),
+            port.registered,
+        )
+        // The probe must not flap the UI state (announce=false).
+        assertEquals(
+            listOf(RegistrationState.REGISTERING, RegistrationState.REGISTERED),
+            listener.registrations.map { it.state },
+        )
+    }
+
+    @Test
+    fun deadTransportPublishesHonestStateOnceAndKeepsProbing() {
+        establish()
+        clockMs += TransportLivenessPolicy.DEAD_AFTER_MS
+        fireTick()
+        val honest = listener.registrations.last()
+        assertEquals("acc-1", honest.accountId)
+        assertEquals("dead transport must never read Online", RegistrationState.ERROR, honest.state)
+        assertEquals(TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL, honest.detail)
+        assertTrue("dead verdict must also probe", port.registered.contains("acc-1" to true))
+
+        // Same episode: a second tick must not re-publish, but keeps probing.
+        val publishedBefore = listener.registrations.size
+        clockMs += 1_000
+        fireTick()
+        assertEquals("no duplicate honest-state publish", publishedBefore, listener.registrations.size)
+        assertEquals(2, port.registered.count { it.first == "acc-1" && it.second })
+    }
+
+    @Test
+    fun freshRegistrationEndsEpisodeAndReanchorsClock() {
+        establish()
+        clockMs += TransportLivenessPolicy.DEAD_AFTER_MS
+        fireTick()
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+
+        // The probe succeeds: native REGISTERED for the probe's attempt.
+        val probeAttempt = port.attempts.getValue("acc-1")
+        port.emit(
+            BaresipNativePort.Event.Registration("acc-1", probeAttempt, RegistrationState.REGISTERED),
+        )
+        assertEquals(RegistrationState.REGISTERED, listener.registrations.last().state)
+
+        // Fresh traffic is alive: no honest publish on the next due tick.
+        val publishedBefore = listener.registrations.size
+        clockMs += TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS
+        fireTick()
+        assertEquals("alive transport must not publish ERROR", publishedBefore, listener.registrations.size)
+        assertTrue("alive transport still probes", port.registered.contains("acc-1" to true))
+
+        // Dead again after a full stale window: a NEW episode publishes again.
+        clockMs += TransportLivenessPolicy.DEAD_AFTER_MS - TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS + 1_000
+        fireTick()
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+    }
+
+    @Test
+    fun neverRegisteredEngineHasNoScheduledWork() {
+        // No registration ever succeeds: the chain never arms and no probe
+        // is issued by the keepalive mechanism (initial registration and its
+        // failure paths own that account).
+        engine.syncAccounts(listOf(account()))
+        assertTrue(scheduled.isEmpty())
+        engine.close()
+        assertTrue(scheduled.isEmpty())
+    }
+
+    // ------------------------------------------------------------- fakes
+
+    private class StubListener : VoipEngineListener {
+        val registrations = mutableListOf<AccountStatus>()
+        override fun onRegistrationChanged(status: AccountStatus) {
+            registrations += status
+        }
+
+        override fun onIncomingCall(
+            callKey: String,
+            accountId: String,
+            number: String,
+            name: String,
+            hasVideoOffer: Boolean,
+            hasDisplayName: Boolean,
+            accountSnapshot: IncomingAccountSnapshot?,
+        ) = Unit
+
+        override fun onCallRinging(callKey: String, earlyMedia: Boolean) = Unit
+        override fun onCallConnected(callKey: String, codecName: String) = Unit
+        override fun onCallEnded(callKey: String, reason: String) = Unit
+        override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) = Unit
+        override fun onAudioDevicesChanged() = Unit
+        override fun onSipLog(line: String) = Unit
+    }
+
+    /** Minimal module-local port fake: records registrations, emits nothing on its own. */
+    private class StubPort : BaresipNativePort {
+        private var listener: ((BaresipNativePort.Event) -> Unit)? = null
+        val attempts = mutableMapOf<String, Long>()
+        val registered = mutableListOf<Pair<String, Boolean>>()
+
+        fun emit(event: BaresipNativePort.Event) {
+            listener?.invoke(event)
+        }
+
+        override fun capabilities() = BaresipNativePort.Capabilities(
+            tls = true, srtp = true, dtls = true, zrtp = true,
+            audio = true, hold = true, dtmf = true, audioRoute = true,
+        )
+
+        override fun initialize(config: BaresipNativePort.Config) = BaresipNativePort.Result.Ok()
+        override fun shutdown() { }
+        override fun addAccount(account: BaresipNativePort.Account) = BaresipNativePort.Result.Ok()
+        override fun updateAccount(account: BaresipNativePort.Account) = BaresipNativePort.Result.Ok()
+        override fun removeAccount(accountId: String) = BaresipNativePort.Result.Ok()
+        override fun register(accountId: String, refresh: Boolean, attemptId: Long): BaresipNativePort.Result {
+            registered += accountId to refresh
+            attempts[accountId] = attemptId
+            return BaresipNativePort.Result.Ok()
+        }
+
+        override fun makeCall(accountId: String, target: String, video: Boolean) =
+            BaresipNativePort.Result.Ok("call-1", BaresipNativePort.mintCallEpoch())
+
+        override fun answer(callId: String, video: Boolean) = BaresipNativePort.Result.Ok()
+        override fun decline(callId: String, epoch: Long, busy: Boolean) = BaresipNativePort.Result.Ok()
+        override fun hangup(callId: String, epoch: Long) = BaresipNativePort.Result.Ok()
+        override fun hold(callId: String, hold: Boolean) = BaresipNativePort.Result.Ok()
+        override fun setMute(muted: Boolean) = BaresipNativePort.Result.Ok()
+        override fun sendDtmf(callId: String, digit: Char) = BaresipNativePort.Result.Ok()
+        override fun setAudioRoute(route: AudioRoute) = BaresipNativePort.Result.Ok()
+        override fun availableRoutes(): Set<AudioRoute> = emptySet()
+        override fun currentRoute(callId: String?): AudioRoute? = null
+        override fun callStats(callId: String): BaresipNativePort.CallStats? = null
+        override fun setVideoEnabled(callId: String, enabled: Boolean) = BaresipNativePort.Result.Ok()
+        override fun setVideoWindows(remoteView: Any?, previewView: Any?) = BaresipNativePort.Result.Ok()
+        override fun respondToVideoUpgrade(callId: String, accept: Boolean) = BaresipNativePort.Result.Ok()
+        override fun switchCamera() = BaresipNativePort.Result.Ok()
+        override fun canSwitchCamera() = false
+        override fun verifyZrtpSas(callId: String, verified: Boolean) = BaresipNativePort.Result.Ok()
+        override fun sendMessage(accountId: String, target: String, body: String) =
+            BaresipNativePort.Result.Ok()
+
+        override fun audioCodecs(): List<BaresipNativePort.Codec> = emptyList()
+        override fun applyCodecPreferences(preferences: List<AudioCodecPreference>) { }
+        override fun setEventListener(listener: (BaresipNativePort.Event) -> Unit) {
+            this.listener = listener
+        }
+    }
+}

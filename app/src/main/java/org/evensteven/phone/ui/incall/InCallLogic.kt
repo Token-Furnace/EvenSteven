@@ -175,6 +175,15 @@ fun autoHideEligible(showVideoStage: Boolean, a11yEnabled: Boolean): Boolean =
     showVideoStage && !a11yEnabled
 
 /**
+ * Modes that must keep the control deck composed (ccpump defect on #636):
+ * an open DTMF keypad (its tile is the only close control) and a held call
+ * (the Resume tile is the only way back). Hiding either traps the UI state
+ * even though a stage tap recovers it.
+ */
+fun autoHideSuppressedByMode(keypadVisible: Boolean, callOnHold: Boolean): Boolean =
+    keypadVisible || callOnHold
+
+/**
  * Effective visibility of the auto-hideable part of the control deck
  * (everything except the always-visible mute and hangup). Outside an
  * auto-hide-eligible call the deck is always shown; on an eligible one it
@@ -183,8 +192,12 @@ fun autoHideEligible(showVideoStage: Boolean, a11yEnabled: Boolean): Boolean =
 fun controlsPanelVisible(
     showVideoStage: Boolean,
     a11yEnabled: Boolean,
-    controlsVisible: Boolean
-): Boolean = !autoHideEligible(showVideoStage, a11yEnabled) || controlsVisible
+    controlsVisible: Boolean,
+    keypadVisible: Boolean = false,
+    callOnHold: Boolean = false
+): Boolean = !autoHideEligible(showVideoStage, a11yEnabled) ||
+    controlsVisible ||
+    autoHideSuppressedByMode(keypadVisible, callOnHold)
 
 // ---------------------------------------------------------------------------
 // Avatar
@@ -340,14 +353,43 @@ fun needsAudioRouteDialog(availableRouteCount: Int): Boolean =
 /**
  * What the in-call UI may show for the audio route (issue #56 slice B).
  * [primary] is the playback route to display, [capture] the microphone route
- * only when it differs from [primary], and [mismatch] when a confirmed value
- * contradicts the request.
+ * only when it differs from [primary], [mismatch] when a confirmed value
+ * contradicts the request, and [pending] when a requested playback route has
+ * not been confirmed or observed yet (the tile then says so via its
+ * stateDescription, #56 slice 2).
  */
 data class ReportedRouteDisplay(
     val primary: AudioRoute,
     val capture: AudioRoute?,
-    val mismatch: Boolean
+    val mismatch: Boolean,
+    val pending: Boolean = false
 )
+
+/**
+ * Settle window for a stale actual-route observation (#56 slice 6). An actual
+ * sample older than this is expired: the display falls back to the
+ * engine-confirmed/requested values as if no observation existed.
+ *
+ * Grounding: the engine-side Bluetooth settlement is bounded by the sound-device
+ * refresh interval (1500 ms) plus exactly one delayed retry of at most the same
+ * interval (BluetoothRetryPolicy.REFRESH_INTERVAL_MS / retryDelayMs), i.e. up
+ * to ~3000 ms worst case, and SCO/communication-device settle takes a few
+ * seconds on top; 10 s leaves margin for device variance while bounding how
+ * long a stale override can mask the engine-requested route. The same app
+ * already uses 10 s as a user-facing settle bound (CallPlacementGuard.PENDING_EXPIRY_MS).
+ * Device-latency tuning is still owed; this is a const policy, not a setting.
+ */
+const val ACTUAL_ROUTE_SETTLE_WINDOW_MS: Long = 10_000L
+
+/**
+ * Whether an actual-route observation of age [ageMs] has outlived its settle
+ * window (#56 slice 6). Pure policy: null age (legacy unstamped observation)
+ * never expires, a negative age (clock skew; now precedes the stamp) is treated
+ * fresh, and expiry is strict `ageMs > windowMs` so the boundary age exactly
+ * equal to the window is NOT expired.
+ */
+fun actualOverrideExpired(ageMs: Long?, windowMs: Long = ACTUAL_ROUTE_SETTLE_WINDOW_MS): Boolean =
+    ageMs != null && ageMs > windowMs
 
 /**
  * Pure display selection over an engine route report (issue #56).
@@ -365,6 +407,41 @@ data class ReportedRouteDisplay(
  * state (#56). When a side has actual data it replaces the engine-confirmed
  * value for that side only; a null actual side keeps the engine value. The
  * engine-confirmed parameters (and [UnifiedCallInfo] fields) stay in place.
+ *
+ * [actualAgeMs] is the age of the newest actual-routes emission that reached
+ * the coordinator callback (#56 slice 6); the provider dedupes same-value
+ * resamples before invoking it, so those do not renew the stamp — null when
+ * unstamped. Once it outlives [ACTUAL_ROUTE_SETTLE_WINDOW_MS] both
+ * actual sides are expired: treated as null EVERYWHERE in this function —
+ * selection, the pending predicate's actual check and the mismatch sides all
+ * run on the effective (unexpired) values, so the display falls back to the
+ * engine-confirmed/requested/legacy chain exactly as if no observation existed
+ * and expiry never blanks the display. Consequences pinned by tests: an expired
+ * actual side differing from [requested] does NOT mark [mismatch] (the effective
+ * side is the fallback), and an expired actual no longer satisfies the pending
+ * predicate's actual check (a request still in flight against stale
+ * engine-confirmed values stays pending). Both sides share the single age: one
+ * expired emission expires capture-only and playback-only observations alike.
+ * Expiry is lazy: it takes effect on the next recomposition/display recompute;
+ * a proactive timer expiry is a follow-up if device evidence shows it is
+ * needed.
+ *
+ * [pending] (#56 slice 2) is the playback-route request still in flight: a
+ * route was requested ([requested] != null), the DISPLAYED [primary] differs
+ * from the requested playback route, and neither the actual playback nor the
+ * engine-confirmed playback equals the request. Derived from the override
+ * chain above: actual wins over confirmed, confirmed wins over the request
+ * for display, so a request counts as applied only when one of those sides
+ * reports it. Consequences pinned by tests: no request (null) is never
+ * pending; actual == requested is not pending even when the stale
+ * confirmation contradicts it; confirmed == requested is not pending even
+ * when a stale actual observation overrides the display; a request shown
+ * against stale confirmed/actual sides (the route change has not settled) is
+ * pending. Capture-side differences alone never set [pending]: the tile is
+ * playback-only (capture surfaces separately in the route dialog), so a
+ * microphone contradiction marks [mismatch] but not a pending playback
+ * request. [mismatch] keeps its own semantics and is not a subset or
+ * superset of [pending].
  */
 fun reportedRouteDisplay(
     requested: AudioRoute?,
@@ -372,23 +449,44 @@ fun reportedRouteDisplay(
     confirmedCapture: AudioRoute?,
     legacyFallback: AudioRoute,
     actualPlayback: AudioRoute? = null,
-    actualCapture: AudioRoute? = null
+    actualCapture: AudioRoute? = null,
+    actualAgeMs: Long? = null
 ): ReportedRouteDisplay {
-    val playback = actualPlayback ?: confirmedPlayback
-    val capture = actualCapture ?: confirmedCapture
+    // #56 slice 6: stale actual observations expire after the settle window;
+    // expired sides are treated as null everywhere below (selection, pending,
+    // mismatch) so the display falls back to the engine chain as if no
+    // observation existed. Expiry never blanks the display.
+    val actualExpired = actualOverrideExpired(actualAgeMs)
+    val effectiveActualPlayback = if (actualExpired) null else actualPlayback
+    val effectiveActualCapture = if (actualExpired) null else actualCapture
+    val playback = effectiveActualPlayback ?: confirmedPlayback
+    val capture = effectiveActualCapture ?: confirmedCapture
     if (playback == null && capture == null) {
+        // Nothing is confirmed or observed: the request itself is shown (or
+        // the legacy fallback with no request), so the displayed playback
+        // route equals the request whenever one exists - never pending.
         return ReportedRouteDisplay(
             primary = requested ?: legacyFallback,
             capture = null,
-            mismatch = false
+            mismatch = false,
+            pending = false
         )
     }
     val primary = playback ?: requested ?: legacyFallback
+    // Playback-only pending request (#56 slice 2): requested, shown
+    // differently, and neither actual nor confirmed playback reports the
+    // requested route as applied. Capture sides are deliberately excluded
+    // (see the function KDoc) because the tile displays playback only.
+    val pending = requested != null &&
+        primary != requested &&
+        effectiveActualPlayback != requested &&
+        confirmedPlayback != requested
     return ReportedRouteDisplay(
         primary = primary,
         capture = capture?.takeIf { it != primary },
         mismatch = (playback != null && playback != requested) ||
-            (capture != null && capture != requested)
+            (capture != null && capture != requested),
+        pending = pending
     )
 }
 
@@ -469,6 +567,62 @@ fun formatDuration(totalSeconds: Long): String {
 fun isIncomingControlsVisible(phase: CallPhase?): Boolean =
     phase == CallPhase.INCOMING
 
+/**
+ * #678 landscape incoming: window heights at or above this (dp) keep the
+ * spacious incoming layout; anything shorter compacts it so the full-screen
+ * Answer/Decline controls stay on-screen. Landscape-only; portrait always
+ * keeps the spacious layout regardless of height.
+ */
+const val COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP = 520f
+
+/**
+ * #678 landscape incoming: the incoming presentation compacts when the window
+ * is landscape and short ([windowHeightDp] below the threshold) or the user's
+ * font scale crowds the short axis. Portrait (landscape = false) never compacts,
+ * so portrait behavior is unchanged at any height or font scale.
+ */
+fun compactIncomingPresentation(
+    landscape: Boolean,
+    windowHeightDp: Float,
+    fontScale: Float
+): Boolean =
+    landscape && (windowHeightDp < COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP || fontScale >= 1.2f)
+
+/**
+ * #714 landscape on-hold: true when the in-call content column must scroll
+ * instead of overflowing. A held call is the one state with no auto-hide
+ * escape - hold suppresses auto-hide, so the full control deck stays composed
+ * - and remote video is inactive while held, so the avatar/video-off block is
+ * restored on top of it. In a short landscape window that sum exceeds the
+ * root column, and the deck (last child) is measured to zero height: its
+ * nodes - Resume, End, Mute, ... - vanish from the accessibility dump even
+ * though the reveal state is "visible". The held landscape therefore reuses
+ * the #678 scroll fallback. No height threshold is needed: a window that fits
+ * has a zero scroll range and looks exactly as before. Portrait
+ * (landscape = false) and non-held calls keep the previous layout.
+ *
+ * #714 nested-scroll crash (merged PR #719 review, defect pr719-dafdf3a2ce-r1):
+ * [CallPhase.INCOMING] is excluded on purpose. Remote hold can be reported
+ * while the phase is still INCOMING (SipCallTransitions stores early remote
+ * hold until connected() confirms the call), and [UnifiedCallInfo.isOnHold]
+ * folds remoteHold in at any phase, so `onHold` alone must not arm the outer
+ * scroll for an incoming call: the incoming controls Column owns its own #678
+ * same-axis scroll (`compactIncoming` fallback), and two nested same-axis
+ * verticalScrolls measure the inner one with an infinite max height, which
+ * throws IllegalStateException (checkScrollableContainerConstraints). The
+ * incoming presentation therefore keeps the #678 inner scroll and compact
+ * layout untouched, and this outer held-deck scroll applies to
+ * ACTIVE/ON_HOLD/etc. only. The phase partition also makes the two scrolls
+ * mutually exclusive by construction: outer needs phase != INCOMING, inner
+ * needs phase == INCOMING.
+ */
+fun heldLandscapeScroll(
+    landscape: Boolean,
+    phase: CallPhase?,
+    onHold: Boolean
+): Boolean =
+    landscape && phase != CallPhase.INCOMING && (onHold || phase == CallPhase.ON_HOLD)
+
 /** Secondary/held-call banner is shown exactly when a secondary call exists. */
 fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
@@ -533,6 +687,15 @@ fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
         shouldShowVideoFailureBanner(call.transportType, call.phase, call.videoFailure)
 
 /**
+ * Issue #595 R4: optional SIP detail for the video-failure banner. Only a
+ * rejected upgrade can carry one, and only when the engine reason parsed to a
+ * SIP final response (the coordinator stores just the bounded code); camera
+ * and display failures stay generic.
+ */
+fun videoFailureBannerDetail(failure: VideoFailure?, detail: String?): String? =
+    detail?.takeIf { failure == VideoFailure.UPGRADE_REJECTED && it.isNotBlank() }
+
+/**
  * Issue #60 S1 recording-tile eligibility, staged default-off and unconsumed
  * by any UI in this change: SIP, ACTIVE, non-conference, per-call consent
  * given, engine supports recording, and RECORD_AUDIO granted. Mirrors the
@@ -569,6 +732,22 @@ fun recordingTileEnabled(
             engineSupports,
             recordAudioGranted
         )
+
+/**
+ * #56 slice 7 Bluetooth-denial guard policy: a Bluetooth audio-route request is
+ * refused unless BLUETOOTH_CONNECT is granted. On API < 31 the permission does
+ * not exist (MainPermissionDecisions requests it only on 31+), so the check is
+ * a no-op there, exactly matching that startup gating. Non-BT routes never
+ * consult the permission. The grant flag is injected so the decision table is
+ * testable without an Android runtime; the coordinator wires it from
+ * ContextCompat.checkSelfPermission at tap time (never cached).
+ */
+fun bluetoothRoutePermitted(
+    route: AudioRoute,
+    sdkAtLeast31: Boolean,
+    bluetoothConnectGranted: Boolean
+): Boolean =
+    route != AudioRoute.BLUETOOTH || !sdkAtLeast31 || bluetoothConnectGranted
 
 // ---------------------------------------------------------------------------
 // DTMF keypad gating (issue #29/#30)
@@ -761,6 +940,22 @@ object InCallLogic {
     /** Alias for [isValidDtmf] (test-peer proposed name). */
     fun isValidDtmfChar(ch: Char): Boolean = isValidDtmf(ch)
 
+    /** Delegates to the top-level [#678 compactIncomingPresentation]. */
+    fun compactIncomingPresentation(
+        landscape: Boolean,
+        windowHeightDp: Float,
+        fontScale: Float
+    ): Boolean =
+        org.evensteven.phone.ui.incall.compactIncomingPresentation(landscape, windowHeightDp, fontScale)
+
+    /** Delegates to the top-level [#714 heldLandscapeScroll]. */
+    fun heldLandscapeScroll(
+        landscape: Boolean,
+        phase: CallPhase?,
+        onHold: Boolean
+    ): Boolean =
+        org.evensteven.phone.ui.incall.heldLandscapeScroll(landscape, phase, onHold)
+
     /** Delegates to the top-level [shouldLockProximity]. */
     fun shouldLockProximity(
         phase: CallPhase?,
@@ -833,16 +1028,23 @@ object InCallLogic {
     fun autoHideEligible(showVideoStage: Boolean, a11yEnabled: Boolean): Boolean =
         org.evensteven.phone.ui.incall.autoHideEligible(showVideoStage, a11yEnabled)
 
+    fun autoHideSuppressedByMode(keypadVisible: Boolean, callOnHold: Boolean): Boolean =
+        org.evensteven.phone.ui.incall.autoHideSuppressedByMode(keypadVisible, callOnHold)
+
     /** Delegates to the top-level [controlsPanelVisible] (media slice). */
     fun controlsPanelVisible(
         showVideoStage: Boolean,
         a11yEnabled: Boolean,
-        controlsVisible: Boolean
+        controlsVisible: Boolean,
+        keypadVisible: Boolean = false,
+        callOnHold: Boolean = false
     ): Boolean =
         org.evensteven.phone.ui.incall.controlsPanelVisible(
             showVideoStage = showVideoStage,
             a11yEnabled = a11yEnabled,
-            controlsVisible = controlsVisible
+            controlsVisible = controlsVisible,
+            keypadVisible = keypadVisible,
+            callOnHold = callOnHold
         )
 
     /** Secondary/held-call banner is shown exactly when a secondary call exists. */
@@ -852,6 +1054,10 @@ object InCallLogic {
     /** Delegates to the top-level [shouldShowVideoFailureBanner] (media item b). */
     fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.shouldShowVideoFailureBanner(call)
+
+    /** Delegates to the top-level [videoFailureBannerDetail] (#595 R4). */
+    fun videoFailureBannerDetail(failure: VideoFailure?, detail: String?): String? =
+        org.evensteven.phone.ui.incall.videoFailureBannerDetail(failure, detail)
 
     /** Delegates to the top-level [isPulsing]. */
     fun isPulsingPhase(phase: CallPhase): Boolean = isPulsing(phase)
@@ -879,14 +1085,20 @@ object InCallLogic {
     fun needsAudioRouteDialog(routeCount: Int): Boolean =
         org.evensteven.phone.ui.incall.needsAudioRouteDialog(routeCount)
 
-    /** Delegates to the top-level [reportedRouteDisplay] (issue #56 slice B). */
+    /**
+     * Delegates to the top-level [reportedRouteDisplay] (issue #56 slice B);
+     * [actualAgeMs] threads the stamped actual-routes observation age (#56
+     * slice 6) with a null default so unstamped callers keep the
+     * never-expiring behaviour.
+     */
     fun reportedRouteDisplay(
         requested: AudioRoute?,
         confirmedPlayback: AudioRoute?,
         confirmedCapture: AudioRoute?,
         legacyFallback: AudioRoute,
         actualPlayback: AudioRoute? = null,
-        actualCapture: AudioRoute? = null
+        actualCapture: AudioRoute? = null,
+        actualAgeMs: Long? = null
     ): ReportedRouteDisplay =
         org.evensteven.phone.ui.incall.reportedRouteDisplay(
             requested = requested,
@@ -894,7 +1106,8 @@ object InCallLogic {
             confirmedCapture = confirmedCapture,
             legacyFallback = legacyFallback,
             actualPlayback = actualPlayback,
-            actualCapture = actualCapture
+            actualCapture = actualCapture,
+            actualAgeMs = actualAgeMs
         )
 
     /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */

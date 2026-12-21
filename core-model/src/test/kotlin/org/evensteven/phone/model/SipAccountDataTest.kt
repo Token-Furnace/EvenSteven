@@ -2,6 +2,7 @@ package org.evensteven.phone.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -62,6 +63,31 @@ class SipAccountDataTest {
         for (ch in "Bugs Bunny") typed = truncateCallerIdName(typed + ch)
         assertEquals("Bugs Bunny", typed)
         assertEquals("Bugs ", truncateCallerIdName("Bugs "))
+    }
+
+    // Issue #51 remainder 7: SipAccount.toString() must never render any
+    // password (the generated data-class form would). Non-secret fields
+    // stay visible for diagnosis.
+    @Test
+    fun toStringNeverRendersPasswords() {
+        val account = SipAccount(
+            displayName = "Alice",
+            username = "alice",
+            password = "sentinel-sip-password",
+            domain = "example.com",
+            signalingProxyPassword = "sentinel-socks-password",
+            turnRelayPassword = "sentinel-turn-password",
+        )
+        val rendered = account.toString()
+        assertFalse(rendered.contains("sentinel-sip-password"))
+        assertFalse(rendered.contains("sentinel-socks-password"))
+        assertFalse(rendered.contains("sentinel-turn-password"))
+        assertTrue(rendered.contains("password=<redacted>"))
+        assertTrue(rendered.contains("signalingProxyPassword=<redacted>"))
+        assertTrue(rendered.contains("turnRelayPassword=<redacted>"))
+        assertTrue(rendered.contains("alice"))
+        assertTrue(rendered.contains("example.com"))
+        assertTrue(rendered.contains("turnRelayTransport=TLS"))
     }
 
     @Test

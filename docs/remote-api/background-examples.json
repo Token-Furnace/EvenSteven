@@ -1,0 +1,555 @@
+{
+ "schemaId": "evensteven-remote-api/489-slice-a+background-v2",
+ "wireVersion": 1,
+ "labels": {
+  "background_request": "Valid v=1 signed-envelope background call_place request; payloadCanonicalJson is compact canonical JSON and equals the parsed callPlacePayload. Signature is a structural placeholder (no signing/key was used in this document-only job).",
+  "valid_response": "Valid v=1 wireResponse: actionResult status=started with operationId and proven; long-running, so poll backgroundTest.progress.",
+  "interrupted_report": "Interruption report for a real-call pause: state=interrupted, resourcesReleased=true, resumable=true, no failure/error semantics.",
+  "interrupted_progress_event": "Terminal non-failure progress event (phase=interrupted, terminal=true, error absent) carrying the interruption report; dedup by progressId, seq monotonic per operationId.",
+  "mode_off_refusal": "MODE-OFF door-closed refusal: existing NOT_ENABLED with a generic message and retryable=false; no build type, no state, no stand-in telemetry.",
+  "mode_on_session_status": "MODE-ON session status: runtime modeState with visibleIndicator=true and owner-picked autoOffSeconds/autoOffAtMs, capabilities, and a running backgroundTest with its latest progress event. Mode is server state, not a request field.",
+  "mode_off_session_status": "MODE-OFF session status: door closed, visibleIndicator=false, no backgroundTest/detailed telemetry; capabilities only show runtime support, not build type.",
+  "action_requirements_matrix": "Server-published per-action needs*/background/line/physical-device matrix for all 20 actionNames; metadata only, never a client request field.",
+  "background_action_payloads": "One valid payload per background action, each with testLineId (or session-scoped op); no mode fields."
+ },
+ "examples": {
+  "background_request": {
+   "v": 1,
+   "keyId": "owner-key-2026-12",
+   "requestId": "3f6a1c2e-7b4d-4e8f-9a1b-2c3d4e5f6a7b",
+   "nonce": "nonce-0001",
+   "timestampMs": 1766000000000,
+   "action": "action.call_place",
+   "targetNumber": "+15550100",
+   "payloadCanonicalJson": "{\"engine\":\"auto\",\"number\":\"+15550100\",\"op\":\"call_place\",\"testLineId\":\"test-line-001\",\"video\":false}",
+   "signatureBase64": "MEUCIQDx+F7Qm9T2k0Z3m8V1pQ3lR7yB4cN6sK8hJ2fG5aWxAQ=="
+  },
+  "valid_response": {
+   "v": 1,
+   "requestId": "3f6a1c2e-7b4d-4e8f-9a1b-2c3d4e5f6a7b",
+   "result": {
+    "ok": true,
+    "revision": "rev-1001",
+    "status": "started",
+    "operationId": "9a8b7c6d-5e4f-4321-8765-432109876543",
+    "proven": [
+     {
+      "check": "call_state_active",
+      "result": "queued",
+      "atMs": 1766000000050
+     }
+    ]
+   }
+  },
+  "interrupted_report": {
+   "state": "interrupted",
+   "interruptedBy": "real-call",
+   "resourcesReleased": true,
+   "timestampMs": 1766000000200,
+   "resumable": true,
+   "detail": "incoming call paused the test",
+   "action": "action.call_place",
+   "requestId": "3f6a1c2e-7b4d-4e8f-9a1b-2c3d4e5f6a7b",
+   "operationId": "9a8b7c6d-5e4f-4321-8765-432109876543"
+  },
+  "interrupted_progress_event": {
+   "progressId": "22222222-2222-4222-8222-222222222222",
+   "seq": 2,
+   "operationId": "9a8b7c6d-5e4f-4321-8765-432109876543",
+   "requestId": "3f6a1c2e-7b4d-4e8f-9a1b-2c3d4e5f6a7b",
+   "action": "action.call_place",
+   "state": "interrupted",
+   "phase": "interrupted",
+   "terminal": true,
+   "updatedAtMs": 1766000000200,
+   "percent": 100,
+   "step": 5,
+   "totalSteps": 5,
+   "interruptedBy": "real-call",
+   "interruption": {
+    "state": "interrupted",
+    "interruptedBy": "real-call",
+    "resourcesReleased": true,
+    "timestampMs": 1766000000200,
+    "resumable": true,
+    "detail": "incoming call paused the test",
+    "action": "action.call_place",
+    "requestId": "3f6a1c2e-7b4d-4e8f-9a1b-2c3d4e5f6a7b",
+    "operationId": "9a8b7c6d-5e4f-4321-8765-432109876543"
+   }
+  },
+  "mode_off_refusal": {
+   "v": 1,
+   "requestId": "3f6a1c2e-7b4d-4e8f-9a1b-2c3d4e5f6a7b",
+   "error": {
+    "code": "NOT_ENABLED",
+    "message": "background mode is not enabled",
+    "retryable": false
+   }
+  },
+  "mode_on_session_status": {
+   "active": true,
+   "controllerLabel": "phone-node",
+   "transport": "tsnet",
+   "idleTimeoutSec": 300,
+   "mode": {
+    "state": "on",
+    "visibleIndicator": true,
+    "sessionsTerminatedOnOff": true,
+    "activatedBy": "person-at-phone",
+    "pairedKeyId": "owner-key-2026-12",
+    "autoOffSeconds": 1800,
+    "autoOffAtMs": 1766001000000,
+    "indicatorKind": "status_bar"
+   },
+   "capabilities": {
+    "refreshPolicy": "per_response_re_read_on_refusal",
+    "backgroundModeSupported": true,
+    "mediaInjectionSupported": true,
+    "progressSupported": true,
+    "resumeSupported": true,
+    "testLineIsolationSupported": true,
+    "interruptionReportingSupported": true,
+    "actionRequirementsSupported": true
+   },
+   "backgroundTest": {
+    "state": "running",
+    "operationId": "9a8b7c6d-5e4f-4321-8765-432109876543",
+    "resumeToken": null,
+    "interruptedBy": null,
+    "interruption": null,
+    "resourcesHeld": [],
+    "resourcesReleased": true,
+    "resumable": false,
+    "startedAtMs": 1766000000000,
+    "updatedAtMs": 1766000000100,
+    "terminationReason": null,
+    "progress": {
+     "stepsDone": 2,
+     "stepsTotal": 5,
+     "lastCheckpoint": "dialed",
+     "segment": "seg-1"
+    },
+    "progressEventsLatest": {
+     "progressId": "11111111-1111-4111-8111-111111111111",
+     "seq": 1,
+     "operationId": "9a8b7c6d-5e4f-4321-8765-432109876543",
+     "requestId": "3f6a1c2e-7b4d-4e8f-9a1b-2c3d4e5f6a7b",
+     "action": "action.call_place",
+     "state": "running",
+     "phase": "running",
+     "terminal": false,
+     "updatedAtMs": 1766000000100,
+     "percent": 40,
+     "step": 2,
+     "totalSteps": 5,
+     "message": "dialing test line"
+    },
+    "progressEvents": [
+     {
+      "progressId": "11111111-1111-4111-8111-111111111111",
+      "seq": 1,
+      "operationId": "9a8b7c6d-5e4f-4321-8765-432109876543",
+      "requestId": "3f6a1c2e-7b4d-4e8f-9a1b-2c3d4e5f6a7b",
+      "action": "action.call_place",
+      "state": "running",
+      "phase": "running",
+      "terminal": false,
+      "updatedAtMs": 1766000000100,
+      "percent": 40,
+      "step": 2,
+      "totalSteps": 5,
+      "message": "dialing test line"
+     }
+    ]
+   },
+   "controllerSessionId": "cs-1",
+   "activeControllerLabel": "phone-node",
+   "state": "running",
+   "interruptedBy": null,
+   "interruption": null,
+   "resourcesHeld": []
+  },
+  "mode_off_session_status": {
+   "active": false,
+   "controllerLabel": "phone-node",
+   "transport": "tsnet",
+   "idleTimeoutSec": 300,
+   "mode": {
+    "state": "off",
+    "visibleIndicator": false,
+    "sessionsTerminatedOnOff": true,
+    "activatedBy": "person-at-phone",
+    "pairedKeyId": null,
+    "autoOffSeconds": null,
+    "autoOffAtMs": null,
+    "wireWhenOff": {
+     "listener": "not_running",
+     "requestToBackgroundDoor": "no_response_connection_refused_or_timeout",
+     "ifPresentedToBaseListener": "NOT_ENABLED",
+     "mutation": "none",
+     "standInActive": false,
+     "detailedTelemetry": false,
+     "measurableCost": "no_additional_cost_beyond_base_listener"
+    }
+   },
+   "capabilities": {
+    "refreshPolicy": "per_response_re_read_on_refusal",
+    "backgroundModeSupported": true
+   }
+  },
+  "action_requirements_matrix": {
+   "seen.get": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "action.tap": {
+    "needsWindow": true,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": true,
+    "backgroundCapable": false,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "action.long_press": {
+    "needsWindow": true,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": true,
+    "backgroundCapable": false,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "action.text": {
+    "needsWindow": true,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": true,
+    "backgroundCapable": false,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "action.key": {
+    "needsWindow": true,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": true,
+    "backgroundCapable": false,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "action.swipe": {
+    "needsWindow": true,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": true,
+    "backgroundCapable": false,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "session.status": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "session.stop": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "session.pause": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "session.resume": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": false,
+    "physicalDeviceUse": "none"
+   },
+   "action.call_place": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "none"
+   },
+   "action.call_answer": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "none"
+   },
+   "action.call_end": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "none"
+   },
+   "action.call_hold": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "none"
+   },
+   "action.call_mute": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "none"
+   },
+   "action.camera_switch": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": true,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "physical-device",
+    "foregroundFgsPrecondition": true
+   },
+   "action.text_send": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "none"
+   },
+   "action.setting_set": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "none"
+   },
+   "action.state_read": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "none"
+   },
+   "action.media_inject": {
+    "needsWindow": false,
+    "needsMic": false,
+    "needsCamera": false,
+    "needsSpeaker": false,
+    "needsFocus": false,
+    "backgroundCapable": true,
+    "lineAffecting": true,
+    "physicalDeviceUse": "existing-engine-port"
+   }
+  },
+  "background_action_payloads": {
+   "call_place": {
+    "op": "call_place",
+    "number": "+15550100",
+    "testLineId": "test-line-001",
+    "engine": "auto",
+    "video": false
+   },
+   "call_answer": {
+    "op": "call_answer",
+    "testLineId": "test-line-001",
+    "callId": null,
+    "value": null
+   },
+   "camera_switch": {
+    "op": "camera_switch",
+    "testLineId": "test-line-001",
+    "callId": "call-test-1",
+    "camera": "toggle"
+   },
+   "text_send": {
+    "op": "text_send",
+    "to": "+15550199",
+    "text": "test",
+    "testLineId": "test-line-001"
+   },
+   "setting_set": {
+    "op": "setting_set",
+    "setting": "enable",
+    "value": true,
+    "testLineId": "test-line-001"
+   },
+   "state_read": {
+    "op": "state_read",
+    "testLineId": "test-line-001",
+    "scope": "account",
+    "callId": null
+   },
+   "media_inject": {
+    "op": "media_inject",
+    "testLineId": "test-line-001",
+    "callId": null,
+    "media": {
+     "kind": "mic_tone",
+     "port": "mic-injection",
+     "source": {
+      "toneHz": 440,
+      "durationMs": 1000,
+      "fileRef": null,
+      "pattern": null
+     },
+     "engine": "auto",
+     "measure": null
+    }
+   },
+   "session_pause": {
+    "op": "pause",
+    "reason": null
+   },
+   "session_resume": {
+    "op": "resume",
+    "reason": null,
+    "resumeToken": "resume-token-1"
+   }
+  }
+ },
+ "targets": {
+  "background_request": "#/definitions/wireRequest",
+  "valid_response": "#/definitions/wireResponse",
+  "interrupted_report": "#/definitions/interruptionReport",
+  "interrupted_progress_event": "#/definitions/progressEvent",
+  "mode_off_refusal": "#/definitions/wireResponse",
+  "mode_on_session_status": "#/definitions/sessionStatus",
+  "mode_off_session_status": "#/definitions/sessionStatus",
+  "action_requirements_matrix": "#/definitions/actionRequirementsMatrix"
+ },
+ "payload_targets": {
+  "call_place": "#/definitions/callPlacePayload",
+  "call_answer": "#/definitions/callControlPayload",
+  "camera_switch": "#/definitions/cameraSwitchPayload",
+  "text_send": "#/definitions/textSendPayload",
+  "setting_set": "#/definitions/settingSetPayload",
+  "state_read": "#/definitions/stateReadPayload",
+  "media_inject": "#/definitions/mediaInjectPayload",
+  "session_pause": "#/definitions/sessionControlPayload",
+  "session_resume": "#/definitions/sessionControlPayload"
+ },
+ "negative_examples": {
+  "call_place_missing_testLineId": {
+   "target": "#/definitions/callPlacePayload",
+   "instance": {
+    "op": "call_place",
+    "number": "+15550100"
+   },
+   "must_be_valid": false
+  },
+  "action_payload_with_mode": {
+   "target": "#/definitions/actionPayload",
+   "instance": {
+    "op": "call_place",
+    "number": "+15550100",
+    "testLineId": "test-line-001",
+    "mode": "background"
+   },
+   "must_be_valid": false
+  },
+  "action_payload_with_needs": {
+   "target": "#/definitions/actionPayload",
+   "instance": {
+    "op": "tap",
+    "ref": "btn.ok",
+    "needsMic": true
+   },
+   "must_be_valid": false
+  },
+  "media_inject_wrong_port": {
+   "target": "#/definitions/mediaInjectPayload",
+   "instance": {
+    "op": "media_inject",
+    "testLineId": "test-line-001",
+    "media": {
+     "kind": "camera_synthetic",
+     "port": "mic-injection",
+     "source": null,
+     "engine": "auto",
+     "measure": null
+    }
+   },
+   "must_be_valid": false
+  },
+  "session_resume_without_token": {
+   "target": "#/definitions/sessionControlPayload",
+   "instance": {
+    "op": "resume"
+   },
+   "must_be_valid": false
+  },
+  "interrupted_progress_missing_report": {
+   "target": "#/definitions/progressEvent",
+   "instance": {
+    "progressId": "22222222-2222-4222-8222-222222222222",
+    "seq": 2,
+    "operationId": "9a8b7c6d-5e4f-4321-8765-432109876543",
+    "phase": "interrupted",
+    "terminal": true,
+    "updatedAtMs": 1766000000200,
+    "interruptedBy": "real-call"
+   },
+   "must_be_valid": false
+  }
+ }
+}

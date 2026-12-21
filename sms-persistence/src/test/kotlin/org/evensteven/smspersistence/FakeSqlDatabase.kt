@@ -48,6 +48,7 @@ class FakeSqlDatabase : SqlDatabase {
         SmsSchema.CREATE.trim(), SmsSchema.CREATE_ALERTS.trim(),
         SmsSchema.CREATE_MARKERS.trim(), SmsSchema.CREATE_BLOCKED.trim(),
         SmsSchema.CREATE_AUDIT.trim(), SmsSchema.CREATE_KEYWORD_RULES.trim() -> 0
+        SmsSchema.MIGRATE_BLOCKED_UNREAD_READ.trim() -> migrateBlockedUnread()
         SmsSchema.INSERT.trim() -> insertRow(args)
         SmsSchema.INSERT_BLOCKED.trim() -> insertBlockedRow(args)
         SmsSchema.INSERT_AUDIT.trim() -> {
@@ -66,6 +67,8 @@ class FakeSqlDatabase : SqlDatabase {
     override fun query(sql: String, args: List<Any?>): List<Map<String, Any?>> =
         when (sql.trim()) {
             SmsSchema.INBOX_COLUMNS -> listOf(mapOf("name" to "provider_id"), mapOf("name" to "generation"))
+            "PRAGMA table_info(blocked_sms)" ->
+                listOf(mapOf("name" to "id"), mapOf("name" to "unread", "dflt_value" to "0"))
             SmsSchema.SELECT_UNREAD.trim() -> selectUnread(null)
             SmsSchema.SELECT_UNREAD_BY_SUBSCRIPTION.trim() ->
                 selectUnread(args[0] as Int)
@@ -237,7 +240,9 @@ class FakeSqlDatabase : SqlDatabase {
     private fun selectUnread(subscriptionId: Int?): List<Map<String, Any?>> =
         rows.values
             .filter { it.unread && (subscriptionId == null || it.subscriptionId == subscriptionId) }
-            .sortedWith(compareBy({ it.receivedAt }, { it.id }))
+            // Dual-maintained with SELECT_UNREAD/SELECT_UNREAD_BY_SUBSCRIPTION:
+            // insertion order (id PRIMARY), received_at display-only (#609).
+            .sortedBy { it.id }
             .map {
                 mapOf(
                     "id" to it.id,
@@ -251,6 +256,13 @@ class FakeSqlDatabase : SqlDatabase {
                     "unread" to if (it.unread) 1 else 0,
                 )
             }
+
+    /** Legacy blocked rows (schema DEFAULT 1) are read on init; idempotent. */
+    private fun migrateBlockedUnread(): Int {
+        val legacy = blockedRows.values.count { it.unread }
+        blockedRows.replaceAll { _, row -> row.copy(unread = false) }
+        return legacy
+    }
 
     private fun insertBlockedRow(args: List<Any?>): Int {
         val subscriptionId = args[0] as Int
@@ -275,7 +287,10 @@ class FakeSqlDatabase : SqlDatabase {
     private fun selectBlocked(subscriptionId: Int): List<Map<String, Any?>> =
         blockedRows.values
             .filter { it.subscriptionId == subscriptionId }
-            .sortedWith(compareBy({ it.receivedAt }, { it.id }))
+            // Dual-maintained with SELECT_BLOCKED_BY_SUBSCRIPTION: arrival-newest
+            // cap id DESC LIMIT 500 (#609); wall received_at display-only.
+            .sortedByDescending { it.id }
+            .take(500)
             .map {
                 mapOf(
                     "id" to it.id,

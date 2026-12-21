@@ -518,6 +518,12 @@ class EmbeddedTailscaleManager(
         // Mozilla roots + supplement, plus the lab CA in debug builds. The
         // bridge verifies the remote TLS leg against it (#377). Never insecure.
         val caCertPath = SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
+        // Issue #625: classify date-skewed roots in the relay root pool before
+        // the leg dials. Verification stays fully on (the bridge still fails
+        // closed); this only names the clock-skew cause instead of a bare error.
+        relayRootPoolDateCause(caCertPath)?.let { cause ->
+            logSink("[tsnet] " + relayRootPoolDateSkewLogLine(cause))
+        }
         val port = runCatching {
             nativeBridge.ensureSipRelay(host, remotePort.toLong(), normalizedTransport, caCertPath).toInt()
         }.getOrDefault(-1)
@@ -527,6 +533,31 @@ class EmbeddedTailscaleManager(
             return port
         }
         return null
+    }
+
+    /**
+     * #489 W5: ensures the tsnet-only remote-control listener relaying
+     * tailnetPort -> 127.0.0.1:[localPort]. Returns the bound tailnet
+     * port, or null when the bridge is unavailable or the node is not
+     * RUNNING. The Kotlin loopback transport behind it still enforces
+     * Ed25519 on every request.
+     */
+    fun ensureRemoteControlRelay(localPort: Int, tailnetPort: Int, requiredTag: String): Int? {
+        if (!bridgeDelivered) return null
+        if (_status.value.state != EmbeddedTailscaleState.RUNNING) return null
+        if (localPort !in 1..65535 || tailnetPort !in 1024..65535) return null
+        val port = runCatching {
+            nativeBridge.ensureRemoteControlRelay(
+                localPort.toLong(), tailnetPort.toLong(), requiredTag
+            ).toInt()
+        }.getOrDefault(-1)
+        return port.takeIf { it > 0 }
+    }
+
+    /** Stops the #489 remote-control tailnet listener (idempotent). */
+    fun stopRemoteControlRelay() {
+        if (!bridgeDelivered) return
+        runCatching { nativeBridge.stopRemoteControlRelay() }
     }
 
     /**

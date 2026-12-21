@@ -428,14 +428,18 @@ fun ContactCardSheet(
                         CallHistoryIndicator(rec.direction, Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "${rec.lineLabel} • ${dateFormat.format(Date(rec.timestampMs))}",
+                            text = stringResource(
+                                R.string.line_status_format,
+                                rec.lineLabel,
+                                dateFormat.format(Date(rec.timestampMs))
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
                         if (entry.showDuration) {
                             Text(
-                                text = "${rec.durationSec}s",
+                                text = stringResource(R.string.duration_seconds_short, rec.durationSec),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

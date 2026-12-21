@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import org.linphone.core.Account
 import org.linphone.core.AudioDevice
@@ -95,6 +96,16 @@ class LinphoneEngine(
     private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
+    // Issue #755: transport-liveness bookkeeping. lastTraffic is a monotonic
+    // (elapsedRealtime) timestamp of the last successful registration — the
+    // only end-to-end liveness proof observable here, because socket writes
+    // on the embedded-relay loopback leg succeed even when the remote route
+    // is dead. deadReported suppresses duplicate honest-state publishes for
+    // one dead episode (any registration callback clears it). keepaliveRunnable
+    // is the scheduled tick (main handler, like the recovery runnables).
+    private val keepaliveLastTrafficMs = HashMap<String, Long>()
+    private val keepaliveDeadReported = HashSet<String>()
+    private var keepaliveRunnable: Runnable? = null
     private val socksTurnBindings = HashMap<String, SocksTurnBinding>()
 
     private val invite = OutgoingInvite<Call>()
@@ -261,6 +272,10 @@ class LinphoneEngine(
 
         core.addListener(coreListener)
         core.start()
+        // Issue #755: scheduled keepalive/liveness ticks (SDK-native CRLF
+        // keepalive above stays enabled; the tick adds the end-to-end proof
+        // and the honest dead-transport verdict between registration cycles).
+        scheduleKeepaliveTick()
         // Enable AMR-WB / AMR-NB when the msamr plugin is loaded so VoLTE/PBX gateways can
         // negotiate AMR out of the box (saved user preferences in applyAudioCodecPreferences still override).
         runCatching {
@@ -505,194 +520,61 @@ class LinphoneEngine(
         wanted.values.forEach { acc ->
             // Descriptor gate first: a refused or IPv6-literal route never
             // reaches the relay provider or liblinphone. Field names only in
-            // logs; stored host values never logged.
-            val routeSpec = when (val route = SignalingRoute.resolve(acc.toSignalingRouteInput())) {
-                is SignalingRoute.Refused -> {
+            // logs; stored host values never logged. The pure decision lives
+            // in LinphoneAccountGate (identical semantics); this engine only
+            // performs its side effects from the verdict.
+            val route = SignalingRoute.resolve(acc.toSignalingRouteInput())
+            val verdict = linphoneAccountGate(
+                acc = acc,
+                route = route,
+                admission = {
+                    val spec = route as SignalingRoute.Spec
+                    SocksTurnRelayPolicy.admit(
+                        account = acc,
+                        route = spec,
+                        nativeTurnRelayCapable = false,
+                        socksRelayProvider = socksRelayProvider,
+                        socksTurnRelayProvider = socksTurnRelayProvider,
+                    )
+                },
+                pushContactParamsProvider = pushContactParamsProvider,
+                embeddedTailscaleRelayProvider = embeddedTailscaleRelayProvider,
+                relayTokenProvider = relayTokenProvider,
+            )
+            when (verdict) {
+                is LinphoneAccountGate.Refused -> {
                     removeAccount(acc.id)
                     listener.onRegistrationChanged(
-                        AccountStatus(acc.id, RegistrationState.ERROR, "Invalid SIP address")
+                        AccountStatus(acc.id, verdict.state, verdict.detail)
                     )
-                    val refusedFields = route.fields.sorted().joinToString(",")
-                    log("account route refused: fields=$refusedFields")
+                    verdict.log?.let { log(it) }
                     return@forEach
                 }
-                is SignalingRoute.Spec -> {
-                    if (route.routeIsIpv6Literal) {
-                        removeAccount(acc.id)
-                        listener.onRegistrationChanged(
-                            AccountStatus(acc.id, RegistrationState.ERROR, "Invalid SIP address")
+                is LinphoneAccountGate.Admitted -> {
+                    val socksTurnBinding = if (verdict.viaSocksTurn) {
+                        SocksTurnBinding(
+                            route = verdict.socksTurnRoute!!,
+                            turn = verdict.socksTurnTurn!!,
+                            loopbackPort = verdict.socksTurnLoopbackPort!!,
                         )
-                        log("account route refused: IPv6 route literal unsupported by this engine")
-                        return@forEach
+                    } else {
+                        null
                     }
-                    route
-                }
-            }
-            // Shared engine-neutral SOCKS5 / SOCKS5+TURN admission (#52/#53,
-            // identical contract to BaresipSipEngine):
-            // - SOCKS5 + RELAY_ONLY resolves TURN above the port and admits via
-            //   socksTurnRelayProvider (never Core-global forced ICE relay);
-            // - SOCKS5 without RELAY_ONLY admits via socksRelayProvider (TLS only);
-            // - RELAY_ONLY without SOCKS5 continues refusing fail-closed;
-            // - Every refusal removes any prior account and never falls back to direct.
-            // Field/enum names only in logs; never stored host or secret values.
-            val admission = SocksTurnRelayPolicy.admit(
-                account = acc,
-                route = routeSpec,
-                nativeTurnRelayCapable = false,
-                socksRelayProvider = socksRelayProvider,
-                socksTurnRelayProvider = socksTurnRelayProvider,
-            )
-            val socksLoopbackPort: Int?
-            val socksTurnBinding: SocksTurnBinding?
-            when (admission) {
-                is SocksTurnRelayPolicy.Admission.Refused -> {
+                    if (registrationFields[acc.id] == verdict.registrationFields &&
+                        accounts.containsKey(acc.id)
+                    ) return@forEach
                     removeAccount(acc.id)
-                    when (admission.kind) {
-                        SocksTurnRelayPolicy.RefusalKind.SOCKS_NON_TLS -> {
-                            listener.onRegistrationChanged(
-                                AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Signaling proxy unavailable")
-                            )
-                            log("account signaling proxy refused: fields=signalingProxyType,transport")
-                        }
-                        SocksTurnRelayPolicy.RefusalKind.SOCKS_UNAVAILABLE -> {
-                            listener.onRegistrationChanged(
-                                AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Signaling proxy unavailable")
-                            )
-                            log("account signaling proxy refused: fields=signalingProxyType")
-                        }
-                        SocksTurnRelayPolicy.RefusalKind.SOCKS_TURN_UNAVAILABLE -> {
-                            listener.onRegistrationChanged(
-                                AccountStatus(acc.id, RegistrationState.UNREGISTERED, "SOCKS+TURN relay unavailable")
-                            )
-                            log("account socks+turn relay refused: fields=signalingProxyType,mediaRelayPolicy")
-                        }
-                        SocksTurnRelayPolicy.RefusalKind.TURN_INVALID -> {
-                            listener.onRegistrationChanged(
-                                AccountStatus(acc.id, RegistrationState.ERROR, "relay-only media unavailable")
-                            )
-                            log("account media relay refused: fields=" + admission.fields.sorted().joinToString(","))
-                        }
-                        SocksTurnRelayPolicy.RefusalKind.MEDIA_RELAY_UNAVAILABLE -> {
-                            listener.onRegistrationChanged(
-                                AccountStatus(acc.id, RegistrationState.ERROR, "relay-only media unavailable")
-                            )
-                            log("account media relay refused: fields=mediaRelayPolicy mode=" + acc.mediaRelayPolicy.name)
-                        }
-                        SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED -> {
-                            listener.onRegistrationChanged(
-                                AccountStatus(acc.id, RegistrationState.ERROR, "media encryption required for relayed calls")
-                            )
-                            log("account media relay refused: fields=mediaEncryption")
-                        }
-                    }
-                    return@forEach
-                }
-                is SocksTurnRelayPolicy.Admission.SocksTurnPlugin -> {
-                    socksLoopbackPort = admission.loopbackPort
-                    socksTurnBinding = SocksTurnBinding(
-                        route = admission.route,
-                        turn = admission.turn,
-                        loopbackPort = admission.loopbackPort,
+                    addAccount(
+                        acc = verdict.effectiveAccount,
+                        fields = verdict.registrationFields,
+                        embeddedRelayPort = verdict.relayPort,
+                        contactUriParams = verdict.contactParams,
+                        routeSpec = verdict.routeSpec,
+                        viaSocks = verdict.routeSpec.proxy != null,
+                        socksTurnBinding = socksTurnBinding,
                     )
                 }
-                is SocksTurnRelayPolicy.Admission.SocksSignalingOnly -> {
-                    socksLoopbackPort = admission.loopbackPort
-                    socksTurnBinding = null
-                }
-                SocksTurnRelayPolicy.Admission.Standard,
-                is SocksTurnRelayPolicy.Admission.NativeTurnRelay -> {
-                    socksLoopbackPort = null
-                    socksTurnBinding = null
-                }
             }
-            // Overnight §2: plugin-relayed lines REQUIRE media encryption -
-            // force mandatory semantics for this registration (policy
-            // already refuses NONE; this bars unencrypted fallback for
-            // SRTP-capable accounts that left mandatory off).
-            val effectiveAcc = if (socksLoopbackPort != null && !acc.mediaEncryptionMandatory) {
-                acc.copy(mediaEncryptionMandatory = true)
-            } else {
-                acc
-            }
-            // Issue #50: mandatory media encryption is a setup refusal, not a
-            // per-call hope. Mirrors BaresipSipEngine.validateAccount:
-            // mandatory+NONE or mandatory over non-TLS signalling is refused
-            // here (removeAccount + ERROR + field-name log) so such an
-            // account can never be registered and never pin a null
-            // requirement that would let clear media flow.
-            if (effectiveAcc.mediaEncryptionMandatory && effectiveAcc.mediaEncryption == SipMediaEncryption.NONE) {
-                removeAccount(acc.id)
-                listener.onRegistrationChanged(
-                    AccountStatus(acc.id, RegistrationState.ERROR, "mandatory encryption unavailable")
-                )
-                log("account mandatory encryption refused: fields=mediaEncryptionMandatory,mediaEncryption")
-                return@forEach
-            }
-            if (effectiveAcc.mediaEncryptionMandatory && effectiveAcc.transport != SipTransport.TLS) {
-                removeAccount(acc.id)
-                listener.onRegistrationChanged(
-                    AccountStatus(acc.id, RegistrationState.ERROR, "mandatory encryption unavailable")
-                )
-                log("account mandatory encryption refused: fields=mediaEncryptionMandatory,transport")
-                return@forEach
-            }
-            // Per-account path binding (#52/#53): a SOCKS(+TURN)-bound account
-            // uses the plugin loopback port; tailnet relay applies only to
-            // non-proxy accounts (unchanged).
-            val relayWanted = routeSpec.proxy == null && (routeSpec.requiresRelay ||
-                TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
-                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost))
-            val relayPort = socksLoopbackPort ?: if (relayWanted) {
-                embeddedTailscaleRelayProvider(acc)
-            } else {
-                null
-            }
-            if (routeSpec.proxy == null && routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
-                removeAccount(acc.id)
-                listener.onRegistrationChanged(
-                    AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Built-in Tailscale offline")
-                )
-                return@forEach
-            }
-            // Fail-closed token gate (#509 HOLD): a wired token provider
-            // that cannot supply a token for a relay account refuses the
-            // account (same statuses as relay-unavailable) instead of
-            // silently registering tokenless with the gate unarmed.
-            val relayToken = if (relayPort != null && relayPort > 0) {
-                relayTokenProvider?.invoke(acc)
-            } else {
-                null
-            }
-            if (relayTokenGate(relayPort, relayToken, relayTokenProvider != null) ==
-                RelayTokenGate.MissingToken
-            ) {
-                removeAccount(acc.id)
-                listener.onRegistrationChanged(
-                    AccountStatus(
-                        acc.id, RegistrationState.UNREGISTERED,
-                        if (routeSpec.proxy != null) "Signaling proxy unavailable" else "Built-in Tailscale offline",
-                    )
-                )
-                log("account relay token unavailable: fields=relayToken")
-                return@forEach
-            }
-            val contactParams = relayContactUriParams(
-                pushContactParamsProvider().orEmpty(),
-                relayToken,
-            )
-            val fields = effectiveAcc.linphoneRegistrationFields(relayPort, contactParams)
-            if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
-            removeAccount(acc.id)
-            addAccount(
-                acc = effectiveAcc,
-                fields = fields,
-                embeddedRelayPort = relayPort,
-                contactUriParams = contactParams,
-                routeSpec = routeSpec,
-                viaSocks = routeSpec.proxy != null,
-                socksTurnBinding = socksTurnBinding,
-            )
         }
 
         // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
@@ -891,6 +773,9 @@ class LinphoneEngine(
         try {
             runCatching {
                 recoveryRunnables.keys.toList().forEach { cancelRecovery(it) }
+                // Issue #755: drop the scheduled keepalive tick with the engine.
+                keepaliveRunnable?.let { mainHandler.removeCallbacks(it) }
+                keepaliveRunnable = null
             }
             runCatching { cancelBluetoothRetry() }
             runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
@@ -1121,7 +1006,10 @@ class LinphoneEngine(
         consecutive503Failures[id] = attempt
         if (attempt > MAX_AUTO_RECOVERY_ATTEMPTS) return
 
-        val delayMs = RECOVERY_BACKOFF_MS[(attempt - 1).coerceAtMost(RECOVERY_BACKOFF_MS.lastIndex)]
+        // Issue #755: first recovery attempt is immediate; later attempts
+        // compose with the shared backoff ladder (single source:
+        // TransportLivenessPolicy, historical 3/6/12/20/30s values).
+        val delayMs = TransportLivenessPolicy.reregisterDelayMs(attempt)
         log("auto-recovering from SIP $code in ${delayMs / 1000}s (attempt $attempt/$MAX_AUTO_RECOVERY_ATTEMPTS)")
 
         val task = Runnable {
@@ -1140,8 +1028,65 @@ class LinphoneEngine(
         mainHandler.postDelayed(task, delayMs)
     }
 
+    /**
+     * Issue #755: scheduled keepalive/liveness tick. Every
+     * [TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS] each established
+     * account gets (a) an end-to-end REGISTER probe when due — the REGISTER
+     * on the existing transport doubles as keepalive and as the only
+     * end-to-end liveness proof observable here (the SDK-native CRLF
+     * keepalive enabled in init keeps the connection warm underneath but
+     * surfaces no failure to the app on the embedded-relay loopback leg);
+     * and (b) the honest dead-transport state when the policy says DEAD
+     * while liblinphone still believes the account registered — the UI can
+     * then never show "Online • OK" for a transport known dead. Runs on the
+     * main handler, like the recovery runnables.
+     */
+    private fun scheduleKeepaliveTick() {
+        if (closedFlag) return
+        val task = Runnable {
+            keepaliveRunnable = null
+            if (closedFlag) return@Runnable
+            runCatching { keepaliveTick() }
+            scheduleKeepaliveTick()
+        }
+        keepaliveRunnable = task
+        mainHandler.postDelayed(task, TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS)
+    }
+
+    private fun keepaliveTick() {
+        // Prune bookkeeping for accounts removed since the last tick.
+        keepaliveLastTrafficMs.keys.retainAll(accounts.keys)
+        keepaliveDeadReported.retainAll(accounts.keys)
+        val now = SystemClock.elapsedRealtime()
+        for ((id, acc) in accounts.entries.toList()) {
+            val action = linphoneKeepaliveTickAction(
+                lastSuccessfulTrafficMs = keepaliveLastTrafficMs[id] ?: 0L,
+                nowMs = now,
+                coreStateIsOk = acc.state == LinRegState.Ok,
+                deadAlreadyReported = id in keepaliveDeadReported,
+            )
+            if (action.reportDead) {
+                keepaliveDeadReported.add(id)
+                val honest = TransportLivenessPolicy.honestRegistrationState(
+                    RegistrationState.REGISTERED,
+                    TransportLivenessPolicy.Liveness.DEAD,
+                )
+                listener.onRegistrationChanged(
+                    AccountStatus(id, honest, TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL)
+                )
+                log("keepalive: transport known dead; honest state published")
+            }
+            if (action.probe) {
+                runCatching { acc.refreshRegister() }
+            }
+        }
+    }
+
     private fun handleRegistration(account: Account, state: LinRegState, message: String) {
         val id = accountIdOf(account) ?: return
+        // Issue #755: any registration callback is fresh evidence — it ends
+        // the dead-episode honest-state suppression.
+        keepaliveDeadReported.remove(id)
         val errInfo = account.errorInfo
         val code = errInfo?.protocolCode ?: 0
         val phrase = errInfo?.phrase.orEmpty()
@@ -1165,6 +1110,9 @@ class LinphoneEngine(
             state == LinRegState.Ok -> {
                 cancelRecovery(id)
                 consecutive503Failures.remove(id)
+                // Issue #755: a successful registration is the last proven
+                // traffic on this transport (keepalive schedule anchor).
+                keepaliveLastTrafficMs[id] = SystemClock.elapsedRealtime()
                 mapped = RegistrationState.REGISTERED
                 detail = "OK"
             }
@@ -1373,18 +1321,54 @@ class LinphoneEngine(
                 else -> MediaDirection.Inactive
             }
             call.isCameraEnabled = enabled
-            val updateRc = call.update(params)
-            if (!enabled) pendingVideoUpgradeKeys.remove(key) // #532: user cancelled the pending upgrade; no verdict owed
-            if (enabled && key in connectedKeys) {
-                if (updateRc == 0) {
+            // Issue #595: a remote video re-INVITE is already in flight
+            // (UpdatedByRemote, deferred in the state handler) with video
+            // in the remote params but not yet in the current params.
+            // A fresh update() collides with it and returns rc=-1, so
+            // accept the pending update instead; StreamsRunning then
+            // delivers the verdict via pendingVideoUpgradeKeys.
+            val pendingRemoteVideoUpgrade = enabled &&
+                call.state == Call.State.UpdatedByRemote &&
+                remoteHasVideo &&
+                call.currentParams?.isVideoEnabled != true
+            var upgradeSent = false
+            if (pendingRemoteVideoUpgrade) {
+                val acceptRc = call.acceptUpdate(params)
+                if (acceptRc == 0) {
                     pendingVideoUpgradeKeys += key
+                    upgradeSent = true
+                    log("Accepted pending remote video upgrade")
                 } else {
-                    log("Video upgrade send failed rc=$updateRc")
-                    listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                    log("Video upgrade send failed rc=$acceptRc")
+                    if (enabled && key in connectedKeys) {
+                        listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                    }
                 }
+            } else {
+                val updateRc = call.update(params)
+                if (enabled && key in connectedKeys) {
+                    if (updateRc == 0) {
+                        pendingVideoUpgradeKeys += key
+                        upgradeSent = true
+                    } else {
+                        log("Video upgrade send failed rc=$updateRc")
+                        // #642: a failed send must not leave the camera
+                        // flagged as enabled (no false Video ON state).
+                        call.isCameraEnabled = false
+                        listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                    }
+                } else if (updateRc == 0) {
+                    upgradeSent = true
+                }
+                // Camera-off (disable) only claims success on an accepted update.
+                if (!enabled && updateRc == 0) upgradeSent = true
             }
+            if (!enabled) pendingVideoUpgradeKeys.remove(key) // #532: user cancelled the pending upgrade; no verdict owed
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
-            log("Video ${if (enabled) "enabled" else "disabled"} (re-INVITE)")
+            // #595: never claim video is on after a failed send (rc=-1).
+            if (upgradeSent) {
+                log("Video ${if (enabled) "enabled" else "disabled"} (re-INVITE)")
+            }
             emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
             log("Video toggle error: ${err.javaClass.simpleName}")
@@ -1400,9 +1384,18 @@ class LinphoneEngine(
             params.isVideoEnabled = accept
             params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
             call.isCameraEnabled = accept
-            call.acceptUpdate(params)
+            val acceptRc = call.acceptUpdate(params)
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
-            log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+            if (acceptRc == 0) {
+                log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+            } else {
+                log("Video upgrade ${if (accept) "accept" else "decline"} failed rc=$acceptRc")
+                if (accept) {
+                    listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                }
+            }
+            // Keep derived-state emission (currentParams) even on failure so the
+            // UI reflects actual media state; never emit the success-shaped log.
             emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
             log("Video upgrade response error: ${err.javaClass.simpleName}")
@@ -1640,12 +1633,17 @@ class LinphoneEngine(
             runCatching { call.isCameraEnabled }.getOrDefault(true)
         val remoteActive = videoEnabled &&
             (dir == MediaDirection.SendRecv || dir == MediaDirection.RecvOnly)
+        // Issue #642: derive the codec chip from the settled params at this
+        // transition (connectedBadge), so a mid-call video upgrade updates
+        // the badge instead of keeping the initial audio-only snapshot.
+        val codecBadge = connectedBadge(call)
         listener.onCallVideoStateChanged(
             callKey = key,
             localVideoEnabled = localActive,
             remoteVideoEnabled = remoteActive,
             incomingVideoOffer = incomingVideoOffer,
-            canSwitchCamera = canSwitchCamera()
+            canSwitchCamera = canSwitchCamera(),
+            codecName = codecBadge
         )
     }
 
@@ -1783,6 +1781,10 @@ class LinphoneEngine(
                 discardedPackets = (audio?.rtpDiscarded ?: 0).coerceAtLeast(0),
                 jitterMs = jitterMs.coerceAtLeast(0f),
                 roundTripMs = rttMs,
+                // #754: RTCP RX bandwidth (oRTP 1 s sliding window) is the
+                // only RTCP-received evidence the SDK exposes; the media
+                // inactivity policy reads it as "RTCP arrived recently".
+                rtcpDownloadKbps = (audio?.rtcpDownloadBandwidth ?: 0f).coerceAtLeast(0f),
                 iceState = audio?.iceState?.name ?: "unknown",
                 // Issue #489 extensions. Only javap-verified 5.4.129 sources are
                 // read; everything the pinned SDK does not expose stays null.
@@ -1989,7 +1991,7 @@ class LinphoneEngine(
         if (route == AudioRoute.BLUETOOTH && selection.output == null) {
             val now = android.os.SystemClock.elapsedRealtime()
             val previousRefresh = lastBluetoothDeviceRefresh
-            if (previousRefresh == null || now - previousRefresh >= 1500L) {
+            if (BluetoothRetryPolicy.shouldRefresh(now, previousRefresh)) {
                 lastBluetoothDeviceRefresh = now
                 core.reloadSoundDevices()
                 selection = selectAudioDevices(route, currentOutput?.id)
@@ -2001,11 +2003,14 @@ class LinphoneEngine(
         }
         val output = selection.output
         if (output == null) {
-            if (mayRetry && route == AudioRoute.BLUETOOTH && key != null && call != null
-                && key !in endedKeys && core.currentCall?.let(::keyOf) == key
-            ) {
-                val elapsed = android.os.SystemClock.elapsedRealtime() -
-                    (lastBluetoothDeviceRefresh ?: 0L)
+            val keyActive = key != null && call != null && key !in endedKeys &&
+                core.currentCall?.let(::keyOf) == key
+            // shouldScheduleRetry already implies key != null via keyActive; the conjunct
+            // re-narrows `key` inside the block exactly as the pre-extraction condition did.
+            if (BluetoothRetryPolicy.shouldScheduleRetry(route, mayRetry, keyActive) && key != null) {
+                val scheduleNow = android.os.SystemClock.elapsedRealtime()
+                val delayMs =
+                    BluetoothRetryPolicy.retryDelayMs(scheduleNow, lastBluetoothDeviceRefresh)
                 val task = Runnable {
                     pendingBluetoothRetry = null
                     if (!closedFlag && key !in endedKeys && calls[key] === call && core.currentCall?.let(::keyOf) == key) {
@@ -2013,7 +2018,7 @@ class LinphoneEngine(
                     }
                 }
                 pendingBluetoothRetry = key to task
-                mainHandler.postDelayed(task, (1500L - elapsed).coerceAtLeast(0L))
+                mainHandler.postDelayed(task, delayMs)
             }
             // No playback device for the requested route: fall back to the core default
             // output instead of leaving the previous (possibly stale) route selected.
@@ -2246,10 +2251,15 @@ class LinphoneEngine(
                     return
                 }
                 val accountId = resolved.accountId
+                // #49: capture the resolved meta ONCE and derive every pin
+                // (encryption, required-by-key, relay, snapshot incl. the
+                // audio-only verdict) from that single value, so a concurrent
+                // syncAccounts removal cannot split the pins mid-callback.
+                val pinnedMeta = accountMeta[accountId]
                 val pinnedEncryption =
-                    accountMeta[accountId]?.mediaEncryption ?: SipMediaEncryption.NONE
+                    pinnedMeta?.mediaEncryption ?: SipMediaEncryption.NONE
                 incomingPins[key] = accountId to pinnedEncryption
-                accountMeta[accountId]?.let { meta ->
+                pinnedMeta?.let { meta ->
                     EncryptionGuard.requiredEncryption(
                         meta.mediaEncryption, meta.mediaEncryptionMandatory,
                     )?.let { required -> requiredByKey[key] = required }
@@ -2265,13 +2275,8 @@ class LinphoneEngine(
                 // #49: pin the displayed identity/policy from the same meta
                 // read as the enforcement pins above. accountMeta only holds
                 // enabled, synced accounts, so enabledAtPin is true here.
-                val snapshot = accountMeta[accountId]?.let { meta ->
-                    IncomingAccountSnapshot(
-                        lineLabel = meta.effectiveLabel,
-                        transportLabel = meta.transport.label,
-                        mediaEncryption = pinnedEncryption,
-                        enabledAtPin = true,
-                    )
+                val snapshot = pinnedMeta?.let { meta ->
+                    incomingAccountSnapshot(meta, pinnedEncryption)
                 }
                 listener.onIncomingCall(
                     key, accountId, number, name,
@@ -2526,7 +2531,9 @@ class LinphoneEngine(
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
         private const val MAX_AUTO_RECOVERY_ATTEMPTS = 5
-        private val RECOVERY_BACKOFF_MS = longArrayOf(3_000L, 6_000L, 12_000L, 20_000L, 30_000L)
+        // Issue #755: the recovery ladder moved to TransportLivenessPolicy
+        // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) — one source
+        // for both engines, never a second parallel table.
     }
 }
 
@@ -2538,6 +2545,26 @@ class LinphoneEngine(
  */
 internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
     "sip:$user@${spec.identityHostBracketed}"
+
+/**
+ * Issue #49: the INVITE-time identity/policy snapshot. [meta] is the captured
+ * account used for the enforcement pins (not a fresh repository read), so the
+ * audio-only-provider verdict is pinned with the displayed identity and
+ * cannot be flipped by an account edit while the call rings. [mediaEncryption]
+ * is the already-pinned desired mode. accountMeta only holds enabled, synced
+ * accounts, hence enabledAtPin is true. Pure so the construction is testable
+ * without a liblinphone Core.
+ */
+internal fun incomingAccountSnapshot(
+    meta: SipAccount,
+    mediaEncryption: SipMediaEncryption,
+): IncomingAccountSnapshot = IncomingAccountSnapshot(
+    lineLabel = meta.effectiveLabel,
+    transportLabel = meta.transport.label,
+    mediaEncryption = mediaEncryption,
+    enabledAtPin = true,
+    audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(meta.domain),
+)
 
 /**
  * Issue #532: terminal reason text from liblinphone's final response pieces.
@@ -2637,6 +2664,48 @@ internal fun refreshingRegistrationState(
     code >= 400 || lastErrorCode >= 400 || failedSinceOk -> RegistrationState.ERROR
     previouslyRegistered -> RegistrationState.REGISTERED
     else -> RegistrationState.REGISTERING
+}
+
+/**
+ * Issue #755: what one keepalive tick must do for one account. Pure,
+ * table-testable. [probe] = issue refreshRegister() on the existing
+ * transport (REGISTER doubles as keepalive and as the end-to-end liveness
+ * proof). [reportDead] = publish the honest dead-transport state; the
+ * engine additionally gates on its already-reported flag and the core's
+ * current registration state.
+ */
+internal data class LinphoneKeepaliveTickAction(
+    val probe: Boolean,
+    val reportDead: Boolean,
+)
+
+/**
+ * Issue #755: per-account keepalive-tick verdict for [LinphoneEngine], on
+ * top of the shared [TransportLivenessPolicy]. Only established accounts (a
+ * successful registration observed, [lastSuccessfulTrafficMs] > 0) are
+ * probed: the initial registration and its Failed-driven recovery stay owned
+ * by the existing paths and are never doubled here. [coreStateIsOk] is the
+ * account's current liblinphone registration state (Ok = the core still
+ * believes it is registered). [deadAlreadyReported] suppresses duplicate
+ * honest-state publishes within one dead episode (any registration callback
+ * clears it in the engine).
+ */
+internal fun linphoneKeepaliveTickAction(
+    lastSuccessfulTrafficMs: Long,
+    nowMs: Long,
+    coreStateIsOk: Boolean,
+    deadAlreadyReported: Boolean,
+): LinphoneKeepaliveTickAction {
+    if (lastSuccessfulTrafficMs <= 0L) {
+        return LinphoneKeepaliveTickAction(probe = false, reportDead = false)
+    }
+    val liveness = TransportLivenessPolicy.liveness(lastSuccessfulTrafficMs, nowMs)
+    return LinphoneKeepaliveTickAction(
+        probe = TransportLivenessPolicy.keepaliveDue(lastSuccessfulTrafficMs, nowMs),
+        reportDead = liveness == TransportLivenessPolicy.Liveness.DEAD &&
+            coreStateIsOk &&
+            !deadAlreadyReported,
+    )
 }
 
 /** Fail-closed token gate decision (#509 HOLD). Pure, table-testable. */

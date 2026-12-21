@@ -89,7 +89,8 @@ internal fun RoutingSettingsSection(
         title = stringResource(R.string.emergency_sim_title),
         subtitle = stringResource(R.string.emergency_sim_subtitle),
         checked = state.forceEmergencyViaSim,
-        onCheckedChange = onForceEmergencyToggled
+        onCheckedChange = onForceEmergencyToggled,
+        testTag = "settings_routing_emergency_switch"
     )
 
     Spacer(Modifier.height(10.dp))
@@ -164,7 +165,8 @@ internal fun RoutingSettingsSection(
         title = stringResource(R.string.open_dialpad_on_start_title),
         subtitle = stringResource(R.string.open_dialpad_on_start_subtitle),
         checked = state.openDialpadOnStart,
-        onCheckedChange = onSetOpenDialpadOnStart
+        onCheckedChange = onSetOpenDialpadOnStart,
+        testTag = "settings_routing_open_dialpad_switch"
     )
 }
 
@@ -281,7 +283,8 @@ internal fun AppearanceSettingsSection(
             title = stringResource(R.string.dynamic_color_title),
             subtitle = stringResource(R.string.dynamic_color_subtitle),
             checked = state.dynamicColor,
-            onCheckedChange = onSetDynamicColor
+            onCheckedChange = onSetDynamicColor,
+            testTag = "settings_dynamic_color_switch"
         )
     }
 
@@ -291,7 +294,8 @@ internal fun AppearanceSettingsSection(
         title = stringResource(R.string.custom_ringback_title),
         subtitle = stringResource(R.string.custom_ringback_subtitle),
         checked = state.customRingbackEnabled,
-        onCheckedChange = onCustomRingbackToggled
+        onCheckedChange = onCustomRingbackToggled,
+        testTag = "settings_custom_ringback_switch"
     )
     Row(
         modifier = Modifier
@@ -338,14 +342,16 @@ internal fun AppearanceSettingsSection(
         title = stringResource(R.string.auto_start_title),
         subtitle = stringResource(R.string.auto_start_subtitle),
         checked = state.autoStartSipOnBoot,
-        onCheckedChange = onSetAutoStartSip
+        onCheckedChange = onSetAutoStartSip,
+        testTag = "settings_auto_start_switch"
     )
 
     SettingsSwitchRow(
         title = stringResource(R.string.glyph_title),
         subtitle = stringResource(R.string.glyph_subtitle),
         checked = state.nothingGlyphEnabled,
-        onCheckedChange = onSetGlyphEnabled
+        onCheckedChange = onSetGlyphEnabled,
+        testTag = "settings_glyph_switch"
     )
 
     // Issue #60: persisted recording opt-in producer. Default off; per-call
@@ -354,7 +360,8 @@ internal fun AppearanceSettingsSection(
         title = stringResource(R.string.recording_title),
         subtitle = stringResource(R.string.recording_subtitle),
         checked = state.recordingConsentEnabled,
-        onCheckedChange = onSetRecordingConsentEnabled
+        onCheckedChange = onSetRecordingConsentEnabled,
+        testTag = "settings_recording_switch"
     )
 
     RecordingsSettingsSection(recordings = recordings, onDeleteRecording = onDeleteRecording)

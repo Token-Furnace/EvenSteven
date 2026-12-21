@@ -31,7 +31,9 @@ class SmsScreeningPrecedenceTest {
     private fun sms(
         sender: String? = "+12045550199",
         presentation: CallerPresentation = CallerPresentation.ALLOWED,
-    ) = IncomingSms(sender, presentation)
+        identity: CallerIdentity = CallerIdentity.Unsaved,
+        body: String = "",
+    ) = IncomingSms(sender, presentation, identity, body)
 
     private fun coordinator(
         configProvider: () -> SmsScreeningConfig = { enabled },
@@ -115,15 +117,41 @@ class SmsScreeningPrecedenceTest {
     // ---------- Case 7: keyword rule silent-rejects unsaved ----------
     @Test
     fun keyword_rule_silent_rejects_unsaved_sender() {
-        // decideSms matches keyword patterns against the normalized sender
-        // (digits only), so the pattern is a numeric fragment.
+        // decideSms matches keyword patterns against the message BODY as a
+        // case-sensitive substring, never the sender digits.
         val cfg = enabled.copy(
             rejectUnknown = false,
             keywordRules = setOf("555|silent_reject")
         )
         assertEquals(
             ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
-            coordinator(cfg).onIncomingSms(sms(sender = "5551234567"))
+            coordinator(cfg).onIncomingSms(sms(sender = "5551234567", body = "hello 555 world"))
+        )
+    }
+
+    // ---------- Case 7b: keyword matches BODY, not sender digits ----------
+    @Test
+    fun keywordMatchesBodyNotSenderDigits() {
+        val cfg = enabled.copy(keywordRules = setOf("555|silent_reject"))
+        // Sender digits carry the pattern but the body does not: no match.
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingSms(sms(sender = "5551234567", body = "plain hello"))
+        )
+        // Body carries the pattern but the sender digits do not: match fires.
+        assertEquals(
+            ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+            coordinator(cfg).onIncomingSms(sms(sender = "2071234567", body = "my code 555 now"))
+        )
+        // Case-sensitive substring: a different-case body does not match.
+        val cfgWord = enabled.copy(keywordRules = setOf("HELP|silent_reject"))
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfgWord).onIncomingSms(sms(sender = "2071234567", body = "help me now"))
+        )
+        assertEquals(
+            ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+            coordinator(cfgWord).onIncomingSms(sms(sender = "2071234567", body = "HELP me now"))
         )
     }
 
@@ -133,7 +161,7 @@ class SmsScreeningPrecedenceTest {
         val cfg = enabled.copy(keywordRules = setOf("555|reject_to_folder"))
         assertEquals(
             ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
-            coordinator(cfg).onIncomingSms(sms(sender = "5551234567"))
+            coordinator(cfg).onIncomingSms(sms(sender = "5551234567", body = "bank 555 alert"))
         )
     }
 
@@ -184,6 +212,65 @@ class SmsScreeningPrecedenceTest {
         assertEquals(
             ScreeningOutcome.Allow,
             coordinator(cfg).onIncomingSms(sms(sender = "911"))
+        )
+    }
+
+    // ---------- Case 10b: emergency dialing forms bypass ALL blocking ----------
+    @Test
+    fun emergencyForms_bypassAllBlocking() {
+        val cfg = enabled.copy(
+            explicitDeny = setOf("911", "112", "999", "000"),
+            rejectUnknown = true,
+            rejectWithheld = true,
+            foreignPrefixes = setOf("+1", "44"),
+            keywordRules = setOf("OTP|silent_reject", "911|reject_to_folder"),
+        )
+        val forms = listOf(
+            "911", "+911", "0911", "+1911", "1911",
+            "112", "+112", "0112", "+1112",
+            "999", "+999", "0999", "+1999",
+            "000", "+000",
+        )
+        for (form in forms) {
+            assertEquals(
+                "emergency form $form must bypass all blocking",
+                ScreeningOutcome.Allow,
+                coordinator(cfg).onIncomingSms(
+                    sms(sender = form, presentation = CallerPresentation.WITHHELD, body = "OTP 911 help")
+                ),
+            )
+        }
+    }
+
+    // ---------- Case 10c: emergency beats withheld opt-in ----------
+    @Test
+    fun emergency_beats_withheld_opt_in() {
+        val cfg = enabled.copy(rejectWithheld = true, rejectUnknown = true)
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingSms(
+                sms(sender = "+1911", presentation = CallerPresentation.WITHHELD)
+            ),
+        )
+        assertEquals(
+            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
+            coordinator(cfg).onIncomingSms(
+                sms(sender = "+12045550199", presentation = CallerPresentation.WITHHELD)
+            ),
+        )
+    }
+
+    // ---------- Case 10d: longer numbers starting with a core do not bypass ----------
+    @Test
+    fun emergencyOnlyExactCoreForms_bypass() {
+        val cfg = enabled.copy(rejectUnknown = true, explicitDeny = setOf("9115550199"))
+        assertEquals(
+            ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            coordinator(cfg).onIncomingSms(sms(sender = "9115550199")),
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingSms(sms(sender = "911")),
         )
     }
 
@@ -287,6 +374,76 @@ class SmsScreeningPrecedenceTest {
         assertEquals(
             ScreeningOutcome.Reject(RejectReason.FOREIGN),
             coordinator(cfg).onIncomingSms(sms(sender = "00442071234567"))
+        )
+    }
+
+    // ---------- Case 15b: saved contact rings despite rejectUnknown/foreign ----------
+    @Test
+    fun savedContact_ringsDespiteRejectUnknownAndForeign() {
+        val cfg = enabled.copy(
+            rejectUnknown = true,
+            foreignPrefixes = setOf("+44"),
+            keywordRules = setOf("OTP|silent_reject"),
+        )
+        val saved = sms(sender = "+442071234567", identity = CallerIdentity.Saved("Bug"))
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingSms(saved),
+        )
+        // Explicit deny still wins over the saved identity, mirroring call decide().
+        val denied = enabled.copy(explicitDeny = setOf("+442071234567"), rejectUnknown = true)
+        assertEquals(
+            ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            coordinator(denied).onIncomingSms(sms(sender = "+442071234567", identity = CallerIdentity.Saved("Bug"))),
+        )
+    }
+
+    // ---------- Case 15c: unattributable lookup fails open ----------
+    @Test
+    fun contactsUnavailableAndLookupError_failOpen() {
+        val cfg = enabled.copy(rejectUnknown = true, foreignPrefixes = setOf("+44"))
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingSms(
+                sms(sender = "+442071234567", identity = CallerIdentity.ContactsUnavailable),
+            ),
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingSms(
+                sms(sender = "+442071234567", identity = CallerIdentity.LookupError),
+            ),
+        )
+        // A confirmed unsaved sender still rejects.
+        assertEquals(
+            ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+            coordinator(cfg).onIncomingSms(
+                sms(sender = "+442071234567", identity = CallerIdentity.Unsaved),
+            ),
+        )
+    }
+
+    // ---------- Case 12b: blank sender WITHHELD carry ----------
+    @Test
+    fun withheld_blank_sender_opt_in_rejects_numberless_text() {
+        val cfg = enabled.copy(rejectWithheld = true, rejectUnknown = true)
+        assertEquals(
+            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
+            coordinator(cfg).onIncomingSms(sms(sender = "", presentation = CallerPresentation.WITHHELD)),
+        )
+    }
+
+    @Test
+    fun withheld_blank_sender_opt_out_allows_numberless_text() {
+        val cfg = enabled.copy(rejectWithheld = false, rejectUnknown = true)
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingSms(sms(sender = "", presentation = CallerPresentation.WITHHELD)),
+        )
+        // Empty-sender fail-open only when the presentation is not withheld-with-opt-in.
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingSms(sms(sender = "", presentation = CallerPresentation.ALLOWED)),
         )
     }
 

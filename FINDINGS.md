@@ -1499,3 +1499,1111 @@ Emulator visual proof: OWED to the phone/emulator lanes (no phone steps in this
 slice; claude-s20/s25 own the phones): mid-call video-toggle rejection shows the
 dialog on InCallActivity with code/phrase; dismiss consumes once; rotation after
 consume shows nothing; call end while dialog up tears down cleanly.
+
+## #643 in-call screen rotation unlock (helper44, Refs #643)
+
+Inventory at origin/main a119f5d172dab32b3c00b61ad6cd592f009704d2 (fetched
+2026-12-19 ~21:15Z; issues-b checklist anchors re-verified at same head):
+- Manifest app/src/main/AndroidManifest.xml:131-139 InCallActivity:
+  excludeFromRecents=true / exported=false / launchMode=singleTask /
+  screenOrientation="portrait" (:136) / showOnLockScreen / showWhenLocked /
+  turnScreenOn; no configChanges anywhere in the app (repo-wide grep zero hits).
+- The lock is the only orientation policy repo-wide: grep screenOrientation =
+  1 hit (the lock itself); setRequestedOrientation / onConfigurationChanged /
+  configChanges = zero hits in main sources; no layout-land resources (in-call
+  UI is Compose-only; res/ has no -land qualifiers), no docs mention.
+- Recreate-on-rotation hazards traced (why no-recreate is the hard requirement):
+  - InCallActivity.onDestroy() :412 setSipVideoWindows(null, null) unbinds the
+    engine video windows on teardown; rebind happens only after the new instance
+    composes PixelInCallScreen's LaunchedEffect (InCallScreen.kt:206-213) with
+    fresh TextureViews (AndroidView factories :288-293 remote, :1117-1122
+    preview). The unbind->rebind window is a video-surface gap with dropped
+    frames until rebind; the call itself survives recreate (audio path, Telecom
+    EvenStevenInCallService binding, app.callCoordinator singleton flows all
+    unaffected) but render does not resume seamlessly - exactly what #643's
+    "rotation must never drop/end the call" forbids risking.
+  - Compose state on recreate: rememberSaveable survives (showKeypad :80,
+    dtmfText keyed by callId :86); remember{} resets lose the recording-consent
+    dialog (:79) and pendingVideoAction mid camera-permission flow (:88-90);
+    onCreate savedInstanceState!=null skips handleActionIntent (:58) so an
+    ACTION_ANSWER racing the recreate is dropped (onNewIntent covers later
+    intents only); strict-error dialog is flow-derived so no re-show (comment
+    :365 already anticipates rotation).
+- Landscape-readiness inventory (InCallScreen.kt PixelInCallScreen): remote video
+  TextureView fillMaxSize (:293) full-screen adapts; preview PiP fixed
+  104x148dp TopEnd (:1109-1122) stays a portrait-aspect window; control tiles
+  weight(1f) reflow (PixelControlTile.kt:51, 58dp circles); hangup Button
+  fillMaxWidth(0.56f) height 60dp; DTMF keys weight(1f) height 48dp rows
+  spacedBy(12dp) widen in landscape; avatar 136dp centered via weight spacers;
+  incoming buttons weight(1f) height 64dp; AlertDialogs reflow. Host-side
+  verdict: landscape simply reflows - no fixed-width overflow found; vertical
+  crowding on short landscape screens and the portrait-aspect PiP are cosmetic.
+- Existing tests: InCallStrictErrorSurfaceTest (PR640 merged, on main) and
+  CrossTransportCoordinatorOrderingTest source-pin style with dual-path File
+  fallback; no test read AndroidManifest before this change; nothing pinned the
+  portrait lock (so removing it breaks no pin).
+
+Decision rationale: lane tasking fixes rather than closes (the issue's
+close-if-intentional fork was not taken; issues-b A/B checklist stays open with
+product-lead - this implements Fork B minimally host-side).
+- screenOrientation="fullSensor": Android semantics - the device sensor
+  determines any of the four orientations regardless of what the device supports
+  by default, and the sensor is used even if the user locked sensor-based
+  rotation. Covers portrait+landscape both directions, including the emulator
+  matrix lock legs (0 portrait / 1 landscape / 3 reverse landscape) on devices
+  that do not default to all four. Not in Android 16's ignored-value list for
+  smallestWidth>=600dp screens (targetSdk 36) unlike portrait/landscape/
+  reverse*/sensorPortrait/sensorLandscape/user*.
+- configChanges="orientation|screenSize|screenLayout": docs note - orientation
+  must ship screenLayout and screenSize for API 13+ because screen layout and
+  screen size change portrait<->landscape. Declaring them means the activity
+  does NOT recreate mid-call: no unbind/rebind window, remember{} states kept,
+  ACTION_ANSWER race gone, video surfaces keep their TextureView instances and
+  the engine keeps rendering into them across the rotate. keyboardHidden
+  omitted deliberately: hardware-keyboard slide is out of the issue's scope and
+  the rotation family is fully covered by the trio.
+- No layout changes: inventory found no breakage, so none adapted; limits
+  documented instead. Diff = 2 manifest lines + 1 test class (~100 lines,
+  well under freeze).
+
+Mechanism (files/lines): app/src/main/AndroidManifest.xml:131-139 -
+screenOrientation "portrait"->"fullSensor" (:136), +android:configChanges=
+"orientation|screenSize|screenLayout" (:134). New pin class
+app/src/test/java/org/evensteven/phone/ui/incall/InCallRotationLockTest.kt
+(3 pins): fullSensor present and portrait lock gone in the InCallActivity
+block; configChanges declared with orientation+screenSize+screenLayout tokens;
+InCallActivity never re-locks at runtime (no setRequestedOrientation /
+SCREEN_ORIENTATION_PORTRAIT in source). No logic extracted, so no pure
+orientation-policy tests beyond the manifest/source pins.
+
+Tests host-side on builder VM19400 (es-ship run, stub-AAR precedent
+-x :app:verifyDebug16kNativeInputs):
+- Targeted: gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.incall.InCallRotationLockTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL 1m24s,
+  app tests=3 failures=0 errors=0 skipped=0, exit 0.
+- Full regression: gradle --console=plain :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL 2m4s,
+  app tests=1792 failures=0 errors=0 skipped=0, exit 0.
+- Play gate #2 merged release manifest: gradle :app:processReleaseMainManifest
+  then python3 scripts/check_play_manifest.py
+  app/build/intermediates/merged_manifest/release/processReleaseMainManifest/
+  AndroidManifest.xml -> "Verified release package, SDK floor, debug flags, call
+  screening service and 28 permissions", exit 0; grep of the merged release
+  manifest shows fullSensor+configChanges on InCallActivity. Permissions
+  unchanged (28), no SDK/permission/role/store/delivery change -> no other
+  Play-facing impact to record.
+
+Unsure: (1) visual landscape verdict (PiP aspect, control-deck crowding on
+short landscape, engine-side video TextureView aspect scaling) is emulator/
+device proof - L6/P8 both directions rerun + portrait regression per the
+issues-b fork-B checklist, owed to the emulator lane; (2) reverse portrait
+(180 deg) now rotates the UI upside down when the phone is upside down -
+fullSensor superset accepted deliberately; product-lead A/B call still open
+on the issue; (3) rotation during RINGING / on the lock screen is allowed by
+fullSensor - judged sensible for in-call; (4) engine unbind/rebind paths are
+not exercised host-side because configChanges avoids recreate entirely, which
+is the point of the no-recreate contract.
+
+Emulator rotation proof owed emulator lane (state in PR body) - no emulators
+run in the leads VM per lane rules.
+
+# Issue #625 — TLS clock-skew classification ("your phone's date is wrong"), never weaken checks
+
+Branch: `fix/issue625-tls-clock-errors` (off `origin/main` 32640958). Refs #625
+(not Closes: emulator/device clock proof owed to the #598 matrix). No phone or
+emulator steps in this slice; host-JVM tests on the builder only.
+
+Already on main before this branch (commit 2ca17fe6, inspected at head):
+`Socks5TlsDialer` classifies `CertificateExpired`/`CertificateNotYetValid`/
+`CertificateDateInvalid` (verification unchanged, still fail-closed),
+`FailureCategory.labelRes` -> `cert_date_wrong` in EN + all 18 locales
+(English placeholder text everywhere; machine translation owed, review noted),
+plus `Socks5TlsDialerClassificationTest`. That commit left `labelRes` without a
+production caller and did not touch LinphoneEngine/baresip/relay surfaces.
+
+## Inventory at origin/main head (32640958)
+
+- Registration failure detail plumbing: `registrationFailureDetail(...)` in
+  `app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:2532`
+  renders `SIP <code> <phrase>` (+ #365 Tailscale remedy hint, + #492 stickyCode);
+  table tests `RegistrationFailureDetailTest`. Existing pins assert io errors
+  surface as `SIP 503 io error` (phrase "io error", protocolCode 503).
+- `AccountStatus(id, state, detail)` detail flows raw into
+  `SettingsLinesSections.kt:273-276` (`state.labelRes • detail`) and into
+  `RouteError.SipAccountNotOnline.detail` -> `formatRouteError`
+  (`UnifiedCallCoordinator.kt:795-799`, message-send gate 1477) -> localized
+  `route_err_sip_offline` `%2$s`. Nothing localizes detail text today.
+- Call-end reasons: `SipEndReason.parse` (`sip-api`) engine-neutral;
+  `LinphoneEngine.endReasonText` uses `Call.errorInfo` protocolCode/phrase
+  (`callEndReasonText`), baresip forwards shim dialog-close text verbatim.
+- Relay events: Go bridge `RelayEventCallback.OnRelayMediaFailed(key, reason)`
+  -> `BundledTailnetBridge` -> `TailnetBridge.RelayEventListener` ->
+  `SocksTurnRelayController.onRelayMediaFailed` -> coordinator
+  `onSocksTurnRelayMediaFailed(relayKey, reason)` ->
+  `engine.terminateRelayCallsOnFailure(relayKey, reason)`. Today reasons are
+  fixed codes (`turn-allocate-failed`, `turn-rebind-failed`, `sip-leg-lost`, ...);
+  raw x509/TLS error text reaches Kotlin only through `emitLog` -> SIP-log lines
+  (`tailscale-bridge/sip_relay.go:1725,1811,1822` log `err.Error()`; the
+  io_error path never carries error text).
+- Strings: `cert_date_wrong` = "Your phone's date is wrong" already in EN + all
+  18 locales (values + values-{ar,be,de,es,et,fa,fi,iw,ja,lt,lv,ru,ug,uk,
+  zh-rCN,zh-rHK,zh-rSG,zh-rTW}); `route_err_*`/`reg_*` patterns inventoried;
+  locale count 18 + EN. No new string needed by this slice (machine-translation
+  review still owed for the placeholder-English locales, noted on the PR).
+- `RelayTlsRootPoolGuard` (feature-api): grep at head shows ZERO production
+  callers; only `feature-api/src/test/.../RelayTlsRootPoolGuardTest.kt`. History:
+  single commit b23adc1e (WikiSteve, 2026-12-18) "contract guard ... turns that
+  field regression into a unit-test failure" (#53). Its
+  `ExpiredRootIncluded`/`NotYetValidRootIncluded` verdicts compare root validity
+  vs `RootPolicy.nowMillis` (wall now).
+
+## What liblinphone 5.4.129 actually surfaces host-side (the mapping-site question)
+
+Read from linphone-sdk master (5.4.129 AAR javap + belle-sip/liblinphone source
+at github.com/BelledonneCommunications/linphone-sdk):
+
+- `ErrorInfo` Java API: `getProtocolCode/getPhrase/getReason/getSubErrorInfo/
+  getWarnings/getRetryAfter` (javap org.linphone.core.ErrorInfo). `Reason` enum
+  has NO certificate value (javap org.linphone.core.Reason: None..SasCheckRequired
+  only).
+- REGISTER over TLS with cert failure: belle-sip channel error ->
+  `transaction_handle_channel_error` -> refresher `process_io_error`
+  (`belle-sip/src/refresher.c`) calls the refresher listener with
+  `(503, "io error", willRetry)`; `SalRegisterOp::registerRefresherListener`
+  (`liblinphone/src/sal/register-op.cpp`) then
+  `sal_error_info_set(&op->mErrorInfo, SalReasonUnknown, "SIP", 503, "io error",
+  nullptr)` and `register_failure(op)`. Host-side: Failed + errorInfo
+  protocolCode=503 phrase="io error" reason Unknown; `sub_sei` null.
+- INVITE/call leg: `SalCallOp::processIoErrorCb` (transaction INIT)
+  `sal_error_info_set(..., SalReasonIOError, "SIP", 503, "I/O error", nullptr)`;
+  early-state transaction termination `503 "I/O error"`; timeout 408 "Request
+  timeout"/"no ACK received". No cert-specific text anywhere in ErrorInfo.
+- `belle_sip_io_error_event` carries only source/transport/host/port
+  (`belle-sip/include/belle-sip/listener.h` + `src/belle_sip_internal.h`): no
+  error message field, so the mbedTLS verify text never crosses into
+  `Account.errorInfo`/`Call.errorInfo`/subErrorInfo. The cert/date detail stays
+  in native logs only.
+- EvenSteven keeps verification fully on: `core.verifyServerCertificates(true)`,
+  `core.verifyServerCn(true)` (`LinphoneEngine.kt:222-223`) ->
+  `Sal::setTlsProperties` verifyExceptions `BELLE_TLS_VERIFY_NONE` (no
+  exceptions = fail closed on any reason). baresip shim `verify_server = true`
+  (`engine-baresip/src/main/cpp/jni_baresip_shim.c:615`).
+
+Conclusion: for LinphoneEngine SIP-TLS there is NO Kotlin-side mapping site that
+can see a certificate-date cause today — liblinphone surfaces cert failures as
+generic `503 io error`/`503 I/O error` indistinguishable from any IO error.
+Classifying on that text would false-positive every transport failure.
+Native-side owed, precisely: belle-sip/liblinphone would have to carry the TLS
+verify reason (e.g. subErrorInfo reason/phrase or a dedicated LinphoneReason) up
+to `Account.errorInfo`/`Call.errorInfo`; until then the clock hint cannot fire on
+LinphoneEngine registration/call-end surfaces without weakening or guessing.
+Emulator proof owed (#598 matrix cell "TLS certificates: clear user message").
+baresip: registration FAIL events carry native `bevent` text as detail
+(`jni_baresip_shim.c:343 emit_registration(..., text)`), so OpenSSL date-shaped
+verify text WOULD reach `AccountStatus.detail` and is classified by the shared
+text classifier below (belt-and-braces; native text shapes unverified on device,
+owed #598).
+
+## Implemented (this branch)
+
+1. `sip-api/.../CertDateClockSkew.kt` (new, pure): one shared classifier.
+   `classifyThrowable` walks causes for
+   `CertificateExpiredException`/`CertificateNotYetValidException` then message
+   markers; `classifyText` covers JVM security message shapes and the Go x509
+   equivalents (`x509: certificate has expired or is not yet valid: current
+   time X is before Y` -> NOT_YET_VALID, `... is after Y` -> EXPIRED, verified
+   against golang/go crypto/x509/verify.go CertificateInvalidError Detail
+   strings), OpenSSL shapes (`certificate has expired` / `certificate is not
+   yet valid`). Mixed causes without the discriminating phrase stay null (no
+   guess). `classifyValidity` window table. Verification never weakened:
+   classification only; every input still fails closed upstream.
+   Tests: `sip-api/.../CertDateClockSkewTest` 10/10 green
+   (`gradle :sip-api:test --tests ...CertDateClockSkewTest`, TOTAL tests=10
+   failures=0).
+2. Registration-detail surfaces render the localized hint. `SettingsLinesSections.kt`
+   (line-status `state.labelRes • detail`): date-shaped detail renders
+   `cert_date_wrong` localized + ` (underlying short error)` instead of the bare
+   text. `UnifiedCallCoordinator.formatRouteError` SipAccountNotOnline
+   detailSuffix and the message-send gate NotOnline suffix: same treatment with
+   `appContext.getString(R.string.cert_date_wrong)` inside `route_err_sip_offline`
+   `%2$s`. Non-date details byte-identical to before.
+3. Relay root-pool date classification wired into production (guard decision,
+   see below): `app/.../network/RelayRootPoolDateSkew.kt` reads the relay root
+   pool PEM (`SipTrustStore.ensure` output handed to the Go bridge) and maps
+   `RelayTlsRootPoolGuard` date verdicts to `CertDateCause`;
+   `EmbeddedTailscaleManager.ensureSipRelay` calls it before the leg dials and
+   logs category-only (`relayRootPoolDateSkewLogLine`, never hosts/PEM/key).
+   Verification untouched: the bridge still verifies every leg and still fails
+   closed; the classification only names the clock-skew cause.
+4. Shared classifier is engine-neutral (`sip-api`), so `engine-baresip` and
+   future relay-event mapping can use it without an app-module dependency;
+   `Socks5TlsDialer`'s landed companion classifier is left untouched (its tests
+   pin its exact markers).
+
+## Dead guard decision (RelayTlsRootPoolGuard) — executed: WIRE, not delete
+
+Evidence at head: zero production callers (grep above), single-author commit
+b23adc1e 2026-12-18 test-only contract guard for #53/#503. Its date verdicts
+(`ExpiredRootIncluded`/`NotYetValidRootIncluded` vs wall now) are exactly the
+clock-skew causes for relay TLS legs (date-skewed roots fail every chain
+fail-closed with bare `x509: certificate signed by unknown authority`-class
+errors), so deleting would throw away the only existing wall-now root-date
+classification; leaving it unwired keeps ambiguous dead code. Wired as in (3):
+production caller `relayRootPoolDateCause` at the relay root-pool prep, plus
+host-JVM tests. Owner (WikiSteve) notified via PR description; no FINDINGS
+mention of the guard existed before this section.
+
+## Tests (host JVM, builder VM19400 via es-ship run)
+
+- `gradle --console=plain :sip-api:test` -> BUILD SUCCESSFUL, sip-api tests=231
+  failures=0 (incl. new CertDateClockSkewTest 10).
+- `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.network.RelayRootPoolDateSkewTest` -> app tests=5
+  failures=0 (hand-built DER fixtures mirror the guard's own TestPki; RSA modulus
+  >=512 bits required by CertificateFactory).
+- `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.StrictRouteErrorDisplayTest` -> 3/3 green (route-error
+  string/placeholder pins unchanged).
+- Full `:app:testDebugUnitTest` rerun on this branch: app tests=1796,
+  failures=1 errors=0 — the single failure is a stale builder-side
+  `DebugRelaySkewTmp` scratch class from my own debugging (file deleted from the
+  branch; builder worktree copy not re-synced by es-ship), not branch code.
+  Clean rerun owed before merge; targeted suites above are the evidence here.
+- `python3 -I scripts/check_locale_parity.py` failures=0 (warnings preexisting).
+
+## Proof owed / unsure
+
+- Emulator/device clock matrix (#598): SIP-TLS cert-date on LinphoneEngine
+  surfaces as generic `503 io error` today -> native-side owed (belle-sip/
+  liblinphone ErrorInfo chain); baresip native detail text shapes unverified;
+  SOCKS+TURN relay legs: Go must pass date errors through
+  `OnRelayMediaFailed(reason)`/ensure-return codes before Kotlin can classify
+  at `terminateRelayCallsOnFailure` (native-side owed, precisely: classify
+  `x509: certificate has expired or is not yet valid` + `is before/is after` in
+  the bridge and emit a dedicated reason code).
+- Locale machine-translation for `cert_date_wrong` (English placeholder in all
+  18 locales from 2ca17fe6) review owed; this slice adds no new string.
+- The `FailureCategory.labelRes` wiring from 2ca17fe6 still has no production
+  caller (dialer unconsumed by engines per its own scope note); not touched
+  here to avoid churn — flagged for the engine-consumption slice.
+
+## Rebase onto current main (2026-12-20 re-verify, helper44)
+
+Rebased from old base `origin/main 32640958` onto fresh `origin/main 00bb569c0`
+(merge of #666); PR commit fb24464e4 -> af7dd2a30 (content unchanged apart from
+merge resolutions) plus this note commit.
+
+Conflict files + resolution: FINDINGS.md was the only content conflict — main's
+newer `## #643 in-call screen rotation unlock` section vs this #625 section;
+resolved keep both sides, ours appended. `UnifiedCallCoordinator.kt` auto-merged
+main's #60 recording-notification repost job (+14 lines) beside this slice's
+formatRouteError / message-send-gate hunks (both sides verified present);
+`EmbeddedTailscaleManager.kt`, `SettingsLinesSections.kt` and the new
+classifier/test files auto-applied clean — main touched none of them between
+the bases (`git diff --stat 32640958 origin/main --` empty for those paths;
+FINDINGS.md +108, UnifiedCallCoordinator.kt +14 only).
+
+Redundancy vs main's landed equivalent (2ca17fe6, already ancestor of the old
+base): `Socks5TlsDialer.classifyCertificateDateCause` is private to the app
+module's SOCKS5 dialer leg, `FailureCategory.labelRes` -> `cert_date_wrong`
+(SipAccount.kt) has zero production callers, plus
+`Socks5TlsDialerClassificationTest`. Between 32640958 and 00bb569c0 no further
+clock classification landed (log grep cert|clock|skew|date empty apart from an
+unrelated docs commit). This slice's sip-api `CertDateClockSkew` shared
+classifier serves engine modules that cannot see the app-module dialer and
+wires surfaces 2ca17fe6 did not touch (registration detail, connection-failure
+render sites, relay root-pool prep); `Socks5TlsDialer` left untouched per item 4
+above — no duplicated wiring site. Marker overlap exists (JVM cause walk plus
+not yet valid / not valid until / notbefore / expired / notafter), but this
+classifier is stricter: mixed markers -> null and Go discriminating phrases
+"is after"/"is before" checked before the marker scan, while main's bare
+"before "/"after " substring match is broader and order-dependent. Reported;
+nothing deleted, nothing duplicated.
+
+AAR for current main: es-ship staged its store version for this tree's
+tailscale-bridge (tree 0b087ea34386…, build script d4f3d1ba289f…) built from
+current main's bridge sources (this branch does not touch tailscale-bridge);
+staged `app/libs/tailscale-bridge.aar` sha256
+6edf6821e8ab4d16ff85773daf59db02d6fa5cd54f4b75589dc0817b8982c022, API
+re-verified by javap: native `Tsbridge.ensureSipRelay(String, long, String,
+String)` 4-arg Long matches main's call sites (BundledTailnetBridge 4-arg,
+caCertPath plumbed). Outdated 42f69610 / diag377v2 not used. Compile proof: all
+suites below BUILD SUCCESSFUL.
+
+Clean full rerun on a FRESH builder tree (VM132 pve2; new es-run rem
+issue625-rebase-aaab0958 synced today, no stale scratch class; branch grep for
+DebugRelaySkewTmp hits only this section's history line):
+- Targeted: `gradle --console=plain :sip-api:test --tests
+  org.evensteven.phone.sip.CertDateClockSkewTest` -> TOTAL sip-api tests=10
+  failures=0; `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.network.RelayRootPoolDateSkewTest --tests
+  org.evensteven.phone.ui.StrictRouteErrorDisplayTest
+  -x :app:verifyDebug16kNativeInputs` -> TOTAL app tests=8 failures=0 (5+3).
+- Full: `gradle --console=plain :app:testDebugUnitTest` -> BUILD SUCCESSFUL,
+  TOTAL app tests=1819 failures=0 errors=0 skipped=0;
+  `gradle --console=plain :sip-api:test` -> BUILD SUCCESSFUL, TOTAL sip-api
+  tests=231 failures=0 errors=0 skipped=0 (incl. CertDateClockSkewTest 10).
+  The prior 1796-tests/1-failure stale-scratch rerun above is superseded.
+- Locale parity: `python3 -I scripts/check_locale_parity.py` failures=0,
+  warnings=37 preexisting (cert_date_wrong pre-existing from 2ca17fe6; no new
+  string in this slice, just parity confirmed).
+
+## #749 — DTMF method verdict + no fake-entered digits (helper44)
+
+Base `origin/main` dd5ccb619. Per-engine method (code trace at head):
+- Linphone: RFC 2833 `telephone-event` RTP via `call.sendDtmf` (rc==0 gate in
+  `sendDtmfOnce`); `telephone-event`/`cn`/`red`/`t140` utility payloads are
+  preserved untouched by codec-preference application, so DTMF offers are
+  not stripped by user codec prefs. No SIP INFO path exists.
+- Baresip: `port.sendDtmf` behind the same `sendDtmfOnce` policy; production
+  native port capability `dtmf` defaults false, so it refuses explicit
+  Unsupported (never silent Ok) until a pinned libbaresip build stages it.
+- Gates in order: UI `canSendDtmf` (ACTIVE only) -> buffer append ->
+  coordinator `sendSipDtmf` (`dtmfTargetCall` ACTIVE-only + `DtmfPolicy`
+  normalize 0-9 * # A-D) -> engine `sendDtmfOnce` (held refusal digit-free).
+- Silent-drop found + fixed: the keypad appended the digit to the visible
+  buffer BEFORE the void coordinator send, so refused/failed digits looked
+  entered while nothing transmitted (matches the S25 UI-PASS/PBX-silence
+  evidence shape). Coordinator `sendDtmf` now returns Boolean (SIP engine
+  result propagated; cellular manager result propagated — see below) and
+  the buffer appends only on true. Refusals remain digit-free logged at
+  each gate (unchanged lines).
+- Checker follow-up (seat 143-ember-1797799706 DISAGREE, accepted): the
+  first cut returned unconditional `true` on the cellular branch, discarding
+  `CellularCallManager.sendDtmf` internal refusals (no-primary / callId
+  mismatch / non-ACTIVE) and tone-player failures — fake-entered remained
+  possible on cellular. Fixed: `CellularCallManager.sendDtmf` and
+  `CellularDtmf.send` (telecom-sim) now return Boolean (false on every
+  refusal / invalid digit / play exception; the exception is still swallowed
+  for tone-state safety, just no longer reported as success) and the
+  coordinator returns the manager result verbatim. Cellular true = gates
+  passed + tone player accepted the press (no transmission confirmation
+  exists on that path, unlike SIP rc==0) — received, never assumed. Pins:
+  3 new `CellularDtmfTest` acceptance cases + source pin now also asserts
+  CELLULAR propagation and the absence of the discard-and-true pattern.
+- Startup nuance (checker §2a, no code change): nothing in-repo explicitly
+  enables `telephone-event` at startup — its offer relies on the Linphone
+  SDK default while codec-preference application provably never disables
+  utility payloads. Only a real-leg/emulator SDP capture proves the offer;
+  listed under Owed.
+- Verification (es-ship builder, this tree, after checker follow-up):
+  targeted OnHold+Transitions BUILD SUCCESSFUL app tests=199 failures=0;
+  :telecom-sim:test CellularDtmfTest tests=12 failures=0 (9 pre-existing +
+  3 new acceptance pins); full :app:testDebugUnitTest BUILD SUCCESSFUL
+  app tests=1977 failures=0 errors=0 skipped=0
+  (-x verifyDebug16kNativeInputs stub precedent; builder journal corruption
+  stacks are known infra noise, exit 0 with totals).
+- Owed: S25 real-leg PBX decode evidence per digit (device lane via
+  claude-s25, calls-only rules) + emulator legs; pinned-libbaresip DTMF
+  accept semantics. #58 hold-refusal pins unchanged/green in full suite.
+
+## #678 landscape incoming call Answer/Decline off-screen (helper44, Refs #678)
+
+Board claim 02:22Z helper44 #678 confirmed. Issue: landscape incoming call -
+full-screen Answer/Decline controls off-screen/unreachable (R3b/R3c missed-call
+evidence, PR657 proof lane video-sub657 FINDINGS gate item PARTIAL-FAIL; audit
+seat vertical clipping budget InCallScreen.kt root content Column ~:338-345,
+answer/decline buttons :919-925/:944-951 colors :920/:946 at current
+main 30c59ba1).
+
+Inventory at origin/main 30c59ba13a9290408a325e3de552c788e6827b4b (fetched
+2026-12-20 ~02:25Z; PR657 rotation unlock merged, InCallActivity fullSensor +
+configChanges orientation|screenSize|screenLayout :132-140):
+- Root content Column (PixelInCallScreen) fillMaxSize + statusBarsPadding +
+  navigationBarsPadding + padding(horizontal=24.dp, vertical=16.dp),
+  horizontalAlignment Center, NOT scrollable (only stats dialog :1206 verticalScroll
+  repo-wide in file) -> fixed-height children overflow clip at the bottom when
+  their sum exceeds the short landscape window (sw411dp phone landscape window
+  height 411dp; content best case ~347dp after insets + 32dp padding).
+- Incoming presentation (phase INCOMING branch :869-955): SIP answer-with-video
+  Button fillMaxWidth height 58dp (:894), Decline/Answer Row spacedBy(16.dp)
+  weight(1f) height 64dp each (:923-925/:949-951) inside Column spacedBy(12.dp)
+  padding bottom 20dp; above it badge Row (:352+), Spacer 28dp (:606), caller
+  identity headlineLarge maxLines 2 (:621), remoteNumber titleMedium (:737),
+  timer, pulsing avatar Box 156dp pulse + 136dp Surface (:764-830) with weight
+  spacers around it, conference/participants/recording rows conditional.
+- Overflow arithmetic (worst incoming SIP video offer, cellular badges, 2-line
+  name, number, pulsing avatar): badges ~32 + spacer 28 + name 80 + number 28 +
+  spacers + timer 24 + avatar 156 + buttons 58+12+64+20+12 ~ 520dp fixed before
+  weights shrink to 0 -> excess over ~347dp content pushes the bottom controls
+  off-screen; matches audit "+115dp excess audio cellular / incoming minimum +5dp
+  before insets, with pulsing avatar +156dp ... off-screen".
+- Active-call deck avoids clipping by (a) auto-hide grid -> hidden state keeps
+  only Mute + hangup (~186dp deck), (b) live-video stage replaces the avatar block
+  with a single weight spacer (showVideoStage && remoteVideoLive branch :763-765),
+  (c) weight(1f) tiles reflow horizontally. Runtime proof R1c/R3d: active-call
+  landscape deck in-bounds tappable. Reuse: the incoming compact presentation
+  adopts (b) exactly - avatar block replaced by the same weight-only placeholder.
+- Adaptive helpers already in repo: BoxWithConstraints compact predicates
+  (MainActivity.kt:723/905/1039 maxWidth<308.dp || fontScale>=1.2f pattern with
+  threshold comments), LocalConfiguration precedent InCallScreen.kt:1215
+  fully-qualified, verticalScroll precedents dialogs/lists; no WindowSizeClass
+  anywhere (grep zero). No maxHeight precedent -> BoxWithConstraints maxHeight
+  wrapper is the existing pattern extended, not a parallel system.
+- Existing layout tests: InCallRegressionTest (pure InCallLogic pins, no Compose
+  UI infra), InCallRotationLockTest manifest/source pins, InCallStrictErrorSurfaceTest
+  source pins; module ships JUnit host tests only (no Robolectric/Compose UI
+  test deps) -> highest testable layer host-side is the extracted pure predicate
+  plus source-presence pins.
+
+Mechanism (files/lines, current main numbering may shift by the wrapper):
+- app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt: root content
+  Column (:357) wrapped in BoxWithConstraints(fillMaxSize) :341; compactIncoming =
+  phase INCOMING && landscape (LocalConfiguration orientation) &&
+  InCallLogic.compactIncomingPresentation(windowHeightDp=maxHeight.value,
+  fontScale) :345-354. Portrait (landscape=false) never compacts; active calls
+  (phase gate) untouched even in landscape - the deck branch keeps every fixed
+  height (pinned by test activeCallDeckHeightsUntouchedByCompactGate).
+- Compact sites gated `compactIncoming`: spacer 28->8dp (:606), caller identity
+  maxLines 2->1 (:621), remoteNumber row hidden (:737), detailBadge chip hidden,
+  pulsing avatar block replaced by the live-video-stage weight-only placeholder
+  (:763-767 comment #678), answer-with-video Button height 58->48dp (:894), Decline/
+  Answer height 64->52dp (:925/:951), incoming buttons Column gains
+  verticalScroll(rememberScrollState()) belt-and-braces only when compact
+  (:874-880) so windows too short even for compact stay reachable by scroll.
+- app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt: pure
+  compactIncomingPresentation(landscape, windowHeightDp, fontScale) =
+  landscape && (windowHeightDp < COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP=520f ||
+  fontScale >= 1.2f) + facade delegate; threshold 520dp separates landscape phones
+  (window height <= ~480dp compact) from tablets/portrait (>=600dp spacious);
+  fontScale arm mirrors the MainActivity compact predicate precedent but stays
+  landscape-gated so portrait large-font behavior is unchanged.
+- Landscape-reachability reasoning: compact budget worst case (SIP video offer,
+  badges, 2-line->1-line name, timer, buttons 48+12+52+20) ~244dp fixed vs ~347dp
+  landscape content -> ~100dp margin keeps Answer+Decline (+Answer-with-video)
+  on-screen at sw411dp landscape and small-height landscape down to ~260dp
+  content; below that the scroll fallback keeps them reachable. Hangup is not
+  rendered during INCOMING (deck is the else branch) so no hangup site needed
+  in-scope; active-call deck hangup :1108+ untouched per brief (runtime evidence:
+  active landscape deck in-bounds).
+- Portrait behavior unchanged: predicate false (landscape=false) at every
+  height/font scale (pinned portraitNeverCompactsAtAnyHeightOrFontScale); phase
+  gate false for active; every compact site is `|| compactIncoming` /
+  `!compactIncoming` additive on existing conditions.
+
+Tests host-side on builder VM19400 (es-ship run, stub-AAR precedent
+-x :app:verifyDebug16kNativeInputs; tailscale-bridge AAR staged sha-by-name
+43591ec3...-d4f3d1ba... = current main tree+script hash, aar.key verified,
+file sha256 8bc2ba679d12...):
+- Targeted: gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.incall.InCallLandscapeIncomingTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL, app tests=9
+  failures=0 errors=0 skipped=0, exit 0 (9 pins: 4 pure-predicate matrix +
+  threshold const + 5 source-presence incl. deck-untouched).
+- Full regression: gradle --console=plain :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL 15s, app tests=1828
+  failures=0 errors=0 skipped=0, exit 0 (baseline 1819 + 9 new).
+- Environmental note: builder Gradle journal-1/file-access.bin CorruptedCacheException
+  stack printed at daemon flush on both runs, BUILD SUCCESSFUL exit 0 both times
+  with full totals - pre-existing builder cache state, not caused by this diff
+  (first run without --offline resolved the zxing offline-cache miss by network).
+
+Diff: InCallScreen.kt + InCallLogic.kt + new InCallLandscapeIncomingTest.kt,
+~120 changed lines total, well under the ~400 line freeze; active-call deck
+untouched.
+
+Unsure: (1) visual verdict (compact incoming landscape layout, avatar dropped,
+small-height edge scroll) is emulator/device proof - R3b/R3c rerun (incoming
+landscape answer controls reachable) + portrait regression rerun owed to the
+emulator lane per issue; (2) reverse landscape 270 same height compact predicate
+symmetric by height not direction - untested at runtime; (3) fontScale>=1.2f
+landscape compaction on tall windows changes incoming look for large-font users
+in landscape only, judged per MainActivity precedent; (4) secondary-banner /
+conference rows still add fixed height in compact - scroll fallback covers,
+visual proof owed.
+
+## Rebase onto current main (2026-12-20 re-verify, helper44)
+
+Rebased from old base `origin/main 30c59ba13` onto fresh `origin/main 562d448e7`
+(merge of #672; 35 files +1240/-3 between the bases); PR commit 8f8fad447 ->
+af241a19b (content unchanged apart from merge resolutions) plus this note commit.
+
+Conflict files + resolution: FINDINGS.md was the only content conflict (UU) -
+main's newer `# Issue #625 ...` section vs this #678 section, both appended at
+the old EOF; resolved keep both sides, this #678 section last (main's #625
+section first, markers dropped, no other edits). The PR's other three paths
+auto-applied clean: main touched none of InCallScreen.kt / InCallLogic.kt /
+InCallLandscapeIncomingTest.kt between the bases (`git log --oneline
+30c59ba13..origin/main -- <those paths>` empty; blobs identical old base vs
+origin/main 657fda9b / e9c8b18; rebased files byte-identical to the branch
+blobs f494ce48 / 60b3f01a / ea3e18f0), so main's newer InCallScreen/InCallLogic
+changes since 30c59ba13: none exist to preserve.
+
+Redundancy vs main: no equivalent landed between the bases or at fresh main -
+`git grep compactIncoming origin/main` zero hits; incall blobs unchanged since
+the old base, so the off-screen landscape incoming issue persists on main;
+PR657 rotation unlock was already ancestor of the old base. Nothing duplicated.
+
+AAR for current main: es-ship staged its store version for this tree's
+tailscale-bridge (tree 43591ec32c0a..., build script d4f3d1ba289f... - same
+staged name as the implementer run; this branch does not touch tailscale-bridge
+and the rebased HEAD tree equals current main's), staged
+`app/libs/tailscale-bridge.aar` sha256
+8bc2ba679d1295d5924e4385cf610e03bd682cee3c7a7ba29cd65f959cc81afd verified on
+builder 19400's store; compile proof: suites below BUILD SUCCESSFUL.
+
+Clean rerun on a FRESH tree (VM132 pve2 root disk 100% full, 164K avail -
+`es-ship run --on 132 ...` failed No space left on device; clean rerun moved to
+VM19400 pve-steveslaptop, the implementer's builder, same es-ship tool
+`--on 19400`; per-run Gradle-home scratch cleared once after a JVM SIGSEGV
+crash run superseded below):
+- Targeted: `es-ship run --on 19400 -- gradle --console=plain --rerun-tasks
+  :app:testDebugUnitTest --tests org.evensteven.phone.ui.incall.InCallLandscapeIncomingTest
+  -x :app:verifyDebug16kNativeInputs` -> exit 0 after 230 s, BUILD SUCCESSFUL,
+  TOTAL app tests=9 failures=0 errors=0 skipped=0 (9 pins).
+- Full: `es-ship run --on 19400 -- gradle --console=plain --rerun-tasks
+  :app:testDebugUnitTest -x :app:verifyDebug16kNativeInputs` -> exit 0 after
+  271 s, BUILD SUCCESSFUL in 2m 2s, TOTAL app tests=1836 failures=0 errors=0
+  skipped=0. --rerun-tasks forced fresh execution because the builder reused
+  up-to-date state from the first rerun (TOTAL none ran now); stub precedent
+  `-x :app:verifyDebug16kNativeInputs` kept per brief, reported.
+- Superseded: first 19400 run failed `:app:processDebugMainManifest` Cannot
+  snapshot resultsFile, and a `--rerun-tasks` full rerun crashed JVM SIGSEGV at
+  :data:compileKotlin (hs_err_pid306547) on the corrupted per-run Gradle-home
+  journal; after `rm -rf` of that run dir's `.gradle-home` scratch both reruns
+  above are clean with full totals. Builder journal `file-access.bin`
+  CorruptedCacheException stacks printed at daemon flush on every run (572
+  lines on the full run) - pre-existing builder cache state (template
+  $E/.gradle-home), BUILD SUCCESSFUL exit 0 with full totals; not caused by
+  this diff. No --offline: first-run network resolved the zxing offline-cache
+  miss as in the implementer run.
+
+## #595 — accept pending remote video upgrade instead of racing it (helper44)
+
+Base: `origin/main` 769405374 (patch authored by seat 137-ember on the same
+base; hypothesis confirmed by static trace, FINDINGS of seat 139-super on
+stale base 562d448 superseded by this re-implementation).
+
+- Linphone `setVideoEnabled`: when enabling while the call is in
+  `UpdatedByRemote` with video in remoteParams but not currentParams, call
+  `acceptUpdate(params)` and arm `pendingVideoUpgradeKeys` (StreamsRunning
+  verdict resolves it) instead of a fresh `call.update()` that collides with
+  the deferred re-INVITE (rc=-1). "Video enabled/disabled (re-INVITE)" now
+  logs only when the upgrade was actually sent (rc==0 / accept path).
+- Baresip: `CallEntry.pendingRemoteVideoUpgrade` tracked from
+  `Event.VideoState.incomingVideoOffer`; enabling video while pending routes
+  to `port.respondToVideoUpgrade(nativeId, true)` with identical Result
+  surfacing. Production native port still returns Unsupported until a pinned
+  baresip build stages accept semantics — documented, never faked.
+- Coordinator `onSipVideoUpgradeRejected`: no longer assigns
+  `_lastStrictError` (wrong Strict-routing dialog); the #532
+  `VideoFailureBanner` via `videoUpgradeFailed` (revert to pre-toggle
+  capture) is the sole notice and clears with the call.
+- Tests: `SipCallTransitionsTest.videoUpgradeFailed_localVideoOff_staysOffNoFalseVideoOn`,
+  `CrossTransportCoordinatorOrderingTest` strict-count 1->0,
+  `BaresipSipEngineTest.setVideoEnabledAcceptsPendingRemoteVideoUpgradeInsteadOfFreshUpdate`.
+- Owed: emulator legs 5590<->5592 + phone proof (caller offers video,
+  callee answers audio, caller taps Video, callee accepts, both directions);
+  pinned-libbaresip `respondToVideoUpgrade` accept semantics.
+- #708 builder re-verify (helper44, es-ship VM19400): configuration matrix
+  absent/bare/true/false/invalid + fdroid combos + inherited gradle.properties
+  cases all correct (feature-push-google count 0/1 as expected, rejects rc=1).
+  Artifact builds BLOCKED at verify time: VM132 disk 0 GB free, VM19400 fell
+  below es-ship 8 GiB floor mid-work (plus corrupted template Gradle journal);
+  matched-manifest/dependency/hash artifact proof remains owed on a builder
+  with space — docs patch itself needs no artifact change.
+- Builder verification (coordinator, es-ship): targeted
+  SipCallTransitions+CrossTransportCoordinatorOrdering BUILD SUCCESSFUL
+  app tests=183 failures=0; full :app:testDebugUnitTest on VM19400 BUILD
+  SUCCESSFUL app tests=1853 failures=0 errors=0 skipped=0. (Builder Gradle
+  journal cache corruption stacks are pre-existing infra noise; exit 0.)
+- Rebase re-verify (helper44 seat patch applied onto main 298519e95):
+  targeted SipCallTransitions+CrossTransportCoordinatorOrdering BUILD
+  SUCCESSFUL app tests=187 failures=0; full :app:testDebugUnitTest BUILD
+  SUCCESSFUL app tests=1890 failures=0 errors=0 skipped=0 (es-ship).
+
+## #714 landscape on-hold deck never reappears (helper44 lane, Refs #714)
+
+Issue (read via GitHub API, body used as-is - the S2 evidence folder
+`leads/video/work/matrix/residuals-270-resume/calls/S2/` is not reachable from
+this seat): in landscape, after Hold, three stage-tap reveals over 24s all
+dumped **zero** Keypad/Mute/Speaker/Hold/Resume/End nodes; pre-hold landscape
+reveals DID show the deck (Mute/Keypad); the portrait on-hold dump shows
+Resume; hold itself works (CSeq32 `Subject: Call on hold` sendonly + banner).
+Related #643 (rotation unlock, merged), #678 (landscape incoming, merged PR681).
+
+Inventory at origin/main 4d91bcb5098db9e22fac05e3edf02fab0e1ab165 (fresh
+clone, 2026-12-20):
+- InCallScreen.kt PixelInCallScreen: controlsShown =
+  InCallLogic.controlsPanelVisible(showVideoStage, a11y, controlsVisible,
+  keypadVisible, call.isOnHold) :242-245; auto-hide LaunchedEffect
+  (3s `CONTROLS_AUTO_HIDE_MS`) :246-256; stage-tap reveal
+  `noteControlsInteraction()` on the video-stage overlay :333-336;
+  root content Column fillMaxSize + insets + padding, NOT scrollable :377-388;
+  avatar/video-off block :800-872; bottom deck :896-1145.
+- InCallLogic.kt: `autoHideSuppressedByMode(keypadVisible, callOnHold) =
+  keypadVisible || callOnHold` :183-184 (hold already suppresses auto-hide);
+  `controlsPanelVisible` :192-200; `compactIncomingPresentation` #678
+  :532-537. `UnifiedCallInfo.isOnHold` is derived (localHold HELD /
+  PENDING_RESUME / UNCERTAIN+ON_HOLD / remoteHold), core-model
+  UnifiedCallInfo.kt:100-106.
+- #643 changed only the manifest (fullSensor + configChanges), no layout.
+  #678 wrapped the root Column in BoxWithConstraints and added a compact
+  INCOMING presentation with a scroll fallback for the answer buttons; its
+  phase gate is `call.phase == CallPhase.INCOMING` (InCallScreen.kt:350), so
+  it never applies to ON_HOLD. It does not touch the deck branch.
+
+Root cause (layout budget, not the auto-hide predicate): Mute and the End
+button are composed unconditionally inside the deck Surface
+(InCallScreen.kt:1013-1025 mute, :1122-1142 hangup) - no visibility predicate
+can remove them. They were absent from the dump, so the deck subtree had no
+usable size. The root Column is not scrollable and the deck is its LAST child:
+a Column measures non-weighted children in order with the remaining height,
+so once the children above the deck exceed the window the deck is measured
+with maxHeight ~0 and collapses (tiles keep width but height 0 -> no usable
+accessibility nodes).
+The held state is exactly what pushes it over in a short landscape window:
+(a) hold suppresses auto-hide (InCallLogic.kt:183-184), so the FULL deck grid
+(keypad/route/hold/video rows) stays composed instead of the ~186dp hidden
+deck; (b) `remoteVideoActive` is false on hold (InCallLogic.kt:116-121), so
+the avatar + "video is off" placeholder block is restored (+~170dp) where a
+live-video active call had only a weight spacer. Pre-hold landscape reveal:
+header ~160dp + hidden deck ~186dp ≈ 346dp vs ~347dp content - the deck's
+first row is still reachable, matching the evidence "Mute/Keypad visible".
+On hold: header ~160 + avatar block ~170 + full deck ~286 ≈ 616dp vs ~347dp -
+the deck gets ~0 and every node disappears. Portrait (~800dp) fits, matching
+"Resume present" there. The reveal tap does set controlsVisible=true and
+hold already pins controlsShown=true; the deck simply has nowhere to go.
+
+Mechanism (minimal, extends the existing #678 fallback - no parallel deck):
+- InCallLogic.kt:546-557 new pure `heldLandscapeScroll(landscape, phase,
+  onHold) = landscape && (onHold || phase == ON_HOLD)` + facade delegate
+  :859-865. No height threshold: a window that fits has a zero scroll range
+  and looks unchanged; ON_HOLD covers a pending hold whose isOnHold is still
+  false, remoteHold covers a held call whose phase is still ACTIVE.
+- InCallScreen.kt:356-375 computes `heldLandscape` and `contentScroll`, and a
+  LaunchedEffect keyed on (heldLandscape, controlsInteraction, maxValue)
+  animates to the deck on entering hold and on every stage-tap reveal (the
+  reveal counter is reused, so taps now actually reveal the held deck).
+- InCallScreen.kt:383-386 attaches `Modifier.verticalScroll(contentScroll)`
+  to the root content Column only when heldLandscape - the same fallback
+  #678 uses for the incoming buttons - so the deck is COMPOSED at full height
+  (all nodes, including Resume and End), not merely "visible".
+- InCallScreen.kt:796/798/800/872/893 gate every vertical
+  `Spacer(Modifier.weight(1f))` with `!heldLandscape`: a weighted child under
+  an unbounded scroll height is undefined. The horizontal weight spacer in
+  the deck video row (:1137) is untouched.
+- Auto-hide timing and suppression unchanged (3s constant, same predicate
+  inputs). Portrait and non-held calls render with exactly the old modifier
+  chain (`if (heldLandscape) ... else Modifier`, spacers ungated).
+
+Tests host-side on this seat (es-ship/VM132/VM19400 are NOT present in this
+seat; local Gradle 8.11.1 + SDK 36 toolchain used, one build at a time via the
+seat lock - the mandated builder path is a NEED, see job FINDINGS):
+- The staged tailscale-bridge.aar from the es-ship store is unavailable here,
+  so :app was compiled against a local classes-only stub AAR
+  (org.evensteven.tsbridge.{Tsbridge,StatusCallback,RelayEventCallback} API
+  surface only, gitignored app/libs/tailscale-bridge.aar, native bridge never
+  invoked by unit tests). The real AAR sha-verify by compiling remains owed on
+  a builder.
+- Targeted: `gradle --console=plain --no-daemon :app:testDebugUnitTest
+  --tests org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest
+  -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL in 3m31s, 9 tests,
+  0 failures, 0 errors, 0 skipped (XML totals).
+- Full: `gradle --console=plain --no-daemon :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL in 30s (incremental)
+  119 test classes, 1897 tests, 0 failures, 0 errors, 0 skipped (baseline on
+  this main plus this branch's 9).
+
+Diff: InCallLogic.kt +28, InCallScreen.kt +30/-6, new
+InCallLandscapeOnHoldTest.kt (9 pins: 4 predicate/facade + 5 source wiring).
+
+Unsure: (1) the final visual verdict (held landscape deck on-screen after the
+auto-scroll, portrait regression) is emulator proof and stays owed to the
+emulator lane - S2 rerun per the issue; no emulator/device runs here.
+(2) The exact reason uiautomator omits zero-height nodes is inferred from the
+dump's "absent, not off-screen" wording, not reproduced here; the fix removes
+the squeeze regardless by composing the deck at intrinsic height.
+(3) Scroll position on resuming/rotating back is not pinned; it resets with
+the modifier leaving the tree.
+
+Rebase re-verify (owner rebase onto FRESH origin/main 0c9cc245d, base was
+5cfdce09e, PR head 78e05e120 -> rebased 228ac1377 + this note): conflict
+only FINDINGS.md (main's #595 section and this #714 section both append at
+end) - resolved keeping both, #714 last; code files auto-merged clean.
+Redundancy check: main has zero incall commits 5cfdce09e..0c9cc245d and
+`git grep heldLandscape origin/main` empty - no equivalent held-deck scroll
+fix landed, nothing duplicated; PR diff vs new base unchanged (+336/-6, 4
+files). Builder rerun on the rebased tree via es-ship (VM19400, staged store
+AAR de8e00f559715de66d114e5e57c0e44ab50800ca-d4f3d1ba289f7d44f4c448c874ce16e4502775d94f4a02a35a2cdd2dca29b3b9.aar,
+sha-named tree == origin/main tailscale-bridge de8e00f5..., compile-verified):
+targeted `gradle --console=plain --no-daemon :app:testDebugUnitTest --tests
+org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest
+-x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL exit 0 in 1m17s, app
+tests=9 failures=0 errors=0 skipped=0; full `gradle --console=plain
+--no-daemon :app:testDebugUnitTest -x :app:verifyDebug16kNativeInputs` ->
+BUILD SUCCESSFUL exit 0 in 19s (incremental after targeted), app tests=1899
+failures=0 errors=0 skipped=0, 119 classes, fresh XMLs. -x
+:app:verifyDebug16kNativeInputs stub precedent kept, reported; builder
+journal CorruptedCacheException stacks are known infra noise, exit 0 with
+totals.
+
+## #642 — camera re-enable verdict + settled codec badge (helper44)
+
+Base `origin/main` eb663095f (patch authored by seat 137-beam on db93f484,
+re-implemented/applied by coordinator on current main). Direction verdicts
+from code trace:
+- Linphone camera ON (no pending remote update): `setVideoEnabled` builds
+  sendrecv video params with camera enabled and sends `call.update(params)`
+  (rc-checked); success arms `pendingVideoUpgradeKeys` so the settled
+  StreamsRunning transition is the verdict; failure resets the camera flag
+  and surfaces `onSipVideoUpgradeRejected` — no false "Video enabled" log.
+  So re-INVITE intent IS sent host-side; wire delivery was unprovable in the
+  L3 capture because PBX SIP logging went silent for all endpoints.
+- Baresip camera ON: `port.setVideoEnabled(nativeId, true)`, or
+  `respondToVideoUpgrade(nativeId, true)` when a remote offer is pending
+  (#595 routing); native error surfaces as rejection. Native accept
+  semantics unverifiable without a pinned libbaresip build.
+- Codec chip lag (L2): badge now derives from settled params
+  (`connectedBadge`) at `emitVideoState`/StreamsRunning and updates via
+  `videoState(codecName)` with coordinator fallback to settled stats,
+  instead of the pre-upgrade audio snapshot.
+- Verification (es-ship builder, coordinator): targeted
+  SipCallTransitions+EngineBinding BUILD SUCCESSFUL app tests=184
+  failures=0; full :app:testDebugUnitTest BUILD SUCCESSFUL app tests=1913
+  failures=0 errors=0 skipped=0 (-x verifyDebug16kNativeInputs stub
+  precedent; builder journal corruption stacks are known infra noise).
+- Owed: PBX-logging retest (L3 wire confirmation) + emulator legs with
+  working PBX capture; pinned-libbaresip accept semantics.
+
+## #689 — RemoteControl monotonic TTL/lockout hardening, follow-up (helper44 lane, seat 141-ember-1797763544)
+
+Base: fresh clone, `origin/main` = `0c9cc245d836a3202d1928297db01d8b85d78c7d`
+(recorded before branching `fix/issue689-monotonic-ttl`). Issue read via
+unauthenticated GitHub REST API (`curl https://api.github.com/repos/Token-Furnace/EvenSteven/issues/689`,
+because `gh` is not installed on this host — see NEED below).
+
+### Key inventory finding: core fix already on main
+`git log` on the two files shows `a4c169dc fix(remotecontrol): monotonic
+guard/limiter TTL clocks (#689)` is already an ancestor of current main
+(issue still open; that commit says "Refs #489/#689", not Closes). It already
+implemented: injected monotonic `elapsedMs` (last constructor param, default
+`System.nanoTime()/1_000_000`, pure-JVM — feature-api is `java-library`, no
+Android imports; repo precedent for the seam shape is app-side
+`SystemClock::elapsedRealtime` passed as `() -> Long` e.g. UnifiedCallCoordinator
+PendingSipOutgoing/PendingHoldRequests, SmsCompleteMessageIntake elapsedTime);
+nonce (120s) + idempotency (300s) expiries on monotonic; rate-limiter lockout
+on monotonic with `retryAfterMs` as monotonic remaining duration; wall clock
+retained ONLY for the 30s signature-timestamp skew check; token refill left
+on `clockMs` (already clamps backward jumps). Callers inventory at head: NO
+production instantiation of either class anywhere (grep over app/feature-*/sms-*/
+core-* — only the two feature-api test suites construct them), so no `:app`
+run needed and NO production wiring was added (rc-integrate owns wiring;
+skew-hint UX remains deferred per issue).
+
+### Gap this follow-up closes (the optional defense the issue/sketch named)
+- `RemoteControlEnvelopeGuard.evictExpired` was head-only FIFO drain. Correct
+  only while insertion order == expiry order. Now full-drain: scans whole
+  bounded queues (iterator remove), evicting any entry with
+  `expiresAtMonoMs <= monoNow` (nonce: also removes from `nonceSet`;
+  idempotency: removes map entry only if referentially same entry). Overflow
+  eviction unchanged. Cost O(bounded entries) per evaluate; negligible vs
+  signature verification.
+- RateLimiter KDoc only: documents that wall-translated display instant is
+  `clockMs() + retryAfterMs` computed by caller at presentation time (API
+  shape unchanged, bare duration).
+
+### Tests added (existing suites/fake-clock harness extended, no new harness)
+- `skewCheckStaysWallBasedRegardlessOfMonotonicState`: stale wall timestamp
+  skew-rejected with monotonic ~frozen; forward wall jump (+1h, monotonic
+  frozen) skew-rejects a previously accepted envelope (skew before
+  idempotency/nonce); in-window wall timestamp accepted after +1day monotonic.
+- `expiredEntriesEvictedEvenWhenInsertionOrderInverted`: A inserted mono=1000
+  (exp 1100), B inserted mono=0 after regression (exp 100); at mono=500 B's
+  idempotency + nonce are evicted despite live head A, A still replay-protected.
+  Mutation-checked: with evictExpired temporarily reverted to head-only, this
+  test FAILS (`AssertionError at ...Test.kt:631`, 1 failed) — then restored.
+
+### Evidence (exact commands, this host)
+Tooling deviation, stated plainly: `es-ship`, `gh`, `furnace-h` and any
+vm132-verify script are ABSENT on this seat (checked `/opt/leads`, PATH,
+`~/.local/bin`); push also fails `fatal: could not read Username`. So the
+pure-JVM module was verified with the pre-existing `/opt/tools/gradle`
+(no packages installed, TMPDIR pinned to job tmp/). Coordinator should
+re-verify on an es-ship builder before merge.
+- Baseline targeted (pre-change): `:feature-api:test --tests "...EnvelopeGuardTest" --tests "...RateLimiterTest"` BUILD SUCCESSFUL, 35+25=60 tests 0 failures.
+- Post-change targeted: BUILD SUCCESSFUL in 47s, EnvelopeGuardTest tests=37, RateLimiterTest tests=25, failures=0 errors=0 skipped=0 (62 total).
+- Full module: `:feature-api:test` BUILD SUCCESSFUL, TOTAL tests=585 failures=0 errors=0 skipped=0 (31 suites; prior main was 583 + 2 new).
+- `:app` not run: no app caller touches these APIs (grep above); feature-api is pure JVM.
+
+### Unsure / NEED
+- NEED (coordinator): push branch `fix/issue689-monotonic-ttl` + open PR
+  `Refs #689` (not Closes) — no credentials/`gh`/door on this seat; patch
+  exported to seat root. NEED es-ship builder re-verify (targeted + full
+  :feature-api:test) since es-ship absent here.
+- Unsure: whether reviewers want O(n) full scan vs head-only performance
+  argument for 10k-entry queues (bounded; signature verify dominates).
+- Production wiring + skew hint stay rc-integrate's, deliberately untouched.
+  Issue remains open on main because a4c169dc used Refs; closing is
+  coordinator's call once this lands.
+
+Rebase re-verify (owner rebase onto FRESH origin/main 099d1acad, base was
+0c9cc245d, PR head 924e73360 -> rebased 38c8b5d34 + this note): conflict only
+FINDINGS.md (main's newer #714/#642 sections and this #689 section both append
+at end) - resolved keeping both, #689 last; code files auto-merged clean.
+Main's newer feature-api changes since 0c9cc245d inspected first
+(`git diff 0c9cc245d..099d1acad -- remotecontrol` empty; feature-api =
+smspersistence #609 ordering only, UnifiedCarrierMessageStore ±18/+85 test)
+and preserved untouched: `git diff origin/main..HEAD --name-only` touches only
+the PR's 4 files. Redundancy check: main has zero remotecontrol commits
+0c9cc245d..099d1acad and `evictExpired` at origin/main is still the head-only
+peekFirst drain - no equivalent full-drain eviction landed meanwhile, nothing
+duplicated; PR change kept as-is. Resolved diff is semantically identical to
+pre-rebase head 924e73360 (the prior AGREE-checked head): feature-api patch
+byte-identical (`git diff 0c9cc245d 924e73360 -- feature-api` ==
+`git diff 099d1acad HEAD -- feature-api`), FINDINGS +/- lines identical, only
+hunk context/base blob shifted by main's appended sections.
+Builder rerun on the rebased tree via es-ship (auto-picked VM19400, freest;
+VM132 disk 0 GB free): targeted `gradle --offline --console=plain
+:feature-api:test --tests org.evensteven.remotecontrol.RemoteControlEnvelopeGuardTest
+--tests org.evensteven.remotecontrol.RemoteControlRateLimiterTest` BUILD
+SUCCESSFUL exit 0, EnvelopeGuardTest tests=37 failures=0 errors=0 skipped=0,
+RateLimiterTest tests=25 failures=0 errors=0 skipped=0 (62 total, 0 failures);
+full `gradle --offline --console=plain :feature-api:cleanTest :feature-api:test`
+BUILD SUCCESSFUL exit 0, TOTAL feature-api tests=590 failures=0 errors=0
+skipped=0, 31 suites fresh XMLs (builder journal CorruptedCacheException stacks
+are known infra noise, exit 0 with totals). feature-api is pure JVM, app
+untouched -> no AAR needed, no :app run. The prior NEED (es-ship builder
+re-verify) is fulfilled by this rerun.
+
+## #714 nested-scroll crash: INCOMING + early remote hold in landscape (helper44, Refs #714)
+
+Defect reference: merged PR #719 review `/merge-helper/in/pr719-dafdf3a2ce-r1.md`
+VERDICT DEFECTS 1 (AGREE-checked by 137-glyph). Fresh branch
+`fix/issue714-nested-scroll` off CURRENT origin/main `099d1acad6d4b904ed2dfe89ca75b9371ccdf584`
+(fetched this run; matches coordinator check; main tip had moved past the PR's
+merge `eb663095` via #723/#724/#725 - code locations re-verified below, all
+still current).
+
+### Mechanism chosen
+
+Shape A (the finding's preferred minimal shape): `heldLandscapeScroll` returns
+false for `phase == INCOMING`, so the outer held-deck scroll never composes for
+an incoming call and the incoming presentation keeps the #678 inner scroll +
+compact layout untouched. Held deck scroll (outer) still applies to
+ACTIVE/ON_HOLD/etc. - `landscape && phase != CallPhase.INCOMING && (onHold ||
+phase == CallPhase.ON_HOLD)` (InCallLogic.kt:572). Composed sites in
+InCallScreen.kt unchanged: outer `if (heldLandscape)
+Modifier.verticalScroll(contentScroll) else Modifier` (:386), inner
+`if (compactIncoming) Modifier.verticalScroll(rememberScrollState()) else
+Modifier` (:905).
+
+Why not "outer suppressed exactly when compactIncoming" (Shape B): B keeps the
+outer scroll armed for INCOMING+remoteHold in a TALL landscape window
+(compactIncoming=false), which scrolls the incoming screen's root column with
+the #678 spacers stripped (`!heldLandscape`) - incoming would no longer keep
+its #678 presentation, and the exclusion would live at one composed site
+instead of the predicate every gate shares (spacers, reveal). Shape A's phase
+partition is checkable in one place and provably leaves INCOMING byte-identical
+to `onHold=false` incoming.
+
+Reachability (re-verified on current main): `UnifiedCallInfo.isOnHold` folds
+`remoteHold` in at any phase (core-model/.../UnifiedCallInfo.kt:100-106), and
+`SipCallTransitions` stores early remote hold while phase is still INCOMING
+(app/.../service/SipCallTransitions.kt:131-133 `CallPhase.INCOMING, DIALING,
+RINGING, CONNECTING -> current.copy(remoteHold = onHold)`, covered by
+`earlyRemoteHoldTakesEffectOnlyOnConnection`). `compactIncoming` =
+`call.phase == CallPhase.INCOMING && compactIncomingPresentation(landscape, h,
+fs)` (InCallScreen.kt:350-355) fires in short landscape windows
+(h < 520dp) or fontScale >= 1.2f - any height/font combination included. Pre-fix
+both same-axis scrolls composed -> outer Scroll measures content with
+maxHeight = Infinity -> inner `checkScrollableContainerConstraints` throws
+IllegalStateException; the only behavior delta of the fix is exactly this
+state (INCOMING + onHold=true + landscape): pre-fix outer armed, post-fix off.
+
+### Mutual-exclusion proof (all phases x height x font)
+
+outer-active <=> landscape=true AND phase!=INCOMING AND (onHold OR phase==ON_HOLD);
+inner-active <=> phase==INCOMING AND landscape=true AND (h<520 OR fs>=1.2).
+outer AND inner => phase!=INCOMING AND phase==INCOMING - contradiction, independent
+of height/font/hold. Stronger: outer-active => phase!=INCOMING => the incoming
+branch (`if (call.phase == CallPhase.INCOMING) {`) is not composed at all, so
+the inner Column (and its scroll) is absent from the tree, not merely
+disabled. Portrait: outer needs landscape=true, inner needs
+landscape=true (compactIncomingPresentation) - both false at any h/fs.
+Ancestor chains: inner scroll sits inside the root Column; root scrolls only
+under outer-active, which excludes inner-active - at most one same-axis
+verticalScroll ancestor chain active in every state. Third scroll in the file,
+the stats-dialog Column (:1273), renders in its own dialog window outside the
+root Column chain; LinePickerDialog/settings scrolls are other screens/dialogs.
+
+### Spacer audit (weights under any active scroll)
+
+Root-column vertical weight spacers are all gated `if (!heldLandscape)
+Spacer(Modifier.weight(1f))` (:796/:798/:800/:872/:893) - off exactly when the
+outer scroll arms, so no weighted child under the outer scroll's unbounded
+height. With Shape A, INCOMING+remoteHold now has heldLandscape=false, so those
+spacers turn back ON while the outer scroll is off - root is bounded then, and
+weights distribute normally (same as pre-#714 incoming). The inner scroll's
+unbounded height: every weight() inside the incoming-controls Column traced -
+:952 Decline Button and :978 Answer Button `Modifier.weight(1f)` are horizontal
+weights inside `Row(fillMaxWidth, spacedBy(16.dp))` (:937-939) whose width is
+bounded by the inner Column's fillMaxWidth; heights are fixed
+(`height(if (compactIncoming) 52.dp else 64.dp)`, AnswerWithVideo
+`:height(if (compactIncoming) 48.dp else 58.dp)` fixed dp) - no vertical weight
+inside the inner Column, justified safe under Infinity maxHeight, and
+identical to the already-shipped #678 onHold=false compact state. Remaining
+file weights (:537/:572/:607/:652/:714/:1137/:1139/:1425/:1518/:1559) re-checked
+on current main: all horizontal inside bounded Rows (width fillMaxWidth),
+unaffected by vertical Infinity; :1137/:1139 deck video-row horizontal spacers
+stay ungated as pinned.
+
+Preserves: landscape Answer/Decline reachable (#678 compact + inner scroll
+fallback untouched), held Resume/End reachable (#714 outer scroll + reveal
+LaunchedEffect unchanged for ON_HOLD/ACTIVE/early-hold RINGING etc.),
+portrait byte-identical (predicate short-circuits on landscape=false before
+the phase test; spacers/reveal/scroll identical for every portrait state),
+auto-hide timing/suppression untouched (no edit near
+CONTROLS_AUTO_HIDE_MS/autoHideSuppressedByMode). No existing test expectation
+changed: `landscapeNonHeldCallKeepsOldLayout` (onHold=false) and the source pins
+all pass unchanged; the intentional INCOMING semantics change is exactly
+heldLandscapeScroll(true, INCOMING, true) true->false, the defect state.
+
+### Tests (builder VM19400 via es-ship run, staged store AAR sha-named tree
+origin/main tailscale-bridge de8e00f5... full staged name
+`de8e00f559715de66d114e5e57c0e44ab50800ca-d4f3d1ba289f7d44f4c448c874ce16e4502775d94f4a02a35a2cdd2dca29b3b9.aar`
+== the rebase precedent AAR; staged copy app/libs/tailscale-bridge.aar sha256
+66934f0bbfa4b9fd942ac032663fefbf041d94e42965c7c2f08eb6bf0f0a75f1
+compile-verified by both BUILD SUCCESSFUL runs - sha-verify by compiling done)
+
+Targeted `es-ship run -- gradle --offline --console=plain :app:testDebugUnitTest
+--tests org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest` -> BUILD
+SUCCESSFUL exit 0 in 3m21s, TOTAL app tests=11 failures=0 errors=0 skipped=0
+(XML 11 testcases incl. new `incomingPhaseNeverArmsTheOuterScrollEvenWhenRemoteHeld`
+(INCOMING x onHold={false,true} -> false; ON_HOLD both holds true;
+ACTIVE+remoteHold true; DIALING/RINGING/CONNECTING early remote hold true;
+portrait INCOMING held false; full onHold=true partition lock every phase except
+INCOMING) and new `outerAndInnerScrollConditionsCanNeverBothBeTrue` (exact
+composed expressions + partition texts at InCallScreen.kt) plus the 9 pre-existing
+pins). Full `es-ship run -- gradle --offline --console=plain --no-daemon
+:app:testDebugUnitTest -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL
+exit 0 in 29s, TOTAL app tests=1940 failures=0 errors=0 skipped=0, 123 classes
+(fresh XMLs timestamp 13:34:02; InCallLandscapeOnHoldTest 11/11,
+InCallLandscapeIncomingTest 9/9 both 0/0/0/0; -x verifyDebug16kNativeInputs stub
+precedent kept, reported; builder journal CorruptedCacheException stacks are
+known infra noise, exit 0 with totals). Pre-change main full-suite count not
+re-run on this branch base (main tip moved past the 1913 baseline recorded in
+the #642 section); branch adds exactly 2 tests over the pre-change tree.
+
+### Owed / unsure
+
+Emulator visual proof for the fixed state (INCOMING + early remoteHold in a
+short landscape window renders without IllegalStateException, Answer/Decline
+reachable) remains owed - emu5560 is currently claimed by another lane, do NOT
+touch it; S2-rerun style hierarchy dump per issue #714 when a lane frees up.
+Pure predicate matrix is host-side JUnit only; Compose layout execution
+(Robolectric/UI) not runnable in this module per the #678/#714 pin-layer
+precedent. Scroll position on rotation/resume not pinned (pre-existing unsure
+item from the merged PR).
+
+Rebase re-verify (owner rebase onto FRESH origin/main 018fc2f7b, base was
+099d1acad, PR head b7beec74 -> rebased 072dd782c + this note): conflict only
+FINDINGS.md (main's newer #689 RemoteControl section and this #714 nested-scroll
+section both append at end) - resolved keeping both, #714 nested section last;
+code files auto-merged clean (`git diff b7beec74 HEAD -- app/src/main/.../InCallLogic.kt app/src/test/.../InCallLandscapeOnHoldTest.kt` empty).
+Main's newer incall changes since 099d1acad inspected first
+(`git diff --name-only 099d1acad..018fc2f7b` empty for incall/InCall; 22 files
+total, none incall) so nothing beyond FINDINGS to preserve;
+`git diff origin/main..HEAD --name-only` touches only the PR's 3 files, +229/-1
+same as pre-rebase. Redundancy check: origin/main `heldLandscapeScroll` still
+`landscape && (onHold || phase == CallPhase.ON_HOLD)` (InCallLogic.kt:552-557) -
+no equivalent INCOMING exclusion landed meanwhile (incall diff empty since
+merge-base 099d1acad), nothing duplicated; PR change kept as-is. Resolved diff
+semantically identical to pre-rebase head b7beec74 (prior green head): code
+files byte-identical, FINDINGS +/- lines identical, only hunk context/base blob
+shifted by main's appended sections. Mutual-exclusion invariant re-pinned green
+by outerAndInnerScrollConditionsCanNeverBothBeTrue on the rebased tree: outer
+scroll :386 gated `heldLandscape` (excludes INCOMING) so outer-true implies
+phase != INCOMING -> incoming branch :897 not composed; inner scroll :905 inside
+`if (call.phase == CallPhase.INCOMING)` :897 gated `compactIncoming`
+(phase==INCOMING first) so inner-true implies phase == INCOMING -> outer
+predicate false; #678 inner scroll only in INCOMING untouched. Builder rerun on
+the rebased tree via es-ship (auto-picked VM19400 freest; VM132 disk 0 GB free;
+staged store AAR sha-named tree for current main, es-ship staging handled
+app/libs): targeted `es-ship run -- gradle --console=plain
+:app:testDebugUnitTest -x verifyDebug16kNativeInputs --tests
+org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest --tests
+org.evensteven.phone.ui.incall.InCallLandscapeIncomingTest` BUILD SUCCESSFUL
+exit 0 in 2m28s, TOTAL app tests=20 failures=0 errors=0 skipped=0
+(InCallLandscapeOnHoldTest XML 11 testcases incl. both new pins once each,
+InCallLandscapeIncomingTest XML 9); full `es-ship run -- gradle --console=plain
+--no-daemon :app:testDebugUnitTest -x verifyDebug16kNativeInputs` BUILD
+SUCCESSFUL exit 0 in 28s (29 s wall), TOTAL app tests=1946 failures=0 errors=0
+skipped=0 (old-head baseline 1940 + main's 6 newer tests; branch still adds
+exactly its 2 tests over the pre-change tree). -x verifyDebug16kNativeInputs
+stub precedent kept, reported; first offline attempt hit builder-cache-cold
+com.journeyapps:zxing-android-embedded:4.3.0 offline miss (verifyDebug16kNativeInputs,
+then checkDebugAarMetadata; TOTAL none ran, exit 1 both) - rerun without
+--offline resolved online, reported; builder journal CorruptedCacheException
+stacks are known infra noise, exit 0 with totals.
+
+## #481 — loopback-peer-refused cell wiring (helper44)
+
+Base `origin/main` 2dcfd6b6b (seat patch authored on b783c98, applied clean).
+Runner now wires the #491 loopback proof: `probe_loopback_refusal` evidence
+bundle parsing requires foreign-probe `refused` AND same-UID `allowed`
+control (stub refusal is blocked, never a false pass), exposed as
+`{linphone,baresip}__{tailnet-only,socks-turn-only}__loopback-peer-refused`
+cells via `--commands`; README documents the four commands. Auditor
+positive controls already on main unchanged.
+
+- Verification (es-ship builder, coordinator): `python3 -m unittest discover
+  -s scripts -p 'test_net_matrix*.py'` -> Ran 26 tests, OK (22 in the two
+  named modules + 4 discovery-only). No production code touched.
+- Owed (emulator lane, emu slots coordinated — not run here): the four
+  loopback-peer-refused cells with real APK+relay listening
+  (`peer_probe.json` with UID2000 refused + same-UID allowed evidence),
+  plus all other NOT-RUN/BLOCKED cells in `scripts/net_matrix/RESULTS.md`.
+  Debug fixture headless provisioning for `useEmbeddedTailscale` /
+  `mediaRelayPolicy` / `turnRelay*` remains missing in net_matrix.
+
+## #755 — Dead SIP TLS transport must not show "Online • OK" (helper44)
+
+Base `origin/main` 2940db1f6 (seat implemented off dd5ccb619; 4-commit
+series re-applied cleanly by coordinator, no conflicts). Test-first:
+`db0059c28` seam tests -> `bd22607e1` policy -> `7a988b4ed` Linphone ->
+`f7befa6b3` Baresip. Diff 6 files +899/-2 (production ≈363 incl. KDoc,
+tests ≈538; test-first acceptance accounts for the split).
+
+- Pure seam `TransportLivenessPolicy` (sip-api, #625/#689 shape), consumed
+  identically by both engines: `KEEPALIVE_INTERVAL_MS=30_000` (quarter of
+  the 120s expiry, below NAT idle timeouts), `DEAD_AFTER_MS=60_000` (2
+  missed windows, still < expiry), explicit `TransportFailure` inputs
+  (SOCKET_ERROR/KEEPALIVE_FAILURE/REGISTER_TIMEOUT) force DEAD at any
+  recency, never-registered = UNKNOWN (never claims alive), first
+  re-register immediate then the historical 3/6/12/20/30s ladder (single
+  source now — LinphoneEngine's private array deleted),
+  `honestRegistrationState(REGISTERED, DEAD) -> ERROR` +
+  detail "connection lost".
+- Linphone: SDK-native keepalive stays (CRLF period 15s, pre-existing) but
+  surfaces no failure on the embedded-relay loopback leg, so a policy tick
+  probes `refreshRegister()` every 30s per established account (last
+  successful registration = Ok callback, elapsedRealtime anchor); DEAD
+  while core says Ok publishes honest ERROR once per episode via the same
+  `onRegistrationChanged` path the UI reads. Pure verdict fn
+  `linphoneKeepaliveTickAction` + `LinphoneKeepaliveTickTest` (6).
+  `scheduleTransientRecovery` first attempt now immediate (was 3s) —
+  acceptance-2 promptness; MAX_AUTO_RECOVERY_ATTEMPTS=5 unchanged.
+- Baresip: no native keepalive hook in port seam (`Feature`/`Capabilities`
+  checked) -> port-level: same policy via `port.register(refresh=true)`
+  through the #50 delayedScheduler/eventPoster seam, lazy-armed at first
+  established registration (never-registered engines schedule zero work).
+  Stated limitation: native `keepAliveIntervalSec` (25s default) is
+  carried to the shim but unobservable from this repo.
+- UI: "Online • OK" = REGISTERED + detail "OK" (SettingsLinesSections);
+  engines now publish ERROR/"connection lost" for known-dead transports —
+  no UI/strings change needed, engine-neutral by construction.
+- RED-on-base (seat, recorded): test commit alone ->
+  `:sip-api:test` EXIT=1 compileTestKotlin FAILED, 52x Unresolved
+  reference 'TransportLivenessPolicy'.
+- Verification (es-ship builder, coordinator tree): targeted
+  :sip-api:test 266/0 + :engine-baresip:test 9/0 +
+  LinphoneKeepaliveTickTest 6/0 (first compile of the Linphone wiring);
+  full :app:testDebugUnitTest BUILD SUCCESSFUL app tests=1983 failures=0
+  errors=0 skipped=0. (-x verifyDebug16kNativeInputs stub precedent.)
+- Owed, NOT claimed: BASICS B5 emulator cells (idle 2/5/15/45min
+  screen-off backgrounded -> ring <=3s, PBX contact port stable), then
+  S20/S25 cells after the 20:20Z freeze lifts. Watch-items for B5: 30s
+  REGISTER probe fleet load unmeasured; post-Doze "Error • connection
+  lost" flash on wake is intended-but-visible.

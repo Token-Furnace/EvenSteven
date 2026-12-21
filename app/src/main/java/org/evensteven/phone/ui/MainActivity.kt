@@ -130,7 +130,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.MergedSeqKey
+import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.data.screeningConfig
+import org.evensteven.phone.data.smsScreeningConfig
+import org.evensteven.phone.data.sortMergedConversations
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
@@ -166,6 +170,7 @@ import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
+import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 import java.text.SimpleDateFormat
@@ -228,6 +233,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// #489 catalog ids for controls rendered by two mutually exclusive
+// layout branches: one const, one runtime instance — never both at once.
+private const val TAG_MAIN_SET_DEFAULT_DIALER_BUTTON = "main_set_default_dialer_button"
+private const val TAG_MAIN_DISMISS_DEFAULT_BANNER = "main_dismiss_default_banner"
+
 @Composable
 private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
@@ -250,6 +260,8 @@ private fun EvenStevenMainScreen(
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val strictError by app.callCoordinator.lastStrictError.collectAsState()
+    // #489 W4: REMOTE CONTROL banner state (visible only during a session).
+    val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
     val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
     val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
@@ -286,21 +298,45 @@ private fun EvenStevenMainScreen(
         onDispose { handle?.close() }
     }
     val blockedLabel = stringResource(R.string.history_blocked)
-    val conversations = remember(sipConversations, carrierConversations, blockedCarrierMessages, blockedLabel) {
+    // #609 merged ordering: sort by persisted unified seq keyed on each
+    // conversation's last-message identity (VoIP DB `merged_conv_seq`),
+    // never wall lastTimestampMs. Assignment is a DB write, so it runs on
+    // IO per republication (encounter: SIP, carrier, blocked folder);
+    // empty seqs (first frame / failure) degrade to wall for that frame.
+    var conversationSeqs by remember { mutableStateOf<Map<MergedSeqKey, Long>>(emptyMap()) }
+    LaunchedEffect(sipConversations, carrierConversations, blockedCarrierMessages) {
+        val encounterKeys = sipConversations.map(MergedSeqOrdering::conversationKey) +
+            carrierConversations.map(MergedSeqOrdering::conversationKey) +
+            listOfNotNull(
+                blockedCarrierMessages.lastOrNull()
+                    ?.let { MergedSeqOrdering.blockedFolderKey(it.id) }
+            )
+        conversationSeqs = withContext(Dispatchers.IO) {
+            runCatching { app.voipMessageRepository.assignMergedConversationSeqs(encounterKeys) }
+                .getOrDefault(emptyMap())
+        }
+    }
+    val conversations = remember(sipConversations, carrierConversations, blockedCarrierMessages, blockedLabel, conversationSeqs) {
         val blockedFolder = blockedCarrierMessages.lastOrNull()?.let { last ->
             org.evensteven.phone.model.VoipConversation(
                 threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY,
                 accountId = "carrier:blocked",
                 remoteAddress = last.remoteAddress,
                 remoteDisplayName = blockedLabel,
-                lastMessagePreview = "${last.remoteAddress} · ${last.body}".take(100),
+                lastMessagePreview = buildString {
+                    append(last.remoteAddress)
+                    if (last.body.isNotBlank()) append(" · ").append(last.body)
+                }.take(100),
                 lastTimestampMs = last.timestampMs,
                 unreadCount = 0,
                 transport = org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS,
+                lastMessageId = last.id,
             )
         }
-        (sipConversations + carrierConversations + listOfNotNull(blockedFolder))
-            .sortedByDescending { it.lastTimestampMs }
+        sortMergedConversations(
+            sipConversations + carrierConversations + listOfNotNull(blockedFolder),
+            conversationSeqs,
+        )
     }
     // #9: enums need an explicit saver; name()/valueOf mirrors the persisted
     // settings pattern (SettingsSnapshotMapper.enum). Unknown names fall back
@@ -384,6 +420,29 @@ private fun EvenStevenMainScreen(
         recentsFilter = next.recentsFilter
         selectedRecentKeys = next.selectedRecentKeys
     }
+
+    // #489 W2: register this composition as the remote-control seen host.
+    // Tab/dialog lambdas are re-read at capture time (rememberUpdatedState
+    // in RegisterRemoteControlHost), so no re-registration on state change.
+    RegisterRemoteControlHost(
+        activityName = "org.evensteven.phone.ui.MainActivity",
+        activeTab = { MainTab.fromIndex(selectedTab).name.lowercase() },
+        openDialogs = {
+            buildList {
+                if (showSettingsSheet) add("settings_sheet")
+                if (showDialpad) add("dialpad_sheet")
+                if (showAddFavoriteDialog || editingFavorite != null) add("favorite_editor")
+                if (selectedContactForCard != null) add("contact_card_sheet")
+                if (activeMessageThreadKey != null &&
+                    conversations.any { it.threadKey == activeMessageThreadKey }) {
+                    add("message_thread_sheet")
+                }
+                if (showNewMessageDialog) add("new_message_dialog")
+                if (pendingLinePick != null) add("line_picker")
+                if (strictError != null) add("strict_route_error")
+            }
+        },
+    )
 
     fun refreshContactsPermission() {
         hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
@@ -503,7 +562,12 @@ private fun EvenStevenMainScreen(
         if (MainPermissionDecisions.shouldStartSipForegroundService(
                 hasEnabledSip = sipAccounts.any { it.enabled },
                 embeddedTsEnabled = settings.embeddedTailscaleEnabled
-            )
+            ) ||
+            // #489: remote-control marker (adb/settings provisioning) also
+            // arms the service — its onCreate hosts the loopback server.
+            // Started from foreground activity context (FGS allowed);
+            // the Application.onCreate attempt alone can be denied.
+            org.evensteven.phone.remote.RemoteControlKeyLoader.isEnabled(context.filesDir)
         ) {
             SipForegroundService.start(context)
         }
@@ -715,6 +779,12 @@ private fun EvenStevenMainScreen(
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
+                // #489 W4: REMOTE CONTROL banner — first child so it is above
+                // search/banners; renders nothing unless a session is active.
+                org.evensteven.phone.remote.RemoteControlIndicatorBanner(
+                    state = remoteControlState,
+                    onTapToEnd = { app.remoteControlSessionManager.stopAll() }
+                )
                 // Compact search row (#8 slice 6): threshold on the Surface width;
                 // 308dp here == 340dp screen width (topBar Column pads 16dp/side),
                 // so <340dp screens compact and >=360dp phones are unchanged.
@@ -804,6 +874,7 @@ private fun EvenStevenMainScreen(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .clickable { showSettingsSheet = true }
+                                    .testTag("main_lines_settings_button")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(
@@ -850,6 +921,7 @@ private fun EvenStevenMainScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
+                            .testTag("main_active_call_banner")
                             .clickable {
                                 context.startActivity(
                                     Intent(context, InCallActivity::class.java).apply {
@@ -940,7 +1012,7 @@ private fun EvenStevenMainScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.End
                                         ) {
-                                            TextButton(onClick = requestDefaultDialer) {
+                                            TextButton(onClick = requestDefaultDialer, modifier = Modifier.testTag(TAG_MAIN_SET_DEFAULT_DIALER_BUTTON)) {
                                                 Text(stringResource(R.string.set_default))
                                             }
                                         }
@@ -948,6 +1020,7 @@ private fun EvenStevenMainScreen(
                                     IconButton(
                                         onClick = { dismissDefaultBanner = true },
                                         modifier = Modifier.align(Alignment.TopEnd).size(28.dp)
+                                            .testTag(TAG_MAIN_DISMISS_DEFAULT_BANNER)
                                     ) {
                                         Icon(
                                             Icons.Rounded.Close,
@@ -988,12 +1061,13 @@ private fun EvenStevenMainScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    TextButton(onClick = requestDefaultDialer) {
+                                    TextButton(onClick = requestDefaultDialer, modifier = Modifier.testTag(TAG_MAIN_SET_DEFAULT_DIALER_BUTTON)) {
                                         Text(stringResource(R.string.set_default))
                                     }
                                     IconButton(
                                         onClick = { dismissDefaultBanner = true },
                                         modifier = Modifier.size(28.dp)
+                                            .testTag(TAG_MAIN_DISMISS_DEFAULT_BANNER)
                                     ) {
                                         Icon(
                                             Icons.Rounded.Close,
@@ -1013,6 +1087,7 @@ private fun EvenStevenMainScreen(
             if (shellPlan.fabAction == MainFabAction.COMPOSE_NEW_MESSAGE) {
                 FloatingActionButton(
                     onClick = { showNewMessageDialog = true },
+                    modifier = Modifier.testTag("main_fab_compose_message"),
                     shape = RoundedCornerShape(18.dp),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1022,6 +1097,7 @@ private fun EvenStevenMainScreen(
             } else {
                 FloatingActionButton(
                     onClick = { applyNav(snapshotNav().openDialpad()) },
+                    modifier = Modifier.testTag("main_fab_open_dialpad"),
                     shape = RoundedCornerShape(18.dp),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1043,28 +1119,28 @@ private fun EvenStevenMainScreen(
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        modifier = Modifier.testTag("nav_favorites"),
+                        modifier = Modifier.testTag("main_tab_favorites"),
                         icon = { Icon(Icons.Rounded.Star, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_favorites), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        modifier = Modifier.testTag("nav_recents"),
+                        modifier = Modifier.testTag("main_tab_recents"),
                         icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_recents), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        modifier = Modifier.testTag("nav_contacts"),
+                        modifier = Modifier.testTag("main_tab_contacts"),
                         icon = { Icon(Icons.Rounded.People, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_contacts), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
-                        modifier = Modifier.testTag("nav_messages"),
+                        modifier = Modifier.testTag("main_tab_messages"),
                         icon = {
                             BadgedBox(
                                 badge = {
@@ -1269,7 +1345,10 @@ private fun EvenStevenMainScreen(
                 Thread {
                     app.callCoordinator.deleteSipRecording(name)
                     val v = recordingsVersion.incrementAndGet()
-                    Handler(Looper.getMainLooper()).post { recordingsVersionState.intValue = v }
+                    Handler(Looper.getMainLooper()).post {
+                        // Monotonic collect: a later-posted older value must not regress the version.
+                        if (v > recordingsVersionState.intValue) recordingsVersionState.intValue = v
+                    }
                 }.start()
             },
             simInventory = simInventory,
@@ -1336,6 +1415,28 @@ private fun EvenStevenMainScreen(
                         explicitAllow = allow
                     )
                 )
+            },
+            onSetSmsScreeningEnabled = { enabled ->
+                app.settingsRepository.setSmsScreeningConfig(
+                    app.settingsRepository.current.smsScreeningConfig.copy(enabled = enabled)
+                )
+            },
+            onSetSmsScreeningRejectUnknown = { rejectUnknown ->
+                app.settingsRepository.setSmsScreeningConfig(
+                    app.settingsRepository.current.smsScreeningConfig.copy(
+                        rejectUnknown = rejectUnknown
+                    )
+                )
+            },
+            onSetSmsScreeningRejectWithheld = { rejectWithheld ->
+                app.settingsRepository.setSmsScreeningConfig(
+                    app.settingsRepository.current.smsScreeningConfig.copy(
+                        rejectWithheld = rejectWithheld
+                    )
+                )
+            },
+            onSetSmsSavedSendersOnly = { savedSendersOnly ->
+                app.settingsRepository.setSmsSavedSendersOnly(savedSendersOnly)
             },
             onRenameSim = { id, newName ->
                 app.simRepository.setCustomName(id, newName)

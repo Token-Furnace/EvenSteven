@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip.baresip
 
+import java.io.File
 import org.evensteven.phone.data.SipAccountRecords
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecPreference
@@ -46,12 +47,13 @@ class BaresipSipEngineTest {
         mandatory: Boolean = true,
         enabled: Boolean = true,
         username: String = "alice",
+        domain: String = "example.com",
     ) = SipAccount(
         id = id,
         displayName = "Alice",
         username = username,
         password = "secret",
-        domain = "example.com",
+        domain = domain,
         port = 5061,
         transport = transport,
         mediaEncryption = media,
@@ -66,6 +68,13 @@ class BaresipSipEngineTest {
         return key!!
     }
 
+    private fun readRepoFile(relativePath: String): String? = listOf(
+        File(relativePath),
+        File("app/$relativePath"),
+        File("../$relativePath"),
+        File("../app/$relativePath"),
+    ).firstOrNull { it.exists() }?.readText()
+
     // ------------------------------------------------------------ accounts
 
     @Test
@@ -79,6 +88,162 @@ class BaresipSipEngineTest {
         assertEquals(
             AccountStatus("real-account-id-42", RegistrationState.REGISTERING),
             listener.registrations.last(),
+        )
+    }
+
+    @Test
+    fun pushContactParamsProviderThreadsContactParamsIntoNativeAccount() {
+        val pushEngine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { "pn-provider=unifiedpush;pn-prid=abc" },
+        )
+        pushEngine.syncAccounts(listOf(account()))
+        assertEquals(
+            "pn-provider=unifiedpush;pn-prid=abc",
+            port.added.single().contactParams,
+        )
+    }
+
+    @Test
+    fun defaultPushContactParamsProviderLeavesContactParamsEmpty() {
+        engine.syncAccounts(listOf(account()))
+        assertEquals("", port.added.single().contactParams)
+    }
+
+    @Test
+    fun pushContactParamsChangeTriggersReRegisterWithoutReAdd() {
+        var current: String? = "pn-prid=first"
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.added.size)
+        assertTrue(port.updated.isEmpty())
+        assertEquals("pn-prid=first", port.added.single().contactParams)
+
+        // Same account, only the push contact params changed: must re-register
+        // via exactly one update, with no second add.
+        current = "pn-prid=rotated"
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals("pn-prid=rotated", port.updated.single().contactParams)
+        assertEquals(1, port.added.size)
+        assertEquals(2, port.registered.size)
+
+        // Third sync with the same (new) value must not update again: the
+        // stored entry must carry the rotated params, not the old ones.
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals(1, port.added.size)
+        assertEquals(2, port.registered.size)
+    }
+
+    @Test
+    fun pushContactParamsUnchangedDoesNotReRegister() {
+        val current = "pn-prid=stable"
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.added.size)
+        assertTrue(port.updated.isEmpty())
+    }
+
+    @Test
+    fun pushContactParamsProviderInvokedOncePerAccountPerSync() {
+        var current: String? = "pn-prid=first"
+        var calls = 0
+        val provider = { calls++; current }
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = provider,
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, calls)
+        // Second sync of an unchanged account: provider still runs once for the
+        // skip check, but toNative is not re-entered (no double call).
+        engine.syncAccounts(listOf(account()))
+        assertEquals(2, calls)
+        assertTrue(port.updated.isEmpty())
+    }
+
+    @Test
+    fun pushContactParamsNullToValueTriggersUpdate() {
+        var current: String? = null
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals("", port.added.single().contactParams)
+        assertTrue(port.updated.isEmpty())
+
+        current = "pn-prid=abc"
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals("pn-prid=abc", port.updated.single().contactParams)
+        assertEquals(1, port.added.size)
+    }
+
+    @Test
+    fun pushContactParamsValueToNullTriggersUpdate() {
+        var current: String? = "pn-prid=abc"
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals("pn-prid=abc", port.added.single().contactParams)
+        assertTrue(port.updated.isEmpty())
+
+        current = null
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals("", port.updated.single().contactParams)
+        assertEquals(1, port.added.size)
+    }
+
+    @Test
+    fun pushContactParamsValueToNullRoundTripDoesNotChurn() {
+        var current: String? = "pn-prid=abc"
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals("pn-prid=abc", port.added.single().contactParams)
+        assertTrue(port.updated.isEmpty())
+
+        // Push unregistered (provider null -> ""): must update back to empty,
+        // then stay quiet on the next identical sync (no churn).
+        current = null
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals("", port.updated.single().contactParams)
+        assertEquals(1, port.added.size)
+
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+    }
+
+    @Test
+    fun baresipProviderThreadsSharedPushContactParamsProvider() {
+        val provider = readRepoFile(
+            "src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt"
+        )
+        assertNotNull("BaresipSipEngineFactoryProvider.kt not found", provider)
+        assertTrue(
+            provider!!.contains("pushContactParamsProvider = context.pushContactParamsProvider"),
         )
     }
 
@@ -605,10 +770,14 @@ class BaresipSipEngineTest {
     }
 
     @Test
-    fun relayOnlyPassesValidationWhenBuildClaimsTurnRelay() {
-        // Staged boundary only: a build claiming turnRelay with a valid
-        // selected endpoint lets the account reach the port carrying the
-        // policy + endpoint; no native TURN exists yet.
+    fun relayOnlyRefusedEvenWhenBuildClaimsTurnRelay() {
+        // Audit remainder 4 (#51/#53): the native-TURN branch is explicitly
+        // unreachable in BaresipSipEngine — admission is called with
+        // nativeTurnRelayCapable=false (mirrors LinphoneEngine) because the
+        // pinned build has no stun/turn/ice modules and this engine has no
+        // RelayTerminationPolicy-equivalent call-time guard. A build
+        // claiming turnRelay must NOT admit standalone RELAY_ONLY direct
+        // (media could nominate non-relay candidates unguarded).
         port.caps = port.caps.copy(turnRelay = true)
         engine.syncAccounts(
             listOf(
@@ -622,16 +791,26 @@ class BaresipSipEngineTest {
                 )
             ),
         )
-        assertEquals(1, port.added.size)
-        val native = port.added.single()
-        assertEquals(MediaRelayPolicy.RELAY_ONLY, native.mediaRelayPolicy)
-        assertEquals("turn.example", native.turnRelayHost)
-        assertEquals(3479, native.turnRelayPort)
-        assertEquals("turn-user", native.turnRelayUsername)
-        assertEquals("TURN_PASS_SENTINEL", native.turnRelayPassword)
-        assertEquals("turn-realm", native.turnRelayRealm)
-        assertFalse(native.toString().contains("TURN_PASS_SENTINEL"))
-        assertTrue(listener.logs.none { it.contains("TURN_PASS_SENTINEL") || it.contains("turn.example") })
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.updated.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("cannot restrict media to relay"))
+        assertTrue(status.detail.contains("refusing direct fallback"))
+        assertTrue(status.detail.contains("mediaRelayPolicy"))
+        assertFalse(
+            status.detail.contains("TURN_PASS_SENTINEL") ||
+                status.detail.contains("turn.example") ||
+                status.detail.contains("turn-user") ||
+                status.detail.contains("turn-realm"),
+        )
+        assertTrue(
+            listener.logs.none {
+                it.contains("TURN_PASS_SENTINEL") || it.contains("turn.example") ||
+                    it.contains("turn-user") || it.contains("turn-realm")
+            },
+        )
     }
 
     @Test
@@ -779,6 +958,35 @@ class BaresipSipEngineTest {
             listener.logs.none {
                 it.contains("SOCKS_PASS_SENTINEL") || it.contains("TURN_PASS_SENTINEL")
             }
+        )
+    }
+
+    @Test
+    fun socksTurnTlsCertDateRefusalNamesDateCauseWithoutLeaking() {
+        // Issue #625 Go leg: bridge setup code -2 (expired) must refuse
+        // before the port with the classifier-recognized date detail.
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED },
+        )
+        pluginEngine.syncAccounts(listOf(socksTurnAccount()))
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("certificate has expired"))
+        assertTrue(status.detail.contains("signalingProxyType"))
+        assertFalse(
+            status.detail.contains("SOCKS_PASS_SENTINEL") ||
+                status.detail.contains("TURN_PASS_SENTINEL") ||
+                status.detail.contains("socks-sentinel") ||
+                status.detail.contains("turn-sentinel"),
+        )
+        assertTrue(
+            listener.logs.none {
+                it.contains("SOCKS_PASS_SENTINEL") || it.contains("TURN_PASS_SENTINEL")
+            },
         )
     }
 
@@ -1216,6 +1424,7 @@ class BaresipSipEngineTest {
         assertEquals("Alice", snapshot?.lineLabel)
         assertEquals(SipMediaEncryption.SRTP, snapshot?.mediaEncryption)
         assertEquals(true, snapshot?.enabledAtPin)
+        assertEquals(false, snapshot?.audioOnlyProvider)
         assertTrue(engine.hasCall("call-9"))
 
         engine.answer("call-9")
@@ -1234,6 +1443,16 @@ class BaresipSipEngineTest {
         port.emitCallEnded("call-9", epoch, "normal")
         assertFalse(engine.hasCall("call-9"))
         assertEquals(listOf("call-9:normal"), listener.ended)
+    }
+
+    @Test
+    fun incomingSnapshotPinsAudioOnlyProviderFromCapturedAccount() {
+        // #49: the verdict comes from the account captured at INVITE, so an
+        // edit after the pin cannot change what the snapshot carries.
+        engine.syncAccounts(listOf(account(domain = "toronto3.voip.ms")))
+        val epoch = port.epochOf("call-ao")
+        port.emitIncomingCall("call-ao", epoch, "acc-1", "+1555", "Bob")
+        assertEquals(true, listener.incomingSnapshots.single()?.audioOnlyProvider)
     }
 
     @Test
@@ -1439,6 +1658,117 @@ class BaresipSipEngineTest {
         // #532: a refused upgrade is not a terminal event for the audio call.
         assertTrue(engine.hasCall(key))
         assertTrue(listener.ended.isEmpty())
+    }
+
+    @Test
+    fun setVideoEnabledAcceptsPendingRemoteVideoUpgradeInsteadOfFreshUpdate() {
+        // Issue #595: a remote video offer already in flight must be
+        // accepted via respondToVideoUpgrade, not raced with a fresh
+        // setVideoEnabled re-INVITE.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+        assertTrue(port.videoEnabled.isEmpty())
+        assertTrue(listener.videoUpgradeRejections.isEmpty())
+    }
+
+    @Test
+    fun respondAcceptClearsPendingRemoteVideoUpgrade() {
+        // #595 R2: the pending offer was answered, so a later enable must
+        // send a fresh re-INVITE instead of re-responding to a consumed offer.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.respondToRemoteVideoUpgrade(key, true)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoEnabled)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+    }
+
+    @Test
+    fun respondDeclineClearsPendingRemoteVideoUpgrade() {
+        // #595 R2: a declined offer is consumed too; a later enable is a
+        // fresh local re-INVITE, not a second response to the same offer.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.respondToRemoteVideoUpgrade(key, false)
+        assertEquals(listOf(key to false), port.videoUpgrades)
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoEnabled)
+        assertEquals(listOf(key to false), port.videoUpgrades)
+    }
+
+    @Test
+    fun setVideoEnabledAcceptPendingClearsPendingRemoteVideoUpgrade() {
+        // #595 R2: accepting via setVideoEnabled consumes the offer, so the
+        // second enable must not respond to it again.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+        assertTrue(port.videoEnabled.isEmpty())
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoEnabled)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+    }
+
+    @Test
+    fun newRemoteVideoOfferReArmsPendingRemoteVideoUpgrade() {
+        // #595 R2: clearing on respond must not lose a genuinely new offer;
+        // the next VideoState(incoming=true) re-arms the accept-pending route.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.respondToRemoteVideoUpgrade(key, true)
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true, key to true), port.videoUpgrades)
+        assertTrue(port.videoEnabled.isEmpty())
+    }
+
+    @Test
+    fun respondErrorStillClearsPendingRemoteVideoUpgrade() {
+        // #595 R2 result semantics: the respond attempt consumes the pending
+        // offer even when the port refuses (Error/Unsupported); the refusal is
+        // already surfaced as onSipVideoUpgradeRejected, and a genuine new
+        // offer re-arms the flag via VideoState(incoming=true). Pinned per
+        // FINDINGS-595R2 decision (clear unconditionally after the attempt).
+        val key = startCall()
+        port.videoUpgradeResult = BaresipNativePort.Result.Error(415, "refused")
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.respondToRemoteVideoUpgrade(key, true)
+        assertEquals(listOf("$key:video upgrade failed (native error 415)"), listener.videoUpgradeRejections)
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoEnabled)
+        assertEquals(listOf(key to true), port.videoUpgrades)
     }
 
     @Test
@@ -1985,7 +2315,7 @@ class BaresipSipEngineTest {
         )
         assertEquals(listOf("acc-1:sip:bob:Bob:hello:m-2"), listener.messages)
         assertEquals(listOf("m-2:DELIVERED:"), listener.messageStates)
-        assertEquals(listOf("$liveKey:true:false:true:true"), listener.videoStates)
+        assertEquals(listOf("$liveKey:true:false:true:true:"), listener.videoStates)
     }
 
     // ------------------------------------------ issue #44 S1 reconcileEnd

@@ -14,6 +14,7 @@ import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.service.MergeAction
 import org.evensteven.phone.service.MergeLegDescriptor
 import org.evensteven.phone.service.UnifiedCallActionPlanner
+import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -52,7 +53,8 @@ class SipCallTransitionsTest {
         incomingVideoOffer: Boolean = false,
         transportType: CallTransportType = CallTransportType.SIP,
         isConference: Boolean = false,
-        videoFailure: VideoFailure? = null
+        videoFailure: VideoFailure? = null,
+        videoFailureDetail: String? = null
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = id,
         transportType = transportType,
@@ -74,7 +76,8 @@ class SipCallTransitionsTest {
         remoteVideoEnabled = remoteVideoEnabled,
         incomingVideoOffer = incomingVideoOffer,
         isConference = isConference,
-        videoFailure = videoFailure
+        videoFailure = videoFailure,
+        videoFailureDetail = videoFailureDetail
     )
 
     // =========================================================================
@@ -1668,6 +1671,60 @@ class SipCallTransitionsTest {
         assertEquals(false, result?.shouldUpgradeToSpeaker)
     }
 
+    // --- #49/#706/#532: mid-call video initiation must honour pinned audio-only ---
+
+    @Test
+    fun toggleVideo_pinnedAudioOnly_enablingRefusedEvenWithPermission() {
+        val current = sipCall(
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE,
+            isVideoCall = false
+        ).copy(pinnedAudioOnlyProvider = true)
+
+        // Known-doomed: provider 488s video re-INVITEs (#532). No engine call/result.
+        assertNull(SipCallTransitions.toggleVideo(current, true))
+    }
+
+    @Test
+    fun toggleVideo_pinnedAudioOnly_disablingStillAllowedWithoutPermission() {
+        // Disabling must NEVER be gated (and must not need permission). Mirrors
+        // the existing disabling-without-permission case but with pinned=true.
+        val current = sipCall(
+            localVideoEnabled = true,
+            isVideoCall = true,
+            incomingVideoOffer = true,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(pinnedAudioOnlyProvider = true)
+
+        val result = SipCallTransitions.toggleVideo(current, false)
+
+        assertNotNull(result)
+        assertEquals(false, result?.nextEnabled)
+        assertEquals(false, result?.info?.localVideoEnabled)
+        assertEquals(false, result?.info?.isVideoCall)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun toggleVideo_pinnedFalse_enablingBehavesExactlyAsBefore() {
+        // pinned=false (INVITE verdict: provider accepts video) => same as legacy allow.
+        val current = sipCall(
+            localVideoEnabled = false,
+            incomingVideoOffer = true,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(pinnedAudioOnlyProvider = false)
+
+        val result = SipCallTransitions.toggleVideo(current, true)
+
+        assertNotNull(result)
+        assertEquals(true, result?.nextEnabled)
+        assertEquals(true, result?.info?.localVideoEnabled)
+        assertEquals(true, result?.info?.isVideoCall)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(true, result?.shouldUpgradeToSpeaker)
+    }
+
     // =========================================================================
     // respondToVideoUpgrade(current, accept, hasCameraPermission)
     // -> VideoUpgradeResult?(info, canAccept, shouldUpgradeToSpeaker)
@@ -1772,6 +1829,47 @@ class SipCallTransitionsTest {
     fun respondToVideoUpgrade_nullCurrent_returnsNull() {
         assertNull(SipCallTransitions.respondToVideoUpgrade(null, true, true))
         assertNull(SipCallTransitions.respondToVideoUpgrade(null, false, false))
+    }
+
+    // --- #49/#706/#532: mid-call remote-upgrade accept must honour pinned audio-only ---
+
+    @Test
+    fun respondToVideoUpgrade_pinnedAudioOnly_acceptRefusedDeclineStillWorks() {
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            isVideoCall = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(pinnedAudioOnlyProvider = true)
+
+        // accept=true on a pinned audio-only call would send a doomed re-INVITE => refused.
+        assertNull(SipCallTransitions.respondToVideoUpgrade(current, true, true))
+
+        // accept=false is never gated: decline clears the offer exactly as before.
+        val declined = SipCallTransitions.respondToVideoUpgrade(current, false, true)
+        assertNotNull(declined)
+        assertEquals(false, declined?.canAccept)
+        assertEquals(false, declined?.info?.incomingVideoOffer)
+        assertEquals(false, declined?.info?.localVideoEnabled)
+        assertEquals(false, declined?.info?.isVideoCall)
+        assertEquals(false, declined?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_pinnedFalse_acceptBehavesExactlyAsBefore() {
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(pinnedAudioOnlyProvider = false)
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, true)
+
+        assertEquals(true, result?.canAccept)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(true, result?.info?.localVideoEnabled)
+        assertEquals(true, result?.info?.isVideoCall)
+        assertEquals(true, result?.shouldUpgradeToSpeaker)
     }
 
     // =========================================================================
@@ -2281,6 +2379,99 @@ class SipCallTransitionsTest {
     }
 
     // =========================================================================
+    // #49: audio-only-provider verdict pinned at INVITE; answer consumes pin.
+    // =========================================================================
+
+    private fun snapshot(audioOnlyProvider: Boolean?): IncomingAccountSnapshot =
+        IncomingAccountSnapshot(
+            lineLabel = "Office SIP",
+            transportLabel = "TLS",
+            mediaEncryption = SipMediaEncryption.NONE,
+            enabledAtPin = true,
+            audioOnlyProvider = audioOnlyProvider
+        )
+
+    @Test
+    fun incomingPinnedAudioOnlyProvider_snapshotVerdictWinsAndMissingVerdictFailsClosed() {
+        assertEquals(true, SipCallTransitions.incomingPinnedAudioOnlyProvider(snapshot(true)))
+        assertEquals(false, SipCallTransitions.incomingPinnedAudioOnlyProvider(snapshot(false)))
+        // Snapshot present but the engine supplied no verdict: fail closed.
+        assertEquals(true, SipCallTransitions.incomingPinnedAudioOnlyProvider(snapshot(null)))
+        // Legacy: no snapshot means no pin, so the repository fallback stays.
+        assertNull(SipCallTransitions.incomingPinnedAudioOnlyProvider(null))
+    }
+
+    @Test
+    fun answerIsAudioOnlyProvider_pinnedVerdictIgnoresEditedRepositoryDomain() {
+        var reads = 0
+        val editedToVoipMs = {
+            reads++
+            "voip.ms"
+        }
+        // Pinned false: the account edited TO voip.ms during ringing must not
+        // flip the answer to audio-only (video stays allowed, camera perm aside).
+        assertFalse(
+            SipCallTransitions.answerIsAudioOnlyProvider(
+                sipCall(isIncoming = true, phase = CallPhase.INCOMING)
+                    .copy(pinnedAudioOnlyProvider = false),
+                editedToVoipMs
+            )
+        )
+        assertEquals("pinned path must not read the repository", 0, reads)
+        // Pinned true: the account edited AWAY from voip.ms stays audio-only.
+        assertTrue(
+            SipCallTransitions.answerIsAudioOnlyProvider(
+                sipCall(isIncoming = true, phase = CallPhase.INCOMING)
+                    .copy(pinnedAudioOnlyProvider = true),
+                editedToVoipMs
+            )
+        )
+        assertEquals(0, reads)
+    }
+
+    @Test
+    fun answerIsAudioOnlyProvider_legacyPathKeepsRepositoryBehavior() {
+        val legacyInfo = sipCall(isIncoming = true, phase = CallPhase.INCOMING)
+        assertTrue(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { "voip.ms" })
+        assertTrue(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { "toronto3.voip.ms:5061" })
+        assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { "pbx.example.net" })
+        // Legacy null domain: video allowed, exactly as before the pin.
+        assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { null })
+    }
+
+    @Test
+    fun answerIsAudioOnlyProvider_outgoingPinNull_usesLiveDomainLikePlacement() {
+        // Outgoing UnifiedCallInfo is never pinned (placement decided at makeCall time).
+        // Pin-null means no INVITE verdict to honour: the seam's live-domain fallback
+        // applies uniformly, mirroring outgoing placement (~1841). Coordinator supplies
+        // the live repo read; this pure seam test proves the decision for outgoing shape.
+        val outgoing = sipCall(isIncoming = false, phase = CallPhase.ACTIVE)
+        assertNull(outgoing.pinnedAudioOnlyProvider)
+
+        var reads = 0
+        assertTrue(SipCallTransitions.answerIsAudioOnlyProvider(outgoing) { reads++; "voip.ms" })
+        assertEquals(1, reads) // pin-null => legacy supplier evaluated (live read)
+        assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(outgoing) { "pbx.example.net" })
+        assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(outgoing) { null })
+
+        // Pinned path still wins and never reads supplier (covers "pinned evaluates 0 times"
+        // explicitly; also asserted in answerIsAudioOnlyProvider_pinnedVerdictIgnoresEditedRepositoryDomain).
+        val pinned = outgoing.copy(pinnedAudioOnlyProvider = true)
+        var pinnedReads = 0
+        assertTrue(SipCallTransitions.answerIsAudioOnlyProvider(pinned) { pinnedReads++; "pbx.example.net" })
+        assertEquals(0, pinnedReads)
+    }
+
+    @Test
+    fun answerCarriesPinnedAudioOnlyProviderForward() {
+        val incoming = sipCall(isIncoming = true, phase = CallPhase.INCOMING)
+            .copy(pinnedAudioOnlyProvider = true)
+        val answered = SipCallTransitions.answer(incoming, callId, canVideo = false)
+        assertEquals(true, answered?.pinnedAudioOnlyProvider)
+        assertFalse(answered?.isVideoCall ?: true)
+    }
+
+    // =========================================================================
     // #606 monotonic duration: wall jumps must not move the persisted duration,
     // and the monotonic stamp is taken once at connect.
     // =========================================================================
@@ -2470,6 +2661,33 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun videoUpgradeFailed_localVideoOff_staysOffNoFalseVideoOn() {
+        // Issue #595 coordinator path: the optimistic toggle claimed
+        // local video, the engine rejected the upgrade, and the
+        // pre-toggle capture (local OFF) is restored -- never a false
+        // Video ON / black self-view. No remote video, so the call is
+        // no longer a video call, and the banner flag is set instead
+        // of any Strict-routing notice.
+        val optimistic = sipCall(
+            isVideoCall = true, localVideoEnabled = true, incomingVideoOffer = true
+        )
+        val reverted = SipCallTransitions.videoUpgradeFailed(
+            optimistic, callId, previousLocalVideoEnabled = false
+        )
+        assertNotNull(reverted)
+        assertEquals(false, reverted!!.localVideoEnabled)
+        assertEquals(false, reverted.isVideoCall)
+        assertEquals(false, reverted.incomingVideoOffer)
+        assertEquals(VideoFailure.UPGRADE_REJECTED, reverted.videoFailure)
+        assertEquals(optimistic.phase, reverted.phase)
+        assertNull(
+            SipCallTransitions.videoUpgradeFailed(
+                optimistic, "other-call", previousLocalVideoEnabled = false
+            )
+        )
+    }
+
+    @Test
     fun videoState_clearsFailureOnlyWhenVideoIsActuallyEnabled() {
         val failed = sipCall(
             isVideoCall = true,
@@ -2508,6 +2726,87 @@ class SipCallTransitionsTest {
         )
     }
 
+    // ---------------------------------------- #595 R4: SIP reason in the notice
+
+    @Test
+    fun videoUpgradeFailed_threadsSipCodeToBannerDetail() {
+        val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
+        val rejected = SipCallTransitions.videoUpgradeFailed(
+            videoOn,
+            callId,
+            previousLocalVideoEnabled = false,
+            reason = "SIP 488 Not Acceptable Here"
+        )
+        assertEquals(VideoFailure.UPGRADE_REJECTED, rejected?.videoFailure)
+        assertEquals("SIP 488", rejected?.videoFailureDetail)
+        // Same engine-neutral shape for the bare-code form baresip uses.
+        assertEquals(
+            "SIP 488",
+            SipCallTransitions.videoUpgradeFailed(
+                videoOn, callId, reason = "488 Not acceptable here"
+            )?.videoFailureDetail
+        )
+    }
+
+    @Test
+    fun videoUpgradeFailed_neverPutsRawEngineTextInBannerDetail() {
+        val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
+        fun detail(reason: String?) = SipCallTransitions.videoUpgradeFailed(
+            videoOn, callId, previousLocalVideoEnabled = false, reason = reason
+        )?.videoFailureDetail
+        // Local/host-side rc text and engine-native errors carry no SIP code.
+        assertNull(detail("video upgrade could not be sent"))
+        assertNull(detail("video update failed (native error 488)"))
+        assertNull(detail("video upgrade rejected"))
+        // A number embedded in ordinary text is not a response code.
+        assertNull(detail("error 488 happened"))
+        assertNull(detail(""))
+        assertNull(detail(null))
+        // Provisional responses are not a rejection verdict.
+        assertNull(detail("SIP 180 Ringing"))
+        // A hostile phrase after a valid code is still stripped to the code:
+        // no contact, number, server or markup can reach the banner.
+        assertEquals(
+            "SIP 488",
+            detail("SIP 488 Not Acceptable Here admin@example.com +15551234567 (Server: secret.example)")
+        )
+        assertEquals("SIP 488", detail("488 <b>long hostile\nphrase</b>"))
+    }
+
+    @Test
+    fun videoFailureDetail_clearsWithTheBanner() {
+        val rejected = sipCall(
+            videoFailure = VideoFailure.UPGRADE_REJECTED,
+            videoFailureDetail = "SIP 488"
+        )
+        // Same-turn StreamsRunning with video still off keeps the notice.
+        val stillOff = SipCallTransitions.videoState(
+            rejected, callId, local = false, remote = false, incomingOffer = false, canSwitch = false
+        )
+        assertEquals("SIP 488", stillOff.info?.videoFailureDetail)
+        // Working video clears failure and detail together.
+        val working = SipCallTransitions.videoState(
+            rejected, callId, local = true, remote = false, incomingOffer = false, canSwitch = true
+        )
+        assertNull(working.info?.videoFailure)
+        assertNull(working.info?.videoFailureDetail)
+        // A new attempt supersedes the previous failure.
+        assertNull(
+            SipCallTransitions.toggleVideo(rejected, hasCameraPermission = true)?.info?.videoFailureDetail
+        )
+        assertNull(
+            SipCallTransitions.respondToVideoUpgrade(
+                rejected, accept = true, hasCameraPermission = true
+            )?.info?.videoFailureDetail
+        )
+        // A camera/display failure has no SIP reason and must not inherit one.
+        assertNull(
+            SipCallTransitions.videoFailure(
+                rejected, callId, VideoFailure.CAMERA_NOT_WORKING
+            )?.videoFailureDetail
+        )
+    }
+
     @Test
     fun videoFailure_setsOnlyForMatchingCall() {
         val current = sipCall()
@@ -2523,4 +2822,55 @@ class SipCallTransitionsTest {
         assertNull(SipCallTransitions.videoFailure(null, callId, VideoFailure.CAMERA_NOT_WORKING))
     }
 
+
+    @Test
+    fun videoState_codecName_updatesDetailBadgeAfterUpgrade() {
+        val current = sipCall(detailBadge = "PCMU", isVideoCall = false)
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = true, remote = true,
+            incomingOffer = false, canSwitch = true,
+            codecName = "PCMU / H264"
+        )
+        assertEquals("PCMU / H264", result.info?.detailBadge)
+        assertTrue(result.shouldNotify)
+    }
+
+    @Test
+    fun videoState_withoutCodecName_preservesDetailBadge() {
+        val current = sipCall(detailBadge = "PCMU", isVideoCall = false)
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = true, remote = false,
+            incomingOffer = false, canSwitch = true
+        )
+        assertEquals("PCMU", result.info?.detailBadge)
+    }
+
+    // ------------------------------------------------- #754 media inactivity
+
+    @Test
+    fun mediaExpected_onlyForAFullyActiveUnheldCall() {
+        assertTrue(SipCallTransitions.mediaExpected(sipCall()))
+        assertFalse("null call", SipCallTransitions.mediaExpected(null))
+        assertFalse("not connected yet", SipCallTransitions.mediaExpected(sipCall(phase = CallPhase.DIALING)))
+        assertFalse("local hold", SipCallTransitions.mediaExpected(sipCall(localHold = LocalHoldState.HELD)))
+        assertFalse("pending hold", SipCallTransitions.mediaExpected(sipCall(localHold = LocalHoldState.PENDING_HOLD)))
+        assertFalse("pending resume", SipCallTransitions.mediaExpected(sipCall(localHold = LocalHoldState.PENDING_RESUME)))
+        assertFalse("remote hold", SipCallTransitions.mediaExpected(sipCall(remoteHold = true)))
+    }
+
+    @Test
+    fun mediaLost_movesToDisconnectingWithTheLabel() {
+        val updated = SipCallTransitions.mediaLost(sipCall(), callId, "Connection lost")
+        assertNotNull(updated)
+        assertEquals(CallPhase.DISCONNECTING, updated!!.phase)
+        assertEquals("Connection lost", updated.detailBadge)
+        // Never for a stale key, and idempotent once already ending/ended.
+        assertNull(SipCallTransitions.mediaLost(sipCall(), "other", "Connection lost"))
+        assertNull(SipCallTransitions.mediaLost(updated, callId, "Connection lost"))
+        assertNull(
+            SipCallTransitions.mediaLost(sipCall(phase = CallPhase.ENDED), callId, "Connection lost")
+        )
+    }
 }

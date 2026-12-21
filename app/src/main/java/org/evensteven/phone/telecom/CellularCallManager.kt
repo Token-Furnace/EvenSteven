@@ -46,7 +46,6 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
-import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.IncomingPresentation
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
@@ -452,36 +451,36 @@ class CellularCallManager(
 
     @Suppress("DEPRECATION")
     fun selectAudioRoute(route: AudioRoute) {
-        val telecomRoute = when (route) {
-            AudioRoute.EARPIECE -> CallAudioState.ROUTE_EARPIECE
-            AudioRoute.SPEAKER -> CallAudioState.ROUTE_SPEAKER
-            AudioRoute.BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
-            AudioRoute.WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
-        }
+        val telecomRoute = routeCode(route)
         val result = runCatching { inCallService?.setAudioRoute(telecomRoute) }
         if (result.isFailure) {
             Log.w(TAG, "selectAudioRoute refused: ${result.exceptionOrNull()?.message}")
         }
     }
 
-    fun sendDtmf(callId: String, digit: Char) {
+    /**
+     * Issue #749: false at every refusal (logged digit-free below) and when
+     * the tone player rejects the press — the coordinator propagates this
+     * so the UI never presents a refused digit as entered.
+     */
+    fun sendDtmf(callId: String, digit: Char): Boolean {
         val target = primaryCallObject()
         if (target == null) {
             Log.w(TAG, "sendDtmf refused: no primary cellular call")
-            return
+            return false
         }
         // Issue #29/#30: refusals are logged with their reason instead of
         // silently dropping the digit (the UI gates on ACTIVE/callId, so
         // this is defence in depth, and the log proves it when it fires).
         if (callIds[target] != callId) {
             Log.w(TAG, "sendDtmf refused: callId mismatch")
-            return
+            return false
         }
         if (target.stateCompat() != Call.STATE_ACTIVE) {
             Log.w(TAG, "sendDtmf refused: call not active (state=${target.stateCompat()})")
-            return
+            return false
         }
-        dtmf.send(target, digit)
+        return dtmf.send(target, digit)
     }
 
     // ---------------------------------------------------------------- Internal State
@@ -536,17 +535,9 @@ class CellularCallManager(
     private fun topLevelCalls(): List<Call> = calls.filter { it.parent == null }
 
     private fun selectPrimaryCall(topLevel: List<Call>): Call? {
-        if (topLevel.isEmpty()) return null
-        if (topLevel.size == 1) return topLevel.first()
         // Priority: incoming ringing -> dialing/connecting -> active -> holding -> first
-        return topLevel.firstOrNull { it.stateCompat() == Call.STATE_RINGING }
-            ?: topLevel.firstOrNull {
-                val s = it.stateCompat()
-                s == Call.STATE_DIALING || s == Call.STATE_CONNECTING
-            }
-            ?: topLevel.firstOrNull { it.stateCompat() == Call.STATE_ACTIVE }
-            ?: topLevel.firstOrNull { it.stateCompat() == Call.STATE_HOLDING }
-            ?: topLevel.first()
+        val index = selectPrimaryCallIndex(topLevel.map { it.stateCompat() })
+        return if (index < 0) null else topLevel[index]
     }
 
     private fun primaryCallObject(): Call? = selectPrimaryCall(topLevelCalls())
@@ -728,10 +719,7 @@ class CellularCallManager(
      * site can drift onto a stale or partial mapping.
      */
     private fun presentationDecision(details: Call.Details): CallerPresentationDecision =
-        presentationAllowsIdentity(
-            mapTelecomPresentation(details.handlePresentation),
-            mapTelecomPresentation(details.callerDisplayNamePresentation),
-        )
+        presentationDecision(details.handlePresentation, details.callerDisplayNamePresentation)
 
     /**
      * Localized no-identity label for this call's presentations (issue
@@ -743,9 +731,9 @@ class CellularCallManager(
      * composed name, so it inherits the same label.
      */
     private fun noIdentityLabel(details: Call.Details): String {
-        val res = mapTelecomPresentation(details.handlePresentation).labelRes
-            ?: mapTelecomPresentation(details.callerDisplayNamePresentation).labelRes
-        return res?.let { context.getString(it) }
+        val winning =
+            noIdentityLabelPresentation(details.handlePresentation, details.callerDisplayNamePresentation)
+        return winning?.labelRes?.let { context.getString(it) }
             ?: context.getString(R.string.history_unknown)
     }
 
@@ -1039,11 +1027,7 @@ class CellularCallManager(
      */
     @Suppress("DEPRECATION")
     private fun logAudioStateTransition(audioState: CallAudioState) {
-        val state = LoggedAudioState(
-            route = mapRoute(audioState.route),
-            muted = audioState.isMuted,
-            supported = supportedRoutes(audioState.supportedRouteMask)
-        )
+        val state = audioStateOf(audioState.route, audioState.isMuted, audioState.supportedRouteMask)
         if (state == lastLoggedAudioState) return
         lastLoggedAudioState = state
         Log.w(

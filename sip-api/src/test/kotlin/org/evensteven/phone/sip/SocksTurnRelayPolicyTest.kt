@@ -81,6 +81,63 @@ class SocksTurnRelayPolicyTest {
     }
 
     @Test
+    fun tlsCertDateProviderCodesMapToDateRefusal() {
+        // Issue #625 Go leg: bridge setup codes -2/-3 map to the
+        // dedicated TLS_CERT_DATE refusal with cause, in BOTH plugin
+        // branches; -1 stays generic unavailability (unchanged).
+        val signalingOnly = socksTurnAccount(policy = MediaRelayPolicy.OFF)
+        val signalingRoute = SignalingRoute.resolve(signalingOnly) as SignalingRoute.Spec
+        val expiredSignaling = SocksTurnRelayPolicy.admit(
+            account = signalingOnly,
+            route = signalingRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED },
+            socksTurnRelayProvider = { 5123 },
+        )
+        assertEquals(
+            SocksTurnRelayPolicy.Admission.Refused(
+                kind = SocksTurnRelayPolicy.RefusalKind.TLS_CERT_DATE,
+                fields = setOf("signalingProxyType"),
+                certDateCause = CertDateCause.EXPIRED,
+            ),
+            expiredSignaling,
+        )
+
+        val turnAcc = socksTurnAccount()
+        val turnRoute = SignalingRoute.resolve(turnAcc) as SignalingRoute.Spec
+        val notYetValidTurn = SocksTurnRelayPolicy.admit(
+            account = turnAcc,
+            route = turnRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = { 5001 },
+            socksTurnRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID },
+        )
+        assertEquals(
+            SocksTurnRelayPolicy.Admission.Refused(
+                kind = SocksTurnRelayPolicy.RefusalKind.TLS_CERT_DATE,
+                fields = setOf("signalingProxyType"),
+                certDateCause = CertDateCause.NOT_YET_VALID,
+            ),
+            notYetValidTurn,
+        )
+
+        val generic = SocksTurnRelayPolicy.admit(
+            account = signalingOnly,
+            route = signalingRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = { -1 },
+            socksTurnRelayProvider = { 5123 },
+        )
+        assertEquals(
+            SocksTurnRelayPolicy.Admission.Refused(
+                kind = SocksTurnRelayPolicy.RefusalKind.SOCKS_UNAVAILABLE,
+                fields = setOf("signalingProxyType"),
+            ),
+            generic,
+        )
+    }
+
+    @Test
     fun invalidOrBlankTurnRefusesBeforeCallingAnyProvider() {
         for ((acc, expectedFields) in listOf(
             socksTurnAccount(turnHost = "") to setOf("turnRelayHost"),

@@ -138,7 +138,11 @@ internal object MmsLive {
         // A picture of a SIM that is gone can never be fetched; carriers drop old ones.
         val active = runCatching { c.getSystemService(android.telephony.SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty().map { it.subscriptionId }.toSet() }.getOrDefault(emptySet())
         val pending = runCatching {
-            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "date"), "m_type=130", null, "date DESC LIMIT 50")?.use { q ->
+            // #609 follow-up: _id is the provider's insert order; DESC primary
+            // keeps the newest-inserted pending rows inside the LIMIT-50 cap
+            // under clock jumps (wall date display-only; selection itself is
+            // #607-tolerant, only the newest-first heuristic changes).
+            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "date"), "m_type=130", null, "_id DESC LIMIT 50")?.use { q ->
                 buildList {
                     while (q.moveToNext()) {
                         add(MmsRetryPolicy.Pending(q.getLong(0), q.getInt(1), q.getString(2).orEmpty(), q.getLong(3)))
@@ -215,7 +219,10 @@ internal object MmsLive {
 
     /** Rows for Messages; id is mms:<row>:<picture part or 0>. */
     fun rows(c: Context): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read"), "m_type IN (128,130,132)", null, "date DESC LIMIT 40")?.use { q -> buildList {
+        // #609 follow-up: _id insert-order PRIMARY DESC keeps the newest
+        // inserted rows inside the LIMIT-40 merge cap under clock jumps; wall
+        // date stays display-only (rows carry dateMs for display).
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read"), "m_type IN (128,130,132)", null, "_id DESC LIMIT 40")?.use { q -> buildList {
             while (q.moveToNext()) {
                 val id = q.getLong(0); val box = q.getInt(3); val want = if (box == 1) 137 else 151; var text = ""; var pic = 0L
                 val peers = c.contentResolver.query(Uri.parse("content://mms/$id/addr"), arrayOf("address", "type"), "type=$want", null, null)?.use { a -> buildList { while (a.moveToNext()) add(a.getString(0)) } }.orEmpty()

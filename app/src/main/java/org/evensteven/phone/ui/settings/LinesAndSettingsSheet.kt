@@ -37,9 +37,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,8 +71,9 @@ import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.push.PushRuntimeState
+import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
-import org.evensteven.phone.push.UnifiedPushProtocol
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
@@ -130,6 +133,10 @@ fun LinesAndSettingsSheet(
     onSetScreeningRejectUnknown: (Boolean) -> Unit,
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
+    onSetSmsScreeningEnabled: (Boolean) -> Unit,
+    onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
+    onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
+    onSetSmsSavedSendersOnly: (Boolean) -> Unit,
     onRenameSim: (CallLineId.Sim, String) -> Unit,
     onSaveSipAccount: (SipAccount) -> Unit,
     onDeleteSipAccount: (String) -> Unit,
@@ -169,8 +176,8 @@ fun LinesAndSettingsSheet(
     var showEmbeddedTsConfig by remember { mutableStateOf(false) }
     var showPushConfig by remember { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
-    val pushRuntimeState by app.pushNotificationManager.state.collectAsState()
-    val distributors = remember { UnifiedPushProtocol.discoverDistributors(context) }
+    val pushRuntimeState by rememberPushRuntimeState(app.pushUiDelegate)
+    val distributors = remember { app.pushDistributorProvider.discoverDistributors() }
     val featureModel by featureReadModelFlow.collectAsState()
     val sipEngineSettings by sipEngineSettingsFlow.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -219,6 +226,7 @@ fun LinesAndSettingsSheet(
     }
 
     ModalBottomSheet(
+        modifier = Modifier.testTag("settings_sheet"),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -246,7 +254,10 @@ fun LinesAndSettingsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { showFaq = true }) {
+                    IconButton(
+                        onClick = { showFaq = true },
+                        modifier = Modifier.testTag("settings_faq_button")
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.HelpOutline,
                             contentDescription = stringResource(R.string.faq_title)
@@ -344,7 +355,7 @@ fun LinesAndSettingsSheet(
                         pushStatusDetail = pushRuntimeState.statusDetail,
                         pushMode = settings.pushMode,
                         displayEndpoint = pushRuntimeState.endpointUrl.ifBlank {
-                            app.pushNotificationManager.currentDisplayEndpoint()
+                            app.pushUiDelegate.currentDisplayEndpoint()
                         }
                     ),
                     onTogglePush = { enabled ->
@@ -352,7 +363,7 @@ fun LinesAndSettingsSheet(
                         if (enabled) {
                             SipForegroundService.start(context)
                         }
-                        app.pushNotificationManager.startOrUpdate()
+                        app.pushLifecycle.startOrUpdate()
                         if (settings.pushRfc8599Enabled) {
                             app.callCoordinator.syncSipAccounts(sipAccounts)
                         }
@@ -360,7 +371,7 @@ fun LinesAndSettingsSheet(
                     onConfigureClick = { showPushConfig = true },
                     onCopyEndpointClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushNotificationManager.currentShareableEndpoint()))
+                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushUiDelegate.currentShareableEndpoint()))
                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
                         EvenStevenEvents.text(
                             kind = "toast",
@@ -368,7 +379,7 @@ fun LinesAndSettingsSheet(
                         )
                     },
                     onTestWakeClick = {
-                        app.pushNotificationManager.handleIncomingPushWake()
+                        app.pushUiDelegate.handleIncomingPushWake()
                         Toast.makeText(context, R.string.push_test_triggered, Toast.LENGTH_SHORT).show()
                         EvenStevenEvents.text(
                             kind = "toast",
@@ -398,11 +409,11 @@ fun LinesAndSettingsSheet(
                     onSelect = { choice ->
                         app.settingsRepository.setPushWakeChoice(choice)
                         if (choice != PushWakeChoice.ALWAYS_ON) SipForegroundService.start(context)
-                        app.pushNotificationManager.startOrUpdate()
+                        app.pushLifecycle.startOrUpdate()
                         if (settings.pushRfc8599Enabled) app.callCoordinator.syncSipAccounts(sipAccounts)
                     },
                     onConfigure = { showPushConfig = true },
-                    onTest = { app.pushNotificationManager.handleIncomingPushWake() }
+                    onTest = { app.pushUiDelegate.handleIncomingPushWake() }
                 )
             }
 
@@ -479,6 +490,21 @@ fun LinesAndSettingsSheet(
                 )
             }
 
+            item(key = "sms_screening", contentType = "settings_block") {
+                SmsScreeningSettingsSection(
+                    state = SmsScreeningSectionState(
+                        enabled = settings.smsScreeningEnabled,
+                        rejectUnknown = settings.smsScreeningRejectUnknown,
+                        rejectWithheld = settings.smsScreeningRejectWithheld,
+                        savedSendersOnly = settings.smsSavedSendersOnly
+                    ),
+                    onSetSmsScreeningEnabled = onSetSmsScreeningEnabled,
+                    onSetSmsScreeningRejectUnknown = onSetSmsScreeningRejectUnknown,
+                    onSetSmsScreeningRejectWithheld = onSetSmsScreeningRejectWithheld,
+                    onSetSmsSavedSendersOnly = onSetSmsSavedSendersOnly
+                )
+            }
+
             item(key = "appearance_audio", contentType = "settings_block") {
                 AppearanceSettingsSection(
                     state = AppearanceSectionState(
@@ -520,6 +546,52 @@ fun LinesAndSettingsSheet(
 
             item(key = "features", contentType = "settings_block") {
                 FeatureSettingsSection(model = featureModel, onAction = onFeatureAction)
+            }
+
+            // #489 W4: remote-control kill switch. Off ends any active
+            // session immediately (banner tap does the same). Pairing is
+            // via adb-provisioned keys in debug (RemoteControlKeyStore).
+            item(key = "remote_control", contentType = "settings_block") {
+                val rcState by app.remoteControlSessionManager.state.collectAsState()
+                val pairedKeyCount = remember {
+                    runCatching { app.remoteControlKeyStore.listKeys().size }
+                        .getOrDefault(0)
+                }
+                Column {
+                    SettingsSectionHeader(
+                        title = stringResource(R.string.remote_control_settings_title)
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.remote_control_settings_title),
+                        subtitle = stringResource(R.string.remote_control_settings_subtitle),
+                        checked = rcState.isEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled) {
+                                app.remoteControlSessionManager.enable()
+                                // #489 W6: settings opt-in also arms the W1
+                                // listener (marker file = SFS keep-alive).
+                                runCatching {
+                                    org.evensteven.phone.remote.RemoteControlIntegration
+                                        .writeEnabledMarker(context)
+                                    org.evensteven.phone.remote.RemoteControlIntegration
+                                        .startServer(context)
+                                }
+                            } else {
+                                app.remoteControlSessionManager.stopAll()
+                                runCatching {
+                                    org.evensteven.phone.remote.RemoteControlIntegration
+                                        .enabledMarker(context).delete()
+                                }
+                            }
+                        },
+                        testTag = "remote_control_enabled"
+                    )
+                    Text(
+                        text = stringResource(R.string.remote_control_paired_keys, pairedKeyCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             if (showSipLogs) {
@@ -590,12 +662,13 @@ fun LinesAndSettingsSheet(
             initialUnifiedEndpoint = settings.pushUnifiedEndpoint,
             initialNtfyServerUrl = settings.pushNtfyServerUrl,
             initialNtfyTopic = settings.pushNtfyTopic,
-            initialNtfyToken = app.sipAccountRepository.getNtfyAuthToken(),
+            initialNtfyToken = app.pushSettingsProvider.getNtfyAuthToken(),
             initialRfc8599Enabled = settings.pushRfc8599Enabled,
             initialWebPushEncrypted = settings.pushWebPushEncrypted,
+            distributorDiscovery = { app.pushDistributorProvider.discoverDistributors() },
             shareableEndpointProvider = { mode, previewEndpoint, webPush ->
                 if (mode == PushMode.UNIFIED_PUSH && webPush) {
-                    WebPushCrypto.subscriptionJson(previewEndpoint, app.sipAccountRepository.getOrCreateWebPushKeys())
+                    WebPushCrypto.subscriptionJson(previewEndpoint, app.webPushKeyProvider.getOrCreateKeys())
                 } else {
                     previewEndpoint
                 }
@@ -603,20 +676,20 @@ fun LinesAndSettingsSheet(
             onSave = { save ->
                 val prevDist = settings.pushDistributorPackage
                 if (save.mode == PushMode.UNIFIED_PUSH && prevDist.isNotBlank() && prevDist != save.selectedDistributor) {
-                    app.pushNotificationManager.unregisterUnifiedPushIfNeeded(prevDist)
+                    app.pushUiDelegate.unregisterUnifiedPushIfNeeded(prevDist)
                 }
                 app.settingsRepository.setPushMode(save.mode)
                 if (save.mode == PushMode.UNIFIED_PUSH) {
                     app.settingsRepository.setPushDistributorPackage(save.selectedDistributor)
                 } else {
                     app.settingsRepository.setPushNtfyConfig(save.ntfyServer, save.ntfyTopic)
-                    app.sipAccountRepository.setNtfyAuthToken(save.ntfyToken)
+                    app.pushSettingsProvider.setNtfyAuthToken(save.ntfyToken)
                 }
                 app.settingsRepository.setPushRfc8599Enabled(save.rfc8599Enabled)
                 app.settingsRepository.setPushWebPushEncrypted(save.webPushEncrypted)
                 if (settings.pushEnabled) {
                     SipForegroundService.start(context)
-                    app.pushNotificationManager.startOrUpdate()
+                    app.pushLifecycle.startOrUpdate()
                 }
                 app.callCoordinator.syncSipAccounts(sipAccounts)
             },
@@ -642,6 +715,22 @@ fun LinesAndSettingsSheet(
     if (showPrivacyNotice) {
         PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false })
     }
+}
+
+/**
+ * Live runtime push state for the settings UI, driven through the
+ * [PushUiDelegate] contract: the listener receives the current state
+ * immediately, then every change, mirroring collectAsState on the manager's
+ * state flow without the UI reaching the manager itself.
+ */
+@Composable
+private fun rememberPushRuntimeState(delegate: PushUiDelegate): State<PushRuntimeState> {
+    val state = remember { mutableStateOf(delegate.currentState()) }
+    DisposableEffect(delegate) {
+        val unsubscribe = delegate.observeState { state.value = it }
+        onDispose { unsubscribe() }
+    }
+    return state
 }
 
 /**

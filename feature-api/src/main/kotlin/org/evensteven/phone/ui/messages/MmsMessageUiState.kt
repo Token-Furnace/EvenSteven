@@ -13,8 +13,9 @@ import org.evensteven.smsprovider.MmsTransferFailure
  *
  * Android-free and Compose-free: this file only maps transfer states to
  * what a future Messages screen may render and which explicit user action
- * is available. It is deliberately not wired into MessagesTab or any
- * app-side repository in this slice.
+ * is available. Wired by the proof-flavor card host (MmsCardHost, app module)
+ * for `mms:` threads only; no other MessagesTab surface or app-side
+ * repository consumes it.
  *
  * Download is always an explicit user action: PENDING_DOWNLOAD offers
  * "Download now", FAILED offers "Retry", and no state auto-starts a fetch.

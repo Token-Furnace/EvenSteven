@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -85,7 +86,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -119,6 +122,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.remotecontrol.EvenStevenTextDeduper
 
 @Composable
@@ -154,6 +158,15 @@ internal fun PixelInCallScreen(
     actualPlayback: AudioRoute? = null,
     /** Actual Android capture route while sampled, else null. */
     actualCapture: AudioRoute? = null,
+    /**
+     * Monotonic stamp (SystemClock.elapsedRealtime) of the newest actual-routes
+     * emission that reached the coordinator callback (#56 slice 6); null before
+     * any such emission keeps the unstamped never-expiring behaviour (the
+     * provider dedupes same-value resamples before invoking it, so those never
+     * renew the stamp). The display age is derived from it at display time
+     * below; irrelevant while the actual sides are null.
+     */
+    actualRoutesObservedAtElapsedMs: Long? = null,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
     /**
@@ -172,19 +185,38 @@ internal fun PixelInCallScreen(
     var showStatsDialog by remember { mutableStateOf(false) }
     // Issue #489: shown-text dedupe per surface (never floods on recomposition).
     val eventDeduper = remember { EvenStevenTextDeduper() }
+    // #489 W2: top-of-stack seen host with this screen's dialog state;
+    // InCallActivity registers the base host underneath.
+    RegisterRemoteControlHost(
+        activityName = "org.evensteven.phone.ui.incall.InCallActivity",
+        activeTab = { null },
+        openDialogs = {
+            buildList {
+                if (showAudioDialog) add("incall_audio_route_dialog")
+                if (showStatsDialog) add("incall_call_stats_dialog")
+                if (showZrtpDialog) add("incall_zrtp_dialog")
+                if (showKeypad) add("incall_dtmf_keypad")
+            }
+        },
+    )
     var liveStats by remember(call.callId) { mutableStateOf<SipCallStatsSnapshot?>(null) }
     // #56: show the confirmed playback route when the engine has reported
     // one (requested ?: legacy fallback otherwise), and surface a confirmed
     // capture route that differs from playback (e.g. headset output with
     // the handset microphone) in the route dialog below. Actual Android
-    // device state wins over the engine-confirmed value per side.
+    // device state wins over the engine-confirmed value per side; #56 slice 6
+    // expires stale observations after the settle window, falling back to the
+    // engine-confirmed values. The age below is the observation age at display
+    // time: elapsedRealtime now minus the stamp.
+    val actualAgeMs = actualRoutesObservedAtElapsedMs?.let { SystemClock.elapsedRealtime() - it }
     val routeDisplay = InCallLogic.reportedRouteDisplay(
         requested = call.requestedAudioRoute,
         confirmedPlayback = call.confirmedAudioRoute,
         confirmedCapture = call.confirmedCaptureAudioRoute,
         legacyFallback = call.audioRoute,
         actualPlayback = actualPlayback,
-        actualCapture = actualCapture
+        actualCapture = actualCapture,
+        actualAgeMs = actualAgeMs
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during
@@ -246,9 +278,14 @@ internal fun PixelInCallScreen(
         controlsVisible = true
         controlsInteraction += 1L
     }
-    val controlsShown = InCallLogic.controlsPanelVisible(showVideoStage, a11yEnabled, controlsVisible)
-    LaunchedEffect(showVideoStage, a11yEnabled, controlsInteraction) {
-        if (InCallLogic.autoHideEligible(showVideoStage, a11yEnabled)) {
+    val controlsShown = InCallLogic.controlsPanelVisible(
+        showVideoStage, a11yEnabled, controlsVisible,
+        keypadVisible = keypadVisible, callOnHold = call.isOnHold
+    )
+    LaunchedEffect(showVideoStage, a11yEnabled, controlsInteraction, keypadVisible, call.isOnHold) {
+        if (InCallLogic.autoHideEligible(showVideoStage, a11yEnabled) &&
+            !InCallLogic.autoHideSuppressedByMode(keypadVisible, call.isOnHold)
+        ) {
             controlsVisible = true
             delay(CONTROLS_AUTO_HIDE_MS)
             controlsVisible = false
@@ -340,12 +377,52 @@ internal fun PixelInCallScreen(
             )
         }
 
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // #678 landscape incoming: the full-screen Answer/Decline controls
+            // must stay on-screen and tappable when a call arrives in landscape
+            // (short window height). Portrait keeps the spacious layout; active
+            // calls are untouched (gate is phase INCOMING).
+            val landscapeWindow =
+                LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val compactIncoming = call.phase == CallPhase.INCOMING &&
+                InCallLogic.compactIncomingPresentation(
+                    landscape = landscapeWindow,
+                    windowHeightDp = maxHeight.value,
+                    fontScale = LocalDensity.current.fontScale
+                )
+            // #714 landscape on-hold: hold forces the full deck composed and
+            // restores the avatar block (remote video inactive), so a short
+            // landscape window overflows and the deck - last child - is
+            // measured to zero height: Resume/End/Mute vanish from dumps.
+            // Scroll the column instead (the #678 fallback) so every deck node
+            // is composed and reachable. Zero scroll range when it fits, so
+            // tall windows look unchanged; portrait and non-held calls do not
+            // enter this mode at all.
+            val heldLandscape = InCallLogic.heldLandscapeScroll(
+                landscape = landscapeWindow,
+                phase = call.phase,
+                onHold = call.isOnHold
+            )
+            val contentScroll = rememberScrollState()
+            // Reveal: the stage tap (and entering hold) brings the deck into
+            // view. maxValue is a layout state, so the effect restarts once the
+            // scrollable content has been measured.
+            LaunchedEffect(heldLandscape, controlsInteraction, contentScroll.maxValue) {
+                if (heldLandscape) contentScroll.animateScrollTo(contentScroll.maxValue)
+            }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                // #714: held landscape scrolls; every vertical weight spacer
+                // below is gated by `!heldLandscape` so no weighted child is
+                // measured under an unbounded scroll height.
+                .then(if (heldLandscape) Modifier.verticalScroll(contentScroll) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
@@ -382,7 +459,7 @@ internal fun PixelInCallScreen(
                         Spacer(Modifier.width(6.dp))
                         val prefix = if (call.transportType == CallTransportType.CELLULAR) "SIM" else "SIP"
                         Text(
-                            text = "$prefix • ${call.lineLabel}",
+                            text = stringResource(R.string.line_status_format, prefix, call.lineLabel),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (call.transportType == CallTransportType.CELLULAR) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
@@ -395,7 +472,7 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                if (call.detailBadge.isNotBlank()) {
+                if (!compactIncoming && call.detailBadge.isNotBlank()) {
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -453,6 +530,7 @@ internal fun PixelInCallScreen(
                                 EvenStevenEvents.press(InCallTags.STATS, before = "phase=${call.phase.name}")
                                 showStatsDialog = true
                             }
+                            .testTag("incall_stats_button")
                     ) {
                         Box(
                             modifier = Modifier.padding(6.dp),
@@ -562,7 +640,7 @@ internal fun PixelInCallScreen(
             // Media item (b): camera/display failure or rejected video upgrade.
             if (InCallLogic.shouldShowVideoFailureBanner(call)) {
                 Spacer(Modifier.height(10.dp))
-                VideoFailureBanner(call.videoFailure)
+                VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
             }
 
             // Secondary / Held Call Banner (Swap / Merge)
@@ -594,7 +672,11 @@ internal fun PixelInCallScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${stringResource(secondaryInfo.phase.labelRes)} • ${secondaryInfo.lineLabel}",
+                                text = stringResource(
+                                    R.string.line_status_format,
+                                    stringResource(secondaryInfo.phase.labelRes),
+                                    secondaryInfo.lineLabel
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -611,7 +693,7 @@ internal fun PixelInCallScreen(
                 }
             }
 
-            Spacer(Modifier.height(if (keypadVisible) 8.dp else 28.dp))
+            Spacer(Modifier.height(if (keypadVisible || compactIncoming) 8.dp else 28.dp))
 
             // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
             val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
@@ -626,7 +708,7 @@ internal fun PixelInCallScreen(
                         style = if (keypadVisible) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Normal,
                         textAlign = TextAlign.Center,
-                        maxLines = if (keypadVisible) 1 else 2,
+                        maxLines = if (keypadVisible || compactIncoming) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                         color = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f, fill = false)
@@ -711,17 +793,12 @@ internal fun PixelInCallScreen(
             if (recordingActive || recordingEnabled) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (recordingActive) {
-                        val recordingStateDesc = stringResource(R.string.recording_active)
+                        // Visible text itself is the recording announcement;
+                        // no stateDescription (it would repeat the same words).
                         Text(
-                            text = recordingStateDesc,
+                            text = stringResource(R.string.recording_active),
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            // Issue #60 slice C: convey recording state to
-                            // TalkBack (stateDescription announced after the
-                            // visible text), mirroring PixelControlTile.
-                            modifier = Modifier.semantics(mergeDescendants = true) {
-                                stateDescription = recordingStateDesc
-                            }
+                            color = MaterialTheme.colorScheme.error
                         )
                         Spacer(Modifier.width(8.dp))
                     }
@@ -736,24 +813,23 @@ internal fun PixelInCallScreen(
                             )
                             onToggleRecording()
                         },
-                        enabled = recordingActive || recordingEnabled
+                        enabled = recordingActive || recordingEnabled,
+                        modifier = Modifier.testTag("incall_recording_button")
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = recordingToggleStateDesc
+                            }
                     ) {
                         Text(
                             stringResource(
                                 if (recordingActive) R.string.recording_stop
                                 else R.string.recording_start
-                            ),
-                            // Issue #60 slice C: TalkBack on/off state for the
-                            // Stop/Start button so recording state is conveyed.
-                            modifier = Modifier.semantics(mergeDescendants = true) {
-                                stateDescription = recordingToggleStateDesc
-                            }
+                            )
                         )
                     }
                 }
             }
 
-            if (!keypadVisible && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
+            if (!keypadVisible && !compactIncoming && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
                 Spacer(Modifier.height(4.dp))
                 IdentityScrim(onVideo = onVideoScrim) {
                     Text(
@@ -780,10 +856,15 @@ internal fun PixelInCallScreen(
             }
 
             if (!keypadVisible) {
-                if (showVideoStage && remoteVideoLive) {
-                    Spacer(Modifier.weight(1f))
+                if (compactIncoming) {
+                    // #678 landscape incoming: drop the pulsing avatar (the same
+                    // weight-only placeholder the live-video stage uses) so the
+                    // full-screen Answer/Decline controls below stay on-screen.
+                    if (!heldLandscape) Spacer(Modifier.weight(1f))
+                } else if (showVideoStage && remoteVideoLive) {
+                    if (!heldLandscape) Spacer(Modifier.weight(1f))
                 } else {
-                    Spacer(Modifier.weight(1f))
+                    if (!heldLandscape) Spacer(Modifier.weight(1f))
 
                     // Centered Pixel Avatar with subtle pulsing ring while connecting/ringing
                     val isPulsing = InCallLogic.isPulsingPhase(call.phase)
@@ -855,7 +936,7 @@ internal fun PixelInCallScreen(
                         )
                     }
 
-                    Spacer(Modifier.weight(1f))
+                    if (!heldLandscape) Spacer(Modifier.weight(1f))
                 }
             } else {
                 Spacer(Modifier.height(12.dp))
@@ -878,7 +959,7 @@ internal fun PixelInCallScreen(
                         onDtmfDigit(ch)
                     }
                 )
-                Spacer(Modifier.weight(1f))
+                if (!heldLandscape) Spacer(Modifier.weight(1f))
             }
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================
@@ -886,7 +967,12 @@ internal fun PixelInCallScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 20.dp),
+                        .padding(bottom = 20.dp)
+                        .then(
+                            // #678 landscape incoming: belt-and-braces scroll for
+                            // windows too short even for the compact presentation.
+                            if (compactIncoming) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                        ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (call.transportType == CallTransportType.SIP && call.incomingVideoOffer) {
@@ -903,7 +989,8 @@ internal fun PixelInCallScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(58.dp)
+                                .height(if (compactIncoming) 48.dp else 58.dp)
+                                .testTag("incall_answer_video_button")
                         ) {
                             Icon(Icons.Rounded.Videocam, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -935,7 +1022,8 @@ internal fun PixelInCallScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(64.dp)
+                                .height(if (compactIncoming) 52.dp else 64.dp)
+                                .testTag("incall_decline_button")
                         ) {
                             Icon(Icons.Rounded.CallEnd, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -962,7 +1050,8 @@ internal fun PixelInCallScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(64.dp)
+                                .height(if (compactIncoming) 52.dp else 64.dp)
+                                .testTag("incall_answer_button")
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -1038,6 +1127,15 @@ internal fun PixelInCallScreen(
                                     icon = audioRouteIcon(routeDisplay.primary),
                                     label = stringResource(routeDisplay.primary.labelRes),
                                     active = routeDisplay.primary != AudioRoute.EARPIECE,
+                                    // #56 slice 2: while the requested playback
+                                    // route is still unconfirmed/unobserved the
+                                    // tile tells TalkBack the change is pending;
+                                    // otherwise null keeps the exact old shape.
+                                    stateDescription = if (routeDisplay.pending) {
+                                        stringResource(R.string.audio_route_pending)
+                                    } else {
+                                        null
+                                    },
                                     testTag = "incall_audio_route",
                                     onClick = {
                                         noteControlsInteraction()
@@ -1138,6 +1236,7 @@ internal fun PixelInCallScreen(
                             modifier = Modifier
                                 .fillMaxWidth(0.56f)
                                 .height(60.dp)
+                                .testTag("incall_hangup_button")
                         ) {
                             Icon(
                                 Icons.Rounded.CallEnd,
@@ -1148,6 +1247,7 @@ internal fun PixelInCallScreen(
                     }
                 }
             }
+        }
         }
 
         // Local camera PiP preview overlay (top-end) when local video is active
@@ -1339,10 +1439,13 @@ internal fun PixelInCallScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    EvenStevenEvents.press(InCallTags.STATS_DIALOG_CLOSE)
-                    showStatsDialog = false
-                }) {
+                TextButton(
+                    onClick = {
+                        EvenStevenEvents.press(InCallTags.STATS_DIALOG_CLOSE)
+                        showStatsDialog = false
+                    },
+                    modifier = Modifier.testTag("incall_call_stats_close")
+                ) {
                     Text(stringResource(R.string.close))
                 }
             }
@@ -1381,6 +1484,7 @@ internal fun PixelInCallScreen(
                                     onSelectAudioRoute(route)
                                     showAudioDialog = false
                                 }
+                                .testTag("incall_audio_route_option_" + route.name.lowercase())
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1412,10 +1516,13 @@ internal fun PixelInCallScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = {
-                    EvenStevenEvents.press(InCallTags.AUDIO_DIALOG_CLOSE)
-                    showAudioDialog = false
-                }) {
+                TextButton(
+                    onClick = {
+                        EvenStevenEvents.press(InCallTags.AUDIO_DIALOG_CLOSE)
+                        showAudioDialog = false
+                    },
+                    modifier = Modifier.testTag("incall_audio_route_close")
+                ) {
                     Text(stringResource(R.string.close))
                 }
             }
@@ -1424,12 +1531,21 @@ internal fun PixelInCallScreen(
 }
 
 @Composable
-private fun VideoFailureBanner(failure: VideoFailure?) {
+private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
     val textRes = when (failure) {
         VideoFailure.CAMERA_NOT_WORKING -> R.string.in_call_camera_failed
         VideoFailure.VIDEO_DISPLAY_ERROR -> R.string.in_call_video_display_failed
         VideoFailure.UPGRADE_REJECTED -> R.string.sip_video_not_available
         null -> return
+    }
+    val baseText = stringResource(textRes)
+    // #595 R4: only a parsed SIP code from a rejected upgrade is appended;
+    // the detail is bounded upstream and never raw engine/server text.
+    val detailText = InCallLogic.videoFailureBannerDetail(failure, detail)
+    val text = if (detailText == null) {
+        baseText
+    } else {
+        stringResource(R.string.label_value_format, baseText, detailText)
     }
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1450,7 +1566,7 @@ private fun VideoFailureBanner(failure: VideoFailure?) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = stringResource(textRes),
+                text = text,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f)
@@ -1548,6 +1664,12 @@ private fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     row.forEach { ch ->
+                        // #489 catalog DTMF ids: incall_dtmf_key_<digit|star|hash>
+                        val dtmfTag = when (ch) {
+                            '*' -> "incall_dtmf_key_star"
+                            '#' -> "incall_dtmf_key_hash"
+                            else -> "incall_dtmf_key_$ch"
+                        }
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1556,6 +1678,7 @@ private fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .clickable { onDigit(ch) }
+                                .testTag(dtmfTag)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(

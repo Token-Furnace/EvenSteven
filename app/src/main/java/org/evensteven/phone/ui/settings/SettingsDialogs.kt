@@ -64,8 +64,8 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.push.PushDistributorInfo
 import org.evensteven.phone.push.PushMode
-import org.evensteven.phone.push.UnifiedPushProtocol
 
 // ---------- SIM rename ----------
 
@@ -264,12 +264,13 @@ internal fun PushConfigDialog(
     initialNtfyToken: String,
     initialRfc8599Enabled: Boolean,
     initialWebPushEncrypted: Boolean,
+    distributorDiscovery: () -> List<PushDistributorInfo>,
     shareableEndpointProvider: (mode: PushMode, previewEndpoint: String, webPush: Boolean) -> String,
     onSave: (PushConfigSave) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val distributors = remember { UnifiedPushProtocol.discoverDistributors(context) }
+    val distributors = remember { distributorDiscovery() }
     var mode by remember { mutableStateOf(initialMode) }
     var selectedDistributor by remember {
         mutableStateOf(

@@ -14,7 +14,13 @@ starts. Both engines load that file:
 
 - Linphone/belle-sip (mbedTLS) through `core.setRootCa(...)`.
 - baresip (OpenSSL): the JNI shim sets `sip.cafile` to that file and keeps
-  `verify_server` on. Without the file, TLS fails closed.
+  `verify_server` on. Without the file, TLS fails closed. Libre verifies the
+  certificate hostname against the dialed connection host
+  (`tls_set_verify_server(host)`), and the Kotlin port refuses direct-TLS
+  accounts whose `tlsServerName` differs from the dialed route host before
+  any native call (issue #51), so the verified name is always the intended
+  route host. The SOCKS+TURN loopback leg is plaintext TCP to the in-process
+  plugin, which verifies the remote TLS itself.
 
 The file joins these sources and removes duplicates:
 

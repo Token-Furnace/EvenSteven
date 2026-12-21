@@ -98,6 +98,36 @@ object ActualAudioRouteMapping {
 }
 
 /**
+ * Registration seam for the platform device-callback observation (#56 slice 3).
+ * Production wraps [AudioManager]; tests inject a fake so register/unregister
+ * counting, failure swallowing and stale-callback dispatch run on a plain JVM.
+ */
+interface AudioDeviceCallbackRegistrar {
+    /** Register [callback]; true while registration holds. Failures resolve to false. */
+    fun register(callback: AudioDeviceCallback): Boolean
+
+    /** Unregister [callback]; failures are swallowed. */
+    fun unregister(callback: AudioDeviceCallback)
+}
+
+/** Production [AudioDeviceCallbackRegistrar]: delegates to [AudioManager] exactly as before. */
+private class AudioManagerDeviceCallbackRegistrar(
+    private val audioManager: AudioManager?
+) : AudioDeviceCallbackRegistrar {
+    override fun register(callback: AudioDeviceCallback): Boolean =
+        audioManager?.let { manager ->
+            runCatching {
+                manager.registerAudioDeviceCallback(callback, null)
+                true
+            }.getOrDefault(false)
+        } ?: false
+
+    override fun unregister(callback: AudioDeviceCallback) {
+        audioManager?.let { manager -> runCatching { manager.unregisterAudioDeviceCallback(callback) } }
+    }
+}
+
+/**
  * Observes Android audio device state for the duration of a call and reports
  * the actual playback/capture route on every change (#56). Engine-neutral: it
  * only reads the platform, never asks Linphone or baresip.
@@ -107,14 +137,25 @@ object ActualAudioRouteMapping {
  * engine-confirmed values - no behavior regression.
  */
 class ActualAudioRouteProvider(
-    private val audioManager: AudioManager?,
+    private val registrar: AudioDeviceCallbackRegistrar?,
     /**
      * Platform read seam: production reads [AudioManager]; tests inject a
      * fake snapshot so the provider contract runs on a plain JVM.
      */
-    private val snapshotSource: () -> ActualAudioSnapshot = { platformSnapshot(audioManager) },
+    private val snapshotSource: () -> ActualAudioSnapshot = { platformSnapshot(null) },
     private val onRoutes: (ActualAudioRoutes) -> Unit
 ) {
+    /** AudioManager-backed constructor: the pre-seam production shape, unchanged. */
+    constructor(
+        audioManager: AudioManager?,
+        snapshotSource: () -> ActualAudioSnapshot = { platformSnapshot(audioManager) },
+        onRoutes: (ActualAudioRoutes) -> Unit
+    ) : this(
+        registrar = if (audioManager != null) AudioManagerDeviceCallbackRegistrar(audioManager) else null,
+        snapshotSource = snapshotSource,
+        onRoutes = onRoutes
+    )
+
     private var registered = false
 
     // Starts at the empty route: the coordinator state starts empty too, so an
@@ -142,12 +183,9 @@ class ActualAudioRouteProvider(
     /** Begin observing device changes and publish the current route. Idempotent. */
     fun start() {
         active = true
-        val manager = audioManager
-        if (manager != null && !registered) {
-            registered = runCatching {
-                manager.registerAudioDeviceCallback(callback, null)
-                true
-            }.getOrDefault(false)
+        val r = registrar
+        if (r != null && !registered) {
+            registered = runCatching { r.register(callback) }.getOrDefault(false)
         }
         sample()
     }
@@ -156,7 +194,7 @@ class ActualAudioRouteProvider(
     fun stop() {
         active = false
         if (registered) {
-            runCatching { audioManager?.unregisterAudioDeviceCallback(callback) }
+            runCatching { registrar?.unregister(callback) }
         }
         registered = false
         publish(ActualAudioRoutes(), force = true)

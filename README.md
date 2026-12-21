@@ -57,19 +57,23 @@ and forbidden in the F-Droid variant, and `libgojni.so`/`liblinphone.so`
 required in both (`scripts/check-distribution.sh`); Firebase/GMS groups
 excluded in `app/build.gradle.kts` and the Firebase service removed at
 manifest merge (`app/src/main/AndroidManifest.xml`); push contracts live in
-`:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver and
-raise service) in `:feature-push-android`; carrier
+`:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver,
+raise service and notification manager) in `:feature-push-android`; carrier
 SMS modules are linked only by the debug-only `smsRoleProof` flavor
 (`app/build.gradle.kts`); the shell closure is
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
 `-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data`,
-`:feature-push-android` and `:sms-*` in `settings.gradle.kts`.
+`:sip-api`, `:telecom-sim`, `:feature-push-android`, `:engine-baresip` and
+`:sms-*` in `settings.gradle.kts` (`:feature-push-google` likewise, under
+`-PgooglePush`).
 
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
-`api(project(":feature-api"))`; `:shell` is independent of `:feature-api`.
+`api(project(":feature-api"))`; `:shell` is independent of `:feature-api`;
+`:data` -> `:feature-push` (settings encoding consumes the push contracts:
+`PushConfigHelper`, `PushMode`, `PushWakeChoice`).
 The #13 feature-manager slices landed in
 [#167](https://github.com/WikiSteve/EvenSteven/pull/167),
 [#230](https://github.com/WikiSteve/EvenSteven/pull/230),
@@ -181,7 +185,7 @@ Please remove account details, phone numbers and private logs before filing issu
 - **SIP MESSAGE (RFC 3428 / Asterisk & SIP-SMS):** Dedicated **Messages** tab backed by local SQLite, unified canonical `user@domain` threads, delivery status tracking, long-press Copy / Delete single message, and background notifications.
 
 ### Embedded Tailscale (`tsnet`), UnifiedPush / ntfy & System Tailscale Integration
-- **Zero-GMS Push Wake-Up (UnifiedPush & Direct ntfy):** Wake SIP reliably for incoming calls without Google Play Services or Firebase. Choose any installed UnifiedPush distributor (*ntfy*, *Sunup*, *NextPush*, *MollySocket*) or connect directly to your own self-hosted `ntfy` server URL (SSE stream with optional encrypted Bearer token).
+- **Zero-GMS Push Wake-Up (UnifiedPush & Direct ntfy):** Wake SIP reliably for incoming calls without Google Play Services or Firebase. Choose any installed UnifiedPush distributor (*ntfy*, *Sunup*, *NextPush*, *MollySocket*) or connect directly to your own self-hosted `ntfy` server URL (SSE stream with optional encrypted Bearer token). The push wake-up stack landed in [#331](https://github.com/WikiSteve/EvenSteven/pull/331), [#360](https://github.com/WikiSteve/EvenSteven/pull/360), [#454](https://github.com/WikiSteve/EvenSteven/pull/454), [#552](https://github.com/WikiSteve/EvenSteven/pull/552), [#562](https://github.com/WikiSteve/EvenSteven/pull/562), [#597](https://github.com/WikiSteve/EvenSteven/pull/597), [#670](https://github.com/WikiSteve/EvenSteven/pull/670) and [#726](https://github.com/WikiSteve/EvenSteven/pull/726).
   - **RFC 8599 SIP Contact (`pn-prid`):** Optional `pn-provider=unifiedpush;pn-prid=<encoded-url>` URI parameters in `SIP REGISTER` for Kamailio / Flexisip / Asterisk scripts (`unifiedpush` is a custom `pn-provider` extension outside the IANA `apns`/`fcm`/`webpush` registry).
   - **FreeSWITCH / FusionPBX Note:** Leave **RFC 8599 OFF** on FreeSWITCH — FreeSWITCH currently misparses URL-valued `pn-prid` parameters and drops `;transport=tls` ([signalwire/freeswitch#3334](https://github.com/signalwire/freeswitch/issues/3334)). Store the copied UnifiedPush/ntfy endpoint on the PBX instead and wake the phone before `bridge` (see community [FreeSWITCH Lua wake-up example](https://gist.github.com/rajil/584d1cc812bc1007263bed99c7d6ef96) by `@rajil`).
 - **Zero-VPN-Slot Embedded Tailscale (`tsnet`):** Connect directly to private Tailnet PBXs (`100.64.0.0/10`, `*.ts.net`) without occupying Android's `VpnService` slot.
@@ -222,7 +226,7 @@ app/src/main/java/org/evensteven/phone/
 ├── telecom/    EvenStevenInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
 ├── sip/        SipEngine, LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
 ├── messaging/  VoipMessageRepository (SQLite), VoipMessageGateway (RFC 3428 SIP MESSAGE)
-├── push/       PushNotificationManager, PushAppAdapters (receiver/service/protocol live in :feature-push-android)
+├── push/       PushAppAdapters (PushNotificationManager, receiver/service/protocol live in :feature-push-android)
 ├── network/    EmbeddedTailscaleManager (tsnet), TailscaleMonitor
 ├── service/    UnifiedCallCoordinator, SipForegroundService, CustomRingbackManager, NothingGlyphManager
 ├── data/       SimRepository, SipAccountRepository (AES-256-GCM), SettingsRepository, UnifiedCallLogRepository

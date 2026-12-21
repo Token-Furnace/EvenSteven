@@ -80,9 +80,10 @@ class EngineBindingTest {
             remoteVideoEnabled: Boolean,
             incomingVideoOffer: Boolean,
             canSwitchCamera: Boolean,
+            codecName: String,
         ) {
             calls += "onCallVideoStateChanged:$callKey:$localVideoEnabled:$remoteVideoEnabled:" +
-                "$incomingVideoOffer:$canSwitchCamera"
+                "$incomingVideoOffer:$canSwitchCamera:$codecName"
         }
 
         override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
@@ -162,7 +163,7 @@ class EngineBindingTest {
         "onRemoteHoldChanged:key-1:true",
         "onSipLocalHoldChanged:key-1:true",
         "onCallEncryptionChanged:key-1:SRTP:true:sas",
-        "onCallVideoStateChanged:key-1:true:false:true:true",
+        "onCallVideoStateChanged:key-1:true:false:true:true:",
         "onSipVideoUpgradeRejected:key-1:SIP 488 Not Acceptable Here",
         "onSipCameraNotWorking:key-1",
         "onSipVideoDisplayError:key-1",

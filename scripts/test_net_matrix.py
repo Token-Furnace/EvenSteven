@@ -204,6 +204,7 @@ class PcapAuditTest(unittest.TestCase):
         self.assertEqual(report.ignored_packets, 2)
 
     def test_catches_dns_dot_stun_direct_sip_and_rtp_leaks(self) -> None:
+        # Positive-control leak pcaps (issue #481): each class must be detected.
         stun_binding = _stun_msg(0x0001)  # STUN Binding Request
         rtp_pkt = bytes([0x80, 0x00, 0x00, 0x01, 0, 0, 0, 160, 0x12, 0x34, 0x56, 0x78]) + b"\x00" * 160
         frames = [
@@ -221,6 +222,16 @@ class PcapAuditTest(unittest.TestCase):
         self.assertEqual(report.counts_by_category["stun_leak"], 2)
         self.assertEqual(report.counts_by_category["direct_sip_leak"], 2)
         self.assertEqual(report.counts_by_category["direct_rtp_leak"], 1)
+
+    def test_catches_disallowed_endpoint_positive_control(self) -> None:
+        # Positive-control: arbitrary non-allowlisted egress (not DNS/STUN/SIP/RTP) is a leak.
+        frames = [
+            _eth(_ipv4_packet(self.emu_ip, "203.0.113.9", 6, _tcp(54010, 80, b"GET / HTTP/1.0\r\n"))),
+            _eth(_ipv4_packet(self.emu_ip, "203.0.113.9", 17, _udp(54011, 9999, b"junk"))),
+        ]
+        report = self._audit_frames(frames)
+        self.assertFalse(report.clean)
+        self.assertEqual(report.counts_by_category["disallowed_endpoint"], 2)
 
     def test_tcp443_only_rejects_udp_and_other_ports(self) -> None:
         policy = EgressPolicy(

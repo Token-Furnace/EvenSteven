@@ -64,6 +64,10 @@ class RemoteControlEnvelopeGuardTest {
         maxNonceEntries: Int = 10_000,
         maxIdempotencyEntries: Int = 10_000,
         clock: () -> Long = { now },
+        // #689: when null, the monotonic clock tracks the wall fake (legacy harness
+        // behaviour, so pre-existing TTL tests still drive expiry by advancing `now`).
+        // Jump tests pass a separate deterministic monotonic supplier.
+        elapsedClock: (() -> Long)? = null,
     ): RemoteControlEnvelopeGuard = RemoteControlEnvelopeGuard(
         verifier = verifier,
         clockMs = clock,
@@ -72,6 +76,7 @@ class RemoteControlEnvelopeGuardTest {
         idempotencyTtlMs = idempotencyTtlMs,
         maxNonceEntries = maxNonceEntries,
         maxIdempotencyEntries = maxIdempotencyEntries,
+        elapsedMs = elapsedClock ?: clock,
     )
 
     @Test
@@ -504,5 +509,131 @@ class RemoteControlEnvelopeGuardTest {
         assertFalse(RemoteControlEnvelopeGuard.isEmergencyTarget("9115550100"))
         assertFalse(RemoteControlEnvelopeGuard.isEmergencyTarget(null))
         assertFalse(RemoteControlEnvelopeGuard.isEmergencyTarget(""))
+    }
+
+    // #689: wall-clock jumps must not move monotonic TTL expiry in either direction.
+    // Envelope timestamps below always track the (jumped) wall clock so the skew
+    // check passes; only the separate monotonic fake represents real elapsed time.
+
+    @Test
+    fun forwardWallJumpDoesNotExpireNonceOrIdempotencyEarly() {
+        var wall = 1_000_000L
+        var mono = 500_000L
+        val acceptAll = RemoteControlSignatureVerifier { _, _, _ -> true }
+        val g = guard(
+            acceptAll, clock = { wall }, elapsedClock = { mono },
+            nonceTtlMs = 120_000L, idempotencyTtlMs = 300_000L,
+        )
+        val e1 = RemoteControlEnvelope("r1", wall, "nonce-X", "k1", "dial", "+15550199", "{}", "sig")
+        assertTrue(g.evaluate(e1) is GuardOutcome.Accepted)
+
+        // Forward wall jump (+1h) with only 1s of real (monotonic) elapsed time.
+        wall += 3_600_000L
+        mono += 1_000L
+
+        // Idempotency: same requestId/payload (timestamp tracks jumped wall) is still
+        // a DUPLICATE within the real TTL — old wall-TTL code would have evicted it.
+        val dup = g.evaluate(e1.copy(timestampMs = wall, nonce = "nonce-other"))
+        assertTrue("expected DuplicateIdempotent after forward wall jump but got $dup", dup is GuardOutcome.DuplicateIdempotent)
+
+        // Nonce replay: different requestId, same nonce, still RejectedNonceReplay.
+        val replay = g.evaluate(
+            RemoteControlEnvelope("r2", wall, "nonce-X", "k1", "dial", "+15550199", "{}", "sig")
+        )
+        assertTrue("expected RejectedNonceReplay after forward wall jump but got $replay", replay is GuardOutcome.RejectedNonceReplay)
+    }
+
+    @Test
+    fun backwardWallJumpDoesNotImmortaliseNonceOrIdempotency() {
+        var wall = 1_000_000L
+        var mono = 500_000L
+        val acceptAll = RemoteControlSignatureVerifier { _, _, _ -> true }
+        val g = guard(
+            acceptAll, clock = { wall }, elapsedClock = { mono },
+            nonceTtlMs = 100L, idempotencyTtlMs = 100L,
+        )
+        val e1 = RemoteControlEnvelope("r1", wall, "nonce-X", "k1", "dial", "+15550199", "{}", "sig")
+        assertTrue(g.evaluate(e1) is GuardOutcome.Accepted)
+
+        // Backward wall jump (-1h), no real time elapsed: entries still live.
+        wall -= 3_600_000L
+        val dup = g.evaluate(e1.copy(timestampMs = wall, nonce = "nonce-other"))
+        assertTrue("expected DuplicateIdempotent before real TTL but got $dup", dup is GuardOutcome.DuplicateIdempotent)
+
+        // Real (monotonic) time passes TTL while wall stays jumped-back: entries must
+        // expire at the real TTL — old wall-TTL code would never evict them here.
+        mono += 101L
+        val fresh = g.evaluate(
+            RemoteControlEnvelope("r1", wall, "nonce-X", "k1", "dial", "+15550199", "{}", "sig")
+        )
+        assertTrue("expected fresh Accepted after real TTL despite backward wall jump but got $fresh", fresh is GuardOutcome.Accepted)
+    }
+
+    @Test
+    fun skewCheckStaysWallBasedRegardlessOfMonotonicState() {
+        var wall = 1_000_000L
+        var mono = 0L
+        val acceptAll = RemoteControlSignatureVerifier { _, _, _ -> true }
+        val g = guard(
+            acceptAll, clock = { wall }, elapsedClock = { mono },
+            maxSkewMs = 30_000L,
+        )
+        // Old (wall) timestamp is skew-rejected even though monotonic time has
+        // barely moved — skew is never rescued by the elapsed clock.
+        val stale = g.evaluate(
+            RemoteControlEnvelope("r-stale", wall - 30_001L, "n-stale", "k1", "dial", "+15550199", "{}", "sig")
+        )
+        assertTrue("expected RejectedTimestampSkew for stale wall timestamp but got $stale", stale is GuardOutcome.RejectedTimestampSkew)
+
+        // Accept a fresh envelope, then jump ONLY the wall clock forward while
+        // the monotonic clock is frozen: the same wall timestamp is now outside
+        // the wall skew window and must be rejected on skew (before any
+        // idempotency/nonce lookup), even though no monotonic TTL has elapsed.
+        val fresh = RemoteControlEnvelope("r1", wall, "nonce-X", "k1", "dial", "+15550199", "{}", "sig")
+        assertTrue(g.evaluate(fresh) is GuardOutcome.Accepted)
+        wall += 3_600_000L
+        val afterJump = g.evaluate(fresh)
+        assertTrue("expected RejectedTimestampSkew after forward wall jump but got $afterJump", afterJump is GuardOutcome.RejectedTimestampSkew)
+
+        // Conversely, a timestamp inside the (jumped) wall skew window is not
+        // rejected on skew just because monotonic time advanced far past any TTL.
+        mono += 86_400_000L
+        val inWindow = RemoteControlEnvelope("r2", wall, "nonce-Y", "k1", "dial", "+15550199", "{}", "sig")
+        val inWindowOut = g.evaluate(inWindow)
+        assertTrue("expected Accepted inside wall skew window but got $inWindowOut", inWindowOut is GuardOutcome.Accepted)
+    }
+
+    @Test
+    fun expiredEntriesEvictedEvenWhenInsertionOrderInverted() {
+        // Full-drain defense (#689): head-only drain assumes expiries are in
+        // insertion order. If a (misbehaving/regressed) injected elapsed
+        // supplier ever inverts that order, an expired entry behind a live
+        // head must still be evicted — not stranded until the head expires.
+        val wall = 1_000_000L
+        var mono = 0L
+        val acceptAll = RemoteControlSignatureVerifier { _, _, _ -> true }
+        val g = guard(
+            acceptAll, clock = { wall }, elapsedClock = { mono },
+            nonceTtlMs = 100L, idempotencyTtlMs = 100L,
+        )
+        // A inserted first at mono=1000 (expires 1100); B inserted second at
+        // mono=0 after a regression (expires 100) — expiry order inverted.
+        mono = 1_000L
+        assertTrue(g.evaluate(RemoteControlEnvelope("rA", wall, "nonce-A", "k1", "dial", "+15550199", "{}", "sig")) is GuardOutcome.Accepted)
+        mono = 0L
+        assertTrue(g.evaluate(RemoteControlEnvelope("rB", wall, "nonce-B", "k1", "dial", "+15550199", "{}", "sig")) is GuardOutcome.Accepted)
+
+        // mono=500: B (expiry 100) is expired, A (expiry 1100) is still live
+        // and sits ahead of B in both queues.
+        mono = 500L
+        // Idempotency: rB must have been evicted despite the live head A.
+        val freshB = g.evaluate(RemoteControlEnvelope("rB", wall, "nonce-C", "k1", "dial", "+15550199", "{}", "sig"))
+        assertTrue("expected fresh Accepted for expired rB but got $freshB", freshB is GuardOutcome.Accepted)
+        // Nonce: nonce-B must have been evicted despite the live head nonce-A.
+        val reuseB = g.evaluate(RemoteControlEnvelope("rB2", wall, "nonce-B", "k1", "dial", "+15550199", "{}", "sig"))
+        assertTrue("expected nonce-B reusable after expiry but got $reuseB", reuseB is GuardOutcome.Accepted)
+        // Live head A must NOT have been over-evicted.
+        val replayA = g.evaluate(RemoteControlEnvelope("rA2", wall, "nonce-A", "k1", "dial", "+15550199", "{}", "sig"))
+        assertTrue("expected nonce-A still replay-protected but got $replayA", replayA is GuardOutcome.RejectedNonceReplay)
     }
 }

@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""fake es-remote - test double for the `es-remote` CLI used by runner_emu.py --mode mock.
+
+Implements the subcommand surface the runner uses (pair/ping/status/seen/act
+tap|text|key/dial/raw/devices) plus keygen delegation.  It speaks the same
+mock length-prefixed JSON protocol to shim/mock_backend.py (the mock device)
+over either --tailnet HOST:PORT (the runner-owned adb forward) or the backend
+directly when run standalone with --serial.
+
+Emergency numbers are refused server-side before dispatch (the same rule as
+the real es-remote/device: the client does not block, the server does), and
+the error does not echo the number.  The runner only ever dials the non-emergency
+lab test line 1002.
+
+Environment:
+  ES_RUNNER_SHIM  run directory holding backend.port
+  ES_REAL_ES_REMOTE  optional real es-remote path used for keygen delegation
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mock_backend  # noqa: E402
+
+DEFAULT_SERIAL = mock_backend.DEFAULT_SERIAL
+DEFAULT_DEVICE_PORT = 8477
+MASK = "<masked>"
+
+
+def run_dir() -> Path:
+    return Path(os.environ.get("ES_RUNNER_SHIM", Path.cwd() / "es-runner-shim"))
+
+
+def recv_exact(sock: socket.socket, n: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            raise ConnectionError("eof")
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def send_request(sock: socket.socket, req: dict) -> dict:
+    payload = json.dumps(req, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    sock.sendall(struct.pack(">I", len(payload)) + payload)
+    hdr = recv_exact(sock, 4)
+    (n,) = struct.unpack(">I", hdr)
+    body = recv_exact(sock, n)
+    return json.loads(body.decode("utf-8"))
+
+
+def open_transport(args: argparse.Namespace) -> socket.socket:
+    if getattr(args, "tailnet", None):
+        host, port_s = args.tailnet.rsplit(":", 1)
+        return socket.create_connection((host, int(port_s)), timeout=float(args.timeout))
+    if getattr(args, "serial", None):
+        # Standalone use: talk to the mock backend directly.  The runner owns
+        # the adb forward and always passes --tailnet, so this path is only a
+        # convenience for manual shim tests.
+        port = mock_backend.ensure_backend(run_dir(), args.serial)
+        return socket.create_connection(("127.0.0.1", port), timeout=float(args.timeout))
+    raise SystemExit("error: provide --tailnet HOST:PORT or --serial SERIAL (runner owns the adb forward in live/mock runs)")
+
+
+def print_result(resp: dict) -> int:
+    if resp.get("ok") is True:
+        result = resp.get("result", {})
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
+    err = resp.get("error") or {"code": "ERROR", "message": "backend error"}
+    print(json.dumps(err, indent=2, sort_keys=True), file=sys.stderr)
+    return 1
+
+
+def load_key(path: str) -> dict:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or "keyId" not in data:
+        raise ValueError("key.json must contain a keyId")
+    return data
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="es-remote (fake)", description="fake es-remote CLI for mock mode (stdlib only)")
+    p.add_argument("--serial", "-s", default=None)
+    p.add_argument("--key", default=None)
+    p.add_argument("--device-port", type=int, default=DEFAULT_DEVICE_PORT)
+    p.add_argument("--timeout", type=float, default=15.0)
+    p.add_argument("--tailnet", default=None, help="HOST:PORT (runner-owned adb forward)")
+    p.add_argument("--device", "-d", default=None, help="accepted for CLI compatibility; mock uses --serial/--tailnet")
+    p.add_argument("--force-device", action="store_true")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    kg = sub.add_parser("keygen", help="delegate keygen to the real es-remote (or error with guidance)")
+    kg.add_argument("--out")
+    kg.add_argument("--key-id")
+    kg.add_argument("--label")
+    kg.add_argument("--seed-hex")
+    kg.add_argument("--force", action="store_true")
+
+    pr = sub.add_parser("pair", help="provision authorized_keys.json (mock records keyId)")
+
+    sub.add_parser("ping", help="session.status liveness (mock)")
+    sub.add_parser("status", help="alias of ping (mock)")
+
+    se = sub.add_parser("seen", help="seen.get (mock)")
+
+    ac = sub.add_parser("act", help="act tap|text|key (mock)")
+    ac.add_argument("ref")
+    ac.add_argument("op", choices=["tap", "text", "key"])
+    ac.add_argument("value", nargs="?")
+
+    di = sub.add_parser("dial", help="dial a number (mock; emergency refused server-side)")
+    di.add_argument("number")
+
+    ra = sub.add_parser("raw", help="raw action with optional JSON payload (mock)")
+    ra.add_argument("action")
+    ra.add_argument("--payload", default="{}")
+    ra.add_argument("--target", default=None)
+
+    sub.add_parser("devices", help="list mock devices (mock)")
+    return p
+
+
+def cmd_keygen(args: argparse.Namespace) -> int:
+    real = os.environ.get("ES_REAL_ES_REMOTE")
+    if real and Path(real).is_file():
+        cmd = [sys.executable, real, "keygen"]
+        if args.out:
+            cmd += ["--out", args.out]
+        if args.key_id:
+            cmd += ["--key-id", args.key_id]
+        if args.label:
+            cmd += ["--label", args.label]
+        if args.seed_hex:
+            cmd += ["--seed-hex", args.seed_hex]
+        if args.force:
+            cmd += ["--force"]
+        return subprocess.run(cmd).returncode
+    print(
+        "error: fake es-remote keygen delegates to the real es-remote; set ES_REAL_ES_REMOTE "
+        "or generate key.json with the repo CLI (mock runner only needs a key.json)",
+        file=sys.stderr,
+    )
+    return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.cmd == "keygen":
+        return cmd_keygen(args)
+
+    serial = args.serial or DEFAULT_SERIAL
+    key_path = args.key
+    key_id = None
+    if key_path:
+        try:
+            key_id = load_key(key_path).get("keyId")
+        except Exception as e:  # noqa: BLE001
+            print(f"error: key load failed: {e}", file=sys.stderr)
+            return 2
+
+    try:
+        sock = open_transport(args)
+    except SystemExit:
+        raise
+    except Exception as e:  # noqa: BLE001
+        print(f"error: transport: {e}", file=sys.stderr)
+        return 1
+
+    try:
+        if args.cmd == "pair":
+            if not key_id:
+                print("error: pair requires --key key.json", file=sys.stderr)
+                return 2
+            req = {"cmd": "pair", "serial": serial, "keyId": key_id}
+        elif args.cmd in ("ping", "status"):
+            req = {"cmd": "status", "serial": serial}
+        elif args.cmd == "seen":
+            req = {"cmd": "seen", "serial": serial}
+        elif args.cmd == "act":
+            if args.op == "tap":
+                action, payload = "action.tap", {"op": "tap", "ref": args.ref}
+            elif args.op == "text":
+                if args.value is None:
+                    print("error: act text requires VALUE", file=sys.stderr)
+                    return 2
+                action, payload = "action.text", {"op": "text_input", "ref": args.ref, "value": args.value}
+            else:
+                if args.value is None:
+                    print("error: act key requires KEYNAME", file=sys.stderr)
+                    return 2
+                action, payload = "action.key", {"op": "key", "keyCode": args.value}
+            req = {"cmd": "act", "serial": serial, "action": action, "payload": payload}
+        elif args.cmd == "dial":
+            # The client does not block emergency numbers; the backend/device
+            # refuses them before dispatch.  The error must not echo the number.
+            req = {"cmd": "dial", "serial": serial, "target": args.number}
+        elif args.cmd == "raw":
+            try:
+                payload_obj = json.loads(args.payload or "{}")
+            except json.JSONDecodeError as e:
+                print(f"error: --payload is not valid JSON: {e}", file=sys.stderr)
+                return 2
+            req = {"cmd": "raw", "serial": serial, "action": args.action, "payload": payload_obj}
+        elif args.cmd == "devices":
+            req = {"cmd": "devices", "serial": serial}
+        else:  # pragma: no cover - argparse enforces
+            print(f"error: unsupported command: {args.cmd}", file=sys.stderr)
+            return 2
+        resp = send_request(sock, req)
+        return print_result(resp)
+    except Exception as e:  # noqa: BLE001
+        print(f"error: transport failure: {e}", file=sys.stderr)
+        return 1
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

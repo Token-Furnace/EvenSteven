@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -34,6 +35,11 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.ui.isolateLtr
+
+// #489 catalog ids shared by the mutually exclusive circle/pill skin
+// branches below (one runtime instance at a time).
+private const val TAG_DIALPAD_SIP_AUDIO_BUTTON = "dialpad_sip_audio_button"
+private const val TAG_DIALPAD_SIP_VIDEO_BUTTON = "dialpad_sip_video_button"
 
 private val DialpadSimGreen = Color(0xFF1E8E3E)
 private val DialpadEmergencyRed = Color(0xFFD93025)
@@ -62,7 +68,7 @@ internal fun DialpadDualCallButtons(
     }
     val simAccessibilityLabel = when (simButtonLabel) {
         is DialpadSimButtonLabel.Specific ->
-            "${stringResource(R.string.call_via_sim)}: ${isolateLtr(simButtonLabel.label)}"
+            stringResource(R.string.label_value_format, stringResource(R.string.call_via_sim), isolateLtr(simButtonLabel.label))
         DialpadSimButtonLabel.GenericCallViaSim -> simVisibleLabel
         DialpadSimButtonLabel.EmergencyCall -> simVisibleLabel
     }
@@ -85,6 +91,7 @@ internal fun DialpadDualCallButtons(
                 .semantics(mergeDescendants = true) { contentDescription = simAccessibilityLabel }
                 .weight(1f)
                 .height(56.dp)
+                .testTag("dialpad_dual_sim_call_button")
         ) {
             Icon(
                 imageVector = Icons.Rounded.SimCard,
@@ -104,24 +111,26 @@ internal fun DialpadDualCallButtons(
 
         SipCallActionButton(
             label = stringResource(R.string.audio),
-            accessibilityLabel = "$sipTransportLabel: ${stringResource(R.string.audio)}",
+            accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, stringResource(R.string.audio)),
             icon = Icons.Rounded.Call,
             enabled = state.canCallSip,
             onClick = onSipAudioClick,
             modifier = Modifier
                 .weight(1f)
                 .height(56.dp)
+                .testTag("dialpad_dual_sip_audio_button")
         )
 
         SipCallActionButton(
             label = stringResource(R.string.video),
-            accessibilityLabel = "$sipTransportLabel: ${stringResource(R.string.video)}",
+            accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, stringResource(R.string.video)),
             icon = Icons.Rounded.Videocam,
             enabled = state.canCallSip,
             onClick = onSipVideoClick,
             modifier = Modifier
                 .weight(1f)
                 .height(56.dp)
+                .testTag("dialpad_dual_sip_video_button")
         )
     }
 }
@@ -148,15 +157,17 @@ internal fun DialpadSipAudioVideoButtons(
         ) {
             SipCircleActionButton(
                 icon = Icons.Rounded.Call,
-                contentDescription = "$sipTransportLabel: $audioLabel",
+                contentDescription = stringResource(R.string.label_value_format, sipTransportLabel, audioLabel),
                 enabled = enabled,
-                onClick = onAudioClick
+                onClick = onAudioClick,
+                testTag = TAG_DIALPAD_SIP_AUDIO_BUTTON
             )
             SipCircleActionButton(
                 icon = Icons.Rounded.Videocam,
-                contentDescription = "$sipTransportLabel: $videoLabel",
+                contentDescription = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
                 enabled = enabled,
-                onClick = onVideoClick
+                onClick = onVideoClick,
+                testTag = TAG_DIALPAD_SIP_VIDEO_BUTTON
             )
         }
     } else {
@@ -166,23 +177,25 @@ internal fun DialpadSipAudioVideoButtons(
         ) {
             SipCallActionButton(
                 label = audioLabel,
-                accessibilityLabel = "$sipTransportLabel: $audioLabel",
+                accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, audioLabel),
                 icon = Icons.Rounded.Call,
                 enabled = enabled,
                 onClick = onAudioClick,
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp)
+                    .testTag(TAG_DIALPAD_SIP_AUDIO_BUTTON)
             )
             SipCallActionButton(
                 label = videoLabel,
-                accessibilityLabel = "$sipTransportLabel: $videoLabel",
+                accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
                 icon = Icons.Rounded.Videocam,
                 enabled = enabled,
                 onClick = onVideoClick,
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp)
+                    .testTag(TAG_DIALPAD_SIP_VIDEO_BUTTON)
             )
         }
     }
@@ -215,6 +228,7 @@ internal fun DialpadSinglePillCallButton(
         modifier = modifier
             .fillMaxWidth(0.72f)
             .height(56.dp)
+            .testTag("dialpad_single_pill_call_button")
     ) {
         Icon(
             imageVector = when {
@@ -271,7 +285,9 @@ internal fun DialpadSingleCircularCallButton(
             containerColor = containerColor,
             contentColor = contentColor
         ),
-        modifier = modifier.size(62.dp)
+        modifier = modifier
+            .size(62.dp)
+            .testTag("dialpad_single_circular_call_button")
     ) {
         Icon(
             imageVector = if (buttonState.flavor == DialpadSingleButtonFlavor.SIP_NEEDS_LINE) {
@@ -360,7 +376,8 @@ internal fun SipCircleActionButton(
     icon: ImageVector,
     contentDescription: String,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    testTag: String? = null
 ) {
     Button(
         onClick = onClick,
@@ -371,7 +388,9 @@ internal fun SipCircleActionButton(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary
         ),
-        modifier = Modifier.size(62.dp)
+        modifier = Modifier
+            .size(62.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
         Icon(
             imageVector = icon,

@@ -61,11 +61,39 @@ ES_SYNTH_SOCKS_PASS="<ephemeral-test-pass>" \
 python3 -m scripts.net_matrix.runner batch --mode synthetic --seat 138 --apk /path/to/es-debug.apk --dry-run --table
 ```
 
+## Loopback Peer-Refused Cell (#475/#491)
+
+Cells: `*__{tailnet-only,socks-turn-only}__loopback-peer-refused`.
+
+What it proves (Android proof for #491): while the app's local relay is listening, a
+second socket from a foreign UID (adb shell, UID 2000) connecting to `127.0.0.1:<relay_port>`
+must be refused/closed before bytes reach upstream; a same-UID app control path must still be
+allowed.
+
+Evidence bundle (`--results-dir <dir>/<cell_id>/`): include `logcat.txt` plus `peer_probe.json`:
+
+```json
+{
+  "refused": true,
+  "detail": "foreign loopback probe closed/refused (RC=1)",
+  "same_uid_allowed": true,
+  "same_uid_detail": "same-UID probe connected and read SIP OPTIONS"
+}
+```
+
+Verdict: `PASS` only when foreign probe is refused AND same-UID control is allowed.
+`FAIL` if foreign probe gets a SIP response / is accepted, or same-UID control is refused.
+`BLOCKED` if relay port not observed / probe evidence missing.
+
+The probe command shape is `emu_net.probe_loopback_refusal(adb_bin, serial, port)` (adb shell,
+non-app UID 2000, toybox nc). The same-UID control probe is app-side (run-as / instrumentation)
+and must be captured by the emulator lane as evidence.
+
 ## Honest Verdict Rules
 
 - `PASS`: acceptance checks satisfied (RX and TX > 0, clean pcap, or fault really triggered + offline with reason + zero direct leaks).
-- `FAIL`: leak detected, zero/one-way media, missing re-INVITE / fresh TURN alloc on handoff, foreign loopback socket accepted, or unexpected `Registration Ok` under a fault.
-- `BLOCKED`: prerequisite missing (e.g. `libbaresip.so` absent from APK, live SOCKS/TURN server not provisioned, or build refused by an unimplemented capability gate before exercising the fault).
+- `FAIL`: leak detected, zero/one-way media, missing re-INVITE / fresh TURN alloc on handoff, foreign loopback socket accepted, same-UID loopback control refused, or unexpected `Registration Ok` under a fault.
+- `BLOCKED`: prerequisite missing (e.g. `libbaresip.so` absent from APK, live SOCKS/TURN server not provisioned, relay port/probe evidence missing, or build refused by an unimplemented capability gate before exercising the fault).
 
 ## Clean Emulator Egress Tip
 

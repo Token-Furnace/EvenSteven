@@ -9,6 +9,7 @@ coroutines = "1.9.0"
 junit = "4.13.2"
 sqliteJdbc = "3.46.0.0"
 linphone = "5.4.129"
+firebaseMessaging = "26.0.3"
 zxingEmbedded = "4.3.0"
 
 [libraries]
@@ -29,6 +30,7 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
 zxing-embedded = { group = "com.journeyapps", name = "zxing-android-embedded", version.ref = "zxingEmbedded" }
 linphone-sdk = { group = "org.linphone", name = "linphone-sdk-android", version.ref = "linphone" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

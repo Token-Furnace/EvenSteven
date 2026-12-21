@@ -155,7 +155,7 @@ fun LinePickerDialog(
                                     val sub = listOfNotNull(
                                         sim.systemLabel.takeIf { it != sim.effectiveLabel && it.isNotBlank() },
                                         sim.phoneNumber.takeIf { it.isNotBlank() }?.let { isolateLtr(it) }
-                                    ).joinToString(" • ")
+                                    ).joinToString(stringResource(R.string.display_separator_bullet))
                                     if (sub.isNotBlank()) {
                                         Text(
                                             text = sub,
@@ -213,7 +213,11 @@ fun LinePickerDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${isolateLtr("${sip.username}@${sip.domain}")} • ${stringResource(sip.registrationState.labelRes)}",
+                                        text = stringResource(
+                                            R.string.line_status_format,
+                                            isolateLtr("${sip.username}@${sip.domain}"),
+                                            stringResource(sip.registrationState.labelRes)
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,

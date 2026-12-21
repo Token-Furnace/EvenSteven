@@ -10,6 +10,8 @@ import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
+import org.evensteven.phone.sip.AudioOnlyProviderPolicy
+import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.SipEndReason
 
 /** Pure SIP call-state transitions extracted from the coordinator's VoIP listener. */
@@ -164,9 +166,15 @@ object SipCallTransitions {
         return info.copy(isMuted = !info.isMuted)
     }
 
-    /** Sets mute to an explicit value (Telecom-originated sync, #599). */
+    /**
+     * Sets mute to an explicit value (#599). No-op when already equal: an echo
+     * of our own setMuted (Telecom reflecting the reverse-sync push back)
+     * must not re-apply, re-publish or re-drive the engine — the toggle-loop
+     * guard for the apply path.
+     */
     fun setMute(current: UnifiedCallInfo?, muted: Boolean): UnifiedCallInfo? {
         val info = current ?: return null
+        if (info.isMuted == muted) return null
         return info.copy(isMuted = muted)
     }
 
@@ -475,24 +483,29 @@ object SipCallTransitions {
         local: Boolean,
         remote: Boolean,
         incomingOffer: Boolean,
-        canSwitch: Boolean
+        canSwitch: Boolean,
+        codecName: String? = null
     ): VideoStateResult {
         if (current == null || current.callId != callKey) {
             return VideoStateResult(current, false, false, false, false)
         }
         val wasVideo = current.isVideoCall
         val nowVideo = local || remote
+        // Issue #642: codec chip follows negotiated media after upgrade.
+        val badgeUpdate = codecName?.takeIf { it.isNotBlank() }
         val updated = current.copy(
             isVideoCall = nowVideo,
             localVideoEnabled = local,
             remoteVideoEnabled = remote,
             incomingVideoOffer = incomingOffer,
             canSwitchCamera = canSwitch,
+            detailBadge = badgeUpdate ?: current.detailBadge,
             // Media item (b): only working video clears a reported failure.
             // A rejection is followed by a StreamsRunning with video still
             // off, so clearing unconditionally would erase the banner in the
             // same turn it was raised.
-            videoFailure = if (nowVideo) null else current.videoFailure
+            videoFailure = if (nowVideo) null else current.videoFailure,
+            videoFailureDetail = if (nowVideo) null else current.videoFailureDetail
         )
         return VideoStateResult(
             info = updated,
@@ -512,13 +525,19 @@ object SipCallTransitions {
     fun toggleVideo(current: UnifiedCallInfo?, hasCameraPermission: Boolean): ToggleVideoResult? {
         val info = current ?: return null
         val nextEnabled = !info.localVideoEnabled
+        // #49/#706/#532: honour the INVITE-pinned (or legacy live-domain) audio-only
+        // verdict on mid-call video initiation. Disabling is never gated. Coordinator
+        // pre-gates pinned calls before reaching this pure layer; this defence keeps
+        // any future caller from sending a doomed video re-INVITE on a pinned call.
+        if (nextEnabled && info.pinnedAudioOnlyProvider == true) return null
         if (nextEnabled && !hasCameraPermission) return null
         val updated = info.copy(
             localVideoEnabled = nextEnabled,
             isVideoCall = nextEnabled || info.remoteVideoEnabled,
             incomingVideoOffer = false,
             // Media item (b): a new attempt supersedes the previous failure.
-            videoFailure = null
+            videoFailure = null,
+            videoFailureDetail = null
         )
         return ToggleVideoResult(
             info = updated,
@@ -539,6 +558,10 @@ object SipCallTransitions {
         hasCameraPermission: Boolean
     ): VideoUpgradeResult? {
         val info = current ?: return null
+        // #49/#706/#532: accepting a remote video upgrade on a pinned audio-only
+        // call would send a doomed re-INVITE (provider 488). Decline (accept=false)
+        // is never gated. Pure defence-in-depth; coordinator pre-gates pinned calls.
+        if (accept && info.pinnedAudioOnlyProvider == true) return null
         val canAccept = accept && hasCameraPermission
         val updated = info.copy(
             incomingVideoOffer = false,
@@ -546,7 +569,8 @@ object SipCallTransitions {
             isVideoCall = canAccept,
             // Media item (b): responding is a new attempt; the old failure
             // no longer describes it.
-            videoFailure = null
+            videoFailure = null,
+            videoFailureDetail = null
         )
         return VideoUpgradeResult(
             info = updated,
@@ -599,6 +623,20 @@ object SipCallTransitions {
     fun endedSipCode(reason: String): Int? = SipEndReason.parse(reason).code
 
     /**
+     * Issue #595 R4: bounded, engine-neutral detail for a refused video
+     * upgrade. Only a parsed SIP final response is surfaced, as the "SIP "
+     * prefix plus the numeric code (e.g. "SIP 488"); free-text engine
+     * messages, the response phrase and any embedded Server value are never
+     * shown, so no raw SIP text or hostname can reach the in-call banner.
+     * Null keeps the existing generic notice.
+     */
+    fun videoUpgradeFailureDetail(reason: String?): String? {
+        val parsed = SipEndReason.parse(reason.orEmpty())
+        if (!parsed.isFinalResponse) return null
+        return parsed.code?.let { "SIP $it" }
+    }
+
+    /**
      * Issue #532: a final SIP response (3xx-6xx) ended a never-connected
      * outgoing call, so the rejection reason should be shown to the user.
      * Busy-class responses keep their existing presentation (Telecom busy
@@ -631,7 +669,8 @@ object SipCallTransitions {
     fun videoUpgradeFailed(
         current: UnifiedCallInfo?,
         callId: String?,
-        previousLocalVideoEnabled: Boolean? = null
+        previousLocalVideoEnabled: Boolean? = null,
+        reason: String? = null
     ): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
         // Revert to the local flag captured before the optimistic toggle. The
@@ -647,7 +686,11 @@ object SipCallTransitions {
             incomingVideoOffer = false,
             // Media item (b): the refused upgrade is surfaced as a banner
             // instead of a silent revert.
-            videoFailure = VideoFailure.UPGRADE_REJECTED
+            videoFailure = VideoFailure.UPGRADE_REJECTED,
+            // #595 R4: carry the SIP code the engine reported (if any) into
+            // the notice; always overwritten so a previous reason cannot
+            // outlive the rejection it described.
+            videoFailureDetail = videoUpgradeFailureDetail(reason)
         )
     }
 
@@ -663,7 +706,9 @@ object SipCallTransitions {
         failure: VideoFailure
     ): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
-        return current.copy(videoFailure = failure)
+        // A camera/display failure carries no SIP reason: drop any detail
+        // left by an earlier upgrade rejection instead of mislabelling it.
+        return current.copy(videoFailure = failure, videoFailureDetail = null)
     }
 
     /**
@@ -689,24 +734,35 @@ object SipCallTransitions {
      * Issue #532: providers that reject video outright (voip.ms serves
      * audio-only; video INVITEs get 488). Domain-only check on the stored
      * account domain (scheme/port/brackets stripped). Pure and total.
+     *
+     * Issue #49: the implementation lives once in
+     * [AudioOnlyProviderPolicy] (sip-api) so engines can evaluate the same
+     * policy at INVITE time; this entry point stays for app/UI callers.
      */
-    fun isAudioOnlyProviderDomain(domain: String?): Boolean {
-        if (domain.isNullOrBlank()) return false
-        var host = domain.trim().lowercase()
-        for (scheme in listOf("sips://", "sip://", "https://", "http://")) {
-            if (host.startsWith(scheme)) {
-                host = host.removePrefix(scheme)
-                break
-            }
-        }
-        host = host.substringBefore('/').substringBefore('?')
-        host = if (host.startsWith("[")) {
-            host.substringAfter('[').substringBefore(']')
-        } else {
-            host.substringBefore(':')
-        }
-        return host == "voip.ms" || host.endsWith(".voip.ms")
-    }
+    fun isAudioOnlyProviderDomain(domain: String?): Boolean =
+        AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)
+
+    /**
+     * Issue #49: pin the audio-only-provider verdict at INVITE from the
+     * engine snapshot. A snapshot carrying no verdict fails CLOSED
+     * (audio-only, video denied) rather than falling back to the live
+     * repository, which may have been edited while ringing. Null means
+     * legacy: no snapshot was supplied, so the caller keeps the historical
+     * repository read.
+     */
+    fun incomingPinnedAudioOnlyProvider(snapshot: IncomingAccountSnapshot?): Boolean? =
+        snapshot?.let { it.audioOnlyProvider ?: true }
+
+    /**
+     * Issue #49: the answer-time audio-only verdict. A pinned verdict wins
+     * and [legacyDomain] is never evaluated, so an account edited/deleted
+     * during ringing cannot flip the answer policy. Only the legacy
+     * no-snapshot path reads the repository domain.
+     */
+    fun answerIsAudioOnlyProvider(
+        info: UnifiedCallInfo,
+        legacyDomain: () -> String?
+    ): Boolean = info.pinnedAudioOnlyProvider ?: isAudioOnlyProviderDomain(legacyDomain())
 
     fun shouldResetIncomingUiShown(shownForCallId: String?, endingCallKey: String?): Boolean =
         shownForCallId != null && shownForCallId == endingCallKey
@@ -724,6 +780,29 @@ object SipCallTransitions {
         listOfNotNull(active, secondary).none {
             it.callId != endingCallId && it.phase == CallPhase.INCOMING
         }
+
+    /**
+     * Issue #754: media is expected only on a fully active, unheld call.
+     * Hold (local, pending or remote) legitimately stops media - RTCP
+     * behaviour while held is engine/PBX dependent - so the media-inactivity
+     * watchdog pauses instead of deciding anything there.
+     */
+    fun mediaExpected(info: UnifiedCallInfo?): Boolean =
+        info != null && info.phase == CallPhase.ACTIVE && !info.isOnHold && !info.holdPending
+
+    /**
+     * Issue #754: the call is still up but no RTP/RTCP arrived from the peer
+     * for the whole inactivity window. Move the visible state to
+     * DISCONNECTING with the "connection lost" label before the coordinator
+     * ends the call through the normal hangup path. Null when the call is
+     * gone or already ended (idempotent, stale-safe like the other
+     * transitions).
+     */
+    fun mediaLost(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
+        if (current == null || current.callId != callKey) return null
+        if (current.phase == CallPhase.ENDED || current.phase == CallPhase.DISCONNECTING) return null
+        return current.copy(phase = CallPhase.DISCONNECTING, detailBadge = label)
+    }
 }
 
 // Top-level aliases for the nested result types (same underlying types).
