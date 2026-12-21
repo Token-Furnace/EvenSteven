@@ -170,8 +170,9 @@ The #16 slices landed in
 [#373](https://github.com/WikiSteve/EvenSteven/pull/373) and
 [#234](https://github.com/WikiSteve/EvenSteven/pull/234);
 the `:engine-baresip` moves landed in
-[#400](https://github.com/WikiSteve/EvenSteven/pull/400) and
-[#418](https://github.com/WikiSteve/EvenSteven/pull/418) (issue #21).
+[#400](https://github.com/WikiSteve/EvenSteven/pull/400),
+[#418](https://github.com/WikiSteve/EvenSteven/pull/418) and
+[#793](https://github.com/WikiSteve/EvenSteven/pull/793) (issue #21 completion).
 Prerequisite PRs for the extraction (all merged, verified with
 `gh pr view --json title,state,mergedAt`): the engine-free build variant
 [#549](https://github.com/WikiSteve/EvenSteven/pull/549), the baresip boundary
