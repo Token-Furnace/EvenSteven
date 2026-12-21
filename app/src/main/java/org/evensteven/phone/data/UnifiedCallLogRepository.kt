@@ -24,6 +24,11 @@ import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CaptionDirection
+import org.evensteven.phone.model.CaptionKind
+import org.evensteven.phone.model.CaptionSegment
+import org.evensteven.phone.model.ClosedTranscript
+import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.model.callLogPresentationLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -47,8 +52,23 @@ class UnifiedCallLogRepository(
     private val refreshGeneration = AtomicLong(0L)
     private val refreshMutex = Mutex()
 
+    /**
+     * #834: serializes every mutation of `sip_call_logs` and the transcript
+     * tables (insert, delete, clear-all), giving late transcript writes and
+     * deletes one total order instead of relying on ioScope scheduling
+     * (DESIGN-C 3.3).
+     */
+    private val historyWriteMutex = Mutex()
+
+    /** #834: epoch/tombstone policy shared with deletes (DESIGN-C 3.3). */
+    private val transcriptWriteGuard = TranscriptWriteGuard()
+
     private val _callLogs = MutableStateFlow<List<UnifiedCallRecord>>(emptyList())
     val callLogs: StateFlow<List<UnifiedCallRecord>> = _callLogs.asStateFlow()
+
+    /** #834: call ids that have a persisted transcript (Recents surface). */
+    private val _transcriptCallIds = MutableStateFlow<Set<Long>>(emptySet())
+    val transcriptCallIds: StateFlow<Set<Long>> = _transcriptCallIds.asStateFlow()
 
     private val favoritesGeneration = AtomicLong(0L)
     private val _favorites = MutableStateFlow<List<FavoriteContact>>(emptyList())
@@ -96,6 +116,16 @@ class UnifiedCallLogRepository(
         )
         db.execSQL(CALLER_LABELS_SCHEMA)
         db.execSQL(MERGED_CALL_SEQ_SCHEMA)
+        db.execSQL(SIP_CALL_TRANSCRIPT_META_SCHEMA)
+        db.execSQL(SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
+    }
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        // #834: FK enforcement is per connection; every open goes through this
+        // helper. The transcript deletes also run explicitly, so cascade is a
+        // backstop, not the primary mechanism (DESIGN-C 3.3).
+        db.execSQL("PRAGMA foreign_keys = ON")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -150,8 +180,13 @@ class UnifiedCallLogRepository(
                 // contact names, never a label the user set on this device.
                 val labeledSip = sipLogs?.map { applyPersonalLabel(it, callerLabels) }
                 val labeledMerged = merged.map { applyPersonalLabel(it, callerLabels) }
+                // #834: transcript availability for the Recents details surface.
+                // A failed read keeps the previous set (never an authoritative
+                // empty), same rule as the SIP rows above.
+                val transcriptIds = readTranscriptCallIds()
                 withContext(Dispatchers.Main.immediate) {
                     if (gen != refreshGeneration.get()) return@withContext
+                    if (transcriptIds != null) _transcriptCallIds.value = transcriptIds
                     _callLogs.value = HistoryPublication.visible(
                         previous = _callLogs.value,
                         sipLogs = labeledSip,
@@ -189,34 +224,185 @@ class UnifiedCallLogRepository(
         // call's enum name only (no new personal data). Callers with a live
         // UnifiedCallInfo pass its nameSource explicitly; the default keeps
         // any other caller on the pre-v3 UNKNOWN behaviour.
-        nameSource: CallerNameSource = CallerNameSource.UNKNOWN
+        nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
+        // #834: optional finished transcript. The row, meta and segments
+        // commit in ONE transaction after the bounded end-of-call drain
+        // (DESIGN-C 3.3/5.3). Rejected/missed calls pass none.
+        transcript: ClosedTranscript? = null
     ) {
+        // Captured on the caller thread: a delete/clear scheduled after this
+        // point bumps the epoch and rejects the transcript (the call row is
+        // still written, matching today's record-the-call behaviour).
+        val capturedEpoch = transcriptWriteGuard.currentEpoch()
         ioScope.launch {
-            val values = ContentValues().apply {
-                put("remote_number", remoteNumber)
-                put("remote_name", remoteName)
-                put("account_id", accountId)
-                put("account_label", accountLabel)
-                put("direction", direction.name)
-                put("timestamp_ms", timestampMs)
-                put("duration_sec", durationSec)
-                put("name_source", nameSource.name)
+            historyWriteMutex.withLock {
+                val db = writableDatabase
+                val values = ContentValues().apply {
+                    put("remote_number", remoteNumber)
+                    put("remote_name", remoteName)
+                    put("account_id", accountId)
+                    put("account_label", accountLabel)
+                    put("direction", direction.name)
+                    put("timestamp_ms", timestampMs)
+                    put("duration_sec", durationSec)
+                    put("name_source", nameSource.name)
+                }
+                db.beginTransaction()
+                try {
+                    val rowId = db.insert("sip_call_logs", null, values)
+                    check(rowId != -1L) { "sip_call_logs insert failed" }
+                    if (transcript != null && transcriptWriteGuard.mayWrite(rowId, capturedEpoch)) {
+                        writeTranscriptRows(db, rowId, transcript)
+                    }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
             }
-            writableDatabase.insert("sip_call_logs", null, values)
             refreshAll()
         }
     }
 
+    /**
+     * #834: idempotent lazy-create guard for a restored DB file that skipped
+     * onUpgrade (same pattern as assignMergedCallSeqs). No-op when the v5
+     * migration already created both tables.
+     */
+    private fun ensureTranscriptTables(db: SQLiteDatabase) {
+        db.execSQL(SIP_CALL_TRANSCRIPT_META_SCHEMA)
+        db.execSQL(SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
+    }
+
+    /**
+     * #834: meta + segments of one call. Caller owns the transaction.
+     */
+    private fun writeTranscriptRows(db: SQLiteDatabase, callId: Long, transcript: ClosedTranscript) {
+        ensureTranscriptTables(db)
+        val meta = transcript.meta.copy(segmentCount = transcript.segments.size)
+        val metaValues = ContentValues().apply {
+            put("call_id", callId)
+            put("requested", meta.requested)
+            put("actual", meta.actual)
+            put("fallback_reason", meta.fallbackReason)
+            put("evidence", meta.evidence)
+            put("rtf_summary", meta.rtfSummary)
+            put("gap_count", meta.gapCount)
+            put("segment_count", meta.segmentCount)
+            put("truncated", if (meta.truncated) 1 else 0)
+        }
+        db.insertWithOnConflict(
+            "sip_call_transcript_meta", null, metaValues, SQLiteDatabase.CONFLICT_REPLACE
+        )
+        for (segment in transcript.segments) {
+            val segmentValues = ContentValues().apply {
+                put("call_id", callId)
+                put("seq", segment.seq)
+                put("direction", segment.direction.name)
+                put("kind", segment.kind.name)
+                put("text", segment.text)
+                put("t_ms", segment.tMs)
+                put("end_ms", segment.endMs)
+            }
+            // insertOrThrow: a violating segment fails the whole transaction,
+            // including the call row (DESIGN-C 6.2 atomicity).
+            db.insertOrThrow("sip_call_transcript_segments", null, segmentValues)
+        }
+    }
+
+    /**
+     * #834: persisted transcript of one call, or null when it has none. A
+     * synchronous SQLite read: callers must stay off the main thread (same
+     * contract as [labelFor]).
+     */
+    fun transcriptForCall(callId: Long): ClosedTranscript? {
+        val meta = runCatching {
+            readableDatabase.rawQuery(
+                "SELECT requested, actual, fallback_reason, evidence, rtf_summary," +
+                    " gap_count, segment_count, truncated FROM sip_call_transcript_meta" +
+                    " WHERE call_id = ? LIMIT 1",
+                arrayOf(callId.toString())
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                TranscriptMeta(
+                    requested = cursor.getString(0),
+                    actual = cursor.getString(1),
+                    fallbackReason = cursor.getString(2),
+                    evidence = cursor.getString(3),
+                    rtfSummary = cursor.getString(4),
+                    gapCount = cursor.getInt(5),
+                    segmentCount = cursor.getInt(6),
+                    truncated = cursor.getInt(7) != 0,
+                )
+            }
+        }.getOrNull() ?: return null
+        val segments = mutableListOf<CaptionSegment>()
+        runCatching {
+            readableDatabase.rawQuery(
+                "SELECT seq, direction, kind, text, t_ms, end_ms" +
+                    " FROM sip_call_transcript_segments WHERE call_id = ?" +
+                    " ORDER BY t_ms, seq",
+                arrayOf(callId.toString())
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val direction = runCatching { CaptionDirection.valueOf(cursor.getString(1)) }
+                        .getOrNull() ?: continue
+                    val kind = runCatching { CaptionKind.valueOf(cursor.getString(2)) }
+                        .getOrNull() ?: continue
+                    segments.add(
+                        CaptionSegment(
+                            seq = cursor.getLong(0),
+                            direction = direction,
+                            kind = kind,
+                            text = cursor.getString(3).orEmpty(),
+                            tMs = cursor.getLong(4),
+                            endMs = cursor.getLong(5),
+                        )
+                    )
+                }
+            }
+        }
+        return ClosedTranscript(segments = segments, meta = meta)
+    }
+
+    /** #834: call ids with a transcript header; null when the read failed. */
+    private fun readTranscriptCallIds(): Set<Long>? = runCatching {
+        val ids = mutableSetOf<Long>()
+        readableDatabase.rawQuery(
+            "SELECT DISTINCT call_id FROM sip_call_transcript_meta",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) ids.add(cursor.getLong(0))
+        }
+        ids
+    }.getOrNull()
+
     fun clearSipCallLogs() {
+        // Synchronous epoch bump: a transcript write scheduled before this
+        // point is rejected inside its transaction (DESIGN-C 3.3).
+        transcriptWriteGuard.bumpEpoch()
         ioScope.launch {
-            writableDatabase.delete("sip_call_logs", null, null)
-            // #609 merged seq: a history wipe drops its seq rows too, so a
-            // repopulated history reseeds instead of inheriting stale seqs.
-            writableDatabase.delete(
-                "merged_call_seq",
-                "source = ?",
-                arrayOf(MergedSeqOrdering.SOURCE_SIP_CALL),
-            )
+            historyWriteMutex.withLock {
+                val db = writableDatabase
+                db.beginTransaction()
+                try {
+                    ensureTranscriptTables(db)
+                    // Explicit transcript deletes are primary; FK cascade is
+                    // the backstop (DESIGN-C 3.3).
+                    db.delete("sip_call_transcript_segments", null, null)
+                    db.delete("sip_call_transcript_meta", null, null)
+                    db.delete("sip_call_logs", null, null)
+                    // #609 merged seq: a history wipe drops its seq rows too, so a
+                    // repopulated history reseeds instead of inheriting stale seqs.
+                    db.delete(
+                        "merged_call_seq",
+                        "source = ?",
+                        arrayOf(MergedSeqOrdering.SOURCE_SIP_CALL),
+                    )
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            }
             refreshAll()
         }
     }
@@ -227,31 +413,46 @@ class UnifiedCallLogRepository(
 
     fun deleteCallRecords(records: List<UnifiedCallRecord>) {
         if (records.isEmpty()) return
+        // Synchronous epoch bump before the async delete: late transcript
+        // writes for these calls are rejected (DESIGN-C 3.3).
+        transcriptWriteGuard.bumpEpoch()
         ioScope.launch {
-            val localIds = records.mapNotNull { it.localDbId }
-            localIds.chunked(200).forEach { chunk ->
-                val placeholders = chunk.joinToString(",") { "?" }
-                writableDatabase.delete(
-                    "sip_call_logs",
-                    "id IN ($placeholders)",
-                    chunk.map { it.toString() }.toTypedArray()
-                )
-            }
+            historyWriteMutex.withLock {
+                val db = writableDatabase
+                val localIds = records.mapNotNull { it.localDbId }
+                if (localIds.isNotEmpty()) {
+                    db.beginTransaction()
+                    try {
+                        ensureTranscriptTables(db)
+                        localIds.chunked(200).forEach { chunk ->
+                            val placeholders = chunk.joinToString(",") { "?" }
+                            val args = chunk.map { it.toString() }.toTypedArray()
+                            db.delete("sip_call_transcript_segments", "call_id IN ($placeholders)", args)
+                            db.delete("sip_call_transcript_meta", "call_id IN ($placeholders)", args)
+                            db.delete("sip_call_logs", "id IN ($placeholders)", args)
+                            chunk.forEach { transcriptWriteGuard.tombstone(it) }
+                        }
+                        db.setTransactionSuccessful()
+                    } finally {
+                        db.endTransaction()
+                    }
+                }
 
-            val sysIds = records.mapNotNull { it.systemCallLogId }
-            if (sysIds.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(appContext) &&
-                ContextCompat.checkSelfPermission(appContext, Manifest.permission.WRITE_CALL_LOG)
-                == PackageManager.PERMISSION_GRANTED
-            ) {
-                sysIds.chunked(200).forEach { chunk ->
-                    if (!DefaultDialerHelper.isDefaultDialer(appContext)) return@forEach
-                    val placeholders = chunk.joinToString(",") { "?" }
-                    runCatching {
-                        appContext.contentResolver.delete(
-                            CallLog.Calls.CONTENT_URI,
-                            "${CallLog.Calls._ID} IN ($placeholders)",
-                            chunk.map { it.toString() }.toTypedArray()
-                        )
+                val sysIds = records.mapNotNull { it.systemCallLogId }
+                if (sysIds.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(appContext) &&
+                    ContextCompat.checkSelfPermission(appContext, Manifest.permission.WRITE_CALL_LOG)
+                    == PackageManager.PERMISSION_GRANTED
+                ) {
+                    sysIds.chunked(200).forEach { chunk ->
+                        if (!DefaultDialerHelper.isDefaultDialer(appContext)) return@forEach
+                        val placeholders = chunk.joinToString(",") { "?" }
+                        runCatching {
+                            appContext.contentResolver.delete(
+                                CallLog.Calls.CONTENT_URI,
+                                "${CallLog.Calls._ID} IN ($placeholders)",
+                                chunk.map { it.toString() }.toTypedArray()
+                            )
+                        }
                     }
                 }
             }
@@ -660,7 +861,7 @@ class UnifiedCallLogRepository(
 
     companion object {
         private const val DB_NAME = "evensteven.db"
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 5
 
         private val CALLER_LABELS_SCHEMA = """
             CREATE TABLE caller_labels (
@@ -690,17 +891,54 @@ class UnifiedCallLogRepository(
             )
         """.trimIndent()
 
+        // #834 (DESIGN-C 3.1): per-call transcript header. `evidence` is a
+        // nullable opaque actual-mode string from the backend (DESIGN-D
+        // checkStatus etc.); it is recorded, never parsed into a claim.
+        internal val SIP_CALL_TRANSCRIPT_META_SCHEMA = """
+            CREATE TABLE IF NOT EXISTS sip_call_transcript_meta (
+                call_id        INTEGER PRIMARY KEY,
+                requested      TEXT,
+                actual         TEXT,
+                fallback_reason TEXT,
+                evidence       TEXT,
+                rtf_summary    TEXT,
+                gap_count      INTEGER NOT NULL DEFAULT 0,
+                segment_count  INTEGER NOT NULL DEFAULT 0,
+                truncated      INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
+            )
+        """.trimIndent()
+
+        // #834 (DESIGN-C 3.1): FINAL and GAP segments only; the CHECKs are
+        // the storage-side proof that no partial ever reaches the DB.
+        internal val SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA = """
+            CREATE TABLE IF NOT EXISTS sip_call_transcript_segments (
+                call_id   INTEGER NOT NULL,
+                seq       INTEGER NOT NULL,
+                direction TEXT    NOT NULL CHECK (direction IN ('NEAR','FAR')),
+                kind      TEXT    NOT NULL CHECK (kind IN ('FINAL','GAP')),
+                text      TEXT    NOT NULL DEFAULT '',
+                t_ms      INTEGER NOT NULL CHECK (t_ms >= 0),
+                end_ms    INTEGER NOT NULL CHECK (end_ms >= t_ms),
+                PRIMARY KEY (call_id, seq),
+                FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
+            )
+        """.trimIndent()
+
         /**
          * Each key upgrades that version to the next: 1 -> 2 creates the
          * caller-label table (version 1 is the original schema, so that step
-         * is keyed at 1, never 2), 2 -> 3 adds sip_call_logs.name_source, and
+         * is keyed at 1, never 2), 2 -> 3 adds sip_call_logs.name_source,
          * 3 -> 4 creates the #609 merged_call_seq table (empty: existing
-         * rows are seeded by the first refresh publication after upgrade).
+         * rows are seeded by the first refresh publication after upgrade),
+         * and 4 -> 5 creates the #834 transcript tables (empty: rows arrive
+         * with calls recorded after the upgrade).
          */
         internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
             1 to listOf(CALLER_LABELS_SCHEMA),
             2 to listOf(SIP_NAME_SOURCE_ALTER),
-            3 to listOf(MERGED_CALL_SEQ_SCHEMA)
+            3 to listOf(MERGED_CALL_SEQ_SCHEMA),
+            4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
         )
 
     }

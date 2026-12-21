@@ -1,7 +1,12 @@
 package org.evensteven.phone.service
 
+import org.evensteven.phone.data.TranscriptSanitizer
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.CaptionsState
+import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.TranscriptMeta
+import org.evensteven.phone.sip.ActualModeEvidenceProvider
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.GapEvent
@@ -62,6 +67,13 @@ class CaptionPipeline(
     private val drainPollMs: Long = 10,
     /** Bound for the end-of-call drain (DESIGN-C 5.3: buffer + chunk + 250 ms). */
     private val stopDrainBoundMs: Long = 2000,
+    /**
+     * #834 durable-sink completion: called exactly once after the bounded
+     * end-of-call drain closed the backend and store. The transcript carries
+     * the sanitized persisted segments and the per-call metadata header; null
+     * only when building it failed (the call row is still written).
+     */
+    private val onFinalized: (ClosedTranscript?) -> Unit = {},
 ) : PcmTapSink {
 
     private val generation = AtomicLong(initialGeneration)
@@ -180,6 +192,9 @@ class CaptionPipeline(
     /** NEAR mute gate (privacy: muted microphone audio is never enqueued). */
     fun setNearMuted(muted: Boolean) {
         tapNearMuted(callKey, muted)
+        // The NEAR partial is no longer being spoken: clear it now (old
+        // finals stay), so muted audio never leaves a live Speaker-1 line.
+        if (muted) store.clearPartial(org.evensteven.phone.model.CaptionDirection.NEAR)
     }
 
     /** Coordinator generation boundary (connect, hold, resume, rebind, end). */
@@ -188,8 +203,14 @@ class CaptionPipeline(
         queue.setGeneration(value)
     }
 
-    /** Decoder state for the live UI skeleton. */
+    /** Decoder state for the live UI skeleton; a can't-keep-up pause is a generation boundary. */
     fun setCaptionState(state: CaptionsState) {
+        if (state == CaptionsState.PAUSED_CANT_KEEP_UP) {
+            // DESIGN-C 5.2/5.4: the pause is a generation boundary, so
+            // callbacks for audio the decoder will never decode are dropped.
+            val bumped = generation.incrementAndGet()
+            queue.setGeneration(bumped)
+        }
         store.setState(state)
     }
 
@@ -279,9 +300,51 @@ class CaptionPipeline(
     private fun finishCall() {
         if (!closedFired.compareAndSet(false, true)) return
         runCatching { queue.close() }
+        // Capture the bound backend and its evidence BEFORE stopping it.
+        val actualId = runCatching { engine.activeBackend()?.id }.getOrNull()
+        val evidence = runCatching {
+            (engine.activeBackend() as? ActualModeEvidenceProvider)?.actualModeEvidence()
+        }.getOrNull()
         runCatching { engine.stop() }
         runCatching { store.close() }
+        val transcript = runCatching { buildTranscript(actualId, evidence) }.getOrNull()
+        // Consumers (the call-history row write) see the finished transcript
+        // before awaiters unblock.
+        runCatching { onFinalized(transcript) }
         closed.countDown()
+    }
+
+    /**
+     * #834: the finished transcript for the call log. Sanitizing (caps, gap
+     * merge, clamping, seq re-base) happens here, once, on the drain thread;
+     * the store only accumulated the durable sink.
+     */
+    private fun buildTranscript(
+        actualId: TranscriptionBackendId?,
+        evidence: String?,
+    ): ClosedTranscript {
+        val sanitized = TranscriptSanitizer.sanitize(store.persistedSegments())
+        val fallbackReason = when {
+            actualId == null -> "no engine available"
+            requested != null && actualId != requested -> "requested engine unavailable"
+            else -> null
+        }
+        val meta = TranscriptMeta(
+            // Settings value at call start (AUTO when no explicit engine).
+            requested = requested?.name ?: CaptionsEngine.AUTO.name,
+            actual = actualId?.name,
+            fallbackReason = fallbackReason,
+            evidence = evidence,
+            // RTF summary arrives with the real engines' telemetry (slice F/H);
+            // never invented here.
+            rtfSummary = null,
+            // Post-merge persisted gap rows (the sanitizer merged same-direction
+            // GAPs within 500 ms), consistent with segmentCount.
+            gapCount = sanitized.segments.count { it.kind == org.evensteven.phone.model.CaptionKind.GAP },
+            segmentCount = sanitized.segments.size,
+            truncated = sanitized.truncated || store.persistenceOverflowed(),
+        )
+        return ClosedTranscript(segments = sanitized.segments, meta = meta)
     }
 
 

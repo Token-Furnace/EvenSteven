@@ -66,6 +66,35 @@ data class LiveCaptions(
 )
 
 /**
+ * Per-call captions metadata persisted next to the transcript (#834,
+ * DESIGN-C 3.1). [requested] is the settings value at call start, [actual] the
+ * engine/mode that really ran, [fallbackReason] a typed reason when they
+ * differ. [evidence] carries opaque actual-mode evidence strings from the
+ * backend (for example `checkStatus=AVAILABLE`); it is never parsed for
+ * display claims, only recorded. [rtfSummary] is a numeric summary
+ * ("p50=0.31 p95=0.72 max=0.98"), never transcript text.
+ */
+data class TranscriptMeta(
+    val requested: String? = null,
+    val actual: String? = null,
+    val fallbackReason: String? = null,
+    val evidence: String? = null,
+    val rtfSummary: String? = null,
+    val gapCount: Int = 0,
+    val segmentCount: Int = 0,
+    val truncated: Boolean = false,
+)
+
+/**
+ * A finished transcript as written to (and read from) the call log: the
+ * sanitized persisted segments plus their per-call metadata header.
+ */
+data class ClosedTranscript(
+    val segments: List<CaptionSegment> = emptyList(),
+    val meta: TranscriptMeta = TranscriptMeta(),
+)
+
+/**
  * User-selectable captions engine (#834, DESIGN-C 4.2).
  *
  * [AUTO] resolves by availability at call start; the concrete backends are

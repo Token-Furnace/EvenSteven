@@ -172,4 +172,36 @@ class CaptionStoreTest {
         store.onFinal(key(), "closed utterance")
         assertEquals(1, updates.size)
     }
+
+    @Test
+    fun durableSinkKeepsEverySegmentBeyondTheLiveWindow() {
+        val store = buildStore()
+        repeat(150) { i ->
+            store.onFinal(key(utterance = i.toLong(), capturedAtMs = 1000L + i), "line-$i")
+        }
+        val persisted = store.persistedSegments()
+        // The live window is bounded at 100; the durable sink is not.
+        assertEquals(100, store.snapshot().segments.size)
+        assertEquals(150, persisted.size)
+        assertEquals("line-0", persisted.first().text)
+        assertEquals("line-149", persisted.last().text)
+        assertEquals(false, store.persistenceOverflowed())
+        assertEquals(false, store.isClosed())
+    }
+
+    @Test
+    fun durableSinkRecordsGapsAndFlagsOverflowAtItsBound() {
+        val store = buildStore()
+        store.onGap(key(capturedAtMs = 1500L), "overflow", spanMs = 250L)
+        assertEquals(1, store.persistedSegments().count { it.kind == CaptionKind.GAP })
+        val gap = store.persistedSegments().single()
+        assertEquals(CaptionKind.GAP, gap.kind)
+        assertEquals(250L, gap.endMs - gap.tMs)
+
+        repeat(4200) { i ->
+            store.onFinal(key(utterance = i.toLong(), capturedAtMs = 2000L + i), "x$i")
+        }
+        assertEquals(4096, store.persistedSegments().size)
+        assertTrue(store.persistenceOverflowed())
+    }
 }

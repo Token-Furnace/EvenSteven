@@ -82,12 +82,14 @@ class CaptionPipelineTest {
         val backend: FakeCaptionBackend,
         val store: CaptionSink,
         val live: CopyOnWriteArrayList<LiveCaptions>,
+        val finalized: CopyOnWriteArrayList<org.evensteven.phone.model.ClosedTranscript?>,
     )
 
     private fun harness(wav: PcmChunkSink? = null): Harness {
         val backendRef = AtomicReference<FakeCaptionBackend>()
         val storeRef = AtomicReference<CaptionSink>()
         val live = CopyOnWriteArrayList<LiveCaptions>()
+        val finalized = CopyOnWriteArrayList<org.evensteven.phone.model.ClosedTranscript?>()
         val pipeline = CaptionPipeline(
             callKey = "callA",
             connectElapsedMs = 0L,
@@ -100,8 +102,9 @@ class CaptionPipelineTest {
             nowMs = { System.nanoTime() / 1_000_000 },
             debugWavSink = wav,
             drainPollMs = 2,
+            onFinalized = { finalized.add(it) },
         )
-        return Harness(pipeline, backendRef.get(), storeRef.get(), live)
+        return Harness(pipeline, backendRef.get(), storeRef.get(), live, finalized)
     }
 
     private fun waitUntil(timeoutMs: Long = 5000, condition: () -> Boolean) {
@@ -234,5 +237,33 @@ class CaptionPipelineTest {
         Thread.sleep(50)
         assertEquals(afterStop, h.backend.pushed.get())
         assertFalse(h.pipeline.isRunning)
+    }
+
+    @Test
+    fun stopFinalizesTranscriptWithMetadataAfterTheBoundedDrain() {
+        // DESIGN-C 5.3: the finished transcript (segments + per-call metadata)
+        // is handed over exactly once, after the drain, before awaitClosed.
+        val h = harness()
+        h.pipeline.start()
+        repeat(12) { feedTone(h.pipeline, PcmTapDirection.NEAR, 800) }
+        waitUntil { h.pipeline.snapshotCaptions().segments.isNotEmpty() }
+        close(h)
+
+        val transcript = h.finalized.single()
+        assertNotNull(transcript)
+        transcript!!
+        assertTrue(transcript.segments.isNotEmpty())
+        assertTrue(transcript.segments.all { it.kind == CaptionKind.FINAL })
+        // AUTO was requested (no explicit engine) and Moonshine really bound.
+        assertEquals("AUTO", transcript.meta.requested)
+        assertEquals(TranscriptionBackendId.MOONSHINE.name, transcript.meta.actual)
+        assertEquals(null, transcript.meta.fallbackReason)
+        assertEquals(null, transcript.meta.evidence)
+        assertEquals(null, transcript.meta.rtfSummary)
+        assertEquals(0, transcript.meta.gapCount)
+        assertEquals(transcript.segments.size, transcript.meta.segmentCount)
+        assertFalse(transcript.meta.truncated)
+        // seq is re-based in capture order.
+        assertEquals(transcript.segments.indices.map { it.toLong() }, transcript.segments.map { it.seq })
     }
 }
