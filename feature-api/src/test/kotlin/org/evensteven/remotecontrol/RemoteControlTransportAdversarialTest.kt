@@ -227,6 +227,20 @@ class RemoteControlTransportAdversarialTest {
         }
     }
 
+    /**
+     * Polls [block] until it returns non-null, bounded by [timeoutMs]; returns
+     * null on expiry so the caller fails the test instead of waiting forever.
+     */
+    private fun <T> pollUntil(timeoutMs: Long, block: () -> T?): T? {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        while (true) {
+            val v = try { block() } catch (_: Throwable) { null }
+            if (v != null) return v
+            if (System.nanoTime() >= deadline) return null
+            Thread.sleep(20)
+        }
+    }
+
     private fun str(bytes: ByteArray): String = String(bytes, Charsets.UTF_8)
 
     /** Minimal extractor for a top-level string field in the pipeline's flat response. */
@@ -302,6 +316,10 @@ class RemoteControlTransportAdversarialTest {
             val out = s.getOutputStream()
             out.write(frame, 0, 2) // first 2 of 4 header bytes only
             out.flush()
+            // Intentional slow-client pacing (the adversarial input itself): a
+            // latch/poll cannot create the mid-frame pause, and the gap is far
+            // under the server's 30 s read timeout, so a bounded pacing sleep
+            // keeps the split-read scenario without a hang risk.
             Thread.sleep(300)
             out.write(frame, 2, frame.size - 2) // rest of header + payload
             out.flush()
@@ -346,11 +364,20 @@ class RemoteControlTransportAdversarialTest {
             try { s.setSoLinger(true, 0) } catch (_: Throwable) {} // abrupt RST-style close
             s.close()
         }
-        Thread.sleep(200)
 
-        // Next client on a new connection must be served normally.
+        // Next client on a new connection must be served normally. Instead of a
+        // fixed cleanup sleep, poll until the server serves the next client
+        // (bounded); expiry fails the test.
         val env2 = signEnvelope(fx, requestId = "trunc-2", nonce = "trunc-nonce-2")
-        val json = str(request(server.boundPort, RemoteControlEnvelopeJson.encode(env2).toByteArray(Charsets.UTF_8)))
+        val json = str(
+            pollUntil<ByteArray>(10_000L) {
+                try {
+                    request(server.boundPort, RemoteControlEnvelopeJson.encode(env2).toByteArray(Charsets.UTF_8))
+                } catch (_: Throwable) {
+                    null
+                }
+            } ?: throw AssertionError("next client after truncated frame was not served within 10s"),
+        )
         assertTrue("next client after truncated frame should get a normal response, got: $json", json.contains("\"result\""))
         assertEquals(1, counter.get())
         assertTrue("server should still be running", server.isRunning)
@@ -701,7 +728,10 @@ class RemoteControlTransportAdversarialTest {
             for (b in frame) {
                 out.write(b.toInt() and 0xFF)
                 out.flush()
-                Thread.sleep(1) // force one byte per TCP write/segment
+                // Pacing sleep keeps one byte per TCP write/segment (the
+                // adversarial input); total pacing is frame.size ms, far under
+                // the server's 30 s read timeout and the test's 30 s timeout.
+                Thread.sleep(1)
             }
             val json = str(readFrame(s))
             assertTrue("UTF-8 frame should be accepted, got: $json", json.contains("\"result\""))

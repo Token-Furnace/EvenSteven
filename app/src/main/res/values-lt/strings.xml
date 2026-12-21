@@ -238,6 +238,13 @@
     <string name="ts_embedded_connected">Prisijungta (%1$s) • VPN lizdas laisvas</string>
     <string name="ts_embedded_error">Klaida: %1$s</string>
     <string name="ts_embedded_off_system_vpn">Išjungta (naudojamas sistemos VPN)</string>
+    <string name="sip_account_video_subtitle">Leisti vaizdo skambučius šioje paskyroje</string>
+    <string name="sip_account_video_info">Kodėl nėra vaizdo?</string>
+    <string name="sip_video_why_body">%1$s nepriima vaizdo skambučių. Vaizdo skambučiai šioje paskyroje bus tik garsas.</string>
+    <string name="sip_video_recorded_answer">Jų įrašytas atsakymas į vaizdo pasiūlymą: %1$s</string>
+    <string name="sip_video_not_evensteven">Tai yra %1$s apribojimas, o ne EvenSteven</string>
+    <string name="sip_video_support_message">Sveiki, %1$s pagalba, įjunkite SIP vaizdo skambučius mano paskyroje. Kai siūlomas vaizdas, jūsų serveriai atsako %2$s. Ačiū.</string>
+    <string name="sip_video_open_portal">Atidarykite pagalbos užklausą %1$s klientų portale ir įklijuokite šią žinutę.</string>
     <string name="ts_embedded_sign_in">Prisijungti</string>
     <string name="ts_embedded_login_explainer">Norėdami prisijungti prie Tailnet, atidarykite naršyklę arba nukopijuokite žemiau esančią nuorodą. Įrenginio prieglobos vardas ir valdymo URL nustatomi konfigūracijoje.</string>
     <string name="ts_embedded_copy">Kopijuoti</string>

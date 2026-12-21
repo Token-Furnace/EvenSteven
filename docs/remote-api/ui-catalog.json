@@ -30,14 +30,14 @@
     },
     {
       "area": "settings-accounts-network",
-      "entries": 85
+      "entries": 89
     },
     {
       "area": "settings-main",
       "entries": 162
     }
   ],
-  "entryCount": 635,
+  "entryCount": 639,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -2903,7 +2903,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:771",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:916",
       "dataSource": "moveAudioCodecDown(list, index)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:139",
       "enginePaths": {
@@ -2912,7 +2912,7 @@
         "parity": "identical"
       },
       "conditions": "Enabled only when index < lastIndex; swaps the row with the next one.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:771",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:916",
       "area": "settings-accounts-network"
     },
     {
@@ -2934,7 +2934,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:760",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:905",
       "dataSource": "moveAudioCodecUp(list, index)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:130",
       "enginePaths": {
@@ -2943,7 +2943,7 @@
         "parity": "identical"
       },
       "conditions": "Enabled only when index > 0; swaps the row with the previous one.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:760",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:905",
       "area": "settings-accounts-network"
     },
     {
@@ -3053,7 +3053,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:804",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:949",
       "dataSource": "onDismiss callback",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:804",
       "enginePaths": {
@@ -3062,7 +3062,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Discards codec edits and closes the dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:804",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:949",
       "area": "settings-accounts-network"
     },
     {
@@ -3113,7 +3113,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:797",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:942",
       "dataSource": "codecs list",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:797",
       "enginePaths": {
@@ -3122,7 +3122,7 @@
         "parity": "identical"
       },
       "conditions": "Enabled only when at least one codec row exists; calls onSave(codecs).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:797",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:942",
       "area": "settings-accounts-network"
     },
     {
@@ -9484,7 +9484,7 @@
         "tap: dismiss dialog without side effects"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:420",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:433",
       "dataSource": "ThreadUiEvent.ActionDismissed",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:257",
       "enginePaths": {
@@ -9493,7 +9493,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "dismissButton of the AlertDialog; confirmButton is empty.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:420",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:433",
       "area": "messages"
     },
     {
@@ -9514,7 +9514,7 @@
         "tap: copy body to clipboard, show copied toast, dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:366",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:379",
       "dataSource": "MessageItemUi.body",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:100",
       "enginePaths": {
@@ -9544,7 +9544,7 @@
         "tap: delete single message and dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:387",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:400",
       "dataSource": "MessageItemUi.id -> VoipMessageRepository.deleteMessage",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:152",
       "enginePaths": {
@@ -17711,6 +17711,64 @@
       "area": "settings-main"
     },
     {
+      "id": "settings_sip_account_video_info_close",
+      "parent": "settings_sip_account_video_info_button",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823",
+      "dataSource": "sheet visibility state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823",
+      "enginePaths": {
+        "baresip": "none (UI permission flag)",
+        "linphone": "none (UI permission flag)",
+        "parity": "engine-neutral",
+        "parityNote": "no engine effect"
+      },
+      "conditions": "Inside the Why-no-video sheet; dismisses it.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823",
+      "area": "settings-accounts-network"
+    },
+    {
+      "id": "settings_sip_account_video_info_copy",
+      "parent": "settings_sip_account_video_info_button",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.copy",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
+      "dataSource": "support message text (clipboard)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
+      "enginePaths": {
+        "baresip": "none (UI permission flag)",
+        "linphone": "none (UI permission flag)",
+        "parity": "engine-neutral",
+        "parityNote": "no engine effect"
+      },
+      "conditions": "Inside the Why-no-video sheet; copies the support message.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
+      "area": "settings-accounts-network"
+    },
+    {
       "id": "settings_delete_line_confirm_dialog",
       "parent": "settings_sip_card",
       "kind": "dialog",
@@ -18248,6 +18306,69 @@
       "area": "settings-main"
     },
     {
+      "id": "settings_sip_account_video_checkbox",
+      "parent": "sip_account_editor_dialog",
+      "kind": "switch",
+      "role": "Switch",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.video; R.string.sip_account_video_subtitle",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "video"
+      },
+      "states": [
+        "checked",
+        "unchecked"
+      ],
+      "actions": [
+        "toggle"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:424",
+      "dataSource": "SipAccount.videoEnabled (editor form state via sipVideoControlPresentation)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:424",
+      "enginePaths": {
+        "baresip": "none (UI permission flag)",
+        "linphone": "none (UI permission flag)",
+        "parity": "engine-neutral",
+        "parityNote": "gates later video-button visibility (slices 4-5); no engine effect in this slice"
+      },
+      "conditions": "Shown when the account provider is not recorded video-unsupported (#750 Part B); hidden for voip.ms-class domains.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:424",
+      "area": "settings-accounts-network"
+    },
+    {
+      "id": "settings_sip_account_video_info_button",
+      "parent": "sip_account_editor_dialog",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sip_account_video_info; R.string.sip_video_why_body; R.string.sip_video_recorded_answer; R.string.sip_video_not_evensteven; R.string.sip_video_support_message; R.string.sip_video_open_portal",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_unsupported_provider"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:428",
+      "dataSource": "VideoCapabilityPolicy.videoCapability(domain) == UNSUPPORTED",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:428",
+      "enginePaths": {
+        "baresip": "none (UI permission flag)",
+        "linphone": "none (UI permission flag)",
+        "parity": "engine-neutral",
+        "parityNote": "no engine effect; informational only"
+      },
+      "conditions": "Shown instead of the video checkbox when the provider is recorded video-unsupported; opens the Why-no-video sheet (its strings ride in this label).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:428",
+      "area": "settings-accounts-network"
+    },
+    {
       "id": "sip_account_editor_auth_username_field",
       "parent": "sip_account_editor_dialog",
       "kind": "text_field",
@@ -18297,7 +18418,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:681",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:749",
       "dataSource": "onDismiss callback",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:681",
       "enginePaths": {
@@ -18306,7 +18427,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Discards edits and closes the dialog. No account delete action exists in this editor (delete lives on the account card).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:681",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:749",
       "area": "settings-accounts-network"
     },
     {
@@ -18681,7 +18802,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:630",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:690",
       "dataSource": "form validity (username, domain, transport, mediaEncryption)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:282",
       "enginePaths": {
@@ -18690,7 +18811,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Enabled only when username and domain are non-blank AND transport != null AND mediaEncryption != null. On tap builds a SipAccount copy: trimmed username/authUsername/domain/outboundProxy/proxy host/username, verbatim passwords, parsed port, proxy type/port/auth, transport, preset, tailnet switch, requiresPolicyReview=false, effective mandatory flag.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:630",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:690",
       "area": "settings-accounts-network"
     },
     {
@@ -19286,7 +19407,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:188",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:232",
       "dataSource": "ProviderPreset",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:58",
       "enginePaths": {
@@ -19317,16 +19438,16 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:412",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:631",
       "dataSource": "local showSignalingProxyPassword state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:110",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:631",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "Trailing Visibility/VisibilityOff icon toggles password masking.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:421",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:631",
       "area": "settings-accounts-network"
     },
     {

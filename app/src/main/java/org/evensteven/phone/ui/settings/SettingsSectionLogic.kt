@@ -11,8 +11,12 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.model.AudioOnlyProviderPolicy
 import org.evensteven.phone.sip.EngineSelection
+import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sip.VideoCapability
+import org.evensteven.phone.sip.VideoCapabilityPolicy
 import org.evensteven.phone.model.SignalingProxyType
 
 /**
@@ -205,7 +209,11 @@ data class SipPresetApplication(
     val portText: String,
     val transport: SipTransport,
     val useEmbeddedTailscale: Boolean,
-    val displayName: String
+    val displayName: String,
+    // Issue #750 Part B: video default for a NEW account under this preset,
+    // from the effective domain's catalogue capability (see
+    // defaultVideoEnabledForNewAccount).
+    val videoEnabledDefault: Boolean
 )
 
 /** Applies [preset] to the current editor [currentDomain]/[currentDisplayName] values. */
@@ -213,18 +221,88 @@ fun applySipPreset(
     preset: ProviderPreset,
     currentDomain: String,
     currentDisplayName: String
-): SipPresetApplication = SipPresetApplication(
-    preset = preset,
-    domain = if (preset.defaultDomain.isNotEmpty()) preset.defaultDomain else currentDomain,
-    portText = preset.defaultPort.toString(),
-    transport = preset.defaultTransport,
-    useEmbeddedTailscale = preset == ProviderPreset.TAILSCALE_PBX,
-    displayName = if (currentDisplayName.isBlank() && preset != ProviderPreset.CUSTOM) {
-        preset.brandName
-    } else {
-        currentDisplayName
-    }
+): SipPresetApplication {
+    val effectiveDomain = if (preset.defaultDomain.isNotEmpty()) preset.defaultDomain else currentDomain
+    return SipPresetApplication(
+        preset = preset,
+        domain = effectiveDomain,
+        portText = preset.defaultPort.toString(),
+        transport = preset.defaultTransport,
+        useEmbeddedTailscale = preset == ProviderPreset.TAILSCALE_PBX,
+        displayName = if (currentDisplayName.isBlank() && preset != ProviderPreset.CUSTOM) {
+            preset.brandName
+        } else {
+            currentDisplayName
+        },
+        videoEnabledDefault = defaultVideoEnabledForNewAccount(
+            VideoCapabilityPolicy.videoCapability(effectiveDomain)
+        )
+    )
+}
+
+/**
+ * Issue #750 Part B: editor presentation of the per-account video control.
+ * [savedVideoEnabled] is what Save writes before any user toggle (the
+ * editor's form state starts at [checkboxChecked]).
+ */
+data class SipVideoControlPresentation(
+    val showCheckbox: Boolean,
+    val showInfoButton: Boolean,
+    val checkboxChecked: Boolean,
+    val savedVideoEnabled: Boolean
 )
+
+/** New-account video default by catalogue capability: SUPPORTED on, else off. */
+fun defaultVideoEnabledForNewAccount(capability: VideoCapability): Boolean =
+    capability == VideoCapability.SUPPORTED
+
+/**
+ * Editor rule for the video control (issue #750 Part B):
+ * - UNSUPPORTED (new or existing, any stored value): info button only, no
+ *   checkbox, Save always writes false;
+ * - otherwise checkbox shown: new accounts start at
+ *   [defaultVideoEnabledForNewAccount], existing accounts keep stored.
+ */
+fun sipVideoControlPresentation(
+    capability: VideoCapability,
+    isNewAccount: Boolean,
+    storedVideoEnabled: Boolean
+): SipVideoControlPresentation {
+    if (capability == VideoCapability.UNSUPPORTED) {
+        return SipVideoControlPresentation(
+            showCheckbox = false,
+            showInfoButton = true,
+            checkboxChecked = false,
+            savedVideoEnabled = false
+        )
+    }
+    val initial = if (isNewAccount) {
+        defaultVideoEnabledForNewAccount(capability)
+    } else {
+        storedVideoEnabled
+    }
+    return SipVideoControlPresentation(
+        showCheckbox = true,
+        showInfoButton = false,
+        checkboxChecked = initial,
+        savedVideoEnabled = initial
+    )
+}
+
+/**
+ * Display name for a known video-unsupported provider domain, or null when
+ * the domain is not a recorded audio-only provider. The classifier is the
+ * single [AudioOnlyProviderPolicy] rule shared with persistence/engines.
+ */
+fun unsupportedVideoProviderName(domain: String?): String? =
+    if (AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)) "VoIP.ms" else null
+
+/**
+ * The recorded provider answer shown in the "Why no video?" sheet: the
+ * engine-neutral SIP display form of the 488 media rejection.
+ */
+fun recordedVideoRejectionAnswer(): String =
+    SipEndReason(code = 488, phrase = "Not Acceptable Here", server = null, raw = "").display
 
 /** Digits-only filter applied to every port text-field change. */
 fun filterPortInput(input: String): String = input.filter { ch -> ch in '0'..'9' }

@@ -230,6 +230,13 @@
     <string name="ts_embedded_connected">Conectado (%1$s) • Sin usar ranura VPN</string>
     <string name="ts_embedded_error">Error: %1$s</string>
     <string name="ts_embedded_off_system_vpn">Desactivado (VPN del sistema en uso)</string>
+    <string name="sip_account_video_subtitle">Permitir videollamadas en esta cuenta</string>
+    <string name="sip_account_video_info">¿Por qué no hay video?</string>
+    <string name="sip_video_why_body">%1$s no acepta videollamadas. Las videollamadas de esta cuenta serán solo de audio.</string>
+    <string name="sip_video_recorded_answer">Su respuesta registrada a una oferta de video: %1$s</string>
+    <string name="sip_video_not_evensteven">Esta es una limitación de %1$s, no de EvenSteven</string>
+    <string name="sip_video_support_message">Hola, equipo de soporte de %1$s: por favor activen las videollamadas SIP en mi cuenta. Cuando se ofrece video, sus servidores responden %2$s. Gracias.</string>
+    <string name="sip_video_open_portal">Abra un ticket de soporte en el portal de clientes de %1$s y pegue este mensaje.</string>
     <string name="ts_embedded_sign_in">Iniciar sesión</string>
     <string name="ts_embedded_login_explainer">Para iniciar sesión en tu Tailnet, abre el navegador o copia el enlace siguiente. El nombre del dispositivo y la URL de control se configuran en Configurar.</string>
     <string name="ts_embedded_copy">Copiar</string>

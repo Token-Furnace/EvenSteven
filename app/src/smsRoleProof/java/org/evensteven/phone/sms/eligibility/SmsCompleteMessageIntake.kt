@@ -234,13 +234,18 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                 try {
                     val complete = receive(context, intent, durable = true) as? IntakeOutcome.Complete
                     if (complete != null) delivery(context, complete)
-                } catch (_: RuntimeException) {
-                    // No claimed outcome or retry after an unknown write.
+                } catch (e: RuntimeException) {
+                    // No claimed outcome or retry after an unknown write —
+                    // but the failure category is recorded (the deferred
+                    // item in docs/SMS-ROLE-DUTIES.md), never the payload.
+                    log.logSafely("RECEIVER_EXCEPTION category=receiver error=${e.javaClass.simpleName}")
                 } finally {
                     pending.finish()
                 }
             }
-        } catch (_: RejectedExecutionException) {
+        } catch (e: RejectedExecutionException) {
+            // Worker saturated: the intake is dropped, recorded by category.
+            log.logSafely("RECEIVER_REJECTED category=receiver error=${e.javaClass.simpleName}")
             pending.finish()
         }
     }

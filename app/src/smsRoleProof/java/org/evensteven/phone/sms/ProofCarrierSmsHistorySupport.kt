@@ -212,6 +212,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 }
             },
             multipartBodies = parts,
+            log = org.evensteven.phone.sms.eligibility.smsRoleLogger,
         )
         val dispatcher = OutgoingSmsDispatcher(
             SmsSubscriptionResolver { id -> if (id == subscriptionId) sender else null },
@@ -270,6 +271,12 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
         }
         context.contentResolver.insert(Telephony.Sms.CONTENT_URI, values)
+    }.onFailure {
+        // Category only: no address/body is ever logged from a provider row.
+        android.util.Log.w(
+            LOG_TAG,
+            "carrier provider row insert failed category=${it.javaClass.simpleName}",
+        )
     }.getOrNull()
 
     private fun updateRow(
@@ -280,6 +287,14 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         if (row == null) return
         runCatching {
             context.contentResolver.update(row, ContentValues().apply(change), null, null)
+        }.onFailure {
+            // The FAILED marking (or delivery completion) did not land:
+            // record the category so the row stuck showing "sending" is
+            // diagnosable instead of failing silently. Category only.
+            android.util.Log.w(
+                LOG_TAG,
+                "carrier provider row update failed category=${it.javaClass.simpleName}",
+            )
         }
     }
 
@@ -300,6 +315,13 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 "${Telephony.Sms.TYPE} = ${Telephony.Sms.MESSAGE_TYPE_OUTBOX}" +
                     if (skip.isEmpty()) "" else " AND ${Telephony.Sms._ID} NOT IN (${skip.joinToString(",")})",
                 null,
+            )
+        }.onFailure {
+            // Abandoned outbox rows would keep showing "sending" forever:
+            // record the category instead of swallowing the failure.
+            android.util.Log.w(
+                LOG_TAG,
+                "carrier abandoned outbox cleanup failed category=${it.javaClass.simpleName}",
             )
         }
     }
@@ -485,6 +507,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     }
 
     private companion object {
+        const val LOG_TAG = "EvenStevenCarrierSms"
         const val MAX_ROWS = 500
         const val MAX_BLOCKED_ROWS = 500
         const val ERROR_UNCONFIRMED = 9001

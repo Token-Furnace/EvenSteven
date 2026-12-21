@@ -156,7 +156,10 @@ internal class DurableSmsDelivery(
         val alerted = acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT &&
             allowedByPolicy && roleHeld("delivery") && try {
             postSavedAlert(identity)
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
+            // The message is stored, but the user-facing alert failed:
+            // record the category so the silent alert loss is diagnosable.
+            log.logSafely("ALERT_FAILED category=delivery error=${e.javaClass.simpleName}")
             false
         }
         return DurableDeliveryResult(DeliveryStatus.STORED, alerted)
