@@ -60,7 +60,13 @@ data class SipAccount(
     val mediaEncryptionMandatory: Boolean = false,
     val registerExpirySec: Int = 180,
     val keepAliveIntervalSec: Int = 25,
-    val requiresPolicyReview: Boolean = false
+    val requiresPolicyReview: Boolean = false,
+    // Per-account ntfy topic URL for the voip.ms webhook mailbox (#738):
+    // a secret like a token, null = mailbox off for that line. The
+    // encrypted per-account store in SipAccountRepository is the source
+    // of truth; this field carries the value on the model and is never
+    // rendered by toString below.
+    val ntfyTopicUrl: String? = null
 ) {
     val cleanUser: String
         get() = username.trim().substringBefore('@')
@@ -103,7 +109,8 @@ data class SipAccount(
             " mediaEncryptionMandatory=$mediaEncryptionMandatory," +
             " registerExpirySec=$registerExpirySec," +
             " keepAliveIntervalSec=$keepAliveIntervalSec," +
-            " requiresPolicyReview=$requiresPolicyReview)"
+            " requiresPolicyReview=$requiresPolicyReview," +
+            " ntfyTopicUrl=<redacted>)"
 }
 
 data class AccountStatus(
