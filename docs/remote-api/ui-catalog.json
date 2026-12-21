@@ -7213,7 +7213,7 @@
       "role": "call_detail",
       "label": {
         "text": "call.detailBadge",
-        "stringResource": null,
+        "stringResource": "R.string.in_call_connection_lost",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -17720,7 +17720,7 @@
         "click -> onEditClick(acc) -> editingSip = acc; isCreatingSip = true (opens xref_sip_account_editor_dialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:287",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:305",
       "dataSource": "SipAccount",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:389",
       "enginePaths": {
