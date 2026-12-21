@@ -206,10 +206,14 @@ def scrub_value(value: Any, key: Optional[str] = None) -> Any:
     if isinstance(value, str):
         if key is not None and _id_key(key):
             if "keyid" in _norm(key):
+                if any(sub in _fold(value) for sub in _STRONG_SUBSTR):
+                    return REDACTED
                 return value
             t = _fold(value)
             if (_PEM_RE.search(value) or _BEARER_RE.match(t)
                     or _BASE64_LONG_RE.search(t) or _HEX_LONG_RE.search(t)):
+                return REDACTED
+            if any(sub in t for sub in _STRONG_SUBSTR):
                 return REDACTED
             return value
         return scrub_text(value)
@@ -279,6 +283,15 @@ _SECRET_WORD_BOUNDARY = re.compile(
     r"pem|bearer|basic|digest|cookie|authorization|messagetext|message|msg|body|sms|"
     r"snippet|preview|lastmessage|payload|pin|realm|sipuser|authuser)\b")
 
+# concatenated/one-token secrets under innocent keys (seat C BLOCKER #2):
+# word-boundary misses supersecretpassword/password123/authtoken123; substring
+# match fail-closed REDACTs them (over-redaction acceptable, never a leak).
+# "token" itself stays word-boundary-only so legit action names like
+# token-refresh survive; auth*/secret* concatenations still caught.
+_STRONG_SUBSTR = ("password", "passwd", "secret", "privatekey", "apikey",
+                  "credential", "passphrase", "bearer", "authorization", "cookie",
+                  "authuser", "sipuser", "realm", "auth")
+
 
 def _enum_ok(value: Any, allowed: frozenset) -> bool:
     return isinstance(value, str) and value in allowed
@@ -288,6 +301,9 @@ def _free_str_ok(value: Any) -> bool:
     if not isinstance(value, str) or not FREE_CHARSET.match(value):
         return False
     if _SECRET_WORD_BOUNDARY.search(value):
+        return False
+    folded = value.casefold()
+    if any(s in folded for s in _STRONG_SUBSTR):
         return False
     return True
 
@@ -500,7 +516,7 @@ def figure_map(answer: Any) -> Dict[str, Dict[str, Any]]:
         entry: Dict[str, Any] = {}
         for out_name, path in mapping.items():
             val = _path_get(answer, path)
-            if val is not None:
+            if val is not None and isinstance(val, (int, float)) and not isinstance(val, bool):
                 entry[out_name] = val
         if entry:
             figs[fig] = entry
@@ -585,6 +601,10 @@ class DoorNotReachable(Exception):
     """The default transport refuses to run: no EvenSteven door is reachable."""
 
 
+class DoorRefused(Exception):
+    """The door refused a dispatched door command (fail-closed, never silent)."""
+
+
 def _scrubbed(text: str) -> str:
     return scrub_text(text or "")
 
@@ -651,15 +671,15 @@ def es_remote_probe(host: str = DOOR_HOST, port: int = DOOR_PORT,
         return True
     if code == 1:
         err_s = err or ""
-        if _TRANSPORT_FAIL_RE.search(err_s):
-            return False
         stripped = err_s.strip()
         if stripped.startswith("{"):
             try:
                 json.loads(stripped)
-                return True  # door answered an errorBody: fail-closed auth, door up
+                return True  # door answered an errorBody (fail-closed auth): door up
             except ValueError:
                 return False
+        if _TRANSPORT_FAIL_RE.search(err_s):
+            return False
         return False
     return False
 
@@ -678,13 +698,13 @@ def door_reachable(timeout: float = PROBE_TIMEOUT) -> bool:
 
 
 class DoorTransportStub(TransportBase):
-    """REFUSING default transport: refuses to run when es-remote/door unreachable.
+    """REFUSING fallback transport object: nothing ever silently demo-fakes a door.
 
     Client-only Step 0: the door itself is NOT re-implemented here -- the runner
-    drives main's scripts/es-remote CLI (merged #507 door). This stub is the
-    default when the door is unreachable: every method raises so nothing ever
-    silently demo-fakes a door that is not there; main() refuses with exit 2
-    before any script step runs (l.22 mode-off proof discipline).
+    drives main's scripts/es-remote CLI (merged #507 door). main() refuses with
+    exit 2 directly when the probe says unreachable (this object is then never
+    constructed in the default path); the stub remains the explicit refusal
+    marker for tests and injected transports.
     FakeTransport runs only behind the explicit --demo-fake flag.
     """
 
@@ -759,7 +779,10 @@ class EsRemoteCliTransport(TransportBase):
     empty at main (the audit export is app-side RemoteControlAuditRingBuffer JSON
     with no CLI subcommand) so eventsBefore stays [] honestly until uiapi lands
     door events. The throwaway key is host-side keygen only -- no pairing, no
-    run-as assumptions; unenrolled keys fail closed at the door.
+    run-as assumptions; unenrolled keys fail closed at the door: without an
+    enrolled key (app-side pairing owed, rc-integrate) the door refuses every
+    action fail-closed and dispatch raises DoorRefused (script fails exit 1) --
+    P0 never false-passes a refused action.
     """
 
     def __init__(self, es_remote: Optional[str] = None, host: str = DOOR_HOST,
@@ -813,23 +836,26 @@ class EsRemoteCliTransport(TransportBase):
         self.door_log.append(line)
         tokens = line.split()
         if len(tokens) < 2:
-            return
+            raise DoorRefused("door command has no action token: %r" % line[:80])
         verb = tokens[0]
-        action = tokens[1]
+        action = tokens[1].split("=", 1)[0]
         payload: Dict[str, Any] = {}
+        bare: List[str] = []
         for kv in tokens[2:]:
             if "=" in kv:
                 k, v = kv.split("=", 1)
                 payload[k] = v
+            else:
+                bare.append(kv)
+        if bare:
+            # fail-closed: bare positionals have no CLI mapping; never drop silently
+            raise EsUsageError("door command bare token(s) %r have no es-remote mapping"
+                               % bare[:3])
         extra = ["--action", action, "--payload", json.dumps(payload)]
-        try:
-            code, out, err = self._call("raw", extra)
-        except DoorNotReachable as exc:
-            self.door_log.append("door unreachable: %s" % _scrubbed(str(exc)))
-            return
-        if code not in (0,):
-            self.door_log.append("door refused %s (exit %d): %s"
-                                 % (action, code, _scrubbed((err or out)[:160])))
+        code, out, err = self._call("raw", extra)
+        if code != 0:
+            raise DoorRefused("door refused %s (exit %d): %s"
+                              % (action, code, _scrubbed((err or out)[:160])))
 
 
 # --------------------------------------------------------------------------
@@ -972,6 +998,8 @@ def secret_shaped(s: str) -> bool:
     words = re.findall(r"[a-z0-9]+", t)
     if any(w in _SECRET_WORDS for w in words):
         return True
+    if any(sub in t for sub in _STRONG_SUBSTR):
+        return True
     return False
 
 
@@ -1080,9 +1108,33 @@ FORBIDDEN_DOOR_WORDS = frozenset((
     "api", "json",
 ))
 
+# homoglyph lookalikes folded before tokenizing (seat C RISK #4): Cyrillic/dotless
+# evasions of dial/pair/secret collapse to ascii so the word filter still catches them.
+_CONFUSABLES = {
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x",
+    "і": "i", "і́": "i", "ѕ": "s", "ј": "j", "ԁ": "d", "ԝ": "w", "ν": "v",
+    "ı": "i", "ſ": "s", "ɑ": "a", "ɡ": "g", "ʀ": "r", "ᴛ": "t",
+}
+
+
+def _fold_confusables(text: str) -> str:
+    out = []
+    for ch in text:
+        if ch in _CONFUSABLES:
+            out.append(_CONFUSABLES[ch])
+        else:
+            out.append(ch)
+    s = "".join(out)
+    import unicodedata
+    s = unicodedata.normalize("NFKC", s)
+    s = "".join(c for c in unicodedata.normalize("NFKD", s)
+                if not unicodedata.combining(c))
+    return s.casefold()
+
 
 def door_command_allowed(line: str) -> bool:
-    words = re.findall(r"[a-z0-9]+", line.casefold())
+    folded = _fold_confusables(line)
+    words = re.findall(r"[a-z0-9]+", folded)
     return not any(w in FORBIDDEN_DOOR_WORDS for w in words)
 
 
@@ -1112,7 +1164,25 @@ def run_script(script_path: str, transport: Transport, clock: Clock,
         if kind in ("use", "act"):
             if not door_command_allowed(step["raw"]):
                 raise EsUsageError("line %d: door command not allowed (mode/pair/telemetry/dial forbidden)" % step["no"])
-            transport.dispatch(step["raw"])
+            try:
+                transport.dispatch(step["raw"])
+            except DoorRefused as exc:
+                verdict = "fail"
+                exit_code = 1
+                print("es_run: door refused: %s" % scrub_text(str(exc)), file=sys.stderr)
+                first_dev = {
+                    "step": step["no"],
+                    "condition": "door refused action",
+                    "expected": REDACTED,
+                    "actual": REDACTED,
+                    "at": round(clock.now(), 6),
+                }
+                events_before = scrub(allowlist_events(transport.events()))[-20:]
+                try:
+                    state_after = scrub(allowlist_state(transport.snapshot()))
+                except Exception:
+                    state_after = {}
+                break
             continue
         if kind == "note":
             continue
@@ -1232,7 +1302,7 @@ def write_results(result: Dict[str, Any], result_dir: str, script_path: str) -> 
             lines.append("%s: %s" % (fig, json.dumps(result[fig], ensure_ascii=False, default=str)[:300]))
     rt = os.path.join(result_dir, "result.txt")
     with open(rt, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines[:40]) + "\n")
+        fh.write("\n".join(lines[:39]) + "\n")  # docstring: <40-line result.txt
 
 
 # --------------------------------------------------------------------------
@@ -1327,6 +1397,9 @@ def main(argv: Optional[List[str]] = None, transport: Optional[Transport] = None
                            "stateBefore": {}, "stateAfter": {}}, rdir, args.file)
         except OSError:
             pass
+        return 2
+    except OSError as exc:  # IsADirectoryError/PermissionError on script path: usage error 2
+        print("es_run: usage error: %s" % scrub_text(str(exc)), file=sys.stderr)
         return 2
     except NotImplementedError as exc:
         print("es_run: transport not available: %s" % scrub_text(str(exc)), file=sys.stderr)

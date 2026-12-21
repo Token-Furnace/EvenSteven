@@ -696,3 +696,71 @@ class TestP0EchoRule(RunnerCase):
         for bad in ("scanpass", "scanbody", "scantok", "Alice Smith"):
             self.assertNotIn(bad, blob, bad)
 
+
+
+class TestP0SeatCFixes(RunnerCase):
+    """Regression tests folding seat-C diff-review BLOCKERs/RISKs (hermetic)."""
+
+    def test_refused_dispatch_fails_script_exit1(self):
+        class RefuseTr(es_run.TransportBase):
+            def snapshot(self):
+                return {"session": {"active": True}}
+            def events(self):
+                return []
+            def dispatch(self, line):
+                raise es_run.DoorRefused("door refused act (exit 1) fail-closed")
+        path = write_script(self.tmp, "ref.es", "act foo bar=1\nexpect session.active==true within 5\n")
+        rdir = os.path.join(self.tmp, "refout")
+        code = es_run.main(["run", path, "--result-dir", rdir],
+                           transport=RefuseTr(), clock=es_run.FakeClock())
+        self.assertEqual(code, 1)
+        res = json.load(open(os.path.join(rdir, "result.json")))
+        self.assertEqual(res["verdict"], "fail")
+        self.assertEqual(res["firstDeviation"]["condition"], "door refused action")
+
+    def test_bare_tokens_fail_closed_usage_error(self):
+        t = es_run.EsRemoteCliTransport(run=lambda argv, timeout: (0, "{}", ""))
+        with self.assertRaises(es_run.EsUsageError):
+            t.dispatch("act call peer extraword")
+
+    def test_concatenated_secrets_never_reach_artifact(self):
+        st = {"v": 1, "revision": "cap-1", "screen": "supersecretpassword",
+              "dialogStack": ["password123"],
+              "nodes": [{"ref": "password123", "role": "supersecretpassword"}],
+              "call": {"state": "active"},
+              "accounts": [{"id": "authtoken123"}],
+              "session": {"active": True}}
+        evs = [{"sequenceId": 1, "timestampMs": 1, "requestId": "password123",
+                "keyId": "supersecretpassword", "transport": "ADB_LOOPBACK",
+                "action": "supersecretpassword", "outcome": "ACCEPTED", "durationMs": 1}]
+        tl = [{"at": 0.0, "snapshot": st, "events": evs}]
+        clock = es_run.FakeClock()
+        transport = es_run.FakeTransport(tl, clock)
+        path = write_script(self.tmp, "cat.es", "expect session.active==true within 5\n")
+        rdir = os.path.join(self.tmp, "catout")
+        es_run.main(["run", path, "--result-dir", rdir], transport=transport, clock=clock)
+        blob = ""
+        for root, _, files in os.walk(rdir):
+            for f in files:
+                blob += open(os.path.join(root, f), encoding="utf-8", errors="replace").read()
+        for bad in ("supersecretpassword", "password123", "authtoken123"):
+            self.assertNotIn(bad, blob, bad)
+
+    def test_homoglyph_dial_rejected_pre_dispatch(self):
+        self.assertFalse(es_run.door_command_allowed("act diаl peer"))
+        self.assertFalse(es_run.door_command_allowed("act dial 911"))
+        self.assertTrue(es_run.door_command_allowed("act call peer"))
+
+    def test_probe_json_errorbody_reachable_even_with_device_words(self):
+        es_run._PROBE_KEY = os.path.join(self.tmp, "k.json")
+        self.addCleanup(setattr, es_run, "_PROBE_KEY", None)
+        def f_json(argv, timeout):
+            return (1, "", '{\n "code": "X",\n "message": "no device paired"\n}')
+        old = es_run._run_cli
+        es_run._run_cli = f_json
+        self.addCleanup(setattr, es_run, "_run_cli", old)
+        self.assertTrue(es_run.es_remote_probe(host="127.0.0.1", port=45998, timeout=0.5))
+        def f_refused(argv, timeout):
+            return (1, "", "error: connection refused to 127.0.0.1:45998")
+        es_run._run_cli = f_refused
+        self.assertFalse(es_run.es_remote_probe(host="127.0.0.1", port=45998, timeout=0.5))
