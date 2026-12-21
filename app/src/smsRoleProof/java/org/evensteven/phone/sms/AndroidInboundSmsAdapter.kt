@@ -7,6 +7,8 @@ import android.telephony.SmsMessage
 import android.os.SystemClock
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import org.evensteven.flightrecorder.SmsRxCode
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsinbound.IncomingPart
 import org.evensteven.smsinbound.PartOutcome
 import org.evensteven.smsinbound.PersistentInboundAssembler
@@ -55,22 +57,48 @@ class AndroidInboundSmsAdapter(
     /** Pure decode of one delivery intent; submits nothing. */
     fun decode(intent: Intent): DecodeResult {
         if (intent.action != Telephony.Sms.Intents.SMS_DELIVER_ACTION) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "wrong_action"))
             return DecodeResult.Refused("wrong_action")
         }
-        val extras = intent.extras ?: return DecodeResult.Refused("missing_extras")
-        if (extras.get("pdus") == null) return DecodeResult.Refused("missing_pdus")
-        if (extras.get("format") != "3gpp") return DecodeResult.Refused("unsupported_pdu_format")
+        val extras = intent.extras ?: run {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "missing_extras"))
+            return DecodeResult.Refused("missing_extras")
+        }
+        if (extras.get("pdus") == null) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "missing_pdus"))
+            return DecodeResult.Refused("missing_pdus")
+        }
+        if (extras.get("format") != "3gpp") {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "unsupported_pdu_format", "format" to extras.get("format")))
+            return DecodeResult.Refused("unsupported_pdu_format")
+        }
         // Trusted platform decoder: reads "pdus" (+ "format") itself.
         val messages: Array<SmsMessage> = try {
             Telephony.Sms.Intents.getMessagesFromIntent(intent)
         } catch (error: Exception) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = FlightSmsRxRecorder.exceptionFields(error).plus("reason" to "pdu_undecodable"))
             return DecodeResult.Refused("pdu_undecodable")
-        } ?: return DecodeResult.Refused("missing_pdus")
-        if (messages.isEmpty()) return DecodeResult.Refused("empty_pdus")
+        } ?: run {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "missing_pdus"))
+            return DecodeResult.Refused("missing_pdus")
+        }
+        if (messages.isEmpty()) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "empty_pdus"))
+            return DecodeResult.Refused("empty_pdus")
+        }
         val subscriptionId = receivedSubscription(extras)
-            ?: return DecodeResult.Refused("subscription_unresolved")
-        val rawPdus = rawPdus(extras) ?: return DecodeResult.Refused("missing_pdus")
-        if (rawPdus.size != messages.size) return DecodeResult.Refused("pdu_count_mismatch")
+            ?: run {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "subscription_unresolved"))
+                return DecodeResult.Refused("subscription_unresolved")
+            }
+        val rawPdus = rawPdus(extras) ?: run {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "missing_pdus"))
+            return DecodeResult.Refused("missing_pdus")
+        }
+        if (rawPdus.size != messages.size) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "pdu_count_mismatch", "raw" to rawPdus.size, "messages" to messages.size))
+            return DecodeResult.Refused("pdu_count_mismatch")
+        }
         val receivedAt = clock()
         val elapsedReceivedAt = elapsedClock()
         // Batch-level identity: every segment of one multipart
@@ -84,33 +112,47 @@ class AndroidInboundSmsAdapter(
             headers += try {
                 parseRawPdu(raw)
             } catch (malformed: MalformedPdu) {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "malformed_pdu:${malformed.reason}", "exception" to malformed.javaClass.name))
                 return DecodeResult.Refused("malformed_pdu:${malformed.reason}")
             }
         }
         val multipart = headers.count { it != null }
         if (multipart != 0 && multipart != messages.size) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "mixed_concat_batch", "multipart" to multipart, "messages" to messages.size))
             return DecodeResult.Refused("mixed_concat_batch")
         }
         val senders = messages.map { m ->
-            val s = m.originatingAddress ?: return DecodeResult.Refused("missing_sender")
-            if (s.isBlank()) return DecodeResult.Refused("blank_sender")
+            val s = m.originatingAddress ?: run {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "missing_sender"))
+                return DecodeResult.Refused("missing_sender")
+            }
+            if (s.isBlank()) {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "blank_sender"))
+                return DecodeResult.Refused("blank_sender")
+            }
             s
         }
         if (multipart == messages.size) {
-            if (senders.toSet().size != 1) return DecodeResult.Refused("multipart_sender_mismatch")
+            if (senders.toSet().size != 1) {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "multipart_sender_mismatch", "senders" to senders.distinct()))
+                return DecodeResult.Refused("multipart_sender_mismatch")
+            }
             val first = headers[0]!!
             if (headers.any { it!!.reference != first.reference || it.total != first.total ||
                     it.dcsClass != first.dcsClass }) {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "multipart_header_mismatch"))
                 return DecodeResult.Refused("multipart_header_mismatch")
             }
             // Single-segment batch (total>1): hand the lone part to the
             // assembler; its pending/TTL path owns completion, never order.
             if (messages.size > 1 && first.total != messages.size) {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "multipart_total_mismatch", "total" to first.total, "messages" to messages.size))
                 return DecodeResult.Refused("multipart_total_mismatch")
             }
             if (messages.size > 1) {
                 val indexes = headers.map { it!!.index }.sorted()
                 if (indexes != (0 until first.total).toList()) {
+                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "multipart_index_mismatch", "indexes" to indexes))
                     return DecodeResult.Refused("multipart_index_mismatch")
                 }
             } // single-PDU batch: index uniqueness is trivial; assembler owns pending
@@ -119,7 +161,10 @@ class AndroidInboundSmsAdapter(
         for (i in messages.indices) {
             val message = messages[i]
             val body = message.displayMessageBody ?: message.messageBody
-                ?: return DecodeResult.Refused("missing_body")
+                ?: run {
+                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "missing_body"))
+                    return DecodeResult.Refused("missing_body")
+                }
             val header = headers[i]
             if (header != null) {
                 parts += IncomingPart(subscriptionId, senders[i], header.reference,
@@ -128,9 +173,18 @@ class AndroidInboundSmsAdapter(
                 parts += IncomingPart(subscriptionId, senders[i], -1, 0, 1, body, receivedAt,
                     elapsedReceivedAt)
             } else {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "ambiguous_multipart"))
                 return DecodeResult.Refused("ambiguous_multipart")
             }
         }
+        FlightSmsRxRecorder.emit(
+            SmsRxCode.DECODED,
+            f = mapOf(
+                "parts" to parts.map { p ->
+                    mapOf("index" to p.partIndex, "total" to p.totalParts, "ref" to p.reference)
+                },
+            ),
+        )
         return DecodeResult.Parts(parts)
     }
 
@@ -276,20 +330,31 @@ class AndroidInboundSmsAdapter(
      * assembler; the caller must honor this contract.
      */
     fun onSmsDeliver(intent: Intent, assembler: PersistentInboundAssembler): AdapterOutcome {
-        if (!roleGate.isSmsRoleHeld()) return AdapterOutcome.Refused("role_not_held_at_entry")
+        if (!roleGate.isSmsRoleHeld()) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST, f = mapOf("reason" to "role_not_held_at_entry"))
+            return AdapterOutcome.Refused("role_not_held_at_entry")
+        }
         val parts = when (val decoded = decode(intent)) {
             is DecodeResult.Refused -> return AdapterOutcome.Refused(decoded.reason)
             is DecodeResult.Parts -> decoded.parts
         }
-        if (!roleGate.isSmsRoleHeld()) return AdapterOutcome.Refused("role_lost_before_handoff")
+        if (!roleGate.isSmsRoleHeld()) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("reason" to "role_lost_before_handoff"))
+            return AdapterOutcome.Refused("role_lost_before_handoff")
+        }
         var last: PartOutcome? = null
         for (part in parts) {
             val result = assembler.submit(part)
             last = result.outcome
             if (result.outcome == PartOutcome.ABORTED) {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PART_ABORTED, f = mapOf("submitted" to (parts.indexOf(part) + 1)))
                 return AdapterOutcome.Aborted(last, submitted = parts.indexOf(part) + 1)
             }
             if (result.outcome == PartOutcome.INVALID || result.outcome == PartOutcome.CONFLICT) {
+                FlightSmsRxRecorder.emit(
+                    if (result.outcome == PartOutcome.CONFLICT) SmsRxCode.EXIT_PART_CONFLICT else SmsRxCode.EXIT_PART_MISMATCH,
+                    f = mapOf("outcome" to result.outcome.toString(), "part_index" to part.partIndex),
+                )
                 return AdapterOutcome.Rejected(result.outcome, part)
             }
         }

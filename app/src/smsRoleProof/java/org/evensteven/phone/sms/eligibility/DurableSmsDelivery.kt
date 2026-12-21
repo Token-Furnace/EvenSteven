@@ -9,8 +9,11 @@ import org.evensteven.smsprovider.ProviderInsert
 import org.evensteven.smsprovider.SmsProviderGateway
 import org.evensteven.smsprovider.SmsRoleGate
 import org.evensteven.smsinbound.InboundAlertMode
+import org.evensteven.smsinbound.SenderContactOutcome
 import org.evensteven.smsinbound.decideInboundAlert
 import org.evensteven.smsinbound.toSenderContactOutcome
+import org.evensteven.flightrecorder.SmsRxCode
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 
 internal enum class DeliveryStatus { STORED, DUPLICATE, HELD_UNCERTAIN, ROLE_LOST }
 internal data class DurableDeliveryResult(val status: DeliveryStatus, val alerted: Boolean = false)
@@ -52,12 +55,33 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
             "SELECT generation, received_at, attempted, provider_id FROM sms_delivery_v1 WHERE wire_identity = ?",
             listOf(wireIdentity)
         ).single()
-        Receipt(
+        val receipt = Receipt(
             (row.getValue("generation") as Number).toLong(),
             (row.getValue("received_at") as Number).toLong(),
             (row.getValue("attempted") as Number).toInt() == 1,
             (row["provider_id"] as? Number)?.toLong(),
         )
+        if (receipt.providerId != null) {
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_JOURNAL_DUPLICATE,
+                f = mapOf(
+                    "provider_id" to receipt.providerId,
+                    "generation" to receipt.generation,
+                    "attempted" to receipt.attempted,
+                ),
+            )
+        } else {
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.JOURNAL_RESERVED,
+                f = mapOf(
+                    "generation" to receipt.generation,
+                    "attempted" to receipt.attempted,
+                    "provider_id" to receipt.providerId,
+                    "wire_identity" to wireIdentity,
+                ),
+            )
+        }
+        receipt
     }
 
     fun beginAttempt(wireIdentity: String): Boolean = database.transaction {
@@ -108,59 +132,158 @@ internal class DurableSmsDelivery(
     private val postSavedAlert: (String) -> Boolean,
 ) {
     fun deliver(complete: IntakeOutcome.Complete): DurableDeliveryResult {
-        if (!roleHeld("delivery")) return roleLost(null)
-        val identity = complete.wireIdentity ?: return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+        if (!roleHeld("delivery")) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST, f = mapOf("category" to "delivery"))
+            return roleLost(null)
+        }
+        val identity = complete.wireIdentity ?: run {
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_HELD_UNCERTAIN,
+                f = mapOf(
+                    "reason" to "no_wire_identity",
+                    "provider_id" to null,
+                    "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
+                ),
+            )
+            return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+        }
         val assembled = complete.message
         val receipt = journal.reserve(identity, assembled.completedAt.coerceAtLeast(1))
-        if (receipt.providerId != null) return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
+        if (receipt.providerId != null) {
+            return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
+        }
         val message = StoredMessage(
             assembled.key.subscriptionId, assembled.key.sender, assembled.key.reference,
             assembled.body, receipt.receivedAt, receipt.generation,
         )
-        store.saveAssembled(
+        val saveResult = store.saveAssembled(
             message, CompletedMarker(message.subscriptionId, message.sender, message.reference,
                 message.generation, receipt.receivedAt)
         )
+        FlightSmsRxRecorder.emit(
+            SmsRxCode.APP_STORE_SAVED,
+            f = mapOf(
+                "row_key" to mapOf(
+                    "subscription_id" to message.subscriptionId,
+                    "sender" to message.sender,
+                    "reference" to message.reference,
+                    "generation" to message.generation,
+                ),
+                "result" to saveResult.toString(),
+            ),
+        )
 
         val verifiedId = try {
-            if (!roleHeld("delivery")) return roleLost(identity)
+            if (!roleHeld("delivery")) {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "delivery", "wire_identity" to identity))
+                return roleLost(identity)
+            }
             val existing = gateway.findProviderId(message)
             when {
                 // A claimed attempt may have committed before its acknowledgment.
                 receipt.attempted -> existing
                 // On the initial attempt, an existing row is not ours to adopt.
-                existing != null -> null
-                !roleHeld("delivery") -> return roleLost(identity)
-                !journal.beginAttempt(identity) -> null
-                !roleHeld("delivery") -> return roleLost(identity)
-                else -> (gateway.insert(message) as? ProviderInsert.Inserted)?.providerId
+                existing != null -> {
+                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_ROW_EXISTS, f = mapOf("provider_row_id" to existing))
+                    null
+                }
+                !roleHeld("delivery") -> {
+                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "delivery", "wire_identity" to identity))
+                    return roleLost(identity)
+                }
+                !journal.beginAttempt(identity) -> {
+                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ATTEMPT_REFUSED, f = mapOf("wire_identity" to identity))
+                    null
+                }
+                !roleHeld("delivery") -> {
+                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "delivery", "wire_identity" to identity))
+                    return roleLost(identity)
+                }
+                else -> {
+                    val inserted = gateway.insert(message)
+                    when (inserted) {
+                        is ProviderInsert.Inserted -> inserted.providerId
+                        is ProviderInsert.Duplicate -> {
+                            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_ROW_EXISTS, f = mapOf("reason" to "duplicate"))
+                            null
+                        }
+                        is ProviderInsert.Failed -> {
+                            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_INSERT_FAILED, f = mapOf("reason" to inserted.reason))
+                            null
+                        }
+                    }
+                }
             }
         } catch (e: SecurityException) {
             log.logSafely("GATE_EXCEPTION category=delivery gate=${e.javaClass.simpleName}")
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_SECURITY_EXCEPTION, f = FlightSmsRxRecorder.exceptionFields(e))
             return roleLost(identity, logRoleLost = false)
         } catch (e: ProviderIdentityException) {
             log.logSafely("GATE_EXCEPTION category=delivery gate=${e.javaClass.simpleName}")
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_IDENTITY, f = FlightSmsRxRecorder.exceptionFields(e))
             null
         }
-        if (!roleHeld("delivery")) return roleLost(identity)
-        if (verifiedId == null || verifiedId <= 0) return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+        if (!roleHeld("delivery")) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "delivery", "wire_identity" to identity))
+            return roleLost(identity)
+        }
+        if (verifiedId == null || verifiedId <= 0) {
+            return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
+        }
+        FlightSmsRxRecorder.emit(
+            SmsRxCode.PROVIDER_INSERTED,
+            f = mapOf("provider_row_id" to verifiedId),
+        )
         val acknowledgment = journal.acknowledge(identity, verifiedId)
-        if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.DUPLICATE)
+        if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.DUPLICATE) {
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_ACK_DUPLICATE,
+                f = mapOf(
+                    "provider_id" to verifiedId,
+                    "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
+                ),
+            )
             return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
+        }
 
         val contactOutcome = complete.contact.toSenderContactOutcome()
         val allowedByPolicy = complete.alertAllowed && decideInboundAlert(alertMode, contactOutcome)
         if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT && !allowedByPolicy) {
             log.logSafely("inbound_alert_suppressed mode=$alertMode outcome=$contactOutcome")
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.ALERT_SUPPRESSED,
+                f = mapOf("reason" to policySuppressReason(alertMode, contactOutcome)),
+            )
         }
         val alerted = acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT &&
             allowedByPolicy && roleHeld("delivery") && try {
             postSavedAlert(identity)
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
+            FlightSmsRxRecorder.emit(SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "alert_post_failed", "exception" to e.javaClass.name))
             false
         }
+        if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.SUPPRESSED) {
+            FlightSmsRxRecorder.emit(SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "duplicate"))
+        } else if (!alerted && acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT && allowedByPolicy) {
+            FlightSmsRxRecorder.emit(SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "alert_post_failed_or_role_lost"))
+        }
+        FlightSmsRxRecorder.emit(
+            SmsRxCode.STORED,
+            f = mapOf(
+                "provider_id" to verifiedId,
+                "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
+                "alerted" to alerted,
+            ),
+        )
         return DurableDeliveryResult(DeliveryStatus.STORED, alerted)
     }
+
+    private fun policySuppressReason(alertMode: InboundAlertMode, contactOutcome: SenderContactOutcome): String =
+        when {
+            alertMode == InboundAlertMode.SAVED_SENDERS_ONLY && contactOutcome != SenderContactOutcome.SAVED ->
+                "saved_senders_only"
+            else -> "policy"
+        }
 
     private fun roleHeld(category: String): Boolean = when (role.checkHeld(category, log)) {
         GateCheck.HELD -> true

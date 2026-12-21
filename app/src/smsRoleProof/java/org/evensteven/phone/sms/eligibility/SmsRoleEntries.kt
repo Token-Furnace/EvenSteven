@@ -18,6 +18,7 @@ import org.evensteven.phone.messaging.CarrierSmsSendOutcome
 import org.evensteven.phone.messaging.SubscriptionRef
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.phone.sms.AndroidSmsSender
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsprovider.InboundMmsHeaders
 import org.evensteven.smsprovider.InboundMmsDescriptorParser
 import org.evensteven.smsprovider.InboundMmsParseResult
@@ -77,12 +78,106 @@ private fun Context.inspect(entry: SmsRoleEntry, intent: Intent?) {
 
 class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        context.inspect(SmsRoleEntry.MMS, intent)
+        val mmsId = FlightSmsRxRecorder.nextMmsId()
+        val deliverMono = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
+        FlightSmsRxRecorder.bindRxId(mmsId)
+        FlightSmsRxRecorder.bindDeliverMono(deliverMono)
+        FlightSmsRxRecorder.emit(
+            org.evensteven.flightrecorder.MmsRxCode.WAP_PUSH_INTENT,
+            f = FlightSmsRxRecorder.wapPushIntentFields(context, intent),
+            id = mmsId,
+        )
+        val pending = runCatching { goAsync() }.getOrDefault(null)
+        val refusal = SmsRoleEntry.MMS.inspect(intent, org.evensteven.phone.sms.AndroidSmsRoleGate(context), smsRoleLogger)
+        when (refusal) {
+            EntryRefusal.WRONG_INTENT -> {
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.MmsRxCode.EXIT_NOT_WAP_PUSH,
+                    f = mapOf(
+                        "action" to runCatching { intent.action }.getOrDefault(null),
+                        "type" to runCatching { intent.type }.getOrDefault(null),
+                    ),
+                    id = mmsId,
+                )
+                mmsFinishPending(pending, intent, mmsId, deliverMono)
+                return
+            }
+            EntryRefusal.ROLE_REQUIRED -> {
+                val gateError = runCatching { org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld() }.exceptionOrNull()
+                if (gateError != null) {
+                    FlightSmsRxRecorder.emit(
+                        org.evensteven.flightrecorder.MmsRxCode.EXIT_GATE_EXCEPTION,
+                        f = FlightSmsRxRecorder.exceptionFields(gateError),
+                        id = mmsId,
+                    )
+                } else {
+                    FlightSmsRxRecorder.emit(
+                        org.evensteven.flightrecorder.MmsRxCode.EXIT_ROLE_LOST,
+                        f = mapOf("category" to "role_entry"),
+                        id = mmsId,
+                    )
+                }
+            }
+            EntryRefusal.UNIMPLEMENTED -> Unit
+        }
         context.logMmsDescriptorOutcome(intent)
         val app = context.applicationContext
-        val pending = goAsync()
-        Thread { try { MmsLive.arrived(app, intent) } catch (e: Exception) { MmsLive.log("PUSH category=${e.javaClass.simpleName}") } finally { pending.finish() } }.start()
+        FlightSmsRxRecorder.emit(
+            org.evensteven.flightrecorder.MmsRxCode.QUEUED,
+            f = mapOf("queue_length" to 0),
+            id = mmsId,
+        )
+        FlightSmsRxRecorder.emit(
+            org.evensteven.flightrecorder.MmsRxCode.WORKER_START,
+            f = mapOf("wait_in_queue_ms" to 0),
+            id = mmsId,
+        )
+        Thread {
+            FlightSmsRxRecorder.bindRxId(mmsId)
+            FlightSmsRxRecorder.bindDeliverMono(deliverMono)
+            try { MmsLive.arrived(app, intent) } catch (e: Exception) {
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.MmsRxCode.EXIT_EXCEPTION,
+                    f = FlightSmsRxRecorder.exceptionFields(e),
+                    id = mmsId,
+                )
+                MmsLive.log("PUSH category=${e.javaClass.simpleName}")
+            } finally {
+                val totalMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.MmsRxCode.FINISHED,
+                    f = mapOf(
+                        "total_ms" to totalMs,
+                        "flag_receiver_foreground" to FlightSmsRxRecorder.foregroundFlag(intent),
+                    ),
+                    id = mmsId,
+                )
+                FlightSmsRxRecorder.clearRxId()
+                FlightSmsRxRecorder.clearDeliverMono()
+                pending?.finish()
+            }
+        }.start()
     }
+}
+
+private fun mmsFinishPending(
+    pending: android.content.BroadcastReceiver.PendingResult?,
+    intent: Intent,
+    mmsId: String,
+    deliverMono: Long,
+) {
+    val totalMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
+    FlightSmsRxRecorder.emit(
+        org.evensteven.flightrecorder.MmsRxCode.FINISHED,
+        f = mapOf(
+            "total_ms" to totalMs,
+            "flag_receiver_foreground" to FlightSmsRxRecorder.foregroundFlag(intent),
+        ),
+        id = mmsId,
+    )
+    FlightSmsRxRecorder.clearRxId()
+    FlightSmsRxRecorder.clearDeliverMono()
+    pending?.finish()
 }
 
 /**

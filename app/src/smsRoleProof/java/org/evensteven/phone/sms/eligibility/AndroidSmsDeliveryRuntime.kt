@@ -19,6 +19,7 @@ import org.evensteven.smspersistence.SqliteSmsStore
 import org.evensteven.phone.screening.withSharedCallScreeningLists
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsinbound.InboundAlertMode
 
@@ -109,12 +110,24 @@ internal fun deliverOnAndroid(
             alertMode = smsAlertModeFor(context),
         ) { _tag ->
             when (role.checkHeld("delivery_runtime", log)) {
-                GateCheck.HELD -> postCarrierSmsAlert(context, complete)
+                GateCheck.HELD -> {
+                    val posted = postCarrierSmsAlert(context, complete)
+                    if (posted) {
+                        FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.ALERT_POSTED)
+                    } else {
+                        FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "notification_permission_off_or_channel_blocked"))
+                    }
+                    posted
+                }
                 GateCheck.ROLE_LOST -> {
                     log.logSafely("ROLE_LOST category=delivery_runtime")
+                    FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "role_lost"))
                     false
                 }
-                GateCheck.EXCEPTION -> false // gate_exception already logged
+                GateCheck.EXCEPTION -> {
+                    FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "gate_exception"))
+                    false // gate_exception already logged
+                }
             }
         }.deliver(complete)
     }

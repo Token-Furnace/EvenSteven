@@ -7,7 +7,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.telephony.SubscriptionManager
+import org.evensteven.flightrecorder.SmsRxCode
 import org.evensteven.phone.sms.AndroidContactLookup
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.phone.sms.AndroidInboundSmsAdapter
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.smsinbound.AssembledMessage
@@ -72,23 +74,53 @@ internal class SmsCompleteMessageIntake(
     @Synchronized
     fun accept(intent: Intent, role: SmsRoleGate, contacts: ContactLookup,
                durable: Boolean = false): IntakeOutcome {
-        if (!SmsRoleEntry.SMS.matches(intent)) return IntakeOutcome.Refused
-        if (!roleHeld(role)) return clearPending()
+        if (!SmsRoleEntry.SMS.matches(intent)) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_NOT_SMS_ACTION, f = mapOf("action" to runCatching { intent.action }.getOrDefault(null)))
+            return IntakeOutcome.Refused
+        }
+        if (!roleHeld(role)) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST, f = mapOf("category" to "intake"))
+            return clearPending()
+        }
         val decoded = try {
             AndroidInboundSmsAdapter(role, wallTime).decode(intent)
         } catch (e: RuntimeException) {
             log.logSafely("GATE_EXCEPTION category=intake gate=${e.javaClass.simpleName}")
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = FlightSmsRxRecorder.exceptionFields(e))
             return IntakeOutcome.Refused
         }
-        if (!roleHeld(role)) return clearPending()
+        if (!roleHeld(role)) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake"))
+            return clearPending()
+        }
         val parts = (decoded as? AndroidInboundSmsAdapter.DecodeResult.Parts)?.parts
-            ?: return IntakeOutcome.Refused
-        val first = parts.firstOrNull() ?: return IntakeOutcome.Refused
+            ?: run {
+                FlightSmsRxRecorder.emit(
+                    SmsRxCode.EXIT_DECODE_FAILED,
+                    f = mapOf("reason" to ((decoded as? AndroidInboundSmsAdapter.DecodeResult.Refused)?.reason ?: "undecodable")),
+                )
+                return IntakeOutcome.Refused
+            }
+        val first = parts.firstOrNull() ?: run {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_DECODE_FAILED, f = mapOf("reason" to "empty_parts"))
+            return IntakeOutcome.Refused
+        }
         if (first.subscriptionId < 0 || first.subscriptionId == SubscriptionManager.DEFAULT_SUBSCRIPTION_ID ||
             parts.any { it.subscriptionId != first.subscriptionId || it.sender != first.sender ||
                 it.reference != first.reference || it.totalParts != first.totalParts } ||
             parts.map { it.partIndex }.distinct().size != parts.size
         ) {
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_BAD_SUBSCRIPTION,
+                f = mapOf(
+                    "first_subscription_id" to first.subscriptionId,
+                    "subscription_ids" to parts.map { it.subscriptionId }.distinct(),
+                    "senders" to parts.map { it.sender }.distinct(),
+                    "references" to parts.map { it.reference }.distinct(),
+                    "totals" to parts.map { it.totalParts }.distinct(),
+                    "part_indexes" to parts.map { it.partIndex },
+                ),
+            )
             return IntakeOutcome.Refused
         }
 
@@ -98,12 +130,21 @@ internal class SmsCompleteMessageIntake(
         val wholeBatch = parts.size == first.totalParts
         val wireIdentity = if (wholeBatch) wireIdentity(intent, first.subscriptionId,
             parts.map { it.partIndex }) else null
-        if (durable && wireIdentity == null) return IntakeOutcome.Refused
+        if (durable && wireIdentity == null) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_NO_WIRE_IDENTITY, f = mapOf("whole_batch" to wholeBatch, "durable" to true))
+            return IntakeOutcome.Refused
+        }
         val now = elapsedTime()
-        val key = if (!durable && standalone) wireIdentity ?: return IntakeOutcome.Refused else null
+        val key = if (!durable && standalone) wireIdentity ?: run {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_NO_WIRE_IDENTITY, f = mapOf("durable" to false, "standalone" to true))
+            return IntakeOutcome.Refused
+        } else null
         if (key != null) {
             standaloneReceipts.entries.removeAll { now - it.value >= REPLAY_TTL_MS }
-            if (key in standaloneReceipts) return IntakeOutcome.Duplicate
+            if (key in standaloneReceipts) {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_REPLAY_DUPLICATE, f = mapOf("wire_identity" to key))
+                return IntakeOutcome.Duplicate
+            }
         }
 
         var state = if (durable || standalone) InboundAssembly.initial(config) else multipart
@@ -118,20 +159,42 @@ internal class SmsCompleteMessageIntake(
         val wallNow = wallTime()
         val elapsedNow = elapsedTime()
         for (part in parts) {
-            if (!roleHeld(role)) return clearPending()
+            if (!roleHeld(role)) {
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake", "part_index" to part.partIndex))
+                return clearPending()
+            }
             val result = InboundAssembly.onPart(state, part, wallNow, elapsedNow, log = log)
             state = result.state
             when (result.outcome) {
                 PartOutcome.CONFLICT -> {
-                    if (!roleHeld(role)) return clearPending()
+                    if (!roleHeld(role)) {
+                        FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake", "part_index" to part.partIndex))
+                        return clearPending()
+                    }
                     if (!durable && !standalone) multipart = state
+                    FlightSmsRxRecorder.emit(
+                        SmsRxCode.EXIT_PART_CONFLICT,
+                        f = mapOf(
+                            "part_index" to part.partIndex,
+                            "total" to part.totalParts,
+                            "reference" to part.reference,
+                            "sender" to part.sender,
+                        ),
+                    )
                     return IntakeOutcome.Refused
                 }
                 PartOutcome.ABORTED -> {
                     log.logSafely("ROLE_LOST category=intake")
+                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PART_ABORTED, f = mapOf("part_index" to part.partIndex))
                     return IntakeOutcome.Refused
                 }
-                PartOutcome.INVALID -> return IntakeOutcome.Refused
+                PartOutcome.INVALID -> {
+                    FlightSmsRxRecorder.emit(
+                        SmsRxCode.EXIT_PART_MISMATCH,
+                        f = mapOf("outcome" to "INVALID", "part_index" to part.partIndex, "total" to part.totalParts),
+                    )
+                    return IntakeOutcome.Refused
+                }
                 PartOutcome.DUPLICATE -> Unit
                 PartOutcome.ACCEPTED -> {
                     acceptedPart = true
@@ -140,14 +203,41 @@ internal class SmsCompleteMessageIntake(
             }
         }
 
-        if (!roleHeld(role)) return clearPending()
+        if (!roleHeld(role)) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake"))
+            return clearPending()
+        }
         val message = complete
         if (message == null) {
             if (!durable && !standalone) multipart = state
-            return if (acceptedPart) IntakeOutcome.Pending else IntakeOutcome.Duplicate
+            if (acceptedPart) {
+                FlightSmsRxRecorder.emit(
+                    SmsRxCode.PART_PENDING,
+                    f = mapOf(
+                        "body_length" to null,
+                        "parts" to parts.size,
+                        "wire_identity" to wireIdentity,
+                    ),
+                )
+                return IntakeOutcome.Pending
+            }
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_REPLAY_DUPLICATE, f = mapOf("reason" to "no_accepted_part"))
+            return IntakeOutcome.Duplicate
         }
+        FlightSmsRxRecorder.emit(
+            SmsRxCode.ASSEMBLED,
+            f = mapOf(
+                "body_length" to message.body.length,
+                "body_text" to message.body,
+                "parts" to message.partCount,
+                "wire_identity" to wireIdentity,
+            ),
+        )
         val contact = contacts.lookup(message.key.sender)
-        if (!roleHeld(role)) return clearPending()
+        if (!roleHeld(role)) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "intake"))
+            return clearPending()
+        }
 
         if (key != null) {
             standaloneReceipts[key] = now
@@ -219,30 +309,105 @@ class SmsDeliveryEligibilityReceiver internal constructor(
     constructor() : this(sharedIntake)
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (!SmsRoleEntry.SMS.matches(intent)) return
+        // One id per SMS_DELIVER intent, first thing in onReceive (spec B.5).
+        val rxId = FlightSmsRxRecorder.nextRxId()
+        val deliverMono = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
+        FlightSmsRxRecorder.noteDeliver(deliverMono)
+        // DELIVER_INTENT first line before any check.
+        FlightSmsRxRecorder.emit(
+            SmsRxCode.DELIVER_INTENT,
+            f = FlightSmsRxRecorder.deliverIntentFields(context, intent),
+            id = rxId,
+            sub = FlightSmsRxRecorder.subscriptionOfIntent(intent),
+            slot = FlightSmsRxRecorder.slotOfIntent(intent),
+        )
+
+        val pending = runCatching { goAsync() }.getOrDefault(null)
+        if (!SmsRoleEntry.SMS.matches(intent)) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_NOT_SMS_ACTION, f = mapOf("action" to runCatching { intent.action }.getOrDefault(null)), id = rxId)
+            finishPending(pending, intent, rxId, deliverMono)
+            return
+        }
         when (AndroidSmsRoleGate(context).checkHeld("receiver", log)) {
-            GateCheck.HELD -> Unit
+            GateCheck.HELD -> FlightSmsRxRecorder.emit(SmsRxCode.ROLE_HELD, id = rxId)
             GateCheck.ROLE_LOST -> {
                 log.logSafely("ROLE_LOST category=receiver")
+                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST, id = rxId)
+                finishPending(pending, intent, rxId, deliverMono)
                 return
             }
-            GateCheck.EXCEPTION -> return // gate_exception already logged
+            GateCheck.EXCEPTION -> {
+                val gateError = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.exceptionOrNull()
+                FlightSmsRxRecorder.emit(
+                    SmsRxCode.EXIT_GATE_EXCEPTION,
+                    f = FlightSmsRxRecorder.exceptionFields(gateError),
+                    id = rxId,
+                )
+                finishPending(pending, intent, rxId, deliverMono)
+                return // gate_exception already logged
+            }
         }
-        val pending = goAsync()
+        val queuedMono = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
+        FlightSmsRxRecorder.emit(
+            SmsRxCode.QUEUED,
+            f = mapOf("queue_length" to deliveryWorker.queue.size),
+            id = rxId,
+        )
         try {
             deliveryWorker.execute {
+                FlightSmsRxRecorder.bindRxId(rxId)
+                FlightSmsRxRecorder.bindDeliverMono(deliverMono)
+                val waitMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - queuedMono
+                FlightSmsRxRecorder.emit(SmsRxCode.WORKER_START, f = mapOf("wait_in_queue_ms" to waitMs), id = rxId)
                 try {
                     val complete = receive(context, intent, durable = true) as? IntakeOutcome.Complete
                     if (complete != null) delivery(context, complete)
-                } catch (_: RuntimeException) {
+                } catch (e: RuntimeException) {
+                    FlightSmsRxRecorder.emit(
+                        SmsRxCode.EXIT_EXCEPTION,
+                        f = FlightSmsRxRecorder.exceptionFields(e),
+                        id = rxId,
+                    )
                     // No claimed outcome or retry after an unknown write.
                 } finally {
-                    pending.finish()
+                    val totalMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
+                    FlightSmsRxRecorder.emit(
+                        SmsRxCode.FINISHED,
+                        f = mapOf(
+                            "total_ms" to totalMs,
+                            "flag_receiver_foreground" to FlightSmsRxRecorder.foregroundFlag(intent),
+                        ),
+                        id = rxId,
+                    )
+                    FlightSmsRxRecorder.clearRxId()
+                    FlightSmsRxRecorder.clearDeliverMono()
+                    pending?.finish()
                 }
             }
         } catch (_: RejectedExecutionException) {
-            pending.finish()
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_EXECUTOR_REJECTED, id = rxId)
+            finishPending(pending, intent, rxId, deliverMono)
         }
+    }
+
+    private fun finishPending(
+        pending: android.content.BroadcastReceiver.PendingResult?,
+        intent: Intent,
+        rxId: String,
+        deliverMono: Long,
+    ) {
+        val totalMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
+        FlightSmsRxRecorder.emit(
+            SmsRxCode.FINISHED,
+            f = mapOf(
+                "total_ms" to totalMs,
+                "flag_receiver_foreground" to FlightSmsRxRecorder.foregroundFlag(intent),
+            ),
+            id = rxId,
+        )
+        FlightSmsRxRecorder.clearRxId()
+        FlightSmsRxRecorder.clearDeliverMono()
+        pending?.finish()
     }
 
     internal fun receive(context: Context, intent: Intent, durable: Boolean = false): IntakeOutcome {

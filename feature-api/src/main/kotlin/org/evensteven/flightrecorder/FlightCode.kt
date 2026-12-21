@@ -72,6 +72,14 @@ enum class MmsRxCode(override val source: FlightSource = FlightSource.MMS_RX) : 
     WORKER_START,
     EXIT_EXCEPTION,
     FINISHED,
+    EXIT_ROLE_LOST_MIDWAY,
+    EXIT_NO_DATA,
+    EXIT_UNPARSED,
+    EXIT_KNOWN_RETRY,
+    EXIT_FETCH_IN_FLIGHT,
+    EXIT_FETCH_NO_MANAGER,
+    EXIT_FETCH_FAILED,
+    FETCH_STARTED,
     ;
 }
 

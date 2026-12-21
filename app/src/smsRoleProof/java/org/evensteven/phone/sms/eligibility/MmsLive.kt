@@ -22,6 +22,7 @@ import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.phone.sms.AndroidSmsSender
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 
 /** Real picture messages over the SIM through SmsManager and the system MMS store. Logs categories only, never content. */
 internal object MmsLive {
@@ -68,13 +69,28 @@ internal object MmsLive {
     }.getOrNull()
 
     fun arrived(c: Context, i: Intent) {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return log("PUSH category=no_role")
-        val d = i.getByteArrayExtra("data") ?: return log("PUSH category=no_data")
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "no_role"))
+            return log("PUSH category=no_role")
+        }
+        val d = i.getByteArrayExtra("data") ?: run {
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_NO_DATA, f = mapOf("category" to "no_data"))
+            return log("PUSH category=no_data")
+        }
         val sub = i.getIntExtra("subscription", i.getIntExtra("android.telephony.extra.SUBSCRIPTION_INDEX", -1))
-        val n = try { MmsWire.notice(d) } catch (e: MmsWire.Bad) { return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}") }
+        val n = try { MmsWire.notice(d) } catch (e: MmsWire.Bad) {
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.MmsRxCode.EXIT_UNPARSED,
+                f = FlightSmsRxRecorder.exceptionFields(e).plus("type" to d.getOrNull(1)?.toInt()?.and(255)),
+            )
+            return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}")
+        }
         val known = c.contentResolver.query(MMS, arrayOf("_id"), "tr_id=?", arrayOf(n.transactionId), null)?.use { it.count } ?: 0
         log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
-        if (known > 0) { retryKnown(c, n.transactionId); return }
+        if (known > 0) {
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_KNOWN_RETRY, f = mapOf("transaction_id" to n.transactionId, "known" to known))
+            retryKnown(c, n.transactionId); return
+        }
         val row = store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from, emptyList(), emptyList())
         fetch(c, sub, n.location, row)
     }
@@ -84,14 +100,30 @@ internal object MmsLive {
     private fun fetch(c: Context, sub: Int, loc: String, row: Long, silent: Boolean = false): Boolean {
         // Acquire the in-flight slot BEFORE touching quiet: a tap during a silent
         // auto-retry must not clear the silent mark of the attempt still running.
-        if (!fetching.add(row)) { log("FETCH category=in_flight row=$row"); return false }
+        if (!fetching.add(row)) {
+            log("FETCH category=in_flight row=$row")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_FETCH_IN_FLIGHT, f = mapOf("row" to row))
+            return false
+        }
         if (silent) quiet.add(row) else quiet.remove(row)
         // Monotonic stamp: immune to wall-clock jumps (issue #607).
         lastAttempt[row] = SystemClock.elapsedRealtime()
         val f = file(c); f.createNewFile(); val m = AndroidSmsSender.smsManagerFor(c, sub)
-        if (m == null) { fetching.remove(row); log("FETCH category=no_manager"); notifyDownloadFailed(c, row, sub); return false }
-        return runCatching { m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc)); log("FETCH category=start"); true }
-            .getOrElse { log("FETCH category=${it.javaClass.simpleName}"); fetching.remove(row); notifyDownloadFailed(c, row, sub); false }
+        if (m == null) {
+            fetching.remove(row); log("FETCH category=no_manager")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_FETCH_NO_MANAGER, f = mapOf("row" to row))
+            notifyDownloadFailed(c, row, sub); return false
+        }
+        return runCatching {
+            m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc))
+            log("FETCH category=start")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.FETCH_STARTED, f = mapOf("row" to row))
+            true
+        }.getOrElse { e ->
+            log("FETCH category=${e.javaClass.simpleName}")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_FETCH_FAILED, f = FlightSmsRxRecorder.exceptionFields(e).plus("row" to row))
+            fetching.remove(row); notifyDownloadFailed(c, row, sub); false
+        }
     }
 
     private fun addrOf(c: Context, row: Long): String? = runCatching {
