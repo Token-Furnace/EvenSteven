@@ -842,10 +842,9 @@ class CounterJoinSplitterTest {
             assertEquals(parts[1].toInt(), p.m)
             // body = payload + space + counter (exactly one space)
             assertEquals(p.payload + " " + p.counter, p.body)
-            // no hidden/zero-width chars
-            assertFalse("no zero-width space", p.body.contains('\u200B'))
-            assertFalse("no BOM", p.body.contains('\uFEFF'))
-            assertFalse("no zero-width joiner", p.body.contains('\u200D'))
+            // payload is the user's own text bit-perfect: hidden/zero-width characters the user
+            // typed are preserved by the splitter (addendum bit-perfect); only the added counter
+            // must be plain ASCII digits/parens (checked above).
         }
     }
 

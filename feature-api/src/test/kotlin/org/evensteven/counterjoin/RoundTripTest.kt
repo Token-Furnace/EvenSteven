@@ -149,8 +149,10 @@ class RoundTripTest {
                 assertFalse("I3: surrogate pair split at cut ${i + 1}",
                     prev.isNotEmpty() && cur.isNotEmpty() &&
                         Character.isHighSurrogate(prev.last()) && Character.isLowSurrogate(cur.first()))
-                // I3: ZWJ emoji sequence never split across a cut
-                assertFalse("I3: ZWJ split at cut ${i + 1}", prev.endsWith("\u200D") || cur.startsWith("\u200D"))
+                // I3: ZWJ emoji sequence never split across a cut. Cuts come from Graphemes.starts
+                // boundaries only, so a ZWJ never opens a piece (GB9); a boundary directly after a
+                // trailing ZWJ before a non-joining code point is legitimate under strict UAX29 GB11.
+                assertFalse("I3: ZWJ opens piece ${i + 1}", cur.startsWith("\u200D"))
                 // I3: base + combining mark never split (piece i>=2 must not open with a combining mark)
                 if (cur.isNotEmpty()) {
                     val t = Character.getType(cur.codePointAt(0)).toInt()
