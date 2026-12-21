@@ -649,6 +649,7 @@ class DepGuardTests(unittest.TestCase):
         self.assert_fail(self.run_guard(self.make_tree(mutate)),
                           "not throwing")
 
+    def test_data_depending_on_push_android_fails(self):
         tree = self.make_tree(lambda t: append_dependency(
             t, "data/build.gradle.kts",
             'implementation(project(":feature-push-android"))'))
