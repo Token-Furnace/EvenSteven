@@ -1,0 +1,14 @@
+{
+  "cell_id": "baresip__socks-turn-only__tcp443-only",
+  "engine": "baresip",
+  "binding": "socks-turn-only",
+  "scenario": "tcp443-only",
+  "mode": "live",
+  "seat": "138",
+  "status": "BLOCKED",
+  "rx_packets": "-",
+  "tx_packets": "-",
+  "leak_count": "-",
+  "reason": "libbaresip.so not bundled in APK (pending #44/#21)",
+  "evidence_dir": "/var/tmp/opencode/b481/nmr-apk-real/baresip__socks-turn-only__tcp443-only"
+}
