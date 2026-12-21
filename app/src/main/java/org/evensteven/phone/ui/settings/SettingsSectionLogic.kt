@@ -380,59 +380,69 @@ fun pushSubtitleText(
  * Kind of embedded-Tailscale status text. Mapped to string resources by Compose:
  * CONNECTED -> ts_embedded_connected, STARTING -> ts_embedded_starting,
  * NEEDS_LOGIN -> ts_embedded_needs_login, ERROR -> ts_embedded_error,
- * SYSTEM_CONNECTED -> tailscale_connected, STOPPED_SUBTITLE -> ts_embedded_subtitle.
+ * OFF_SYSTEM_VPN -> ts_embedded_off_system_vpn, OFF -> access_state_off,
+ * STOPPED_SUBTITLE -> ts_embedded_subtitle.
  */
 enum class EmbeddedTailscaleStatusTextKind {
     CONNECTED,
     STARTING,
     NEEDS_LOGIN,
     ERROR,
-    SYSTEM_CONNECTED,
+    OFF_SYSTEM_VPN,
+    OFF,
     STOPPED_SUBTITLE
 }
 
-/**
- * Embedded-Tailscale status text derivation. [argument] is the single resource
- * placeholder for CONNECTED (embedded IP, falling back to `"100.x"` when blank),
- * ERROR (detail, falling back to `"error"` when blank) and SYSTEM_CONNECTED
- * (system Tailscale IP); it is null for STARTING/NEEDS_LOGIN/STOPPED_SUBTITLE.
- */
 data class EmbeddedTailscaleStatusText(
     val kind: EmbeddedTailscaleStatusTextKind,
     val argument: String? = null
 )
 
 /**
- * Exact status selection. In STOPPED state, a connected system Tailscale with a
- * non-null IP shows SYSTEM_CONNECTED; otherwise the stopped subtitle is shown.
+ * Embedded-Tailscale status text derivation. [argument] is the single resource
+ * placeholder for CONNECTED (embedded IP, falling back to `"100.x"` when blank)
+ * and ERROR (detail, falling back to `"error"` when blank); it is null for
+ * STARTING/NEEDS_LOGIN/OFF_SYSTEM_VPN/OFF/STOPPED_SUBTITLE.
+ *
+ * Issue #751: when [embeddedEnabled] is false the derived status is OFF (or
+ * OFF_SYSTEM_VPN when a system VPN is present), never CONNECTED. [systemVpnAddress]
+ * is intentionally accepted but never placed in [EmbeddedTailscaleStatusText]:
+ * the system Tailscale VPN address (100.103.x) must never surface as the
+ * built-in node's address. With the embedded node enabled, CONNECTED carries
+ * only [embeddedTailscaleIp].
  */
+@Suppress("UNUSED_PARAMETER")
 fun embeddedTailscaleStatusText(
+    embeddedEnabled: Boolean,
     state: EmbeddedTailscaleState,
     embeddedTailscaleIp: String,
     embeddedDetail: String,
-    systemTailscaleConnected: Boolean,
-    systemTailscaleIp: String?
-): EmbeddedTailscaleStatusText = when (state) {
-    EmbeddedTailscaleState.RUNNING -> EmbeddedTailscaleStatusText(
-        kind = EmbeddedTailscaleStatusTextKind.CONNECTED,
-        argument = embeddedTailscaleIp.ifBlank { "100.x" }
-    )
-    EmbeddedTailscaleState.STARTING -> EmbeddedTailscaleStatusText(
-        kind = EmbeddedTailscaleStatusTextKind.STARTING
-    )
-    EmbeddedTailscaleState.NEEDS_LOGIN -> EmbeddedTailscaleStatusText(
-        kind = EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN
-    )
-    EmbeddedTailscaleState.ERROR -> EmbeddedTailscaleStatusText(
-        kind = EmbeddedTailscaleStatusTextKind.ERROR,
-        argument = embeddedDetail.ifBlank { "error" }
-    )
-    EmbeddedTailscaleState.STOPPED -> when {
-        systemTailscaleConnected && systemTailscaleIp != null -> EmbeddedTailscaleStatusText(
-            kind = EmbeddedTailscaleStatusTextKind.SYSTEM_CONNECTED,
-            argument = systemTailscaleIp
+    systemVpnPresent: Boolean,
+    systemVpnAddress: String?
+): EmbeddedTailscaleStatusText {
+    if (!embeddedEnabled) {
+        return if (systemVpnPresent) {
+            EmbeddedTailscaleStatusText(kind = EmbeddedTailscaleStatusTextKind.OFF_SYSTEM_VPN)
+        } else {
+            EmbeddedTailscaleStatusText(kind = EmbeddedTailscaleStatusTextKind.OFF)
+        }
+    }
+    return when (state) {
+        EmbeddedTailscaleState.RUNNING -> EmbeddedTailscaleStatusText(
+            kind = EmbeddedTailscaleStatusTextKind.CONNECTED,
+            argument = embeddedTailscaleIp.ifBlank { "100.x" }
         )
-        else -> EmbeddedTailscaleStatusText(
+        EmbeddedTailscaleState.STARTING -> EmbeddedTailscaleStatusText(
+            kind = EmbeddedTailscaleStatusTextKind.STARTING
+        )
+        EmbeddedTailscaleState.NEEDS_LOGIN -> EmbeddedTailscaleStatusText(
+            kind = EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN
+        )
+        EmbeddedTailscaleState.ERROR -> EmbeddedTailscaleStatusText(
+            kind = EmbeddedTailscaleStatusTextKind.ERROR,
+            argument = embeddedDetail.ifBlank { "error" }
+        )
+        EmbeddedTailscaleState.STOPPED -> EmbeddedTailscaleStatusText(
             kind = EmbeddedTailscaleStatusTextKind.STOPPED_SUBTITLE
         )
     }
