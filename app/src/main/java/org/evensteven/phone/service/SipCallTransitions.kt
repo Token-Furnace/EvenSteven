@@ -1,8 +1,12 @@
 package org.evensteven.phone.service
 
+import android.telecom.DisconnectCause
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
+import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
@@ -33,7 +37,25 @@ object SipCallTransitions {
         return RingingResult(info, earlyMedia)
     }
 
-    data class EndedLog(val direction: CallDirection, val durationSec: Long, val isMissed: Boolean)
+    /**
+     * The result of classifying a call end: direction, duration, missed flag,
+     * plus the additive #833 failure-carry fields.
+     *
+     * [failureFields]/[failureVerbatim]/[failed]/[outcome] are defaulted so all
+     * existing callers keep compiling unchanged. When [failed] is true the
+     * direction is [CallDirection.FAILED] and [outcome] is
+     * [CallOutcome.FAILED]; otherwise the pre-#833 direction/outcome is
+     * preserved.
+     */
+    data class EndedLog(
+        val direction: CallDirection,
+        val durationSec: Long,
+        val isMissed: Boolean,
+        val failureFields: CallFailureFields? = null,
+        val failureVerbatim: String? = null,
+        val failed: Boolean = false,
+        val outcome: CallOutcome? = null,
+    )
 
     /**
      * Why a SIP call ended, as far as history classification cares. Mirrors the
@@ -45,11 +67,52 @@ object SipCallTransitions {
      */
     enum class EndedCause { LOCAL_DECLINE, OTHER }
 
+    /**
+     * Classify how a SIP call ended, with #833 honest failure reporting.
+     *
+     * Steve ruling #833 (20:03:48Z): a failed / ended-early outgoing call is
+     * logged [CallDirection.FAILED], never a normal [CallDirection.OUTGOING];
+     * the row/list shows verbatim-first exactly what the OS/network reported,
+     * never empty.
+     *
+     * Classification (outgoing, [info.isIncoming] == false):
+     *   - a peer final SIP response (endReason.isFinalResponse, 3xx-6xx) that
+     *     is NOT our own locally-initiated end (#532 suppression: our CANCEL
+     *     can still carry the network's 487) -> FAILED;
+     *   - ERROR media-loss ([mediaLost]) -> FAILED, including answered-then
+     *     dropped-early ([connectedAtMs] > 0);
+     *   - no-final-response timeout (an end reason with no final code, never
+     *     connected, not locally ended, not media-lost) -> FAILED;
+     *   - Telecom ERROR/BUSY disconnect cause -> FAILED;
+     *   - otherwise (200 OK answered, normal LOCAL/REMOTE hangup after answer,
+     *     our locally-ended 487 CANCEL) -> OUTGOING, failed=false.
+     *
+     * Incoming calls are unchanged (MISSED / REJECTED / INCOMING as before);
+     * [locallyEnded] with a 487-from-our-CANCEL keeps OUTGOING and
+     * [failureVerbatim] stays null.
+     *
+     * @param endReason the parsed engine ended-reason (SIP code/phrase), or null.
+     * @param locallyEnded true when the end was our own hangup/decline
+     *     (DisconnectCause.LOCAL / REJECTED).
+     * @param disconnectCause the Telecom DisconnectCause code
+     *     (default DisconnectCause.REMOTE).
+     * @param mediaLost true when the end was caused by media loss
+     *     (DisconnectCause.ERROR).
+     * @param provisionalCodes the provisional response codes (180/183)
+     *     observed app-side, if any.
+     * @param waitMs INVITE-start to end wait duration in ms, if tracked.
+     */
     fun classifyEnded(
         info: UnifiedCallInfo,
         nowMs: Long,
         cause: EndedCause = EndedCause.OTHER,
-        elapsedEndMs: Long = 0L
+        elapsedEndMs: Long = 0L,
+        endReason: SipEndReason? = null,
+        locallyEnded: Boolean = false,
+        disconnectCause: Int = DisconnectCause.REMOTE,
+        mediaLost: Boolean = false,
+        provisionalCodes: List<Int>? = null,
+        waitMs: Long = 0L,
     ): EndedLog {
         val durationSec = if (info.connectedAtMs > 0L && info.connectedElapsedMs > 0L) {
             // Monotonic stamp present: wall jumps cannot move the recorded duration.
@@ -67,14 +130,70 @@ object SipCallTransitions {
         } else {
             0L
         }
-        val direction = when {
-            cause == EndedCause.LOCAL_DECLINE &&
-                info.isIncoming && info.connectedAtMs == 0L -> CallDirection.REJECTED
-            info.isIncoming && info.connectedAtMs == 0L -> CallDirection.MISSED
-            info.isIncoming -> CallDirection.INCOMING
-            else -> CallDirection.OUTGOING
+
+        val isIncoming = info.isIncoming
+        val connected = info.connectedAtMs > 0L
+        val neverConnected = !connected
+
+        val direction: CallDirection
+        val failed: Boolean
+        var failureFields: CallFailureFields? = null
+        var failureVerbatim: String? = null
+        var outcome: CallOutcome? = null
+
+        if (isIncoming) {
+            // Incoming classification is unchanged (#34 / #532).
+            direction = when {
+                cause == EndedCause.LOCAL_DECLINE && !connected -> CallDirection.REJECTED
+                !connected -> CallDirection.MISSED
+                else -> CallDirection.INCOMING
+            }
+            failed = false
+        } else {
+            // Outgoing: failed / ended-early is FAILED, never normal OUTGOING.
+            val isFinalResponse = endReason?.isFinalResponse == true
+            // A peer final response (reject / busy / decline / remote cancel)
+            // that is not our own locally-initiated end (#532 suppression).
+            val peerFinalResponse = isFinalResponse && !locallyEnded
+            // No-final-response timeout: an end reason with no final code on a
+            // never-connected, not-locally-ended, not-media-lost outgoing call.
+            val noFinalResponse = endReason != null && !isFinalResponse &&
+                neverConnected && !locallyEnded && !mediaLost
+            val telecomFailure = disconnectCause == DisconnectCause.ERROR ||
+                disconnectCause == DisconnectCause.BUSY
+
+            failed = peerFinalResponse || mediaLost || noFinalResponse || telecomFailure
+            direction = if (failed) CallDirection.FAILED else CallDirection.OUTGOING
+
+            if (failed) {
+                val reasonHeader = endReason?.raw?.let { parseReasonHeader(it) }
+                failureFields = CallFailureFields(
+                    telecomCode = disconnectCause,
+                    sipStatus = endReason?.code,
+                    sipPhrase = endReason?.phrase.takeIf { it.isNotBlank() },
+                    sipReasonProtocol = reasonHeader?.protocol,
+                    sipReasonCause = reasonHeader?.cause,
+                    sipReasonText = reasonHeader?.text,
+                    provisionalOnly = noFinalResponse,
+                    classKey = if (noFinalResponse) "noFinal-response" else null,
+                    endedAtMs = nowMs,
+                )
+                failureVerbatim = CallFailureDisplay.verbatimRowText(
+                    failureFields, CallTransportType.SIP
+                )
+                outcome = CallOutcome.FAILED
+            }
         }
-        return EndedLog(direction, durationSec, direction == CallDirection.MISSED)
+
+        return EndedLog(
+            direction = direction,
+            durationSec = durationSec,
+            isMissed = direction == CallDirection.MISSED,
+            failureFields = failureFields,
+            failureVerbatim = failureVerbatim,
+            failed = failed,
+            outcome = outcome,
+        )
     }
 
     fun connected(

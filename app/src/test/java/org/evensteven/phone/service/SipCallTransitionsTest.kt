@@ -1,8 +1,12 @@
 package org.evensteven.phone.service
 
+import android.telecom.DisconnectCause
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
+import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
@@ -3317,5 +3321,168 @@ class SipCallTransitionsTest {
         assertNull(
             SipCallTransitions.mediaLost(sipCall(phase = CallPhase.ENDED), callId, "Connection lost")
         )
+    }
+
+    // ------------------------------------------------- #833 failed classification
+
+    private fun outgoingSip(connectedAtMs: Long = 0L): UnifiedCallInfo =
+        sipCall(isIncoming = false, connectedAtMs = connectedAtMs, transportType = CallTransportType.SIP)
+
+    @Test
+    fun classifyEnded_outgoing486NeverConnected_failedVerbatimBusyHere() {
+        val info = outgoingSip()
+        val endReason = SipEndReason(486, "Busy Here", null, "486 Busy Here")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+        assertEquals(CallOutcome.FAILED, ended.outcome)
+        assertNotNull(ended.failureFields)
+        assertEquals(486, ended.failureFields!!.sipStatus)
+        assertEquals("Busy Here", ended.failureFields!!.sipPhrase)
+        assertNotNull(ended.failureVerbatim)
+        assertEquals("486 Busy Here", ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_outgoing603RemoteDecline_failed() {
+        val info = outgoingSip()
+        val endReason = SipEndReason(603, "Decline", null, "603 Decline")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+        assertEquals("603 Decline", ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_outgoing487RemoteCancel_failedFarEnd() {
+        val info = outgoingSip()
+        // Far-end CANCEL: no local end, 487 is a final response -> FAILED.
+        val endReason = SipEndReason(487, "Request Terminated", null, "487 Request Terminated")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason, locallyEnded = false)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+    }
+
+    @Test
+    fun classifyEnded_outgoing487OurCancelLocallyEnded_notFailedOutgoing() {
+        val info = outgoingSip()
+        val endReason = SipEndReason(487, "Request Terminated", null, "487 Request Terminated")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason, locallyEnded = true)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+        assertNull(ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_outgoing200OkAnsweredNormal_outgoingNotFailed() {
+        val info = outgoingSip(connectedAtMs = 100_000L)
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_000L)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+        assertNull(ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_outgoingMediaLostMidCall_failed() {
+        val info = outgoingSip(connectedAtMs = 100_000L)
+
+        val ended = SipCallTransitions.classifyEnded(
+            info, 165_000L, mediaLost = true, disconnectCause = DisconnectCause.ERROR
+        )
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+    }
+
+    @Test
+    fun classifyEnded_outgoingNoFinalTimeout_failed() {
+        val info = outgoingSip()
+        // Engine ended text carries no final response code (generic "Call ended").
+        val endReason = SipEndReason(null, "Call ended", null, "Call ended")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+        assertNotNull(ended.failureFields)
+        assertTrue(ended.failureFields!!.provisionalOnly)
+    }
+
+    @Test
+    fun verbatimRowText_sipCodeAndPhrase_exactAsReceived() {
+        assertEquals(
+            "486 Busy Here",
+            CallFailureDisplay.verbatimRowText(
+                CallFailureFields(sipStatus = 486, sipPhrase = "Busy Here"),
+                CallTransportType.SIP
+            )
+        )
+    }
+
+    @Test
+    fun verbatimRowText_sipWithReasonHeader_appendsLabelledQ850Cause() {
+        assertEquals(
+            "486 Busy Here Reason Q.850 cause=34 \"No Circuit Available\"",
+            CallFailureDisplay.verbatimRowText(
+                CallFailureFields(
+                    sipStatus = 486, sipPhrase = "Busy Here",
+                    sipReasonProtocol = "Q.850", sipReasonCause = 34, sipReasonText = "No Circuit Available"
+                ),
+                CallTransportType.SIP
+            )
+        )
+    }
+
+    @Test
+    fun verbatimRowText_sipBareCodeAndPhraseOnlyAndRawNeverEmpty() {
+        assertEquals("486", CallFailureDisplay.verbatimRowText(CallFailureFields(sipStatus = 486), CallTransportType.SIP))
+        assertEquals("Busy Here", CallFailureDisplay.verbatimRowText(CallFailureFields(sipPhrase = "Busy Here"), CallTransportType.SIP))
+        assertEquals("Call failed (code 0)", CallFailureDisplay.verbatimRowText(null, CallTransportType.SIP))
+    }
+
+    @Test
+    fun verbatimRowText_cellularOsLocalizedFirst() {
+        assertEquals("Number unobtainable",
+            CallFailureDisplay.verbatimRowText(CallFailureFields(telecomLabel = "Number unobtainable"), CallTransportType.CELLULAR))
+        assertEquals("user busy",
+            CallFailureDisplay.verbatimRowText(CallFailureFields(telecomDescription = "user busy"), CallTransportType.CELLULAR))
+        assertEquals("unassigned number",
+            CallFailureDisplay.verbatimRowText(CallFailureFields(telecomReason = "unassigned number"), CallTransportType.CELLULAR))
+        assertEquals("Call failed (code 5)",
+            CallFailureDisplay.verbatimRowText(CallFailureFields(telecomCode = 5), CallTransportType.CELLULAR))
+    }
+
+    @Test
+    fun verbatimRowText_cellularNullFieldsNeverEmpty() {
+        assertEquals("Call failed (code 0)", CallFailureDisplay.verbatimRowText(null, CallTransportType.CELLULAR))
+        assertFalse(
+            CallFailureDisplay.verbatimRowText(null, CallTransportType.CELLULAR).isBlank()
+        )
+        // Every representative chain must render non-blank (never-empty rule).
+        val chains = listOf(
+            CallFailureFields(),
+            CallFailureFields(telecomCode = 0),
+            CallFailureFields(telecomLabel = "", telecomDescription = "", telecomReason = ""),
+            CallFailureFields(sipStatus = null, sipPhrase = ""),
+        )
+        for (fields in chains) {
+            assertFalse("SIP must never be empty", CallFailureDisplay.verbatimRowText(fields, CallTransportType.SIP).isBlank())
+            assertFalse("Cellular must never be empty", CallFailureDisplay.verbatimRowText(fields, CallTransportType.CELLULAR).isBlank())
+        }
+    }
+
+    @Test
+    fun callDirection_failedRoundTrip() {
+        assertEquals(CallDirection.FAILED, CallDirection.valueOf("FAILED"))
     }
 }

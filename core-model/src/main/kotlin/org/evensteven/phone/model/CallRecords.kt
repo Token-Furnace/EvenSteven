@@ -31,7 +31,19 @@ data class UnifiedCallRecord(
      * history stores only direction and name source, so legacy rows decode
      * with [CallOutcome.UNKNOWN].
      */
-    val outcome: CallOutcome = CallOutcome.UNKNOWN
+    val outcome: CallOutcome = CallOutcome.UNKNOWN,
+    /**
+     * Additive and defaulted, last for positional compatibility: the raw
+     * failure cause chain captured at end, mirrored 1:1 from svc-e's
+     * CauseChain as pure primitives. Null when the call did not fail.
+     */
+    val failureFields: CallFailureFields? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: the verbatim
+     * row/list text for this failed call (exactly what OS/network reported,
+     * never empty when present). Null when the call did not fail.
+     */
+    val failureVerbatim: String? = null
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
