@@ -100,6 +100,47 @@ class VoipMsDirectPortTest {
         )
     }
 
+    // J4b Steve case 1: the outgoing body is byte-identical to the
+    // authored text (emoji, quotes, backslash, newline, authored
+    // zero-width char, trailing space) and the clientRef used for
+    // dedup never leaks into the text.
+    @Test
+    fun `the outgoing text is byte identical to the authored text`() {
+        body = accepted.toByteArray()
+        val authored = " hi \"there\" \\ \nemoji \uD83D\uDE00 zwsp\u200B "
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED),
+            port.send(message(text = authored).copy(clientRef = "byte-identical-ref")),
+        )
+        val json = JSONObject(requests.single().substringAfter("\r\n\r\n"))
+        assertEquals(authored, json.getString("text"))
+        assertFalse(json.getString("text").contains("byte-identical-ref"))
+    }
+
+    // J4b case 11: after a send the token is removed, a fresh port
+    // built from the cleared config refuses explicitly and sends
+    // nothing — no silent drop, no retry loop.
+    @Test
+    fun `after the token is cleared a fresh port refuses explicitly`() {
+        body = accepted.toByteArray()
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED),
+            port.send(message().copy(clientRef = "token-present")),
+        )
+        assertEquals(1, requests.size)
+
+        val cleared = VoipMsDirectPort(
+            VoipMsDirectConfig("", "2265550100"),
+            endpoint = "http://127.0.0.1:${server.localPort}/api/3cx/msg",
+            readTimeoutMs = 500,
+        )
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            cleared.send(message(text = "again").copy(clientRef = "token-gone")),
+        )
+        assertEquals(1, requests.size)
+    }
+
     @Test
     fun `refusals are read from the payload, not the http code`() {
         for (answer in listOf(

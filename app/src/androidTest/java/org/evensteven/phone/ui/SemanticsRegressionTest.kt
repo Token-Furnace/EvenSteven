@@ -18,13 +18,21 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.incall.PixelControlTile
 import org.evensteven.phone.ui.incall.PixelInCallScreen
 import org.evensteven.phone.ui.settings.SettingsSwitchRow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -161,7 +169,69 @@ class SemanticsRegressionTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
     }
 
-    private fun composeRouteTileScreen(requested: AudioRoute?, confirmed: AudioRoute?) {
+    @Test
+    fun dtmfKeysMergeDigitIntoOneClickableNode() {
+        // #8 follow-up: each in-call DTMF key is one TalkBack stop whose
+        // merged text is the digit (the keypad shows for ACTIVE calls).
+        val digits = mutableListOf<Char>()
+        composeRouteTileScreen(
+            requested = null,
+            confirmed = AudioRoute.EARPIECE,
+            showKeypad = true,
+            onDtmfDigit = { digits += it }
+        )
+
+        val key5 = composeRule.onNodeWithTag("incall_dtmf_key_5")
+        key5.assertHasClickAction()
+        val texts = key5.fetchSemanticsNode().config[SemanticsProperties.Text]
+            .map { it.text }
+        assertTrue("merged DTMF key text should carry the digit: $texts", texts.any { it.contains("5") })
+
+        key5.performClick()
+        assertEquals(listOf('5'), digits)
+    }
+
+    @Test
+    fun linePickerRowsMergeLabelIntoOneClickableNode() {
+        // #8 follow-up: a line-picker row is one TalkBack stop reading the
+        // line label (and sub-label), and activating that merged node
+        // selects the line. The Cancel TextButton keeps its own merged
+        // semantics by construction.
+        val simId = CallLineId.Sim(
+            "com.android.phone",
+            "com.android.phone.TelephonyConnectionService",
+            "sim_sub_1",
+            0
+        )
+        var selected: CallLineId? = null
+        composeRule.setContent {
+            MaterialTheme {
+                LinePickerDialog(
+                    targetDisplay = "5550100",
+                    lines = AvailableLinesSnapshot(
+                        sims = listOf(
+                            SimLineDescriptor(simId, 0, "Carrier A", customName = "Personal")
+                        ),
+                        sips = emptyList()
+                    ),
+                    onSelectLine = { selected = it },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNode(hasText("Personal", substring = true))
+            .assertHasClickAction()
+            .performClick()
+        assertEquals(simId, selected)
+    }
+
+    private fun composeRouteTileScreen(
+        requested: AudioRoute?,
+        confirmed: AudioRoute?,
+        showKeypad: Boolean = false,
+        onDtmfDigit: (Char) -> Unit = {}
+    ) {
         composeRule.setContent {
             MaterialTheme {
                 PixelInCallScreen(
@@ -181,7 +251,7 @@ class SemanticsRegressionTest {
                     ),
                     secondary = null,
                     isOled = false,
-                    showKeypad = false,
+                    showKeypad = showKeypad,
                     onToggleKeypad = {},
                     onAnswer = {},
                     onAnswerVideo = {},
@@ -199,7 +269,7 @@ class SemanticsRegressionTest {
                     onMerge = {},
                     onSelectAudioRoute = { _ -> },
                     dtmfTyped = "",
-                    onDtmfDigit = { _ -> },
+                    onDtmfDigit = onDtmfDigit,
                     presentationAllowsName = true
                 )
             }
