@@ -47,6 +47,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.IncomingPresentation
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
@@ -80,7 +81,12 @@ class CellularCallManager(
     // no merge capability, or a Telecom call throwing) is silent today;
     // this callback lets the coordinator log that refusal category-only.
     // Defaulted so existing constructions keep compiling unchanged.
-    private val onMergeRefused: () -> Unit = {}
+    private val onMergeRefused: () -> Unit = {},
+    // Issue #833: a cellular call end that carries a disconnect cause is
+    // reported here as a CauseChain (primitives only, never raw text). The
+    // coordinator publishes it to the shared lastCallFailure slot and logs a
+    // category-only line. Defaulted so existing constructions keep compiling.
+    private val onCellularCallFailure: (CauseChain) -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -96,6 +102,10 @@ class CellularCallManager(
     private val calls = mutableListOf<Call>()
     private val callIds = HashMap<Call, String>()
     private val callbacks = HashMap<Call, Call.Callback>()
+    // Per-call disconnect-cause snapshot, keyed by Call object. Populated at
+    // capture time (onStateChanged/onDetailsChanged) and read by the
+    // coordinator through onCellularCallFailure; entries die with the call.
+    private val callDisconnectCauses = HashMap<Call, CauseChain>()
     private val contacts = CallContacts<Call, ResolvedContact>()
     // Generation guard for async contact lookups: confined to the same
     // Telecom-callback/main-handler thread as the rest of this manager state.
@@ -205,6 +215,12 @@ class CellularCallManager(
             }
 
             override fun onStateChanged(c: Call, state: Int) {
+                // Capture the disconnect cause before refreshState() retires
+                // the call (releaseCall unregisters this callback).
+                if (state == Call.STATE_DISCONNECTED &&
+                    binding.owns(service) && callbacks[call] === this) {
+                    c.details?.let { captureDisconnectCause(c, it) }
+                }
                 refreshIfCurrent()
             }
 
@@ -213,6 +229,11 @@ class CellularCallManager(
                 // Refresh the snapshot and start a lookup only when the
                 // presentation gate allows identity (no new provider access).
                 if (binding.owns(service) && callbacks[call] === this) {
+                    // Capture a disconnect cause while the call is disconnected
+                    // before refreshState() retires the call.
+                    if (c.stateCompat() == Call.STATE_DISCONNECTED) {
+                        captureDisconnectCause(c, details)
+                    }
                     refreshState()
                     maybeStartIdentityLookup(call)
                 }
@@ -274,8 +295,145 @@ class CellularCallManager(
         return true
     }
 
+    // ---------------------------------------------------------------- Cause capture (#833)
+
+    /**
+     * Snapshots the disconnect cause of a disconnected cellular call into a
+     * primitive-only [CauseChain] and hands it to [onCellularCallFailure].
+     *
+     * Capture ordering: called from onStateChanged/onDetailsChanged while this
+     * callback is still registered (guard `binding.owns(service) &&
+     * callbacks[call] === this`), so it always runs before refreshState()
+     * retires the call and releaseCall() unregisters the callback.
+     *
+     * Privacy: only cause codes are logged. The DisconnectCause label /
+     * description / reason strings are copied into the chain as primitives for
+     * the raw-chain debug view only and never appear in logcat.
+     */
+    private fun captureDisconnectCause(call: Call, details: android.telecom.Call.Details) {
+        if (callDisconnectCauses.containsKey(call)) return // #833 svc-e: exactly once per call.
+        val cause = details.disconnectCause ?: return
+        val chain = buildCauseChain(cause)
+        callDisconnectCauses[call] = chain
+        // Log codes only: category-style, no label/description/reason text,
+        // no phone numbers, no call identities.
+        Log.i(
+            TAG,
+            "cellular_call_capture state=DISCONNECTED telecomCode=${cause.code} " +
+                "telephonyCause=${telephonyDisconnectCause(cause) ?: "null"} " +
+                "preciseCause=${preciseDisconnectCause(cause) ?: "null"} " +
+                "imsCode=${imsCodeOf(cause) ?: "null"}"
+        )
+        onCellularCallFailure(chain)
+    }
+
+    /**
+     * #833 svc-e: defensive capture at the retired loop, before releaseCall()
+     * unregisters the callback. Only fills a call whose cause was never
+     * captured (Telecom may retire without a DISCONNECTED callback first);
+     * already-captured calls publish exactly once.
+     */
+    private fun captureRetiredDisconnectCause(call: Call, removed: Call?) {
+        if (callDisconnectCauses.containsKey(call)) return
+        val details = call.details ?: return
+        val cause = details.disconnectCause ?: return
+        if (call.stateCompat() != Call.STATE_DISCONNECTED && call !== removed) return
+        captureDisconnectCause(call, details)
+    }
+
+    /**
+     * Builds a primitive-only [CauseChain] from a platform DisconnectCause.
+     * API 34+ hidden system getters (getTelephonyDisconnectCause,
+     * getTelephonyPreciseDisconnectCause, getImsReasonInfo) are read ONLY via
+     * reflection, guarded by Build.VERSION.SDK_INT >= 34; every reflective
+     * call is runCatching -> null on failure. Below API 34 the telephony
+     * fields stay null and the SDK getters (code/label/description/reason)
+     * are the only inputs.
+     */
+    private fun buildCauseChain(cause: android.telecom.DisconnectCause): CauseChain {
+        return CauseChain(
+            telecomCode = cause.code,
+            telecomLabel = cause.label?.toString(),
+            telecomDescription = cause.description?.toString(),
+            telecomReason = cause.reason,
+            telephonyCause = telephonyDisconnectCause(cause),
+            preciseCause = preciseDisconnectCause(cause),
+            imsCode = imsCodeOf(cause),
+            imsExtra = imsExtraOf(cause),
+            imsExtraText = imsExtraTextOf(cause),
+            sipStatus = null,
+            sipReasonProtocol = null,
+            sipReasonCause = null,
+            sipReasonText = null,
+            provisionalOnly = false,
+            endedAtMs = System.currentTimeMillis(),
+            imsAbsent = imsReasonInfo(cause) == null,
+        )
+    }
+
+    /** API 34+: DisconnectCause.getTelephonyDisconnectCause() via reflection. */
+    private fun telephonyDisconnectCause(cause: android.telecom.DisconnectCause): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
+                cause.javaClass.getMethod("getTelephonyDisconnectCause").invoke(cause) as Int
+            }.getOrNull() ?: telephonyFromToString(cause).first
+        } else null
+
+    /** API 34+: DisconnectCause.getTelephonyPreciseDisconnectCause() via reflection. */
+    private fun preciseDisconnectCause(cause: android.telecom.DisconnectCause): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
+                cause.javaClass.getMethod("getTelephonyPreciseDisconnectCause").invoke(cause) as Int
+            }.getOrNull() ?: telephonyFromToString(cause).second
+        } else null
+
+    /** API 34+: DisconnectCause.getImsReasonInfo() -> ImsReasonInfo.getCode() via reflection. */
+    private fun imsCodeOf(cause: android.telecom.DisconnectCause): Int? =
+        imsReasonInfo(cause)?.let { info ->
+            runCatching { info.javaClass.getMethod("getCode").invoke(info) as Int }.getOrNull()
+        }
+
+    /** API 34+: DisconnectCause.getImsReasonInfo() -> ImsReasonInfo.getExtraCode() via reflection. */
+    private fun imsExtraOf(cause: android.telecom.DisconnectCause): Int? =
+        imsReasonInfo(cause)?.let { info ->
+            runCatching { info.javaClass.getMethod("getExtraCode").invoke(info) as Int }.getOrNull()
+        }
+
+    /** API 34+: DisconnectCause.getImsReasonInfo() -> ImsReasonInfo.getExtraMessage() via reflection. */
+    private fun imsExtraTextOf(cause: android.telecom.DisconnectCause): String? =
+        imsReasonInfo(cause)?.let { info ->
+            runCatching { info.javaClass.getMethod("getExtraMessage").invoke(info) as String }.getOrNull()
+        }
+
+    /** API 34+: DisconnectCause.getImsReasonInfo() via reflection (never logged raw). */
+    private fun imsReasonInfo(cause: android.telecom.DisconnectCause): Any? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { cause.javaClass.getMethod("getImsReasonInfo").invoke(cause) }.getOrNull()
+        } else null
+
+    /**
+     * #833 svc-e fallback tier: when the hidden system getters are blocked
+     * (non-SDK interface enforcement), read the public DisconnectCause.toString()
+     * shape "TelephonyCause: <t>/<p> ImsReasonInfo: <ims>" (AOSP toString,
+     * verified against s25-coord dumpsys evidence). Codes only; the ImsReasonInfo
+     * object itself stays unreadable here so ims fields stay null in this tier.
+     */
+    private fun telephonyFromToString(cause: android.telecom.DisconnectCause): Pair<Int?, Int?> {
+        val text = runCatching { cause.toString() }.getOrNull().orEmpty()
+        val match = TOSTRING_CAUSES.find(text)
+        if (match == null) {
+            Log.w(TAG, "cellular_cause_tier=tostring-parse-unavailable")
+            return null to null
+        }
+        Log.w(TAG, "cellular_cause_tier=tostring-parse")
+        val tele = match.groupValues[1].toIntOrNull()
+        val precise = match.groupValues[2].toIntOrNull()
+        return tele to precise
+    }
+
     fun onCallRemoved(call: Call) {
         // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
+        if (call in calls) captureRetiredDisconnectCause(call, call) // #833 svc-e before unregister.
         if (!releaseCall(call)) return
 
         if (calls.isEmpty()) {
@@ -506,6 +664,10 @@ class CellularCallManager(
         val retired = calls.filter { it === removed || it.stateCompat() == Call.STATE_DISCONNECTED }
         for (call in retired) {
             contacts.forget(call)
+            // #833 svc-e defensive capture: Telecom may retire a call without a
+            // prior onStateChanged/onDetailsChanged DISCONNECTED callback (the
+            // state can be skipped); snapshot before releaseCall unregisters.
+            captureRetiredDisconnectCause(call, removed)
             releaseCall(call)
         }
         if (retired.isNotEmpty() && calls.isEmpty()) resetAudioState()
@@ -1154,8 +1316,11 @@ class CellularCallManager(
         private const val CHANNEL_CELL_ONGOING = "cellular_ongoing_call"
         private const val CELLULAR_NOTIFICATION_ID = 2001
         private const val CONTACTS_CHANGE_COALESCE_MS = 180L
-
         /** #844: owner-token prefix for the SIM incoming ring. */
         private const val CELL_RING_OWNER_PREFIX = "cell:"
+
+        // #833 svc-e toString fallback tier: public DisconnectCause.toString()
+        // "TelephonyCause: <t>/<p> ImsReasonInfo: ..." (codes only).
+        private val TOSTRING_CAUSES = Regex("""TelephonyCause:\s*(-?\d+)/([^\s]+)\s+ImsReasonInfo:""")
     }
 }
