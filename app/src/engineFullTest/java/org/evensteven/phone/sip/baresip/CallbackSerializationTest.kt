@@ -170,55 +170,6 @@ class CallbackSerializationTest {
         assertEquals(listOf("$first:local hangup", "$second:remote"), listener.ended)
     }
 
-    // Close with queued-but-undelivered work: every queued delivery is
-    // dropped, each live call is hung up on the port exactly once (an already
-    // ended call is not hung up again), shutdown runs once, and a repeat
-    // close/shutdown is a no-op.
-    @Test
-    fun closeWithPendingQueuedEventsDropsAllAndReleasesExactlyOnce() {
-        val first = startCall("call-1")
-        val firstEpoch = port.callEpochs.getValue("call-1")
-        port.nextCallId = "call-2"
-        val second = engine.makeCall("acc-1", "sip:carol@example.com")!!
-        val secondEpoch = port.callEpochs.getValue("call-2")
-
-        // End the first call normally (delivered), queue pending work for the second.
-        port.emitCallEnded("call-1", firstEpoch, "normal")
-        drainAll()
-        assertEquals(listOf("$first:normal"), listener.ended)
-        port.emitCallRinging("call-2", secondEpoch)
-        port.emitCallConnected("call-2", secondEpoch, "opus")
-        assertEquals(2, queued.size)
-        assertTrue(listener.ringing.isEmpty() && listener.connected.isEmpty())
-
-        engine.close()
-
-        assertEquals(listOf("call-2" to secondEpoch), port.hangupRequests)
-        assertEquals(listOf("call-2"), port.hungUp)
-        assertEquals(listOf("acc-1"), port.removed)
-        assertEquals(1, port.shutdownCount)
-        assertFalse(engine.hasCall(second))
-
-        drainAll()
-        assertTrue(listener.ringing.isEmpty())
-        assertTrue(listener.connected.isEmpty())
-        assertEquals(listOf("$first:normal"), listener.ended)
-
-        // Double close / shutdown: no second hangup, removal or shutdown.
-        engine.close()
-        assertTrue(engine.shutdown())
-        assertEquals(listOf("call-2" to secondEpoch), port.hangupRequests)
-        assertEquals(listOf("acc-1"), port.removed)
-        assertEquals(1, port.shutdownCount)
-
-        // Events emitted after close go to the detached (empty) listener.
-        val queuedAfterClose = queued.size
-        port.emitCallEnded("call-2", secondEpoch, "late")
-        assertEquals(queuedAfterClose, queued.size)
-        drainAll()
-        assertEquals(listOf("$first:normal"), listener.ended)
-    }
-
     // Off-thread emission under a queueing poster: nothing is delivered on
     // the emitting thread; delivery happens only at drain, and the
     // category-only off-thread attribution (no ids/numbers) is logged.

@@ -160,6 +160,101 @@ class EngineFreeBoundary(unittest.TestCase):
         )
         self.assert_problem("keep rule")
 
+    # --- issue #21 acceptance B regression shapes (scripts/check_engine_free.py) ---
+
+    def test_tab_indented_linphone_import_fails(self):
+        self.append(APP_MAIN_APP, "\n\timport org.linphone.core.Core\n")
+        self.assert_problem("org.linphone import outside engineFull")
+
+    def test_tab_indented_baresip_import_fails(self):
+        self.append(APP_MAIN_APP, "\n\timport org.evensteven.phone.sip.baresip.BaresipSipEngine\n")
+        self.assert_problem(":engine-baresip import outside engineFull")
+
+    def test_fqcn_without_import_in_app_main_fails(self):
+        self.append(APP_MAIN_APP, "\nval c = org.linphone.core.Core::class.java\n")
+        self.assert_problem("org.linphone reference outside engineFull")
+
+    def test_fqcn_without_import_baresip_in_app_main_fails(self):
+        self.append(
+            APP_MAIN_APP,
+            "\nval p = org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider::class.java\n",
+        )
+        self.assert_problem(":engine-baresip reference outside engineFull")
+
+    def test_reflection_string_fqcn_fails(self):
+        self.append(APP_MAIN_APP, '\nval c = Class.forName("org.linphone.core.Core")\n')
+        self.assert_problem("org.linphone reference outside engineFull")
+
+    def test_fqcn_without_import_in_always_compiled_test_fails(self):
+        bad = self.root / "app/src/test/java/org/evensteven/phone/sip/FqcnTest.kt"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip\n\nval c = org.linphone.core.Core::class.java\n",
+            encoding="utf-8",
+        )
+        self.assert_problem("org.linphone reference in always-compiled test source")
+
+    def test_duplicate_provider_service_outside_enginefull_fails(self):
+        dup = (
+            self.root
+            / "app/src/main/resources/META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"
+        )
+        dup.parent.mkdir(parents=True, exist_ok=True)
+        dup.write_text((self.root / eng.LINPHONE_SERVICE).read_text(), encoding="utf-8")
+        self.assert_problem("duplicate provider service outside engineFull/resources")
+
+    def test_libbaresip_so_under_jnilibs_fails(self):
+        so = self.root / "app/src/main/jniLibs/arm64-v8a/libbaresip.so"
+        so.parent.mkdir(parents=True, exist_ok=True)
+        so.write_bytes(b"fake")
+        self.assert_problem("native creep libbaresip under jniLibs")
+
+    def test_unguarded_jniLibs_srcDir_fails(self):
+        self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked-jni")\n')
+        self.assert_problem("jniLibs.srcDir outside the baresipNative guard")
+
+    def test_pickfirst_libbaresip_fails(self):
+        self.append("app/build.gradle.kts", '\npickFirsts += listOf("lib/arm64-v8a/libbaresip.so")\n')
+        self.assert_problem("packaging pickFirst mentions libbaresip")
+
+    def test_system_load_call_in_app_main_fails(self):
+        self.append(APP_MAIN_APP, '\nval l = System.load("/tmp/libbaresip.so")\n')
+        self.assert_problem("System.load(")
+
+    def test_system_load_library_not_matched_by_system_load_call(self):
+        self.append(APP_MAIN_APP, '\nval l = System.loadLibrary("baresip")\n')
+        found = eng.problems(self.root)
+        self.assertFalse(any("System.load(" in p for p in found), found)
+
+    def test_enginefull_reverse_layer_import_fails(self):
+        engine = self.root / "app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt"
+        self.append(
+            str(engine.relative_to(self.root)),
+            "\nimport org.evensteven.phone.service.CellularCallManager\n",
+        )
+        self.assert_problem("engineFull reverse-layer import")
+
+    def test_engine_kind_enum_branch_outside_allowlist_fails(self):
+        self.append(APP_MAIN_APP, '\nfun f(k: Any) { if (k == SipEngineKind.BARESIP) {} }\n')
+        self.assert_problem("engine-kind branch above the port SipEngineKind.BARESIP")
+
+    def test_engine_kind_linphone_enum_branch_outside_allowlist_fails(self):
+        self.append(APP_MAIN_APP, '\nfun f(k: Any) { if (k == SipEngineKind.LINPHONE) {} }\n')
+        self.assert_problem("engine-kind branch above the port SipEngineKind.LINPHONE")
+
+    def test_quoted_baresip_equality_fails(self):
+        self.append(APP_MAIN_APP, '\nfun f(k: String) { if (k == "BARESIP") {} }\n')
+        self.assert_problem('engine-kind branch above the port "BARESIP"')
+
+    def test_quoted_linphone_equality_fails(self):
+        self.append(APP_MAIN_APP, '\nfun f(k: String) { if (k == "LINPHONE") {} }\n')
+        self.assert_problem('engine-kind branch above the port "LINPHONE"')
+
+    def test_lowercase_quoted_engine_kind_stays_green(self):
+        self.append(APP_MAIN_APP, '\nfun f(k: String) { if (k == "baresip") {} }\n')
+        found = eng.problems(self.root)
+        self.assertFalse(any("engine-kind branch" in p for p in found), found)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
