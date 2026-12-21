@@ -54,6 +54,7 @@ import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.ProviderSendPolicy
+import org.evensteven.phone.messaging.SipMessageOutcomePolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
@@ -1574,6 +1575,7 @@ class UnifiedCallCoordinator(
                 transport = VoipMessageTransport.SIP_SIMPLE,
                 externalId = msgId
             )
+            armSipMessageDeadline(msgId)
             VoipMessageSendResult.Dispatched(msgId, canonicalThreadKey)
         } else {
             val stateLabel = appContext.getString((registeredStatus.state).labelRes)
@@ -3349,7 +3351,48 @@ class UnifiedCallCoordinator(
         status: VoipMessageStatus,
         errorDetail: String
     ) {
-        voipMessageRepository?.updateStatus(messageId, status, errorDetail)
+        val repo = voipMessageRepository ?: return
+        val outcome = when (status) {
+            VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED ->
+                SipMessageOutcomePolicy.Outcome.Accepted
+            VoipMessageStatus.FAILED ->
+                SipMessageOutcomePolicy.Outcome.Failed(errorDetail)
+            VoipMessageStatus.UNKNOWN ->
+                SipMessageOutcomePolicy.Outcome.NotConfirmed
+            // SENDING/QUEUED/RECEIVED carry no verdict to settle.
+            else -> return
+        }
+        // A callback can beat the row insert (engine thread vs this call);
+        // the repository holds the status for the unknown id and applies it
+        // on insert, so never drop it here.
+        val current = repo.getMessage(messageId)?.status ?: VoipMessageStatus.SENDING
+        val update = SipMessageOutcomePolicy.decide(current, outcome)
+        if (update == null) {
+            onSipLog("sip_message_status_settled status=$current")
+            return
+        }
+        repo.updateStatus(messageId, update.status, update.errorDetail)
+    }
+
+    /**
+     * NETLOSS-5: a dispatched SIP MESSAGE can miss its terminal engine event
+     * (lost final response, engine teardown, listener loss). The row must not
+     * stay SENDING forever: after the confirm window it becomes UNKNOWN
+     * ("Not confirmed") - never SENT, never retryable. A late engine verdict
+     * still reconciles it through [SipMessageOutcomePolicy].
+     */
+    private fun armSipMessageDeadline(messageId: String) {
+        scope.launch {
+            delay(SIP_MESSAGE_CONFIRM_TIMEOUT_MS)
+            val repo = voipMessageRepository ?: return@launch
+            val row = repo.getMessage(messageId) ?: return@launch
+            val update = SipMessageOutcomePolicy.decide(
+                row.status,
+                SipMessageOutcomePolicy.Outcome.NotConfirmed
+            ) ?: return@launch
+            onSipLog("sip_message_no_verdict status=${row.status}")
+            repo.updateStatus(messageId, update.status, update.errorDetail)
+        }
     }
 
     private fun sipMergeDescriptor(info: UnifiedCallInfo): MergeLegDescriptor = MergeLegDescriptor(
@@ -3458,5 +3501,14 @@ class UnifiedCallCoordinator(
 
         /** Issue #60: refuse recording start below this free-space floor. */
         const val RECORDING_MIN_FREE_BYTES = 1_000_000L
+
+        /**
+         * NETLOSS-5: how long a dispatched SIP MESSAGE may stay without a
+         * terminal engine verdict before its row is marked UNKNOWN. Longer
+         * than the RFC 3261 non-INVITE transaction timeout (64*T1 = 32 s)
+         * and the engine's 10 s transport timeout, so a real engine verdict
+         * always wins the race; this only catches a lost event.
+         */
+        const val SIP_MESSAGE_CONFIRM_TIMEOUT_MS = 90_000L
     }
 }
