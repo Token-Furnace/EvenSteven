@@ -2694,8 +2694,10 @@ evidence predates that merge. What remained, done here (9 files +291/-8):
   + scripts.test_engine_free 26/0 OK.
 - README.md:153 milestone wording fixed minimally (was flagged stale): an
   absent engine choice keeps Linphone as default today; selecting BARESIP
-  without the staged native library fails closed with the unavailable error
-  instead of falling back to Linphone. Old "still uses Linphone for every
+  without the staged native library fails closed at initialize
+  (RegistrationState.ERROR, "initialize failed: -4301") instead of falling
+  back to Linphone (ccpump #793 correction: the localized unavailable
+  error is the engineFree/no-factory case only). Old "still uses Linphone for every
   SIP call until the staged build is selected" contradicted the fail-closed
   discovery (SipEngineFactoryRegistry absentDefault + no-fallback,
   EvenStevenApp discovery comment).

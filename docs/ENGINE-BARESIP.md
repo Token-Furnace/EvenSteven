@@ -90,8 +90,11 @@ consumed opt-in by `:app` behind `if (!engineFree && baresipNative)`
 (AGENTS.md #44 dep-guard), and the module itself performs no native loading
 (`loadLibrary` is a forbidden token, check 2): the native library loads
 lazily inside the app-side adapter at engine initialize, and a build
-without the staged pinned `libbaresip` surfaces the registry's localized
-unavailable error with no fallback
+without the staged pinned `libbaresip` fails closed at initialize:
+`RegistrationState.ERROR` ("initialize failed: -4301") on the account
+status, with no fallback to another engine. The registry's localized
+engine-unavailable error is shown only when no BARESIP factory is
+bundled at all (engineFree builds)
 (`app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt:12-15`).
 
 ## Prerequisite PRs (all merged)
