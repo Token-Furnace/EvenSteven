@@ -10,7 +10,7 @@ vm, port, apk, passes = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 PKG = "org.evensteven.phone"
 RCV = f"{PKG}/{PKG}.devfixture.DebugSettingsBackupReceiver"
 ADB = f"/opt/android-sdk/platform-tools/adb -s emulator-{port}"
-FAKE_SIP, FAKE_TS, PHRASE = "FAKE-sip-pass-7431", "tskey-auth-FAKEFAKE-proof0001", "proof passphrase 2026 horse staple"
+FAKE_SIP, FAKE_TS, PHRASE = "FAKE-sip-pass-7431", "tskey-auth-FAKEFAKE-proof0001", "proof-passphrase-2026-horse-staple"
 REMOTE_APK = "~/proof-settings/app.apk"
 
 def sh(cmd, t=300):
@@ -52,7 +52,7 @@ for n in range(1, passes + 1):
     assert "lines=none" in after_wipe and "tsKey=-" in after_wipe, after_wipe
     rc, out = sh(f"{ADB} shell run-as {PKG} sh -c 'cat > files/backup.json' < ~/proof-settings/backup.json 2>&1 || "
                  f"({ADB} exec-in run-as {PKG} sh -c 'cat > files/backup.json' < ~/proof-settings/backup.json)")
-    wrong = bc("SETTINGS_IMPORT", file="backup.json", passphrase="wrong passphrase entirely"); step("import wrong passphrase", wrong)
+    wrong = bc("SETTINGS_IMPORT", file="backup.json", passphrase="wrong-passphrase-entirely"); step("import wrong passphrase", wrong)
     assert wrong == "FAIL WRONG_PASSPHRASE", wrong
     unchanged = bc("SETTINGS_STATE"); step("state after refused import", unchanged); assert unchanged == after_wipe
     step("import", imp := bc("SETTINGS_IMPORT", file="backup.json", passphrase=PHRASE)); assert imp.startswith("OK"), imp
