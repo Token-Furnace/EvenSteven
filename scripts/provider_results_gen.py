@@ -116,18 +116,23 @@ LABWORD_STOPWORDS = {
     "label", "labels", "labelled", "labelling", "labour", "labourer",
     "laboratory", "elaborate", "elaborated", "collaborate", "collaborates",
     "collaboration", "collaborative",
+    # reviewer false positives: ordinary English carrying the marker substring
+    "available", "unavailable", "labeled", "labeling", "labor", "labored",
+    "internalize", "internalized", "dogwood", "sbcglobal", "internally",
+    "pbxnsip",
     # bare marker words on their own are not hostnames; a host carries more
     # (labbox, internalgw) or sits in a dotted domain (LAB_HOST_RE)
     "lab", "internal", "intranet", "sbc", "pbx", "gw",
 }
-# E-mail address anywhere in publishable text.
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
-# Labelled account id: acct-7788 / account7788 / user 12345678 shape
-# (label + optional separator + 4-8 digits). Bare digit runs are the
-# message-id rules' business, not this pattern's.
+# E-mail address anywhere in publishable text (dotted domain or single label;
+# single-label domains are rare but fail-closed catches them too).
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]{2,}(?:\.[A-Za-z0-9-]+)*")
+# Labelled account id: acct-7788 / account7788 / user 12345678 / login: 87654321
+# / uid=123456 / acct 7788 shape (label + optional separator + 4-9 digits).
+# Bare digit runs are the message-id rules' business, not this pattern's.
 ACCOUNT_ID_RE = re.compile(
     r"(?i)(?<![A-Za-z0-9])(?:acct|account|user|login|uid|member|client|id)"
-    r"[-_]?\d{4,8}(?![A-Za-z0-9])")
+    r"[\s:_=-]{0,3}\d{4,9}(?![A-Za-z0-9])")
 TOKEN_RE = re.compile(
     r"(?i)(?:\b(?:token|secret|password|passwd|api[_-]?key|authorization)\b\s*[:=]"
     r"|\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"
