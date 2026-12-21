@@ -1,0 +1,152 @@
+package org.evensteven.phone.lab
+
+import java.io.File
+import java.util.Locale
+
+/**
+ * #845: one accepted lab audio session for a SIP account.
+ *
+ * [sourcePath] replaces the microphone for that account's next SIP call
+ * (the engine's real file-capture mechanism, never an acoustic loopback)
+ * and [recordPath], when set, receives the far-end (downlink) audio as WAV.
+ * Both paths are canonical absolute paths under the app's files dir,
+ * validated by [LabAudioGate]; nothing here talks to Android or the SDK.
+ */
+data class LabAudioConfig(
+    val accountId: String,
+    val sourcePath: String,
+    val loop: Boolean,
+    val recordPath: String?,
+)
+
+/**
+ * #845: one provisioned SIP account as the lab gate sees it. [username] is
+ * the SIP user (not the auth secret) so an adb harness can address an
+ * account without first hunting for its generated UUID; ids stay the
+ * canonical key.
+ */
+data class LabAccountRef(val id: String, val username: String)
+
+/** Why a lab audio command was refused. Names are safe to log. */
+enum class LabAudioRejection {
+    /** Release/user build: the whole feature is debug-only. */
+    DEBUG_ONLY,
+    ACCOUNT_BLANK,
+    /** Selector names no provisioned SIP account (a SIM/cellular id can never match). */
+    ACCOUNT_UNKNOWN,
+    /** Several accounts share the username selector; refuse instead of picking one. */
+    ACCOUNT_AMBIGUOUS,
+    SOURCE_BLANK,
+    /** Source path is not a plain file inside the app files dir (traversal, symlink out, sibling prefix). */
+    SOURCE_OUTSIDE_FILES_DIR,
+    SOURCE_MISSING,
+    /** The SDK file player reads PCM WAV; any other extension would be played as raw PCM. */
+    SOURCE_UNSUPPORTED_FORMAT,
+    /** Record path is not inside the app files dir. */
+    RECORD_OUTSIDE_FILES_DIR,
+    /** The SDK file recorder writes WAV only. */
+    RECORD_UNSUPPORTED_FORMAT,
+    RECORD_EQUALS_SOURCE,
+}
+
+sealed interface LabAudioCommandResult {
+    data class Accepted(val config: LabAudioConfig) : LabAudioCommandResult
+    data class Rejected(val reason: LabAudioRejection) : LabAudioCommandResult
+}
+
+/**
+ * #845 lab-only file audio gate: pure decisions, no Android, no SDK.
+ *
+ * The feature is gated twice: the app must be a DEBUG build and the target
+ * must be a provisioned SIP account explicitly configured over adb. SIM /
+ * cellular calls never reach a SIP engine, so an account selector that is
+ * not one of the provisioned SIP accounts (for example a `cell_...` call
+ * id) is refused here as [LabAudioRejection.ACCOUNT_UNKNOWN].
+ */
+object LabAudioGate {
+
+    private val SOURCE_EXTENSIONS = setOf("wav")
+    private const val RECORD_EXTENSION = "wav"
+
+    /**
+     * Resolves an adb selector to exactly one account id: an exact id wins,
+     * else a unique case-insensitive username match. Null when blank,
+     * unknown or ambiguous.
+     */
+    fun resolveAccountId(selector: String, accounts: List<LabAccountRef>): String? {
+        val wanted = selector.trim()
+        if (wanted.isEmpty()) return null
+        accounts.firstOrNull { it.id == wanted }?.let { return it.id }
+        val byUsername = accounts.filter { it.username.equals(wanted, ignoreCase = true) }
+        return byUsername.singleOrNull()?.id
+    }
+
+    /**
+     * Validates one LAB_SET_AUDIO command. [filesDir] is the only allowed
+     * root; [accounts] are the currently provisioned SIP accounts.
+     */
+    fun validate(
+        debugBuild: Boolean,
+        filesDir: File,
+        accounts: List<LabAccountRef>,
+        accountSelector: String,
+        sourcePath: String,
+        loop: Boolean,
+        recordPath: String?,
+    ): LabAudioCommandResult {
+        if (!debugBuild) return LabAudioCommandResult.Rejected(LabAudioRejection.DEBUG_ONLY)
+        val accountId = resolveAccountId(accountSelector, accounts)
+            ?: return LabAudioCommandResult.Rejected(accountRejection(accountSelector, accounts))
+        val source = pathInside(filesDir, sourcePath)
+            ?: return LabAudioCommandResult.Rejected(
+                if (sourcePath.isBlank()) LabAudioRejection.SOURCE_BLANK
+                else LabAudioRejection.SOURCE_OUTSIDE_FILES_DIR
+            )
+        if (!source.isFile) return LabAudioCommandResult.Rejected(LabAudioRejection.SOURCE_MISSING)
+        if (source.extension.lowercase(Locale.ROOT) !in SOURCE_EXTENSIONS) {
+            return LabAudioCommandResult.Rejected(LabAudioRejection.SOURCE_UNSUPPORTED_FORMAT)
+        }
+        val record = recordPath?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+            val file = pathInside(filesDir, raw)
+                ?: return LabAudioCommandResult.Rejected(LabAudioRejection.RECORD_OUTSIDE_FILES_DIR)
+            if (file.extension.lowercase(Locale.ROOT) != RECORD_EXTENSION) {
+                return LabAudioCommandResult.Rejected(LabAudioRejection.RECORD_UNSUPPORTED_FORMAT)
+            }
+            if (file == source) return LabAudioCommandResult.Rejected(LabAudioRejection.RECORD_EQUALS_SOURCE)
+            file.path
+        }
+        return LabAudioCommandResult.Accepted(
+            LabAudioConfig(
+                accountId = accountId,
+                sourcePath = source.path,
+                loop = loop,
+                recordPath = record,
+            )
+        )
+    }
+
+    private fun accountRejection(
+        selector: String,
+        accounts: List<LabAccountRef>,
+    ): LabAudioRejection {
+        if (selector.trim().isEmpty()) return LabAudioRejection.ACCOUNT_BLANK
+        val wanted = selector.trim()
+        val byUsername = accounts.filter { it.username.equals(wanted, ignoreCase = true) }
+        return if (byUsername.size > 1) LabAudioRejection.ACCOUNT_AMBIGUOUS
+        else LabAudioRejection.ACCOUNT_UNKNOWN
+    }
+
+    /**
+     * Canonical file for [path] only when it is strictly inside [root]:
+     * `..` traversal, symlinks escaping the root and sibling prefixes
+     * (`/files-evil` next to `/files`) all resolve outside and are refused.
+     */
+    fun pathInside(root: File, path: String): File? {
+        if (path.isBlank()) return null
+        return runCatching {
+            val canonicalRoot = root.canonicalFile
+            val candidate = File(path).canonicalFile
+            if (candidate.path.startsWith(canonicalRoot.path + File.separator)) candidate else null
+        }.getOrNull()
+    }
+}
