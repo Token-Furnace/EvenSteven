@@ -137,7 +137,7 @@
     <string name="provider_custom_name">Cits SIP</string>
 
     <string name="settings_title">Līnijas un iestatījumi</string>
-    <string name="settings_subtitle">SIM kartes, SIP konti, stingrā maršrutēšana, tēma</string>
+    <string name="settings_subtitle">SIM kartes, SIP konti, tēma</string>
     <string name="sim_rename_title">Pārdēvēt SIM karti</string>
     <string name="sim_rename_hint">Pielāgots nosaukums (piem. Personīgā / Darba)</string>
     <string name="sim_none_detected">Nav aktīvu SIM līniju</string>

@@ -138,7 +138,7 @@
     <string name="provider_custom_name">Інший SIP</string>
 
     <string name="settings_title">Лінії та налаштування</string>
-    <string name="settings_subtitle">SIM-карти, SIP-акаунти, сувора маршрутизація, тема</string>
+    <string name="settings_subtitle">SIM-карти, SIP-акаунти, тема</string>
     <string name="sim_rename_title">Перейменувати SIM-карту</string>
     <string name="sim_rename_hint">Власна назва (напр. Особиста / Робоча)</string>
     <string name="sim_none_detected">Немає активних SIM-ліній</string>

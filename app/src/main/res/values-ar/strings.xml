@@ -140,7 +140,7 @@
     <string name="provider_custom_name">SIP مخصص</string>
 
     <string name="settings_title">الخطوط والإعدادات</string>
-    <string name="settings_subtitle">شرائح SIM، حسابات SIP، التوجيه الصارم، المظهر</string>
+    <string name="settings_subtitle">شرائح SIM، حسابات SIP، المظهر</string>
     <string name="sim_rename_title">إعادة تسمية شريحة SIM</string>
     <string name="sim_rename_hint">اسم مخصص (مثل: شخصي / عمل)</string>
     <string name="sim_none_detected">لا توجد خطوط SIM نشطة</string>

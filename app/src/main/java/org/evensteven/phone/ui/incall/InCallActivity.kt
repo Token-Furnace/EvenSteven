@@ -549,7 +549,10 @@ private fun InCallNoticeBanner(
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("in_call_notice_close")
+            ) {
                 Text(stringResource(R.string.close))
             }
         }

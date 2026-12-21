@@ -135,7 +135,7 @@
     <string name="provider_custom_name">自定义 SIP</string>
 
     <string name="settings_title">线路与设置</string>
-    <string name="settings_subtitle">SIM 卡、SIP 账户、严格路由、外观</string>
+    <string name="settings_subtitle">SIM 卡、SIP 账户、外观</string>
     <string name="sim_rename_title">重命名 SIM 卡</string>
     <string name="sim_rename_hint">自定义名称（如：个人 / 工作）</string>
     <string name="sim_none_detected">没有活动的 SIM 线路</string>

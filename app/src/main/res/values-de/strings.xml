@@ -136,7 +136,7 @@
     <string name="provider_custom_name">Benutzerdefinierter SIP</string>
 
     <string name="settings_title">Leitungen &amp; Einstellungen</string>
-    <string name="settings_subtitle">SIM-Karten, SIP-Konten, striktes Routing, Design</string>
+    <string name="settings_subtitle">SIM-Karten, SIP-Konten, Design</string>
     <string name="sim_rename_title">SIM-Karte umbenennen</string>
     <string name="sim_rename_hint">Eigener Name (z. B. Privat / Arbeit)</string>
     <string name="sim_none_detected">Keine aktiven SIM-Leitungen</string>
