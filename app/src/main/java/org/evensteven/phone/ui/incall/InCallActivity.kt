@@ -33,10 +33,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.CallActionReceiver
+import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.ui.components.StrictRouteErrorDialog
@@ -209,6 +211,11 @@ class InCallActivity : ComponentActivity() {
                 dynamicColor = settings.dynamicColor
             ) {
                 if (primary != null) {
+                    val videoUnavailable = primary.transportType == CallTransportType.SIP &&
+                        SipCallTransitions.answerIsAudioOnlyProvider(primary) {
+                            (primary.lineId as? CallLineId.Sip)?.accountId
+                                ?.let { app.sipAccountRepository.getAccount(it)?.domain }
+                        }
                     PixelInCallScreen(
                         call = primary,
                         secondary = callState.secondaryCall,
@@ -393,6 +400,7 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        videoUnavailable = videoUnavailable,
                         presentationAllowsName = primary.callerNameAllowsName
                     )
                 }

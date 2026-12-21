@@ -539,4 +539,12 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_limitation">Tämä on %1$s:n rajoitus, ei EvenStevenin</string>
+    <string name="provider_issue_portal_line">Avaa tukipyyntö %1$s:n asiakasportaalissa ja liitä tämä.</string>
+    <string name="provider_issue_test_results">Katso testituloksemme</string>
+    <string name="provider_issue_copy">Kopioi tukiviesti</string>
+    <string name="provider_issue_copied">Tukiviesti kopioitu</string>
+    <string name="provider_issue_why">Miksi?</string>
+    <string name="provider_issue_why_video_unavailable">Miksi video ei ole saatavilla?</string>
+    <string name="provider_issue_unavailable">Ei saatavilla</string>
 </resources>

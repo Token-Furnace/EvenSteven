@@ -551,4 +551,12 @@
     <string name="remote_control_settings_title">Дистанційне керування (#489)</string>
     <string name="remote_control_settings_subtitle">Коли увімкнено, сполучений контролер може читати та керувати цим застосунком. Сеанси завершуються після 5 хвилин бездіяльності. Вимкнення завершує будь-який активний сеанс.</string>
     <string name="remote_control_paired_keys">Сполучені ключі контролера: %1$d</string>
+    <string name="provider_issue_limitation">Це обмеження %1$s, а не EvenSteven</string>
+    <string name="provider_issue_portal_line">Відкрийте заявку в підтримку на порталі клієнта %1$s і вставте це.</string>
+    <string name="provider_issue_test_results">Перегляньте результати наших тестів</string>
+    <string name="provider_issue_copy">Скопіювати повідомлення підтримки</string>
+    <string name="provider_issue_copied">Повідомлення підтримки скопійовано</string>
+    <string name="provider_issue_why">Чому?</string>
+    <string name="provider_issue_why_video_unavailable">Чому відео недоступне?</string>
+    <string name="provider_issue_unavailable">Недоступно</string>
 </resources>

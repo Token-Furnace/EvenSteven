@@ -539,4 +539,12 @@
     <string name="remote_control_settings_title">Control remoto (#489)</string>
     <string name="remote_control_settings_subtitle">Cuando está activado, un controlador emparejado puede leer y manejar esta app. Las sesiones vencen tras 5 minutos de inactividad. Desactivarlo termina cualquier sesión activa.</string>
     <string name="remote_control_paired_keys">Claves de controlador emparejadas: %1$d</string>
+    <string name="provider_issue_limitation">Esta es una limitación de %1$s, no de EvenSteven</string>
+    <string name="provider_issue_portal_line">Abre un ticket de soporte en el portal de clientes de %1$s y pega esto.</string>
+    <string name="provider_issue_test_results">Consulta nuestros resultados de prueba</string>
+    <string name="provider_issue_copy">Copiar mensaje de soporte</string>
+    <string name="provider_issue_copied">Mensaje de soporte copiado</string>
+    <string name="provider_issue_why">¿Por qué?</string>
+    <string name="provider_issue_why_video_unavailable">¿Por qué el video no está disponible?</string>
+    <string name="provider_issue_unavailable">No disponible</string>
 </resources>

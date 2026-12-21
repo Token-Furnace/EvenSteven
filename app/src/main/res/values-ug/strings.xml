@@ -539,4 +539,12 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_limitation">بۇ %1$s نىڭ چەكلىمىسى، EvenSteven ئەمەس</string>
+    <string name="provider_issue_portal_line">%1$s خېرىدار سۇپىسىدا قوللاش تىكىتى ئېچىپ بۇنى چاپلىۋېتىڭ.</string>
+    <string name="provider_issue_test_results">سىناق نەتىجىلىرىمىزنى كۆرۈڭ</string>
+    <string name="provider_issue_copy">قوللاش ئۇچۇرىنى كۆچۈرۈڭ</string>
+    <string name="provider_issue_copied">قوللاش ئۇچۇرى كۆچۈرۈلدى</string>
+    <string name="provider_issue_why">نېمە ئۈچۈن؟</string>
+    <string name="provider_issue_why_video_unavailable">نېمە ئۈچۈن سىنە ئىشلىمەيدۇ؟</string>
+    <string name="provider_issue_unavailable">يوق</string>
 </resources>

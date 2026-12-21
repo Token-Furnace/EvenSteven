@@ -1,0 +1,110 @@
+package org.evensteven.phone.ui.components
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * PROVIDER-REJECT slice B: catalogue parsing/lookup and support-message
+ * template filling are pure; these pins run host-side with no Android runtime.
+ * The catalogue fixture is the shipped res/raw/provider_issues.json (read as a
+ * file, precedent InCallLandscapeIncomingTest).
+ */
+class ProviderIssueModelTest {
+
+    private val catalogue: String = listOf(
+        File("src/main/res/raw/provider_issues.json"),
+        File("app/src/main/res/raw/provider_issues.json")
+    ).first { it.exists() }.readText()
+
+    private val issues: List<ProviderIssue> = parseProviderIssues(catalogue)
+
+    @Test
+    fun catalogueParsesBothRows() {
+        assertEquals(2, issues.size)
+        val video = issues.firstOrNull { it.id == "provider.voipms.video-not-carried" }
+        assertNotNull(video)
+        assertEquals("voip.ms", video?.provider)
+        assertEquals(listOf("dialpad-video-button", "incall-video-tile"), video?.whereShows)
+        // exactWords byte-exact, never translated
+        assertEquals(listOf("SIP/2.0 488 Not acceptable here", "Server: voip.ms"), video?.exactWords)
+        assertEquals("video-not-carried", video?.resultsPageAnchor)
+    }
+
+    @Test
+    fun catalogueLookupMissingIdHandled() {
+        assertNull(providerIssueById(issues, "provider.voipms.does-not-exist"))
+        assertNull(providerIssueById(emptyList(), "provider.voipms.video-not-carried"))
+        assertNotNull(providerIssueById(issues, "provider.voipms.video-not-carried"))
+    }
+
+    @Test
+    fun tokenRouteRowPresentWithInterimWording() {
+        val row = providerIssueById(issues, "provider.voipms.token-route-switch-off")
+        assertNotNull(row)
+        assertEquals("voip.ms", row?.provider)
+        assertEquals(listOf("message-failed-bubble"), row?.whereShows)
+        assertNull(row?.resultsPageAnchor)
+        assertTrue(row?.plainText?.contains("3CX messaging setting") == true)
+    }
+
+    @Test
+    fun templateFillingReplacesPlaceholdersAndKeepsProviderFromRow() {
+        val video = providerIssueById(issues, "provider.voipms.video-not-carried")!!
+        val fill = ProviderIssueFill(
+            whatIdid = "video call",
+            expected = "the call to connect with video",
+            exactlyHappened = "voip.ms refused the call before it rang",
+            exactError = "SIP/2.0 488 Not acceptable here (Server: voip.ms)",
+            callIdTimeUtc = "SIP Call-ID 5y0BHHpWhX, 2026-12-19 12:33:57 UTC",
+            myNumber = "+15550100",
+            otherNumber = "+15550101"
+        )
+        val filled = fillSupportMessage(video, fill)
+        assertTrue(filled.contains("I placed a video call from my voip.ms account."))
+        assertTrue(filled.contains("voip.ms answered: SIP/2.0 488 Not acceptable here (Server: voip.ms)"))
+        assertTrue(filled.contains("Call id / time (UTC): SIP Call-ID 5y0BHHpWhX, 2026-12-19 12:33:57 UTC"))
+        assertTrue(filled.contains("My number: +15550100"))
+        assertTrue(filled.contains("other number: +15550101"))
+        assertTrue(filled.contains("Could you tell me why this was rejected / enable video calls / fix this?"))
+        // {provider} filled from the row so the template stays provider-neutral
+        assertFalse(filled.contains("{provider}"))
+    }
+
+    @Test
+    fun templateFillingUnfilledPlaceholdersStayVerbatim() {
+        val video = providerIssueById(issues, "provider.voipms.video-not-carried")!!
+        val filled = fillSupportMessage(video, ProviderIssueFill())
+        assertTrue(filled.contains("{what I did}"))
+        assertTrue(filled.contains("{call id/time UTC}"))
+    }
+
+    @Test
+    fun templateFillingNoSecrets() {
+        val video = providerIssueById(issues, "provider.voipms.video-not-carried")!!
+        val filled = fillSupportMessage(
+            video,
+            ProviderIssueFill(whatIdid = "a video call", myNumber = "+15550100", otherNumber = "+15550101")
+        )
+        // no credentials, tokens or EvenSteven internals in the customer message
+        listOf("token", "password", "Bearer", "api_key", "secret").forEach { secret ->
+            assertFalse("leaked $secret", filled.contains(secret, ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun resultsUrlUsesSlugAndAnchor() {
+        val video = providerIssueById(issues, "provider.voipms.video-not-carried")!!
+        assertEquals("voipms", providerResultsSlug("voip.ms"))
+        assertEquals(
+            "https://github.com/Token-Furnace/EvenSteven/blob/main/docs/provider-results/voipms.md#video-not-carried",
+            providerResultsUrl(video)
+        )
+        val token = providerIssueById(issues, "provider.voipms.token-route-switch-off")!!
+        assertNull(providerResultsUrl(token))
+    }
+}

@@ -539,4 +539,12 @@
     <string name="remote_control_settings_title">Fernsteuerung (#489)</string>
     <string name="remote_control_settings_subtitle">Wenn aktiviert, kann ein gekoppelter Controller diese App lesen und steuern. Sitzungen enden nach 5 Minuten Inaktivität. Ausschalten beendet jede aktive Sitzung.</string>
     <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
+    <string name="provider_issue_limitation">Dies ist eine Einschränkung von %1$s, nicht von EvenSteven</string>
+    <string name="provider_issue_portal_line">Öffnen Sie ein Support-Ticket in Ihrem %1$s-Kundenportal und fügen Sie dies ein.</string>
+    <string name="provider_issue_test_results">Siehe unsere Testergebnisse</string>
+    <string name="provider_issue_copy">Supportnachricht kopieren</string>
+    <string name="provider_issue_copied">Supportnachricht kopiert</string>
+    <string name="provider_issue_why">Warum?</string>
+    <string name="provider_issue_why_video_unavailable">Warum ist Video nicht verfügbar?</string>
+    <string name="provider_issue_unavailable">Nicht verfügbar</string>
 </resources>

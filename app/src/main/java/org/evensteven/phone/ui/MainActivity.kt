@@ -163,7 +163,11 @@ import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.LinePickerDialog
+import org.evensteven.phone.ui.components.ProviderIssue
+import org.evensteven.phone.ui.components.ProviderIssueSheet
 import org.evensteven.phone.ui.components.StrictRouteErrorDialog
+import org.evensteven.phone.ui.components.loadProviderIssues
+import org.evensteven.phone.ui.components.providerIssueById
 import org.evensteven.phone.ui.contacts.ContactCardSheet
 import org.evensteven.phone.ui.dialpad.DialpadSheet
 import org.evensteven.phone.ui.incall.InCallActivity
@@ -237,6 +241,7 @@ class MainActivity : ComponentActivity() {
 // layout branches: one const, one runtime instance — never both at once.
 private const val TAG_MAIN_SET_DEFAULT_DIALER_BUTTON = "main_set_default_dialer_button"
 private const val TAG_MAIN_DISMISS_DEFAULT_BANNER = "main_dismiss_default_banner"
+private const val PROVIDER_ISSUE_VIDEO_NOT_CARRIED = "provider.voipms.video-not-carried"
 
 @Composable
 private fun EvenStevenMainScreen(
@@ -398,6 +403,9 @@ private fun EvenStevenMainScreen(
     }
     val contactDirectoryState = remember { org.evensteven.phone.ui.contacts.ContactDirectoryState<DeviceContact>() }
     var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
+    // Provider-issue sheet opened from the dialpad video info button (row
+    // provider.voipms.video-not-carried); null = closed.
+    var providerIssueSheetIssue by remember { mutableStateOf<ProviderIssue?>(null) }
 
     // Navigation transitions go through the pure MainNavigationState reducer; Compose vars
     // remain the storage (showDialpad/dialpadNumber stay rememberSaveable for recreation).
@@ -440,6 +448,7 @@ private fun EvenStevenMainScreen(
                 if (showNewMessageDialog) add("new_message_dialog")
                 if (pendingLinePick != null) add("line_picker")
                 if (strictError != null) add("strict_route_error")
+                if (providerIssueSheetIssue != null) add("provider_issue_sheet")
             }
         },
     )
@@ -1302,6 +1311,8 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    val providerIssues = remember { loadProviderIssues(context) }
+
     if (shellPlan.showDialpadSheet) {
         DialpadSheet(
             initialNumber = dialpadNumber,
@@ -1320,7 +1331,18 @@ private fun EvenStevenMainScreen(
             onAskLine = { number, displayName, filterKind, withVideo ->
                 pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
             },
+            onVideoInfoClick = {
+                providerIssueSheetIssue = providerIssueById(providerIssues, PROVIDER_ISSUE_VIDEO_NOT_CARRIED)
+            },
             onDismiss = { applyNav(snapshotNav().closeDialpad()) }
+        )
+    }
+
+    val openProviderIssue = providerIssueSheetIssue
+    if (openProviderIssue != null) {
+        ProviderIssueSheet(
+            issue = openProviderIssue,
+            onDismiss = { providerIssueSheetIssue = null }
         )
     }
 
