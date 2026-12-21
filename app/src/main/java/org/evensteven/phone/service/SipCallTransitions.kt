@@ -623,6 +623,51 @@ object SipCallTransitions {
     fun endedSipCode(reason: String): Int? = SipEndReason.parse(reason).code
 
     /**
+     * Issue #532 remainder (a): the text triple handed to Telecom's
+     * `Connection.setDisconnected` for a SIP call end. Pure Kotlin so the
+     * decision - which SIP response text is presented, and when it is
+     * suppressed - is host-testable; [VoipConnection.markDisconnected]
+     * applies it and keeps the platform call.
+     *
+     * A null/blank [description] and [reason] means Telecom gets the plain
+     * cause only (its existing `(REMOTE)`/`(LOCAL)` presentation).
+     */
+    data class TelecomDisconnectText(
+        val label: String? = null,
+        val description: String? = null,
+        val reason: String? = null,
+    )
+
+    /**
+     * Issue #532: builds the Telecom disconnect text from the engine's
+     * ended-reason text and an optional locally-known reason.
+     *
+     * Mirrors the coordinator's existing presentation rules: only a final
+     * SIP response (3xx-6xx) carries SIP text, and the label repeats the
+     * code-only shape already shipped to users by #737 ("SIP 488"). The
+     * response phrase is bounded to one line, and no `Server` header is
+     * added (the parser only exposes what the engine text already
+     * embeds). A generic end falls back to [localReasonText]; when both
+     * fields stay blank the label is dropped too, because Telecom ignores
+     * it in the single-argument form.
+     */
+    fun telecomDisconnectText(
+        endReason: SipEndReason,
+        localReasonText: String? = null
+    ): TelecomDisconnectText {
+        val local = localReasonText?.takeIf { it.isNotBlank() }
+        val label = endReason.code?.takeIf { endReason.isFinalResponse }?.toString()
+        val description = endReason.phrase
+            .takeIf { endReason.isFinalResponse && it.isNotBlank() } ?: local
+        val reason = endReason.display
+            .takeIf { endReason.isFinalResponse && it.isNotBlank() } ?: local
+        if (description.isNullOrBlank() && reason.isNullOrBlank()) {
+            return TelecomDisconnectText()
+        }
+        return TelecomDisconnectText(label = label, description = description, reason = reason)
+    }
+
+    /**
      * Issue #595 R4: bounded, engine-neutral detail for a refused video
      * upgrade. Only a parsed SIP final response is surfaced, as the "SIP "
      * prefix plus the numeric code (e.g. "SIP 488"); free-text engine

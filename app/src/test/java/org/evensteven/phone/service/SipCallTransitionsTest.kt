@@ -15,6 +15,7 @@ import org.evensteven.phone.service.MergeAction
 import org.evensteven.phone.service.MergeLegDescriptor
 import org.evensteven.phone.service.UnifiedCallActionPlanner
 import org.evensteven.phone.sip.IncomingAccountSnapshot
+import org.evensteven.phone.sip.SipEndReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -2313,6 +2314,52 @@ class SipCallTransitionsTest {
         assertNull(SipCallTransitions.endedSipCode("SIP 48 Busy"))
         assertNull(SipCallTransitions.endedSipCode("SIP 4880 Weird"))
         assertNull(SipCallTransitions.endedSipCode("error 488 happened"))
+    }
+
+    @Test
+    fun telecomDisconnectText_remoteFinalResponseCarriesCodePhrase() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 488 Not Acceptable Here")
+        )
+        assertEquals("488", text.label)
+        assertEquals("Not Acceptable Here", text.description)
+        assertEquals("488 Not Acceptable Here", text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_baresipBareCodeFormIsTheSame() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("503 Service Unavailable")
+        )
+        assertEquals("503", text.label)
+        assertEquals("Service Unavailable", text.description)
+    }
+
+    @Test
+    fun telecomDisconnectText_bye200CarriesNoRejectionText() {
+        val text = SipCallTransitions.telecomDisconnectText(SipEndReason.parse("SIP 200 OK"))
+        assertNull(text.label)
+        assertNull(text.description)
+        assertNull(text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_genericEndWithoutLocalReasonIsCauseOnly() {
+        val text = SipCallTransitions.telecomDisconnectText(SipEndReason.parse("Call ended"))
+        assertNull(text.label)
+        assertNull(text.description)
+        assertNull(text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_genericEndKeepsLocallyKnownReason() {
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("Call ended"),
+            localReasonText = "Connection lost"
+        )
+        assertNull(text.label)
+        assertEquals("Connection lost", text.description)
+        assertEquals("Connection lost", text.reason)
     }
 
     @Test

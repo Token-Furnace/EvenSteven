@@ -2959,14 +2959,14 @@ class UnifiedCallCoordinator(
         }
         // #532: a final SIP rejection fills Telecom's Label/Description/
         // Reason instead of an empty (REMOTE) cause. Generic ends keep the
-        // old single-argument cause (unchanged presentation).
+        // old single-argument cause (unchanged presentation). The pure
+        // builder holds the whole decision so it is host-testable.
+        val telecomText = SipCallTransitions.telecomDisconnectText(endReason, localReasonText)
         sipConnections.remove(callKey)?.markDisconnected(
             cause = cause,
-            label = endReason.code?.takeIf { endReason.isFinalResponse }?.toString(),
-            description = endReason.phrase.takeIf { endReason.isFinalResponse && it.isNotBlank() }
-                ?: localReasonText,
-            reason = endReason.display.takeIf { endReason.isFinalResponse && it.isNotBlank() }
-                ?: localReasonText
+            label = telecomText.label,
+            description = telecomText.description,
+            reason = telecomText.reason
         )
         val secondaryInfo = _sipSecondaryLeg.value
         if (secondaryInfo?.callId == callKey) {
