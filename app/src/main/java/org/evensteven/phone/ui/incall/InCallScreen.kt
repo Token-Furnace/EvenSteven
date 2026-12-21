@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +107,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.evensteven.phone.R
+import org.evensteven.phone.BuildConfig
+import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
@@ -190,6 +193,9 @@ internal fun PixelInCallScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    // #845 debug lab: engine-confirmed file-audio state for the in-call badge.
+    // The registry can only be populated through the debug-only adb receiver.
+    val labAudio by LabAudioRegistry.active.collectAsState()
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
@@ -496,6 +502,25 @@ internal fun PixelInCallScreen(
                             text = call.detailBadge,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                // #845 debug lab: the engine is feeding this SIP call from a
+                // file instead of the mic. Debug-gated like its only producer;
+                // never shown for SIM calls even if a lab call is running.
+                if (BuildConfig.DEBUG && call.transportType == CallTransportType.SIP && labAudio != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier.testTag("lab_audio_badge")
+                    ) {
+                        Text(
+                            text = if (labAudio?.recording == true) "LAB AUDIO \u00b7 REC" else "LAB AUDIO",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }

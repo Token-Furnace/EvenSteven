@@ -27,6 +27,7 @@ import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningCoordinator
 import org.evensteven.phone.telecom.ScreeningRoleSnapshotSource
 import org.evensteven.phone.data.SettingsRepository
+import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
@@ -75,6 +76,8 @@ import java.io.File
 class EvenStevenApp : Application() {
 
     lateinit var settingsRepository: SettingsRepository
+        private set
+    lateinit var ringSettingsRepository: RingSettingsRepository
         private set
     lateinit var simRepository: SimRepository
         private set
@@ -360,6 +363,9 @@ class EvenStevenApp : Application() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         settingsRepository = SettingsRepository(this)
+        // #844: per-account ring settings (each SIP account / SIM), read by
+        // the incoming-ring controller and the settings sheet.
+        ringSettingsRepository = RingSettingsRepository(this)
         // #489 W4: session manager + pairing store. Transport (W1/W5) sets
         // remoteControlSessionManager.onStopRequested and drives
         // onSessionOpened/onRequestObserved; nothing listens until then.
@@ -515,6 +521,7 @@ class EvenStevenApp : Application() {
             simRepository = simRepository,
             sipAccountRepository = sipAccountRepository,
             settingsRepository = settingsRepository,
+            ringSettingsRepository = ringSettingsRepository,
             callLogRepository = callLogRepository,
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
