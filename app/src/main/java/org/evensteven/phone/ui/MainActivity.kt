@@ -394,6 +394,10 @@ private fun EvenStevenMainScreen(
     // The draft text itself (MessagesTab threadState) is still lost; deferred.
     var activeMessageThreadKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showNewMessageDialog by remember { mutableStateOf(false) }
+    // Counter-join offer dialog: one offer at a time, shown once per message key.
+    // The dialog performs counterJoinOfferChoose then sendSipMessage (coordinator
+    // applies effectiveBody for a chosen replacement) when a button is tapped.
+    var cjOfferDialog by remember { mutableStateOf<CjOfferDialogState?>(null) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
     var screeningRoleAction by remember {
@@ -1700,7 +1704,37 @@ private fun EvenStevenMainScreen(
                         }.start()
                         VoipMessageSendResult.Dispatched("carrier-pending", threadKey)
                     } else {
-                        app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
+                        // Counter-join: offer before send. Offer -> show the dialog
+                        // once per message key; the dialog counterJoinOfferChoose then
+                        // sendSipMessage (coordinator applies effectiveBody for a
+                        // chosen replacement). ChosenOriginal / ChosenReplacement / NoOffer
+                        // proceed to sendSipMessage immediately.
+                        val trimmed = body.trim()
+                        val decision = app.callCoordinator.counterJoinOfferDecision(accountId, target, trimmed)
+                        when (decision) {
+                            is org.evensteven.counterjoin.CounterJoinOfferState.OfferDecision.Offer -> {
+                                val key = app.callCoordinator.counterJoinOfferMessageKey(accountId, target, trimmed)
+                                cjOfferDialog = CjOfferDialogState(
+                                    sendsAsNPieces = decision.sendsAsNPieces,
+                                    insteadOfMPieces = decision.insteadOfMPieces,
+                                    onChoose = { original ->
+                                        app.callCoordinator.counterJoinOfferChoose(key, original)
+                                        cjOfferDialog = null
+                                        val res = app.callCoordinator.sendSipMessage(
+                                            accountId,
+                                            target,
+                                            body,
+                                            displayName
+                                        )
+                                        if (res is VoipMessageSendResult.Failed) {
+                                            Toast.makeText(context, res.reason, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                )
+                                VoipMessageSendResult.Failed(CJ_OFFER_PENDING)
+                            }
+                            else -> app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
+                        }
                     }
                 },
                 onCallPeer = { accountId, target, displayName ->
@@ -1767,7 +1801,41 @@ private fun EvenStevenMainScreen(
                             .carrierThreadKey(subId, target),
                     )
                 } else {
-                    app.callCoordinator.sendSipMessage(accountId, target, body)
+                    // Counter-join: offer before send. Offer -> show the dialog
+                    // once per message key; the dialog counterJoinOfferChoose then
+                    // sendSipMessage (coordinator applies effectiveBody for a
+                    // chosen replacement). ChosenOriginal / ChosenReplacement / NoOffer
+                    // proceed to sendSipMessage immediately.
+                    val trimmed = body.trim()
+                    val decision = app.callCoordinator.counterJoinOfferDecision(accountId, target, trimmed)
+                    when (decision) {
+                        is org.evensteven.counterjoin.CounterJoinOfferState.OfferDecision.Offer -> {
+                            val key = app.callCoordinator.counterJoinOfferMessageKey(accountId, target, trimmed)
+                            cjOfferDialog = CjOfferDialogState(
+                                sendsAsNPieces = decision.sendsAsNPieces,
+                                insteadOfMPieces = decision.insteadOfMPieces,
+                                onChoose = { original ->
+                                    app.callCoordinator.counterJoinOfferChoose(key, original)
+                                    cjOfferDialog = null
+                                    val res = app.callCoordinator.sendSipMessage(accountId, target, body)
+                                    if (res is VoipMessageSendResult.Dispatched) {
+                                        showNewMessageDialog = false
+                                        applyNav(
+                                            snapshotNav().openMessageThread(
+                                                res.threadKey.ifBlank {
+                                                    VoipMessageRepository.threadKeyOf(accountId, target)
+                                                }
+                                            )
+                                        )
+                                    } else if (res is VoipMessageSendResult.Failed) {
+                                        Toast.makeText(context, res.reason, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            )
+                            VoipMessageSendResult.Failed(CJ_OFFER_PENDING)
+                        }
+                        else -> app.callCoordinator.sendSipMessage(accountId, target, body)
+                    }
                 }
                 if (result is VoipMessageSendResult.Dispatched) {
                     applyNav(
@@ -1824,8 +1892,58 @@ private fun EvenStevenMainScreen(
             onDismiss = { app.callCoordinator.consumeStrictError() }
         )
     }
+    cjOfferDialog?.let { offer ->
+        CounterJoinOfferDialog(offer = offer, onDismissRequest = { cjOfferDialog = null })
+    }
 }
 
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+/** Marker result reason: a counter-join offer dialog is pending; the dialog performs the send. */
+private const val CJ_OFFER_PENDING = "counterjoin-offer-pending"
+
+private data class CjOfferDialogState(
+    val sendsAsNPieces: Int,
+    val insteadOfMPieces: Int,
+    val onChoose: (Boolean) -> Unit,
+)
+
+@Composable
+private fun CounterJoinOfferDialog(
+    offer: CjOfferDialogState,
+    onDismissRequest: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = {
+            Text(stringResource(R.string.counterjoin_offer_title))
+        },
+        text = {
+            Text(
+                text = stringResource(
+                    R.string.counterjoin_offer_sends_as,
+                    offer.sendsAsNPieces,
+                    offer.insteadOfMPieces
+                )
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { offer.onChoose(true) },
+                modifier = Modifier.testTag("counterjoin_offer_original"),
+            ) {
+                Text(stringResource(R.string.counterjoin_offer_original))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { offer.onChoose(false) },
+                modifier = Modifier.testTag("counterjoin_offer_replacement"),
+            ) {
+                Text(stringResource(R.string.counterjoin_offer_replacement))
+            }
+        },
+    )
+}
 
