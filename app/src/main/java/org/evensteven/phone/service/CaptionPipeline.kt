@@ -66,6 +66,7 @@ class CaptionPipeline(
 
     private val generation = AtomicLong(initialGeneration)
     private val running = AtomicBoolean(false)
+    private val startedOnce = AtomicBoolean(false)
     private val drainDeadline = AtomicLong(Long.MAX_VALUE)
 
     private val queue = PcmTapQueue(callKey, capacityMs = capacityMs, nowMs = nowMs)
@@ -117,6 +118,14 @@ class CaptionPipeline(
     /** True while the drain threads are alive. */
     val isRunning: Boolean get() = running.get()
 
+    /**
+     * Preloads the candidate backends without starting the drain threads
+     * (model load happens here). Safe to call before [start]; never throws.
+     */
+    fun prepare() {
+        engine.prepare()
+    }
+
     /** Caption engine actually bound for this call, if any. */
     fun activeBackendId(): TranscriptionBackendId? = engine.activeBackend()?.id
 
@@ -153,6 +162,7 @@ class CaptionPipeline(
     /** Start the queue, bind the backend and start one drain thread per leg. */
     fun start() {
         if (!running.compareAndSet(false, true)) return
+        startedOnce.set(true)
         tapStarted(callKey)
         engine.start()
         val hasConsumer = engine.activeBackend() != null || debugWavSink != null
@@ -205,6 +215,12 @@ class CaptionPipeline(
      * store. Never blocks the caller.
      */
     fun stop() {
+        if (!startedOnce.get()) {
+            // Prepared at ringing but never started (call ended before
+            // connect): release the preloaded backend and the store now.
+            finishCall()
+            return
+        }
         if (!running.compareAndSet(true, false)) return
         queue.tapStopped(callKey)
         drainDeadline.set(nowMs() + stopDrainBoundMs)

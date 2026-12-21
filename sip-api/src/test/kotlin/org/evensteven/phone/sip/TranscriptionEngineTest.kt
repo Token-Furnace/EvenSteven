@@ -344,4 +344,58 @@ class TranscriptionEngineTest {
         assertEquals(0, litert.started)
         assertEquals(listOf<UnavailableReason>(UnavailableReason.AllBackends), listener.unavailable)
     }
+
+    @Test
+    fun prepareAsksEveryCandidateAndContainsCrashes() {
+        val prepared = mutableListOf<TranscriptionBackendId>()
+        val ok = object : Transcriber {
+            override val id = TranscriptionBackendId.MOONSHINE
+            override fun isAvailable() = BackendAvailability(id, true, null)
+            override fun prepare(): BackendAvailability {
+                prepared.add(id)
+                return BackendAvailability(id, true, null)
+            }
+            override fun start() {}
+            override fun stop() {}
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        val crashing = object : Transcriber {
+            override val id = TranscriptionBackendId.MLKIT_BASIC
+            override fun isAvailable() = BackendAvailability(id, true, null)
+            override fun prepare(): BackendAvailability = throw IllegalStateException("boom")
+            override fun start() {}
+            override fun stop() {}
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        val verdicts = engine(listOf(ok, crashing)).prepare()
+        assertEquals(listOf(TranscriptionBackendId.MOONSHINE), prepared)
+        assertEquals(2, verdicts.size)
+        assertTrue(verdicts[0].available)
+        assertFalse(verdicts[1].available)
+        assertEquals(
+            "prepare crashed category=IllegalStateException",
+            verdicts[1].reason
+        )
+    }
+
+    @Test
+    fun stopReleasesPreparedButNeverStartedBackends() {
+        var stopped = 0
+        val backend = object : Transcriber {
+            override val id = TranscriptionBackendId.MOONSHINE
+            override fun isAvailable() = BackendAvailability(id, true, null)
+            override fun prepare() = BackendAvailability(id, true, null)
+            override fun start() {}
+            override fun stop() {
+                stopped++
+            }
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        val engine = engine(listOf(backend))
+        engine.prepare()
+        engine.stop()
+        assertEquals("prepared resources must be released at call end", 1, stopped)
+        engine.stop()
+        assertEquals("idempotent", 1, stopped)
+    }
 }

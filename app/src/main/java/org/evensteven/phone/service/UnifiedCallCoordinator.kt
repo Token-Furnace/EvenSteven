@@ -91,6 +91,7 @@ import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.sip.CertDateClockSkew
+import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.DtmfPolicy
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
@@ -103,6 +104,7 @@ import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.TranscriptionBackendId
+import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.toMediaActivitySample
@@ -3003,6 +3005,9 @@ class UnifiedCallCoordinator(
         result.info?.let { updated ->
             if (secondary?.callId == callKey) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
         }
+        // #834: preload the caption model while the call is still ringing
+        // (Moonshine load is 2.9-6.8 s measured - never start it mid-speech).
+        prepareCaptionPipeline(callKey)
     }
 
     override fun onCallConnected(callKey: String, codecName: String) {
@@ -3588,20 +3593,19 @@ class UnifiedCallCoordinator(
         SipForegroundService.clearCallNotification(appContext)
     }
 
-    // #834 captions: one pipeline per call, started on connect when captions
-    // (product) or the debug WAV tap is enabled, stopped at call end. Nothing
-    // is created on the default-off path.
-    private fun startCaptionPipeline(callKey: String) {
-        if (captionPipelines.containsKey(callKey)) return
+    // #834 captions: one pipeline per call, created when captions (product) or
+    // the debug WAV tap is enabled and prepared at ringing (the Moonshine model
+    // load takes seconds - it must never start mid-speech), started on
+    // connect, stopped at call end. Nothing is created on the default-off path.
+    private fun ensureCaptionPipeline(callKey: String): CaptionPipeline? {
+        captionPipelines[callKey]?.let { return it }
         val debugWav = settingsRepository.isTranscriptTapEnabled()
         val generation = captionGeneration.incrementAndGet()
         val pipeline = CaptionPipeline(
             callKey = callKey,
             connectElapsedMs = SystemClock.elapsedRealtime(),
             initialGeneration = generation,
-            // Spike stub backends are placeholders until slices F (Moonshine)
-            // and H (ML Kit) land real engines.
-            backendFactory = { _ -> listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) },
+            backendFactory = { sink -> captionBackends(sink) },
             requested = requestedCaptionBackend(),
             onLiveCaptions = { live ->
                 if (_sipActiveCall.value?.callId == callKey) _liveCaptions.value = live
@@ -3611,8 +3615,31 @@ class UnifiedCallCoordinator(
             nowMs = { SystemClock.elapsedRealtime() },
             debugWavSink = transcriptTap.takeIf { debugWav },
         )
-        if (debugWav) transcriptTap.tapStarted(callKey)
         captionPipelines[callKey] = pipeline
+        return pipeline
+    }
+
+    /**
+     * Candidate caption backends. The spike stubs stay as the legacy floor;
+     * the real engines are appended by their own opt-in catalogs, so a build
+     * without them behaves exactly as before (the stub catalog is empty).
+     */
+    private fun captionBackends(sink: CaptionSink): List<Transcriber> =
+        listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
+            moonshineBackends(appContext, sink)
+
+    /** Preloads the caption model on a background thread while the call rings. */
+    private fun prepareCaptionPipeline(callKey: String) {
+        if (!settingsRepository.isCaptionsEnabled() && !settingsRepository.isTranscriptTapEnabled()) return
+        val pipeline = ensureCaptionPipeline(callKey) ?: return
+        scope.launch(Dispatchers.Default) { pipeline.prepare() }
+    }
+
+    private fun startCaptionPipeline(callKey: String) {
+        if (!settingsRepository.isCaptionsEnabled() && !settingsRepository.isTranscriptTapEnabled()) return
+        val pipeline = ensureCaptionPipeline(callKey) ?: return
+        val debugWav = settingsRepository.isTranscriptTapEnabled()
+        if (debugWav) transcriptTap.tapStarted(callKey)
         pipeline.start()
         // The spike marker tracks the DEBUG WAV tap only, not product captions.
         _transcriptTapActive.value = debugWav
