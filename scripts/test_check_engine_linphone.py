@@ -70,8 +70,10 @@ class EngineLinphoneBoundary(unittest.TestCase):
     # --- source purity -----------------------------------------------------
 
     def test_android_import_stays_green(self):
+        # Assert the whole checker stays silent (ccpump #813 defect 4: the
+        # previous needle named a message this checker never emits).
         self.append(ENGINE, "\nimport android.media.AudioManager\n")
-        self.assert_clean("Android import")
+        self.assertEqual(eng.problems(self.root), [])
 
     def test_androidx_import_fails(self):
         self.append(ENGINE, "\nimport androidx.compose.ui.Modifier\n")
@@ -465,6 +467,44 @@ class EngineLinphoneBoundary(unittest.TestCase):
     def test_k2_second_unguarded_dep_fails(self):
         self.append("app/build.gradle.kts", '\n    implementation(project(":engine-linphone"))\n')
         self.assert_problem("not guarded by if (!engineFree)")
+
+    # ccpump #813 defects 1-3 ---------------------------------------------
+    def test_project_path_kwarg_unguarded_dep_fails(self):
+        self.append("app/build.gradle.kts", '\n    implementation(project(path = ":engine-linphone"))\n')
+        self.assert_problem("not guarded by if (!engineFree)")
+
+    def test_project_path_kwarg_unwhitelisted_dep_fails(self):
+        self.append("engine-linphone/build.gradle.kts", '\n    implementation(project(path = ":data"))\n')
+        self.assert_problem("not whitelisted")
+
+    def test_weakened_guard_condition_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(p.read_text().replace("if (!engineFree) {", "if (!engineFree || true) {"))
+        self.assert_problem("not guarded by if (!engineFree)")
+
+    def test_braceless_guard_then_unguarded_include_fails(self):
+        p = self.root / "settings.gradle.kts"
+        text = p.read_text()
+        text = text.replace(
+            'if (!providers.gradleProperty("engineFree").isPresent) {',
+            'if (!providers.gradleProperty("engineFree").isPresent) include(":engine-baresip")',
+        ).replace('include(":engine-linphone")', 'include(":engine-linphone")\ninclude(":engine-linphone")', 1)
+        # first include stays (now outside any brace guard on its own line);
+        # the braceless guard covers only the baresip statement line.
+        p.write_text(text)
+        self.assert_problem("without the engineFree guard")
+
+    def test_allman_brace_dep_stays_guarded(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(p.read_text().replace("    if (!engineFree) {", "    if (!engineFree)\n    {"))
+        self.assertEqual(eng.problems(self.root), [])
+
+    def test_resurrected_internal_class_fails(self):
+        self.resurrect(
+            "app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt",
+            "package org.evensteven.phone.sip\n\ninternal class LinphoneEngine\n",
+        )
+        self.assert_problem("still declared in app")
 
     # I2) module test scan covers .java too
     def test_i2_module_test_java_org_linphone_fails(self):

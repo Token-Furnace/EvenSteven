@@ -54,13 +54,14 @@ APP_LAYER_IMPORT = re.compile(
 ANDROIDX_IMPORT = re.compile(r"^\s*import\s+androidx\.", re.M)
 ANDROIDX_TOKEN = re.compile(r"\bandroidx\.")
 COMPOSE_TOKEN = re.compile(r"(?i)compose")
-ALLOWED_PROJECTS = {
-    'project(":sip-api")',
-    'project(":core-model")',
-    'project(":core-routing")',
-    'project(":feature-api")',
-}
-DECL = re.compile(r"(?m)^class LinphoneEngine\b")
+ALLOWED_PROJECTS = {":sip-api", ":core-model", ":core-routing", ":feature-api"}
+# Gradle Kotlin DSL accepts both project(":x") and project(path = ":x");
+# match by captured path so neither form evades the whitelist/guard checks
+# (ccpump #813 defect 1).
+PROJECT_DEP = re.compile(r"""project\(\s*(?:path\s*=\s*)?["'](:[^"']+)["']""")
+# Modifier-prefixed declarations (internal/open class, annotations) must not
+# evade the anti-resurrection scan (ccpump #813 defect 3).
+DECL = re.compile(r"(?m)^[^\n]*\bclass\s+LinphoneEngine\b")
 ENGINE_FREE_ABSENCE = re.compile(r'!providers\.gradleProperty\("engineFree"\)\.isPresent')
 
 # --- anti-smuggle tokens (audit C): the linphone engine FQCN must never be
@@ -150,7 +151,8 @@ def _if_blocks(text):
             j += 1
         cond = text[i + 1:j]
         k = j + 1
-        while k < len(text) and text[k] in " \t":
+        # Opening brace may sit on the next line (Allman style).
+        while k < len(text) and text[k].isspace():
             k += 1
         if k < len(text) and text[k] == "{":
             blocks.append((cond, k))
@@ -206,15 +208,35 @@ def _inside_guard_block(text, index, cond_pred):
             continue
         if m.start() >= index:
             continue
-        semi = text.find(";", k)
-        if semi == -1 or index < semi:
-            if "{" not in text[k:index]:
-                return True
+        # Brace-less if guards only its own logical line (paren-aware, so
+        # wrapped calls continue; a later unguarded statement is NOT
+        # contained) — ccpump #813 defect 2.
+        depth_paren = 0
+        end = k
+        while end < len(text):
+            ch = text[end]
+            if ch == "(":
+                depth_paren += 1
+            elif ch == ")":
+                depth_paren -= 1
+            elif ch in "\n;" and depth_paren <= 0:
+                break
+            end += 1
+        if k <= index < end and "{" not in text[k:index]:
+            return True
     return False
 
 
+_ABSENCE_FORMS = (
+    re.compile(r"\s*!\s*engineFree\s*"),
+    re.compile(r'\s*!\s*providers\s*\.\s*gradleProperty\s*\(\s*"engineFree"\s*\)\s*\.\s*isPresent\s*'),
+)
+
+
 def _absence_cond(cond):
-    return bool(ENGINE_FREE_ABSENCE.search(cond) or re.search(r"!engineFree\b", cond))
+    # Whole-condition match only: `!engineFree || true` must NOT pass as a
+    # guard (ccpump #813 defect 2).
+    return any(p.fullmatch(cond) for p in _ABSENCE_FORMS)
 
 
 def _inside_absence_guard(text, index):
@@ -346,9 +368,11 @@ def problems(root):
         for dsl in ("jniLibs.srcDir", "externalNativeBuild", "ndkBuild", "prefab"):
             if dsl in build_code:
                 out.append(f"engine-linphone build declares native DSL {dsl!r}")
-        for dep in re.findall(r'project\("[^"]+"\)', build):
-            if dep not in ALLOWED_PROJECTS:
-                out.append(f"engine-linphone build project dependency not whitelisted: {dep}")
+        for m in PROJECT_DEP.finditer(build):
+            if m.group(1) not in ALLOWED_PROJECTS:
+                out.append(
+                    f'engine-linphone build project dependency not whitelisted: project("{m.group(1)}")'
+                )
         if "libs.linphone.sdk" not in build:
             out.append("engine-linphone build no longer declares libs.linphone.sdk")
         else:
@@ -378,8 +402,8 @@ def problems(root):
     else:
         app_build = app_build_p.read_text(encoding="utf-8", errors="replace")
         app_code = _strip_comments(app_build)
-        needle = 'project(":engine-linphone")'
-        indexes = [m.start() for m in re.finditer(re.escape(needle), app_code)]
+        indexes = [m.start() for m in PROJECT_DEP.finditer(app_code)
+                   if m.group(1) == ":engine-linphone"]
         if not indexes:
             out.append('app/build.gradle.kts no longer declares project(":engine-linphone")')
         for index in indexes:
