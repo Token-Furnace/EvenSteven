@@ -129,3 +129,19 @@ certificate or exactly one pinned certificate. Pictures must be uploaded
 inside the request: voip.ms loses pictures that are given to it as a link. The
 relay keeps the texts it has passed on in its own database file; protect that
 file like the messages themselves.
+
+## Steve's SMS rule acceptance cases (#738, 2026-12-21)
+
+Duplicate suppression is invisible to recipients: outgoing bodies go out exactly
+as typed (no IDs, markers, tracking codes or hidden characters anywhere;
+dedup marking is never the SIP-split counter-join, which stays visible and
+separate). Provider-assigned inbound IDs are stored privately, scoped
+provider/account/line, across app restarts and reboots. A repeated event with
+the same ID and a changed timestamp: acknowledge only, no second message, no
+second notification. Identical text with a different ID is a legitimate new
+message; never dedup by text alone.
+
+Acceptance cases: (1) outgoing body byte-identical to typed; (2) same inbound
+ID replayed with new received_at, also after restart+reboot -> one message, one
+notification; (3) same text, different ID -> two messages; (4) same ID on a
+different line/account -> not a duplicate.
