@@ -125,12 +125,16 @@ private class RegistryRequestHandler(
     }
 
     private fun seen(context: RemoteControlRequestContext): RemoteControlHandlerResult {
-        val snapshot = RemoteControlRegistry.captureSeenOnMain()
-            ?: return RemoteControlHandlerResult.Error(
-                code = "INTERNAL",
-                message = "no host registered or semantics root unavailable"
-            )
-        return RemoteControlHandlerResult.Result(seenWireJson(snapshot, context.transport))
+        val outcome = RemoteControlRegistry.captureSeenOnMainOutcome()
+        return when (outcome) {
+            is CaptureOutcome.Captured ->
+                RemoteControlHandlerResult.Result(seenWireJson(outcome.snapshot, context.transport))
+            is CaptureOutcome.Unavailable ->
+                RemoteControlHandlerResult.Error(
+                    code = "INTERNAL",
+                    message = captureUnavailableMessage(outcome),
+                )
+        }
     }
 
     /**
@@ -315,9 +319,9 @@ private class RegistryRequestHandler(
                 code = errorCodeFor(exec.reason),
                 message = "action rejected: ${exec.reason}"
             )
-            RemoteControlExecution.Unavailable -> RemoteControlHandlerResult.Error(
+            is RemoteControlExecution.Unavailable -> RemoteControlHandlerResult.Error(
                 code = "INTERNAL",
-                message = "no host registered, semantics root unavailable, or main-thread timeout"
+                message = unavailableMessage(exec)
             )
         }
     }
@@ -384,4 +388,20 @@ private class RegistryRequestHandler(
             }
         }
     }
+}
+
+/** Wire-safe INTERNAL message per capture-failure cause; exception class name only, never stack/message content. */
+internal fun captureUnavailableMessage(outcome: CaptureOutcome.Unavailable): String = when (outcome) {
+    is CaptureOutcome.Unavailable.NoHostOrRoot -> "no host registered or semantics root unavailable"
+    is CaptureOutcome.Unavailable.TimedOut -> "main-thread capture timed out"
+    is CaptureOutcome.Unavailable.Threw -> "capture failed: ${outcome.exceptionClass}"
+}
+
+/** Wire-safe INTERNAL message per unavailable dispatch reason. */
+internal fun unavailableMessage(exec: RemoteControlExecution.Unavailable): String = when (exec.reason) {
+    UnavailableReason.NO_HOST_OR_ROOT -> "no host registered or semantics root unavailable"
+    UnavailableReason.CAPTURE_TIMEOUT -> "main-thread dispatch timed out"
+    UnavailableReason.CAPTURE_EXCEPTION -> "capture failed: ${exec.detail ?: "unknown"}"
+    UnavailableReason.DISPATCH_EXCEPTION -> "dispatch failed: ${exec.detail ?: "unknown"}"
+    UnavailableReason.NO_KEY_VIEW -> "no key view for key dispatch"
 }
