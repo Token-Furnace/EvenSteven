@@ -63,15 +63,219 @@ ALLOWED_PROJECTS = {
 DECL = re.compile(r"(?m)^class LinphoneEngine\b")
 ENGINE_FREE_ABSENCE = re.compile(r'!providers\.gradleProperty\("engineFree"\)\.isPresent')
 
+# --- anti-smuggle tokens (audit C): the linphone engine FQCN must never be
+# reachable from app sources by reflection or string.
+LINPHONE_PROVIDER_TOKEN = "LinphoneSipEngineFactoryProvider"
+LINPHONE_ENGINE_CALL_TOKEN = "LinphoneEngine("
+# tests read the module sources by path; exact path-string shape allowlisted
+ALLOWED_PROVIDER_PATH = (
+    "../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/"
+    "LinphoneSipEngineFactoryProvider.kt"
+)
+# app/src/test pins source contracts with contains("LinphoneEngine(") literals
+ALLOWED_CONTAINS_CALLS = ('contains("LinphoneEngine(")', "contains('LinphoneEngine(')")
+SMUGGLE_SCOPES = ("app/src/main", "app/src/test")
 
-def _absence_guarded(text, index, before=400):
-    """True when index sits behind an engineFree-ABSENCE guard."""
-    window = text[max(0, index - before):index]
-    if ENGINE_FREE_ABSENCE.search(window):
-        return True
-    if "!engineFree" in window and 'gradleProperty("engineFree")' in text:
-        return True
+
+def _comment_spans(text):
+    """(start, end) spans of // line and /* */ block comments (nesting aware)."""
+    spans = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == '"':
+                    break
+                j += 1
+            i = j + 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            j = text.find("\n", i)
+            if j == -1:
+                j = n
+            spans.append((i, j))
+            i = j
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            depth = 1
+            j = i + 2
+            while j < n and depth:
+                if text[j] == "/" and j + 1 < n and text[j + 1] == "*":
+                    depth += 1
+                    j += 2
+                    continue
+                if text[j] == "*" and j + 1 < n and text[j + 1] == "/":
+                    depth -= 1
+                    j += 2
+                    continue
+                j += 1
+            spans.append((i, min(j, n)))
+            i = j
+            continue
+        i += 1
+    return spans
+
+
+def _strip_comments(text):
+    """Comment regions blanked to spaces (line structure preserved)."""
+    chars = list(text)
+    for start, end in _comment_spans(text):
+        for k in range(start, min(end, len(chars))):
+            if chars[k] != "\n":
+                chars[k] = " "
+    return "".join(chars)
+
+
+def _if_blocks(text):
+    """[(condition, open_brace_index)] for every if (...) { in text."""
+    blocks = []
+    for m in re.finditer(r"\bif\s*\(", text):
+        i = m.end() - 1
+        depth = 0
+        j = i
+        while j < len(text):
+            c = text[j]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        cond = text[i + 1:j]
+        k = j + 1
+        while k < len(text) and text[k] in " \t":
+            k += 1
+        if k < len(text) and text[k] == "{":
+            blocks.append((cond, k))
+    return blocks
+
+
+def _inside_guard_block(text, index, cond_pred):
+    """True when index sits inside an if (cond_pred) { block, brace-depth aware.
+
+    Reuses the containment shape of _inside_baresip_native_guard in
+    check_engine_free.py: every guard opening before index is walked with a
+    brace counter, so a statement placed just after the closing brace is NOT
+    contained even when the guard text is still within look-back reach.
+    """
+    for cond, open_b in _if_blocks(text):
+        if open_b >= index:
+            continue
+        if not cond_pred(cond):
+            continue
+        depth = 1
+        closed = False
+        for ch in text[open_b + 1:index]:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    closed = True
+                    break
+        if not closed and depth >= 1:
+            return True
+    # single-line if (cond) stmt; without braces the statement runs to ';'
+    for m in re.finditer(r"\bif\s*\(", text):
+        i = m.end() - 1
+        depth = 0
+        j = i
+        while j < len(text):
+            c = text[j]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        cond = text[i + 1:j]
+        k = j + 1
+        while k < len(text) and text[k] in " \t":
+            k += 1
+        if k < len(text) and text[k] == "{":
+            continue
+        if not cond_pred(cond):
+            continue
+        if m.start() >= index:
+            continue
+        semi = text.find(";", k)
+        if semi == -1 or index < semi:
+            if "{" not in text[k:index]:
+                return True
     return False
+
+
+def _absence_cond(cond):
+    return bool(ENGINE_FREE_ABSENCE.search(cond) or re.search(r"!engineFree\b", cond))
+
+
+def _inside_absence_guard(text, index):
+    """True when index sits inside an engineFree-ABSENCE if-block."""
+    return _inside_guard_block(text, index, _absence_cond)
+
+
+def _blank_allowlisted(line):
+    """Blank allowlisted legit test shapes (exact path strings, contains pins)."""
+    chars = list(line)
+    spans = []
+    start = 0
+    while True:
+        i = line.find(ALLOWED_PROVIDER_PATH, start)
+        if i < 0:
+            break
+        spans.append((i, i + len(ALLOWED_PROVIDER_PATH)))
+        start = i + len(ALLOWED_PROVIDER_PATH)
+    for wrapper in ALLOWED_CONTAINS_CALLS:
+        start = 0
+        while True:
+            i = line.find(wrapper, start)
+            if i < 0:
+                break
+            spans.append((i, i + len(wrapper)))
+            start = i + len(wrapper)
+    for s, e in spans:
+        for k in range(s, min(e, len(chars))):
+            chars[k] = " "
+    return "".join(chars)
+
+
+def _smuggle_lines(root, rel_dir):
+    """Violation lines: app sources referencing the linphone engine FQCN.
+
+    Tokens: LinphoneSipEngineFactoryProvider, LinphoneEngine( and
+    Class.forName(...org.evensteven...) reflection. Legit test shapes
+    (exact source-path strings, contains("LinphoneEngine(") contract pins)
+    are allowlisted by exact-span blanking before scanning.
+    """
+    out = []
+    base = Path(root) / rel_dir
+    if not base.is_dir():
+        return out
+    for path in sorted(base.rglob("*")):
+        if not path.is_file() or path.suffix not in (".kt", ".java"):
+            continue
+        rel = path.relative_to(root)
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for n, line in enumerate(text.splitlines(), 1):
+            scan = _blank_allowlisted(line) if rel_dir.endswith("app/src/test") else line
+            toks = []
+            if LINPHONE_PROVIDER_TOKEN in scan:
+                toks.append(LINPHONE_PROVIDER_TOKEN)
+            if LINPHONE_ENGINE_CALL_TOKEN in scan:
+                toks.append(LINPHONE_ENGINE_CALL_TOKEN)
+            if "Class.forName" in scan and "org.evensteven" in scan:
+                toks.append("Class.forName(org.evensteven)")
+            for tok in toks:
+                out.append(f"{rel}:{n}: linphone engine smuggle {tok}")
+    return out
 
 
 def source_files(root):
@@ -110,7 +314,9 @@ def problems(root):
 
     tests_dir = root / TESTS
     if tests_dir.is_dir():
-        for path in sorted(tests_dir.rglob("*.kt")):
+        for path in sorted(tests_dir.rglob("*")):
+            if not path.is_file() or path.suffix not in (".kt", ".java"):
+                continue
             rel = path.relative_to(root)
             text = path.read_text(encoding="utf-8", errors="replace")
             if "org.linphone" in text:
@@ -136,8 +342,9 @@ def problems(root):
         for bad in ("compose", ".aar"):
             if bad in build:
                 out.append(f"engine-linphone build contains forbidden {bad!r}")
+        build_code = _strip_comments(build)
         for dsl in ("jniLibs.srcDir", "externalNativeBuild", "ndkBuild", "prefab"):
-            if dsl in build:
+            if dsl in build_code:
                 out.append(f"engine-linphone build declares native DSL {dsl!r}")
         for dep in re.findall(r'project\("[^"]+"\)', build):
             if dep not in ALLOWED_PROJECTS:
@@ -157,24 +364,26 @@ def problems(root):
         out.append("missing settings.gradle.kts")
     else:
         settings_text = settings.read_text(encoding="utf-8", errors="replace")
+        settings_code = _strip_comments(settings_text)
         needle = 'include(":engine-linphone")'
-        index = settings_text.find(needle)
-        if index < 0:
+        indexes = [m.start() for m in re.finditer(re.escape(needle), settings_code)]
+        if not indexes:
             out.append("settings.gradle.kts does not include :engine-linphone at all")
-        elif not _absence_guarded(settings_text, index):
-            out.append("settings.gradle.kts includes :engine-linphone without the engineFree guard")
+        for index in indexes:
+            if not _inside_absence_guard(settings_code, index):
+                out.append("settings.gradle.kts includes :engine-linphone without the engineFree guard")
     app_build_p = root / "app/build.gradle.kts"
     if not app_build_p.is_file():
         out.append("missing app/build.gradle.kts")
     else:
         app_build = app_build_p.read_text(encoding="utf-8", errors="replace")
+        app_code = _strip_comments(app_build)
         needle = 'project(":engine-linphone")'
-        index = app_build.find(needle)
-        if index < 0:
+        indexes = [m.start() for m in re.finditer(re.escape(needle), app_code)]
+        if not indexes:
             out.append('app/build.gradle.kts no longer declares project(":engine-linphone")')
-        else:
-            window = app_build[max(0, index - 200):index]
-            if "if (!engineFree)" not in window and not ENGINE_FREE_ABSENCE.search(window):
+        for index in indexes:
+            if not _inside_absence_guard(app_code, index):
                 out.append("app/build.gradle.kts :engine-linphone dependency is not guarded by if (!engineFree)")
 
     core_text = "\n".join(texts)
@@ -186,6 +395,9 @@ def problems(root):
             text = path.read_text(encoding="utf-8", errors="replace")
             if DECL.search(text):
                 out.append(f"moved type still declared in app: LinphoneEngine ({path.relative_to(root)})")
+    for scope in SMUGGLE_SCOPES:
+        for v in _smuggle_lines(root, scope):
+            out.append(v)
 
     service_path = root / MODULE_SERVICE
     if not service_path.is_file():

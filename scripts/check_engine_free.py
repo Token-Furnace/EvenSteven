@@ -53,6 +53,16 @@ BARESIP_PROVIDER = "org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProv
 ENGINE_FREE_MANIFEST = Path("app/src/engineFree/AndroidManifest.xml")
 PROGUARD = Path("app/proguard-rules.pro")
 
+# --- anti-smuggle tokens (audit C): linphone engine FQCN reachable from app
+LINPHONE_PROVIDER_TOKEN = "LinphoneSipEngineFactoryProvider"
+LINPHONE_ENGINE_CALL_TOKEN = "LinphoneEngine("
+ALLOWED_PROVIDER_PATH = (
+    "../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/"
+    "LinphoneSipEngineFactoryProvider.kt"
+)
+ALLOWED_CONTAINS_CALLS = ('contains("LinphoneEngine(")', "contains('LinphoneEngine(')")
+SMUGGLE_SCOPES = ("app/src/main", "app/src/test")
+
 LANGUAGE_IMPORT = re.compile(r"(?m)^\s*import\s+org\.linphone\.")
 BARESIP_IMPORT = re.compile(r"(?m)^\s*import\s+org\.evensteven\.phone\.sip\.baresip\.")
 SYSTEM_LOAD_CALL = "System.load("
@@ -79,29 +89,200 @@ def _text(root, rel):
     return path.read_text(encoding="utf-8", errors="replace")
 
 
-def _guard_window(text, needle, before=400):
-    """True when needle appears within `before` chars after an engineFree mention."""
-    index = text.find(needle)
-    while index >= 0:
-        window = text[max(0, index - before):index]
-        if 'gradleProperty("engineFree")' in window or "engineFree" in window:
-            return True
-        index = text.find(needle, index + 1)
-    return False
-
-
 ENGINE_FREE_ABSENCE = re.compile(r'!providers\.gradleProperty\("engineFree"\)\.isPresent')
 
 
-def _absence_guarded(text, index, before=400):
-    """True when index sits behind an engineFree-ABSENCE guard (`!...isPresent`
-    or `!engineFree` with the presence val bound in the same file)."""
-    window = text[max(0, index - before):index]
-    if ENGINE_FREE_ABSENCE.search(window):
-        return True
-    if "!engineFree" in window and 'gradleProperty("engineFree")' in text:
-        return True
+def _comment_spans(text):
+    """(start, end) spans of // line and /* */ block comments (nesting aware)."""
+    spans = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == '"':
+                    break
+                j += 1
+            i = j + 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            j = text.find("\n", i)
+            if j == -1:
+                j = n
+            spans.append((i, j))
+            i = j
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            depth = 1
+            j = i + 2
+            while j < n and depth:
+                if text[j] == "/" and j + 1 < n and text[j + 1] == "*":
+                    depth += 1
+                    j += 2
+                    continue
+                if text[j] == "*" and j + 1 < n and text[j + 1] == "/":
+                    depth -= 1
+                    j += 2
+                    continue
+                j += 1
+            spans.append((i, min(j, n)))
+            i = j
+            continue
+        i += 1
+    return spans
+
+
+def _strip_comments(text):
+    """Comment regions blanked to spaces (line structure preserved)."""
+    chars = list(text)
+    for start, end in _comment_spans(text):
+        for k in range(start, min(end, len(chars))):
+            if chars[k] != "\n":
+                chars[k] = " "
+    return "".join(chars)
+
+
+def _if_blocks(text):
+    """[(condition, open_brace_index)] for every if (...) { in text."""
+    blocks = []
+    for m in re.finditer(r"\bif\s*\(", text):
+        i = m.end() - 1
+        depth = 0
+        j = i
+        while j < len(text):
+            c = text[j]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        cond = text[i + 1:j]
+        k = j + 1
+        while k < len(text) and text[k] in " \t":
+            k += 1
+        if k < len(text) and text[k] == "{":
+            blocks.append((cond, k))
+    return blocks
+
+
+def _inside_guard_block(text, index, cond_pred):
+    """True when index sits inside an if (cond_pred) { block, brace-depth aware."""
+    for cond, open_b in _if_blocks(text):
+        if open_b >= index:
+            continue
+        if not cond_pred(cond):
+            continue
+        depth = 1
+        closed = False
+        for ch in text[open_b + 1:index]:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    closed = True
+                    break
+        if not closed and depth >= 1:
+            return True
+    for m in re.finditer(r"\bif\s*\(", text):
+        i = m.end() - 1
+        depth = 0
+        j = i
+        while j < len(text):
+            c = text[j]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        cond = text[i + 1:j]
+        k = j + 1
+        while k < len(text) and text[k] in " \t":
+            k += 1
+        if k < len(text) and text[k] == "{":
+            continue
+        if not cond_pred(cond):
+            continue
+        if m.start() >= index:
+            continue
+        semi = text.find(";", k)
+        if semi == -1 or index < semi:
+            if "{" not in text[k:index]:
+                return True
     return False
+
+
+def _absence_cond(cond):
+    return bool(ENGINE_FREE_ABSENCE.search(cond) or re.search(r"!engineFree\b", cond))
+
+
+def _inside_absence_guard(text, index):
+    """True when index sits inside an engineFree-ABSENCE if-block."""
+    return _inside_guard_block(text, index, _absence_cond)
+
+
+def _inside_enginefree_guard(text, index):
+    """True when index sits inside an if-block whose condition mentions engineFree."""
+    return _inside_guard_block(text, index, lambda c: "engineFree" in c)
+
+
+def _blank_allowlisted(line):
+    """Blank allowlisted legit test shapes (exact path strings, contains pins)."""
+    chars = list(line)
+    spans = []
+    start = 0
+    while True:
+        i = line.find(ALLOWED_PROVIDER_PATH, start)
+        if i < 0:
+            break
+        spans.append((i, i + len(ALLOWED_PROVIDER_PATH)))
+        start = i + len(ALLOWED_PROVIDER_PATH)
+    for wrapper in ALLOWED_CONTAINS_CALLS:
+        start = 0
+        while True:
+            i = line.find(wrapper, start)
+            if i < 0:
+                break
+            spans.append((i, i + len(wrapper)))
+            start = i + len(wrapper)
+    for s, e in spans:
+        for k in range(s, min(e, len(chars))):
+            chars[k] = " "
+    return "".join(chars)
+
+
+def _smuggle_lines(root, rel_dir):
+    """Violation lines: app sources referencing the linphone engine FQCN."""
+    out = []
+    base = Path(root) / rel_dir
+    if not base.is_dir():
+        return out
+    for path in sorted(base.rglob("*")):
+        if not path.is_file() or path.suffix not in (".kt", ".java"):
+            continue
+        rel = path.relative_to(root)
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for n, line in enumerate(text.splitlines(), 1):
+            scan = _blank_allowlisted(line) if rel_dir.endswith("app/src/test") else line
+            toks = []
+            if LINPHONE_PROVIDER_TOKEN in scan:
+                toks.append(LINPHONE_PROVIDER_TOKEN)
+            if LINPHONE_ENGINE_CALL_TOKEN in scan:
+                toks.append(LINPHONE_ENGINE_CALL_TOKEN)
+            if "Class.forName" in scan and "org.evensteven" in scan:
+                toks.append("Class.forName(org.evensteven)")
+            for tok in toks:
+                out.append(f"{rel}:{n}: linphone engine smuggle {tok}")
+    return out
 
 
 def _inside_baresip_native_guard(text, index):
@@ -163,10 +344,13 @@ def problems(root):
         out.append(f"missing {SETTINGS}")
     else:
         include = 'include(":engine-baresip")'
-        if include not in settings:
+        settings_code = _strip_comments(settings)
+        indexes = [m.start() for m in re.finditer(re.escape(include), settings_code)]
+        if not indexes:
             out.append("settings.gradle.kts does not include :engine-baresip at all")
-        elif not _guard_window(settings, include):
-            out.append("settings.gradle.kts includes :engine-baresip without the engineFree guard")
+        for index in indexes:
+            if not _inside_enginefree_guard(settings_code, index):
+                out.append("settings.gradle.kts includes :engine-baresip without the engineFree guard")
         if 'gradleProperty("engineFree")' not in settings:
             out.append("settings.gradle.kts has no engineFree property guard")
 
@@ -185,34 +369,33 @@ def problems(root):
                 "app/build.gradle.kts must not declare libs.linphone.sdk "
                 "(module-side :engine-linphone owns it)"
             )
-        linphone_project_index = app_build.find('project(":engine-linphone")')
-        if linphone_project_index < 0:
+        app_code = _strip_comments(app_build)
+        linphone_indexes = [m.start() for m in re.finditer(re.escape('project(":engine-linphone")'), app_code)]
+        if not linphone_indexes:
             out.append('app/build.gradle.kts no longer declares project(":engine-linphone")')
-        else:
-            window = app_build[max(0, linphone_project_index - 200):linphone_project_index]
-            if "if (!engineFree)" not in window:
+        for index in linphone_indexes:
+            if not _inside_absence_guard(app_code, index):
                 out.append(":engine-linphone dependency is not guarded by if (!engineFree)")
-        baresip_index = app_build.find('project(":engine-baresip")')
-        if baresip_index < 0:
+        baresip_indexes = [m.start() for m in re.finditer(re.escape('project(":engine-baresip")'), app_code)]
+        if not baresip_indexes:
             out.append('app/build.gradle.kts no longer declares project(":engine-baresip")')
-        else:
-            window = app_build[max(0, baresip_index - 200):baresip_index]
-            if "if (!engineFree)" not in window:
+        for index in baresip_indexes:
+            if not _inside_absence_guard(app_code, index):
                 out.append(":engine-baresip dependency is not guarded by if (!engineFree)")
         if "src/engineFull/java" not in app_build:
             out.append("app/build.gradle.kts does not add src/engineFull/java")
         else:
-            src_index = app_build.find("src/engineFull/java")
-            window = app_build[max(0, src_index - 400):src_index]
-            if "if (!engineFree)" not in window:
-                out.append("src/engineFull/java is not guarded by if (!engineFree)")
+            src_indexes = [m.start() for m in re.finditer(re.escape("src/engineFull/java"), app_code)]
+            for index in src_indexes:
+                if not _inside_absence_guard(app_code, index):
+                    out.append("src/engineFull/java is not guarded by if (!engineFree)")
         if "src/engineFree/AndroidManifest.xml" not in app_build:
             out.append("app/build.gradle.kts does not register the engineFree manifest overlay")
         if "merges +=" not in app_build or str(SERVICE_REL) not in app_build:
             out.append("app/build.gradle.kts does not merge the provider service files")
-        for m in re.finditer(r"jniLibs\.srcDir\(", app_build):
-            if not _inside_baresip_native_guard(app_build, m.start()):
-                line_no = app_build.count("\n", 0, m.start()) + 1
+        for m in re.finditer(r"jniLibs\.srcDir\(", app_code):
+            if not _inside_baresip_native_guard(app_code, m.start()):
+                line_no = app_code.count("\n", 0, m.start()) + 1
                 out.append(
                     f"app/build.gradle.kts:{line_no}: "
                     "jniLibs.srcDir outside the baresipNative guard"
@@ -230,20 +413,24 @@ def problems(root):
     if module_build is None:
         out.append(f"missing {MODULE_BUILD}")
     else:
-        linphone_index = module_build.find("libs.linphone.sdk")
-        if linphone_index < 0:
+        module_code = _strip_comments(module_build)
+        linphone_indexes = [m.start() for m in re.finditer(re.escape("libs.linphone.sdk"), module_code)]
+        if not linphone_indexes:
             out.append("engine-linphone/build.gradle.kts no longer declares libs.linphone.sdk")
-        elif not _absence_guarded(module_build, linphone_index):
-            out.append(
-                "engine-linphone/build.gradle.kts libs.linphone.sdk is not guarded "
-                "by the engineFree-absence guard"
-            )
+        for index in linphone_indexes:
+            if not _inside_absence_guard(module_code, index):
+                out.append(
+                    "engine-linphone/build.gradle.kts libs.linphone.sdk is not guarded "
+                    "by the engineFree-absence guard"
+                )
 
     main_dir = root / APP_MAIN
     if not main_dir.is_dir():
         out.append(f"missing {APP_MAIN}")
     else:
-        for path in sorted(main_dir.rglob("*.kt")):
+        for path in sorted(main_dir.rglob("*")):
+            if not path.is_file() or path.suffix not in (".kt", ".java"):
+                continue
             text = path.read_text(encoding="utf-8", errors="replace")
             rel = path.relative_to(root)
             if LANGUAGE_IMPORT.search(text):
@@ -269,7 +456,9 @@ def problems(root):
     # Engine-dependent tests belong in app/src/engineFullTest.
     test_dir = root / "app/src/test"
     if test_dir.is_dir():
-        for path in sorted(test_dir.rglob("*.kt")):
+        for path in sorted(test_dir.rglob("*")):
+            if not path.is_file() or path.suffix not in (".kt", ".java"):
+                continue
             text = path.read_text(encoding="utf-8", errors="replace")
             rel = path.relative_to(root)
             if LANGUAGE_IMPORT.search(text):
@@ -361,6 +550,9 @@ def problems(root):
             rel = path.relative_to(root)
             if "jniLibs" in rel.parts:
                 out.append(f"{rel}: native creep libbaresip under jniLibs")
+    for scope in SMUGGLE_SCOPES:
+        for v in _smuggle_lines(root, scope):
+            out.append(v)
 
     manifest = _text(root, ENGINE_FREE_MANIFEST)
     if manifest is None:

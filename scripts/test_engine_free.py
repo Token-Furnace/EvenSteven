@@ -307,6 +307,160 @@ class EngineFreeBoundary(unittest.TestCase):
         found = eng.problems(self.root)
         self.assertFalse(any("engine-kind branch" in p for p in found), found)
 
+    # --- audit holes: throwaway-copy mutations exit 1 VIOLATION -------------
+
+    def assert_cli_violation(self, needle):
+        r = subprocess.run(
+            [sys.executable, "-B", str(CHK), "--root", str(self.root)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("VIOLATION", r.stdout)
+        self.assertIn(needle, r.stdout)
+
+    # C) reflection/string smuggle of the linphone engine FQCN in app sources
+    def test_c_reflection_provider_smuggle_app_main_fails(self):
+        self.append(APP_MAIN_APP, '\nval p = Class.forName("org.evensteven.phone.sip.LinphoneSipEngineFactoryProvider")\n')
+        self.assert_problem("linphone engine smuggle")
+        self.assert_cli_violation("LinphoneSipEngineFactoryProvider")
+
+    def test_c_string_provider_smuggle_app_main_fails(self):
+        self.append(APP_MAIN_APP, '\nval s = "org.evensteven.phone.sip.LinphoneSipEngineFactoryProvider"\n')
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_fqcn_engine_call_smuggle_app_main_fails(self):
+        self.append(APP_MAIN_APP, "\nval e = org.evensteven.phone.sip.LinphoneEngine(context)\n")
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_classforname_org_evensteven_app_main_fails(self):
+        self.append(APP_MAIN_APP, '\nval c = Class.forName("org.evensteven.phone.sip.LinphoneEngine")\n')
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_smuggle_in_app_test_always_compiled_fails(self):
+        bad = self.root / "app/src/test/java/org/evensteven/phone/sip/AuditTest.kt"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip\n"
+            'val p = Class.forName("org.evensteven.phone.sip.LinphoneSipEngineFactoryProvider")\n',
+            encoding="utf-8",
+        )
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_smuggle_in_app_test_java_fails(self):
+        bad = self.root / "app/src/test/java/org/evensteven/phone/sip/AuditTest.java"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip;\n"
+            'public class AuditTest { String s = "LinphoneEngine("; }\n',
+            encoding="utf-8",
+        )
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_allowlisted_shapes_stay_green(self):
+        bad = self.root / "app/src/test/java/org/evensteven/phone/service/PinTest.kt"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.service\nval f = File(\n"
+            '    "../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"\n)\n'
+            'val pin1 = linphone.contains("LinphoneEngine(")\n',
+            encoding="utf-8",
+        )
+        found = eng.problems(self.root)
+        self.assertFalse(any("linphone engine smuggle" in p for p in found), found)
+
+    # J2) every settings include must sit inside the guard
+    def test_j2_second_unguarded_baresip_settings_include_fails(self):
+        self.append("settings.gradle.kts", '\ninclude(":engine-baresip")\n')
+        self.assert_problem("without the engineFree guard")
+        self.assert_cli_violation("without the engineFree guard")
+
+    def test_j2_baresip_settings_include_after_closing_brace_fails(self):
+        p = self.root / "settings.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                "        include(\":engine-baresip\")\n"
+                "        include(\":engine-linphone\")\n"
+                "    }",
+                "        include(\":engine-linphone\")\n"
+                "    }\n"
+                '    include(":engine-baresip")',
+            )
+        )
+        self.assert_problem("without the engineFree guard")
+
+    # K2) deps just after the guard closing brace are not contained
+    def test_k2_baresip_dep_after_guard_closing_brace_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                "    if (!engineFree) {\n"
+                '        implementation(project(":engine-baresip"))\n'
+                '        implementation(project(":engine-linphone"))\n'
+                "    }",
+                "    if (!engineFree) {\n"
+                '        implementation(project(":engine-linphone"))\n'
+                "    }\n"
+                '        implementation(project(":engine-baresip"))',
+            )
+        )
+        self.assert_problem(":engine-baresip dependency is not guarded")
+        self.assert_cli_violation(":engine-baresip dependency is not guarded")
+
+    def test_k2_linphone_dep_after_guard_closing_brace_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                "    if (!engineFree) {\n"
+                '        implementation(project(":engine-baresip"))\n'
+                '        implementation(project(":engine-linphone"))\n'
+                "    }",
+                "    if (!engineFree) {\n"
+                '        implementation(project(":engine-baresip"))\n'
+                "    }\n"
+                '        implementation(project(":engine-linphone"))',
+            )
+        )
+        self.assert_problem(":engine-linphone dependency is not guarded")
+        self.assert_cli_violation(":engine-linphone dependency is not guarded")
+
+    def test_k2_second_unguarded_dep_fails(self):
+        self.append("app/build.gradle.kts", '\n    implementation(project(":engine-baresip"))\n')
+        self.assert_problem(":engine-baresip dependency is not guarded")
+
+    def test_k2_srcdir_after_guard_closing_brace_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                '                java.srcDir("src/engineFull/java")\n'
+                '                resources.srcDir("src/engineFull/resources")\n'
+                "            }",
+                "            }\n"
+                '            java.srcDir("src/engineFull/java")\n'
+                '            resources.srcDir("src/engineFull/resources")',
+            )
+        )
+        self.assert_problem("src/engineFull/java is not guarded")
+
+    # I2-class always-compiled app test .java still scanned for engine imports
+    def test_i2class_app_test_java_org_linphone_import_fails(self):
+        bad = self.root / "app/src/test/java/org/evensteven/phone/sip/BadJava.java"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip;\nimport org.linphone.core.Core;\n",
+            encoding="utf-8",
+        )
+        self.assert_problem("always-compiled test source")
+
+    # E) native-DSL comment mentions stay green outside the baresipNative guard
+    def test_e_jnilibs_comment_mention_stays_green(self):
+        self.append("app/build.gradle.kts", '\n// jniLibs.srcDir("../leaked") comment\n/* jniLibs.srcDir("x") */\n')
+        found = eng.problems(self.root)
+        self.assertFalse(any("jniLibs.srcDir outside" in p for p in found), found)
+
+    def test_e_jnilibs_real_unguarded_still_fails(self):
+        self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked")\n')
+        self.assert_problem("jniLibs.srcDir outside the baresipNative guard")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

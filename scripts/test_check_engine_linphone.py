@@ -344,6 +344,186 @@ class EngineLinphoneBoundary(unittest.TestCase):
         )
         self.assert_problem("module test references org.linphone")
 
+    # --- audit holes: throwaway-copy mutations exit 1 VIOLATION -------------
+
+    def smuggle_app_main(self, text):
+        p = self.root / "app/src/main/java/org/evensteven/phone/sip/AuditSmuggle.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("package org.evensteven.phone.sip\n\n" + text + "\n", encoding="utf-8")
+
+    def assert_cli_violation(self, needle):
+        r = subprocess.run(
+            [sys.executable, "-B", str(CHK), "--root", str(self.root)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("VIOLATION", r.stdout)
+        self.assertIn(needle, r.stdout)
+
+    # C) reflection/string smuggle of the linphone engine FQCN in app sources
+    def test_c_reflection_provider_smuggle_app_main_fails(self):
+        self.smuggle_app_main('val p = Class.forName("org.evensteven.phone.sip.LinphoneSipEngineFactoryProvider")\n')
+        self.assert_problem("linphone engine smuggle")
+        self.assert_cli_violation("LinphoneSipEngineFactoryProvider")
+
+    def test_c_string_provider_smuggle_app_main_fails(self):
+        self.smuggle_app_main('val s = "org.evensteven.phone.sip.LinphoneSipEngineFactoryProvider"\n')
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_fqcn_engine_call_smuggle_app_main_fails(self):
+        self.smuggle_app_main("val e = org.evensteven.phone.sip.LinphoneEngine(context)\n")
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_classforname_org_evensteven_app_main_fails(self):
+        self.smuggle_app_main('val c = Class.forName("org.evensteven.phone.sip.LinphoneEngine")\n')
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_smuggle_in_app_test_always_compiled_fails(self):
+        bad = self.root / "app/src/test/java/org/evensteven/phone/sip/AuditTest.kt"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip\n"
+            'val p = Class.forName("org.evensteven.phone.sip.LinphoneSipEngineFactoryProvider")\n',
+            encoding="utf-8",
+        )
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_smuggle_in_app_test_java_fails(self):
+        bad = self.root / "app/src/test/java/org/evensteven/phone/sip/AuditTest.java"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip;\n"
+            'public class AuditTest { String s = "LinphoneEngine("; }\n',
+            encoding="utf-8",
+        )
+        self.assert_problem("linphone engine smuggle")
+
+    def test_c_allowlisted_provider_path_string_stays_green(self):
+        bad = self.root / "app/src/test/java/org/evensteven/phone/sip/PathPinTest.kt"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip\nval f = File(\n"
+            '    "../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"\n)\n',
+            encoding="utf-8",
+        )
+        self.assert_clean("linphone engine smuggle")
+
+    def test_c_allowlisted_contains_engine_call_stays_green(self):
+        bad = self.root / "app/src/test/java/org/evensteven/phone/service/PinTest.kt"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.service\n"
+            'val pin1 = linphone.contains("LinphoneEngine(")\n'
+            "val pin2 = app.contains('LinphoneEngine(')\n",
+            encoding="utf-8",
+        )
+        self.assert_clean("linphone engine smuggle")
+
+    # J2) every settings include must sit inside the guard
+    def test_j2_second_unguarded_settings_include_fails(self):
+        self.append("settings.gradle.kts", '\ninclude(":engine-linphone")\n')
+        self.assert_problem("without the engineFree guard")
+        self.assert_cli_violation("without the engineFree guard")
+
+    def test_j2_settings_include_after_closing_brace_fails(self):
+        p = self.root / "settings.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                "        include(\":engine-baresip\")\n"
+                "        include(\":engine-linphone\")\n"
+                "    }",
+                "        include(\":engine-baresip\")\n"
+                "    }\n"
+                '    include(":engine-linphone")',
+            )
+        )
+        self.assert_problem("without the engineFree guard")
+
+    def test_j2_settings_include_in_comment_ignored_fails(self):
+        p = self.root / "settings.gradle.kts"
+        p.write_text(p.read_text().replace('include(":engine-linphone")', '// include(":engine-linphone")'))
+        self.assert_problem("does not include :engine-linphone at all")
+
+    # K2) dep just after the guard closing brace is not contained
+    def test_k2_dep_after_guard_closing_brace_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                "    if (!engineFree) {\n"
+                '        implementation(project(":engine-baresip"))\n'
+                '        implementation(project(":engine-linphone"))\n'
+                "    }",
+                "    if (!engineFree) {\n"
+                '        implementation(project(":engine-baresip"))\n'
+                "    }\n"
+                '    implementation(project(":engine-linphone"))',
+            )
+        )
+        self.assert_problem("not guarded by if (!engineFree)")
+        self.assert_cli_violation("not guarded by if (!engineFree)")
+
+    def test_k2_second_unguarded_dep_fails(self):
+        self.append("app/build.gradle.kts", '\n    implementation(project(":engine-linphone"))\n')
+        self.assert_problem("not guarded by if (!engineFree)")
+
+    # I2) module test scan covers .java too
+    def test_i2_module_test_java_org_linphone_fails(self):
+        bad = self.root / "engine-linphone/src/test/java/org/evensteven/phone/sip/SdkSmuggle.java"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip;\nimport org.linphone.core.Core;\n",
+            encoding="utf-8",
+        )
+        self.assert_problem("module test references org.linphone")
+
+    def test_i2_module_test_java_fqcn_token_fails(self):
+        bad = self.root / "engine-linphone/src/test/java/org/evensteven/phone/sip/FqcnSmuggle.java"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip;\npublic class F { org.linphone.core.Core c; }\n",
+            encoding="utf-8",
+        )
+        self.assert_problem("module test references org.linphone")
+
+    # E) native-DSL comment mentions stay green, real blocks still violate
+    def test_e_native_dsl_comment_mentions_stay_green(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(
+            b.read_text(encoding="utf-8")
+            + "\n// externalNativeBuild { cmake { } } comment\n"
+            + "/* ndkBuild too */\n"
+            + "// prefab and jniLibs.srcDir mentions\n",
+            encoding="utf-8",
+        )
+        found = eng.problems(self.root)
+        self.assertFalse(any("native DSL" in p for p in found), found)
+
+    def test_e_native_dsl_nested_block_comment_stays_green(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(
+            b.read_text(encoding="utf-8") + "\n/* outer /* prefab */ still comment */\n",
+            encoding="utf-8",
+        )
+        found = eng.problems(self.root)
+        self.assertFalse(any("native DSL" in p for p in found), found)
+
+    def test_e_native_dsl_trailing_comment_mention_stays_green(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(
+            b.read_text(encoding="utf-8") + "\nval keep = 1 // externalNativeBuild mention\n",
+            encoding="utf-8",
+        )
+        found = eng.problems(self.root)
+        self.assertFalse(any("native DSL" in p for p in found), found)
+
+    def test_e_native_dsl_real_block_nested_still_fails(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(
+            b.read_text(encoding="utf-8") + "\nandroid { externalNativeBuild { cmake { } } }\n",
+            encoding="utf-8",
+        )
+        self.assert_problem("native DSL 'externalNativeBuild'")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
