@@ -98,7 +98,10 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
     // ---------------------------------------------------------- telephony cb
 
     private var telephonyDelegate: HooksTelephonyCallback? = null
-    private var phoneStateFallback: android.telephony.PhoneStateListener? = null
+    // @Volatile: assigned on the recorder loop (pre-31 fallback ctor), read by
+    // unregister from the stopping thread - the LISTEN_NONE unregister must see it.
+    @Suppress("DEPRECATION")
+    @Volatile private var phoneStateFallback: android.telephony.PhoneStateListener? = null
 
     // TelephonyCallback (API 31+) is linked lazily: on API 26-30 the class does not
     // exist on the device and the PhoneStateListener fallback carries ServiceState.
@@ -133,13 +136,31 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
             // PhoneStateListener.LISTEN_SERVICE_STATE is the pre-31 surface and delivers the
             // same ServiceState. DisplayInfoListener has no pre-31 equivalent: radio.display
             // records are unavailable below API 31 by platform limitation.
-            val fallback = object : android.telephony.PhoneStateListener() {
-                override fun onServiceStateChanged(state: ServiceState) {
-                    telephonyDelegate?.onServiceStateChanged(toSummary(state), toRegInfos(state))
+            //
+            // Delivery thread (spec B.6: callbacks on the recorder executor, never on main):
+            // the no-arg PhoneStateListener ctor captures Looper.myLooper() at construction
+            // and every callback is executed on that looper (checked against the API
+            // signatures at minSdk 26: PhoneStateListener(Looper) is @hide, the public
+            // PhoneStateListener(Executor) ctor is API 29+, and TelephonyManager has no
+            // listen(listener, events, handler) overload). So the listener is constructed
+            // ON the recorder loop and registered there: callbacks run recorder loop.
+            val handler = handlerOf(loop)
+            val registered = java.util.concurrent.CountDownLatch(1)
+            handler.post {
+                try {
+                    val fallback = object : android.telephony.PhoneStateListener() {
+                        override fun onServiceStateChanged(state: ServiceState) {
+                            telephonyDelegate?.onServiceStateChanged(toSummary(state), toRegInfos(state))
+                        }
+                    }
+                    phoneStateFallback = fallback
+                    // best effort: a refused registration must never take the recorder loop down
+                    runCatching { tm.listen(fallback, android.telephony.PhoneStateListener.LISTEN_SERVICE_STATE) }
+                } finally {
+                    registered.countDown()
                 }
             }
-            phoneStateFallback = fallback
-            tm.listen(fallback, android.telephony.PhoneStateListener.LISTEN_SERVICE_STATE)
+            registered.await(5, java.util.concurrent.TimeUnit.SECONDS)
         }
     }
 

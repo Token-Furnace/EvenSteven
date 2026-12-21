@@ -335,7 +335,11 @@ class AndroidInboundSmsAdapter(
             return AdapterOutcome.Refused("role_not_held_at_entry")
         }
         val parts = when (val decoded = decode(intent)) {
-            is DecodeResult.Refused -> return AdapterOutcome.Refused(decoded.reason)
+            is DecodeResult.Refused -> {
+                // recorder touch: decode() already emitted EXIT_DECODE_FAILED for this refusal
+                FlightSmsRxRecorder.totalMsSinceDeliver()
+                return AdapterOutcome.Refused(decoded.reason)
+            }
             is DecodeResult.Parts -> decoded.parts
         }
         if (!roleGate.isSmsRoleHeld()) {
