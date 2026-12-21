@@ -45,6 +45,7 @@ struct pcm_tap_ring {
     _Atomic uint32_t tail;      /* producer-owned, monotonic */
     _Atomic uint32_t rate;      /* last observed frame rate [Hz] */
     _Atomic uint32_t enqueued;  /* samples written by the producer */
+    _Atomic uint32_t delivered; /* samples copied out by the consumer */
     _Atomic uint32_t dropped;   /* samples dropped on overflow */
     _Atomic uint32_t overflows;
     _Atomic uint32_t pending_gap; /* dropped samples not yet consumed */
@@ -57,6 +58,36 @@ static inline uint32_t pcm_tap_next_pow2(uint32_t v)
     while (p < v)
         p <<= 1;
     return p;
+}
+
+/* True once a buffer has been published. */
+static inline int pcm_tap_ring_allocated(struct pcm_tap_ring *r)
+{
+    return atomic_load_explicit(&r->capacity, memory_order_acquire) != 0;
+}
+
+/*
+ * Allocates for a minimum sample count, for callers that have no frame rate
+ * yet (a filter whose rate arrives with every frame). Same idempotence and
+ * external-serialization contract as pcm_tap_ring_alloc.
+ */
+static inline int pcm_tap_ring_alloc_samples(struct pcm_tap_ring *r,
+                                             uint32_t min_samples)
+{
+    if (atomic_load_explicit(&r->capacity, memory_order_acquire) != 0)
+        return 0;
+    if (min_samples == 0)
+        return -1;
+    uint32_t cap = pcm_tap_next_pow2(min_samples);
+    if (cap > (1u << 20))
+        cap = 1u << 20; /* sanity ceiling: 1M samples = 2 MiB */
+    int16_t *buf = malloc((size_t)cap * sizeof(int16_t));
+    if (!buf)
+        return -1;
+    r->buf = buf;
+    r->mask = cap - 1;
+    atomic_store_explicit(&r->capacity, cap, memory_order_release);
+    return 0;
 }
 
 /*
@@ -79,15 +110,8 @@ static inline int pcm_tap_ring_alloc(struct pcm_tap_ring *r, uint32_t rate_hz,
     if (want < 256)
         want = 256;
     if (want > (1u << 20))
-        want = 1u << 20; /* sanity ceiling: 1M samples = 2 MiB */
-    uint32_t cap = pcm_tap_next_pow2((uint32_t)want);
-    int16_t *buf = malloc((size_t)cap * sizeof(int16_t));
-    if (!buf)
-        return -1;
-    r->buf = buf;
-    r->mask = cap - 1;
-    atomic_store_explicit(&r->capacity, cap, memory_order_release);
-    return 0;
+        want = 1u << 20;
+    return pcm_tap_ring_alloc_samples(r, (uint32_t)want);
 }
 
 /* Only when neither side can touch the ring any more. */
@@ -164,6 +188,7 @@ static inline uint32_t pcm_tap_ring_pop(struct pcm_tap_ring *r, int16_t *dst,
     if (n > first)
         memcpy(dst + first, r->buf, (size_t)(n - first) * sizeof(int16_t));
     atomic_store_explicit(&r->head, head + n, memory_order_release);
+    atomic_fetch_add_explicit(&r->delivered, n, memory_order_relaxed);
     return n;
 }
 
@@ -171,6 +196,24 @@ static inline uint32_t pcm_tap_ring_pop(struct pcm_tap_ring *r, int16_t *dst,
 static inline uint32_t pcm_tap_ring_take_gap(struct pcm_tap_ring *r)
 {
     return atomic_exchange_explicit(&r->pending_gap, 0, memory_order_acq_rel);
+}
+
+/*
+ * Discards staged audio and clears the diagnostic counters, keeping the
+ * buffer. The control thread calls it while rebinding a slot whose stale
+ * consumer pass is dropped by its own generation check; the buffer is never
+ * freed here, so there is no use-after-free window.
+ */
+static inline void pcm_tap_ring_reset(struct pcm_tap_ring *r)
+{
+    uint32_t tail = atomic_load_explicit(&r->tail, memory_order_acquire);
+    atomic_store_explicit(&r->head, tail, memory_order_release);
+    atomic_store_explicit(&r->enqueued, 0, memory_order_relaxed);
+    atomic_store_explicit(&r->delivered, 0, memory_order_relaxed);
+    atomic_store_explicit(&r->dropped, 0, memory_order_relaxed);
+    atomic_store_explicit(&r->overflows, 0, memory_order_relaxed);
+    atomic_store_explicit(&r->pending_gap, 0, memory_order_relaxed);
+    atomic_store_explicit(&r->rejected, 0, memory_order_relaxed);
 }
 
 /* Samples staged and not yet consumed (racy snapshot, for telemetry). */

@@ -173,11 +173,47 @@ static void test_stress(void)
            received, enq, drop, atomic_load(&c.ring.overflows));
 }
 
+static void test_overload_helpers(void)
+{
+    struct pcm_tap_ring r;
+    memset(&r, 0, sizeof(r));
+    assert(!pcm_tap_ring_allocated(&r));
+    /* Rate-less allocation: capacity is the next power of two of the
+     * requested minimum. */
+    assert(pcm_tap_ring_alloc_samples(&r, 1000) == 0);
+    assert(pcm_tap_ring_allocated(&r));
+    assert(atomic_load(&r.capacity) == 1024u);
+
+    int16_t in[300];
+    int16_t out[300];
+    for (int i = 0; i < 300; i++)
+        in[i] = (int16_t)(i - 150);
+    assert(pcm_tap_ring_push(&r, in, 300) == 300);
+    assert(pcm_tap_ring_pop(&r, out, 300) == 300);
+    for (int i = 0; i < 300; i++)
+        assert(out[i] == in[i]);
+    assert(atomic_load(&r.enqueued) == 300);
+    assert(atomic_load(&r.delivered) == 300);
+
+    /* Reset keeps the buffer, discards staged audio and counters. */
+    assert(pcm_tap_ring_push(&r, in, 100) == 100);
+    pcm_tap_ring_reset(&r);
+    assert(pcm_tap_ring_filled(&r) == 0);
+    assert(atomic_load(&r.enqueued) == 0);
+    assert(atomic_load(&r.delivered) == 0);
+    assert(pcm_tap_ring_allocated(&r));
+    assert(pcm_tap_ring_pop(&r, out, 300) == 0);
+    assert(pcm_tap_ring_push(&r, in, 300) == 300);
+    pcm_tap_ring_free(&r);
+    printf("helpers: PASS\n");
+}
+
 int main(void)
 {
     test_basic();
     test_wrap();
     test_overflow();
+    test_overload_helpers();
     test_stress();
     printf("test_pcm_tap_ring: PASS\n");
     return 0;
