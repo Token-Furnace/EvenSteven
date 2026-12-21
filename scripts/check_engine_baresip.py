@@ -109,6 +109,9 @@ def problems(root):
         for bad in ("com.android", "compose", "linphone", ".aar"):
             if bad in build:
                 out.append(f"engine-baresip build contains forbidden {bad!r}")
+        for dsl in ("externalNativeBuild", "ndkBuild", "prefab"):
+            if dsl in build:
+                out.append(f"engine-baresip build declares native DSL {dsl!r}")
         for dep in re.findall(r'project\("[^"]+"\)', build):
             if dep not in ALLOWED_PROJECTS:
                 out.append(f"engine-baresip build project dependency not whitelisted: {dep}")

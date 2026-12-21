@@ -142,6 +142,21 @@ class EngineBaresipBoundary(unittest.TestCase):
         leak.write_text('#include <com.tutpro.evil.h>\n', encoding="utf-8")
         self.assert_problem("engine/native reference 'com.tutpro'")
 
+    def test_native_dsl_externalnativebuild_in_module_build_fails(self):
+        b = self.root / "engine-baresip/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\nexternalNativeBuild { cmake { } }\n", encoding="utf-8")
+        self.assert_problem("native DSL 'externalNativeBuild'")
+
+    def test_native_dsl_ndkbuild_in_module_build_fails(self):
+        b = self.root / "engine-baresip/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\nndkBuild { path = 'x' }\n", encoding="utf-8")
+        self.assert_problem("native DSL 'ndkBuild'")
+
+    def test_native_dsl_prefab_in_module_build_fails(self):
+        b = self.root / "engine-baresip/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\nprefab { }\n", encoding="utf-8")
+        self.assert_problem("native DSL 'prefab'")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
