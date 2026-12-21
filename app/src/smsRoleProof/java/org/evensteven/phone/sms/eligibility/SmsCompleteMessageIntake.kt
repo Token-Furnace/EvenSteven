@@ -278,7 +278,10 @@ internal open class SmsCompleteMessageIntake(
 
     private fun clearPending(): IntakeOutcome {
         multipart = InboundAssembly.onRoleLost(multipart).copy(roleHeld = true)
-        FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: callers emit the terminal before clearPending()
+        // Callers emit the terminal before clearPending(); the backstop is suppressed by
+        // the one-terminal rule when they did, and records the role loss itself if a
+        // future caller ever stops emitting (spec B.5 no silent return).
+        FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST, f = mapOf("category" to "intake_clear_pending"))
         return IntakeOutcome.RoleLost
     }
 
@@ -287,7 +290,13 @@ internal open class SmsCompleteMessageIntake(
         val pdus = try {
             intent.extras?.get("pdus") as? Array<*>
         } catch (_: RuntimeException) {
-            FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: callers emit EXIT_NO_WIRE_IDENTITY for a null identity
+            // Callers emit EXIT_NO_WIRE_IDENTITY for a null identity on the exit paths; this
+            // catch must still show a record-producing call (spec B.5 no silent catch), and a
+            // non-terminal code keeps a non-exit path's one-terminal rule intact.
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.DECODED,
+                f = mapOf("wire_identity_read_failed" to true),
+            )
             null
         } ?: return null
         if (pdus.size != indices.size) return null
@@ -338,10 +347,9 @@ class SmsDeliveryEligibilityReceiver internal constructor(
             slot = FlightSmsRxRecorder.slotOfIntent(intent),
         )
 
-        val pending = runCatching { goAsync() }.getOrDefault(null)
         if (!SmsRoleEntry.SMS.matches(intent)) {
             FlightSmsRxRecorder.emit(SmsRxCode.EXIT_NOT_SMS_ACTION, f = mapOf("action" to runCatching { intent.action }.getOrDefault(null)), id = rxId)
-            finishPending(pending, intent, rxId, deliverMono)
+            finishPending(null, intent, rxId, deliverMono)
             return
         }
         val receiverGate = gateFor(context).checkHeldWithError("receiver", log)
@@ -350,7 +358,7 @@ class SmsDeliveryEligibilityReceiver internal constructor(
             GateCheck.ROLE_LOST -> {
                 log.logSafely("ROLE_LOST category=receiver")
                 FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST, id = rxId)
-                finishPending(pending, intent, rxId, deliverMono)
+                finishPending(null, intent, rxId, deliverMono)
                 return
             }
             GateCheck.EXCEPTION -> {
@@ -359,23 +367,24 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                     f = FlightSmsRxRecorder.exceptionFields(receiverGate.error),
                     id = rxId,
                 )
-                finishPending(pending, intent, rxId, deliverMono)
+                finishPending(null, intent, rxId, deliverMono)
                 return // gate_exception already logged
             }
         }
+        // goAsync() only after the action match and the role gate, per the B.5 table
+        // order; every exit before it still closes with FINISHED via finishPending(null).
+        val pending = runCatching { goAsync() }.getOrDefault(null)
         val queuedMono = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
-        // Snapshot at queue time, the job itself included; emitted only after the
-        // job was actually accepted, inside the worker before WORKER_START (spec B.5).
+        // Snapshot at queue time, the job itself included (spec B.5 QUEUED queue length).
         val queuedLength = deliveryWorker.queue.size + 1
+        // The caller offers QUEUED only after execute() accepted the job; the worker
+        // waits for that offer so the file order is QUEUED before WORKER_START (spec B.5).
+        val queuedOffered = java.util.concurrent.CountDownLatch(1)
         try {
             deliveryWorker.execute {
+                queuedOffered.await()
                 FlightSmsRxRecorder.bindRxId(rxId)
                 FlightSmsRxRecorder.bindDeliverMono(deliverMono)
-                FlightSmsRxRecorder.emit(
-                    SmsRxCode.QUEUED,
-                    f = mapOf("queue_length" to queuedLength),
-                    id = rxId,
-                )
                 val waitMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - queuedMono
                 FlightSmsRxRecorder.emit(SmsRxCode.WORKER_START, f = mapOf("wait_in_queue_ms" to waitMs), id = rxId)
                 try {
@@ -407,11 +416,22 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                     pending?.finish()
                 }
             }
+            // The job was accepted and is queued: QUEUED on the caller, then release the
+            // worker (spec B.5 QUEUED row: written when the job is queued, queue length
+            // snapshot including the job itself).
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.QUEUED,
+                f = mapOf("queue_length" to queuedLength),
+                id = rxId,
+            )
         } catch (e: RejectedExecutionException) {
             // Worker saturated: the intake is dropped, recorded by category.
             log.logSafely("RECEIVER_REJECTED category=receiver error=${e.javaClass.simpleName}")
+            // Rejected before the job ever queued: no QUEUED, only the terminal (spec B.5).
             FlightSmsRxRecorder.emit(SmsRxCode.EXIT_EXECUTOR_REJECTED, id = rxId)
             finishPending(pending, intent, rxId, deliverMono)
+        } finally {
+            queuedOffered.countDown()
         }
         // This thread's delivery is over: drop its id/terminal state so the next
         // main-thread delivery starts clean (spec B.5).

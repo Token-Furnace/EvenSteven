@@ -135,6 +135,14 @@ class FlightRecorderHooksCredentialAbsenceTest {
                     f = mapOf("authorization" to authorizationLine),
                 )
             )
+            // casing and free-form spellings: the refusal is a case-insensitive structural
+            // pattern, not an exact lowercase deny-list
+            FlightRecorderHooks.record(credentialEvent(1015L, "Authorization", authorizationLine))
+            FlightRecorderHooks.record(credentialEvent(1016L, "auth_token", digestResponse))
+            FlightRecorderHooks.record(credentialEvent(1017L, "response", digestResponse))
+            FlightRecorderHooks.record(credentialEvent(1018L, "note-to-password", password))
+            FlightRecorderHooks.record(credentialEvent(1019L, "API_KEY", webPushKey))
+            FlightRecorderHooks.record(credentialEvent(1020L, "note", canary))
             // the REGISTER/401 exchange's raw lines, fed through serializable fields
             FlightRecorderHooks.record(
                 FlightEvent(

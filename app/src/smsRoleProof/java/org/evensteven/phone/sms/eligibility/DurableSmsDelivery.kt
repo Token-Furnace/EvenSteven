@@ -157,7 +157,12 @@ internal class DurableSmsDelivery(
         val assembled = complete.message
         val receipt = journal.reserve(identity, assembled.completedAt.coerceAtLeast(1))
         if (receipt.providerId != null) {
-            FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: reserve() already emitted the terminal
+            // reserve() already emitted EXIT_JOURNAL_DUPLICATE; the backstop is suppressed by
+            // the one-terminal rule when it did (spec B.5 no silent return).
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_JOURNAL_DUPLICATE,
+                f = mapOf("provider_id" to receipt.providerId),
+            )
             return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
         }
         val message = StoredMessage(
@@ -301,7 +306,13 @@ internal class DurableSmsDelivery(
                     // The message is stored, but the user-facing alert failed:
                     // record the category so the silent alert loss is diagnosable.
                     log.logSafely("ALERT_FAILED category=delivery error=${e.javaClass.simpleName}")
-                    FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: the single ALERT_SUPPRESSED below carries the reason
+                    // The single ALERT_SUPPRESSED below carries the reason; this catch keeps a
+                    // record-producing call so a silent hole cannot hide in it (spec B.5). A
+                    // non-terminal code keeps the one-terminal rule intact for STORED.
+                    FlightSmsRxRecorder.emit(
+                        SmsRxCode.DECODED,
+                        f = mapOf("alert_post_failed" to true, "exception" to e.javaClass.name),
+                    )
                     AlertOutcome.Suppressed("alert_post_failed")
                 }
                 when (outcome) {
@@ -344,7 +355,9 @@ internal class DurableSmsDelivery(
     private fun roleLost(identity: String?, logRoleLost: Boolean = false): DurableDeliveryResult {
         if (identity != null) journal.suppressAlert(identity)
         if (logRoleLost) log.logSafely("ROLE_LOST category=delivery")
-        FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: callers emit the terminal before roleLost()
+        // Callers emit the terminal before roleLost(); the backstop is suppressed by the
+        // one-terminal rule when they did (spec B.5 no silent return).
+        FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST, f = mapOf("category" to "delivery"))
         return DurableDeliveryResult(DeliveryStatus.ROLE_LOST)
     }
 }
@@ -367,7 +380,13 @@ internal fun SmsRoleGate.checkHeld(category: String, log: (String) -> Unit): Gat
     if (isSmsRoleHeld()) GateCheck.HELD else GateCheck.ROLE_LOST
 } catch (e: RuntimeException) {
     log.logSafely("GATE_EXCEPTION category=$category gate=${e.javaClass.simpleName}")
-    FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: the caller emits EXIT_GATE_EXCEPTION
+    // The caller emits EXIT_GATE_EXCEPTION with its fields; this catch keeps a
+    // record-producing call so a silent hole cannot hide in it (spec B.5). A
+    // non-terminal code leaves the caller's terminal and its fields intact.
+    FlightSmsRxRecorder.emit(
+        SmsRxCode.DECODED,
+        f = mapOf("gate_check_failed" to true, "category" to category, "exception" to e.javaClass.name),
+    )
     GateCheck.EXCEPTION
 }
 
@@ -375,13 +394,12 @@ internal fun SmsRoleGate.checkHeldWithError(category: String, log: (String) -> U
     if (isSmsRoleHeld()) GateCheckResult(GateCheck.HELD) else GateCheckResult(GateCheck.ROLE_LOST)
 } catch (e: RuntimeException) {
     log.logSafely("GATE_EXCEPTION category=$category gate=${e.javaClass.simpleName}")
-    FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: the caller emits EXIT_GATE_EXCEPTION
+    // The caller emits EXIT_GATE_EXCEPTION with its fields; this catch keeps a
+    // record-producing call so a silent hole cannot hide in it (spec B.5). A
+    // non-terminal code leaves the caller's terminal and its fields intact.
+    FlightSmsRxRecorder.emit(
+        SmsRxCode.DECODED,
+        f = mapOf("gate_check_failed" to true, "category" to category, "exception" to e.javaClass.name),
+    )
     GateCheckResult(GateCheck.EXCEPTION, e)
-}
-
-internal fun SmsRoleGate.isHeld(): Boolean = try {
-    isSmsRoleHeld()
-} catch (_: RuntimeException) {
-    FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: silent fail-closed gate read
-    false
 }

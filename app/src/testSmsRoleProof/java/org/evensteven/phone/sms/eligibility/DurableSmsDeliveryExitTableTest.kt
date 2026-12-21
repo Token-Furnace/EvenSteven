@@ -18,6 +18,8 @@ import org.evensteven.phone.flightrecorder.FakeFlightPlatform
 import org.evensteven.phone.flightrecorder.FlightRecorderHooks
 import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -95,7 +97,7 @@ class DurableSmsDeliveryExitTableTest {
         } finally { try { release() } catch (_: Exception) {} }
     }
 
-    private class FakeGateway : SmsProviderGateway {
+    private open class FakeGateway : SmsProviderGateway {
         var existingId: Long? = null
         var findException: RuntimeException? = null
         var insertResult: ProviderInsert = ProviderInsert.Failed("not configured")
@@ -292,5 +294,96 @@ class DurableSmsDeliveryExitTableTest {
             release()
             assertEquals(true, codes(root).contains("EXIT_PROVIDER_IDENTITY"))
         } finally { try { release() } catch (_: Exception) {} }
+    }
+
+    // ------------------------------------------------------------------
+    // real-delivery exits the stub table never drove (spec B.5 one record
+    // per arrow): EXIT_ACK_DUPLICATE, mid-delivery EXIT_ROLE_LOST_MIDWAY and
+    // the alert records, all through the real DurableSmsDelivery.deliver.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun ackDuplicateRealDeliveryExit() {
+        val root = File("/var/tmp/opencode/partC-deliv10-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val db = FakeJournalDb()
+            db.seed(identity, providerId = null, attempted = 1)
+            // findProviderId claims the row AFTER reserve read it provider-less, so the
+            // acknowledge UPDATE finds provider_id NOT NULL and answers DUPLICATE.
+            val gateway = object : FakeGateway() {
+                override fun findProviderId(message: org.evensteven.smspersistence.StoredMessage): Long? {
+                    db.seed(identity, providerId = 99L, attempted = 1)
+                    return 7L
+                }
+            }.apply { insertResult = ProviderInsert.Inserted(7L) }
+            val d = delivery({ true }, gateway, db, FakeStore())
+            d.deliver(complete)
+            release()
+            val cs = codes(root)
+            assertTrue("real delivery must drive EXIT_ACK_DUPLICATE, got $cs", cs.contains("EXIT_ACK_DUPLICATE"))
+            assertFalse("no STORED after EXIT_ACK_DUPLICATE", cs.contains("STORED"))
+        } finally { try { release() } catch (_: Exception) {} }
+    }
+
+    @Test
+    fun roleLostMidwayRealDeliveryExit() {
+        val root = File("/var/tmp/opencode/partC-deliv11-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val gate = CountingGate(loseAfter = 4)
+            val gateway = FakeGateway().apply { insertResult = ProviderInsert.Inserted(42L) }
+            val d = delivery({ gate.held() }, gateway, FakeJournalDb(), FakeStore())
+            d.deliver(complete)
+            release()
+            val cs = codes(root)
+            assertTrue("real delivery must drive mid-delivery EXIT_ROLE_LOST_MIDWAY, got $cs", cs.contains("EXIT_ROLE_LOST_MIDWAY"))
+        } finally { try { release() } catch (_: Exception) {} }
+    }
+
+    @Test
+    fun alertPostedRealDeliveryRecord() {
+        val root = File("/var/tmp/opencode/partC-deliv12-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val gateway = FakeGateway().apply { insertResult = ProviderInsert.Inserted(42L) }
+            val db = FakeJournalDb()
+            val d = delivery({ true }, gateway, db, FakeStore())
+            d.deliver(complete)
+            release()
+            val cs = codes(root)
+            assertTrue("real delivery must record ALERT_POSTED, got $cs", cs.contains("ALERT_POSTED"))
+            assertEquals(true, cs.contains("STORED"))
+        } finally { try { release() } catch (_: Exception) {} }
+    }
+
+    @Test
+    fun alertSuppressedSavedSendersOnlyRealDeliveryRecord() {
+        val root = File("/var/tmp/opencode/partC-deliv13-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val unsaved = IntakeOutcome.Complete(
+                message = complete.message,
+                contact = org.evensteven.smsprovider.ContactResult.Missing,
+                wireIdentity = identity,
+                alertAllowed = true,
+            )
+            val gateway = FakeGateway().apply { insertResult = ProviderInsert.Inserted(42L) }
+            val d = DurableSmsDelivery(
+                FakeStore(), SqliteDeliveryJournal(FakeJournalDb()), gateway,
+                org.evensteven.smsprovider.SmsRoleGate { true },
+                log = {}, alertMode = org.evensteven.smsinbound.InboundAlertMode.SAVED_SENDERS_ONLY,
+            ) { AlertOutcome.Posted }
+            d.deliver(unsaved)
+            release()
+            val cs = codes(root)
+            assertTrue("real delivery must record ALERT_SUPPRESSED, got $cs", cs.contains("ALERT_SUPPRESSED"))
+            assertEquals(true, cs.contains("STORED"))
+        } finally { try { release() } catch (_: Exception) {} }
+    }
+
+    private class CountingGate(private val loseAfter: Int) {
+        private var calls = 0
+        fun held(): Boolean { calls++; return calls <= loseAfter }
     }
 }

@@ -135,14 +135,14 @@ object FlightSmsRxRecorder {
 
     /**
      * `mono` of process start in the elapsedRealtime timebase (spec B.5 row 1),
-     * from the recorder's cached snapshot refresh (API 35+); below API 35 the
-     * best-effort fallback is the mono clock at call time. Never a binder poll
-     * on this thread (spec B.6 receive path never blocks).
+     * from the recorder's cached snapshot refresh (API 35+ only). Below API 35 -
+     * or before the first refresh - the value is UNKNOWN and the record says so
+     * (null) instead of a plausible wrong call-time mono: the DELIVER_INTENT
+     * field is "mono of process start", not "now". Never a binder poll on this
+     * thread (spec B.6 receive path never blocks). API 35+ behaviour unchanged.
      */
-    fun processStartMonoMs(context: Context?): Long {
-        val cached = FlightRecorderHooks.snapshotProcStartMonoMs()
-        if (cached != null) return cached
-        return runCatching { monoClock() }.getOrDefault(0L)
+    fun processStartMonoMs(context: Context?): Long? {
+        return FlightRecorderHooks.snapshotProcStartMonoMs()
     }
 
     /** Cold start or not: the newest process-start reason is the SMS broadcast (API 35+ only), cached snapshot. */

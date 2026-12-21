@@ -122,7 +122,13 @@ internal object MmsLive {
             FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_FETCH_NO_MANAGER, f = mapOf("row" to row))
             notifyDownloadFailed(c, row, sub); return false }
         return runCatching {
-            m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc)); log("FETCH category=start")
+            m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc))
+            log("FETCH category=start")
+            // FETCH_STARTED is the start of an async download, not its success exit: the
+            // download itself completes in MmsResultReceiver, whose result records belong
+            // to slice 4 (mms.tx/mms.rx download results) and are left documented there -
+            // no FETCH_COMPLETED terminal is added here because B.5's MMS exits do not
+            // clearly define one for a fetch that has not finished yet.
             FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.FETCH_STARTED, f = mapOf("row" to row))
             true
         }.getOrElse { e ->
@@ -328,4 +334,7 @@ internal object MmsLive {
 class MmsResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) { val code = resultCode; val p = goAsync(); Thread { try { MmsLive.result(context.applicationContext, intent, code) } catch (e: Exception) { MmsLive.log("RESULT category=${e.javaClass.simpleName}") } finally { p.finish() } }.start() }
 }
+// Slice 4 owns the mms.tx/mms.rx download and send result records (B.8 slice 4: result-code
+// table for API names, MMS network request); this receiver's download outcomes stay
+// unrecorded here by slice-1 scope and are left documented for slice 4.
 

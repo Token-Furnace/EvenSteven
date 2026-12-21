@@ -90,7 +90,7 @@ class FlightSmsRxStaticSourceCheckTest {
         var i = returnIndex - 1
         while (i >= 0) {
             val t = lines[i].trim()
-            if (t.contains("FlightSmsRxRecorder.") || t.contains("FlightRecorderHooks.")) return true
+            if (recordProducing(t)) return true
             val skeleton = t.replace(",", "").trim()
             val control = t.startsWith("if (") || t.startsWith("if!") || t.startsWith("else") ||
                 t.startsWith("when") || t.startsWith("->") || t.startsWith("try") || t.startsWith("} catch")
@@ -107,8 +107,22 @@ class FlightSmsRxStaticSourceCheckTest {
         return false
     }
 
-    private fun isRecorderCall(line: String): Boolean =
-        line.contains("FlightSmsRxRecorder.") || line.contains("FlightRecorderHooks.")
+    /**
+     * Only record-producing calls count (spec B.5 second test): an emit (or the
+     * emitRoleGateExit wrapper, which emits the terminal itself), a direct
+     * FlightRecorderHooks.record, finishPending (writes the closing FINISHED)
+     * and noteDeliver (the DELIVER_INTENT arrival note). A bare recorder touch
+     * that produces no record - bindRxId/clearRxId, totalMsSinceDeliver() and
+     * friends - must NOT satisfy the check, so a silent early return cannot
+     * hide behind it.
+     */
+    private fun recordProducing(line: String): Boolean =
+        line.contains("FlightSmsRxRecorder.emit") ||
+            line.contains("FlightRecorderHooks.record(") ||
+            line.contains("finishPending(") ||
+            line.contains("noteDeliver(")
+
+    private fun isRecorderCall(line: String): Boolean = recordProducing(line)
 
     private fun catchBlock(lines: List<String>, catchIndex: Int): List<String> {
         val out = mutableListOf<String>()

@@ -87,12 +87,39 @@ object FlightCodec {
      * Credential field names are refused BY CONSTRUCTION (spec B.2: the event API
      * has no field type that takes a credential): an `f` key that names a
      * credential makes the whole event unencodable, so a credential can never
-     * reach a record through a field that says what it is. Exact keys only;
-     * every production field name is untouched.
+     * reach a record through a field that says what it is. The refusal is
+     * structural and case-insensitive: exact credential names in any casing,
+     * plus any key whose name matches a credential-ish pattern (`pass`, `secret`,
+     * `token`, `auth`, `credential`, `pin`, `response`, `authorization`, ... or a
+     * `key` compound). Production field names (grep of every `f` key this slice
+     * emits) match none of them; a safe-named key carrying a credential VALUE is
+     * not refused - the API cannot know values, only names.
      */
     private fun refuseCredentialKey(key: String) {
-        if (key in CREDENTIAL_KEYS) throw FlightCodecException("credential field refused by construction: '$key'")
+        val lower = key.lowercase()
+        if (lower in CREDENTIAL_KEYS || credentialPattern(lower)) {
+            throw FlightCodecException("credential field refused by construction: '$key'")
+        }
     }
+
+    private fun credentialPattern(lower: String): Boolean {
+        for (word in CREDENTIAL_WORDS) {
+            if (word in lower) return true
+        }
+        // `key` compounds: bare `key`/`keys`/`x-key`, but `row_key`-style production
+        // names (credential word glued after an underscore) stay untouched unless the
+        // prefix itself is credential-ish (`api_key`, `push_key`, ...).
+        if ("key" in lower && "_key" !in lower) return true
+        if (CREDENTIAL_KEY_PREFIX.any { it in lower && "_${it}_key" in lower.replace('-', '_') }) return true
+        return false
+    }
+
+    private val CREDENTIAL_WORDS = listOf(
+        "pass", "secret", "token", "auth", "credential", "pin", "response",
+        "authorization", "www_authenticate", "proxy_authenticate", "apikey",
+    )
+
+    private val CREDENTIAL_KEY_PREFIX = listOf("api", "webpush", "push", "access", "refresh", "signaling", "turn", "sip", "auth", "pass", "secret", "token", "credential", "pin")
 
     private val CREDENTIAL_KEYS = setOf(
         "password", "passwd", "secret", "token", "pin", "credential", "authorization",

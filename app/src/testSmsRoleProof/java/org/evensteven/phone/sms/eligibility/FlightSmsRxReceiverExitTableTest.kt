@@ -13,9 +13,14 @@ import java.io.File
 /**
  * PART C slice 1 (spec B.5): the receiver exit table. Each intent drives one
  * exit; asserts exactly one DELIVER_INTENT, exactly one terminal code (the
- * expected one) and FINISHED last. Exits behind the platform SMS decoder are
- * pinned by the static source check instead (the decoder is not mockable on
- * the host).
+ * expected one) and FINISHED last (receiver plumbing). Exits behind the
+ * platform SMS decoder are pinned by the static source check instead (the
+ * decoder is not mockable on the host, so crafted intents cannot reach the
+ * intake part checks here); where host-feasible the table drives the REAL
+ * SmsCompleteMessageIntake.accept (decodeExitThroughReceiver) and the
+ * delivery-layer exits have real-delivery tests in
+ * DurableSmsDeliveryExitTableTest (EXIT_ACK_DUPLICATE, mid-delivery
+ * EXIT_ROLE_LOST_MIDWAY, alert records) instead of stubs emitting terminals.
  */
 class FlightSmsRxReceiverExitTableTest {
 
@@ -134,7 +139,9 @@ class FlightSmsRxReceiverExitTableTest {
         val root = File("/var/tmp/opencode/partC-exit-decode-${System.nanoTime()}").apply { mkdirs() }
         startCapture(root)
         try {
-            val receiver = receiverWith(ExitIntake(terminal = org.evensteven.flightrecorder.SmsRxCode.EXIT_DECODE_FAILED))
+            // real SmsCompleteMessageIntake.accept: the platform decoder is not mockable on
+            // the host, so the real decode refuses (EXIT_DECODE_FAILED) end to end
+            val receiver = receiverWith(SmsCompleteMessageIntake())
             receiver.onReceive(fakeAppContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
             waitForFinish(root)
             assertShape(lines(root), "EXIT_DECODE_FAILED")
@@ -321,6 +328,23 @@ class FlightSmsRxReceiverExitTableTest {
             receiver.onReceive(fakeAppContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
             waitForFinish(root)
             assertShape(lines(root), expectedTerminal)
+        } finally { stopCapture() }
+    }
+
+    @Test
+    fun queuedRecordedBeforeWorkerStartInFileOrder() {
+        val root = File("/var/tmp/opencode/partC-order-${System.nanoTime()}").apply { mkdirs() }
+        startCapture(root)
+        try {
+            val receiver = receiverWith(ExitIntake(terminal = org.evensteven.flightrecorder.SmsRxCode.EXIT_PART_MISMATCH))
+            receiver.onReceive(fakeAppContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
+            waitForFinish(root)
+            val recs = lines(root)
+            val queued = recs.indexOfFirst { it.contains("\"code\":\"QUEUED\"") }
+            val started = recs.indexOfFirst { it.contains("\"code\":\"WORKER_START\"") }
+            assertTrue("QUEUED must appear before WORKER_START in file order", queued >= 0 && started > queued)
+            val ql = Regex("\"queue_length\":([0-9]+)").find(recs[queued])?.groupValues?.get(1)
+            assertTrue("QUEUED carries the queue length including the job", ql != null && ql.toInt() >= 1)
         } finally { stopCapture() }
     }
 }

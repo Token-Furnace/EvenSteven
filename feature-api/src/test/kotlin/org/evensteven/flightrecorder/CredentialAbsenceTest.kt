@@ -54,10 +54,32 @@ class CredentialAbsenceTest {
         assertTrue(writer.offer(FlightEvent(seq = 0L, wall = "w", mono = 1L, boot = 1L, pid = 2,
             src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT,
             f = mapOf("token" to "tok-abc123", "authorization" to "Authorization: Digest"))))
+        // credential-ish keys in ANY casing and free-form spellings are refused by the
+        // case-insensitive structural pattern, not by an exact lowercase deny-list
+        assertTrue(writer.offer(FlightEvent(seq = 0L, wall = "w", mono = 1L, boot = 1L, pid = 2,
+            src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT,
+            f = mapOf("Authorization" to "Bearer lab-canary-401"))))
+        assertTrue(writer.offer(FlightEvent(seq = 0L, wall = "w", mono = 1L, boot = 1L, pid = 2,
+            src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT,
+            f = mapOf("auth_token" to "tok-canary-402"))))
+        assertTrue(writer.offer(FlightEvent(seq = 0L, wall = "w", mono = 1L, boot = 1L, pid = 2,
+            src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT,
+            f = mapOf("response" to "response=deadbeefcafe0456"))))
+        assertTrue(writer.offer(FlightEvent(seq = 0L, wall = "w", mono = 1L, boot = 1L, pid = 2,
+            src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT,
+            f = mapOf("note-to-password" to "pw-canary-403"))))
+        assertTrue(writer.offer(FlightEvent(seq = 0L, wall = "w", mono = 1L, boot = 1L, pid = 2,
+            src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT,
+            f = mapOf("API_KEY" to "key-canary-404", "Webpush_Key" to "push-canary-405"))))
         // 1c) the same strings under safe field names WOULD serialize: the canary proves it
         assertTrue(writer.offer(FlightEvent(seq = 0L, wall = "w", mono = 1L, boot = 1L, pid = 2,
             src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT,
             f = mapOf("probe_canary" to "canary-string-writes-ok"))))
+        // a SAFE name carrying a credential VALUE is not refused either: the refusal is
+        // structural on names, the codec cannot know values (spec B.2 by construction)
+        assertTrue(writer.offer(FlightEvent(seq = 0L, wall = "w", mono = 1L, boot = 1L, pid = 2,
+            src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT,
+            f = mapOf("note" to "safe-note-canary-406"))))
         // 2) the SIP side records method/status/call-id/cseq only, never raw messages
         val parsed = FlightEvent(seq = 0L, wall = "w", mono = 1L, boot = 1L, pid = 2,
             src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT, id = "rx-1",
@@ -71,8 +93,15 @@ class CredentialAbsenceTest {
         assertFalse(out.contains("deadbeef"))
         assertFalse(out.contains("response="))
         assertFalse(out.contains("Authorization"))
+        assertFalse(out.contains("Bearer lab-canary-401"))
+        assertFalse(out.contains("tok-canary-402"))
+        assertFalse(out.contains("deadbeefcafe0456"))
+        assertFalse(out.contains("pw-canary-403"))
+        assertFalse(out.contains("key-canary-404"))
+        assertFalse(out.contains("push-canary-405"))
         assertTrue(out.contains("REGISTER"))
         assertTrue(out.contains("call-1"))
         assertTrue(out.contains("canary-string-writes-ok"))
+        assertTrue(out.contains("safe-note-canary-406"))
     }
 }
