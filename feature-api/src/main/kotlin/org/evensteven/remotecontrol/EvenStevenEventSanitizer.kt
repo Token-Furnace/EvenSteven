@@ -1,10 +1,11 @@
 package org.evensteven.remotecontrol
 
 /**
- * Redaction boundary for the debug-only EvenSteven event stream (issue #489).
+ * Redaction boundary for the EvenSteven live-call event stream (issue #489,
+ * #624 HOLD rework).
  *
  * Everything that reaches an [EvenStevenEvent.Text] or a free-text event field
- * passes through here first. The rules are deliberately lossy - a debug stream
+ * passes through here first. The rules are deliberately lossy - the stream
  * must never become a second copy of personal content:
  *
  *  - phone/number-like digit spans with 4+ digits (including international and
