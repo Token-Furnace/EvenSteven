@@ -21,7 +21,7 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:161",
-      "dataSource": "res/raw/provider_issues.json row",
+      "dataSource": "docs/provider-issues/provider-issues.json (app copy app/src/main/assets/provider_issues.json) row",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:150",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
@@ -55,7 +55,7 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:288",
-      "dataSource": "res/raw/provider_issues.json row (id/provider/where-shows/plainText/exactWords/supportMessage/resultsPageAnchor/triggerWhen/fallbackNote)",
+      "dataSource": "docs/provider-issues/provider-issues.json (app copy app/src/main/assets/provider_issues.json) row (id/provider/where-shows/plainText/exactWords/supportMessage/resultsPageAnchor/triggerWhen/fallbackNote)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:150",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",

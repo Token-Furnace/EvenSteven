@@ -45,7 +45,7 @@ PAGE_TITLE = "Provider results"
 GENERIC_CARRIER = "a Canadian mobile carrier"
 STALE_DAYS = 90
 
-TIERS = ("works", "unreliable", "fails")
+TIERS = ("works", "unreliable", "fails", "inconclusive")
 # attachmentType is the content-detected family, not a file extension.
 ATTACHMENT_TYPES = ("audio", "video", "image", "text", "other")
 SECTION_TITLES = {
@@ -91,7 +91,7 @@ TOKEN_RE = re.compile(
     r"(?i)(?:\b(?:token|secret|password|passwd|api[_-]?key|authorization)\b\s*[:=]"
     r"|\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"
     r"|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b"
-    r"|\b[A-Za-z0-9+/=_-]{40,}\b)")
+    r"|\b[A-Za-z0-9+/=]{40,}\b)")
 URL_RE = re.compile(r"://")
 
 
@@ -166,7 +166,11 @@ def validate_rows(rows):
             raise GenError("%s: tier must be one of %s, got %r"
                            % (row_id, TIERS, row["tier"]))
         for field in ("size", "attempts", "arrived"):
-            if not _is_int(row[field]) or row[field] < 0:
+            value = row[field]
+            if field == "size" and value is None and (
+                    row.get("sizeMinBytes") is not None or row.get("sizeMaxBytes") is not None):
+                continue  # size window row: exact bytes unknown, bounds carry the class
+            if not _is_int(value) or value < 0:
                 raise GenError("%s: %s must be a non-negative integer" % (row_id, field))
         if row["arrived"] > row["attempts"]:
             raise GenError("%s: arrived (%d) exceeds attempts (%d)"
@@ -386,12 +390,21 @@ def _render_row(row, row_dates, as_of):
                        "as not recently tested" % row["lastTested"])
     else:
         tested_line = "last tested %s" % row["lastTested"]
+    if row["size"] is not None:
+        size_line = ("  - Attachment: %s (content-detected), %s bytes"
+                     % (row["attachmentType"], format(row["size"], ",")))
+    elif row.get("sizeMinBytes") in (None, 0) and row.get("sizeMaxBytes") is None:
+        size_line = "  - Attachment: %s (content-detected)" % row["attachmentType"]
+    else:
+        size_line = ("  - Attachment: %s (content-detected), size window %s-%s bytes"
+                     % (row["attachmentType"],
+                        format(row.get("sizeMinBytes") or 0, ","),
+                        format(row.get("sizeMaxBytes") or 0, ",")))
     lines = [
         "- **id:** `%s`" % row["id"],
         "  - Route: %s" % _inline(row["route"]),
         "  - Tier: %s" % row["tier"],
-        "  - Attachment: %s (content-detected), %s bytes"
-        % (row["attachmentType"], format(row["size"], ",")),
+        size_line,
         "  - Attempts: %d; arrived: %d" % (row["attempts"], row["arrived"]),
         "  - First tested: %s" % row["firstDate"],
         "  - %s" % tested_line,

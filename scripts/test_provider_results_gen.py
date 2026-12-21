@@ -241,10 +241,11 @@ class ProviderResultsGenTest(unittest.TestCase):
 
     def test_unpublished_rows_excluded_by_default(self):
         shipped = json.loads(SOURCE_JSON.read_text(encoding="utf-8"))
-        default_out = gen.render(shipped, as_of=AS_OF)
+        default_out = gen.render(shipped)
         self.assertNotIn("exampleprovider", default_out)
-        self.assertIn("No provider results have been recorded yet.", default_out)
-        fixture_out = gen.render(shipped, as_of=AS_OF, include_unpublished=True)
+        self.assertIn("provider.voipms.audio-mp3-40kb-token", default_out)
+        fixtures = {"schemaVersion": 1, "rows": [r for r in shipped["rows"] if r["provider"] == "exampleprovider"]}
+        fixture_out = gen.render(fixtures, include_unpublished=True)
         self.assertIn("provider.exampleprovider.audio-unreliable", fixture_out)
         self.assertNotIn("example-msg-unmarked-0002", fixture_out)
 
@@ -300,12 +301,16 @@ class ProviderResultsGenTest(unittest.TestCase):
             self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
 
     # -- shipped tree guards ----------------------------------------------------
-    def test_shipped_json_fixture_only_and_unpublished(self):
+    def test_shipped_json_fixtures_unpublished_real_rows_published(self):
         data = json.loads(SOURCE_JSON.read_text(encoding="utf-8"))
         self.assertTrue(data["rows"])
+        real = [row for row in data["rows"] if row["provider"] == "voip.ms"]
+        self.assertTrue(real)
+        for row in real:
+            self.assertIs(row["publish"], True)
         for row in data["rows"]:
-            self.assertEqual(row["provider"], "exampleprovider")
-            self.assertIs(row["publish"], False)
+            if row["provider"] == "exampleprovider":
+                self.assertIs(row["publish"], False)
 
     def test_asset_copy_byte_identical_to_source_json(self):
         self.assertEqual(SOURCE_JSON.read_bytes(), ASSET_JSON.read_bytes())

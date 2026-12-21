@@ -265,21 +265,50 @@ fun MessageThreadSheet(
                 app.providerMessages.isReady(conversation.accountId)
             ) {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val warnEngine = androidx.compose.runtime.remember(context, conversation.accountId) {
+                    org.evensteven.phone.messaging.attachwarn.AttachWarnEngine(context) { id ->
+                        when {
+                            app.sipAccountRepository.getVoipMsTokens().containsKey(id) -> "token"
+                            app.sipAccountRepository.getMessageRelays().containsKey(id) -> "relay"
+                            else -> null
+                        }
+                    }
+                }
+                var warnDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<org.evensteven.phone.messaging.attachwarn.AttachWarnDialogState?>(null) }
+                var pendingSend by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<(() -> Unit)?>(null) }
+                var dontWarn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                 val pick = androidx.activity.compose.rememberLauncherForActivityResult(
                     androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
                 ) { picked ->
                     if (picked != null) {
                         val words = effectiveState.draftForSendOrNull().orEmpty()
+                        val accountId = conversation.accountId
+                        val remote = conversation.remoteAddress
+                        val displayName = conversation.remoteDisplayName
+                        val doSend: () -> Unit = {
+                            scope.launch {
+                                val picture = withContext(Dispatchers.IO) { readPictureForSending(context, picked) }
+                                val res = app.callCoordinator.sendPictures(
+                                    accountId, remote, words,
+                                    displayName, listOfNotNull(picture),
+                                )
+                                threadState = reduceThreadUiState(
+                                    threadState,
+                                    ThreadUiEvent.SendOutcomeReceived(outcome = res.toSendOutcome(), clearDraftOnSuccess = true),
+                                )
+                            }
+                        }
                         scope.launch {
-                            val picture = withContext(Dispatchers.IO) { readPictureForSending(context, picked) }
-                            val res = app.callCoordinator.sendPictures(
-                                conversation.accountId, conversation.remoteAddress, words,
-                                conversation.remoteDisplayName, listOfNotNull(picture),
-                            )
-                            threadState = reduceThreadUiState(
-                                threadState,
-                                ThreadUiEvent.SendOutcomeReceived(outcome = res.toSendOutcome(), clearDraftOnSuccess = true),
-                            )
+                            val lineAccount = account ?: app.sipAccountRepository.getAccount(accountId)
+                            val state = withContext(Dispatchers.IO) {
+                                warnEngine.check(lineAccount, accountId, picked, java.time.LocalDate.now().toString())
+                            }
+                            if (state == null) {
+                                doSend()
+                            } else {
+                                pendingSend = doSend
+                                warnDialog = state.copy(otherNumber = remote)
+                            }
                         }
                     }
                 }
@@ -293,6 +322,53 @@ fun MessageThreadSheet(
                     },
                     modifier = Modifier.testTag("line_messages_add_picture"),
                 ) { androidx.compose.material3.Text(stringResource(R.string.messages_mms_add_picture)) }
+                warnDialog?.let { state ->
+                    if (state.row.tier == org.evensteven.phone.messaging.attachwarn.AttachTier.FAILS) {
+                        org.evensteven.phone.messaging.attachwarn.AttachWarnFailsDialog(
+                            state = state,
+                            onCopySupport = { message ->
+                                org.evensteven.phone.messaging.attachwarn.AttachWarnSupportSeam.impl.showSupportCopy(
+                                    context,
+                                    context.getString(R.string.attachwarn_fails_title),
+                                    message
+                                )
+                            },
+                            onSendAnyway = { warnDialog = null; pendingSend?.invoke(); pendingSend = null },
+                            onCancel = { warnDialog = null; pendingSend = null },
+                        )
+                    } else {
+                        org.evensteven.phone.messaging.attachwarn.AttachWarnUnreliableDialog(
+                            state = state,
+                            onSeeResults = {
+                                val url = state.table.resultsUrl(state.providerId, state.row.resultsAnchor)
+                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { context.startActivity(intent) }
+                            },
+                            onContactSupport = { message ->
+                                org.evensteven.phone.messaging.attachwarn.AttachWarnSupportSeam.impl.showSupportCopy(
+                                    context,
+                                    context.getString(R.string.attachwarn_contact_support, state.providerLabel),
+                                    message
+                                )
+                            },
+                            onSendAnyway = {
+                                if (dontWarn && state.row.optOutSupported) {
+                                    org.evensteven.phone.messaging.attachwarn.AttachWarnOptOut(context).setOptOut(
+                                        state.providerId, state.canonical, true
+                                    )
+                                }
+                                warnDialog = null
+                                pendingSend?.invoke()
+                                pendingSend = null
+                            },
+                            onCancel = { warnDialog = null; pendingSend = null },
+                            onDontWarnChanged = { dontWarn = it },
+                            dontWarn = dontWarn,
+                        )
+                    }
+                }
             }
 
             MessageComposer(
