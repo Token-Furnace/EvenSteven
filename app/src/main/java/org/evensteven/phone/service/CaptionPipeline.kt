@@ -150,6 +150,15 @@ class CaptionPipeline(
         queue.tapNearMuted(callKey, muted)
     }
 
+    override fun tapGap(
+        callKey: String,
+        direction: PcmTapDirection,
+        droppedSamples: Long,
+        sampleRateHz: Int,
+    ) {
+        queue.tapGap(callKey, direction, droppedSamples, sampleRateHz)
+    }
+
     /** Start the queue, bind the backend and start one drain thread per leg. */
     fun start() {
         if (!running.compareAndSet(false, true)) return

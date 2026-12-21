@@ -3614,12 +3614,20 @@ class UnifiedCallCoordinator(
         if (debugWav) transcriptTap.tapStarted(callKey)
         captionPipelines[callKey] = pipeline
         pipeline.start()
+        // #834 G: hand the pipeline to the engine that owns this call; the
+        // engine adapter pulls decoded NEAR/FAR frames into the queue. A
+        // default-off engine ignores this (SipEngine default no-op), so the
+        // existing engines and the engineFree build are untouched.
+        engine?.setPcmTapSink(callKey, pipeline)
         // The spike marker tracks the DEBUG WAV tap only, not product captions.
         _transcriptTapActive.value = debugWav
     }
 
     private fun stopCaptionPipeline(callKey: String) {
         val pipeline = captionPipelines.remove(callKey) ?: return
+        // Detach the engine first so no frame arrives after the stop request;
+        // the pipeline's bounded drain still runs on its own drain threads.
+        engine?.setPcmTapSink(callKey, null)
         // Call end is a generation boundary: late callbacks from this call are
         // dropped by the store's key check.
         pipeline.setGeneration(captionGeneration.incrementAndGet())
