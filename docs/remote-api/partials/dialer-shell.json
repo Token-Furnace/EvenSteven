@@ -1180,14 +1180,14 @@
       "codePath": "Surface clickable(role = Role.Button) { onClick() } → DialpadSheet { lineMenuSipOnly = true; showLineMenu = true }",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:87",
       "dataSource": "singleButtonState.sipNeedsLine ← dialpadSipNeedsLine(callButtonMode, selectedSim, isSipLikeInput)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:339",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:362",
       "enginePaths": {
         "baresip": "line selection only",
         "linphone": "line selection only",
         "parity": "engine-neutral"
       },
       "conditions": "Selected-line mode, SIM selected and SIP-like input",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:339"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:362"
     },
     {
       "id": "dialpad_quick_match_item",
@@ -1886,7 +1886,7 @@
         "tap"
       ],
       "codePath": "Button onClick = onSimClick → execute(decideDualSimCall(currentActionInput())) → DialAction.PlaceCall/AskLine",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:75",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:86",
       "dataSource": "dialpadDualCallButtonState(...).canCallSim; dialpadSimButtonLabel(...)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:493",
       "enginePaths": {
@@ -1918,7 +1918,7 @@
         "tap"
       ],
       "codePath": "SipCallActionButton onClick = onSipAudioClick → execute(decideDualSipCall(currentActionInput(), withVideo = false))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:117",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:125",
       "sourceRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:328"
       ],
@@ -1953,7 +1953,7 @@
         "tap"
       ],
       "codePath": "SipCallActionButton onClick = onSipVideoClick → execute(decideDualSipCall(currentActionInput(), withVideo = true))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:129",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:138",
       "sourceRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:328"
       ],
@@ -1990,7 +1990,7 @@
         "tap"
       ],
       "codePath": "onAudioClick → execute(decideSelectedSipCall(currentActionInput(), withVideo = false)); SipCircleActionButton (line 149) or SipCallActionButton (line 167)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:162",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:193",
       "sourceRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:183",
         "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:335",
@@ -2029,7 +2029,7 @@
         "tap"
       ],
       "codePath": "onVideoClick → execute(decideSelectedSipCall(currentActionInput(), withVideo = true)); SipCircleActionButton (line 155) or SipCallActionButton (line 177)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:194",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:205",
       "sourceRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:169",
         "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:335",
@@ -2073,7 +2073,7 @@
         "tap"
       ],
       "codePath": "Button onClick → execute(decideSingleCall(currentActionInput())) → PlaceCall/AskLine/OpenLineMenu",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:221",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:233",
       "dataSource": "DialpadSingleButtonState (flavor, canPlace, askOnDial, sipNeedsLine); currentLineLabel",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:543",
       "enginePaths": {
@@ -2082,7 +2082,7 @@
         "parity": "identical"
       },
       "conditions": "SELECTED_LINE mode and skin MATERIAL_PILLS or OUTLINE_OLED",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:600"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:625"
     },
     {
       "id": "dialpad_single_circular_call_button",
@@ -2113,7 +2113,7 @@
         "tap"
       ],
       "codePath": "Button onClick → execute(decideSingleCall(currentActionInput()))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:280",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:292",
       "dataSource": "DialpadSingleButtonState.actionKind/flavor",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:564",
       "enginePaths": {
@@ -2122,7 +2122,7 @@
         "parity": "identical"
       },
       "conditions": "SELECTED_LINE mode, skin MINIMAL_FLAT or CLASSIC_CIRCLES, and not showSipAudioVideoButtons",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:591"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:616"
     },
     {
       "id": "recent_row_name_source_label",
@@ -2268,7 +2268,7 @@
         "tap -> onClick passed by the call site"
       ],
       "codePath": "SipCallActionButton -> Button(onClick = onClick) shared pill action",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:344",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:356",
       "dataSource": "label/accessibilityLabel/icon/enabled/onClick parameters",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:335",
       "enginePaths": {
@@ -2300,7 +2300,7 @@
         "tap -> onClick passed by the call site"
       ],
       "codePath": "SipCircleActionButton -> Button(onClick = onClick) circular SIP action",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:383",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:395",
       "dataSource": "icon/contentDescription/enabled/onClick/testTag parameters",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:375",
       "enginePaths": {
