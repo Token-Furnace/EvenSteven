@@ -2,6 +2,7 @@ package org.evensteven.phone.service
 
 import org.evensteven.phone.model.*
 import org.evensteven.phone.sip.CaptionKey
+import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmTapDirection
 
 /**
@@ -78,7 +79,7 @@ class CaptionStore(
     /**
      * Replace-in-place per (generation, direction, utteranceId).
      */
-    fun onPartial(key: CaptionKey, text: String) {
+    override fun onPartial(key: CaptionKey, text: String) {
         if (closed) return
         if (key.callGeneration != currentGeneration()) return
         if (text.isBlank()) return
@@ -88,7 +89,7 @@ class CaptionStore(
         val tMs = clampTMs(key.capturedAtMs)
 
         // Enforce per-direction monotonicity of tMs
-        val prevTMs = lastTMs[dir]
+        val prevTMs = lastTMs[dir] ?: 0L
         if (tMs < prevTMs) return // later text with earlier tMs is malformed
 
         // Check whether we've already finalised this utterance (a prior final)
@@ -108,7 +109,7 @@ class CaptionStore(
     /**
      * Terminal for the utterance; later partials for it are dropped.
      */
-    fun onFinal(key: CaptionKey, text: String) {
+    override fun onFinal(key: CaptionKey, text: String) {
         if (closed) return
         if (key.callGeneration != currentGeneration()) return
         if (text.isBlank()) return
@@ -144,7 +145,12 @@ class CaptionStore(
     /**
      * Category-only discontinuity marker; the UI shows `[gap]`.
      */
-    fun onGap(key: CaptionKey, category: String, spanMs: Long = 0) {
+    override fun onGap(key: CaptionKey, category: String) {
+        onGap(key, category, spanMs = 0L)
+    }
+
+    /** Gap with an explicit lost-audio span in ms (seam gaps know their span). */
+    fun onGap(key: CaptionKey, category: String, spanMs: Long) {
         if (closed) return
         if (key.callGeneration != currentGeneration()) return
 
@@ -153,7 +159,7 @@ class CaptionStore(
         val endMs = tMs + maxOf(0L, spanMs)
 
         // Enforce per-direction monotonicity of tMs
-        val prevTMs = lastTMs[dir]
+        val prevTMs = lastTMs[dir] ?: 0L
         if (tMs < prevTMs) return // malformed: later gap with earlier tMs
 
         val seq = nextSeq++
@@ -161,7 +167,7 @@ class CaptionStore(
             seq = seq,
             direction = dir,
             kind = CaptionKind.GAP,
-            text = "",
+            text = GAP_TEXT,
             tMs = tMs,
             endMs = endMs,
         )
@@ -174,6 +180,7 @@ class CaptionStore(
     }
 
     fun setState(state: CaptionsState) {
+        lastState = state
         if (state == CaptionsState.PAUSED_CANT_KEEP_UP) {
             partials.clear()
         }
@@ -218,10 +225,12 @@ class CaptionStore(
      * Maps an engine-owned opaque utterance id to a local monotonic id.
      */
     private fun ensureUtteranceId(dir: CaptionDirection, engineUtteranceId: Long): Long {
-        val map = engineToUtteranceId[dir]
-        map.getOrPut(engineUtteranceId) {
-            nextUtteranceIdByDirection[dir]++
-        }
+        val map = engineToUtteranceId.getValue(dir)
+        map[engineUtteranceId]?.let { return it }
+        val next = nextUtteranceIdByDirection.getValue(dir)
+        nextUtteranceIdByDirection[dir] = next + 1
+        map[engineUtteranceId] = next
+        return next
     }
 
     private fun directionFromPcmTap(pcmDir: PcmTapDirection): CaptionDirection =
@@ -262,5 +271,8 @@ class CaptionStore(
     private companion object {
         /** Consecutive same-direction GAPs closer than this merge (DESIGN-C 1.4). */
         const val GAP_MERGE_MS = 500L
+
+        /** A GAP carries no text; the UI renders the literal `[gap]` token. */
+        const val GAP_TEXT = ""
     }
 }

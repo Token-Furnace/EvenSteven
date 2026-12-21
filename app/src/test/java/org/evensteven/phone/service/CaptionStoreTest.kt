@@ -108,7 +108,7 @@ class CaptionStoreTest {
 
     @Test
     fun gapSegmentsCarrySpanAndMergeWithin500Ms() {
-        val store = buildStore()
+        val store = buildStore(connectElapsedMs = 0L)
         store.onGap(key(capturedAtMs = 1000), "OVERFLOW", spanMs = 200)
         store.onGap(key(capturedAtMs = 1700), "PAUSE", spanMs = 100) // within 500 of 1200 end
         store.onGap(key(capturedAtMs = 3000), "MUTE", spanMs = 50) // too far

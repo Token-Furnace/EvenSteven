@@ -1,5 +1,6 @@
 package org.evensteven.phone.service
 
+import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.BackendAvailability
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionBackendId
