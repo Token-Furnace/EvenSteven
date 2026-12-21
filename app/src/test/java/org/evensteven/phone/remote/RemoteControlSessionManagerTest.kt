@@ -199,6 +199,6 @@ class RemoteControlSessionManagerTest {
 
         manager.enable()
         manager.stopAll()
-        assertEquals(emptyList(), flips) // no session ever opened: no auto transitions
+        assertTrue(flips.isEmpty()) // no session ever opened: no auto transitions
     }
 }
