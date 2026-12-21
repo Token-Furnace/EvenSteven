@@ -113,6 +113,10 @@ internal object MmsLive {
                     if (loc.isNotBlank()) fetch(c, q.getInt(1), loc, q.getLong(0))
                 }
             }
+        }.onFailure {
+            // Auto-retries are quiet for the owner, but a provider error
+            // must still leave a category trace instead of vanishing.
+            log("RETRY_KNOWN category=${it.javaClass.simpleName}")
         }
     }
 
@@ -128,6 +132,11 @@ internal object MmsLive {
                     if (loc.isNotBlank()) started = fetch(c, q.getInt(0), loc, row)
                 }
             }
+        }.onFailure {
+            // A tap retry that dies on a provider error records its
+            // category (and still returns started=false to the caller)
+            // instead of failing silently.
+            log("RETRY_ROW category=${it.javaClass.simpleName}")
         }
         return started
     }

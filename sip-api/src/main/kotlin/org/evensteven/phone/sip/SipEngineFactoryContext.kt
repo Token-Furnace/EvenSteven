@@ -40,4 +40,10 @@ data class SipEngineFactoryContext(
     val prepareTrustStore: () -> Unit,
     /** Opaque host handle; see the class KDoc. */
     val applicationContext: Any,
+    /**
+     * Issue #755 REDIRECT: shared engine-neutral diagnostics recorder.
+     * Null (the default) means diagnostics are off; engines then record
+     * nothing and behave exactly as before.
+     */
+    val diagnostics: SipDiagnostics? = null,
 )

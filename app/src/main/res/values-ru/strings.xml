@@ -136,6 +136,7 @@
     <string name="reg_registered">В сети</string>
     <string name="reg_error">Ошибка</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Выключено</string>
 
     <!-- Провайдеры -->
@@ -249,6 +250,14 @@
     <string name="ts_embedded_needs_login">Войдите в браузере, чтобы привязать устройство к Tailnet</string>
     <string name="ts_embedded_connected">Подключено (%1$s) • VPN-слот свободен</string>
     <string name="ts_embedded_error">Ошибка: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Выключено (используется системный VPN)</string>
+    <string name="sip_account_video_subtitle">Разрешить видеозвонки на этой учётной записи</string>
+    <string name="sip_account_video_info">Почему нет видео?</string>
+    <string name="sip_video_why_body">%1$s не принимает видеозвонки. Видеозвонки на этой учётной записи будут только аудио.</string>
+    <string name="sip_video_recorded_answer">Их записанный ответ на предложение видео: %1$s</string>
+    <string name="sip_video_not_evensteven">Это ограничение %1$s, а не EvenSteven</string>
+    <string name="sip_video_support_message">Здравствуйте, поддержка %1$s, включите SIP-видеозвонки в моей учётной записи. Когда предлагается видео, ваши серверы отвечают %2$s. Спасибо.</string>
+    <string name="sip_video_open_portal">Откройте обращение в службу поддержки в клиентском портале %1$s и вставьте это сообщение.</string>
     <string name="ts_embedded_sign_in">Войти</string>
     <string name="ts_embedded_login_explainer">Чтобы войти в свой Tailnet, откройте браузер или скопируйте ссылку ниже. Имя хоста устройства и URL контроллера задаются в настройках.</string>
     <string name="ts_embedded_copy">Копировать</string>
@@ -299,6 +308,17 @@
     <string name="msgserver_confirm">Получать изображения и длинные сообщения номера %1$s через %2$s?</string>
     <string name="msgserver_bad">Это не код сопряжения</string>
     <string name="msgserver_failed">Не удалось выполнить сопряжение. Покажите новый код и попробуйте ещё раз.</string>
+    <string name="voipms_token_title">voip.ms 3CX sending token</string>
+    <string name="voipms_token_on">Sending token saved</string>
+    <string name="voipms_token_off">No sending token</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_field">voip.ms 3CX token</string>
+    <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
+    <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
+    <string name="voipms_did_not_set">Not set: direct port cannot send</string>
+    <string name="voipms_did_field">10-digit DID</string>
+    <string name="voipms_did_set">Sending from %1$s</string>
+    <string name="voipms_did_invalid">Not a 10-digit North American number</string>
     <string name="msg_status_sending">Отправка</string>
     <string name="msg_status_sent">Отправлено</string>
     <string name="msg_status_delivered">Доставлено</string>

@@ -2564,7 +2564,7 @@ Base `origin/main` 2940db1f6 (seat implemented off dd5ccb619; 4-commit
 series re-applied cleanly by coordinator, no conflicts). Test-first:
 `db0059c28` seam tests -> `bd22607e1` policy -> `7a988b4ed` Linphone ->
 `f7befa6b3` Baresip (+ checker E1/E2 fix cc02a09c6). Diff 7 files
-+1088/-7 (production ≈409 incl. KDoc, tests ≈590; test-first acceptance
++1089/-7 (production ≈409 incl. KDoc, tests ≈590; test-first acceptance
 accounts for the split).
 
 - Pure seam `TransportLivenessPolicy` (sip-api, #625/#689 shape), consumed
@@ -2667,3 +2667,164 @@ evidence predates that merge. What remained, done here (9 files +291/-8):
   lane): tile node `incall_switch_camera_tile` in uiautomator dump,
   tap flips capture device, remote side sees preview change. No
   phone/emulator actions taken (freeze).
+
+## #21 — :engine-baresip dependency-direction docs (arch-core docs subagent)
+
+- docs/ENGINE-BARESIP.md added (`# :engine-baresip — dependency direction`,
+  repo docs style), linked from README.md:78-83 (dependency-direction
+  paragraph) and README.md:175-182 (issue-#21 prerequisite line). Both
+  directions named exactly: consumers `:app` (implementation behind
+  `if (!engineFree)`, app/build.gradle.kts:364-366; baresip ServiceLoader
+  provider registered fail-closed in app/src/engineFull resources, merged by
+  packaging merges app/build.gradle.kts:316; settings include guarded
+  settings.gradle.kts:81-83) and dependencies `:core-model`, `:sip-api`
+  (SipEngine port + VoipEngineListener), `:core-routing`
+  (engine-baresip/build.gradle.kts:17-21; pure java-library kotlin.jvm, no
+  Android/Linphone/native loading in module; native staging opt-in
+  -PbaresipNative gated !engineFree && baresipNative, app/build.gradle.kts:255-262).
+- Prerequisite PRs linked, each verified merged via `gh pr view --json
+  title,state,mergedAt` (Token-Furnace/EvenSteven) before linking: #549
+  engine-free build variant (merged 2026-12-19), #469 baresip boundary
+  token/docs gap, #478 sip-api callback ordering/ownership contract; kept
+  #399/#402/#405 sip-api slices and #400/#418 moves. Titles + merged dates in
+  docs/ENGINE-BARESIP.md prerequisite table; only merged PRs linked.
+- scripts/check_engine_baresip.py:17 docstring whitelist wording fixed to
+  :core-model + :sip-api + :core-routing (ALLOWED_PROJECTS :46-50), text
+  only, no logic change: check still PASS; scripts.test_check_engine_baresip
+  + scripts.test_engine_free 26/0 OK.
+- README.md:154-159 milestone wording fixed minimally (was flagged stale): an
+  absent engine choice keeps Linphone as default today; selecting BARESIP
+  without the staged native library fails closed at initialize
+  (RegistrationState.ERROR, "initialize failed: -4301") instead of falling
+  back to Linphone (ccpump #793 correction: the localized unavailable
+  error is the engineFree/no-factory case only). Old "still uses Linphone for every
+  SIP call until the staged build is selected" contradicted the fail-closed
+  discovery (SipEngineFactoryRegistry absentDefault + no-fallback,
+  EvenStevenApp discovery comment).
+- Flagged stale and FIXED in this PR (text-only commit 3afc8253; code
+  identical) — an earlier draft of this entry wrongly said NOT touched
+  (ccpump #793 c1-r2):
+  app/src/main/java/org/evensteven/phone/sip/SipEngineFactoryRegistry.kt:6-7
+  "Production wires only the engines this build actually bundles (today:
+  Linphone — see EvenStevenApp)" is stale because both
+  LinphoneSipEngineFactoryProvider and
+  org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider register
+  in engineFull (app/src/engineFull/resources/META-INF/services/
+  org.evensteven.phone.sip.SipEngineFactoryProvider); the rest of that KDoc
+  (second engine joins [factories] only together with a real implementation
+  and factory; absent persisted choice -> absentDefault Linphone today) is
+  accurate.
+
+## #751 — Built-in Tailscale card honest OFF state (helper44)
+
+Base `origin/main` 32d63b9ba (seat implemented off 7a91fcee; patch applied
+clean, catalog regenerated). Diff 26 files +292/-103 (19 localepar files
+are one string each).
+- Leak confirmed at derivation: `embeddedTailscaleStatusText`
+  (SettingsSectionLogic) had no embeddedEnabled input; STOPPED + system
+  VPN connected returned SYSTEM_CONNECTED(argument = systemTailscaleIp)
+  — the 100.103.x system address entered card state; dot/icon also went
+  green from `state.systemConnected` alone. Lab6012 line derivation was
+  already honest and is untouched.
+- Fix: derivation gains `embeddedEnabled` — disabled always yields
+  OFF_SYSTEM_VPN (system VPN present) or OFF (existing `access_state_off`)
+  with null argument, winning over every embedded state incl. stale
+  RUNNING; `systemVpnAddress` is accepted but never placed in the result.
+  Enabled paths unchanged (CONNECTED carries only the embedded IP).
+  Card dot/icon/text/error-color all derive from the single derived kind.
+  New string `ts_embedded_off_system_vpn` = "Off (system VPN in use)" in
+  EN + all 18 locales (machine translations, plain).
+- Tests test-first (seat commits a4605b8b/2e364364 RED on base:
+  compileDebugUnitTestKotlin unresolved embeddedEnabled/OFF kinds):
+  SettingsSheetRegressionTest matrix (disabled×all-states -> OFF kinds
+  null-arg; enabled RUNNING -> embedded ip even with system address
+  present) + TailscaleCardOffGuardTest source pins. Seat-local Gradle
+  (stub tailscale AAR sha256 4703f2ce…, labeled stub; real-builder
+  sha-verify owed): targeted 69/0, full :app:testDebugUnitTest 2043/0
+  (140 classes) (-x verifyDebug16kNativeInputs stub precedent).
+  Coordinator re-verified on merged tree: locale parity failures=0,
+  build_ui_catalog --check errors=0 (entries=627), check_testtags 0.
+- Owed: real-builder (es-ship, currently down) compile/sha-verify;
+  S20/S25 visual proof (switch OFF + system VPN on -> "Off (system VPN
+  in use)", no 100.103.x, dot not green; toggle ON -> embedded address
+  only). Wording note: "Off (system VPN in use)" under the card title
+  (not literal "Built-in Tailscale: OFF ..." prefix); enabled+STOPPED
+  keeps the pre-existing subtitle wording by design.
+
+## #750 Part B Slices 1+2 — videoEnabled persistence + catalogue + eligibility (helper44)
+
+Base `origin/main` 5826cc67b. Design from super inventory (134-super
+DESIGN.md). Diff 12 files +471/-41. No UI (Slices 3-5 follow).
+- `SipAccount.videoEnabled` (core-model, in-memory default true =
+  today's behavior; toString includes it). Persistence in
+  SipAccountRecords: write puts the key; read — explicit key wins
+  (non-Boolean explicit -> policy-review path, never silent opt-in);
+  MISSING key (legacy rows) defaults to
+  `!AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)`
+  (voip.ms -> false, every other/blank -> true). No migration pass or
+  marker: first explicit write fixes the value, untouched rows stay
+  unrewritten. Slice 3 editor MUST set new unknown-provider accounts
+  explicitly OFF (in-memory default true is not the editor default).
+- Single classifier moved verbatim sip-api -> core-model
+  (`org.evensteven.phone.model.AudioOnlyProviderPolicy`); sip-api
+  re-exports via typealias (no logic dup, no :data->:sip-api edge);
+  SipCallTransitions delegate unchanged in shape. Same normalization
+  (scheme/port/bracket strip, voip.ms + subdomains).
+- `VideoCapabilityPolicy` (sip-api): UNSUPPORTED iff audio-only rule;
+  SUPPORTED never returned (supportedDomains empty, documented);
+  UNKNOWN otherwise (never unsupported). Pure `videoButtonEligibility`:
+  no video account -> HIDDEN; not-capable selected line ->
+  GREY(NOT_VIDEO_LINE) (wins over OFFLINE); capable but offline ->
+  GREY(OFFLINE); else VISIBLE.
+- Seat 133-deepseek test-first (93a94e26 RED: unresolved
+  AudioOnlyProviderPolicy in core-model test compile) + feat 5a35138d,
+  loop timeout after suites green; tree harvested, coordinator review.
+- Verification (es-ship REAL builder, restored mid-slice): :core-model
+  17/0, :data 180/0 (SipAccountRecordsTest 26), :sip-api 310/0
+  (VideoCapabilityPolicyTest 4, VideoButtonEligibilityTest 6),
+  :app:testDebugUnitTest 1989/0 (-x verifyDebug16kNativeInputs stub
+  precedent; count vs seat's 2043 reflects #792 engine-baresip test
+  moves landing on main meanwhile). Locale parity failures=0,
+  catalog --check errors=0 (627), testtags 0.
+- Owed: Slice 3 (editor checkbox/info sheet), Slice 4 (dialpad/in-call
+  gating, needs #784 merged), Slice 5 (contacts/call-log buttons +
+  refusal turn-off flow); emulator/device proof per surface.
+
+## #750 Part B Slice 3 — editor video checkbox + Why-no-video sheet (helper44)
+
+Base `fix/issue750-video-feature-core` @4f3cf8de8 (#802, stacked PR).
+Seat 135-deepseek wrote tests+inventory then loop-timed-out before
+implementing; coordinator implemented natively to the seat's pinned API.
+Diff vs #802 tip: 24 files +649/-47 (19 localepar files are 7 strings each).
+- Pure presentation in SettingsSectionLogic: `sipVideoControlPresentation`
+  (UNSUPPORTED -> info-only, save false; UNKNOWN new -> OFF checkbox;
+  SUPPORTED new -> ON; existing keeps stored), `defaultVideoEnabledForNewAccount`,
+  `applySipPreset` gains `videoEnabledDefault` seeded from the effective
+  domain's capability, `unsupportedVideoProviderName` ("VoIP.ms" via the
+  single classifier, else null), `recordedVideoRejectionAnswer()` =
+  SipEndReason(488).display ("488 Not Acceptable Here", derived not copied).
+- Editor (SettingsAccountDialogs): form state seeded by the presentation
+  rule (preset re-pick re-seeds via the same rule); live capability from
+  the domain field as typed. Checkbox row (`settings_sip_account_video_checkbox`,
+  reuses R.string.video) when supported/unknown; info button
+  (`settings_sip_account_video_info_button`) + caption otherwise. Sheet:
+  title (existing sip_video_not_available), why-body with provider name,
+  recorded answer, "This is a %1$s limitation, not EvenSteven", support
+  message box + Copy (clipboard + messages_copied toast, copy/close
+  testTags), portal line. No e-mail anywhere. Save: unsupported -> false
+  always; else switch state.
+- Strings: 7 new keys EN + all 18 locales (machine translations; clipboard
+  label reuses the sheet title string after a hardcoded-pure parity hit).
+- Catalog: 4 new entries (checkbox/info/copy/close) in
+  settings-accounts-network partial; shifted refs updated for editor
+  insertions; regenerated (+4 entries vs base; errors=0).
+  RED-on-base recorded (test commit alone: unresolved
+  presentation symbols on builder). Verification (es-ship real builder):
+  targeted video-control+settings classes 78/0 earlier in slice; full
+  :app:testDebugUnitTest 1998/0; locale parity failures=0; catalog
+  --check errors=0; testtags 0 violations.
+- Owed: Slice 4 (dialpad/in-call visibility+grey, needs #784 merged),
+  Slice 5 (contacts/call-log buttons, refusal turn-off + support sheet
+  reuse), emulator/device proof per surface. Editor domain-flip note:
+  capability recomputes live from the typed domain; toggling back from
+  an unsupported domain restores the form-state value seeded at open.

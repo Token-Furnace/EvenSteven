@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip
 
+import org.evensteven.phone.model.BUILT_IN_TAILSCALE_OFFLINE_DETAIL
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
@@ -212,7 +213,7 @@ internal fun linphoneAccountGate(
     if (routeSpec.proxy == null && routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
         return LinphoneAccountGate.Refused(
             state = RegistrationState.UNREGISTERED,
-            detail = "Built-in Tailscale offline",
+            detail = BUILT_IN_TAILSCALE_OFFLINE_DETAIL,
         )
     }
     // Fail-closed token gate (#509 HOLD): a wired token provider that
@@ -229,7 +230,7 @@ internal fun linphoneAccountGate(
     ) {
         return LinphoneAccountGate.Refused(
             state = RegistrationState.UNREGISTERED,
-            detail = if (routeSpec.proxy != null) "Signaling proxy unavailable" else "Built-in Tailscale offline",
+            detail = if (routeSpec.proxy != null) "Signaling proxy unavailable" else BUILT_IN_TAILSCALE_OFFLINE_DETAIL,
             log = "account relay token unavailable: fields=relayToken",
         )
     }

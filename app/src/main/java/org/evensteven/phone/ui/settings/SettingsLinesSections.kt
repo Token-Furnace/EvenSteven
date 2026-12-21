@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +56,7 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.isBuiltInTailscaleOffline
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.SipEngineKind
@@ -177,7 +180,12 @@ internal fun SipAccountCard(
     status: AccountStatus?,
     onToggle: (SipAccount, Boolean) -> Unit,
     onEditClick: (SipAccount) -> Unit,
-    onDeleteClick: (String) -> Unit
+    onDeleteClick: (String) -> Unit,
+    // Issue #752: one-tap remedy for the built-in-offline refusal. The
+    // parent wires this to the same enable path as the Network card
+    // switch; shown only when built-in Tailscale is actually off.
+    onTurnOnBuiltInTailscale: () -> Unit = {},
+    builtInTailscaleEnabled: Boolean = true
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val state = status?.state ?: RegistrationState.UNREGISTERED
@@ -189,6 +197,11 @@ internal fun SipAccountCard(
         // Disabled (issue #546) is muted, never the error/offline reading.
         SipDotTone.DISABLED -> MaterialTheme.colorScheme.outlineVariant
     }
+    // Issue #752: an enabled relay-required line refused only because
+    // built-in Tailscale is off gets a one-tap remedy instead of the
+    // dead-end raw detail. Disabled lines never show it (#546 above).
+    val showTurnOnBuiltInTailscale =
+        acc.enabled && !builtInTailscaleEnabled && status?.isBuiltInTailscaleOffline() == true
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -288,19 +301,44 @@ internal fun SipAccountCard(
                             append(" (")
                             append(detail)
                             append(")")
+                        } else if (showTurnOnBuiltInTailscale) {
+                            // Issue #752: replace the dead-end raw detail
+                            // with the localized one-tap remedy (the
+                            // whole line is the button below).
+                            append(stringResource(R.string.turn_on_builtin_tailscale))
                         } else {
                             append(detail)
                         }
                     }
                 }
-                Text(
-                    text = detailText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = statusColor,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (showTurnOnBuiltInTailscale) {
+                    // Issue #752: the status line itself is the one-tap
+                    // action (same enable path as the Network switch).
+                    TextButton(
+                        onClick = onTurnOnBuiltInTailscale,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_sip_turn_on_builtin_tailscale"),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = detailText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Text(
+                        text = detailText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 IconButton(
                     onClick = { onEditClick(acc) },
                     modifier = Modifier.size(34.dp)
@@ -363,9 +401,10 @@ internal fun SipAccountCard(
 
 /**
  * Global SIP engine choice. Lists every known kind, disables the ones this
- * build cannot construct, shows the persisted request (or the running engine
- * when nothing is persisted), and surfaces deferral plus the localized
- * unavailable/construction error. Stateless: the sheet owns coordinator state.
+ * build cannot construct, shows the persisted request, else the running
+ * engine, else the bundled default kind, and surfaces deferral plus the
+ * localized unavailable/construction error. Stateless: the sheet owns
+ * coordinator state.
  */
 @Composable
 internal fun SipEngineSection(
@@ -377,9 +416,14 @@ internal fun SipEngineSection(
     Spacer(Modifier.height(14.dp))
     SettingsSectionHeader(title = stringResource(R.string.section_sip_engine))
     Spacer(Modifier.height(4.dp))
+    // Fresh install: neither a persisted choice nor a running engine exists
+    // yet, but first use constructs the bundled default kind (the registry's
+    // absent default). Mirror its availability gate so a row reads as selected
+    // exactly when that default would actually be constructed.
+    val defaultKind = sipEngineDefaultKind(state.available.toSet())
     SipEngineKind.entries.forEach { kind ->
         val available = kind in state.available
-        val selected = (state.requested ?: state.active) == kind
+        val selected = (state.requested ?: state.active ?: defaultKind) == kind
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -390,7 +434,8 @@ internal fun SipEngineSection(
             RadioButton(
                 selected = selected,
                 onClick = { onSelect(kind) },
-                enabled = available
+                enabled = available,
+                modifier = Modifier.testTag(if (kind == SipEngineKind.LINPHONE) "sip_engine_radio_linphone" else "sip_engine_radio_baresip")
             )
             Column(Modifier.weight(1f)) {
                 Text(

@@ -127,6 +127,7 @@
     <string name="reg_registered">У мережі</string>
     <string name="reg_error">Помилка</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Вимкнено</string>
 
     <string name="provider_local_name">Локальна АТС / LAN</string>
@@ -236,6 +237,14 @@
     <string name="ts_embedded_needs_login">Увійдіть у браузері, щоб прив\'язати пристрій до Tailnet</string>
     <string name="ts_embedded_connected">Підключено (%1$s) • VPN-слот вільний</string>
     <string name="ts_embedded_error">Помилка: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Вимкнено (використовується системний VPN)</string>
+    <string name="sip_account_video_subtitle">Дозволити відеодзвінки на цьому обліковому записі</string>
+    <string name="sip_account_video_info">Чому немає відео?</string>
+    <string name="sip_video_why_body">%1$s не приймає відеодзвінки. Відеодзвінки на цьому обліковому записі будуть лише аудіо.</string>
+    <string name="sip_video_recorded_answer">Їхня записана відповідь на відеопропозицію: %1$s</string>
+    <string name="sip_video_not_evensteven">Це обмеження %1$s, а не EvenSteven</string>
+    <string name="sip_video_support_message">Вітаю, підтримка %1$s, увімкніть SIP-відеодзвінки в моєму обліковому записі. Коли пропонують відео, ваші сервери відповідають %2$s. Дякую.</string>
+    <string name="sip_video_open_portal">Відкрийте звернення до служби підтримки в клієнтському порталі %1$s і вставте це повідомлення.</string>
     <string name="ts_embedded_sign_in">Увійти</string>
     <string name="ts_embedded_login_explainer">Щоб увійти у свій Tailnet, відкрийте браузер або скопіюйте посилання нижче. Ім’я хоста пристрою та URL контролера задаються в налаштуваннях.</string>
     <string name="ts_embedded_copy">Копіювати</string>
@@ -286,6 +295,17 @@
     <string name="msgserver_confirm">Отримувати зображення та довгі повідомлення номера %1$s через %2$s?</string>
     <string name="msgserver_bad">Це не код сполучення</string>
     <string name="msgserver_failed">Не вдалося виконати сполучення. Покажіть новий код і спробуйте ще раз.</string>
+    <string name="voipms_token_title">voip.ms 3CX sending token</string>
+    <string name="voipms_token_on">Sending token saved</string>
+    <string name="voipms_token_off">No sending token</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_field">voip.ms 3CX token</string>
+    <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
+    <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
+    <string name="voipms_did_not_set">Not set: direct port cannot send</string>
+    <string name="voipms_did_field">10-digit DID</string>
+    <string name="voipms_did_set">Sending from %1$s</string>
+    <string name="voipms_did_invalid">Not a 10-digit North American number</string>
     <string name="msg_status_sending">Надсилання</string>
     <string name="msg_status_sent">Надіслано</string>
     <string name="msg_status_delivered">Доставлено</string>

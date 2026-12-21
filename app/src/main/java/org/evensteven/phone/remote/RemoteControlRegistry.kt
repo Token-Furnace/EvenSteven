@@ -361,7 +361,12 @@ fun RegisterRemoteControlHost(
             semanticsRoot = { semanticsRootOf(view) },
             keyView = { view },
             overlayWindows = { overlayWindowsOf(view) },
-            isVisible = { view.windowVisibility == View.VISIBLE },
+            // Attached, not windowVisibility: a sheet/popup window over a
+            // STOPPED activity reports not-visible, which would demote its
+            // host below the stopped activity host and make sheet nodes
+            // unreachable headless (bg A1/A2 proof). Attached windows are
+            // the ones capture/dispatch can actually read.
+            isVisible = { view.isAttachedToWindow },
         )
         val registration = RemoteControlRegistry.register(host)
         onDispose { registration.close() }
@@ -380,8 +385,10 @@ private fun semanticsRootOf(view: View): SemanticsNode? {
 
 /**
  * Modal sheets, dialogs, menus and popups do not live in the activity's Compose
- * view; Android gives each its own window. Returns the visible ones that belong to
- * the same activity as [hostView], topmost first. Android 10+ (WindowInspector);
+ * view; Android gives each its own window. Returns the attached ones that belong
+ * to the same activity as [hostView], topmost first (attached, not VISIBLE: a
+ * sheet over a stopped activity reports not-visible but stays readable).
+ * Android 10+ (WindowInspector);
  * older versions see the activity window only.
  */
 private fun overlayWindowsOf(hostView: View): List<RemoteControlWindow> {
@@ -389,9 +396,11 @@ private fun overlayWindowsOf(hostView: View): List<RemoteControlWindow> {
     val activity = hostView.context.findActivity() ?: return emptyList()
     return WindowInspector.getGlobalWindowViews()
         .filter { window ->
+            // Attached, not VISIBLE: a sheet over a STOPPED activity reports
+            // not-visible to WindowManager, but its window is attached and
+            // readable — exactly the headless case bg tests need (#752).
             window !== hostView.rootView &&
                 window.isAttachedToWindow &&
-                window.windowVisibility == View.VISIBLE &&
                 window.composeViews().any { it.context.findActivity() === activity }
         }
         .flatMapIndexed { index, window ->

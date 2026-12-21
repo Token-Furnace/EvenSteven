@@ -129,6 +129,7 @@
     <string name="reg_registered">متصل</string>
     <string name="reg_error">خطأ</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">معطل</string>
 
     <string name="provider_local_name">بدالة محلية / LAN</string>
@@ -244,6 +245,14 @@
     <string name="ts_embedded_needs_login">سجّل الدخول لربط هذا الجهاز بشبكة Tailnet</string>
     <string name="ts_embedded_connected">متصل (%1$s) • بدون حجز VPN</string>
     <string name="ts_embedded_error">خطأ: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">غير مفعّل (VPN النظام قيد الاستخدام)</string>
+    <string name="sip_account_video_subtitle">السماح بمكالمات الفيديو على هذا الحساب</string>
+    <string name="sip_account_video_info">لماذا لا يوجد فيديو؟</string>
+    <string name="sip_video_why_body">‏%1$s لا يقبل مكالمات الفيديو. ستكون مكالمات الفيديو على هذا الحساب صوتية فقط.</string>
+    <string name="sip_video_recorded_answer">ردهم المسجل على عرض فيديو: %1$s</string>
+    <string name="sip_video_not_evensteven">هذا قيد من %1$s، وليس من EvenSteven</string>
+    <string name="sip_video_support_message">مرحباً فريق دعم %1$s، يرجى تفعيل مكالمات الفيديو SIP على حسابي. عندما يتم عرض فيديو، ترد خوادمكم بـ%2$s. شكراً لكم.</string>
+    <string name="sip_video_open_portal">افتح تذكرة دعم في بوابة عملاء %1$s والصق هذه الرسالة</string>
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
     <string name="ts_embedded_login_explainer">لتسجيل الدخول إلى Tailnet، افتح المتصفح أو انسخ الرابط أدناه. يتم تعيين اسم الجهاز ورابط التحكم في التكوين.</string>
     <string name="ts_embedded_copy">نسخ</string>
@@ -294,6 +303,17 @@
     <string name="msgserver_confirm">هل تريد استقبال الصور والرسائل الطويلة للرقم %1$s عبر %2$s؟</string>
     <string name="msgserver_bad">هذا ليس رمز اقتران</string>
     <string name="msgserver_failed">فشل الاقتران. اعرض رمزًا جديدًا وحاول مرة أخرى.</string>
+    <string name="voipms_token_title">voip.ms 3CX sending token</string>
+    <string name="voipms_token_on">Sending token saved</string>
+    <string name="voipms_token_off">No sending token</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_field">voip.ms 3CX token</string>
+    <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
+    <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
+    <string name="voipms_did_not_set">Not set: direct port cannot send</string>
+    <string name="voipms_did_field">10-digit DID</string>
+    <string name="voipms_did_set">Sending from %1$s</string>
+    <string name="voipms_did_invalid">Not a 10-digit North American number</string>
     <string name="msg_status_sending">جارٍ الإرسال</string>
     <string name="msg_status_sent">تم الإرسال</string>
     <string name="msg_status_delivered">تم التسليم</string>

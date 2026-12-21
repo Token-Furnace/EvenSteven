@@ -125,6 +125,7 @@
     <string name="reg_registered">En línea</string>
     <string name="reg_error">Error</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Desactivado</string>
 
     <string name="provider_local_name">PBX Local / LAN</string>
@@ -228,6 +229,14 @@
     <string name="ts_embedded_needs_login">Inicia sesión para vincular este dispositivo a tu Tailnet</string>
     <string name="ts_embedded_connected">Conectado (%1$s) • Sin usar ranura VPN</string>
     <string name="ts_embedded_error">Error: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Desactivado (VPN del sistema en uso)</string>
+    <string name="sip_account_video_subtitle">Permitir videollamadas en esta cuenta</string>
+    <string name="sip_account_video_info">¿Por qué no hay video?</string>
+    <string name="sip_video_why_body">%1$s no acepta videollamadas. Las videollamadas de esta cuenta serán solo de audio.</string>
+    <string name="sip_video_recorded_answer">Su respuesta registrada a una oferta de video: %1$s</string>
+    <string name="sip_video_not_evensteven">Esta es una limitación de %1$s, no de EvenSteven</string>
+    <string name="sip_video_support_message">Hola, equipo de soporte de %1$s: por favor activen las videollamadas SIP en mi cuenta. Cuando se ofrece video, sus servidores responden %2$s. Gracias.</string>
+    <string name="sip_video_open_portal">Abra un ticket de soporte en el portal de clientes de %1$s y pegue este mensaje.</string>
     <string name="ts_embedded_sign_in">Iniciar sesión</string>
     <string name="ts_embedded_login_explainer">Para iniciar sesión en tu Tailnet, abre el navegador o copia el enlace siguiente. El nombre del dispositivo y la URL de control se configuran en Configurar.</string>
     <string name="ts_embedded_copy">Copiar</string>
@@ -278,6 +287,17 @@
     <string name="msgserver_confirm">¿Recibir las imágenes y los textos largos de %1$s a través de %2$s?</string>
     <string name="msgserver_bad">Esto no es un código de vinculación</string>
     <string name="msgserver_failed">No se pudo vincular. Muestra un código nuevo e inténtalo otra vez.</string>
+    <string name="voipms_token_title">voip.ms 3CX sending token</string>
+    <string name="voipms_token_on">Sending token saved</string>
+    <string name="voipms_token_off">No sending token</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_field">voip.ms 3CX token</string>
+    <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
+    <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
+    <string name="voipms_did_not_set">Not set: direct port cannot send</string>
+    <string name="voipms_did_field">10-digit DID</string>
+    <string name="voipms_did_set">Sending from %1$s</string>
+    <string name="voipms_did_invalid">Not a 10-digit North American number</string>
     <string name="msg_status_sending">Enviando</string>
     <string name="msg_status_sent">Enviado</string>
     <string name="msg_status_delivered">Entregado</string>

@@ -126,6 +126,7 @@
     <string name="reg_registered">Tiešsaistē</string>
     <string name="reg_error">Kļūda</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Izslēgts</string>
 
     <string name="provider_local_name">Vietējā PBX / LAN</string>
@@ -232,6 +233,14 @@
     <string name="ts_embedded_needs_login">Pieslēdzieties, lai pievienotu ierīci savam Tailnet</string>
     <string name="ts_embedded_connected">Savienots (%1$s) • VPN slots brīvs</string>
     <string name="ts_embedded_error">Kļūda: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Izslēgts (tiek izmantots sistēmas VPN)</string>
+    <string name="sip_account_video_subtitle">Atļaut videozvanus šajā kontā</string>
+    <string name="sip_account_video_info">Kāpēc nav video?</string>
+    <string name="sip_video_why_body">%1$s nepieņem videozvanus. Šī konta videozvani būs tikai audio.</string>
+    <string name="sip_video_recorded_answer">Viņu ierakstītā atbilde uz video piedāvājumu: %1$s</string>
+    <string name="sip_video_not_evensteven">Šis ir %1$s ierobežojums, ne EvenSteven</string>
+    <string name="sip_video_support_message">Sveiki, %1$s atbalsts, lūdzu, iespējojiet SIP videozvanus manā kontā. Kad tiek piedāvāts video, jūsu serveri atbild ar %2$s. Paldies.</string>
+    <string name="sip_video_open_portal">Atveriet atbalsta biļeti %1$s klientu portālā un ielīmējiet šo ziņojumu.</string>
     <string name="ts_embedded_sign_in">Pieslēgties</string>
     <string name="ts_embedded_login_explainer">Lai pieteiktos Tailnet, atveriet pārlūku vai kopējiet saiti zemāk. Ierīces resursdatora nosaukums un vadības URL tiek iestatīti konfigurācijā.</string>
     <string name="ts_embedded_copy">Kopēt</string>
@@ -282,6 +291,17 @@
     <string name="msgserver_confirm">Saņemt numura %1$s attēlus un garos tekstus caur %2$s?</string>
     <string name="msgserver_bad">Tas nav savienošanas kods</string>
     <string name="msgserver_failed">Savienošana neizdevās. Parādiet jaunu kodu un mēģiniet vēlreiz.</string>
+    <string name="voipms_token_title">voip.ms 3CX sending token</string>
+    <string name="voipms_token_on">Sending token saved</string>
+    <string name="voipms_token_off">No sending token</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_field">voip.ms 3CX token</string>
+    <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
+    <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
+    <string name="voipms_did_not_set">Not set: direct port cannot send</string>
+    <string name="voipms_did_field">10-digit DID</string>
+    <string name="voipms_did_set">Sending from %1$s</string>
+    <string name="voipms_did_invalid">Not a 10-digit North American number</string>
     <string name="msg_status_sending">Sūta</string>
     <string name="msg_status_sent">Nosūtīts</string>
     <string name="msg_status_delivered">Piegādāts</string>

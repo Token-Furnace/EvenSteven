@@ -66,14 +66,21 @@ services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
 `-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data`,
 `:sip-api`, `:telecom-sim`, `:feature-push-android`, `:engine-baresip` and
-`:sms-*` in `settings.gradle.kts` (`:feature-push-google` likewise, under
-`-PgooglePush`).
+`:sms-*` in `settings.gradle.kts` (`:feature-push-google` likewise, when the
+`-PgooglePush` switch is ON: bare/empty or `=true`, any case; absent or
+`=false` = OFF).
 
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
 `api(project(":feature-api"))`; `:shell` is independent of `:feature-api`;
 `:data` -> `:feature-push` (settings encoding consumes the push contracts:
 `PushConfigHelper`, `PushMode`, `PushWakeChoice`).
+`:app` -> `:engine-baresip` behind `if (!engineFree)` (implementation, plus
+the baresip ServiceLoader provider registered fail-closed in `engineFull`)
+and `:engine-baresip` -> `:core-model`, `:sip-api`, `:core-routing` (pure JVM:
+no Android, Linphone SDK or native loading inside the module); both
+directions, the guarded wiring and the opt-in native staging are documented
+in [docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md).
 The #13 feature-manager slices landed in
 [#167](https://github.com/WikiSteve/EvenSteven/pull/167),
 [#230](https://github.com/WikiSteve/EvenSteven/pull/230),
@@ -149,7 +156,7 @@ Solid lines show the current implementation. Dashed lines show planned integrati
 | Milestone | What counts as done |
 |---|---|
 | [Shared SIP API](sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt). |
-| Second engine | The [baresip adapter](engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. Its native binding is build-staged (pinned baresip 4.14.0, #419), so the app still uses Linphone for every SIP call until the staged build is selected. Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
+| Second engine | The [baresip adapter](engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. Its native binding is build-staged (pinned baresip 4.14.0, #419), so an absent engine choice keeps Linphone as the default today; selecting BARESIP without the staged native library fails closed at initialize (account status `RegistrationState.ERROR`, "initialize failed: -4301") instead of falling back to Linphone; the localized engine-unavailable error is shown only when no BARESIP factory is bundled (engineFree builds). Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
 | Shared routing | Prove authenticated SOCKS5 carries SIP over TLS and the selected TURN relay carries two-way SRTP **on the same call**. Reject direct fallback when that route is required. |
 | Side-by-side results | Run each build in turn on the same devices. Publish results tied to exact builds for incoming and outgoing calls, idle ringing, Bluetooth, keypad tones, caller identity, recording, three-way audio and cleanup. |
 
@@ -163,8 +170,17 @@ The #16 slices landed in
 [#373](https://github.com/WikiSteve/EvenSteven/pull/373) and
 [#234](https://github.com/WikiSteve/EvenSteven/pull/234);
 the `:engine-baresip` moves landed in
-[#400](https://github.com/WikiSteve/EvenSteven/pull/400) and
-[#418](https://github.com/WikiSteve/EvenSteven/pull/418) (issue #21).
+[#400](https://github.com/WikiSteve/EvenSteven/pull/400),
+[#418](https://github.com/WikiSteve/EvenSteven/pull/418) and
+[#793](https://github.com/WikiSteve/EvenSteven/pull/793) (issue #21 extraction complete; issue stays open for the device upgrade proof).
+Prerequisite PRs for the extraction (all merged, verified with
+`gh pr view --json title,state,mergedAt`): the engine-free build variant
+[#549](https://github.com/WikiSteve/EvenSteven/pull/549), the baresip boundary
+token and docs gap [#469](https://github.com/WikiSteve/EvenSteven/pull/469)
+and the sip-api callback ordering/ownership contract
+[#478](https://github.com/WikiSteve/EvenSteven/pull/478); the sip-api slices
+#399/#402/#405 linked above are the rest — see
+[docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md).
 
 **Development status** · [Android CI](https://github.com/WikiSteve/EvenSteven/actions/workflows/android-ci.yml) · [Google Play readiness](PLAY-READINESS.md) · [Report an issue](https://github.com/WikiSteve/EvenSteven/issues)
 
@@ -185,7 +201,7 @@ Please remove account details, phone numbers and private logs before filing issu
 - **SIP MESSAGE (RFC 3428 / Asterisk & SIP-SMS):** Dedicated **Messages** tab backed by local SQLite, unified canonical `user@domain` threads, delivery status tracking, long-press Copy / Delete single message, and background notifications.
 
 ### Embedded Tailscale (`tsnet`), UnifiedPush / ntfy & System Tailscale Integration
-- **Zero-GMS Push Wake-Up (UnifiedPush & Direct ntfy):** Wake SIP reliably for incoming calls without Google Play Services or Firebase. Choose any installed UnifiedPush distributor (*ntfy*, *Sunup*, *NextPush*, *MollySocket*) or connect directly to your own self-hosted `ntfy` server URL (SSE stream with optional encrypted Bearer token). The push wake-up stack landed in [#331](https://github.com/WikiSteve/EvenSteven/pull/331), [#360](https://github.com/WikiSteve/EvenSteven/pull/360), [#454](https://github.com/WikiSteve/EvenSteven/pull/454), [#552](https://github.com/WikiSteve/EvenSteven/pull/552), [#562](https://github.com/WikiSteve/EvenSteven/pull/562), [#597](https://github.com/WikiSteve/EvenSteven/pull/597), [#670](https://github.com/WikiSteve/EvenSteven/pull/670) and [#726](https://github.com/WikiSteve/EvenSteven/pull/726).
+- **Zero-GMS Push Wake-Up (UnifiedPush & Direct ntfy):** Wake SIP reliably for incoming calls without Google Play Services or Firebase. Choose any installed UnifiedPush distributor (*ntfy*, *Sunup*, *NextPush*, *Prism*) or connect directly to your own self-hosted `ntfy` server URL (SSE stream with optional encrypted Bearer token). The push wake-up stack landed in [#331](https://github.com/WikiSteve/EvenSteven/pull/331), [#360](https://github.com/WikiSteve/EvenSteven/pull/360), [#454](https://github.com/WikiSteve/EvenSteven/pull/454), [#552](https://github.com/WikiSteve/EvenSteven/pull/552), [#562](https://github.com/WikiSteve/EvenSteven/pull/562), [#597](https://github.com/WikiSteve/EvenSteven/pull/597), [#670](https://github.com/WikiSteve/EvenSteven/pull/670), [#726](https://github.com/WikiSteve/EvenSteven/pull/726) and [#753](https://github.com/WikiSteve/EvenSteven/pull/753).
   - **RFC 8599 SIP Contact (`pn-prid`):** Optional `pn-provider=unifiedpush;pn-prid=<encoded-url>` URI parameters in `SIP REGISTER` for Kamailio / Flexisip / Asterisk scripts (`unifiedpush` is a custom `pn-provider` extension outside the IANA `apns`/`fcm`/`webpush` registry).
   - **FreeSWITCH / FusionPBX Note:** Leave **RFC 8599 OFF** on FreeSWITCH — FreeSWITCH currently misparses URL-valued `pn-prid` parameters and drops `;transport=tls` ([signalwire/freeswitch#3334](https://github.com/signalwire/freeswitch/issues/3334)). Store the copied UnifiedPush/ntfy endpoint on the PBX instead and wake the phone before `bridge` (see community [FreeSWITCH Lua wake-up example](https://gist.github.com/rajil/584d1cc812bc1007263bed99c7d6ef96) by `@rajil`).
 - **Zero-VPN-Slot Embedded Tailscale (`tsnet`):** Connect directly to private Tailnet PBXs (`100.64.0.0/10`, `*.ts.net`) without occupying Android's `VpnService` slot.

@@ -130,6 +130,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.data.screeningConfig
@@ -206,6 +207,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         parseIntent(intent)
+    }
+
+    // Issue #755 REDIRECT: the 7.6 idle dimensions owned by the activity.
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.USER_INTERACTION)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.BACKGROUND)
     }
 
     private fun parseIntent(intent: Intent?) {
