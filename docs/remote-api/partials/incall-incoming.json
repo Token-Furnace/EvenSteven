@@ -3127,7 +3127,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#LinePickerDialog.sipRow",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:186",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:195",
       "dataSource": "SipLineDescriptor (effectiveLabel, username, domain, registrationState, id)",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:16",
       "enginePaths": {
@@ -3137,7 +3137,7 @@
         "parityNote": "disabled SIP accounts are never offered"
       },
       "conditions": "One row per enabledSips entry.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:179",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:195",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:179-229",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/LineDescriptors.kt; core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:16"
     },

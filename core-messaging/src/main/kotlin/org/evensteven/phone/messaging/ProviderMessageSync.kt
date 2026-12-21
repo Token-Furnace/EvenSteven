@@ -84,8 +84,15 @@ class ProviderMessageSync(
             ProviderStatus.REFUSED -> VoipMessageStatus.FAILED
             ProviderStatus.UNKNOWN -> VoipMessageStatus.UNKNOWN
         }
-        // A late "accepted" never takes back a proven delivery.
-        if (next == current || current == VoipMessageStatus.DELIVERED) return
+        if (next == current) return
+        // Stale/out-of-order reports never regress a settled state (J4b):
+        // a proven delivery or an explicit failure is final here — an
+        // explicit user retry re-enters SENDING through the service,
+        // outside this mapping — and an ambiguous UNKNOWN never overwrites
+        // a proven acceptance. UNKNOWN accepting a later ACCEPTED/DELIVERED
+        // report stays allowed: that is reconciliation, not regression.
+        if (current == VoipMessageStatus.DELIVERED || current == VoipMessageStatus.FAILED) return
+        if (next == VoipMessageStatus.UNKNOWN && current == VoipMessageStatus.SENT) return
         store.setStatus(clientRef, next)
     }
 

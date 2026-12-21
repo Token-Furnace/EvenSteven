@@ -1565,6 +1565,9 @@ private fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .clickable { onDigit(ch) }
+                                // #8: digit merges into the clickable node —
+                                // one TalkBack stop per DTMF key.
+                                .semantics(mergeDescendants = true) {}
                                 .testTag(dtmfTag)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
