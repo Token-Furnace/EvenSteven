@@ -368,9 +368,7 @@ private fun MessageBubble(
                                 }
                                 IconButton(
                                     onClick = onProviderIssueInfo,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .testTag("provider_issue_info_rejected")
+                                    modifier = Modifier.testTag("provider_issue_info_rejected")
                                 ) {
                                     Icon(
                                         Icons.Rounded.Info,
@@ -468,7 +466,7 @@ fun ProviderRefusalInfoSheet(
             }
             IconButton(
                 onClick = { onCopyProviderWords(words) },
-                modifier = Modifier.size(20.dp).testTag("provider_issue_copy_words")
+                modifier = Modifier.testTag("provider_issue_copy_words")
             ) {
                 Icon(
                     Icons.Rounded.ContentCopy,

@@ -149,6 +149,14 @@ fun providerResultsUrl(issue: ProviderIssue): String? {
     return "https://github.com/Token-Furnace/EvenSteven/blob/main/docs/provider-results/${providerResultsSlug(issue.provider)}.md#$anchor"
 }
 
+/** UTC stamp shared by provider-issue support messages ("2026-12-21 05:30:00 UTC"). */
+object ProviderIssueTime {
+    fun utcStamp(utcMs: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.format(java.util.Date(utcMs))
+}
+
 /**
  * Small info button ("i") next to the affected item. TalkBack: the icon's
  * contentDescription is the localized label ([contentDescription]); decorative

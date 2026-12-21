@@ -85,7 +85,7 @@ class AttachWarnWiringTest {
 
     @Test
     fun resultsLink_anchorAudioSection() {
-        val asset = listOf("src/main/assets/provider_attach_results.json", "app/src/main/assets/provider_attach_results.json")
+        val asset = listOf("src/main/assets/provider_results.json", "app/src/main/assets/provider_results.json")
             .first { File(it).exists() }.let(::File).readText()
         assertTrue(asset.contains("\"resultsAnchor\": \"audio\""))
         val page = listOf("../docs/provider-results/voipms.md", "docs/provider-results/voipms.md")

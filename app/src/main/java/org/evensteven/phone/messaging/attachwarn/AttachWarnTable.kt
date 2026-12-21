@@ -7,8 +7,10 @@ import java.util.Locale
 /**
  * PROVIDER-REJECT slice D: pre-send attachment tiers (#757 ADDENDUM + TIER CORRECTION).
  *
- * The measured-results table ships in the app as data (assets/provider_attach_results.json,
- * provider-neutral): adding a row never needs code. Rows are keyed per provider + route +
+ * The measured-results table ships in the app as data (single source
+ * docs/provider-results/provider-results.json, byte-identical app copy
+ * app/src/main/assets/provider_results.json; the slice-D duplicate asset file is deleted - parser rewrite to the flat E1 rows is owed): adding a row never
+ * needs code. Rows are keyed per provider + route +
  * attachment type (+ size window); every row comes from recorded matrix cells only.
  * The tier is computed from the recorded cells by [tierOfCells] so the fails rule
  * (0 delivered, >= 5 attempts, span >= 2 days) lives in one place and is test-pinned.

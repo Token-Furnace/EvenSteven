@@ -44,7 +44,7 @@ class AttachWarnEngine(
     }
 
     companion object {
-        private const val ASSET = "provider_attach_results.json"
+        private const val ASSET = "provider_results.json"
     }
 }
 

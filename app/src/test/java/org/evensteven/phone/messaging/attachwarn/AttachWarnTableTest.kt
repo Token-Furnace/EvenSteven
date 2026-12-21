@@ -50,8 +50,8 @@ class AttachWarnTableTest {
     @Test
     fun shippedAsset_hasNoFailsRowsToday() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         val fails = t.providers.flatMap { p -> p.routes.flatMap { r -> r.rows } }.filter { it.tier == AttachTier.FAILS }
@@ -65,8 +65,8 @@ class AttachWarnTableTest {
     @Test
     fun spoof_jpgNameMp3Content_triggersByContentOnly() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         // A .jpg-named file whose content is MP3: detection reads magic bytes, never the name.
@@ -82,8 +82,8 @@ class AttachWarnTableTest {
     @Test
     fun renamedMp3AudioExtension_triggers() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         val bytes = ByteArray(30000) { 0 }
@@ -96,8 +96,8 @@ class AttachWarnTableTest {
     @Test
     fun worksType_noPopup_zeroBehaviorChange() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         val wav = ByteArray(30000) { 0 }
@@ -111,8 +111,8 @@ class AttachWarnTableTest {
     @Test
     fun wrongProvider_noPopup() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         val bytes = ByteArray(40000) { 0 }
@@ -125,8 +125,8 @@ class AttachWarnTableTest {
     @Test
     fun sizeBoundary_rows() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         val canonical = "audio/mpeg"
@@ -141,8 +141,8 @@ class AttachWarnTableTest {
     @Test
     fun preResizeRawPickedBytes_notPostResizeSynthesized() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         val raw = ByteArray(40000) { 0 }
@@ -159,8 +159,8 @@ class AttachWarnTableTest {
     @Test
     fun amrM4aOgg_warningCoveredSameIntermittentWarning_noOwnRows() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         val rows = t.rowsOf("voip.ms", "token")
@@ -175,8 +175,8 @@ class AttachWarnTableTest {
     @Test
     fun threeGp_exactWorksRow_noPopup() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         assertNull(warnDecision(t, "voip.ms", "token", "video/3gpp", 90000, { _, _ -> false }))
@@ -185,8 +185,8 @@ class AttachWarnTableTest {
     @Test
     fun dontWarnAgain_unreliableOnly_neverAutoSuppressesFails() {
         val path = listOf(
-            "src/main/assets/provider_attach_results.json",
-            "app/src/main/assets/provider_attach_results.json"
+            "src/main/assets/provider_results.json",
+            "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
         val t = table(java.io.File(path).readText())
         val mp3 = "audio/mpeg"
