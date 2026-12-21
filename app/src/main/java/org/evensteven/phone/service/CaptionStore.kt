@@ -1,5 +1,6 @@
 package org.evensteven.phone.service
 
+import org.evensteven.phone.data.TranscriptSanitizer
 import org.evensteven.phone.model.*
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
@@ -38,6 +39,15 @@ class CaptionStore(
 
     /** Immutable segments — bounded window of the last 100. */
     private var segments: MutableList<CaptionSegment> = mutableListOf()
+
+    /**
+     * #834 durable sink: every accepted FINAL/GAP in capture order, bounded
+     * by [TranscriptSanitizer.MAX_SEGMENTS]. Unlike [segments] this list is
+     * never trimmed to the UI window; it is what the call log persists. The
+     * sanitizer applies the remaining caps at finalize time.
+     */
+    private var persistedSegments: MutableList<CaptionSegment> = mutableListOf()
+    private var persistenceOverflowed: Boolean = false
 
     /**
      * Tracks which local utterance ids have been finalised (closed) per
@@ -132,6 +142,7 @@ class CaptionStore(
             endMs = tMs,
         )
         trimWindow(segment)
+        recordPersisted(segment)
 
         // Close the local utterance so later partials/finals are dropped
         closedUtteranceIds.getValue(dir).add(localUtteranceId)
@@ -172,6 +183,7 @@ class CaptionStore(
             endMs = endMs,
         )
         trimWindow(segment)
+        recordPersisted(segment)
 
         lastTMs[dir] = tMs
         lastGapInfo[dir] = segment
@@ -187,11 +199,28 @@ class CaptionStore(
         emitSnapshot()
     }
 
+    /** Drops one direction's live partial (mute privacy); finals are kept. */
+    fun clearPartial(direction: org.evensteven.phone.model.CaptionDirection) {
+        if (partials.remove(direction) != null) emitSnapshot()
+    }
+
     fun close() {
         closed = true
         partials.clear()
         emitSnapshot()
     }
+
+    /**
+     * #834 durable sink contents for the call log: every accepted segment in
+     * capture order (bounded), independent of the 100-line UI window.
+     */
+    fun persistedSegments(): List<CaptionSegment> = persistedSegments.toList()
+
+    /** True when the durable sink hit its bound and dropped later segments. */
+    fun persistenceOverflowed(): Boolean = persistenceOverflowed
+
+    /** Whether [close] already ran (the bounded drain finished). */
+    fun isClosed(): Boolean = closed
 
     /**
      * Returns an immutable snapshot of the current live captions state.
@@ -217,6 +246,19 @@ class CaptionStore(
         if (segments.size > 100) {
             segments.removeAt(0)
         }
+    }
+
+    /**
+     * Appends to the durable sink. Bounded like the UI window but much
+     * larger; overflow keeps the earliest segments (the sanitizer's policy)
+     * and is reported so the persisted metadata can set `truncated`.
+     */
+    private fun recordPersisted(segment: CaptionSegment) {
+        if (persistedSegments.size >= TranscriptSanitizer.MAX_SEGMENTS) {
+            persistenceOverflowed = true
+            return
+        }
+        persistedSegments.add(segment)
     }
 
     // ---- mapping -----------------------------------------------------------

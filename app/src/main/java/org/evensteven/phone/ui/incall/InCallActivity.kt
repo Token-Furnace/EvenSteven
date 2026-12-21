@@ -66,6 +66,9 @@ class InCallActivity : ComponentActivity() {
             val settings by app.settingsRepository.settings.collectAsState()
             val callState by app.callCoordinator.callState.collectAsState()
             val sipRecordingActive by app.callCoordinator.sipRecordingActive.collectAsState()
+            // #834: coordinator-owned live captions (process-scoped, so it
+            // survives lock/background/rotation); filtered to the primary call.
+            val liveCaptions by app.callCoordinator.liveCaptions.collectAsState()
             // #56: actual Android audio route sampled while a SIP call exists;
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
@@ -399,7 +402,8 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
-                        presentationAllowsName = primary.callerNameAllowsName
+                        presentationAllowsName = primary.callerNameAllowsName,
+                        captions = liveCaptions?.takeIf { it.callKey == primary.callId }
                     )
                 }
 

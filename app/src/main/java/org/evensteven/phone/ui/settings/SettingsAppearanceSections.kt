@@ -408,6 +408,16 @@ internal fun AppearanceSettingsSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            // #834 honesty (DESIGN-C 4.2): the row itself reports the real
+            // state - resolved AUTO target or why the choice is unavailable -
+            // instead of silently showing a selectable-looking engine.
+            captionsEngineStatusText(captionsEngine, engineFree)?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 
@@ -589,8 +599,9 @@ internal fun RecordingsSettingsSection(
 /**
  * Captions engine picker (#834, DESIGN-C 4.2). Lists AUTO, MOONSHINE,
  * MLKIT_BASIC and MLKIT_ADVANCED; entries this build cannot run are disabled
- * with the availability reason, ML Kit entries are hidden entirely in
- * engine-free builds, and the current selection is marked. Selecting an
+ * and say why, engine-free builds never offer ML Kit except a persisted value
+ * (shown disabled as "ML Kit not available in this build"), and only an
+ * engine that can actually run is ever marked selected. Selecting an
  * available entry reports it through [onSelect]; [onDismiss] closes without
  * changing anything.
  */
@@ -599,7 +610,8 @@ private fun CaptionsEnginePickerDialog(
     current: CaptionsEngine,
     engineFree: Boolean,
     onSelect: (CaptionsEngine) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onProvisionEngine: ((CaptionsEngine) -> Unit)? = null
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -610,57 +622,34 @@ private fun CaptionsEnginePickerDialog(
                 CaptionsEngine.entries.forEach { engine ->
                     val mlKit =
                         engine == CaptionsEngine.MLKIT_BASIC || engine == CaptionsEngine.MLKIT_ADVANCED
-                    // engine-free builds carry no Google deps: never offer ML Kit.
-                    if (engineFree && mlKit) return@forEach
+                    // engine-free builds carry no Google deps: ML Kit is never
+                    // offered, except the persisted value itself, shown
+                    // disabled so a stored choice is never silently hidden.
+                    if (engineFree && mlKit && current != engine) return@forEach
                     val verdict = CaptionsEngineAvailability.verdict(
                         engine,
                         engineFree,
                         moonshineBundled = moonshineEngineBundled(),
                     )
                     val available = verdict is CaptionsEngineVerdict.Available
-                    val engineLabelText =
-                        if (engine == CaptionsEngine.AUTO) {
-                            stringResource(R.string.captions_engine_auto)
-                        } else {
-                            engine.name
-                        }
+                    val needsProvisioning = verdict is CaptionsEngineVerdict.NeedsProvisioning
+                    val engineLabelText = captionsEngineLabel(engine)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(
-                                when (engine) {
-                                    CaptionsEngine.AUTO ->
-                                        Modifier.clickable(enabled = available) { onSelect(engine) }
-                                            .testTag("settings_captions_row_auto")
-                                            .semantics { contentDescription = engineLabelText }
-                                    CaptionsEngine.MOONSHINE ->
-                                        Modifier.clickable(enabled = available) { onSelect(engine) }
-                                            .testTag("settings_captions_row_moonshine")
-                                            .semantics { contentDescription = engineLabelText }
-                                    CaptionsEngine.MLKIT_BASIC ->
-                                        Modifier.clickable(enabled = available) { onSelect(engine) }
-                                            .testTag("settings_captions_row_mlkit_basic")
-                                            .semantics { contentDescription = engineLabelText }
-                                    CaptionsEngine.MLKIT_ADVANCED ->
-                                        Modifier.clickable(enabled = available) { onSelect(engine) }
-                                            .testTag("settings_captions_row_mlkit_advanced")
-                                            .semantics { contentDescription = engineLabelText }
-                                }
-                            )
+                            .clickable(enabled = available) { onSelect(engine) }
+                            .testTag(captionsEngineRowTag(engine))
+                            .semantics { contentDescription = engineLabelText }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
-                            selected = current == engine,
+                            // Honest selection: an engine that cannot run is
+                            // never marked selected (DESIGN-C 4.2).
+                            selected = current == engine && (available || engine == CaptionsEngine.AUTO),
                             onClick = null,
                             enabled = available,
-                            modifier =
-                            when (engine) {
-                                CaptionsEngine.AUTO -> Modifier.testTag("settings_captions_radio_auto")
-                                CaptionsEngine.MOONSHINE -> Modifier.testTag("settings_captions_radio_moonshine")
-                                CaptionsEngine.MLKIT_BASIC -> Modifier.testTag("settings_captions_radio_mlkit_basic")
-                                CaptionsEngine.MLKIT_ADVANCED -> Modifier.testTag("settings_captions_radio_mlkit_advanced")
-                            }
+                            modifier = Modifier.testTag(captionsEngineRadioTag(engine))
                         )
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
@@ -669,12 +658,33 @@ private fun CaptionsEnginePickerDialog(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Medium
                             )
-                            if (!available) {
-                                Text(
-                                    text = stringResource(R.string.captions_engine_unavailable),
+                            when (verdict) {
+                                is CaptionsEngineVerdict.Unavailable -> Text(
+                                    text = if (mlKit && engineFree) {
+                                        stringResource(R.string.captions_engine_mlkit_unavailable)
+                                    } else {
+                                        stringResource(R.string.captions_engine_unavailable)
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                CaptionsEngineVerdict.NeedsProvisioning -> {
+                                    Text(
+                                        text = stringResource(R.string.captions_engine_download_needed),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    // Provisioning lives in settings only, never mid-call;
+                                    // the download itself is the ML Kit backend's job.
+                                    TextButton(
+                                        onClick = { onProvisionEngine?.invoke(engine) },
+                                        enabled = onProvisionEngine != null,
+                                        modifier = Modifier.testTag("settings_captions_download_model")
+                                    ) {
+                                        Text(stringResource(R.string.captions_engine_download_model))
+                                    }
+                                }
+                                CaptionsEngineVerdict.Available -> Unit
                             }
                         }
                     }
@@ -691,5 +701,60 @@ private fun CaptionsEnginePickerDialog(
         }
     )
 }
+
+/** User-facing engine name; proper nouns stay identical in every locale. */
+@Composable
+private fun captionsEngineLabel(engine: CaptionsEngine): String = when (engine) {
+    CaptionsEngine.AUTO -> stringResource(R.string.captions_engine_auto)
+    CaptionsEngine.MOONSHINE -> stringResource(R.string.captions_engine_moonshine)
+    CaptionsEngine.MLKIT_BASIC -> stringResource(R.string.captions_engine_mlkit_basic)
+    CaptionsEngine.MLKIT_ADVANCED -> stringResource(R.string.captions_engine_mlkit_advanced)
+}
+
+private fun captionsEngineRowTag(engine: CaptionsEngine): String = when (engine) {
+    CaptionsEngine.AUTO -> "settings_captions_row_auto"
+    CaptionsEngine.MOONSHINE -> "settings_captions_row_moonshine"
+    CaptionsEngine.MLKIT_BASIC -> "settings_captions_row_mlkit_basic"
+    CaptionsEngine.MLKIT_ADVANCED -> "settings_captions_row_mlkit_advanced"
+}
+
+private fun captionsEngineRadioTag(engine: CaptionsEngine): String = when (engine) {
+    CaptionsEngine.AUTO -> "settings_captions_radio_auto"
+    CaptionsEngine.MOONSHINE -> "settings_captions_radio_moonshine"
+    CaptionsEngine.MLKIT_BASIC -> "settings_captions_radio_mlkit_basic"
+    CaptionsEngine.MLKIT_ADVANCED -> "settings_captions_radio_mlkit_advanced"
+}
+
+/**
+ * One-line engine status for the settings row (#834): the resolved AUTO target
+ * or the reason the current choice cannot run. Null when the current choice is
+ * available and needs no explanation.
+ */
+@Composable
+private fun captionsEngineStatusText(current: CaptionsEngine, engineFree: Boolean): String? {
+    val resolved =
+        if (current == CaptionsEngine.AUTO) CaptionsEngineAvailability.resolveAuto(engineFree) else current
+    return when (CaptionsEngineAvailability.verdict(resolved, engineFree)) {
+        is CaptionsEngineVerdict.Unavailable ->
+            if (current == CaptionsEngine.AUTO) {
+                stringResource(R.string.captions_engine_none_available)
+            } else if (current.isMlKit() && engineFree) {
+                stringResource(R.string.captions_engine_mlkit_unavailable)
+            } else {
+                stringResource(R.string.captions_engine_unavailable)
+            }
+        CaptionsEngineVerdict.NeedsProvisioning ->
+            stringResource(R.string.captions_engine_download_needed)
+        CaptionsEngineVerdict.Available ->
+            if (current == CaptionsEngine.AUTO) {
+                stringResource(R.string.captions_engine_auto_resolved, captionsEngineLabel(resolved))
+            } else {
+                null
+            }
+    }
+}
+
+private fun CaptionsEngine.isMlKit(): Boolean =
+    this == CaptionsEngine.MLKIT_BASIC || this == CaptionsEngine.MLKIT_ADVANCED
 
 

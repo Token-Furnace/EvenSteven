@@ -46,6 +46,18 @@ enum class TranscriberCapability {
 }
 
 /**
+ * Optional backend capability (#834, DESIGN-C 3.1 / DESIGN-D): reports the
+ * opaque evidence string of the mode that really ran (for example
+ * `checkStatus=AVAILABLE`). It is RECORDED in the transcript metadata, never
+ * parsed into a UI claim: no API here can prove Basic vs Advanced, so the
+ * stored evidence is the only honest witness. Implementations return null
+ * when they have nothing to record.
+ */
+interface ActualModeEvidenceProvider {
+    fun actualModeEvidence(): String?
+}
+
+/**
  * A transcription backend bound to one backend id. Implementations must be
  * honest: [isAvailable] reflects what this build actually bundles, never fake
  * success. A backend claiming NPU must fail loudly (unavailable) rather than
