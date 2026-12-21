@@ -2016,5 +2016,6 @@ class BaresipSipEngine(
         jitterMs = jitterMs,
         roundTripMs = roundTripMs,
         iceState = iceState,
+        rtcpRecent = rtcpRecent,
     )
 }

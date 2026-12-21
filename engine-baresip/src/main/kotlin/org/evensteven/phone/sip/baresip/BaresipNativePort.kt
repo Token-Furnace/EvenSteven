@@ -210,6 +210,10 @@ interface BaresipNativePort {
         // "unknown" when the build cannot report it. Default preserves
         // existing constructions.
         val iceState: String = "unknown",
+        // RTCP received recently (#754 media-activity policy). A port that
+        // can only observe RTCP reports - not an RTCP RX bandwidth - sets
+        // this from a real report change; false means no RTCP evidence.
+        val rtcpRecent: Boolean = false,
     )
 
     /** Features a particular baresip build may not provide. */

@@ -199,12 +199,14 @@ class MediaHealthMonitor(
 /**
  * Engine-neutral mapping from the existing per-call stats snapshot to RX
  * evidence. RTP evidence is the monotonic packet/byte counters; RTCP
- * evidence is the RTCP RX bandwidth, which oRTP computes from a 1 s sliding
- * window and which therefore decays to 0 when no RTCP arrives. Engines that
- * cannot report stats never reach this mapping (their snapshot is null).
+ * evidence is either the RTCP RX bandwidth (oRTP computes it from a 1 s
+ * sliding window, so it decays to 0 when no RTCP arrives) or
+ * [SipCallStatsSnapshot.rtcpRecent] for engines that can only prove a new
+ * RTCP report was observed. Engines that cannot report stats never reach
+ * this mapping (their snapshot is null).
  */
 fun SipCallStatsSnapshot.toMediaActivitySample(): MediaActivitySample = MediaActivitySample(
     rxPackets = packetsRecv.toLong(),
     rxBytes = bytesRecv.toLong(),
-    rtcpActive = rtcpDownloadKbps > 0f,
+    rtcpActive = rtcpDownloadKbps > 0f || rtcpRecent,
 )
