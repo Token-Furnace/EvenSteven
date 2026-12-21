@@ -93,6 +93,53 @@ data class SeenCallState(
 )
 
 /**
+ * Issue #532: optional summary of the most recent ended SIP call. It is
+ * rendered only inside the wire `telemetry.call.lastEnd` extension, never in
+ * the required live `call` object. Fields the app could not observe are
+ * omitted from the JSON rather than emitted as null, per the schema rule
+ * "absence means the build/engine does not expose it yet - never a
+ * fabricated value".
+ *
+ * Only the numeric SIP code is kept from the engine's ended text: the reason
+ * phrase is peer-controlled free text that can carry SIP headers, URIs or
+ * credentials, so it is deliberately not part of this DTO (#595 R4 took the
+ * same code-only decision for the in-call banner).
+ */
+data class SeenCallEnd(
+    /** Parsed SIP response code, when the engine's ended text carried one. */
+    val code: Int? = null,
+    /** True when our own hangup/decline ended the call (e.g. CANCEL 487). */
+    val locallyEnded: Boolean,
+    /** Whether the call ever connected; null when unknown. */
+    val connected: Boolean? = null,
+    /** Whether the call was incoming; null when unknown. */
+    val incoming: Boolean? = null,
+    /** Whether video was offered; null when unknown. */
+    val video: Boolean? = null,
+    /** Wall-clock end time. */
+    val endedAtMs: Long,
+    /** Monotonic end time (elapsedRealtime). */
+    val endedElapsedMs: Long,
+) {
+    /**
+     * Compact JSON object for `telemetry.call.lastEnd`. Unknown fields are
+     * omitted (never null-filled); [locallyEnded] and the two timestamps are
+     * always known at end time.
+     */
+    fun toTelemetryJson(): String {
+        val members = ArrayList<String>(7)
+        code?.let { members += "\"code\":$it" }
+        members += "\"locallyEnded\":$locallyEnded"
+        connected?.let { members += "\"connected\":$it" }
+        incoming?.let { members += "\"incoming\":$it" }
+        video?.let { members += "\"video\":$it" }
+        members += "\"endedAtMs\":$endedAtMs"
+        members += "\"endedElapsedMs\":$endedElapsedMs"
+        return members.joinToString(separator = ",", prefix = "{", postfix = "}")
+    }
+}
+
+/**
  * One SIP account line as summarized for the remote controller.
  * W2 extension: [enabled], registration [detail] and the per-account
  * path-profile fields (signaling proxy / media relay / embedded

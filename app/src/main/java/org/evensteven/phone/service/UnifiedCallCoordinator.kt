@@ -330,6 +330,15 @@ class UnifiedCallCoordinator(
     private val _lastStrictError = MutableStateFlow<String?>(null)
     val lastStrictError: StateFlow<String?> = _lastStrictError.asStateFlow()
 
+    // #532: single-slot summary of the most recent ended SIP call (structured
+    // seen/events remainder). One value, overwritten only by a callback for a
+    // tracked call - not a second logger and not live call state. It is
+    // process-lifetime most-recent (never cleared when a new call starts);
+    // consumers order it by its end timestamps. Consumed by the seen
+    // telemetry extension; fields the app cannot observe stay null.
+    private val _lastSipEnd = MutableStateFlow<SipCallTransitions.CallEndSummary?>(null)
+    val lastSipEnd: StateFlow<SipCallTransitions.CallEndSummary?> = _lastSipEnd.asStateFlow()
+
     // Localized unavailable/construction message for the engine-choice UI.
     // Sanitized only: the raw stored value and throwable text never enter it.
     private val _sipEngineError = MutableStateFlow<String?>(null)
@@ -2949,6 +2958,28 @@ class UnifiedCallCoordinator(
         // engines report code+phrase in it when they have one; it is null
         // for generic ends ("Call ended", "local hangup").
         val endReason = SipEndReason.parse(reason)
+        // #532: one-slot structured summary for the seen/events telemetry.
+        // Only a callback matching the call the coordinator actually tracks
+        // may update it: a late/duplicate end for an already-cleared call
+        // would otherwise overwrite a newer summary with older facts (the
+        // engines' tombstones are a mitigation, not our guarantee). The slot
+        // is process-lifetime most-recent and is never cleared on a new
+        // call; endedAtMs/endedElapsedMs let a consumer detect staleness.
+        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
+        val endedInfo = SipCallTransitions.endSummaryTarget(
+            callKey,
+            _sipActiveCall.value,
+            _sipSecondaryLeg.value,
+        )
+        if (endedInfo != null) {
+            _lastSipEnd.value = SipCallTransitions.callEndSummary(
+                info = endedInfo,
+                reason = reason,
+                locallyEnded = locallyEnded,
+                endedAtMs = System.currentTimeMillis(),
+                endedElapsedMs = SystemClock.elapsedRealtime(),
+            )
+        }
         // #34: a local UI/Telecom decline arrives as a pending REJECTED request;
         // thread it into history classification so a declined SIP call is not
         // recorded as missed. Peer cancel/timeout carry no local request.
@@ -2963,7 +2994,7 @@ class UnifiedCallCoordinator(
         // builder holds the whole decision so it is host-testable, and it
         // gets the same locally-ended rule as the banner/redial below: our
         // own hangup can still carry the network's final response for it.
-        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
+        // (locallyEnded is computed once, above, and also gates the summary.)
         val telecomText = SipCallTransitions.telecomDisconnectText(
             endReason, localReasonText, locallyEnded
         )

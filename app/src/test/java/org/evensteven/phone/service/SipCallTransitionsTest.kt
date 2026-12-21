@@ -2486,9 +2486,112 @@ class SipCallTransitionsTest {
         )
     }
 
+    // ------------------------------------------------------------------
+    // #532: single-slot call-end summary for the seen/events telemetry
+    // ------------------------------------------------------------------
+
     @Test
-    fun isAudioOnlyProviderDomain_voipMsForms() {
-        assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("voip.ms"))
+    fun callEndSummary_carriesParsedCodeAndKnownCallFacts() {
+        val summary = SipCallTransitions.callEndSummary(
+            info = sipCall(isVideoCall = true, connectedAtMs = 0L),
+            reason = "SIP 488 Not Acceptable Here",
+            locallyEnded = false,
+            endedAtMs = 1_700_000_000_000L,
+            endedElapsedMs = 123_456L,
+        )
+        assertEquals(488, summary.code)
+        assertFalse(summary.locallyEnded)
+        assertEquals(false, summary.connected)
+        assertEquals(false, summary.incoming)
+        assertEquals(true, summary.video)
+        assertEquals(1_700_000_000_000L, summary.endedAtMs)
+        assertEquals(123_456L, summary.endedElapsedMs)
+    }
+
+    @Test
+    fun callEndSummary_genericReasonOmitsCode() {
+        val summary = SipCallTransitions.callEndSummary(
+            info = sipCall(),
+            reason = "Call ended",
+            locallyEnded = false,
+            endedAtMs = 1L,
+            endedElapsedMs = 2L,
+        )
+        assertNull(summary.code)
+    }
+
+    @Test
+    fun callEndSummary_keepsLocallyEndedForCancel487() {
+        // A locally canceled call still carries the network's answer to our
+        // CANCEL; the flag says it is our end, not a peer rejection.
+        val summary = SipCallTransitions.callEndSummary(
+            info = sipCall(),
+            reason = "SIP 487 Request Terminated",
+            locallyEnded = true,
+            endedAtMs = 1L,
+            endedElapsedMs = 2L,
+        )
+        assertEquals(487, summary.code)
+        assertTrue(summary.locallyEnded)
+    }
+
+    @Test
+    fun callEndSummary_neverCarriesReasonText() {
+        // The reason is peer-controlled free text: headers, URIs, credentials
+        // and CR/LF must not survive into the summary (only the code does).
+        val hostile = listOf(
+            "SIP 503 x (Server: sip.secret.example)",
+            "SIP 503 x (Server : secret)",
+            "SIP 503 x Contact: <sip:alice@secret.example>",
+            "SIP 503 x Authorization: Digest username=\"bob\",password=\"hunter2\"",
+            "SIP 500 " + "x".repeat(10_000) + "\r\nsecond",
+        )
+        hostile.forEach { reason ->
+            val summary = SipCallTransitions.callEndSummary(
+                info = sipCall(),
+                reason = reason,
+                locallyEnded = false,
+                endedAtMs = 1L,
+                endedElapsedMs = 2L,
+            )
+            val rendered = summary.toString()
+            assertFalse(rendered, rendered.contains("secret"))
+            assertFalse(rendered, rendered.contains("hunter2"))
+            assertFalse(rendered, rendered.contains('\r'))
+            assertFalse(rendered, rendered.contains('\n'))
+            assertTrue(rendered, rendered.length < 200)
+        }
+    }
+
+    @Test
+    fun callEndSummary_unknownCallInfoLeavesCallFactsNull() {
+        val summary = SipCallTransitions.callEndSummary(
+            info = null,
+            reason = "SIP 486 Busy Here",
+            locallyEnded = false,
+            endedAtMs = 1L,
+            endedElapsedMs = 2L,
+        )
+        assertEquals(486, summary.code)
+        assertNull(summary.connected)
+        assertNull(summary.incoming)
+        assertNull(summary.video)
+    }
+
+    @Test
+    fun endSummaryTarget_matchesOnlyTheTrackedCall() {
+        val primary = sipCall(id = "a")
+        val secondary = sipCall(id = "b")
+        assertEquals("a", SipCallTransitions.endSummaryTarget("a", primary, secondary)?.callId)
+        assertEquals("b", SipCallTransitions.endSummaryTarget("b", primary, secondary)?.callId)
+        // A late/duplicate end for an already-cleared call is never summarized:
+        // it would overwrite a newer end with older facts.
+        assertNull(SipCallTransitions.endSummaryTarget("old", primary, secondary))
+        assertNull(SipCallTransitions.endSummaryTarget("a", null, null))
+    }
+
+    @Test
+    fun isAudioOnlyProviderDomain_voipMsForms() {        assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("voip.ms"))
         assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("toronto3.voip.ms"))
         assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("sip.voip.ms:5061"))
         assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("sips://atlanta.voip.ms"))
