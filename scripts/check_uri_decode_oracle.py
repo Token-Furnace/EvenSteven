@@ -57,9 +57,12 @@ EMULATOR_HARDWARE_SUBSTRINGS = (
 EMULATOR_IDENT_SUBSTRINGS = (
     "sdk_gphone", "emulator", "emu64", "generic", "android_sdk",
 )
-# Decision rule (ORACLE2 §3.4): pinnable captures are physical devices at
-# minSdk API 26 and targetSdk API 36 only.
-PINNABLE_SDK = {"26", "36"}
+# Decision rule: claude ruling (a) 2026-12-20 supersedes ORACLE2 §3.4's
+# physical API 26/36 pairing. Pinnable captures are the physical lab
+# handsets only: S20 at API 33 and S25 at API 37. The API 36 emulator
+# capture is a comparison reference and stays non-pinnable (emulator
+# rejection below), as are any API 26-28 emulator additions.
+PINNABLE_SDK = {"33", "37"}
 FORBIDDEN_MAIN_TOKENS = ("PROBE-DEPENDENT", "DRIVER-NOTE")
 
 LABEL_RE = re.compile(r"^URI_DECODE_CAPTURE label=(\S+) (.*)$")

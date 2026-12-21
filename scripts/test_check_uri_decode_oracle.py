@@ -21,8 +21,8 @@ ART_REL = "telecom-sim/src/test/resources/uri-decode-oracle"
 MAIN_REL = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom"
 APP_SHA = "0123456789abcdef0123456789abcdef01234567"
 PROV = (
-    "sdk=36 release=16 manufacturer=Google model=Pixel_8 hardware=husky "
-    "fingerprint=google/husky/pixel:16/ABC/123:userdebug/dev-keys "
+    "sdk=33 release=13 manufacturer=Google model=Pixel_8 hardware=husky "
+    "fingerprint=google/husky/pixel:13/ABC/123:userdebug/dev-keys "
     "date=2026-01-01T00:00:00Z appSha=" + APP_SHA
 )
 
@@ -197,7 +197,7 @@ class UriDecodeOracleGate(unittest.TestCase):
 
     def test_emulator_fingerprint_rejected(self):
         prov = PROV.replace(
-            "fingerprint=google/husky/pixel:16/ABC/123:userdebug/dev-keys",
+            "fingerprint=google/husky/pixel:13/ABC/123:userdebug/dev-keys",
             "fingerprint=google/sdk_gphone64_x86_64/emu64xa:16/BE2A/123:userdebug/dev-keys",
         )
         data, sidecar = build_artifact(prov=prov)
@@ -269,7 +269,7 @@ class UriDecodeOracleGate(unittest.TestCase):
         self.assertEqual([], core.problems(ROOT))
 
     def test_sdk_not_pinnable_fails(self):
-        prov = PROV.replace("sdk=36", "sdk=35")
+        prov = PROV.replace("sdk=33", "sdk=35")
         data, sidecar = build_artifact(prov=prov)
         self.write_artifact(data, sidecar)
         self.assert_problem("not pinnable")
@@ -371,7 +371,7 @@ class UriDecodeOracleGate(unittest.TestCase):
         for label in sorted(INPUTS):
             if label == "P3":
                 rows.append(make_row(label, tamper=lambda r: r.replace(
-                    "sdk=36", "sdk=99", 1)))
+                    "sdk=33", "sdk=99", 1)))
             else:
                 rows.append(make_row(label))
         data, sidecar = build_artifact(rows=rows)
