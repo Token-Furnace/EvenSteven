@@ -453,7 +453,8 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1205"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193",
+      "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1158"
     },
     {
       "id": "main_messages_unread_badge",
