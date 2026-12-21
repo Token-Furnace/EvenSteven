@@ -93,7 +93,7 @@ class MailboxTopicTest {
             }
         })
         port.fetch("")
-        assertTrue(polled.isNotEmpty(), "the port constructor must accept the generated address and poll it")
-        assertTrue(polled.first().contains("/json?poll=1&since=all"), polled.toString())
+        assertTrue("the port constructor must accept the generated address and poll it", polled.isNotEmpty())
+        assertTrue(polled.toString(), polled.first().contains("/json?poll=1&since=all"))
     }
 }

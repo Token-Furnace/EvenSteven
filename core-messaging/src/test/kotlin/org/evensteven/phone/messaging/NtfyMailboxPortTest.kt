@@ -419,7 +419,7 @@ class NtfyMailboxPortTest {
         } finally {
             remote.stop(0)
         }
-        assertTrue(seen.none { it == "/x" }, "plain http to a remote host must be refused without any request")
+        assertTrue("plain http to a remote host must be refused without any request", seen.none { it == "/x" })
     }
 
     @Test
