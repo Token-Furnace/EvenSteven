@@ -551,4 +551,19 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_info">Інфармацыя аб праблеме пастаўшчыка</string>
+    <string name="provider_refusal_attribution">Гэта прыйшло ад %1$s, не ад EvenSteven</string>
+    <string name="provider_issue_words_header">Дакладныя словы пастаўшчыка</string>
+    <string name="provider_issue_copy_words_cd">Скапіяваць словы пастаўшчыка</string>
+    <string name="provider_issue_support_header">Паведамленне падтрымкі</string>
+    <string name="provider_issue_copy_support_cd">Скапіяваць паведамленне падтрымкі</string>
+    <string name="provider_issue_copy_button">Скапіяваць у буфер</string>
+    <string name="provider_issue_limitation">Гэта абмежаванне %1$s, не EvenSteven</string>
+    <string name="provider_issue_ticket_line">Адкрыйце заяўку ў партале кліентаў %1$s і ўстаўце гэта.</string>
+    <string name="provider_issue_test_results">Глядзіце вынікі нашых тэстаў</string>
+    <string name="provider_issue_call_refused_what">Ваш званок адхілены пастаўшчыком SIP да званка.</string>
+    <string name="provider_issue_video_redial_what">Відэа адхілена, таму EvenSteven перазваніў толькі голасам.</string>
+    <string name="provider_issue_registration_what">Ваша SIP-лінія не змагла зарэгістравацца ў пастаўшчыка.</string>
+    <string name="provider_issue_call_refused_support">Што я зрабіў: патэлефанаваў на {other} з {mine} у EvenSteven.&#10;Чаго я чакаў: званок злучыцца.&#10;Што адбылося: званок адхілены.&#10;Дакладная памылка: {error}&#10;ID званка: {call_id}&#10;Час UTC: {utc}&#10;Мой нумар: {mine}&#10;Іншы нумар: {other}&#10;Укладанне: н/д&#10;Ці можаце сказаць, чаму званок адхілены?</string>
+    <string name="provider_issue_registration_support">Што я зрабіў: наладзіў SIP-лінію {line} у EvenSteven.&#10;Чаго я чакаў: лінія зарэгіструецца.&#10;Што адбылося: рэгістрацыя адхілена.&#10;Дакладная памылка: {error}&#10;ID паведамлення пастаўшчыка: н/д&#10;Час UTC: {utc}&#10;Мой нумар: {mine}&#10;Іншы нумар: н/д&#10;Укладанне: н/д&#10;Ці можаце сказаць, чаму рэгістрацыя адхілена?</string>
 </resources>

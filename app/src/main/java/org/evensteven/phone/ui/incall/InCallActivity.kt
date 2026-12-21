@@ -70,6 +70,7 @@ class InCallActivity : ComponentActivity() {
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
             val strictError by app.callCoordinator.lastStrictError.collectAsState()
+            val strictRefusal by app.callCoordinator.lastStrictRefusal.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -406,7 +407,8 @@ class InCallActivity : ComponentActivity() {
             strictError?.let { errorMsg ->
                 StrictRouteErrorDialog(
                     message = errorMsg,
-                    onDismiss = { app.callCoordinator.consumeStrictError() }
+                    onDismiss = { app.callCoordinator.consumeStrictError() },
+                    providerRefusal = strictRefusal
                 )
             }
             }

@@ -533,4 +533,19 @@
     <string name="remote_control_settings_title">遠端控制 (#489)</string>
     <string name="remote_control_settings_subtitle">開啟後，已配對的控制器可以讀取並操作此應用程式。工作階段在閒置 5 分鐘後逾時。關閉將結束任何作用中的工作階段。</string>
     <string name="remote_control_paired_keys">已配對的控制器金鑰: %1$d</string>
+    <string name="provider_issue_info">提供商問題資訊</string>
+    <string name="provider_refusal_attribution">這來自 %1$s，不是 EvenSteven</string>
+    <string name="provider_issue_words_header">提供商的確切原話</string>
+    <string name="provider_issue_copy_words_cd">複製提供商原話</string>
+    <string name="provider_issue_support_header">支援訊息</string>
+    <string name="provider_issue_copy_support_cd">複製支援訊息</string>
+    <string name="provider_issue_copy_button">複製到剪貼簿</string>
+    <string name="provider_issue_limitation">這是 %1$s 的限制，不是 EvenSteven 的</string>
+    <string name="provider_issue_ticket_line">在 %1$s 客戶入口網站中開啟支援單並貼上此內容。</string>
+    <string name="provider_issue_test_results">查看我們的測試結果</string>
+    <string name="provider_issue_call_refused_what">您的來電在響鈴前被 SIP 提供商拒絕。</string>
+    <string name="provider_issue_video_redial_what">視訊被拒絕，因此 EvenSteven 僅以音訊重新撥號。</string>
+    <string name="provider_issue_registration_what">您的 SIP 線路無法在提供商處註冊。</string>
+    <string name="provider_issue_call_refused_support">我所做的：我在 EvenSteven 中從 {mine} 致電 {other}。&#10;我所期望的：來電接通。&#10;發生的情況：來電被拒絕。&#10;確切的錯誤：{error}&#10;來電 ID：{call_id}&#10;UTC 時間：{utc}&#10;我的號碼：{mine}&#10;對方號碼：{other}&#10;附件：不適用&#10;您能告訴我為什麼此來電被拒絕嗎？</string>
+    <string name="provider_issue_registration_support">我所做的：我在 EvenSteven 中設定 SIP 線路 {line}。&#10;我所期望的：線路註冊成功。&#10;發生的情況：註冊被拒絕。&#10;確切的錯誤：{error}&#10;提供商訊息 ID：不適用&#10;UTC 時間：{utc}&#10;我的號碼：{mine}&#10;對方號碼：不適用&#10;附件：不適用&#10;您能告訴我為什麼註冊被拒絕嗎？</string>
 </resources>

@@ -539,4 +539,19 @@
     <string name="remote_control_settings_title">Control remoto (#489)</string>
     <string name="remote_control_settings_subtitle">Cuando está activado, un controlador emparejado puede leer y manejar esta app. Las sesiones vencen tras 5 minutos de inactividad. Desactivarlo termina cualquier sesión activa.</string>
     <string name="remote_control_paired_keys">Claves de controlador emparejadas: %1$d</string>
+    <string name="provider_issue_info">Información del problema del proveedor</string>
+    <string name="provider_refusal_attribution">Esto vino de %1$s, no de EvenSteven</string>
+    <string name="provider_issue_words_header">Palabras exactas del proveedor</string>
+    <string name="provider_issue_copy_words_cd">Copiar palabras del proveedor</string>
+    <string name="provider_issue_support_header">Mensaje de soporte</string>
+    <string name="provider_issue_copy_support_cd">Copiar mensaje de soporte</string>
+    <string name="provider_issue_copy_button">Copiar al portapapeles</string>
+    <string name="provider_issue_limitation">Esto es una limitación de %1$s, no de EvenSteven</string>
+    <string name="provider_issue_ticket_line">Abra un ticket de soporte en el portal de clientes de %1$s y pegue esto.</string>
+    <string name="provider_issue_test_results">Ver nuestros resultados de pruebas</string>
+    <string name="provider_issue_call_refused_what">Su llamada fue rechazada por el proveedor SIP antes de sonar.</string>
+    <string name="provider_issue_video_redial_what">Se rechazó el video; EvenSteven volvió a marcar solo audio.</string>
+    <string name="provider_issue_registration_what">Su línea SIP no pudo registrarse en el proveedor.</string>
+    <string name="provider_issue_call_refused_support">Lo que hice: llamé a {other} desde {mine} en EvenSteven.&#10;Lo que esperaba: que la llamada se conectara.&#10;Lo que pasó: se rechazó la llamada.&#10;Error exacto: {error}&#10;ID de llamada: {call_id}&#10;Hora UTC: {utc}&#10;Mi número: {mine}&#10;Otro número: {other}&#10;Adjunto: n/a&#10;¿Podría decirme por qué se rechazó esta llamada?</string>
+    <string name="provider_issue_registration_support">Lo que hice: configuré mi línea SIP {line} en EvenSteven.&#10;Lo que esperaba: que la línea se registrara.&#10;Lo que pasó: se rechazó el registro.&#10;Error exacto: {error}&#10;ID de mensaje del proveedor: n/a&#10;Hora UTC: {utc}&#10;Mi número: {mine}&#10;Otro número: n/a&#10;Adjunto: n/a&#10;¿Podría decirme por qué se rechazó el registro?</string>
 </resources>

@@ -551,4 +551,19 @@
     <string name="remote_control_settings_title">Дистанційне керування (#489)</string>
     <string name="remote_control_settings_subtitle">Коли увімкнено, сполучений контролер може читати та керувати цим застосунком. Сеанси завершуються після 5 хвилин бездіяльності. Вимкнення завершує будь-який активний сеанс.</string>
     <string name="remote_control_paired_keys">Сполучені ключі контролера: %1$d</string>
+    <string name="provider_issue_info">Інформація про проблему постачальника</string>
+    <string name="provider_refusal_attribution">Це прийшло від %1$s, не від EvenSteven</string>
+    <string name="provider_issue_words_header">Точні слова постачальника</string>
+    <string name="provider_issue_copy_words_cd">Скопіювати слова постачальника</string>
+    <string name="provider_issue_support_header">Повідомлення підтримки</string>
+    <string name="provider_issue_copy_support_cd">Скопіювати повідомлення підтримки</string>
+    <string name="provider_issue_copy_button">Скопіювати в буфер обміну</string>
+    <string name="provider_issue_limitation">Це обмеження %1$s, не EvenSteven</string>
+    <string name="provider_issue_ticket_line">Відкрийте заявку в порталі клієнта %1$s і вставте це.</string>
+    <string name="provider_issue_test_results">Дивіться результати наших тестів</string>
+    <string name="provider_issue_call_refused_what">Ваш виклик відхилено SIP-постачальником до дзвінка.</string>
+    <string name="provider_issue_video_redial_what">Відео відхилено, тому EvenSteven передзвонив лише аудіо.</string>
+    <string name="provider_issue_registration_what">Ваша SIP-лінія не змогла зареєструватися у постачальника.</string>
+    <string name="provider_issue_call_refused_support">Що я зробив: зателефонував на {other} з {mine} у EvenSteven.&#10;Чого я очікував: що виклик з\'єднається.&#10;Що сталося: виклик відхилено.&#10;Точна помилка: {error}&#10;ID виклику: {call_id}&#10;Час UTC: {utc}&#10;Мій номер: {mine}&#10;Інший номер: {other}&#10;Вкладення: н/д&#10;Чи не могли б ви сказати, чому цей виклик відхилено?</string>
+    <string name="provider_issue_registration_support">Що я зробив: налаштував SIP-лінію {line} у EvenSteven.&#10;Чого я очікував: що лінія зареєструється.&#10;Що сталося: реєстрацію відхилено.&#10;Точна помилка: {error}&#10;ID повідомлення постачальника: н/д&#10;Час UTC: {utc}&#10;Мій номер: {mine}&#10;Інший номер: н/д&#10;Вкладення: н/д&#10;Чи не могли б ви сказати, чому реєстрацію відхилено?</string>
 </resources>

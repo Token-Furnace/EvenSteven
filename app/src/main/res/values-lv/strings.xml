@@ -545,4 +545,19 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_info">Pakalpojuma sniedzēja problēmas informācija</string>
+    <string name="provider_refusal_attribution">Tas nāca no %1$s, ne no EvenSteven</string>
+    <string name="provider_issue_words_header">Pakalpojuma sniedzēja precīzie vārdi</string>
+    <string name="provider_issue_copy_words_cd">Kopēt pakalpojuma sniedzēja vārdus</string>
+    <string name="provider_issue_support_header">Atbalsta ziņojums</string>
+    <string name="provider_issue_copy_support_cd">Kopēt atbalsta ziņojumu</string>
+    <string name="provider_issue_copy_button">Kopēt starpliktuvē</string>
+    <string name="provider_issue_limitation">Tas ir %1$s ierobežojums, ne EvenSteven</string>
+    <string name="provider_issue_ticket_line">Atveriet atbalsta biļeti %1$s klientu portālā un ielīmējiet šo.</string>
+    <string name="provider_issue_test_results">Apskatiet mūsu testu rezultātus</string>
+    <string name="provider_issue_call_refused_what">Jūsu zvanu SIP pakalpojuma sniedzējs noraidīja pirms zvana.</string>
+    <string name="provider_issue_video_redial_what">Video tika noraidīts, tāpēc EvenSteven atzvanīja tikai audio.</string>
+    <string name="provider_issue_registration_what">Jūsu SIP līnija nevarēja reģistrēties pie pakalpojuma sniedzēja.</string>
+    <string name="provider_issue_call_refused_support">Ko es darīju: zvanīju uz {other} no {mine} programmā EvenSteven.&#10;Ko gaidīju: ka zvans savienosies.&#10;Kas notika: zvans tika noraidīts.&#10;Precīza kļūda: {error}&#10;Zvana ID: {call_id}&#10;UTC laiks: {utc}&#10;Mans numurs: {mine}&#10;Otrs numurs: {other}&#10;Pielikums: n/a&#10;Vai varat pateikt, kāpēc šis zvans tika noraidīts?</string>
+    <string name="provider_issue_registration_support">Ko es darīju: iestatīju savu SIP līniju {line} programmā EvenSteven.&#10;Ko gaidīju: ka līnija reģistrēsies.&#10;Kas notika: reģistrācija tika noraidīta.&#10;Precīza kļūda: {error}&#10;Pakalpojuma sniedzēja ziņojuma ID: n/a&#10;UTC laiks: {utc}&#10;Mans numurs: {mine}&#10;Otrs numurs: n/a&#10;Pielikums: n/a&#10;Vai varat pateikt, kāpēc reģistrācija tika noraidīta?</string>
 </resources>

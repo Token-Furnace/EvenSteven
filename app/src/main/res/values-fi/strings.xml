@@ -539,4 +539,19 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_info">Palveluntarjoajan ongelman tiedot</string>
+    <string name="provider_refusal_attribution">Tämä tuli %1$s:lta, ei EvenSteveniltä</string>
+    <string name="provider_issue_words_header">Palveluntarjoajan tarkat sanat</string>
+    <string name="provider_issue_copy_words_cd">Kopioi palveluntarjoajan sanat</string>
+    <string name="provider_issue_support_header">Tukiviesti</string>
+    <string name="provider_issue_copy_support_cd">Kopioi tukiviesti</string>
+    <string name="provider_issue_copy_button">Kopioi leikepöydälle</string>
+    <string name="provider_issue_limitation">Tämä on %1$s:n rajoitus, ei EvenStevenin</string>
+    <string name="provider_issue_ticket_line">Avaa tukilippu %1$s:n asiakasportaalissa ja liitä tämä.</string>
+    <string name="provider_issue_test_results">Katso testituloksemme</string>
+    <string name="provider_issue_call_refused_what">Puhelusi hylkäsi SIP-palveluntarjoaja ennen soittoa.</string>
+    <string name="provider_issue_video_redial_what">Video hylättiin, joten EvenSteven soitti uudelleen vain äänenä.</string>
+    <string name="provider_issue_registration_what">SIP-linjasi ei voinut rekisteröityä palveluntarjoajalle.</string>
+    <string name="provider_issue_call_refused_support">Minkä tein: soitin numeroon {other} numerosta {mine} EvenStevenissä.&#10;Mitä odotin: puhelu yhdistyy.&#10;Mitä tapahtui: puhelu hylättiin.&#10;Tarkka virhe: {error}&#10;Puhelun tunnus: {call_id}&#10;UTC-aika: {utc}&#10;Numeroni: {mine}&#10;Toinen numero: {other}&#10;Liite: n/a&#10;Voisitteko kertoa, miksi puhelu hylättiin?</string>
+    <string name="provider_issue_registration_support">Minkä tein: asetin SIP-linjani {line} EvenStevenissä.&#10;Mitä odotin: linja rekisteröityy.&#10;Mitä tapahtui: rekisteröinti hylättiin.&#10;Tarkka virhe: {error}&#10;Palveluntarjoajan viestin tunnus: n/a&#10;UTC-aika: {utc}&#10;Numeroni: {mine}&#10;Toinen numero: n/a&#10;Liite: n/a&#10;Voisitteko kertoa, miksi rekisteröinti hylättiin?</string>
 </resources>

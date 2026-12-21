@@ -557,4 +557,20 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <!-- PROVIDER-REJECT reusable provider-issue component (spec CORRECTION) -->
+    <string name="provider_issue_info">Provider issue info</string>
+    <string name="provider_refusal_attribution">This came from %1$s, not EvenSteven</string>
+    <string name="provider_issue_words_header">Provider\'s exact words</string>
+    <string name="provider_issue_copy_words_cd">Copy provider words</string>
+    <string name="provider_issue_support_header">Support message</string>
+    <string name="provider_issue_copy_support_cd">Copy support message</string>
+    <string name="provider_issue_copy_button">Copy to clipboard</string>
+    <string name="provider_issue_limitation">This is a %1$s limitation, not EvenSteven</string>
+    <string name="provider_issue_ticket_line">Open a support ticket in your %1$s customer portal and paste this.</string>
+    <string name="provider_issue_test_results">See our test results</string>
+    <string name="provider_issue_call_refused_what">Your call was refused by the SIP provider before it rang.</string>
+    <string name="provider_issue_video_redial_what">Video was refused, so EvenSteven redialed the call as audio only.</string>
+    <string name="provider_issue_registration_what">Your SIP line could not register with the provider.</string>
+    <string name="provider_issue_call_refused_support">What I did: I placed a call to {other} from {mine} in EvenSteven.&#10;What I expected: the call to connect.&#10;What happened: the call was refused.&#10;Exact error: {error}&#10;Call id: {call_id}&#10;UTC time: {utc}&#10;My number: {mine}&#10;Other number: {other}&#10;Attachment: n/a&#10;Could you tell me why this call was refused?</string>
+    <string name="provider_issue_registration_support">What I did: I set up my SIP line {line} in EvenSteven.&#10;What I expected: the line to register.&#10;What happened: registration was refused.&#10;Exact error: {error}&#10;Provider message id: n/a&#10;UTC time: {utc}&#10;My number: {mine}&#10;Other number: n/a&#10;Attachment: n/a&#10;Could you tell me why registration was refused?</string>
 </resources>

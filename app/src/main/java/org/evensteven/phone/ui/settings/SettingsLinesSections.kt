@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.content.Context
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SimStatus
 import org.evensteven.phone.model.AccountStatus
@@ -59,7 +61,14 @@ import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.service.SipCallTransitions
+import org.evensteven.phone.ui.components.IssueRows
+import org.evensteven.phone.ui.components.ProviderIssue
+import org.evensteven.phone.ui.components.ProviderIssueCatalogue
+import org.evensteven.phone.ui.components.ProviderIssueInfoButton
+import org.evensteven.phone.ui.components.ProviderIssueTime
 
 // ---------- SIM lines section (narrow inputs; parent owns LazyColumn keys/contentTypes) ----------
 
@@ -178,7 +187,8 @@ internal fun SipAccountCard(
     status: AccountStatus?,
     onToggle: (SipAccount, Boolean) -> Unit,
     onEditClick: (SipAccount) -> Unit,
-    onDeleteClick: (String) -> Unit
+    onDeleteClick: (String) -> Unit,
+    onProviderIssue: ((ProviderIssue) -> Unit)? = null
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val state = status?.state ?: RegistrationState.UNREGISTERED
@@ -302,6 +312,13 @@ internal fun SipAccountCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                registrationIssue(LocalContext.current, acc, status)?.let { issue ->
+                    ProviderIssueInfoButton(
+                        issue = issue,
+                        onClick = { onProviderIssue?.invoke(issue) },
+                        testTag = "provider_issue_info_registration_card"
+                    )
+                }
                 IconButton(
                     onClick = { onEditClick(acc) },
                     modifier = Modifier.size(34.dp)
@@ -321,6 +338,16 @@ internal fun SipAccountCard(
                         contentDescription = stringResource(R.string.delete),
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            registrationIssue(LocalContext.current, acc, status)?.let { issue ->
+                issue.providerName?.let { provider ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.provider_refusal_attribution, provider),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -433,3 +460,40 @@ internal fun SipEngineSection(
         )
     }
 }
+
+/**
+ * PROVIDER-REJECT: reusable provider-issue presentation for a registration
+ * refusal on a provider-specific line (voip.ms classifier). Provider words =
+ * the registration detail's verbatim SIP code+phrase; the app-added Tailscale
+ * remedy suffix (LinphoneEngine.kt:2600) is not provider wording and is
+ * stripped for the sheet. Unknown provider / clock-skew TLS detail -> null.
+ */
+private fun registrationIssue(context: Context, acc: SipAccount, status: AccountStatus?): ProviderIssue? {
+    val detail = status?.detail ?: return null
+    if (detail.isBlank()) return null
+    if (CertDateClockSkew.isClockSkewText(detail)) return null
+    if (!SipCallTransitions.isAudioOnlyProviderDomain(acc.domain)) return null
+    val rows = ProviderIssueCatalogue.load(context)
+    val row = ProviderIssueCatalogue.rowById(rows, "registration_refused") ?: return null
+    if (row.provider != "voip.ms") return null
+    val exactWords = detail.removeSuffix(REGISTRATION_REMEDY_SUFFIX)
+    val mine = "${acc.username}@${acc.domain}"
+    val placeholders = mapOf(
+        "line" to acc.effectiveLabel,
+        "error" to exactWords,
+        "utc" to ProviderIssueTime.utcStamp(System.currentTimeMillis()),
+        "mine" to mine
+    )
+    return ProviderIssue(
+        id = row.id,
+        providerName = ProviderPreset.VOIP_MS.brandName,
+        exactWords = exactWords,
+        whatRes = IssueRows.whatRes(row.whatResName),
+        supportRes = IssueRows.supportRes(row.supportResName),
+        supportPlaceholders = placeholders
+    )
+}
+
+/** App-added Tailscale remedy suffix appended by registrationFailureDetail (engineFull LinphoneEngine.kt:2600). */
+private const val REGISTRATION_REMEDY_SUFFIX =
+    " (Enable Route via built-in Tailscale for this account)"

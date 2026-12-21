@@ -1,0 +1,28 @@
+{
+  "issues": [
+    {
+      "id": "call_refused",
+      "provider": "voip.ms",
+      "where": "outgoing call refused with a SIP code (popup)",
+      "whatRes": "provider_issue_call_refused_what",
+      "supportRes": "provider_issue_call_refused_support",
+      "resultsAnchor": null
+    },
+    {
+      "id": "video_redial",
+      "provider": "voip.ms",
+      "where": "video refused, automatic audio redial notice",
+      "whatRes": "provider_issue_video_redial_what",
+      "supportRes": "provider_issue_call_refused_support",
+      "resultsAnchor": null
+    },
+    {
+      "id": "registration_refused",
+      "provider": "voip.ms",
+      "where": "SIP line registration refusal (line card)",
+      "whatRes": "provider_issue_registration_what",
+      "supportRes": "provider_issue_registration_support",
+      "resultsAnchor": null
+    }
+  ]
+}

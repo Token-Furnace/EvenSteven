@@ -551,4 +551,19 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_info">Teikėjo problemos informacija</string>
+    <string name="provider_refusal_attribution">Tai atkeliavo iš %1$s, ne iš EvenSteven</string>
+    <string name="provider_issue_words_header">Tikslūs teikėjo žodžiai</string>
+    <string name="provider_issue_copy_words_cd">Kopijuoti teikėjo žodžius</string>
+    <string name="provider_issue_support_header">Palaikymo žinutė</string>
+    <string name="provider_issue_copy_support_cd">Kopijuoti palaikymo žinutę</string>
+    <string name="provider_issue_copy_button">Kopijuoti į iškarpinę</string>
+    <string name="provider_issue_limitation">Tai %1$s apribojimas, ne EvenSteven</string>
+    <string name="provider_issue_ticket_line">Atidarykite palaikymo bilietą %1$s klientų portale ir įklijuokite tai.</string>
+    <string name="provider_issue_test_results">Peržiūrėkite mūsų testų rezultatus</string>
+    <string name="provider_issue_call_refused_what">Jūsų skambutį atmetė SIP teikėjas prieš jam suskambant.</string>
+    <string name="provider_issue_video_redial_what">Vaizdo atsisakyta, todėl EvenSteven perrinko tik garsu.</string>
+    <string name="provider_issue_registration_what">Jūsų SIP linija negalėjo užsiregistruoti pas teikėją.</string>
+    <string name="provider_issue_call_refused_support">Ką padariau: paskambinau į {other} iš {mine} EvenSteven.&#10;Ko tikėjausi: kad skambutis prisijungs.&#10;Kas nutiko: skambutis atmestas.&#10;Tiksli klaida: {error}&#10;Skambučio ID: {call_id}&#10;UTC laikas: {utc}&#10;Mano numeris: {mine}&#10;Kitas numeris: {other}&#10;Priedas: n/a&#10;Ar galėtumėte pasakyti, kodėl šis skambutis atmestas?</string>
+    <string name="provider_issue_registration_support">Ką padariau: nustačiau savo SIP liniją {line} EvenSteven.&#10;Ko tikėjausi: kad linija užsiregistruos.&#10;Kas nutiko: registracija atmesta.&#10;Tiksli klaida: {error}&#10;Teikėjo žinutės ID: n/a&#10;UTC laikas: {utc}&#10;Mano numeris: {mine}&#10;Kitas numeris: n/a&#10;Priedas: n/a&#10;Ar galėtumėte pasakyti, kodėl registracija atmesta?</string>
 </resources>

@@ -539,4 +539,19 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_info">تەمىنلىگۈچى مەسىلىسى ئۇچۇرى</string>
+    <string name="provider_refusal_attribution">بۇ %1$s دىن كەلدى، EvenStevendin ئەمەس</string>
+    <string name="provider_issue_words_header">تەمىنلىگۈچىنىڭ ئېنىق سۆزلىرى</string>
+    <string name="provider_issue_copy_words_cd">تەمىنلىگۈچى سۆزلىرىنى كۆچۈر</string>
+    <string name="provider_issue_support_header">ياردەمچى ئۇچۇر</string>
+    <string name="provider_issue_copy_support_cd">ياردەمچى ئۇچۇرىنى كۆچۈر</string>
+    <string name="provider_issue_copy_button">چاپلاش تاختىسىغا كۆچۈر</string>
+    <string name="provider_issue_limitation">بۇ %1$s نىڭ چېكى، EvenSteven ئەمەس</string>
+    <string name="provider_issue_ticket_line">%1$s نىڭ خېرىدار ئېغىزىدا ياردەم بېلىتى ئېچىپ بۇنى چاپلاڭ.</string>
+    <string name="provider_issue_test_results">تېست نەتىجىلىرىمىزنى كۆر</string>
+    <string name="provider_issue_call_refused_what"> SIP تەمىنلىگۈچى قوڭغۇراشتىن ئاۋۋال قوڭغۇرىقىڭىزنى رەت قىلدى.</string>
+    <string name="provider_issue_video_redial_what"> سىن رەت قىلىندى، شۇڭا EvenSteven پەقەت ئاۋاز بىلەن قايتا تېرەپ چىقتى.</string>
+    <string name="provider_issue_registration_what">SIP لىنىيىڭىز تەمىنلىگۈچىدە تىزىملىتەلمىدى.</string>
+    <string name="provider_issue_call_refused_support">قىلغىنىم: EvenSteven دا {mine} دىن {other} گا قوڭغۇراق قىلدىم.&#10;كۈتكىنىم: قوڭغۇراق ئۇلىنىشى.&#10;يۈز بەرگىنى: قوڭغۇراق رەت قىلىندى.&#10;ئېنىق خاتالىق: {error}&#10;قوڭغۇراق ID: {call_id}&#10;UTC ۋاقتى: {utc}&#10;مېنىڭ نومۇرىم: {mine}&#10;باشقا نومۇر: {other}&#10;قوشۇمچە: يوق&#10;بۇ قوڭغۇراقنىڭ نېمە ئۈچۈن رەت قىلىنغىنىنى ئېيتىپ بېرەلەمسىز؟</string>
+    <string name="provider_issue_registration_support">قىلغىنىم: EvenSteven دا SIP لىنىيىم {line} نى تەڭشىدىم.&#10;كۈتكىنىم: لىنىيە تىزىملىشى.&#10;يۈز بەرگىنى: تىزىملىتىش رەت قىلىندى.&#10;ئېنىق خاتالىق: {error}&#10;تەمىنلىگۈچى ئۇچۇر ID: يوق&#10;UTC ۋاقتى: {utc}&#10;مېنىڭ نومۇرىم: {mine}&#10;باشقا نومۇر: يوق&#10;قوشۇمچە: يوق&#10;تىزىملىتىشنىڭ نېمە ئۈچۈن رەت قىلىنغىنىنى ئېيتىپ بېرەلەمسىز؟</string>
 </resources>

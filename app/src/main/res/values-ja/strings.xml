@@ -533,4 +533,19 @@
     <string name="remote_control_settings_title">リモートコントロール (#489)</string>
     <string name="remote_control_settings_subtitle">オンにすると、ペアリング済みコントローラーでこのアプリを読み取り、操作できます。セッションは5分間のアイドルでタイムアウトします。オフにするとアクティブなセッションがすべて終了します。</string>
     <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
+    <string name="provider_issue_info">プロバイダーの問題情報</string>
+    <string name="provider_refusal_attribution">これは %1$s からのもので、EvenSteven からではありません</string>
+    <string name="provider_issue_words_header">プロバイダーの正確な文言</string>
+    <string name="provider_issue_copy_words_cd">プロバイダーの文言をコピー</string>
+    <string name="provider_issue_support_header">サポートメッセージ</string>
+    <string name="provider_issue_copy_support_cd">サポートメッセージをコピー</string>
+    <string name="provider_issue_copy_button">クリップボードにコピー</string>
+    <string name="provider_issue_limitation">これは %1$s の制限であり、EvenSteven のものではありません</string>
+    <string name="provider_issue_ticket_line">%1$s のカスタマーポータルでサポートチケットを開き、これを貼り付けてください。</string>
+    <string name="provider_issue_test_results">テスト結果を見る</string>
+    <string name="provider_issue_call_refused_what">SIPプロバイダーが呼び出し前に通話を拒否しました。</string>
+    <string name="provider_issue_video_redial_what">動画は拒否され、EvenSteven は音声のみで再ダイヤルしました。</string>
+    <string name="provider_issue_registration_what">SIP回線をプロバイダーに登録できませんでした。</string>
+    <string name="provider_issue_call_refused_support">行ったこと: EvenSteven で {mine} から {other} に電話をかけました。&#10;期待したこと: 通話がつながること。&#10;起きたこと: 通話が拒否されました。&#10;正確なエラー: {error}&#10;通話ID: {call_id}&#10;UTC時刻: {utc}&#10;自分の番号: {mine}&#10;相手の番号: {other}&#10;添付: なし&#10;この通話が拒否された理由を教えていただけますか？</string>
+    <string name="provider_issue_registration_support">行ったこと: EvenSteven で SIP回線 {line} を設定しました。&#10;期待したこと: 回線が登録されること。&#10;起きたこと: 登録が拒否されました。&#10;正確なエラー: {error}&#10;プロバイダーのメッセージID: なし&#10;UTC時刻: {utc}&#10;自分の番号: {mine}&#10;相手の番号: なし&#10;添付: なし&#10;登録が拒否された理由を教えていただけますか？</string>
 </resources>

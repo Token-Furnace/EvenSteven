@@ -260,6 +260,7 @@ private fun EvenStevenMainScreen(
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val strictError by app.callCoordinator.lastStrictError.collectAsState()
+    val strictRefusal by app.callCoordinator.lastStrictRefusal.collectAsState()
     // #489 W4: REMOTE CONTROL banner state (visible only during a session).
     val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
@@ -1711,7 +1712,8 @@ private fun EvenStevenMainScreen(
     if (shellPlan.showStrictError) strictError?.let { errorMsg ->
         StrictRouteErrorDialog(
             message = errorMsg,
-            onDismiss = { app.callCoordinator.consumeStrictError() }
+            onDismiss = { app.callCoordinator.consumeStrictError() },
+            providerRefusal = strictRefusal
         )
     }
 }

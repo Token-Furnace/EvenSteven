@@ -539,4 +539,19 @@
     <string name="remote_control_settings_title">Fernsteuerung (#489)</string>
     <string name="remote_control_settings_subtitle">Wenn aktiviert, kann ein gekoppelter Controller diese App lesen und steuern. Sitzungen enden nach 5 Minuten Inaktivität. Ausschalten beendet jede aktive Sitzung.</string>
     <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
+    <string name="provider_issue_info">Information zum Provider-Problem</string>
+    <string name="provider_refusal_attribution">Dies kam von %1$s, nicht von EvenSteven</string>
+    <string name="provider_issue_words_header">Wortlaut des Providers</string>
+    <string name="provider_issue_copy_words_cd">Wortlaut des Providers kopieren</string>
+    <string name="provider_issue_support_header">Support-Nachricht</string>
+    <string name="provider_issue_copy_support_cd">Support-Nachricht kopieren</string>
+    <string name="provider_issue_copy_button">In Zwischenablage kopieren</string>
+    <string name="provider_issue_limitation">Dies ist eine Einschränkung von %1$s, nicht von EvenSteven</string>
+    <string name="provider_issue_ticket_line">Öffnen Sie ein Support-Ticket im Kundenportal von %1$s und fügen Sie dies ein.</string>
+    <string name="provider_issue_test_results">Siehe unsere Testergebnisse</string>
+    <string name="provider_issue_call_refused_what">Ihr Anruf wurde vom SIP-Provider abgelehnt, bevor es klingelte.</string>
+    <string name="provider_issue_video_redial_what">Video wurde abgelehnt; EvenSteven hat den Anruf als Nur-Audio erneut gewählt.</string>
+    <string name="provider_issue_registration_what">Ihre SIP-Leitung konnte sich beim Provider nicht registrieren.</string>
+    <string name="provider_issue_call_refused_support">Was ich tat: Ich rief {other} von {mine} in EvenSteven an.&#10;Was ich erwartete: dass der Anruf zustande kommt.&#10;Was geschah: der Anruf wurde abgelehnt.&#10;Genauer Fehler: {error}&#10;Anruf-ID: {call_id}&#10;UTC-Zeit: {utc}&#10;Meine Nummer: {mine}&#10;Andere Nummer: {other}&#10;Anhang: n/a&#10;Können Sie mir sagen, warum dieser Anruf abgelehnt wurde?</string>
+    <string name="provider_issue_registration_support">Was ich tat: ich richtete meine SIP-Leitung {line} in EvenSteven ein.&#10;Was ich erwartete: dass sich die Leitung registriert.&#10;Was geschah: Registrierung abgelehnt.&#10;Genauer Fehler: {error}&#10;Provider-Nachrichten-ID: n/a&#10;UTC-Zeit: {utc}&#10;Meine Nummer: {mine}&#10;Andere Nummer: n/a&#10;Anhang: n/a&#10;Können Sie mir sagen, warum die Registrierung abgelehnt wurde?</string>
 </resources>

@@ -551,4 +551,19 @@
     <string name="remote_control_settings_title">שליטה מרחוק (#489)</string>
     <string name="remote_control_settings_subtitle">כשמופעל, בקר מותאם יכול לקרוא ולשלוט באפליקציה זו. ההפעלות פגות לאחר 5 דקות של חוסר פעילות. כיבוי מסיים כל הפעלה פעילה.</string>
     <string name="remote_control_paired_keys">מפתחות בקר מותאמים: %1$d</string>
+    <string name="provider_issue_info">מידע על בעיית הספק</string>
+    <string name="provider_refusal_attribution">זה הגיע מ%1$s, לא מEvenSteven</string>
+    <string name="provider_issue_words_header">המילים המדויקות של הספק</string>
+    <string name="provider_issue_copy_words_cd">העתק את מילות הספק</string>
+    <string name="provider_issue_support_header">הודעת התמיכה</string>
+    <string name="provider_issue_copy_support_cd">העתק את הודעת התמיכה</string>
+    <string name="provider_issue_copy_button">העתק ללוח</string>
+    <string name="provider_issue_limitation">זו מגבלה של %1$s, לא של EvenSteven</string>
+    <string name="provider_issue_ticket_line">פתח כרטיס תמיכה בפורטל הלקוחות של %1$s והדבק את זה.</string>
+    <string name="provider_issue_test_results">ראה את תוצאות הבדיקות שלנו</string>
+    <string name="provider_issue_call_refused_what">השיחה שלך נדחתה על ידי ספק SIP לפני שצלצלה.</string>
+    <string name="provider_issue_video_redial_what">הווידאו נדחה, אז EvenSteven חייג שוב רק באודיו.</string>
+    <string name="provider_issue_registration_what">קו SIP שלך לא הצליח להירשם אצל הספק.</string>
+    <string name="provider_issue_call_refused_support">מה שעשיתי: התקשרתי ל{other} מ{mine} בEvenSteven.&#10;מה שציפיתי: שהשיחה תתחבר.&#10;מה שקרה: השיחה נדחתה.&#10;שגיאה מדויקת: {error}&#10;מזהה שיחה: {call_id}&#10;שעון UTC: {utc}&#10;המספר שלי: {mine}&#10;המספר השני: {other}&#10;קובץ מצורף: לא רלוונטי&#10;האם תוכל לומר לי מדוע השיחה נדחתה?</string>
+    <string name="provider_issue_registration_support">מה שעשיתי: הגדרתי את קו SIP {line} בEvenSteven.&#10;מה שציפיתי: שהקו יירשם.&#10;מה שקרה: הרישום נדחה.&#10;שגיאה מדויקת: {error}&#10;מזהה הודעת הספק: לא רלוונטי&#10;שעון UTC: {utc}&#10;המספר שלי: {mine}&#10;המספר השני: לא רלוונטי&#10;קובץ מצורף: לא רלוונטי&#10;האם תוכל לומר לי מדוע הרישום נדחה?</string>
 </resources>

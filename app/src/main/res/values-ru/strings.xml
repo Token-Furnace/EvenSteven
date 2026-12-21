@@ -564,4 +564,19 @@
     <string name="remote_control_settings_title">Дистанционное управление (#489)</string>
     <string name="remote_control_settings_subtitle">Когда включено, сопряжённый контроллер может читать и управлять этим приложением. Сеансы завершаются после 5 минут простоя. Отключение завершает любой активный сеанс.</string>
     <string name="remote_control_paired_keys">Сопряжённые ключи контроллера: %1$d</string>
+    <string name="provider_issue_info">Информация о проблеме провайдера</string>
+    <string name="provider_refusal_attribution">Это пришло от %1$s, не от EvenSteven</string>
+    <string name="provider_issue_words_header">Точные слова провайдера</string>
+    <string name="provider_issue_copy_words_cd">Скопировать слова провайдера</string>
+    <string name="provider_issue_support_header">Сообщение поддержки</string>
+    <string name="provider_issue_copy_support_cd">Скопировать сообщение поддержки</string>
+    <string name="provider_issue_copy_button">Скопировать в буфер обмена</string>
+    <string name="provider_issue_limitation">Это ограничение %1$s, не EvenSteven</string>
+    <string name="provider_issue_ticket_line">Откройте заявку в поддержку в портале клиента %1$s и вставьте это.</string>
+    <string name="provider_issue_test_results">Смотрите результаты наших тестов</string>
+    <string name="provider_issue_call_refused_what">Ваш звонок был отклонён SIP-провайдером до звонка.</string>
+    <string name="provider_issue_video_redial_what">Видео отклонено, поэтому EvenSteven перезвонил только аудио.</string>
+    <string name="provider_issue_registration_what">Ваша SIP-линия не смогла зарегистрироваться у провайдера.</string>
+    <string name="provider_issue_call_refused_support">Что я сделал: позвонил на {other} с {mine} в EvenSteven.&#10;Что я ожидал: звонок соединится.&#10;Что произошло: звонок отклонён.&#10;Точная ошибка: {error}&#10;ID звонка: {call_id}&#10;Время UTC: {utc}&#10;Мой номер: {mine}&#10;Другой номер: {other}&#10;Вложение: н/д&#10;Не могли бы вы сказать, почему этот звонок был отклонён?</string>
+    <string name="provider_issue_registration_support">Что я сделал: настроил SIP-линию {line} в EvenSteven.&#10;Что я ожидал: линия зарегистрируется.&#10;Что произошло: регистрация отклонена.&#10;Точная ошибка: {error}&#10;ID сообщения провайдера: н/д&#10;Время UTC: {utc}&#10;Мой номер: {mine}&#10;Другой номер: н/д&#10;Вложение: н/д&#10;Не могли бы вы сказать, почему регистрация отклонена?</string>
 </resources>

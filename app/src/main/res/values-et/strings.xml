@@ -539,4 +539,19 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_info">Teenusepakkuja probleemi teave</string>
+    <string name="provider_refusal_attribution">See tuli %1$s käest, mitte EvenStevenilt</string>
+    <string name="provider_issue_words_header">Teenusepakkuja täpsed sõnad</string>
+    <string name="provider_issue_copy_words_cd">Kopeeri teenusepakkuja sõnad</string>
+    <string name="provider_issue_support_header">Toe sõnum</string>
+    <string name="provider_issue_copy_support_cd">Kopeeri toe sõnum</string>
+    <string name="provider_issue_copy_button">Kopeeri lõikepuhvrisse</string>
+    <string name="provider_issue_limitation">See on %1$s piirang, mitte EvenSteveni oma</string>
+    <string name="provider_issue_ticket_line">Avage kliendiportaalis %1$s tugipilet ja kleepige see.</string>
+    <string name="provider_issue_test_results">Vaata meie testitulemusi</string>
+    <string name="provider_issue_call_refused_what">Teie kõne lükati SIP-teenusepakkuja poolt tagasi enne helisemist.</string>
+    <string name="provider_issue_video_redial_what">Video lükati tagasi, nii et EvenSteven helistas uuesti ainult heliga.</string>
+    <string name="provider_issue_registration_what">Teie SIP-liin ei saanud teenusepakkuja juures registreeruda.</string>
+    <string name="provider_issue_call_refused_support">Mida tegin: helistasin {other} numbrile {mine} rakenduses EvenSteven.&#10;Mida ootasin: et kõne ühendub.&#10;Mis juhtus: kõne lükati tagasi.&#10;Täpne viga: {error}&#10;Kõne ID: {call_id}&#10;UTC aeg: {utc}&#10;Minu number: {mine}&#10;Teine number: {other}&#10;Manus: n/a&#10;Kas oskate öelda, miks see kõne tagasi lükati?</string>
+    <string name="provider_issue_registration_support">Mida tegin: seadistasin oma SIP-liini {line} rakenduses EvenSteven.&#10;Mida ootasin: et liin registreerub.&#10;Mis juhtus: registreerimine lükati tagasi.&#10;Täpne viga: {error}&#10;Teenusepakkuja sõnumi ID: n/a&#10;UTC aeg: {utc}&#10;Minu number: {mine}&#10;Teine number: n/a&#10;Manus: n/a&#10;Kas oskate öelda, miks registreerimine tagasi lükati?</string>
 </resources>

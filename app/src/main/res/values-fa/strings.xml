@@ -539,4 +539,19 @@
     <string name="remote_control_settings_title">کنترل از راه دور (#489)</string>
     <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
     <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
+    <string name="provider_issue_info">اطلاعات مشکل ارائه‌دهنده</string>
+    <string name="provider_refusal_attribution">این از %1$s آمده، نه از EvenSteven</string>
+    <string name="provider_issue_words_header">کلمات دقیق ارائه‌دهنده</string>
+    <string name="provider_issue_copy_words_cd">کپی کلمات ارائه‌دهنده</string>
+    <string name="provider_issue_support_header">پیام پشتیبانی</string>
+    <string name="provider_issue_copy_support_cd">کپی پیام پشتیبانی</string>
+    <string name="provider_issue_copy_button">کپی به کلیپ‌بورد</string>
+    <string name="provider_issue_limitation">این محدودیت %1$s است، نه EvenSteven</string>
+    <string name="provider_issue_ticket_line">در پورتال مشتریان %1$s یک تیکت پشتیبانی باز کنید و این را بچسبانید.</string>
+    <string name="provider_issue_test_results">مشاهده نتایج آزمون‌های ما</string>
+    <string name="provider_issue_call_refused_what">تماس شما توسط ارائه‌دهنده SIP قبل از زنگ پیش رد شد.</string>
+    <string name="provider_issue_video_redial_what">ویدیو رد شد، بنابراین EvenSteven تماس را فقط صوتی دوباره گرفت.</string>
+    <string name="provider_issue_registration_what">خط SIP شما نتوانست در ارائه‌دهنده ثبت شود.</string>
+    <string name="provider_issue_call_refused_support">کاری که کردم: با {other} از {mine} در EvenSteven تماس گرفتم.&#10;آنچه انتظار داشتم: تماس برقرار شود.&#10;آنچه اتفاق افتاد: تماس رد شد.&#10;خطای دقیق: {error}&#10;شناسه تماس: {call_id}&#10;زمان UTC: {utc}&#10;شماره من: {mine}&#10;شماره دیگر: {other}&#10;پیوست: نامعتبر&#10;می‌توانید بگویید چرا این تماس رد شد؟</string>
+    <string name="provider_issue_registration_support">کاری که کردم: خط SIP {line} را در EvenSteven تنظیم کردم.&#10;آنچه انتظار داشتم: خط ثبت شود.&#10;آنچه اتفاق افتاد: ثبت رد شد.&#10;خطای دقیق: {error}&#10;شناسه پیام ارائه‌دهنده: نامعتبر&#10;زمان UTC: {utc}&#10;شماره من: {mine}&#10;شماره دیگر: نامعتبر&#10;پیوست: نامعتبر&#10;می‌توانید بگویید چرا ثبت رد شد؟</string>
 </resources>
