@@ -1257,5 +1257,5 @@ Entries: 627
 | `tailscale_open_system_button` | text_button/Button | R.string.tailscale_open | tap | engine-neutral |
 | `tailscale_sign_in_button` | button/Button | R.string.ts_embedded_sign_in | tap | engine-neutral |
 | `tailscale_status_dot` | status_indicator/Image |  |  | engine-neutral |
-| `tailscale_status_text` | text/Text | R.string.ts_embedded_connected|R.string.ts_embedded_starting|R.string.ts_embedded_needs_login|R.string.ts_embedded_error|R.string.tailscale_connected|R.string.ts_embedded_subtitle |  | engine-neutral |
+| `tailscale_status_text` | text/Text | R.string.ts_embedded_connected|R.string.ts_embedded_starting|R.string.ts_embedded_needs_login|R.string.ts_embedded_error|R.string.ts_embedded_off_system_vpn|R.string.access_state_off|R.string.ts_embedded_subtitle |  | engine-neutral |
 | `tailscale_system_refresh_button` | icon_button/IconButton |  | tap | engine-neutral |

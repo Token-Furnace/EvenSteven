@@ -17096,7 +17096,8 @@
         "embedded_needs_login",
         "embedded_error",
         "embedded_stopped",
-        "system_connected"
+        "embedded_off",
+        "embedded_off_system_vpn"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
@@ -19903,24 +19904,24 @@
         "contentDescriptionText": null
       },
       "states": [
-        "running_green",
+        "connected_green",
         "starting_amber",
         "needs_login_orange",
         "error_error",
-        "system_connected_green",
+        "off_outline",
         "stopped_outline"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:511",
-      "dataSource": "TailscaleCardState.embeddedState / systemConnected",
+      "dataSource": "TailscaleCardState via embeddedTailscaleStatusText",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:472",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
-      "conditions": "8dp circle; color priority RUNNING, STARTING, NEEDS_LOGIN, ERROR, system connected, else outline. Decorative (no content description).",
+      "conditions": "8dp circle; color from derived status kind: CONNECTED green, STARTING amber, NEEDS_LOGIN orange, ERROR error, else outline. Decorative (no content description).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:472",
       "area": "settings-accounts-network"
     },
@@ -19931,7 +19932,7 @@
       "role": "Text",
       "label": {
         "text": null,
-        "stringResource": "R.string.ts_embedded_connected|R.string.ts_embedded_starting|R.string.ts_embedded_needs_login|R.string.ts_embedded_error|R.string.tailscale_connected|R.string.ts_embedded_subtitle",
+        "stringResource": "R.string.ts_embedded_connected|R.string.ts_embedded_starting|R.string.ts_embedded_needs_login|R.string.ts_embedded_error|R.string.ts_embedded_off_system_vpn|R.string.access_state_off|R.string.ts_embedded_subtitle",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -19940,20 +19941,21 @@
         "starting",
         "needs_login",
         "error",
-        "system_connected",
+        "off_system_vpn",
+        "off",
         "stopped_subtitle"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:539",
-      "dataSource": "embeddedTailscaleStatusText(state, ip, detail, systemConnected, systemIp)",
+      "dataSource": "embeddedTailscaleStatusText(embeddedEnabled, state, ip, detail, systemVpnPresent, systemVpnAddress)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:384",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
-      "conditions": "Max 2 lines; error color only in ERROR state. CONNECTED shows the embedded IP (fallback 100.x), ERROR the detail (fallback error), SYSTEM_CONNECTED the system IP.",
+      "conditions": "When embeddedEnabled is false: OFF_SYSTEM_VPN if a system VPN is present, else OFF; never CONNECTED and never carries the system VPN address. When enabled, status comes from embedded node state only.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:384",
       "area": "settings-accounts-network"
     },
