@@ -542,8 +542,10 @@ fun ContactCardSheet(
                 Spacer(Modifier.height(6.dp))
                 val reasonMain = CallFailureDisplay.reasonMain(fields, transport)
                 val reasonCode = CallFailureDisplay.codeLine(fields, transport)
+                // No % args per lane rule: never-empty fallback assembled in code
+                // (interim English, PENDING-SHRI-RULING wording).
                 val mainReason = reasonMain
-                    ?: stringResource(R.string.cause_call_failed, fields?.telecomCode ?: 0)
+                    ?: ("Call failed (code " + (fields?.telecomCode ?: 0) + ")")
                 Text(
                     text = mainReason,
                     style = MaterialTheme.typography.bodySmall,
