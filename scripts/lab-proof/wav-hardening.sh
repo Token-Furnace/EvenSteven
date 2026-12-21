@@ -119,7 +119,8 @@ if [ -n "$EMU_VM" ]; then
 fi
 
 export ADB SERIAL
-echo "WAV HARDENING tip=$TIP serial=$SERIAL account=$ACCOUNT mode=$MODE calls=$CALLS talk=${TALK}s threshold=$THRESHOLD"
+INSTALLED=$(adb_ shell dumpsys package "$PKG" 2>/dev/null | sed -n 's/.*versionName=//p' | head -1)
+echo "WAV HARDENING tip=$TIP installed=${INSTALLED:-unknown} serial=$SERIAL account=$ACCOUNT mode=$MODE calls=$CALLS talk=${TALK}s threshold=$THRESHOLD"
 
 # ---------------------------------------------------------------- helpers
 
