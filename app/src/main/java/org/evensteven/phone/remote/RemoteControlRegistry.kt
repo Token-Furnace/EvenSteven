@@ -361,7 +361,12 @@ fun RegisterRemoteControlHost(
             semanticsRoot = { semanticsRootOf(view) },
             keyView = { view },
             overlayWindows = { overlayWindowsOf(view) },
-            isVisible = { view.windowVisibility == View.VISIBLE },
+            // Attached, not windowVisibility: a sheet/popup window over a
+            // STOPPED activity reports not-visible, which would demote its
+            // host below the stopped activity host and make sheet nodes
+            // unreachable headless (bg A1/A2 proof). Attached windows are
+            // the ones capture/dispatch can actually read.
+            isVisible = { view.isAttachedToWindow },
         )
         val registration = RemoteControlRegistry.register(host)
         onDispose { registration.close() }
