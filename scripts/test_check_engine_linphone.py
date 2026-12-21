@@ -197,7 +197,7 @@ class EngineLinphoneBoundary(unittest.TestCase):
 
     def test_missing_linphone_sdk_declaration_fails(self):
         p = self.root / "engine-linphone/build.gradle.kts"
-        p.write_text(p.read_text().replace("implementation(libs.linphone.sdk) {", "implementation(libs.other.sdk) {"))
+        p.write_text(p.read_text().replace("api(libs.linphone.sdk) {", "api(libs.other.sdk) {"))
         self.assert_problem("no longer declares libs.linphone.sdk")
 
     def test_missing_firebase_exclude_fails(self):

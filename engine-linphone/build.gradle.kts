@@ -27,7 +27,11 @@ dependencies {
     implementation(project(":core-routing"))
     implementation(project(":feature-api"))
     if (!providers.gradleProperty("engineFree").isPresent) {
-        implementation(libs.linphone.sdk) {
+        // api (not implementation): the app manifest's tools:node="remove"
+        // FirebaseMessaging entry needs the SDK classes on the app lint
+        // classpath (MissingClass otherwise), exactly as when :app declared
+        // the SDK directly pre-#22.
+        api(libs.linphone.sdk) {
             exclude(group = "com.google.firebase")
             exclude(group = "com.google.android.gms")
         }
