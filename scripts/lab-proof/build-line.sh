@@ -9,6 +9,7 @@
 # Always exits 0: a missing BUILD line is reported, never fatal.
 set -uo pipefail
 SERIAL="${1:-${SERIAL:-}}"
+if [ -n "${BUILD_LINE:-}" ]; then echo "$BUILD_LINE"; exit 0; fi
 port="${SERIAL##*-}"
 case "$SERIAL" in
   emulator-*) ;;
