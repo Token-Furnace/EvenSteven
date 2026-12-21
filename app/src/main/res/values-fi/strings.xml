@@ -125,6 +125,7 @@
     <string name="reg_registered">Verkossa</string>
     <string name="reg_error">Virhe</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Pois päältä</string>
 
     <string name="provider_local_name">Paikallinen PBX / LAN</string>
@@ -228,6 +229,7 @@
     <string name="ts_embedded_needs_login">Kirjaudu liittääksesi laitteen Tailnetiin</string>
     <string name="ts_embedded_connected">Yhdistetty (%1$s) • VPN-paikka vapaa</string>
     <string name="ts_embedded_error">Virhe: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Pois päältä (järjestelmän VPN käytössä)</string>
     <string name="ts_embedded_sign_in">Kirjaudu</string>
     <string name="ts_embedded_login_explainer">Kirjaudu Tailnetiin avaamalla selain tai kopioimalla alla oleva linkki. Laitteen isäntänimi ja ohjaus-URL määritetään asetuksissa.</string>
     <string name="ts_embedded_copy">Kopioi</string>

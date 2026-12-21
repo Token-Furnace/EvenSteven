@@ -402,6 +402,9 @@ class BaresipDialogPortTest {
         assertEquals(23.0f, stats.roundTripMs)
         // 6 lost out of 10 received = 37.5 %.
         assertEquals(37.5f, stats.lossRateRxPercent)
+        // TX: 2 lost out of 400 sent = 0.5 % (lost/sent; ccpump #773 defect —
+        // sent is our own psent, already the expected total, unlike RX).
+        assertEquals(0.5f, stats.lossRateTxPercent)
         // No invented codec/peer/encryption/ICE claims.
         assertEquals("", stats.remotePeer)
         assertEquals("", stats.sipCallId)

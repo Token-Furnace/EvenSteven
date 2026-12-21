@@ -460,6 +460,42 @@ class SeenScreenJsonModelTest {
     }
 
     // ---------------------------------------------------------------
+    // #532: last ended SIP call telemetry (wire extension only)
+    // ---------------------------------------------------------------
+
+    @Test
+    fun seenCallEndRendersEveryKnownFieldInFixedOrder() {
+        val end = SeenCallEnd(
+            code = 488,
+            locallyEnded = false,
+            connected = false,
+            incoming = false,
+            video = true,
+            endedAtMs = 1_700_000_000_000L,
+            endedElapsedMs = 123_456L,
+        )
+        assertEquals(
+            "{\"code\":488,\"locallyEnded\":false,\"connected\":false," +
+                "\"incoming\":false,\"video\":true," +
+                "\"endedAtMs\":1700000000000,\"endedElapsedMs\":123456}",
+            end.toTelemetryJson(),
+        )
+    }
+
+    @Test
+    fun seenCallEndOmitsUnknownFieldsInsteadOfNullFilling() {
+        val end = SeenCallEnd(
+            locallyEnded = true,
+            endedAtMs = 5L,
+            endedElapsedMs = 6L,
+        )
+        assertEquals(
+            "{\"locallyEnded\":true,\"endedAtMs\":5,\"endedElapsedMs\":6}",
+            end.toTelemetryJson(),
+        )
+    }
+
+    // ---------------------------------------------------------------
     // Golden documents (raw strings: backslash sequences are literal,
     // exactly the escape text the serializer must emit)
     // ---------------------------------------------------------------

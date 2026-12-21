@@ -26,6 +26,7 @@ class BaresipSipEngineFactoryProvider : SipEngineFactoryProvider {
             // the main thread via this poster, never inline on the baresip
             // loop thread.
             eventPoster = context.postToMain,
+            diagnostics = context.diagnostics,
             socksRelayProvider = context.socksRelayProvider,
             socksTurnRelayProvider = context.socksTurnRelayProvider,
             pushContactParamsProvider = context.pushContactParamsProvider,

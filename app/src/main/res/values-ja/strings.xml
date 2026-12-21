@@ -124,6 +124,7 @@
     <string name="reg_registered">オンライン</string>
     <string name="reg_error">エラー</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">無効</string>
 
     <string name="provider_local_name">ローカルPBX / LAN</string>
@@ -224,6 +225,7 @@
     <string name="ts_embedded_needs_login">ログインしてこの端末を Tailnet にリンク</string>
     <string name="ts_embedded_connected">接続済み (%1$s) • VPN枠未使用</string>
     <string name="ts_embedded_error">エラー: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">オフ（システム VPN を使用中）</string>
     <string name="ts_embedded_sign_in">ログイン</string>
     <string name="ts_embedded_login_explainer">Tailnet にサインインするには、ブラウザーを開くか下のリンクをコピーしてください。デバイス名とコントロール URL は設定で指定します。</string>
     <string name="ts_embedded_copy">コピー</string>

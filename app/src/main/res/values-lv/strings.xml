@@ -126,6 +126,7 @@
     <string name="reg_registered">Tiešsaistē</string>
     <string name="reg_error">Kļūda</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Izslēgts</string>
 
     <string name="provider_local_name">Vietējā PBX / LAN</string>
@@ -232,6 +233,7 @@
     <string name="ts_embedded_needs_login">Pieslēdzieties, lai pievienotu ierīci savam Tailnet</string>
     <string name="ts_embedded_connected">Savienots (%1$s) • VPN slots brīvs</string>
     <string name="ts_embedded_error">Kļūda: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Izslēgts (tiek izmantots sistēmas VPN)</string>
     <string name="ts_embedded_sign_in">Pieslēgties</string>
     <string name="ts_embedded_login_explainer">Lai pieteiktos Tailnet, atveriet pārlūku vai kopējiet saiti zemāk. Ierīces resursdatora nosaukums un vadības URL tiek iestatīti konfigurācijā.</string>
     <string name="ts_embedded_copy">Kopēt</string>

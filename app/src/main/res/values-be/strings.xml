@@ -127,6 +127,7 @@
     <string name="reg_registered">У сетцы</string>
     <string name="reg_error">Памылка</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Выключана</string>
 
     <string name="provider_local_name">Лакальная АТС / LAN</string>
@@ -236,6 +237,7 @@
     <string name="ts_embedded_needs_login">Увайдзіце ў браўзеры, каб дадаць прыладу ў Tailnet</string>
     <string name="ts_embedded_connected">Падключана (%1$s) • VPN-слот вольны</string>
     <string name="ts_embedded_error">Памылка: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Выключана (выкарыстоўваецца сістэмны VPN)</string>
     <string name="ts_embedded_sign_in">Увайсці</string>
     <string name="ts_embedded_login_explainer">Каб увайсці ў свой Tailnet, адкрыйце браўзер або скапіруйце спасылку ніжэй. Імя прылады і URL кіравання задаюцца ў наладах.</string>
     <string name="ts_embedded_copy">Капіяваць</string>

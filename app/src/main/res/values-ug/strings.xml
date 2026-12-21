@@ -125,6 +125,7 @@
     <string name="reg_registered">توردا</string>
     <string name="reg_error">خاتالىق</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">ئۆچۈك</string>
 
     <string name="provider_local_name">يەرلىك PBX / LAN</string>
@@ -228,6 +229,7 @@
     <string name="ts_embedded_needs_login">بۇ ئۈسكۈنىنى Tailnet غا باغلاش ئۈچۈن كىرىڭ</string>
     <string name="ts_embedded_connected">ئۇلاندى (%1$s) • VPN ئورنى بىكار</string>
     <string name="ts_embedded_error">خاتالىق: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">ئۆچۈك (سىستېما VPN ئىشلىتىلىۋاتىدۇ)</string>
     <string name="ts_embedded_sign_in">كىرىش</string>
     <string name="ts_embedded_login_explainer">Tailnet ىڭىزغا كىرىش ئۈچۈن توركۆرگۈنى ئېچىڭ ياكى تۆۋەندىكى ئۇلانمىنى كۆچۈرۈڭ. ئۈسكۈنە ھوسىت نامى ۋە كونترول URL ى تەڭشەكتە بەلگىلىنىدۇ.</string>
     <string name="ts_embedded_copy">كۆچۈرۈش</string>

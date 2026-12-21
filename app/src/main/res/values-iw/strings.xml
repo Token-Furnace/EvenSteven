@@ -127,6 +127,7 @@
     <string name="reg_registered">מחובר</string>
     <string name="reg_error">שגיאה</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">מושבת</string>
 
     <string name="provider_local_name">מרכזיה מקומית / LAN</string>
@@ -236,6 +237,7 @@
     <string name="ts_embedded_needs_login">התחבר כדי לקשר מכשיר זה ל-Tailnet שלך</string>
     <string name="ts_embedded_connected">מחובר (%1$s) • ללא שימוש ב-VPN</string>
     <string name="ts_embedded_error">שגיאה: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">כבוי (VPN מערכת בשימוש)</string>
     <string name="ts_embedded_sign_in">התחבר</string>
     <string name="ts_embedded_login_explainer">כדי להתחבר ל-Tailnet שלך, פתח את הדפדפן או העתק את הקישור שלמטה. שם המארח של המכשיר וכתובת ה-control מוגדרים בהגדרות.</string>
     <string name="ts_embedded_copy">העתק</string>

@@ -26,6 +26,12 @@ val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "t
 // The default build never sets it and stays behavior-identical.
 val engineFree = providers.gradleProperty("engineFree").isPresent
 
+// Issue #44: opt-in staging of the pinned libbaresip payload for baresip-capable
+// lab/proof builds. The default and Play base stay .so-free (AGENTS.md
+// modularity; scripts/check_base_modules.py whitelist untouched), and an
+// engine-free build never reads it.
+val baresipNative = providers.gradleProperty("baresipNative").isPresent
+
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
 // Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
@@ -48,8 +54,9 @@ val withoutEmbeddedTailscale =
 // scripts/test_feature_flags.py). Absent or =false = OFF, so the
 // free/default build has no com.google.firebase / com.google.android.gms
 // artifact (scripts/check_dep_guard.py proves it); bare -PgooglePush
-// (empty value) and =true = ON (documented bare opt-in preserved); any
-// other value is rejected. settings.gradle.kts additionally rejects the
+// (empty value) and =true = ON (any case, ignoreCase = true; documented
+// bare opt-in preserved); =false = OFF same as absent; any other value
+// is rejected. settings.gradle.kts additionally rejects the
 // fdroidWithoutAmr=true + Google-ON combination before configuring.
 val googlePushRaw = providers.gradleProperty("googlePush").orNull
 val googlePush = when {
@@ -245,6 +252,14 @@ android {
                 java.srcDir("src/engineFull/java")
                 resources.srcDir("src/engineFull/resources")
             }
+            if (!engineFree && baresipNative) {
+                // Issue #44: scripts/build-baresip.sh output (gitignored,
+                // never committed - .gitignore:19) is otherwise consumed by
+                // nothing: :engine-baresip is a java-library, so AGP never
+                // sees its jniLibs. Opt-in only: the default base APK/AAB
+                // must stay .so-free (AGENTS.md, #44 dep-guard).
+                jniLibs.srcDir("../engine-baresip/src/main/jniLibs")
+            }
         }
         getByName("test") {
             if (!engineFree) {
@@ -334,9 +349,11 @@ dependencies {
     implementation(project(":feature-push"))
     implementation(project(":feature-push-android"))
     if (googlePush) {
-        // Optional Google push transport: the module is only in the build
-        // with -PgooglePush (settings.gradle.kts), and this line is only
-        // evaluated then, so the free build can never resolve it.
+        // Optional Google push transport: the module is in the build only
+        // when the switch is ON (bare/empty or =true; settings.gradle.kts),
+        // and this line is only evaluated then, so the free build (absent
+        // or =false) can never resolve it. Invalid values are rejected at
+        // configuration before this block runs.
         implementation(project(":feature-push-google"))
     }
     implementation(project(":data"))

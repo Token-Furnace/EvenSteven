@@ -1,6 +1,10 @@
 package org.evensteven.phone
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +15,8 @@ import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryContext
+import org.evensteven.phone.sip.SipDiagMarker
+import org.evensteven.phone.sip.SipDiagnostics
 import org.evensteven.phone.sip.SipEngineFactoryProvider
 import org.evensteven.phone.sip.resolve
 import org.evensteven.phone.sip.resolveTurn
@@ -55,6 +61,7 @@ import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,6 +125,20 @@ class EvenStevenApp : Application() {
 
     /** Latest committed feature read model (issue #13 activation wiring). */
     val featureReadModel = MutableStateFlow(FeatureReadModel(emptyList()))
+
+    /**
+     * Issue #755 REDIRECT: ONE engine-neutral diagnostics recorder shared by
+     * both engines and the app-side clocks. It emits through the existing SIP
+     * log convention (coordinator ring, gated by its own setting); there is no
+     * new logging framework. Instrumentation only: it changes no behavior.
+     */
+    val sipDiagnostics: SipDiagnostics by lazy {
+        SipDiagnostics(emit = { record ->
+            val line = record.render()
+            if (BuildConfig.DEBUG) Log.i("EvenStevenSipDiag", line)
+            if (::callCoordinator.isInitialized) callCoordinator.onSipLog(line)
+        })
+    }
 
     val cellularCallManager: CellularCallManager
         get() = callCoordinator.cellularCallManager
@@ -195,6 +216,7 @@ class EvenStevenApp : Application() {
         prepareTrustStore = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         // Opaque host handle: the contract module has no Android import.
         applicationContext = this,
+        diagnostics = sipDiagnostics,
     )
 
     /**
@@ -321,6 +343,19 @@ class EvenStevenApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Issue #755 REDIRECT: screen-off is one of the 7.6 idle dimensions.
+        ContextCompat.registerReceiver(
+            this,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                        sipDiagnostics.mark(SipDiagMarker.SCREEN_OFF)
+                    }
+                }
+            },
+            IntentFilter(Intent.ACTION_SCREEN_OFF),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         settingsRepository = SettingsRepository(this)
         // Debug-only EvenStevenEvent stream (issue #489): effective gate is
         // DEBUG && persisted master switch, consulted per emission. Release inert.
@@ -414,6 +449,7 @@ class EvenStevenApp : Application() {
                 if (::callCoordinator.isInitialized) callCoordinator.onSipLog(line)
             },
             onRunningChanged = { running ->
+                sipDiagnostics.tunnel(running, "embedded-tsnet")
                 if (::callCoordinator.isInitialized) {
                     callCoordinator.onSipLog(
                         if (running) "Embedded Tailscale ready — syncing SIP accounts"
@@ -507,6 +543,8 @@ class EvenStevenApp : Application() {
 
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->
+            sipDiagnostics.tunnel(connected, "vpn-monitor")
+            sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
             mainHandler.post {
                 callCoordinator.onSipLog(
                     if (connected) "Tailscale VPN connected — refreshing SIP registrations"

@@ -70,7 +70,10 @@ class LinphoneEngine(
     // Issue #365: whether the embedded Tailscale node is RUNNING right now.
     // Default false keeps the remedy hint silent until the coordinator wires
     // it to EmbeddedTailscaleManager.status.value.isRunning.
-    private val embeddedTailscaleRunningProvider: () -> Boolean = { false }
+    private val embeddedTailscaleRunningProvider: () -> Boolean = { false },
+    // Issue #755 REDIRECT: instrumentation sink (shared with baresip and fed
+    // at the same seams). Null = no diagnostics, no behavior change.
+    private val diagnostics: SipDiagnostics? = null,
 ) : SipEngine {
 
     // Retained for AudioManager communication-device release (BT-SCO
@@ -597,6 +600,7 @@ class LinphoneEngine(
     override fun refreshRegistrations() {
         if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         log("Refreshing SIP registrations")
+        accounts.keys.forEach { diagnostics?.refreshRequested(it, RefreshTrigger.APP_REFRESH) }
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -612,6 +616,7 @@ class LinphoneEngine(
      */
     override fun onAppForeground() {
         if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
+        accounts.keys.forEach { diagnostics?.refreshRequested(it, RefreshTrigger.FOREGROUND) }
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -639,6 +644,7 @@ class LinphoneEngine(
     override fun onNetworkAvailable() {
         if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (accounts.isEmpty()) return
+        accounts.keys.forEach { diagnostics?.refreshRequested(it, RefreshTrigger.NETWORK_CHANGE) }
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -663,6 +669,7 @@ class LinphoneEngine(
 
     override fun onPushWake() {
         if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
+        accounts.keys.forEach { diagnostics?.refreshRequested(it, RefreshTrigger.PUSH_WAKE) }
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -781,6 +788,8 @@ class LinphoneEngine(
             runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             runCatching { encryptionTerminateRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             runCatching { core.terminateAllCalls() }
+            // Issue #755: this teardown ends every transport by lifetime, not policy.
+            runCatching { diagnostics?.engineShutdown("linphone") }
             runCatching { removeAll() }
             runCatching { core.removeListener(coreListener) }
             val stopSucceeded = runCatching { core.stop() }.isSuccess
@@ -903,6 +912,8 @@ class LinphoneEngine(
 
         accounts[acc.id] = linAccount
         accountMeta[acc.id] = acc
+        // Issue #755: per-account route/expiry record for tunnel correlation.
+        diagnostics?.accountApplied("linphone", acc)
         registrationFields[acc.id] = fields
         registrationEvidence.remove(acc.id)
         if (embeddedRelayPort != null && embeddedRelayPort > 0) {
@@ -936,6 +947,8 @@ class LinphoneEngine(
     }
 
     private fun removeAccount(id: String) {
+        // Issue #755: the app itself ends this account's transport.
+        diagnostics?.accountRemoved(id)
         cancelRecovery(id)
         consecutive503Failures.remove(id)
         relayedAccountIds.remove(id)
@@ -1175,6 +1188,8 @@ class LinphoneEngine(
         }
 
         log("Registration ${state.name} ${if (code > 0) "$code " else ""}".trim())
+        // Issue #755: engine-neutral record at the same seam the UI sees.
+        diagnostics?.registrationChanged("linphone", id, mapped, detail)
         listener.onRegistrationChanged(AccountStatus(id, mapped, detail))
     }
 

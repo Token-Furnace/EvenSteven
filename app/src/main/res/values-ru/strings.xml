@@ -136,6 +136,7 @@
     <string name="reg_registered">В сети</string>
     <string name="reg_error">Ошибка</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Выключено</string>
 
     <!-- Провайдеры -->
@@ -249,6 +250,7 @@
     <string name="ts_embedded_needs_login">Войдите в браузере, чтобы привязать устройство к Tailnet</string>
     <string name="ts_embedded_connected">Подключено (%1$s) • VPN-слот свободен</string>
     <string name="ts_embedded_error">Ошибка: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Выключено (используется системный VPN)</string>
     <string name="ts_embedded_sign_in">Войти</string>
     <string name="ts_embedded_login_explainer">Чтобы войти в свой Tailnet, откройте браузер или скопируйте ссылку ниже. Имя хоста устройства и URL контроллера задаются в настройках.</string>
     <string name="ts_embedded_copy">Копировать</string>

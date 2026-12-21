@@ -445,7 +445,10 @@ fun LinesAndSettingsSheet(
                         editingSip = it
                         isCreatingSip = true
                     },
-                    onDeleteClick = onDeleteSipAccount
+                    onDeleteClick = onDeleteSipAccount,
+                    // Issue #752: same enable path as the Network card switch.
+                    onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
+                    builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
                 )
                 MessageServerRow(acc)
             }
