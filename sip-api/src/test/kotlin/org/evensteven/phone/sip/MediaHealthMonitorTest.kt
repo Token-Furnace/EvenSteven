@@ -263,12 +263,18 @@ class MediaHealthMonitorTest {
         MediaHealthMonitor(interruptAfterMs = 18_000L, confirmLossAfterMs = 12_000L)
     }
 
-    private fun snapshot(packets: Int, bytes: Int, rtcpKbps: Float = 0f) = SipCallStatsSnapshot(
+    private fun snapshot(
+        packets: Int,
+        bytes: Int,
+        rtcpKbps: Float = 0f,
+        rtcpRecent: Boolean = false,
+    ) = SipCallStatsSnapshot(
         remotePeer = "", sipCallId = "", audioCodec = "PCMU", audioSampleRateHz = 8_000,
         videoCodec = "", encryption = "None", downloadKbps = 0f, uploadKbps = 0f,
         packetsRecv = packets, packetsSent = 0, bytesRecv = bytes, bytesSent = 0,
         lossRateRxPercent = 0f, lossRateTxPercent = 0f, discardedPackets = 0,
         jitterMs = 0f, roundTripMs = 0f, rtcpDownloadKbps = rtcpKbps,
+        rtcpRecent = rtcpRecent,
     )
 
     @Test
@@ -281,5 +287,27 @@ class MediaHealthMonitorTest {
             MediaActivitySample(rxPackets = 5L, rxBytes = 100L, rtcpActive = true),
             snapshot(packets = 5, bytes = 100, rtcpKbps = 2.5f).toMediaActivitySample(),
         )
+    }
+
+    @Test
+    fun snapshotRtcpReportFreshnessCountsAsEvidenceWithoutABandwidth() {
+        // Baresip path: no RTCP RX bandwidth exists, only proof that a new
+        // RTCP report was observed. It must count exactly like the
+        // Linphone sliding-window bandwidth and never be faked into it.
+        assertEquals(
+            MediaActivitySample(rxPackets = 5L, rxBytes = 100L, rtcpActive = true),
+            snapshot(packets = 5, bytes = 100, rtcpRecent = true).toMediaActivitySample(),
+        )
+    }
+
+    @Test
+    fun staleRtcpReportIsNotEvidence() {
+        val m = monitor()
+        m.start(0L)
+        m.onSample(0L, sample(packets = 7))
+        // Frozen RTP and no recent RTCP: the absence clock runs.
+        assertEquals(MediaHealthState.ESTABLISHED, m.onSample(11_000L, sample(packets = 7)))
+        assertEquals(MediaHealthState.MEDIA_INTERRUPTED, m.onSample(13_000L, sample(packets = 7)))
+        assertEquals(MediaHealthState.CONFIRMED_CONNECTION_LOSS, m.onSample(31_000L, sample(packets = 7)))
     }
 }

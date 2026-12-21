@@ -360,7 +360,7 @@ Entries: 626
 | `incall_keypad` | toggle_tile/toggle_dtmf_keypad | R.string.keypad | tap | identical |
 | `incall_merge` | tile/merge_calls | R.string.merge | tap | cellular-only |
 | `incall_mute` | toggle_tile/toggle_mute | R.string.mute | tap | identical |
-| `incall_switch_camera` | tile/switch_camera | R.string.switch_camera | tap | sip-only |
+| `incall_switch_camera_tile` | tile/switch_camera | R.string.switch_camera | tap | sip-only |
 | `incall_video` | toggle_tile/toggle_video | R.string.video | tap | sip-only |
 
 ## incall_dtmf_keypad

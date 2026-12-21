@@ -116,7 +116,7 @@ _INCALL = frozenset(
         "incall_merge",
         "incall_hold",
         "incall_video",
-        "incall_switch_camera",
+        "incall_switch_camera_tile",
         "incall_hangup_button",
         "incall_answer_button",
         "incall_decline_button",

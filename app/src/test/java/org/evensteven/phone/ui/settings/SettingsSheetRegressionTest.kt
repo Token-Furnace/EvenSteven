@@ -14,6 +14,7 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
@@ -39,7 +40,7 @@ import org.junit.Test
  * isValidSipAccountForm, signalingProxyTypeForSave, signalingProxyPortText,
  * parseSignalingProxyPort, showsTurnRelayFields, turnRelayPortText,
  * parseTurnRelayPort, mediaRelayPolicyForSave, pushPreviewEndpoint,
- * pushSubtitleText, embeddedTailscaleStatusText.
+ * pushSubtitleText, embeddedTailscaleStatusText, sipEngineDefaultKind.
  *
  * Section 2 pins pre-existing JVM-safe helpers the sheet relies on
  * (PushConfigHelper, AudioCodecInfo parse/serialize, SimLineDescriptor /
@@ -654,6 +655,24 @@ class SettingsSheetRegressionTest {
         )
         assertEquals(EmbeddedTailscaleStatusTextKind.SYSTEM_CONNECTED, result.kind)
         assertEquals("", result.argument)
+    }
+
+    @Test
+    fun sipEngineDefaultKind_freshInstallPicksBundledDefaultOnlyWhenConstructible() {
+        // Fresh install: neither a persisted choice nor a running engine, yet
+        // first use constructs the bundled default (the registry absent
+        // default). Row selection must mirror exactly that kind, gated by the
+        // same availability rule: no default outside the constructible set.
+        assertEquals(
+            SipEngineKind.LINPHONE,
+            sipEngineDefaultKind(setOf(SipEngineKind.LINPHONE, SipEngineKind.BARESIP))
+        )
+        assertEquals(
+            SipEngineKind.LINPHONE,
+            sipEngineDefaultKind(setOf(SipEngineKind.LINPHONE))
+        )
+        assertNull(sipEngineDefaultKind(setOf(SipEngineKind.BARESIP)))
+        assertNull(sipEngineDefaultKind(emptySet()))
     }
 
     // -----------------------------------------------------------------------------------------

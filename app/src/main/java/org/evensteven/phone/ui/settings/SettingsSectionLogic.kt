@@ -449,3 +449,14 @@ fun embeddedTailscaleStatusText(
  */
 fun sipEngineLabel(kind: SipEngineKind): String =
     EngineSelection.logToken(kind).replaceFirstChar { it.uppercaseChar() }
+
+/**
+ * Effective kind when neither a persisted choice nor a running engine says
+ * otherwise: the bundled default [EngineSelection.currentKind] — the same
+ * single constant the factory registry uses as its absent default — gated by
+ * the same availability rule [EngineSelection.resolve] applies to an absent
+ * choice (the default is selected only while this build can construct it).
+ * Null when that default is not constructible here: no row is selected.
+ */
+fun sipEngineDefaultKind(available: Set<SipEngineKind>): SipEngineKind? =
+    EngineSelection.currentKind.takeIf { it in available }

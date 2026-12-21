@@ -158,8 +158,8 @@ class BaresipSipEngine(
         val contactParams: String,
         // Issue #755: monotonic timestamp of the last successful registration
         // (the only end-to-end liveness proof observable at this seam) and
-        // the dead-episode honest-state suppression flag (any native
-        // registration event clears it).
+        // the dead-episode honest-state suppression flag (only an
+        // establishing REGISTERED event clears it — checker E1 follow-up).
         var lastTrafficAtMs: Long = 0,
         var deadReported: Boolean = false,
     ) {
@@ -2029,5 +2029,6 @@ class BaresipSipEngine(
         jitterMs = jitterMs,
         roundTripMs = roundTripMs,
         iceState = iceState,
+        rtcpRecent = rtcpRecent,
     )
 }

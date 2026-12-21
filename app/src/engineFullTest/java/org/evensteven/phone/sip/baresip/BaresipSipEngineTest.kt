@@ -1815,6 +1815,8 @@ class BaresipSipEngineTest {
         assertEquals("unknown", stats.iceState)
         port.stats = port.stats!!.copy(iceState = "RelayConnection")
         assertEquals("RelayConnection", engine.getCallStats(key)!!.iceState)
+        port.stats = port.stats!!.copy(rtcpRecent = true)
+        assertTrue(engine.getCallStats(key)!!.rtcpRecent)
         assertNull(engine.getCallStats("nope"))
         port.stats = null
         assertNull(engine.getCallStats(key))

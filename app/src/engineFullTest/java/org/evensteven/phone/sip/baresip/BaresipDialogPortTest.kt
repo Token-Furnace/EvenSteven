@@ -3,6 +3,7 @@ package org.evensteven.phone.sip.baresip
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.toMediaActivitySample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -40,6 +41,8 @@ class BaresipDialogPortTest {
         var dialogStateCode = 2
         /** Emit CallEnded synchronously inside nativeHangup, like a fast native dialog. */
         var hangupEmitsEnd = false
+        var stats: NativeCallStats? = null
+        val statsQueries = mutableListOf<String>()
 
         override fun nativeMakeCall(
             accountId: String, target: String, video: Boolean, epoch: Long,
@@ -76,6 +79,11 @@ class BaresipDialogPortTest {
             return if (makeCallAvailable) reinviteCode else null
         }
 
+        override fun nativeCallStats(callId: String): NativeCallStats? {
+            statsQueries += callId
+            return stats
+        }
+
         override fun attachEventListener(listener: (BaresipNativePort.Event) -> Unit) {
             this.listener = listener
         }
@@ -104,12 +112,15 @@ class BaresipDialogPortTest {
     private lateinit var dialogPort: NativeBaresipDialogPort
     private lateinit var listener: RecordingVoipListener
     private lateinit var engine: BaresipSipEngine
+    private var nowMs = 0L
 
     @Before
     fun setUp() {
         delegate = FakeBaresipPort()
         bridge = FakeDialogBridge()
-        dialogPort = NativeBaresipDialogPort(delegate, bridge)
+        dialogPort = NativeBaresipDialogPort(
+            delegate, bridge, RtcpFreshnessTracker(nowMs = { nowMs }),
+        )
         listener = RecordingVoipListener()
         engine = BaresipSipEngine(dialogPort, listener)
     }
@@ -343,5 +354,97 @@ class BaresipDialogPortTest {
             BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE),
             dialogPort.reinviteCall("call-1"),
         )
+    }
+
+    // ---- #754 Defect A: real media statistics on the baresip path ----
+
+    private fun nativeStats(rtcpSent: Long = 0L) = NativeCallStats(
+        audioRxPackets = 120, audioRxBytes = 19_200,
+        audioTxPackets = 130, audioTxBytes = 20_800,
+        audioRxBitrate = 64_000, audioTxBitrate = 66_000,
+        audioRxErrors = 0, audioTxErrors = 0,
+        videoRxPackets = 0, videoRxBytes = 0, videoTxPackets = 0, videoTxBytes = 0,
+        videoRxBitrate = 0, videoTxBitrate = 0, videoRxErrors = 0, videoTxErrors = 0,
+        rtcpRxSent = rtcpSent, rtcpRxLost = 6, rtcpRxJitterUs = 4_500,
+        rtcpRttUs = 23_000, rtcpTxSent = 400, rtcpTxLost = 2, rtcpTxJitterUs = 1_000,
+        audioSampleRateHz = 16_000,
+    )
+
+    @Test
+    fun callStatsAreNullWithoutCapabilityOrNativeEvidence() {
+        engine.syncAccounts(listOf(account()))
+        val key = engine.makeCall("acc-1", "sip:bob@example.com")!!
+        delegate.caps = delegate.caps.copy(callStats = false)
+        assertNull(dialogPort.callStats(key))
+        assertTrue("capability gate must precede the bridge", bridge.statsQueries.isEmpty())
+
+        delegate.caps = delegate.caps.copy(callStats = true)
+        bridge.stats = null
+        assertNull(dialogPort.callStats(key))
+        assertEquals(listOf(key), bridge.statsQueries)
+    }
+
+    @Test
+    fun callStatsMapOnlyRealCountersAndStayHonestAboutTheRest() {
+        engine.syncAccounts(listOf(account()))
+        val key = engine.makeCall("acc-1", "sip:bob@example.com")!!
+        bridge.stats = nativeStats(rtcpSent = 10)
+
+        val stats = dialogPort.callStats(key)!!
+        assertEquals(120, stats.packetsRecv)
+        assertEquals(19_200, stats.bytesRecv)
+        assertEquals(130, stats.packetsSent)
+        assertEquals(20_800, stats.bytesSent)
+        assertEquals(64.0f, stats.downloadKbps)
+        assertEquals(66.0f, stats.uploadKbps)
+        assertEquals(16_000, stats.audioSampleRateHz)
+        assertEquals(4.5f, stats.jitterMs)
+        assertEquals(23.0f, stats.roundTripMs)
+        // 6 lost out of 10 received = 37.5 %.
+        assertEquals(37.5f, stats.lossRateRxPercent)
+        // No invented codec/peer/encryption/ICE claims.
+        assertEquals("", stats.remotePeer)
+        assertEquals("", stats.sipCallId)
+        assertEquals("", stats.audioCodec)
+        assertEquals("", stats.videoCodec)
+        assertEquals("", stats.encryption)
+        assertEquals("unknown", stats.iceState)
+    }
+
+    @Test
+    fun rtcpFreshnessNeedsAChangedReportAndExpiresWithTheWindow() {
+        engine.syncAccounts(listOf(account()))
+        val key = engine.makeCall("acc-1", "sip:bob@example.com")!!
+
+        bridge.stats = nativeStats(rtcpSent = 10)
+        assertFalse("first read cannot prove freshness", dialogPort.callStats(key)!!.rtcpRecent)
+
+        nowMs += 1_000
+        bridge.stats = nativeStats(rtcpSent = 20)
+        assertTrue("changed report is fresh", dialogPort.callStats(key)!!.rtcpRecent)
+
+        // Same report: still inside the 10 s window, still fresh.
+        nowMs += 5_000
+        assertTrue(dialogPort.callStats(key)!!.rtcpRecent)
+
+        // Nothing new for longer than the window: no RTCP evidence.
+        nowMs += 15_000
+        assertFalse(dialogPort.callStats(key)!!.rtcpRecent)
+
+        // A later report re-arms it.
+        bridge.stats = nativeStats(rtcpSent = 30)
+        assertTrue(dialogPort.callStats(key)!!.rtcpRecent)
+    }
+
+    @Test
+    fun engineSnapshotCarriesRtcpFreshnessIntoMediaEvidence() {
+        engine.syncAccounts(listOf(account()))
+        val key = engine.makeCall("acc-1", "sip:bob@example.com")!!
+        bridge.stats = nativeStats(rtcpSent = 10)
+        engine.getCallStats(key)
+        nowMs += 1_000
+        bridge.stats = nativeStats(rtcpSent = 20)
+        val snapshot = engine.getCallStats(key)!!
+        assertTrue(snapshot.toMediaActivitySample().rtcpActive)
     }
 }

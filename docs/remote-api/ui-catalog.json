@@ -6253,7 +6253,7 @@
       "area": "incall-incoming"
     },
     {
-      "id": "incall_switch_camera",
+      "id": "incall_switch_camera_tile",
       "parent": "incall_control_deck",
       "kind": "tile",
       "role": "switch_camera",
@@ -17720,7 +17720,7 @@
         "click -> onEditClick(acc) -> editingSip = acc; isCreatingSip = true (opens xref_sip_account_editor_dialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:287",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:305",
       "dataSource": "SipAccount",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:389",
       "enginePaths": {

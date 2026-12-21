@@ -87,6 +87,7 @@ class InCallRegressionTest {
         localVideoEnabled: Boolean = false,
         remoteVideoEnabled: Boolean = false,
         incomingVideoOffer: Boolean = false,
+        canSwitchCamera: Boolean = false,
         isConference: Boolean = false,
         localHold: LocalHoldState = LocalHoldState.IDLE,
         remoteHold: Boolean = false
@@ -104,6 +105,7 @@ class InCallRegressionTest {
         localVideoEnabled = localVideoEnabled,
         remoteVideoEnabled = remoteVideoEnabled,
         incomingVideoOffer = incomingVideoOffer,
+        canSwitchCamera = canSwitchCamera,
         isConference = isConference,
         localHold = localHold,
         remoteHold = remoteHold
@@ -1345,7 +1347,45 @@ class InCallRegressionTest {
         )
     }
 
-    // ---------------------- video overlay: identity scrim + control auto-hide
+    // ---------------------------------------------------------------- camera-switch tile gating
+
+    @Test
+    fun switchCameraTileRequiresLocalVideoAndSwitchableEngine() {
+        // Own camera sending + a switchable engine: tile offered.
+        assertTrue(InCallLogic.shouldShowSwitchCameraTile(localVideoEnabled = true, canSwitchCamera = true))
+        // Local video off (camera paused/stopped): hidden even with 2+ devices.
+        assertFalse(InCallLogic.shouldShowSwitchCameraTile(localVideoEnabled = false, canSwitchCamera = true))
+        // Single camera / no switch capability: hidden even with local video on.
+        assertFalse(InCallLogic.shouldShowSwitchCameraTile(localVideoEnabled = true, canSwitchCamera = false))
+        // Neither: hidden.
+        assertFalse(InCallLogic.shouldShowSwitchCameraTile(localVideoEnabled = false, canSwitchCamera = false))
+    }
+
+    @Test
+    fun switchCameraTileCallOverloadDelegates() {
+        assertFalse(InCallLogic.shouldShowSwitchCameraTile(null))
+        assertTrue(
+            InCallLogic.shouldShowSwitchCameraTile(
+                unifiedCall(localVideoEnabled = true, canSwitchCamera = true)
+            )
+        )
+        assertFalse(
+            InCallLogic.shouldShowSwitchCameraTile(
+                unifiedCall(localVideoEnabled = false, canSwitchCamera = true)
+            )
+        )
+        assertFalse(
+            InCallLogic.shouldShowSwitchCameraTile(
+                unifiedCall(localVideoEnabled = true, canSwitchCamera = false)
+            )
+        )
+        // Held call: local video is paused while held, so the gate stays closed.
+        assertFalse(
+            InCallLogic.shouldShowSwitchCameraTile(
+                unifiedCall(localVideoEnabled = false, canSwitchCamera = true, localHold = LocalHoldState.HELD)
+            )
+        )
+    }
 
     /** WCAG 2.x relative luminance of one 8-bit sRGB channel. */
     private fun channelLuminance(value: Int): Double {

@@ -87,5 +87,12 @@ data class SipCallStatsSnapshot(
 
     /** Active preview/capture definition when reported (Linphone `Core.currentPreviewVideoDefinition`). */
     val cameraWidth: Int? = null,
-    val cameraHeight: Int? = null
+    val cameraHeight: Int? = null,
+
+    // True when the engine observed a new RTCP report since the previous
+    // sample (#754 media-activity policy reads this as "RTCP received
+    // recently"). Engines that can report an RTCP RX bandwidth leave this
+    // false and use [rtcpDownloadKbps] instead; an engine with neither has
+    // no RTCP evidence. Never a peer address or identity.
+    val rtcpRecent: Boolean = false
 )
