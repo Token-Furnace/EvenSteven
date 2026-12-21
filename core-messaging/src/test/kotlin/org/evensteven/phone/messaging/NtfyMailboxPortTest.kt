@@ -407,7 +407,19 @@ class NtfyMailboxPortTest {
     @Test
     fun `default http refuses plain http to a remote host without any request`() {
         assertNull(UrlConnectionMailboxHttp.get("http://example.invalid/topic/json", 1024))
-        assertNull(UrlConnectionMailboxHttp.get("http://127.0.0.1:1/x", 0))
+        // 127.0.0.2 is not a local test host: the rule must refuse it before any
+        // request, so a listener bound to 127.0.0.2 must never see the path. If the
+        // host rule were removed the request would reach it and the test would fail.
+        val seen = mutableListOf<String>()
+        val remote = HttpServer.create(InetSocketAddress("127.0.0.2", 0), 0)
+        remote.createContext("/") { exchange -> seen += exchange.requestURI.path; exchange.sendResponseHeaders(404, -1) }
+        remote.start()
+        try {
+            assertNull(UrlConnectionMailboxHttp.get("http://127.0.0.2:${remote.address.port}/x", 1024))
+        } finally {
+            remote.stop(0)
+        }
+        assertTrue(seen.none { it == "/x" }, "plain http to a remote host must be refused without any request")
     }
 
     @Test

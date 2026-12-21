@@ -85,5 +85,15 @@ class MailboxTopicTest {
         assertNotNull(address)
         assertTrue(address!!.startsWith("https://ntfy.example/"))
         assertFalse(address.contains('?'))
+        val polled = mutableListOf<String>()
+        val port = NtfyMailboxPort(address, "+12265550100", object : MailboxHttp {
+            override fun get(url: String, maxBytes: Int): ByteArray? {
+                polled += url
+                return null
+            }
+        })
+        port.fetch("")
+        assertTrue(polled.isNotEmpty(), "the port constructor must accept the generated address and poll it")
+        assertTrue(polled.first().contains("/json?poll=1&since=all"), polled.toString())
     }
 }
