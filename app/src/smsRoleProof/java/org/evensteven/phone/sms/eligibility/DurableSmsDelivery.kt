@@ -138,8 +138,9 @@ internal class DurableSmsDelivery(
     private val postSavedAlert: (String) -> AlertOutcome,
 ) {
     fun deliver(complete: IntakeOutcome.Complete): DurableDeliveryResult {
-        if (!roleHeld("delivery")) {
-            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST, f = mapOf("category" to "delivery"))
+        val entryGate = role.checkHeldWithError("delivery", log)
+        if (entryGate.check != GateCheck.HELD) {
+            FlightSmsRxRecorder.emitRoleGateExit(entryGate, SmsRxCode.EXIT_ROLE_LOST, "delivery", log = log)
             return roleLost(null)
         }
         val identity = complete.wireIdentity ?: run {
@@ -181,8 +182,9 @@ internal class DurableSmsDelivery(
         )
 
         val verifiedId = try {
-            if (!roleHeld("delivery")) {
-                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "delivery", "wire_identity" to identity))
+            val preFindGate = roleGateNow()
+            if (preFindGate.check != GateCheck.HELD) {
+                FlightSmsRxRecorder.emitRoleGateExit(preFindGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "delivery", mapOf("wire_identity" to identity), log)
                 return roleLost(identity)
             }
             val existing = gateway.findProviderId(message)
@@ -194,29 +196,32 @@ internal class DurableSmsDelivery(
                     FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_ROW_EXISTS, f = mapOf("provider_row_id" to existing))
                     null
                 }
-                !roleHeld("delivery") -> {
-                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "delivery", "wire_identity" to identity))
-                    return roleLost(identity)
-                }
-                !journal.beginAttempt(identity) -> {
-                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ATTEMPT_REFUSED, f = mapOf("wire_identity" to identity))
-                    null
-                }
-                !roleHeld("delivery") -> {
-                    FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "delivery", "wire_identity" to identity))
-                    return roleLost(identity)
-                }
                 else -> {
-                    val inserted = gateway.insert(message)
-                    when (inserted) {
-                        is ProviderInsert.Inserted -> inserted.providerId
-                        is ProviderInsert.Duplicate -> {
-                            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_ROW_EXISTS, f = mapOf("reason" to "duplicate"))
-                            null
+                    val preBeginGate = roleGateNow()
+                    if (preBeginGate.check != GateCheck.HELD) {
+                        FlightSmsRxRecorder.emitRoleGateExit(preBeginGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "delivery", mapOf("wire_identity" to identity), log)
+                        return roleLost(identity)
+                    }
+                    if (!journal.beginAttempt(identity)) {
+                        FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ATTEMPT_REFUSED, f = mapOf("wire_identity" to identity))
+                        null
+                    } else {
+                        val postBeginGate = roleGateNow()
+                        if (postBeginGate.check != GateCheck.HELD) {
+                            FlightSmsRxRecorder.emitRoleGateExit(postBeginGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "delivery", mapOf("wire_identity" to identity), log)
+                            return roleLost(identity)
                         }
-                        is ProviderInsert.Failed -> {
-                            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_INSERT_FAILED, f = mapOf("reason" to inserted.reason))
-                            null
+                        val inserted = gateway.insert(message)
+                        when (inserted) {
+                            is ProviderInsert.Inserted -> inserted.providerId
+                            is ProviderInsert.Duplicate -> {
+                                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_ROW_EXISTS, f = mapOf("reason" to "duplicate"))
+                                null
+                            }
+                            is ProviderInsert.Failed -> {
+                                FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_INSERT_FAILED, f = mapOf("reason" to inserted.reason))
+                                null
+                            }
                         }
                     }
                 }
@@ -230,8 +235,9 @@ internal class DurableSmsDelivery(
             FlightSmsRxRecorder.emit(SmsRxCode.EXIT_PROVIDER_IDENTITY, f = FlightSmsRxRecorder.exceptionFields(e))
             null
         }
-        if (!roleHeld("delivery")) {
-            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "delivery", "wire_identity" to identity))
+        val afterInsertGate = roleGateNow()
+        if (afterInsertGate.check != GateCheck.HELD) {
+            FlightSmsRxRecorder.emitRoleGateExit(afterInsertGate, SmsRxCode.EXIT_ROLE_LOST_MIDWAY, "delivery", mapOf("wire_identity" to identity), log)
             return roleLost(identity)
         }
         if (verifiedId == null || verifiedId <= 0) {
@@ -282,9 +288,13 @@ internal class DurableSmsDelivery(
         }
         var alerted = false
         if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT && allowedByPolicy) {
-            if (!roleHeld("delivery")) {
-                suppressReason = "role_lost"
-            } else {
+            val alertGate = roleGateNow()
+            suppressReason = when {
+                alertGate.check == GateCheck.EXCEPTION -> "gate_exception"
+                alertGate.check != GateCheck.HELD -> "role_lost"
+                else -> null
+            }
+            if (suppressReason == null) {
                 val outcome = try {
                     postSavedAlert(identity)
                 } catch (e: RuntimeException) {
@@ -328,14 +338,8 @@ internal class DurableSmsDelivery(
             else -> "policy"
         }
 
-    private fun roleHeld(category: String): Boolean = when (role.checkHeld(category, log)) {
-        GateCheck.HELD -> true
-        GateCheck.ROLE_LOST -> {
-            log.logSafely("ROLE_LOST category=$category")
-            false
-        }
-        GateCheck.EXCEPTION -> false // gate_exception already logged by checkHeld
-    }
+    /** One role check with its error, for the gate-exit records (spec B.5). */
+    private fun roleGateNow(): GateCheckResult = role.checkHeldWithError("delivery", log)
 
     private fun roleLost(identity: String?, logRoleLost: Boolean = false): DurableDeliveryResult {
         if (identity != null) journal.suppressAlert(identity)

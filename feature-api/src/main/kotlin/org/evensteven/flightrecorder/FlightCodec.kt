@@ -71,7 +71,9 @@ object FlightCodec {
                 for ((k, v) in value) {
                     if (!first) sb.append(',')
                     first = false
-                    sb.append(escapeJsonString(k?.toString() ?: ""))
+                    val key = k?.toString() ?: ""
+                    refuseCredentialKey(key)
+                    sb.append(escapeJsonString(key))
                     sb.append(':')
                     encodeValue(sb, v)
                 }
@@ -80,6 +82,24 @@ object FlightCodec {
             else -> throw FlightCodecException("unsupported f value of type ${value::class.java.name}")
         }
     }
+
+    /**
+     * Credential field names are refused BY CONSTRUCTION (spec B.2: the event API
+     * has no field type that takes a credential): an `f` key that names a
+     * credential makes the whole event unencodable, so a credential can never
+     * reach a record through a field that says what it is. Exact keys only;
+     * every production field name is untouched.
+     */
+    private fun refuseCredentialKey(key: String) {
+        if (key in CREDENTIAL_KEYS) throw FlightCodecException("credential field refused by construction: '$key'")
+    }
+
+    private val CREDENTIAL_KEYS = setOf(
+        "password", "passwd", "secret", "token", "pin", "credential", "authorization",
+        "proxy_authorization", "www_authenticate", "proxy_authenticate", "auth",
+        "access_token", "refresh_token", "api_key", "webpush_key", "push_token",
+        "turn_password", "signaling_proxy_password", "sip_password", "auth_password",
+    )
 
     private fun appendNumber(sb: StringBuilder, value: Number) {
         when (value) {
