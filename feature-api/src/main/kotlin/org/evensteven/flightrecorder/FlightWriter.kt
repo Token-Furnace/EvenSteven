@@ -162,7 +162,7 @@ class FlightWriter(
         // seq is already stamped by offerStamped under the offer lock; never re-stamp.
         val line = FlightCodec.encodeLine(event)
         emitLine(event, line)
-        if (isUrgent(stamped.src)) {
+        if (isUrgent(event.src)) {
             flushNow(fsyncToo = true)
             eventsSinceFlush = 0
         } else {
