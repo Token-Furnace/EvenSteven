@@ -403,7 +403,12 @@ def main(argv: list[str]) -> int:
 
         adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT, check=True)
         registrar = SipLabRegistrar(port=PORT, log=lambda line: log("sip: " + line))
-        registrar.start()
+        try:
+            registrar.start()
+        except OSError as error:
+            raise SetupError(
+                "cannot listen on 127.0.0.1:%d (%s); a previous proof may still hold it "
+                "- stop it or pass --port" % (PORT, error))
         try:
             return prove(args)
         finally:
