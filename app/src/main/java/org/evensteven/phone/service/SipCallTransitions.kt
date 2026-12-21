@@ -1052,10 +1052,14 @@ object SipCallTransitions {
     )
 
     /**
-     * #833: mapping pinned from the research rows. Observations come from
-     * app-side callbacks only (180 Ringing / 183 early media); 100 Trying
-     * alone emits no callback, so absence is honest "no ringing/early-media
-     * observed". blame is never phone/app for these classes.
+     * #833: mapping pinned from the research rows (INTERIM DRAFT per lane
+     * ruling: wording templates PENDING-SHRI-RULING via #833 comment
+     * 7924075973 - plumbing stays, wording/retry copy finalized only after
+     * the ruling; classKey/enums here are contract keys, not user wording).
+     * Observations come from app-side callbacks only (180 Ringing / 183 early
+     * media); 100 Trying alone emits no callback, so absence is honest
+     * "no ringing/early-media observed". blame is never phone/app for these
+     * classes.
      */
     fun noFinalResponseClass(
         lastProvisionalCodes: List<Int>,
@@ -1144,7 +1148,7 @@ typealias VideoStateResult = SipCallTransitions.VideoStateResult
 typealias ToggleVideoResult = SipCallTransitions.ToggleVideoResult
 typealias VideoUpgradeResult = SipCallTransitions.VideoUpgradeResult
 
-/** #833 svc-e: mapping-row retryAdvice vocabulary for the timeout class enums. */
+/** #833 svc-e: mapping-row retryAdvice vocabulary for the timeout class enums (INTERIM DRAFT rows, PENDING-SHRI-RULING). */
 private fun SipCallTransitions.RetryAdvice.rowRetryAdvice(): String = when (this) {
     SipCallTransitions.RetryAdvice.retryNow -> "retry-now"
     SipCallTransitions.RetryAdvice.retryLater -> "retry-later"
