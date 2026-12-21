@@ -489,8 +489,8 @@ object FlightRecorderHooks {
         sub: Int? = null,
         slot: Int? = null,
         id: String? = null,
-    ) {
-        val p = platform ?: return
+    ): Boolean {
+        val p = platform ?: return false
         val e = FlightEvent(
             seq = 0L,
             wall = FlightWall.formatUtcMs(p.nowWallMs()),
@@ -504,11 +504,12 @@ object FlightRecorderHooks {
             id = id,
             f = f,
         )
-        val w = writer ?: return
-        if (!recording) return // a callback already in flight during stop() must not emit (spec B.6)
+        val w = writer ?: return false
+        if (!recording) return false // a callback already in flight during stop() must not emit (spec B.6)
         if (isStateTrigger(e)) { pokeSnapshotRefresh(); buildStateRecord("event") } // inline before the offer: ordering is deterministic
-        w.offer(e)
+        val accepted = w.offer(e)
         afterRecorded(e)
+        return accepted
     }
 
     private fun afterRecorded(e: FlightEvent) {
@@ -758,7 +759,9 @@ object FlightRecorderHooks {
         val news = infos.filter { it.timestamp > lastSeen }
         var maxSeen = lastSeen
         infos.forEach { if (it.timestamp > maxSeen) maxSeen = it.timestamp }
-        // oldest first: chronological proc/EXIT records
+        // oldest first: chronological proc/EXIT records; every offer's acceptance is
+        // tracked - a queue-full drop must never mark an exit seen-unwritten (spec B.3)
+        var accepted = 0
         news.reversed().forEach { info ->
             val traceName = saveTrace(p, info)
             val f = mutableMapOf<String, Any?>(
@@ -772,13 +775,20 @@ object FlightRecorderHooks {
                 "process" to info.processName,
             )
             if (traceName != null) f["trace"] = traceName
-            emit(src = FlightSource.PROC, code = ProcCode.EXIT, f = f)
+            if (emit(src = FlightSource.PROC, code = ProcCode.EXIT, f = f)) accepted++
         }
-        // Persist maxSeen only after the proc records have left the caller: flush best
-        // effort first so a full queue (or a kill before drain) cannot mark exits seen
-        // that were never written (spec B.3 exit history re-emitted until seen-written).
-        writer?.flush()
-        runCatching { stateFile.writeText(maxSeen.toString()) }
+        // Persist maxSeen only after the proc/EXIT records are durably on disk: flush()
+        // offers an async marker, not a barrier, so a full queue or a kill before drain
+        // could lose proc/EXIT records while maxSeen already advanced (spec B.3 one
+        // proc/EXIT per new exit since the last seen timestamp, re-emitted until
+        // seen-written). flushAwait() drains synchronously before the write; and maxSeen
+        // advances only for records actually offered accepted - any dropped offer in
+        // this batch, or a barrier that could not drain, leaves maxSeen at lastSeen so
+        // the exits are re-emitted on the next start instead of marked seen-unwritten
+        // (fail-safe: never advance past a record that was not written).
+        val drained = if (news.isEmpty()) true else writer?.flushAwait() == true
+        val safeMax = if (news.isNotEmpty() && accepted == news.size && drained) maxSeen else lastSeen
+        runCatching { stateFile.writeText(safeMax.toString()) }
     }
 
     private fun saveTrace(p: FlightPlatform, info: FlightExitInfo): String? {

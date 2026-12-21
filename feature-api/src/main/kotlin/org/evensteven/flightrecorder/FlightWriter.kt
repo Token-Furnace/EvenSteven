@@ -6,8 +6,11 @@ import java.io.FileOutputStream
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.LockSupport
 
 /**
  * Bounded single-thread writer (issue #744 slice 1, spec B.3).
@@ -49,6 +52,10 @@ class FlightWriter(
     private val queue: ArrayBlockingQueue<FlightEvent> = ArrayBlockingQueue(queueCapacity)
     private val droppedTotal = AtomicLong(0L)
     private val pendingDrop = AtomicLong(0L)
+    /** This call's barrier marker, released exactly when the writer loop consumes it. */
+    private val awaitMarkerRef = AtomicReference<FlightEvent?>(null)
+    /** Latch counted down exactly when this call's barrier marker was consumed. */
+    private val awaitMarkerLatch = AtomicReference<CountDownLatch?>(null)
     /** id -> on-disk seq, filled at write time (spec B.2 seq is part of event identity). */
     private val writtenSeqById = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -120,6 +127,62 @@ class FlightWriter(
         queue.offer(FLUSH_MARKER)
     }
 
+    /**
+     * Synchronous drain barrier (spec B.3 exit-history maxSeen): offers a barrier
+     * marker and waits until the writer has consumed it - the queue is FIFO and
+     * single consumer, so a consumed marker means every event offered before the
+     * call is already written and flushed - and until the queue is drained, then
+     * flushes. Returns false when the marker could not even be offered (queue full)
+     * or the wait timed out: the caller must then treat buffered records as not
+     * durable and must not persist a seen-mark that assumes they are on disk.
+     */
+    fun flushAwait(timeoutMs: Long = 5000): Boolean {
+        if (Thread.currentThread() == thread) {
+            flushNow(fsyncToo = true)
+            return true
+        }
+        val marker = FlightEvent(
+            seq = Long.MIN_VALUE,
+            wall = "",
+            mono = 0L,
+            boot = 0L,
+            pid = 0,
+            src = FlightSource.RECORDER,
+            code = RecorderCode.MARK,
+            f = emptyMap(),
+        )
+        val latch = CountDownLatch(1)
+        awaitMarkerRef.set(marker)
+        awaitMarkerLatch.set(latch)
+        if (!queue.offer(marker)) {
+            awaitMarkerRef.compareAndSet(marker, null)
+            awaitMarkerLatch.compareAndSet(latch, null)
+            return false
+        }
+        try {
+            if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                awaitMarkerRef.compareAndSet(marker, null)
+                awaitMarkerLatch.compareAndSet(latch, null)
+                return false
+            }
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            awaitMarkerRef.compareAndSet(marker, null)
+            awaitMarkerLatch.compareAndSet(latch, null)
+            return false
+        }
+        // drain: events offered behind this barrier's marker are not this call's
+        // concern, but the queue must be empty before the flush so the flush does
+        // not overtake anything still queued ahead of it
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (!queue.isEmpty()) {
+            if (System.nanoTime() >= deadline) return false
+            LockSupport.parkNanos(1_000_000L)
+        }
+        flushNow(fsyncToo = true)
+        return true
+    }
+
     // ------------------------------------------------------------------
     // writer loop
     // ------------------------------------------------------------------
@@ -134,6 +197,16 @@ class FlightWriter(
                 }
                 if (event === FLUSH_MARKER) {
                     flushNow(fsyncToo = false)
+                    continue
+                }
+                if (event.seq == Long.MIN_VALUE && event.code == RecorderCode.MARK && event !== FLUSH_MARKER) {
+                    // barrier marker (per call): flush durably, then release exactly this
+                    // call's latch - a stale marker from a timed-out call never matches
+                    flushNow(fsyncToo = true)
+                    if (awaitMarkerRef.get() === event) {
+                        awaitMarkerRef.set(null)
+                        awaitMarkerLatch.getAndSet(null)?.countDown()
+                    }
                     continue
                 }
                 try {
