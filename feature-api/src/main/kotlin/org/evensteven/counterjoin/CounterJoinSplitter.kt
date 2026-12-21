@@ -214,6 +214,18 @@ class CounterJoinSplitter {
             }
         }
 
+        // Least-violation fallback (R11, documented spec conflict): when no rule-satisfying cut
+        // exists, prefer a cut BEFORE a whitespace-run start (piece ends before the run; the next
+        // piece unavoidably leads with whitespace, violating I5) over a mid-run degenerate cut
+        // (which violates I4 AND I5). I4 stays "never mid-run" unless unavoidable all-whitespace.
+        // Largest such p (closest to eMax) first; URL guard applies the same.
+        val runStartDesc = boundaries.filter { it > s && it <= eMax }.sortedDescending()
+        for (p in runStartDesc) {
+            if (isBeforeWhitespaceRunStart(text, p) && !splitsWholeUrlInsidePiece(urlSpans, s, eMax, p)) {
+                return p
+            }
+        }
+
         // Degenerate: no rule-satisfying cut found. Use eMax.
         // Spec: "if still none, p = e_max (degenerate; then I5 may be relaxed ONLY when the
         // remaining text is all whitespace and no cut exists)".
@@ -325,6 +337,19 @@ class CounterJoinSplitter {
         if (p == text.length) return true
         val cpAt = codePointAt(text, p) ?: return true
         return !Whitespace.isWhitespace(cpAt)
+    }
+
+    /**
+     * True if p is exactly BEFORE a whitespace run start: cp at p-1 is NOT whitespace and
+     * cp at p IS whitespace (p < text.length). Cutting here ends the piece before the run;
+     * the next piece unavoidably leads with whitespace (I5 violation, least-violation choice).
+     */
+    private fun isBeforeWhitespaceRunStart(text: String, p: Int): Boolean {
+        if (p <= 0 || p >= text.length) return false
+        val cpBefore = codePointBefore(text, p) ?: return false
+        if (Whitespace.isWhitespace(cpBefore)) return false
+        val cpAt = codePointAt(text, p) ?: return false
+        return Whitespace.isWhitespace(cpAt)
     }
 
     private fun startsWithWhitespace(text: String, index: Int): Boolean {
