@@ -922,4 +922,149 @@ class ReportedRouteDisplayTest {
             assertEquals(case.name, pendingWithDefault(case), pendingWithNullAge(case))
         }
     }
+
+    // ------------------------------------------------- #831 D2 route-label precedence
+
+    @Test
+    fun `unavailable report with stale bluetooth actual shows request pending not bluetooth`() {
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = null,
+            actualAgeMs = 0L,
+            engineReportUnavailable = true
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
+        assertNull(display.capture)
+        assertFalse(display.mismatch)
+        assertTrue(display.pending)
+    }
+
+    @Test
+    fun `fresh confirmed newer than pre-switch actual within grace wins`() {
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = null,
+            actualAgeMs = 500L,
+            confirmedAtMs = 10_000L,
+            actualAtMs = 9_000L
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
+        assertNull(display.capture)
+        assertFalse(display.mismatch)
+        assertFalse(display.pending)
+    }
+
+    @Test
+    fun `genuine actual sample newer than confirmed still wins`() {
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = null,
+            actualAgeMs = 500L,
+            confirmedAtMs = 10_000L,
+            actualAtMs = 11_000L
+        )
+        assertEquals(AudioRoute.SPEAKER, display.primary)
+        assertNull(display.capture)
+        assertTrue(display.mismatch)
+        assertFalse(display.pending)
+    }
+
+    @Test
+    fun `new precedence params absent keep every existing matrix byte-identical`() {
+        val absent = { case: Case ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture
+            )
+        }
+        val explicitDefaults = { case: Case ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture,
+                confirmedAtMs = null,
+                requestedAtMs = null,
+                engineReportUnavailable = false,
+                actualAtMs = null
+            )
+        }
+        for (case in matrix) {
+            assertEquals(case.name, absent(case), explicitDefaults(case))
+        }
+        val pendingAbsent = { case: PendingCase ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture
+            ).pending
+        }
+        val pendingExplicitDefaults = { case: PendingCase ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture,
+                confirmedAtMs = null,
+                requestedAtMs = null,
+                engineReportUnavailable = false,
+                actualAtMs = null
+            ).pending
+        }
+        for (case in pendingMatrix) {
+            assertEquals(case.name, pendingAbsent(case), pendingExplicitDefaults(case))
+        }
+        val expiryAbsent = { case: ExpiryCase ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture,
+                actualAgeMs = case.actualAgeMs
+            )
+        }
+        val expiryExplicitDefaults = { case: ExpiryCase ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture,
+                actualAgeMs = case.actualAgeMs,
+                confirmedAtMs = null,
+                requestedAtMs = null,
+                engineReportUnavailable = false,
+                actualAtMs = null
+            )
+        }
+        for (case in expiryMatrix) {
+            assertEquals(case.name, expiryAbsent(case), expiryExplicitDefaults(case))
+        }
+    }
 }
