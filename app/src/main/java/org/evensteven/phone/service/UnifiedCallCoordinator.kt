@@ -70,6 +70,7 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
@@ -80,6 +81,7 @@ import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
@@ -95,7 +97,6 @@ import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaHealthMonitor
 import org.evensteven.phone.sip.MediaHealthState
-import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngine
@@ -103,8 +104,6 @@ import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.TranscriptionEngine
-import org.evensteven.phone.sip.TranscriptionListener
-import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
@@ -117,6 +116,8 @@ import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 sealed class CallPlacementResult {
     data object Placed : CallPlacementResult()
@@ -193,40 +194,31 @@ class UnifiedCallCoordinator(
         }
     )
 
-    // NPU-transcript spike sink above the port; inert unless the dev toggle
-    // is on (no file I/O while disabled).
+    // #834: per-call captions pipelines (per-leg queue + drain threads +
+    // active backend + store). Empty and untouched while captions and the
+    // debug tap are off: the default-off path stays byte-identical.
+    private val captionPipelines = ConcurrentHashMap<String, CaptionPipeline>()
+
+    // #834: call-epoch generation shared by every captions pipeline. Bumped on
+    // connect, hold/resume boundaries, engine rebind and call end; the queue
+    // tags chunks with it and the store drops stale generations.
+    private val captionGeneration = AtomicLong(0L)
+
+    // #834: coordinator-owned live captions model for the in-call screen
+    // (DESIGN-C 2.3). null = captions inactive for the primary call. It is a
+    // separate StateFlow, never a UnifiedCallInfo field: partials change
+    // word-by-word and must not recompose the whole call-state tree; the
+    // coordinator is process-scoped so the model survives lock/background.
+    private val _liveCaptions = MutableStateFlow<LiveCaptions?>(null)
+    val liveCaptions: StateFlow<LiveCaptions?> = _liveCaptions.asStateFlow()
+
+    // NPU-transcript spike debug WAV sink above the port; inert unless the dev
+    // toggle is on (no file I/O while disabled). Kept as a separate debug-WAV
+    // toggle from the product captions setting: it is an offline audio aid,
+    // not a user-facing feature.
     private val transcriptTap = TranscriptTap(
         storageDir = File(appContext.filesDir, "transcript_tap"),
         enabled = { settingsRepository.isTranscriptTapEnabled() }
-    )
-
-    // NPU-transcript spike availability/transcript listener: category-only
-    // logs (backend, direction, typed reason) - never transcript text.
-    private val transcriptionListener = object : TranscriptionListener {
-        override fun onPartial(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) {
-            Log.d(TAG, "asr partial backend=$backend direction=$direction")
-        }
-
-        override fun onFinal(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) {
-            Log.d(TAG, "asr final backend=$backend direction=$direction")
-        }
-
-        override fun onUnavailable(reason: UnavailableReason) {
-            Log.d(TAG, "asr unavailable reason=$reason")
-        }
-    }
-
-    // NPU-transcript spike fallback chain above the tap; constructed inert.
-    // Availability verdicts surface through the listener (category-only logs,
-    // never transcript text). Seam TODO (spike slice): wire start() inside the
-    // isTranscriptTapEnabled() blocks in onCallConnected/onCallEnded, and feed
-    // decoded PCM through pushPcm once engines push tap frames per callKey -
-    // Transcriber/pushPcm are single-call scoped (no callKey), so per-call
-    // lifecycle needs that delivery seam first. Until then the engine is never
-    // started here, keeping the default-off path byte-identical.
-    private val transcriptionEngine = TranscriptionEngine(
-        backends = listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()),
-        listener = transcriptionListener
     )
 
     private var engine: SipEngine? = null
@@ -1081,11 +1073,11 @@ class UnifiedCallCoordinator(
     // State follows the engine-confirmed start/stop results, never the tap.
     private val _sipRecordingActive = MutableStateFlow(false)
     val sipRecordingActive: StateFlow<Boolean> = _sipRecordingActive.asStateFlow()
-    // NPU-transcript spike indicator: true while the per-direction PCM tap is
-    // tapped onto at least one live SIP call with the dev toggle on.
+    // NPU-transcript spike indicator: true while the debug PCM tap is tapped
+    // onto at least one live SIP call with the dev toggle on. The product
+    // captions marker (DESIGN-C 5.5) is slice I; this stays the debug-WAV one.
     private val _transcriptTapActive = MutableStateFlow(false)
     val transcriptTapActive: StateFlow<Boolean> = _transcriptTapActive.asStateFlow()
-    private val tappedCallKeys = HashSet<String>()
     // #60 slice C follow-up: re-post the ongoing notification whenever the
     // recording state transitions, so its marker never goes stale mid-call.
     // Declared here (after _sipRecordingActive above), NOT inside the init
@@ -1464,6 +1456,11 @@ class UnifiedCallCoordinator(
                 if (!canReplace || !disposeEngine("engineSwitch")) {
                     return existing
                 }
+                // #834: an engine rebind is a caption generation boundary.
+                // No live call can exist here (canReplace above), so no
+                // pipeline is running; the bump only poisons future stale
+                // callbacks from the old engine instance.
+                captionGeneration.incrementAndGet()
                 // Old instance is terminally closed and its listener binding
                 // invalidated: fall through and install the replacement below.
             } else {
@@ -1785,6 +1782,9 @@ class UnifiedCallCoordinator(
     }
 
     fun stopAllSip() {
+        // #834: service teardown closes every captions pipeline (per-call end
+        // hooks may not run on abrupt teardown).
+        captionPipelines.keys.toList().forEach { stopCaptionPipeline(it) }
         engine?.removeAll()
         _accountStatuses.value = emptyMap()
     }
@@ -2390,6 +2390,9 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
+        // #834 mute privacy gate: the NEAR leg is gated BEFORE the ring, so
+        // muted microphone audio is never enqueued (FAR is unaffected).
+        captionPipelines[updated.callId]?.setNearMuted(muted)
         engine?.setMute(updated.isMuted)
     }
 
@@ -2668,6 +2671,12 @@ class UnifiedCallCoordinator(
                 // callback uses the same shared stop path).
                 if (signal.hold) stopRecordingForHold(callKey)
                 publishConfirmedLocalHold(callKey, signal.hold, late = signal.late)
+                // #834: hold/resume is a captions pause boundary and a
+                // generation boundary (DESIGN-C 5.2/5.4).
+                captionPipelines[callKey]?.let { pipeline ->
+                    pipeline.setPaused(signal.hold)
+                    pipeline.setGeneration(captionGeneration.incrementAndGet())
+                }
                 // #449/#462: cross-transport continuations wait for this
                 // confirmation before touching the other transport. A late
                 // confirmation after expiry finds no registration (no-op).
@@ -3016,12 +3025,10 @@ class UnifiedCallCoordinator(
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
             sipConnections[callKey]?.setActive()
         }
-        // NPU-transcript spike: start the per-direction PCM tap when the dev
-        // toggle is on; while off tapStarted itself stays inert (no I/O).
-        if (settingsRepository.isTranscriptTapEnabled()) {
-            transcriptTap.tapStarted(callKey)
-            tappedCallKeys.add(callKey)
-            _transcriptTapActive.value = true
+        // #834: start the captions pipeline when captions (product) or the
+        // debug WAV tap is on. Off by default: no pipeline, no threads, no I/O.
+        if (settingsRepository.isCaptionsEnabled() || settingsRepository.isTranscriptTapEnabled()) {
+            startCaptionPipeline(callKey)
         }
         if (isSecondary) {
             _sipSecondaryLeg.value = updated
@@ -3037,11 +3044,9 @@ class UnifiedCallCoordinator(
 
     override fun onCallEnded(callKey: String, reason: String) {
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
-        // NPU-transcript spike: stop the per-direction PCM tap on call end so
-        // its WAV headers close; tapStopped is inert when nothing was tapped.
-        transcriptTap.tapStopped(callKey)
-        tappedCallKeys.remove(callKey)
-        if (tappedCallKeys.isEmpty()) _transcriptTapActive.value = false
+        // #834: stop this call's captions pipeline (bounded drain runs on its
+        // drain threads, never here); closes the debug WAV headers too.
+        stopCaptionPipeline(callKey)
         // #754: a pending local end may carry its own user-visible reason
         // ("connection lost") when the engine's ended text is generic.
         val pendingEnd = sipEnds.ended(callKey)
@@ -3279,6 +3284,12 @@ class UnifiedCallCoordinator(
         // (publish only on an engine-confirmed stop) before the phase leaves
         // ACTIVE. A remote resume never restarts it.
         if (onHold) stopRecordingForHold(callKey)
+        // #834: remote hold/resume pauses/resumes captions on the same terms
+        // as a local hold (generation boundary included).
+        captionPipelines[callKey]?.let { pipeline ->
+            pipeline.setPaused(onHold)
+            pipeline.setGeneration(captionGeneration.incrementAndGet())
+        }
         updateSipCallById(callKey) { current -> SipCallTransitions.remoteHold(current, callKey, onHold) }
     }
 
@@ -3576,6 +3587,63 @@ class UnifiedCallCoordinator(
         }
         SipForegroundService.clearCallNotification(appContext)
     }
+
+    // #834 captions: one pipeline per call, started on connect when captions
+    // (product) or the debug WAV tap is enabled, stopped at call end. Nothing
+    // is created on the default-off path.
+    private fun startCaptionPipeline(callKey: String) {
+        if (captionPipelines.containsKey(callKey)) return
+        val debugWav = settingsRepository.isTranscriptTapEnabled()
+        val generation = captionGeneration.incrementAndGet()
+        val pipeline = CaptionPipeline(
+            callKey = callKey,
+            connectElapsedMs = SystemClock.elapsedRealtime(),
+            initialGeneration = generation,
+            // Spike stub backends are placeholders until slices F (Moonshine)
+            // and H (ML Kit) land real engines.
+            backendFactory = { _ -> listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) },
+            requested = requestedCaptionBackend(),
+            onLiveCaptions = { live ->
+                if (_sipActiveCall.value?.callId == callKey) _liveCaptions.value = live
+            },
+            onUnavailable = { reason -> Log.d(TAG, "captions unavailable reason=$reason") },
+            onGap = { gap -> Log.d(TAG, "captions gap direction=${gap.direction} reason=${gap.reason}") },
+            nowMs = { SystemClock.elapsedRealtime() },
+            debugWavSink = transcriptTap.takeIf { debugWav },
+        )
+        if (debugWav) transcriptTap.tapStarted(callKey)
+        captionPipelines[callKey] = pipeline
+        pipeline.start()
+        // The spike marker tracks the DEBUG WAV tap only, not product captions.
+        _transcriptTapActive.value = debugWav
+    }
+
+    private fun stopCaptionPipeline(callKey: String) {
+        val pipeline = captionPipelines.remove(callKey) ?: return
+        // Call end is a generation boundary: late callbacks from this call are
+        // dropped by the store's key check.
+        pipeline.setGeneration(captionGeneration.incrementAndGet())
+        pipeline.stop()
+        transcriptTap.tapStopped(callKey)
+        if (captionPipelines.isEmpty()) {
+            _transcriptTapActive.value = false
+            _liveCaptions.value = null
+        }
+    }
+
+    /**
+     * Explicit settings engine choice mapped to a backend id; AUTO keeps the
+     * engine's own resolution order (null). No real ASR engine is bundled in
+     * the foundation slice, so a concrete choice resolves honestly
+     * unavailable instead of being silently replaced.
+     */
+    private fun requestedCaptionBackend(): TranscriptionBackendId? =
+        when (settingsRepository.captionsEngine()) {
+            CaptionsEngine.AUTO -> null
+            CaptionsEngine.MOONSHINE -> TranscriptionBackendId.MOONSHINE
+            CaptionsEngine.MLKIT_BASIC -> TranscriptionBackendId.MLKIT_BASIC
+            CaptionsEngine.MLKIT_ADVANCED -> TranscriptionBackendId.MLKIT_ADVANCED
+        }
 
     private fun launchInCallActivity() {
         val result = runCatching {
