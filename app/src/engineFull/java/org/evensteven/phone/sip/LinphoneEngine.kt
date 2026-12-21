@@ -410,11 +410,29 @@ class LinphoneEngine(
             return null
         }
         val cleanBody = body.trim()
-        if (cleanBody.isEmpty()) return null
+        if (cleanBody.isEmpty()) {
+            log("SIP MESSAGE blocked: empty body")
+            return null
+        }
 
-        val peerUri = targetUriOf(target, meta.identityHostBracketedOrRaw()) ?: return null
-        val peerAddr = factory.createAddress(peerUri) ?: return null
-        val localAddr = linAccount.params.identityAddress ?: return null
+        // Every refusal below logs its category (never the target/body)
+        // before returning null: a silent null would leave the coordinator
+        // with only its generic offline error and no engine-side trace.
+        val peerUri = targetUriOf(target, meta.identityHostBracketedOrRaw())
+        if (peerUri == null) {
+            log("SIP MESSAGE blocked: invalid target")
+            return null
+        }
+        val peerAddr = factory.createAddress(peerUri)
+        if (peerAddr == null) {
+            log("SIP MESSAGE blocked: bad peer address")
+            return null
+        }
+        val localAddr = linAccount.params.identityAddress
+        if (localAddr == null) {
+            log("SIP MESSAGE blocked: no account identity")
+            return null
+        }
 
         val params = core.createDefaultChatRoomParams().apply {
             backend = ChatRoom.Backend.Basic
@@ -423,7 +441,10 @@ class LinphoneEngine(
         }
         val room = core.searchChatRoom(params, localAddr, peerAddr, emptyArray())
             ?: core.createChatRoom(params, localAddr, peerAddr)
-            ?: return null
+        if (room == null) {
+            log("SIP MESSAGE blocked: no chat room")
+            return null
+        }
 
         val msg = room.createMessageFromUtf8(cleanBody)
         val trackedId = msg.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }

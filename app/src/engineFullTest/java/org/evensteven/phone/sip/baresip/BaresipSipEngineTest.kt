@@ -2189,6 +2189,18 @@ class BaresipSipEngineTest {
         assertFalse(listener.logs.any { it.contains("SECRET") })
     }
 
+    @Test
+    fun sendSipMessageInvalidTargetIsLoggedBeforeNull() {
+        // J4 (S7): an unresolvable target must emit its refusal category
+        // via onSipLog before returning null (never silently), and the
+        // category line must not carry the target itself.
+        engine.syncAccounts(listOf(account()))
+        assertNull(engine.sendSipMessage("acc-1", "sip:SECRET_MSG_44@", "hi"))
+        assertTrue(port.messages.isEmpty())
+        assertTrue(listener.logs.any { it.contains("invalid target") })
+        assertFalse(listener.logs.any { it.contains("SECRET") })
+    }
+
     // ------------------------------------------- issue #44 S3 audio capability
 
     @Test

@@ -27,7 +27,10 @@ val RegistrationKind.isRegistered: Boolean get() = this == RegistrationKind.REGI
  * Android-free mirror of `VoipMessageStatus`.
  *
  * [UNKNOWN] means the outcome is uncertain: it is never retryable and shows
- * no success/failure indicator, only the neutral bubble.
+ * no sent indicator, only the neutral not-confirmed bubble. When a
+ * definitive failure detail is recorded alongside it (e.g. a carrier
+ * partial failure), that detail is shown as error text under the neutral
+ * icon — visible failure, still no resend offer (see [MessageItemUi.visibleErrorDetail]).
  */
 enum class MessageStatusKind {
     QUEUED,
@@ -103,9 +106,17 @@ data class MessageItemUi(
     val errorDetail: String,
     val timestampMs: Long
 ) {
-    /** Error text to render: only outgoing + FAILED + non-blank detail. */
+    /**
+     * Error text to render: outgoing + (FAILED or UNKNOWN) + non-blank
+     * detail. FAILED keeps its detail next to the retry offer; UNKNOWN
+     * shows a recorded definitive-failure detail (e.g. carrier partial
+     * failure) next to the neutral not-confirmed icon, without ever
+     * becoming retryable — the message may already have reached the peer.
+     */
     val visibleErrorDetail: String?
-        get() = if (canRetry && errorDetail.isNotBlank()) errorDetail else null
+        get() = if (isOutgoing && errorDetail.isNotBlank() &&
+            (status == MessageStatusKind.FAILED || status == MessageStatusKind.UNKNOWN)
+        ) errorDetail else null
 
     /**
      * Retry is offered only for a definitive FAILED outcome. The retry path
