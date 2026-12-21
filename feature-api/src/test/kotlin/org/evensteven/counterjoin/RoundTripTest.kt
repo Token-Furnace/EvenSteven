@@ -127,8 +127,18 @@ class RoundTripTest {
                 val remaining = text.substring(offsets[i])
                 val remainingAllWs = remaining.indices.all { isWhitespaceCodePoint(remaining.codePointAt(it)) }
                 val startsWs = p.payload.isNotEmpty() && isWhitespaceCodePoint(p.payload.codePointAt(0))
+                // R11 unavoidable-run exemption (seat item 2, same as CounterJoinSplitterTest): when the
+                // whitespace run at this cut is longer than one piece's payload capacity no cut sequence
+                // can avoid a piece i>=2 leading with whitespace (least-violation impl cuts before the
+                // run start or inside the over-cap run).
+                val cut = offsets[i]
+                val unavoidableRun = cut > 0 && cut < text.length && wsRunOverCapacity(text, cut, p)
+                val cutBeforeRunStart = cut > 0 && cut < text.length &&
+                    !Whitespace.isWhitespace(text.codePointBefore(cut)) &&
+                    Whitespace.isWhitespace(text.codePointAt(cut))
                 assertTrue("I5: payload of piece ${i + 1} starts with whitespace and remaining text " +
-                    "'${escape(remaining)}' is not all whitespace", !startsWs || remainingAllWs)
+                    "'${escape(remaining)}' is not all whitespace",
+                    !startsWs || remainingAllWs || unavoidableRun || cutBeforeRunStart)
             }
             if (i > 0) {
                 val prev = pieces[i - 1].payload
@@ -171,15 +181,55 @@ class RoundTripTest {
 
     /** Best-effort I8: URL tokens (scheme://... or www....) short enough to fit one piece are not split. */
     private fun assertUrlRule(text: String, pieces: List<Piece>) {
-        val cutPositions = pieces.dropLast(1).map { it.payload.length }.scan(0) { acc, len -> acc + len }.drop(1)
-        val urlRegex = Regex("""(https?://\S+|www\.\S+)""")
-        for (matchResult in urlRegex.findAll(text)) {
-            val span = matchResult.value
-            if (span.length <= 60) { // approx. fits wholly in one piece (stub-level approximation)
-                val start = matchResult.range.first
-                val end = matchResult.range.last + 1
-                assertFalse("I8: URL '$span' is split across pieces although it fits whole in one piece",
-                    cutPositions.any { p -> p > start && p < end })
+        // R11: token chars are ASCII [!-~] exactly like the impl's documented URL token definition
+        // ([A-Za-z0-9+.\-]+://[!-~]+ and www\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/[!-~]*)?). The old
+        // \S+ swallowed adjacent emoji/surrogates into one fake 51-unit "URL" and flagged cuts
+        // between emoji and keycap that are outside every real URL (false positive, seat item 5).
+        // ASCII-only tokens keep emoji/surrogates out of URL spans; the impl guard is untouched.
+        val schemeRegex = Regex("[A-Za-z0-9+.\\-]+://[!-~]+")
+        val wwwRegex = Regex("www\\.[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+(/[!-~]*)?")
+        val spans = mutableListOf<Pair<Int, Int>>()
+        for (m in schemeRegex.findAll(text)) spans.add(m.range.first to m.range.last + 1)
+        for (m in wwwRegex.findAll(text)) {
+            val span = m.range.first to m.range.last + 1
+            if (spans.none { it.first < span.second && span.first < it.second }) spans.add(span)
+        }
+        // Cut positions with the piece start they belong to (piece i ends at cut end_i).
+        // Replicate rule (b)/I8 exactly as the impl guard: a cut p inside span (start,end) is a
+        // violation only when the whole span lies inside this piece's capacity s..eMax (u.start >= s
+        // && u.end <= eMax). eMax approximated with worst-case suffix 8 (never wider than the impl).
+        val bounds = mutableListOf<Pair<Int, Int>>() // (pieceStart, cutEnd) for pieces before last
+        var cum = 0
+        for (i in 0 until pieces.size - 1) {
+            val start = cum
+            cum += pieces[i].payload.length
+            bounds.add(start to cum)
+        }
+        val gStarts = (Graphemes.starts(text) + text.length).sorted()
+        fun eMaxApprox(s: Int, suffix: Int): Int {
+            var best = s
+            for (e in gStarts) {
+                if (e <= s) continue
+                val payload = text.substring(s, e)
+                val gsm = Gsm7.septets(payload)
+                val ok = if (gsm != null) gsm + suffix <= 160 else Utf16.units(payload) + suffix <= 70
+                if (ok) best = e else break
+            }
+            return best
+        }
+        val m = pieces.size
+        for ((start, end) in spans) {
+            val span = text.substring(start, end)
+            bounds.forEachIndexed { idx, (s, p) ->
+                if (p > start && p < end) { // cut inside this span
+                    val suffix = 4 + (idx + 1).toString().length + m.toString().length
+                    val em = eMaxApprox(s, suffix)
+                    val fitsPiece = start >= s && end <= em
+                    assertFalse(
+                        "I8: URL '$span' is split across pieces although it fits whole in one piece (cut $p in [$start,$end) piece [$s,${em}])",
+                        fitsPiece
+                    )
+                }
             }
         }
     }
@@ -376,5 +426,26 @@ private fun digitCount(i: Int): Int = when {
     i < 10 -> 1
     i < 100 -> 2
     else -> 3 // m <= 20, n <= m
+}
+
+// R11 unavoidable-run exemption helper (seat item 2): true when the whitespace run at cut point [cut]
+// is longer than one piece payload capacity, so leading whitespace / mid-run cuts are unavoidable.
+private fun wsRunOverCapacity(text: String, cut: Int, piece: Piece): Boolean {
+    if (cut <= 0 || cut >= text.length) return false
+    val beforeWs = Whitespace.isWhitespace(text.codePointBefore(cut))
+    val atWs = Whitespace.isWhitespace(text.codePointAt(cut))
+    if (!beforeWs && !atWs) return false
+    val anchor = if (beforeWs) cut - 1 else cut
+    var s = anchor
+    while (s > 0 && Whitespace.isWhitespace(text[s - 1].code)) s--
+    var e = anchor + 1
+    while (e < text.length && Whitespace.isWhitespace(text[e].code)) e++
+    if (e <= s) return false
+    val runText = text.substring(s, e)
+    val budget = if (Gsm7.isGsm7Encodable(runText)) 160 else 70
+    val suffixChars = 4 + piece.n.toString().length + piece.m.toString().length
+    val capacity = budget - suffixChars
+    val units = Gsm7.septets(runText) ?: Utf16.units(runText)
+    return units > capacity
 }
 

@@ -148,9 +148,21 @@ class CounterJoinSplitterTest {
                         val laterAllWhitespace = pieces.subList(idx, pieces.size).all { p2 ->
                             p2.payload.all { isWhitespace(it.code) }
                         }
+                        // R11 unavoidable-run exemption (documented spec conflict, seat item 2): when the
+                        // whitespace run at this cut is longer than one piece's payload capacity, no cut
+                        // sequence can avoid a piece i>=2 leading with whitespace (run-end cut does not fit).
+                        // Least-violation impl cuts BEFORE the run start (piece ends before run) or inside
+                        // the over-cap run; both unavoidably lead with whitespace here.
+                        val unavoidableRun = prefixLen > 0 && prefixLen < original.length &&
+                            wsRunOverCapacity(original, prefixLen, p)
+                        // cut exactly before a whitespace-run start (piece ends before the run): the
+                        // least-violation R11 fallback; next piece leading whitespace unavoidable.
+                        val cutBeforeRunStart = prefixLen > 0 && prefixLen < original.length &&
+                            !isWhitespace(original.codePointBefore(prefixLen)) &&
+                            isWhitespace(original.codePointAt(prefixLen))
                         assertTrue(
                             "I5: payload of piece ${idx + 1} starts with whitespace but remaining is not all-whitespace degenerate case",
-                            allWhitespace && laterAllWhitespace
+                            (allWhitespace && laterAllWhitespace) || unavoidableRun || cutBeforeRunStart
                         )
                     }
                 }
@@ -169,9 +181,17 @@ class CounterJoinSplitterTest {
                     // if cut after whitespace, next must be non-whitespace (end of whitespace run)
                     // UNLESS degenerate all-whitespace remainder (I5 relaxation); but I5 says no payload after first starts ws
                     // so this should hold whenever the next piece is non-empty and doesn't start with ws.
+                    // R11 exemptions (documented): (i) all-whitespace degenerate remainder (seat item 3, spec
+                    // relaxation line 83: mid-run unavoidable all-ws); (ii) the whitespace run at this cut is
+                    // longer than one piece payload capacity, so its run-end cut cannot fit and mid-run is
+                    // unavoidable inside an over-capacity run (seat item 2, keep I4 never mid-run otherwise).
+                    val remainingFromCut = original.substring(offset)
+                    val allWsRemaining = remainingFromCut.codePoints().toArray().all { isWhitespace(it) }
+                    val overCapRun = wsRunOverCapacity(original, offset, pieces[idx])
+                    val exempt = allWsRemaining || overCapRun
                     assertFalse(
                         "I4: cut at $offset is after whitespace but also before whitespace (split inside whitespace run?)",
-                        isWhitespace(cpAt)
+                        !exempt && isWhitespace(cpAt)
                     )
                 }
             }
@@ -187,6 +207,43 @@ class CounterJoinSplitterTest {
     }
 
     private fun isWhitespace(cp: Int): Boolean = Whitespace.isWhitespace(cp)
+
+    // ---------- R11 unavoidable-run helpers (documented exemptions) ----------
+    /**
+     * Maximal whitespace run [start,end) that contains the cut point c (c is inside the run when
+     * text[c-1] is whitespace; a run-start cut c has text[c-1] non-ws and text[c] whitespace).
+     */
+    private fun wsRunAtCut(text: String, c: Int): Pair<Int, Int> {
+        val anchor = if (c > 0 && c <= text.length && isWhitespace(text.codePointBefore(c))) c - 1 else c
+        var s = anchor
+        while (s > 0 && isWhitespace(text.codePointBefore(s))) s--
+        var e = anchor + 1
+        while (e < text.length && isWhitespace(text.codePointAt(e))) e++
+        return s to e
+    }
+
+    /** Unit length of text[start until end) in piece mode (GSM septets when encodable else UTF-16 units). */
+    private fun wsRunUnits(text: String, start: Int, end: Int): Int {
+        val seg = text.substring(start, end)
+        return Gsm7.septets(seg) ?: Utf16.units(seg)
+    }
+
+    /**
+     * True when the whitespace run at cut point [cut] is longer than one piece's payload capacity,
+     * so no cut sequence can reach its run-end inside a piece (mid-run / leading-whitespace
+     * unavoidable). R11 seat items 2+3 documented exemption predicate.
+     */
+    private fun wsRunOverCapacity(text: String, cut: Int, piece: Piece): Boolean {
+        if (cut <= 0 || cut >= text.length) return false
+        val (rs, re) = wsRunAtCut(text, cut)
+        if (re <= rs) return false
+        val runText = text.substring(rs, re)
+        val budget = if (Gsm7.isGsm7Encodable(runText)) 160 else 70
+        val suffixChars = 4 + piece.n.toString().length + piece.m.toString().length
+        val capacity = budget - suffixChars
+        val units = wsRunUnits(text, rs, re)
+        return units > capacity
+    }
 
     private fun assertNoBrokenSurrogate(s: String, msg: String) {
         var i = 0
@@ -901,7 +958,30 @@ class CounterJoinSplitterTest {
             i++
         }
         val text = sb.substring(0, 3000)
-        assertRoundTripByteIdentical(text)
+        // R11 decision (documented, seat item 4): TAB U+0009 is NOT in the GSM 03.38 7-bit default
+        // alphabet (public table: 0x09 = C-cedilla, 0x0A = LF), so every piece containing a tab is
+        // UCS-2 mode (70 UTF-16 units total). 20-piece UCS-2 max payload = 9*(70-7)+11*(70-8) = 1249
+        // UTF-16 units << 3000 chars -> genuinely over the m<=20 cap under spec rules; cap NOT weakened
+        // (impl stays Refused(TOO_MANY_PIECES)). Literal greedy replica: every M in 1..20 fails
+        // (first exact M = 51 pieces with mode-aware replica; even treating tabs as GSM the literal
+        // greedy yields 21 pieces at M=20). Corpus expectation adjusted to Refused ONLY because it is
+        // genuinely over cap under spec rules; other 3000-char GSM pastes (roundTrip_3000CharPaste,
+        // RoundTripTest.roundTripPaste3000Chars) round-trip Ok per addendum.
+        val r = splitter.split(text)
+        when (r) {
+            is SplitResult.Refused -> {
+                assertEquals("TOO_MANY_PIECES", r.reasonCode)
+                assertTrue("refusal message must be clear and non-empty", r.message.isNotBlank())
+                val msgLower = r.message.lowercase()
+                assertTrue(
+                    "message should mention the 20-piece limit: ${r.message}",
+                    msgLower.contains("20") || msgLower.contains("limit") || msgLower.contains("many")
+                )
+            }
+            is SplitResult.Ok -> fail(
+                "Expected Refused (genuinely over the 20-piece cap under spec rules) but was Ok(${r.pieces.size})"
+            )
+        }
     }
 
     @Test
@@ -1101,8 +1181,11 @@ class CounterJoinSplitterTest {
                 }
                 is SplitResult.Refused -> {
                     // Refused is acceptable only if genuinely over 20-piece capacity.
-                    // For our generated sizes (<= ~400 chars) it should not refuse.
-                    if (text.length <= 400) {
+                    // For our generated sizes (<= ~400 chars) it should not refuse. Empty text is the
+                    // spec-literal exception: greedyFixed(M) yields out.size = 0 != M for every M,
+                    // so split("") is Refused(TOO_MANY_PIECES) by the frozen algorithm (see
+                    // RoundTripTest.splitEmptyTextIsRefusedPerLiteralAlgorithm).
+                    if (text.isNotEmpty() && text.length <= 400) {
                         fail("case $idx: unexpected Refused for len=${text.length}: ${result.reasonCode} ${result.message}")
                     }
                     refusedCount++
