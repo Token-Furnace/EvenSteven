@@ -132,7 +132,7 @@ class LinphoneSocksTurnContractTest {
 
     @Test
     fun linphoneEngineWiringDisablesStunIceNeverUsesCoreGlobalForcedRelayAndImplementsRelayLifecycle() {
-        val linphone = readRepoFile("src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt")
+        val linphone = readRepoFile("../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt")
 
         // Uses shared engine-neutral admission with nativeTurnRelayCapable = false.
         assertTrue(linphone.contains("socksTurnRelayProvider: (SipAccount) -> Int?"))
@@ -185,7 +185,7 @@ class LinphoneSocksTurnContractTest {
         val occurrences = Regex("socksTurnRelayProvider\\s*=\\s*::socksTurnPluginRelayPort").findAll(app).count()
         assertEquals("shared context must inject ::socksTurnPluginRelayPort exactly once", 1, occurrences)
         val linphoneProvider = readRepoFile(
-            "src/engineFull/java/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"
+            "../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"
         )
         val baresipProvider = readRepoFile(
             "src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt"

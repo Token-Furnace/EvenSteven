@@ -48,8 +48,8 @@ class InCallSwitchCameraTileTest {
     ).first { it.exists() }.readText()
 
     private val linphone: String = listOf(
-        File("src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt"),
-        File("app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt")
+        File("engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"),
+        File("../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt")
     ).first { it.exists() }.readText()
 
     private val baresipEngine: String = listOf(

@@ -214,6 +214,11 @@ class EvenStevenApp : Application() {
         prepareTrustStore = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         // Opaque host handle: the contract module has no Android import.
         applicationContext = this,
+        debugBuild = BuildConfig.DEBUG,
+        fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+        smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+        isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
+        sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
     )
 

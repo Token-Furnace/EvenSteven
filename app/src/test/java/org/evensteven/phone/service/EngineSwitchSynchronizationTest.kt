@@ -107,7 +107,7 @@ class EngineSwitchSynchronizationTest {
         assertTrue(!app.contains("BaresipSipEngine("))
 
         val linphone = appSource(
-            "src/engineFull/java/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"
+            "../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"
         )
         assertTrue(linphone.contains("SipEngineKind.LINPHONE"))
         assertTrue(linphone.contains("LinphoneEngine("))
