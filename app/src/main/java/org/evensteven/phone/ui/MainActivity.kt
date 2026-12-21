@@ -1893,7 +1893,7 @@ private fun EvenStevenMainScreen(
         )
     }
     cjOfferDialog?.let { offer ->
-        CounterJoinOfferDialog(offer = offer, onDismissRequest = { cjOfferDialog = null })
+        OfferDialogUi(offer = offer, onDismissRequest = { cjOfferDialog = null })
     }
 }
 
@@ -1910,7 +1910,7 @@ private data class CjOfferDialogState(
 )
 
 @Composable
-private fun CounterJoinOfferDialog(
+private fun OfferDialogUi(
     offer: CjOfferDialogState,
     onDismissRequest: () -> Unit
 ) {
