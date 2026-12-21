@@ -27,6 +27,21 @@ data class LabAudioConfig(
  */
 data class LabAccountRef(val id: String, val username: String)
 
+/**
+ * #845: the only destination lab file audio may feed. The PBX echo test
+ * (600) is the one call that exercises both file directions safely; every
+ * other call keeps the real microphone and speaker.
+ */
+const val LAB_ECHO_TEST_NUMBER = "600"
+
+/** Why one call may not run in lab file mode. Names are safe to log. */
+enum class LabAudioCallRefusal {
+    /** Incoming calls are never file-fed: no auto-answer, normal ring/mic path. */
+    INCOMING,
+    /** Only the PBX echo test exercises file-to-file audio safely. */
+    TARGET_NOT_ECHO,
+}
+
 /** Why a lab audio command was refused. Names are safe to log. */
 enum class LabAudioRejection {
     /** Release/user build: the whole feature is debug-only. */
@@ -79,6 +94,18 @@ object LabAudioGate {
         accounts.firstOrNull { it.id == wanted }?.let { return it.id }
         val byUsername = accounts.filter { it.username.equals(wanted, ignoreCase = true) }
         return byUsername.singleOrNull()?.id
+    }
+
+    /**
+     * #845 call-eligibility rule: lab file audio runs on OUTGOING calls to
+     * the PBX echo test only. Incoming calls and every other number are
+     * refused and keep the normal microphone and speaker. Pure so the
+     * engine's guard matrix is unit-tested without Android or the SDK.
+     */
+    fun callRefusal(incoming: Boolean, targetUser: String?): LabAudioCallRefusal? = when {
+        incoming -> LabAudioCallRefusal.INCOMING
+        targetUser?.trim() != LAB_ECHO_TEST_NUMBER -> LabAudioCallRefusal.TARGET_NOT_ECHO
+        else -> null
     }
 
     /**

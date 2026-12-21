@@ -198,4 +198,44 @@ class LabAudioGateTest {
         val result = validate() as LabAudioCommandResult.Accepted
         assertNull(result.config.recordPath)
     }
+
+    // ------------------------------------------------ call eligibility (#845)
+
+    @Test
+    fun `outgoing call to the echo test may use lab audio`() {
+        assertNull(LabAudioGate.callRefusal(incoming = false, targetUser = "600"))
+        // The resolver's user part is what the engine passes: sip:600@pbx -> 600.
+        assertNull(LabAudioGate.callRefusal(incoming = false, targetUser = " 600 "))
+    }
+
+    @Test
+    fun `outgoing call to any other number is refused`() {
+        for (user in listOf("601", "6000", "600;1", "+1600", "600@pbx", "", "  ")) {
+            assertEquals(
+                "user=$user",
+                LabAudioCallRefusal.TARGET_NOT_ECHO,
+                LabAudioGate.callRefusal(incoming = false, targetUser = user)
+            )
+        }
+    }
+
+    @Test
+    fun `missing target is refused`() {
+        assertEquals(
+            LabAudioCallRefusal.TARGET_NOT_ECHO,
+            LabAudioGate.callRefusal(incoming = false, targetUser = null)
+        )
+    }
+
+    @Test
+    fun `incoming call is refused even from the echo test`() {
+        assertEquals(
+            LabAudioCallRefusal.INCOMING,
+            LabAudioGate.callRefusal(incoming = true, targetUser = "600")
+        )
+        assertEquals(
+            LabAudioCallRefusal.INCOMING,
+            LabAudioGate.callRefusal(incoming = true, targetUser = null)
+        )
+    }
 }

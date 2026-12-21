@@ -39,6 +39,7 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.lab.LabAudioConfig
+import org.evensteven.phone.lab.LabAudioGate
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.lab.LabWav
 import org.evensteven.phone.routing.SipTarget
@@ -162,6 +163,7 @@ class LinphoneEngine(
     // debug build AND an adb-configured SIP account are both present.
     private var labAudioKey: String? = null
     private var labAudioAccount: String? = null
+    private var labAudioConfig: LabAudioConfig? = null
     private var labAudioStop: Runnable? = null
     private val labAudioResyncedKeys = HashSet<String>()
 
@@ -822,8 +824,9 @@ class LinphoneEngine(
             runCatching { cancelBluetoothRetry() }
             runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             runCatching { encryptionTerminateRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
-            // #845: drop any lab file audio before the core goes away.
-            labAudioKey?.let { labAudioEnd(it) }
+            // #845: drop any lab file audio before the core goes away and
+            // make sure the process-global file mode is off either way.
+            labAudioTeardown()
             runCatching { core.terminateAllCalls() }
             // Issue #755: this teardown ends every transport by lifetime, not policy.
             runCatching { diagnostics?.engineShutdown("linphone") }
@@ -1254,7 +1257,10 @@ class LinphoneEngine(
             log("Call blocked: mandatory encryption cannot be enforced for this account")
             return null
         }
-        val uri = targetUriOf(target, meta.identityHostBracketedOrRaw()) ?: return null
+        // #845: keep the resolved user part for the lab call-eligibility rule
+        // (outgoing echo test only); normal calls ignore it.
+        val resolvedTarget = resolvedTargetOf(target, meta.identityHostBracketedOrRaw()) ?: return null
+        val uri = resolvedTarget.uri
         val address = factory.createAddress(uri)
         if (address == null) {
             log("Call failed: invalid address")
@@ -1304,8 +1310,9 @@ class LinphoneEngine(
         }
         // #845: only after the INVITE exists, and before the main looper can
         // dispatch its first media state, so the audio stream starts in the
-        // SDK's file mode when this account was configured over adb.
-        labAudioBegin(key, accountId)
+        // SDK's file mode when this account was configured over adb AND the
+        // destination is the echo test.
+        labAudioBegin(key, accountId, incoming = false, targetUser = resolvedTarget.user)
         val modeTag = if (withVideo) "VIDEO " else ""
         val encTag = if (meta.mediaEncryption != SipMediaEncryption.NONE) " [${meta.mediaEncryption.shortLabel}]" else ""
         log("${modeTag}INVITE queued$encTag")
@@ -1359,8 +1366,9 @@ class LinphoneEngine(
             if (pinnedEncryption != SipMediaEncryption.NONE) {
                 params.mediaEncryption = toLinphoneEncryption(pinnedEncryption)
             }
-            // #845: file mic/recorder must be in place before the stream starts.
-            labAudioBegin(key, accountId)
+            // #845: incoming calls are never file-fed (the guard refuses
+            // before any media); they keep the normal mic and speaker.
+            labAudioBegin(key, accountId, incoming = true, targetUser = null)
             log("Accepting SIP call (state=${st.name}, video=$withVideo)")
             if (call.acceptWithParams(params) != 0) labAudioEnd(key)
         }.onFailure { err ->
@@ -1938,16 +1946,37 @@ class LinphoneEngine(
      * [startRecording]). Both filters are present in the shipped
      * libmediastreamer2.so.
      *
-     * Refuses unless this is a DEBUG build and [accountId] was configured
-     * over adb; all other calls keep the normal soundcard path.
+     * Refuses unless this is a DEBUG build, [accountId] was configured over
+     * adb, and the call is an OUTGOING call to the PBX echo test
+     * ([LabAudioGate.callRefusal]): incoming calls and every other number
+     * keep the normal soundcard path. With a record file set the far end is
+     * written to it; with none the output file is null, so the local side
+     * still hears nothing. In this mode the SDK has no soundcard at all:
+     * `linphone_core_set_use_files` clears the ring/play/capture/media cards
+     * (`linphonecore.c:7506`, 5.4.129), `audio-stream.cpp:495-496` forces
+     * `captcard = playcard = nullptr`, the output resource is
+     * `MSResourceFile` (`audio-stream.cpp:557-558`), `Call`/`Core` device
+     * setters are no-ops (`call.cpp:1420-1435`, `core.cpp:1571-1590`) and the
+     * ring stream gets a null card (`tone-manager.cpp:109`). No speaker,
+     * headset or Bluetooth route is possible while a lab call is active.
      */
-    private fun labAudioBegin(key: String, accountId: String): Boolean {
+    private fun labAudioBegin(
+        key: String,
+        accountId: String,
+        incoming: Boolean,
+        targetUser: String?,
+    ): Boolean {
         if (!BuildConfig.DEBUG) return false
-        if (labAudioKey != null) {
-            log("lab_audio_src skipped: another lab-fed call is active")
+        // No adb session for this account: an ordinary call, nothing to refuse.
+        val config = LabAudioRegistry.configFor(accountId) ?: return false
+        LabAudioGate.callRefusal(incoming, targetUser)?.let { refusal ->
+            log("lab_audio_refused reason=${refusal.name.lowercase()} account=$accountId")
             return false
         }
-        val config = LabAudioRegistry.configFor(accountId) ?: return false
+        if (labAudioKey != null) {
+            log("lab_audio_refused reason=busy account=$accountId")
+            return false
+        }
         val applied = runCatching {
             core.setUseFiles(true)
             core.setPlayFile(config.sourcePath)
@@ -1958,12 +1987,15 @@ class LinphoneEngine(
             true
         }.getOrElse { error ->
             log("lab_audio_src apply failed: ${error.javaClass.simpleName}")
+            runCatching { core.setRecordFile(null) }
+            runCatching { core.setPlayFile(null) }
             runCatching { core.setUseFiles(false) }
             false
         }
         if (!applied) return false
         labAudioKey = key
         labAudioAccount = accountId
+        labAudioConfig = config
         LabAudioRegistry.markActive(config)
         log(
             "lab_audio_src account=$accountId file=${config.sourcePath} " +
@@ -2004,25 +2036,47 @@ class LinphoneEngine(
     private fun labAudioResync(key: String) {
         if (labAudioKey != key || !labAudioResyncedKeys.add(key)) return
         val accountId = labAudioAccount ?: return
-        val config = LabAudioRegistry.configFor(accountId) ?: return
+        // The session applied at call start, not the registry: an adb clear
+        // mid-call must not leave the running call without its re-assert.
+        val config = labAudioConfig ?: return
         runCatching { core.setPlayFile(config.sourcePath) }
         scheduleLabAudioOneShot(config)
         log("lab_audio_src resync account=$accountId active=true")
     }
 
-    /** #845: restores the soundcard path; no-op for calls without lab audio. */
+    /** #845: restores the microphone/speaker path; no-op for calls without lab audio. */
     private fun labAudioEnd(key: String) {
         if (labAudioKey != key) return
         labAudioStop?.let(mainHandler::removeCallbacks)
         labAudioStop = null
         labAudioResyncedKeys.remove(key)
-        runCatching { core.setRecordFile(null) }
-        runCatching { core.setPlayFile(null) }
-        runCatching { core.setUseFiles(false) }
+        labAudioRestoreSoundcards()
         log("lab_audio_src account=$labAudioAccount active=false")
         labAudioKey = null
         labAudioAccount = null
+        labAudioConfig = null
         LabAudioRegistry.markInactive()
+    }
+
+    /**
+     * #845: `Core.useFiles` is process-global, so every exit path that can
+     * leave file mode behind (call end, apply failure, shutdown) funnels
+     * through here: clear both files first, then restore the soundcards.
+     */
+    private fun labAudioRestoreSoundcards() {
+        runCatching { core.setRecordFile(null) }
+        runCatching { core.setPlayFile(null) }
+        runCatching { core.setUseFiles(false) }
+    }
+
+    /**
+     * #845 shutdown path: end an active lab call and restore the soundcards
+     * even when bookkeeping says nothing is active, so a half-applied
+     * process-global file mode can never outlive the core.
+     */
+    private fun labAudioTeardown() {
+        labAudioKey?.let { labAudioEnd(it) }
+        labAudioRestoreSoundcards()
     }
 
     /**
@@ -2662,8 +2716,11 @@ class LinphoneEngine(
     }
 
     private fun targetUriOf(target: String, domain: String): String? =
+        resolvedTargetOf(target, domain)?.uri
+
+    private fun resolvedTargetOf(target: String, domain: String): SipTarget.Result.Resolved? =
         when (val resolved = SipTarget.resolve(target, domain)) {
-            is SipTarget.Result.Resolved -> resolved.uri
+            is SipTarget.Result.Resolved -> resolved
             is SipTarget.Result.Invalid -> {
                 log("Invalid SIP target")
                 null
