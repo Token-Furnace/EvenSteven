@@ -238,6 +238,13 @@
     <string name="ts_embedded_connected">Падключана (%1$s) • VPN-слот вольны</string>
     <string name="ts_embedded_error">Памылка: %1$s</string>
     <string name="ts_embedded_off_system_vpn">Выключана (выкарыстоўваецца сістэмны VPN)</string>
+    <string name="sip_account_video_subtitle">Дазволіць відэазванкі на гэтым акаўнце</string>
+    <string name="sip_account_video_info">Чаму няма відэа?</string>
+    <string name="sip_video_why_body">%1$s не прымае відэазванкі. Відэазванкі на гэтым акаўнце будуць толькі аўдыя.</string>
+    <string name="sip_video_recorded_answer">Іх запісаны адказ на відэапрапанову: %1$s</string>
+    <string name="sip_video_not_evensteven">Гэта абмежаванне %1$s, а не EvenSteven</string>
+    <string name="sip_video_support_message">Добры дзень, падтрымка %1$s, калі ласка, уключыце SIP-відэазванкі на маім акаўнце. Калі прапануюць відэа, вашы серверы адказваюць %2$s. Дзякуй.</string>
+    <string name="sip_video_open_portal">Адкрыйце заяўку ў падтрымку ў партале кліентаў %1$s і ўстаўце гэта паведамленне</string>
     <string name="ts_embedded_sign_in">Увайсці</string>
     <string name="ts_embedded_login_explainer">Каб увайсці ў свой Tailnet, адкрыйце браўзер або скапіруйце спасылку ніжэй. Імя прылады і URL кіравання задаюцца ў наладах.</string>
     <string name="ts_embedded_copy">Капіяваць</string>

@@ -2789,3 +2789,42 @@ DESIGN.md). Diff 12 files +471/-41. No UI (Slices 3-5 follow).
 - Owed: Slice 3 (editor checkbox/info sheet), Slice 4 (dialpad/in-call
   gating, needs #784 merged), Slice 5 (contacts/call-log buttons +
   refusal turn-off flow); emulator/device proof per surface.
+
+## #750 Part B Slice 3 — editor video checkbox + Why-no-video sheet (helper44)
+
+Base `fix/issue750-video-feature-core` @4f3cf8de8 (#802, stacked PR).
+Seat 135-deepseek wrote tests+inventory then loop-timed-out before
+implementing; coordinator implemented natively to the seat's pinned API.
+Diff vs #802 tip: 24 files +649/-47 (19 localepar files are 7 strings each).
+- Pure presentation in SettingsSectionLogic: `sipVideoControlPresentation`
+  (UNSUPPORTED -> info-only, save false; UNKNOWN new -> OFF checkbox;
+  SUPPORTED new -> ON; existing keeps stored), `defaultVideoEnabledForNewAccount`,
+  `applySipPreset` gains `videoEnabledDefault` seeded from the effective
+  domain's capability, `unsupportedVideoProviderName` ("VoIP.ms" via the
+  single classifier, else null), `recordedVideoRejectionAnswer()` =
+  SipEndReason(488).display ("488 Not Acceptable Here", derived not copied).
+- Editor (SettingsAccountDialogs): form state seeded by the presentation
+  rule (preset re-pick re-seeds via the same rule); live capability from
+  the domain field as typed. Checkbox row (`settings_sip_account_video_checkbox`,
+  reuses R.string.video) when supported/unknown; info button
+  (`settings_sip_account_video_info_button`) + caption otherwise. Sheet:
+  title (existing sip_video_not_available), why-body with provider name,
+  recorded answer, "This is a %1$s limitation, not EvenSteven", support
+  message box + Copy (clipboard + messages_copied toast, copy/close
+  testTags), portal line. No e-mail anywhere. Save: unsupported -> false
+  always; else switch state.
+- Strings: 7 new keys EN + all 18 locales (machine translations; clipboard
+  label reuses the sheet title string after a hardcoded-pure parity hit).
+- Catalog: 4 new entries (checkbox/info/copy/close) in
+  settings-accounts-network partial; shifted refs updated for editor
+  insertions; regenerated (+4 entries vs base; errors=0).
+  RED-on-base recorded (test commit alone: unresolved
+  presentation symbols on builder). Verification (es-ship real builder):
+  targeted video-control+settings classes 78/0 earlier in slice; full
+  :app:testDebugUnitTest 1998/0; locale parity failures=0; catalog
+  --check errors=0; testtags 0 violations.
+- Owed: Slice 4 (dialpad/in-call visibility+grey, needs #784 merged),
+  Slice 5 (contacts/call-log buttons, refusal turn-off + support sheet
+  reuse), emulator/device proof per surface. Editor domain-flip note:
+  capability recomputes live from the typed domain; toggling back from
+  an unsupported domain restores the form-state value seeded at open.

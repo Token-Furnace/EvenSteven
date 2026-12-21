@@ -226,6 +226,13 @@
     <string name="ts_embedded_connected">接続済み (%1$s) • VPN枠未使用</string>
     <string name="ts_embedded_error">エラー: %1$s</string>
     <string name="ts_embedded_off_system_vpn">オフ（システム VPN を使用中）</string>
+    <string name="sip_account_video_subtitle">このアカウントでビデオ通話を許可</string>
+    <string name="sip_account_video_info">ビデオ不可の理由は？</string>
+    <string name="sip_video_why_body">%1$s はビデオ通話を受け付けません。このアカウントへのビデオ通話は音声のみになります。</string>
+    <string name="sip_video_recorded_answer">ビデオ提案への記録済み応答：%1$s</string>
+    <string name="sip_video_not_evensteven">これは %1$s 側の制限であり、EvenSteven の問題ではありません</string>
+    <string name="sip_video_support_message">%1$s サポート様、SIP ビデオ通話を私のアカウントで有効にしてください。ビデオが提案されると、サーバーから %2$s と返信されます。よろしくお願いします。</string>
+    <string name="sip_video_open_portal">%1$s の顧客ポータルでサポートチケットを開き、このメッセージを貼り付けてください。</string>
     <string name="ts_embedded_sign_in">ログイン</string>
     <string name="ts_embedded_login_explainer">Tailnet にサインインするには、ブラウザーを開くか下のリンクをコピーしてください。デバイス名とコントロール URL は設定で指定します。</string>
     <string name="ts_embedded_copy">コピー</string>
