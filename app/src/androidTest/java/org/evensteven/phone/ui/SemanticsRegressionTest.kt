@@ -9,11 +9,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
@@ -69,6 +72,14 @@ class SemanticsRegressionTest {
             .assertHasClickAction()
         composeRule.onNodeWithContentDescription("Speaker")
             .assert(hasStateDescription("Off"))
+
+        // #8 census follow-up: the visible label below each tile is not a
+        // second accessibility node — exactly one CD node per tile and no
+        // separate text node carrying the label.
+        composeRule.onAllNodesWithContentDescription("Mute").assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription("Speaker").assertCountEquals(1)
+        composeRule.onAllNodes(hasText("Mute")).assertCountEquals(0)
+        composeRule.onAllNodes(hasText("Speaker")).assertCountEquals(0)
     }
 
     @Test
@@ -87,9 +98,15 @@ class SemanticsRegressionTest {
         }
 
         // Null-state tiles must not gain a StateDescription property: the
-        // conditional semantics block in PixelControlTile stays skipped.
+        // state description stays conditional in PixelControlTile. The tile
+        // is still one merged focus stop (#8 census follow-up): the label CD
+        // merges into the clickable node and no separate label text node
+        // remains.
         composeRule.onNodeWithContentDescription("Mute")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+            .assertHasClickAction()
+        composeRule.onAllNodesWithContentDescription("Mute").assertCountEquals(1)
+        composeRule.onAllNodes(hasText("Mute")).assertCountEquals(0)
     }
 
     @Test
