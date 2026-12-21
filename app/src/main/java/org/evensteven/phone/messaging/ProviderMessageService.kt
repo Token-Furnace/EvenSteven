@@ -166,7 +166,7 @@ class ProviderMessageService(
         // voip.ms' direct address takes 160 characters without a picture only;
         // a longer text goes to the line's relay when there is one.
         val pictures = media.outgoing(message.id)
-        if (port is VoipMsDirectPort && message.body.length > 160 && pictures.isEmpty()) {
+        if ((port is VoipMsDirectPort || port is MailboxCompositePort) && message.body.length > 160 && pictures.isEmpty()) {
             cachedRelayOf(message.accountId)?.let { port = it }
         }
         ProviderMessageSync(port, Store(message.accountId), sendAttemptLog).deliver(outgoing(message))

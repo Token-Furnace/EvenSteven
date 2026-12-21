@@ -484,6 +484,7 @@ fun LinesAndSettingsSheet(
                 MessageServerRow(acc)
                 VoipMsTokenRow(acc)
                 VoipMsDidRow(acc)
+                MailboxRow(acc)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {
