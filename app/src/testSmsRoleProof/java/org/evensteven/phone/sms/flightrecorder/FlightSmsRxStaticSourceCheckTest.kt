@@ -6,10 +6,14 @@ import java.io.File
 
 /**
  * PART C slice 1 (spec B.5): no silent hole can grow back - every early return
- * (`IntakeOutcome.Refused`, `clearPending()`, RoleLost/Duplicate/Pending,
- * `DurableDeliveryResult(...)`, `roleLost(...)`) and every `catch` - including
- * the `} catch (...) {` form - in the receive-path classes is preceded by (or
- * contains) a recorder call. Parses the .kt sources.
+ * (`IntakeOutcome.Refused`, `AdapterOutcome.Refused`, `clearPending()`, RoleLost/Duplicate/Pending,
+ * `DurableDeliveryResult(...)`, `roleLost(...)`, and the receiver's bare `return` / `return //`
+ * forms) and every `catch` - including the `} catch (...) {` form - in the receive-path classes
+ * is preceded by (or contains) a recorder call. Parses the .kt sources.
+ *
+ * The classes: SmsCompleteMessageIntake.kt (intake + the SmsDeliveryEligibilityReceiver receiver),
+ * DurableSmsDelivery.kt, AndroidInboundSmsAdapter.kt (spec B.5 "the three classes" plus the receiver
+ * class that lives in the intake file).
  */
 class FlightSmsRxStaticSourceCheckTest {
 
@@ -26,11 +30,14 @@ class FlightSmsRxStaticSourceCheckTest {
     private val files = listOf(
         findSource("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/SmsCompleteMessageIntake.kt"),
         findSource("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/DurableSmsDelivery.kt"),
+        findSource("app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidInboundSmsAdapter.kt"),
     )
 
     /** Every early-return form the receive path can take without a record. */
     private val earlyReturnMarkers = listOf(
         "IntakeOutcome.Refused",
+        "AdapterOutcome.Refused",
+        "DecodeResult.Refused",
         "clearPending()",
         "IntakeOutcome.RoleLost",
         "IntakeOutcome.Duplicate",
@@ -47,7 +54,7 @@ class FlightSmsRxStaticSourceCheckTest {
             for (i in lines.indices) {
                 val line = lines[i]
                 if (!line.contains("return")) continue
-                if (earlyReturnMarkers.none { line.contains(it) }) continue
+                if (earlyReturnMarkers.none { line.contains(it) } && !isBareEarlyReturn(line)) continue
                 if (!precededByRecorder(lines, i)) {
                     problems.add("${file.name}:${i + 1}: ${line.trim()}")
                 }
@@ -75,6 +82,10 @@ class FlightSmsRxStaticSourceCheckTest {
     private fun isCatchLine(line: String): Boolean =
         Regex("^[}\\s]*catch\\b").containsMatchIn(line.trim())
 
+    /** The receiver class's bare early returns: `return`, `return;`, `return // reason`. */
+    private fun isBareEarlyReturn(line: String): Boolean =
+        Regex("^return(\\s*//.*)?;?$").containsMatchIn(line.trim())
+
     private fun precededByRecorder(lines: List<String>, returnIndex: Int): Boolean {
         var i = returnIndex - 1
         while (i >= 0) {
@@ -87,7 +98,9 @@ class FlightSmsRxStaticSourceCheckTest {
                 t.startsWith("f =") || t.startsWith("SmsRxCode.") || t.startsWith("MmsRxCode.") ||
                 t.startsWith("mapOf(") ||
                 t.startsWith("\"") || t.startsWith("org.evensteven") || t.startsWith("id =") ||
-                t.startsWith("sub =") || t.startsWith("slot =") || t.endsWith(",")
+                t.startsWith("sub =") || t.startsWith("slot =") || t.endsWith(",") ||
+                // finishPending() emits the FINISHED record for the delivery it closes
+                t.startsWith("finishPending(")
             if (!argOrBrace) return false
             i--
         }

@@ -588,7 +588,11 @@ class EvenStevenApp : Application() {
                     javaClass.classLoader,
                 ).firstOrNull()
             }.getOrNull() ?: org.evensteven.phone.flightrecorder.DebugModeStateOff
-        debugScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        // Issue #744 slice 1 B.6: the hooks start/stop do synchronous binder polls
+        // (one fill snapshot, process-start/exit-history reads) and stop() joins the
+        // writer thread, so the wiring must never run on main: the collect (and with
+        // it start()/stop()) runs on Dispatchers.Default, never the Main thread.
+        debugScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         debugScope?.launch {
             debugMode.on.collect { on ->
                 if (on) {

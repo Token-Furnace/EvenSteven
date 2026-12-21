@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Spec B.3: filesDir/flightrecorder (segments, traces, procstate) holds full
+  texts and numbers; excluded from cloud backup and device-to-device transfer so
+  a capture never leaves the phone except through the owner's share/export.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="flightrecorder" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="flightrecorder" />
+    </device-transfer>
+</data-extraction-rules>
