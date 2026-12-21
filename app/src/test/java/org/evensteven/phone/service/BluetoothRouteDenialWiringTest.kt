@@ -178,7 +178,7 @@ class BluetoothRouteDenialWiringTest {
         )
         assertTrue(
             "refusal must surface through the existing strict-error channel",
-            fn.contains("_lastStrictError.value = appContext.getString(R.string.route_err_bluetooth_permission)")
+            fn.contains("_lastCallError.value = appContext.getString(R.string.route_err_bluetooth_permission)")
         )
         assertTrue(
             "refusal must log through the SIP log UI",

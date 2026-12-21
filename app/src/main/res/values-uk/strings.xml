@@ -66,7 +66,6 @@
     <string name="call_via_line">Через %1$s</string>
     <string name="emergency_override_hint">Екстрений номер — виклик піде через мобільну мережу</string>
 
-    <string name="route_error_title">Дзвінок скасовано (суворий режим)</string>
     <string name="route_err_empty_number">Введіть номер телефону або SIP-адресу.</string>
     <string name="route_err_no_line">Лінію виклику не вибрано. Спочатку виберіть SIM або SIP.</string>
     <string name="route_err_sim_unavailable">Вибрана SIM «%1$s» недоступна або витягнута. Дзвінок скасовано без автоперемикання.</string>
@@ -88,6 +87,11 @@
     <string name="sip_call_rejected">Виклик відхилено: %1$s</string>
     <string name="route_err_cellular_failed">Не вдалося здійснити дзвінок через SIM в Android Telecom.</string>
     <string name="route_err_remote_emergency">Екстрені виклики заблоковано під час віддаленого керування. Зателефонуйте з цього пристрою.</string>
+    <string name="dialpad_line_offline">%1$s не в мережі</string>
+    <string name="dialpad_sim_no_service">%1$s не має мережі</string>
+    <string name="dialpad_sim_airplane">%1$s: увімкнено режим польоту</string>
+    <string name="dialpad_sim_absent">%1$s недоступний</string>
+    <string name="dialpad_call_failed_offline">Не вдалося почати виклик: %1$s став недоступним</string>
 
     <string name="decline">Відхилити</string>
     <string name="answer">Відповісти</string>

@@ -327,8 +327,8 @@ class UnifiedCallCoordinator(
         _sipLogs.value = emptyList()
     }
 
-    private val _lastStrictError = MutableStateFlow<String?>(null)
-    val lastStrictError: StateFlow<String?> = _lastStrictError.asStateFlow()
+    private val _lastCallError = MutableStateFlow<String?>(null)
+    val lastCallError: StateFlow<String?> = _lastCallError.asStateFlow()
 
     // #532: single-slot summary of the most recent ended SIP call (structured
     // seen/events remainder). One value, overwritten only by a callback for a
@@ -484,24 +484,23 @@ class UnifiedCallCoordinator(
         }
     }
 
-    fun consumeStrictError() {
-        _lastStrictError.value = null
+    fun consumeCallError() {
+        _lastCallError.value = null
     }
 
     /**
-     * Surfaces a strict routing error through the same state the Blocked
-     * placement path uses (MainActivity's StrictRouteErrorDialog), for
+     * Surfaces a refused placement through the shared inline notice state, for
      * callers that must stop before [placeCall] — e.g. CallIntentActivity's
      * non-Exact explicit-handle gate. Formatting reuses [formatRouteError],
-     * so the existing route_err_* strings apply unchanged.
+     * so the existing route_err_* strings apply unchanged. No modal dialog.
      */
-    fun reportStrictError(error: RouteError) {
-        _lastStrictError.value = formatRouteError(error)
+    fun reportCallError(error: RouteError) {
+        _lastCallError.value = formatRouteError(error)
     }
 
     /**
      * Builds an immediate, synchronous snapshot of live SIMs, SIP accounts, and SIP statuses.
-     * Prevents any coroutine dispatch lag from `combine(...).stateIn(...)` during strict routing.
+     * Prevents any coroutine dispatch lag from `combine(...).stateIn(...)` during strict placement.
      */
     fun currentLinesSnapshot(): AvailableLinesSnapshot = linesFor(simRepository.inventory.value)
 
@@ -561,7 +560,7 @@ class UnifiedCallCoordinator(
             // Category-only log: never log the dialed number.
             onSipLog("remote emergency dial refused")
             val msg = appContext.getString(R.string.route_err_remote_emergency)
-            _lastStrictError.value = msg
+            _lastCallError.value = msg
             return CallPlacementResult.Blocked(msg)
         }
 
@@ -588,7 +587,7 @@ class UnifiedCallCoordinator(
             is RouteResult.Rejected -> {
                 val msg = formatRouteError(result.error)
                 onSipLog("STRICT ROUTE BLOCKED")
-                _lastStrictError.value = msg
+                _lastCallError.value = msg
                 CallPlacementResult.Blocked(msg)
             }
 
@@ -617,7 +616,7 @@ class UnifiedCallCoordinator(
                     != PackageManager.PERMISSION_GRANTED
                 ) {
                     val msg = appContext.getString(R.string.route_err_sim_permission)
-                    _lastStrictError.value = msg
+                    _lastCallError.value = msg
                     return CallPlacementResult.Blocked(msg)
                 }
 
@@ -628,7 +627,7 @@ class UnifiedCallCoordinator(
                 }
                 if (handle == null) {
                     val msg = appContext.getString(R.string.route_err_sim_unavailable, decision.sim.effectiveLabel)
-                    _lastStrictError.value = msg
+                    _lastCallError.value = msg
                     return CallPlacementResult.Blocked(msg)
                 }
 
@@ -656,7 +655,7 @@ class UnifiedCallCoordinator(
                     if (!accepted) {
                         crossTransportHolds.cancel(token)
                         val msg = appContext.getString(R.string.route_err_sip_busy)
-                        _lastStrictError.value = msg
+                        _lastCallError.value = msg
                         return CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -676,7 +675,7 @@ class UnifiedCallCoordinator(
                     // Dial never placed: no contingency to roll back.
                     cellularDialToken?.let { crossTransportHolds.cancel(it) }
                     val msg = appContext.getString(R.string.route_err_cellular_failed)
-                    _lastStrictError.value = msg
+                    _lastCallError.value = msg
                     CallPlacementResult.Blocked(msg)
                 }
             }
@@ -697,7 +696,7 @@ class UnifiedCallCoordinator(
                     CallPlacementResult.Placed
                 } else {
                     val msg = appContext.getString(R.string.route_err_cellular_failed)
-                    _lastStrictError.value = msg
+                    _lastCallError.value = msg
                     CallPlacementResult.Blocked(msg)
                 }
             }
@@ -722,7 +721,7 @@ class UnifiedCallCoordinator(
                 }
                 if ((activeSip != null && !stageSecondLeg) || pendingSipOutgoing.isBusy() || secondarySip != null) {
                     val msg = appContext.getString(R.string.route_err_sip_busy)
-                    _lastStrictError.value = msg
+                    _lastCallError.value = msg
                     return CallPlacementResult.Blocked(msg)
                 }
                 if (stageSecondLeg) {
@@ -731,7 +730,7 @@ class UnifiedCallCoordinator(
                     if (held) mergeStagedPrimaryCallId = activeSip!!.callId // #59 staging marker
                     if (!held) {
                         val msg = appContext.getString(R.string.route_err_sip_busy)
-                        _lastStrictError.value = msg
+                        _lastCallError.value = msg
                         return CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -789,7 +788,7 @@ class UnifiedCallCoordinator(
                             if (primaryId != null) runCatching { setSipHold(primaryId, false) }
                         }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
-                        _lastStrictError.value = msg
+                        _lastCallError.value = msg
                         CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -811,7 +810,7 @@ class UnifiedCallCoordinator(
                             onSipLog("sip_merge_stage_failed reason=second_leg_start")
                         }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
-                        _lastStrictError.value = msg
+                        _lastCallError.value = msg
                         return CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -1467,13 +1466,13 @@ class UnifiedCallCoordinator(
 
     /**
      * Publishes the existing localized unavailable/construction message to
-     * every consumer (strict routing error, engine-init status, settings UI).
+     * every consumer (inline call notice, engine-init status, settings UI).
      * Sanitized by construction: never the raw stored value or throwable text.
      */
     private fun surfaceEngineUnavailable() {
         val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
         engineInitError = msg
-        _lastStrictError.value = msg
+        _lastCallError.value = msg
         _sipEngineError.value = msg
     }
 
@@ -1852,7 +1851,7 @@ class UnifiedCallCoordinator(
                 mergeStagedPrimaryCallId = null
                 _sipActiveCall.value?.let { runCatching { setSipHold(it.callId, false) } }
             }
-            _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
+            _lastCallError.value = appContext.getString(R.string.route_err_sip_engine)
         }
         return started
     }
@@ -2058,7 +2057,7 @@ class UnifiedCallCoordinator(
         // Refusal: state unchanged, no engine call, no seq begun, so a later genuine
         // rejection callback / videoToggles sequencing is untouched.
         if (!info.localVideoEnabled && videoInitiationIsAudioOnlyProvider(info)) {
-            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            _lastCallError.value = appContext.getString(R.string.sip_video_not_available)
             onSipLog("sip_video_upgrade_rejected")
             return
         }
@@ -2095,7 +2094,7 @@ class UnifiedCallCoordinator(
         // path exists here, and a later decline or genuine rejection callback
         // is unaffected).
         if (accept && videoInitiationIsAudioOnlyProvider(info)) {
-            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            _lastCallError.value = appContext.getString(R.string.sip_video_not_available)
             onSipLog("sip_video_upgrade_rejected")
             _sipActiveCall.value = info.copy(incomingVideoOffer = false)
             return
@@ -2482,7 +2481,7 @@ class UnifiedCallCoordinator(
                     ) {
                         onSipLog("cross_transport_rollback_cellular_dial cell=${current.callId} sip_hold_unconfirmed")
                         cellularCallManager.hangup(current.callId)
-                        _lastStrictError.value = appContext.getString(R.string.route_err_sip_busy)
+                        _lastCallError.value = appContext.getString(R.string.route_err_sip_busy)
                     } else {
                         onSipLog(
                             "cross_transport_rollback_cellular_dial_skipped " +
@@ -2514,7 +2513,7 @@ class UnifiedCallCoordinator(
                         val cell = cellularCallManager.snapshot.value.primary
                         if (cell?.phase == CallPhase.ON_HOLD) cellularCallManager.toggleHold()
                     }
-                    _lastStrictError.value = appContext.getString(R.string.route_err_sip_busy)
+                    _lastCallError.value = appContext.getString(R.string.route_err_sip_busy)
                 }
             }
         }
@@ -2711,12 +2710,12 @@ class UnifiedCallCoordinator(
             PackageManager.PERMISSION_GRANTED
 
     /**
-     * #56 slice 7 refusal/failure surface: the existing in-call strict-error
-     * dialog (InCallActivity renders it from lastStrictError) plus a category-only
+     * #56 slice 7 refusal/failure surface: the non-modal in-call notice
+     * (InCallActivity renders it from lastCallError) plus a category-only
      * SIP-log line; no exception text and no user data.
      */
     private fun refuseBluetoothRoute() {
-        _lastStrictError.value = appContext.getString(R.string.route_err_bluetooth_permission)
+        _lastCallError.value = appContext.getString(R.string.route_err_bluetooth_permission)
         onSipLog("audio_route_bluetooth_refused")
         Log.w(TAG, "bluetooth audio route refused")
     }
@@ -3132,7 +3131,7 @@ class UnifiedCallCoordinator(
             val msg = withSipReason(
                 appContext.getString(R.string.sip_video_not_supported_line), endReason
             )
-            _lastStrictError.value = msg
+            _lastCallError.value = msg
             onSipLog("sip_video_488_audio_redial")
             placeCall(
                 rawNumber = info.remoteNumber,
@@ -3143,7 +3142,7 @@ class UnifiedCallCoordinator(
         } else if (SipCallTransitions.shouldSurfaceOutgoingRejection(info, reason, locallyEnded)) {
             // #532: any other final 4xx/5xx/6xx to the initial INVITE is
             // shown with its code/phrase instead of a silent generic end.
-            _lastStrictError.value = appContext.getString(
+            _lastCallError.value = appContext.getString(
                 R.string.sip_call_rejected, endReason.display
             )
             onSipLog("sip_invite_rejected code=${endReason.code}")
@@ -3166,12 +3165,11 @@ class UnifiedCallCoordinator(
         updateSipCallById(callKey) { current ->
             SipCallTransitions.videoUpgradeFailed(current, callKey, previousLocal, reason)
         }
-        // Issue #595: no Strict-routing error here -- that state drives
-        // the "Call blocked (Strict routing)" dialog, which is wrong for
-        // a mid-call video upgrade on a live audio call. The notice is
-        // the #532 VideoFailureBanner fed by videoUpgradeFailed above
-        // (videoFailure=UPGRADE_REJECTED), which also reverts the local
-        // flag to the pre-toggle capture.
+        // Issue #595: no call-blocked notice here -- that state drove the
+        // removed modal, which was wrong for a mid-call video upgrade on a
+        // live audio call. The notice is the #532 VideoFailureBanner fed by
+        // videoUpgradeFailed above (videoFailure=UPGRADE_REJECTED), which also
+        // reverts the local flag to the pre-toggle capture.
         // #595 R4: log the parsed SIP code only - the engine reason text is
         // never copied into logs (it can carry a server-supplied phrase).
         // Kept out of the log expression itself: the private-diagnostics

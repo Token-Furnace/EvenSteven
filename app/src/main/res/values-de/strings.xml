@@ -66,7 +66,6 @@
     <string name="call_via_line">Über %1$s</string>
     <string name="emergency_override_hint">Notrufnummer — wird über Mobilfunk gewählt</string>
 
-    <string name="route_error_title">Anruf blockiert (Strikter Modus)</string>
     <string name="route_err_empty_number">Bitte Telefonnummer oder SIP-Adresse eingeben.</string>
     <string name="route_err_no_line">Keine Leitung ausgewählt. Bitte zuerst SIM oder SIP wählen.</string>
     <string name="route_err_sim_unavailable">Gewählte SIM „%1$s“ ist nicht verfügbar. Anruf abgebrochen, kein Leitungswechsel.</string>
@@ -88,6 +87,11 @@
     <string name="sip_call_rejected">Anruf abgelehnt: %1$s</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
+    <string name="dialpad_line_offline">%1$s ist offline</string>
+    <string name="dialpad_sim_no_service">%1$s hat kein Netz</string>
+    <string name="dialpad_sim_airplane">%1$s: Flugmodus ist eingeschaltet</string>
+    <string name="dialpad_sim_absent">%1$s ist nicht verfügbar</string>
+    <string name="dialpad_call_failed_offline">Anruf konnte nicht gestartet werden: %1$s ist jetzt offline</string>
 
     <string name="decline">Ablehnen</string>
     <string name="answer">Annehmen</string>

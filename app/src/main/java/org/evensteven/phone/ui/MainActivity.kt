@@ -164,7 +164,6 @@ import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.LinePickerDialog
-import org.evensteven.phone.ui.components.StrictRouteErrorDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
 import org.evensteven.phone.ui.dialpad.DialpadSheet
 import org.evensteven.phone.ui.incall.InCallActivity
@@ -271,7 +270,6 @@ private fun EvenStevenMainScreen(
     val favorites by app.callLogRepository.favorites.collectAsState()
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
-    val strictError by app.callCoordinator.lastStrictError.collectAsState()
     // #489 W4: REMOTE CONTROL banner state (visible only during a session).
     val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
@@ -384,6 +382,8 @@ private fun EvenStevenMainScreen(
     var activeMessageThreadKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showNewMessageDialog by remember { mutableStateOf(false) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
+    // #750: refused dial -> inline reason under the dialpad (no modal).
+    var dialpadCallFailureLabel by remember { mutableStateOf<String?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
     var screeningRoleAction by remember {
         mutableStateOf(
@@ -451,7 +451,6 @@ private fun EvenStevenMainScreen(
                 }
                 if (showNewMessageDialog) add("new_message_dialog")
                 if (pendingLinePick != null) add("line_picker")
-                if (strictError != null) add("strict_route_error")
             }
         },
     )
@@ -538,8 +537,23 @@ private fun EvenStevenMainScreen(
                     displayName,
                     withVideo = withVideo
                 )
-                if (result is CallPlacementResult.Placed) {
-                    applyNav(snapshotNav().closeDialpad())
+                when (result) {
+                    CallPlacementResult.Placed -> {
+                        app.callCoordinator.consumeCallError()
+                        dialpadCallFailureLabel = null
+                        applyNav(snapshotNav().closeDialpad())
+                    }
+                    is CallPlacementResult.Blocked -> {
+                        // #750 race: no modal, no call screen. Keep the dialpad
+                        // open, grey its buttons and show the inline reason
+                        // naming the line that refused. The shared notice flow
+                        // is only for in-call surfaces, so consume it here.
+                        app.callCoordinator.consumeCallError()
+                        dialpadCallFailureLabel = availableLines.labelFor(lineId) ?: when (lineId) {
+                            is CallLineId.Sim -> context.getString(R.string.sim_badge)
+                            else -> context.getString(R.string.sip_badge)
+                        }
+                    }
                 }
             }
             if (MainPermissionDecisions.needsCameraPermissionForCall(
@@ -553,6 +567,12 @@ private fun EvenStevenMainScreen(
                 place()
             }
         }
+
+    // #750: refresh SIM/service availability when the dialpad opens so the
+    // grey/reason state is current before the first tap (SIP statuses are live).
+    LaunchedEffect(showDialpad) {
+        if (showDialpad) app.simRepository.refreshSims()
+    }
 
     LaunchedEffect(incomingEvent) {
         if (incomingEvent != null) {
@@ -778,8 +798,7 @@ private fun EvenStevenMainScreen(
         },
         showNewMessageDialog = showNewMessageDialog,
         showAddFavoriteDialog = showAddFavoriteDialog,
-        hasEditingFavorite = editingFavorite != null,
-        strictErrorPresent = strictError != null
+        hasEditingFavorite = editingFavorite != null
     )
 
     Scaffold(
@@ -1326,13 +1345,19 @@ private fun EvenStevenMainScreen(
             emergencyDetector = app.callCoordinator.emergencyDetector,
             contacts = deviceContacts,
             onSelectLine = { app.settingsRepository.setSelectedLine(it, markAsUserChosen = true) },
+            dialpadCallFailureLabel = dialpadCallFailureLabel,
+            onClearCallFailure = { dialpadCallFailureLabel = null },
             onCall = { number, lineId, displayName, withVideo ->
+                dialpadCallFailureLabel = null
                 placeCallAndCloseDialpad(number, lineId, displayName, withVideo)
             },
             onAskLine = { number, displayName, filterKind, withVideo ->
                 pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
             },
-            onDismiss = { applyNav(snapshotNav().closeDialpad()) }
+            onDismiss = {
+                dialpadCallFailureLabel = null
+                applyNav(snapshotNav().closeDialpad())
+            }
         )
     }
 
@@ -1717,13 +1742,6 @@ private fun EvenStevenMainScreen(
                 showAddFavoriteDialog = false
                 editingFavorite = null
             }
-        )
-    }
-
-    if (shellPlan.showStrictError) strictError?.let { errorMsg ->
-        StrictRouteErrorDialog(
-            message = errorMsg,
-            onDismiss = { app.callCoordinator.consumeStrictError() }
         )
     }
 }

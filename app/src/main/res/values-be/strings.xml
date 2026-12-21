@@ -66,7 +66,6 @@
     <string name="call_via_line">Праз %1$s</string>
     <string name="emergency_override_hint">Экстраны нумар — выклік пойдзе праз сотавую сетку</string>
 
-    <string name="route_error_title">Выклік адменены (строгі рэжым)</string>
     <string name="route_err_empty_number">Увядзіце нумар тэлефона або SIP-адрас.</string>
     <string name="route_err_no_line">Лінія выкліку не выбрана. Спачатку выберыце SIM або SIP.</string>
     <string name="route_err_sim_unavailable">Выбраная SIM «%1$s» недаступная ці вынята. Выклік адменены без аўтапераключэння.</string>
@@ -88,6 +87,11 @@
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>
     <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
+    <string name="dialpad_line_offline">%1$s не ў сетцы</string>
+    <string name="dialpad_sim_no_service">%1$s не мае сеткі</string>
+    <string name="dialpad_sim_airplane">%1$s: уключаны рэжым палёту</string>
+    <string name="dialpad_sim_absent">%1$s недаступны</string>
+    <string name="dialpad_call_failed_offline">Не ўдалося пачаць выклік: %1$s стаў недаступны</string>
 
     <string name="decline">Адхіліць</string>
     <string name="answer">Адказаць</string>

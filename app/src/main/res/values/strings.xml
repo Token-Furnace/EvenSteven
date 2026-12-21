@@ -72,7 +72,6 @@
     <string name="emergency_override_hint">Emergency number — will dial via cellular</string>
 
     <!-- Strict Routing Errors -->
-    <string name="route_error_title">Call blocked (Strict routing)</string>
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>
@@ -89,6 +88,11 @@
     <string name="sip_call_rejected">Call rejected: %1$s</string>
     <string name="route_err_cellular_failed">Failed to place SIM call via Android Telecom.</string>
     <string name="route_err_remote_emergency">Emergency calls are blocked from remote control. Dial on this device.</string>
+    <string name="dialpad_line_offline">%1$s is offline</string>
+    <string name="dialpad_sim_no_service">%1$s has no service</string>
+    <string name="dialpad_sim_airplane">%1$s: airplane mode is on</string>
+    <string name="dialpad_sim_absent">%1$s is unavailable</string>
+    <string name="dialpad_call_failed_offline">Couldn\'t start the call: %1$s went offline</string>
 
     <!-- InCall -->
     <string name="decline">Decline</string>
