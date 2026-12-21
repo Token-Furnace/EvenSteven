@@ -18,8 +18,12 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 add_library(evensteven_tap SHARED
     evensteven_tap.c
-    tap_jni.c
-    tap_ring.c)
+    tap_jni.c)
+
+# The PCM staging ring is shared with the baresip shim: one header, one
+# host test, two native trees (see engine-baresip/src/main/cpp).
+target_include_directories(evensteven_tap PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine-baresip/src/main/cpp)
 
 target_compile_options(evensteven_tap PRIVATE
     -Wall

@@ -9,10 +9,9 @@ Design: DESIGN-A section 5 (lane sipcaptions, EvenSteven #834), summary in
 | File | Purpose |
 |---|---|
 | `ms_abi.h` | Minimal mediastreamer2/ortp ABI shim transcribed from the pinned SDK headers. |
-| `tap_ring.h/.c` | SPSC sample ring used between the audio thread and the JNI drain thread. |
+| `pcm_tap_ring.h` (shared, in `engine-baresip/src/main/cpp/`) | SPSC sample ring used between the audio thread and the JNI drain thread - the same header and host test as the baresip shim, not a copy. |
 | `evensteven_tap.c` | The `EvenStevenTap` MSFilterDesc: taps pin 1 (NEAR) and pin 0 (FAR), chains the stock `MSWebRTCAEC`. |
 | `tap_jni.c` | JNI bridge: dlopen/dlsym the SDK, register the filter, pointer-tag a call to its filter instance, drain/control. |
-| `tests/tap_ring_test.c` | Host test of the ring. |
 | `tests/audio_stream_offsets_probe.c` | Host probe that re-derives the AudioStream offsets (not built). |
 
 Build on a builder with the tap enabled:
@@ -21,10 +20,12 @@ Build on a builder with the tap enabled:
 es-ship run -- gradle :app:assembleDebug -PlinphoneTapNative
 ```
 
-Host-side ring test (no NDK needed):
+Host-side ring test (no NDK needed; the shared test lives with the shared
+header):
 
 ```sh
-scripts/test-tap-ring.sh          # also: --tsan
+cc -pthread -o /tmp/test_pcm_tap_ring engine-baresip/src/test/cpp/test_pcm_tap_ring.c
+/tmp/test_pcm_tap_ring
 ```
 
 ## ABI safety

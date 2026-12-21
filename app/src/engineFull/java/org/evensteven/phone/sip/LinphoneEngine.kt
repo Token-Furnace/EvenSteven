@@ -2690,12 +2690,12 @@ class LinphoneEngine(
         val current = tapBridge != null
         if (enabled == current) return
         if (!enabled) {
+            tapUnavailableLogged = false
             val bridge = tapBridge ?: return
             bridge.disable()
             tapBridge = null
             tapSinks.clear()
             tapRunningKeys.clear()
-            tapUnavailableLogged = false
             log("tap disabled engine=linphone category=tap")
             return
         }
@@ -2754,6 +2754,7 @@ class LinphoneEngine(
         -3 -> "not-tap"
         -4 -> "slot"
         -5 -> "abi"
+        -6 -> "not-running"
         else -> "unknown"
     }
 

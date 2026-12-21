@@ -133,6 +133,7 @@ typedef pthread_mutex_t ms_mutex_t;
 
 typedef void (*MSFilterFunc)(MSFilter *f);
 typedef int (*MSFilterMethodFunc)(MSFilter *f, void *arg);
+typedef void (*MSFilterNotifyFunc)(void *userdata, MSFilter *f, unsigned int id, void *arg);
 
 typedef struct _MSFilterMethod {
 	unsigned int id;

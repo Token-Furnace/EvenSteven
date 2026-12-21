@@ -9,6 +9,9 @@
  *
  *   graph -> [ tap: copy pins -> rings, then run inner AEC ] -> graph
  *
+ * The outputs carry the inner AEC's output (plain pass-through only when the
+ * inner AEC could not be created), so echo cancellation is preserved.
+ *
  * The audio thread only does memcpy + atomics: no JNI, no allocation, no
  * locks, no logging per frame.
  */
@@ -25,6 +28,8 @@ TapCreateFromDescFn g_tap_create_from_desc;
 TapFilterDestroyFn g_tap_destroy_filter;
 TapGetqFn g_tap_getq;
 TapPutqFn g_tap_putq;
+TapAddNotifyFn g_tap_add_notify;
+TapNotifyFn g_tap_notify;
 TapSlot g_tap_slots[TAP_MAX_SLOTS];
 MSFactory *g_tap_factory;
 _Atomic int g_tap_registered;
@@ -44,8 +49,8 @@ static void slot_clear(TapSlot *slot) {
 	 * drain pass may still hold the old indices, and resetting (never
 	 * freeing) them removes any use-after-free window. The generation
 	 * check makes that pass return 0 without reading new data. */
-	tap_ring_reset(&slot->near_ring);
-	tap_ring_reset(&slot->far_ring);
+	pcm_tap_ring_reset(&slot->near_ring);
+	pcm_tap_ring_reset(&slot->far_ring);
 }
 
 int tap_slot_find(const char *call_key) {
@@ -88,8 +93,10 @@ int tap_slot_acquire(const char *call_key, int rate, uint32_t *generation_out) {
 	 * Runs on the bind thread, never on the audio thread; the slot is
 	 * inactive until `active` is set. */
 	slot_clear(slot);
-	if (slot->near_ring.buffer == NULL && tap_ring_init(&slot->near_ring, TAP_RING_SAMPLES) != 0) return -1;
-	if (slot->far_ring.buffer == NULL && tap_ring_init(&slot->far_ring, TAP_RING_SAMPLES) != 0) return -1;
+	if (!pcm_tap_ring_allocated(&slot->near_ring) &&
+	    pcm_tap_ring_alloc_samples(&slot->near_ring, TAP_RING_SAMPLES) != 0) return -1;
+	if (!pcm_tap_ring_allocated(&slot->far_ring) &&
+	    pcm_tap_ring_alloc_samples(&slot->far_ring, TAP_RING_SAMPLES) != 0) return -1;
 	slot->rate = rate;
 	strncpy(slot->call_key, call_key, TAP_CALL_KEY_MAX - 1);
 	slot->call_key[TAP_CALL_KEY_MAX - 1] = '\0';
@@ -132,8 +139,8 @@ void tap_unbind_filter_slot(MSFilter *f) {
 /* Filter callbacks                                                        */
 /* ---------------------------------------------------------------------- */
 
-static void tap_copy_queue_to_ring(MSQueue *queue, TapRing *ring) {
-	if (queue == NULL || ring == NULL || ring->buffer == NULL) return;
+static void tap_copy_queue_to_ring(MSQueue *queue, struct pcm_tap_ring *ring) {
+	if (queue == NULL || ring == NULL || !pcm_tap_ring_allocated(ring)) return;
 	mblk_t *stopper = &queue->q._q_stopper;
 	for (mblk_t *m = stopper->b_next; m != NULL && m != stopper; m = m->b_next) {
 		const uint8_t *rptr = m->b_rptr;
@@ -142,7 +149,7 @@ static void tap_copy_queue_to_ring(MSQueue *queue, TapRing *ring) {
 		uint32_t samples = (uint32_t)(wptr - rptr) / 2;
 		if (samples == 0) continue;
 		if (((uintptr_t)rptr & 1u) == 0u) {
-			tap_ring_write(ring, (const int16_t *)rptr, samples);
+			pcm_tap_ring_push(ring, (const int16_t *)rptr, samples);
 		} else {
 			/* Defensive: unaligned payload - copy through a small window. */
 			int16_t window[128];
@@ -154,7 +161,7 @@ static void tap_copy_queue_to_ring(MSQueue *queue, TapRing *ring) {
 					const uint8_t *p = rptr + 2 * (done + i);
 					window[i] = (int16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
 				}
-				tap_ring_write(ring, window, n);
+				pcm_tap_ring_push(ring, window, n);
 				done += n;
 			}
 		}
@@ -207,6 +214,13 @@ static void tap_process(MSFilter *f) {
 	tap_chain_inner(f);
 }
 
+/* Re-emit the inner AEC's events (flow-control drops) on the outer filter:
+ * the audio stream registers its handler on stream->ec, i.e. on us. */
+static void tap_notify_bridge(void *userdata, MSFilter *inner, unsigned int id, void *arg) {
+	(void)inner;
+	if (g_tap_notify != NULL) g_tap_notify((MSFilter *)userdata, id, arg);
+}
+
 static void tap_init(MSFilter *f) {
 	TapFilterState *state = (TapFilterState *)calloc(1, sizeof(TapFilterState));
 	if (state == NULL) return;
@@ -226,6 +240,9 @@ static void tap_init(MSFilter *f) {
 		MSFilterDesc *aec_desc = g_tap_lookup_desc(g_tap_factory, TAP_STOCK_EC_NAME);
 		if (aec_desc != NULL) {
 			state->inner_aec = g_tap_create_from_desc(g_tap_factory, aec_desc);
+			if (state->inner_aec != NULL && g_tap_add_notify != NULL) {
+				g_tap_add_notify(state->inner_aec, tap_notify_bridge, f, 0);
+			}
 		}
 	}
 }
@@ -285,6 +302,13 @@ static int tap_set_sample_rate(MSFilter *f, void *arg) {
 static int tap_get_sample_rate(MSFilter *f, void *arg) {
 	TapFilterState *state = (TapFilterState *)f->data;
 	if (arg == NULL) return -1;
+	/*
+	 * Deliberately the inner AEC's answer, exactly like the stock filter:
+	 * audiostream compares SET vs GET and disables the EC (or forces the
+	 * stream to the EC rate for Opus) on a mismatch. Echoing the requested
+	 * rate instead would keep the filter alive while the inner AEC runs at
+	 * a different rate than the graph - worse than the SDK's own decision.
+	 */
 	if (state->inner_aec != NULL && g_tap_call_method != NULL) return g_tap_call_method(state->inner_aec, MS_FILTER_GET_SAMPLE_RATE, arg);
 	*(int *)arg = state->sample_rate;
 	return 0;

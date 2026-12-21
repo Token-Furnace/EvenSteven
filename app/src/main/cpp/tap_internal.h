@@ -14,7 +14,7 @@
 #define EVENSTEVEN_TAP_INTERNAL_H
 
 #include "ms_abi.h"
-#include "tap_ring.h"
+#include "pcm_tap_ring.h"
 
 #include <stdatomic.h>
 
@@ -36,8 +36,8 @@ typedef struct {
 	_Atomic int near_muted;
 	_Atomic int paused;
 	int rate;
-	TapRing near_ring;
-	TapRing far_ring;
+	struct pcm_tap_ring near_ring;
+	struct pcm_tap_ring far_ring;
 } TapSlot;
 
 typedef struct {
@@ -58,6 +58,8 @@ typedef MSFilter *(*TapCreateFromDescFn)(MSFactory *, MSFilterDesc *);
 typedef void (*TapFilterDestroyFn)(MSFilter *);
 typedef mblk_t *(*TapGetqFn)(queue_t *);
 typedef void (*TapPutqFn)(queue_t *, mblk_t *);
+typedef void (*TapAddNotifyFn)(MSFilter *, MSFilterNotifyFunc, void *, bool_t);
+typedef void (*TapNotifyFn)(MSFilter *, unsigned int, void *);
 
 extern TapCallMethodFn g_tap_call_method;
 extern TapLookupDescFn g_tap_lookup_desc;
@@ -65,6 +67,8 @@ extern TapCreateFromDescFn g_tap_create_from_desc;
 extern TapFilterDestroyFn g_tap_destroy_filter;
 extern TapGetqFn g_tap_getq;
 extern TapPutqFn g_tap_putq;
+extern TapAddNotifyFn g_tap_add_notify;
+extern TapNotifyFn g_tap_notify;
 
 extern _Atomic(MSFilter *) g_tap_filters[TAP_MAX_FILTERS];
 extern TapSlot g_tap_slots[TAP_MAX_SLOTS];
