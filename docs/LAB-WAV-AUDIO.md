@@ -24,6 +24,10 @@ cached AAR rather than assumed:
   `soundread` (= `MSFilePlayer` in file mode) and the receiving graph ends at
   `soundwrite` (= `MSFileRec`). The shipped `libmediastreamer2.so` contains
   both `ms_file_player_desc` and `ms_file_rec_desc`.
+- There is no file *sound card* to select instead: `Core.setCaptureDevice`
+  only resolves an `MSSndCard` (`linphone_core_set_capture_device` ->
+  `get_card_from_string_id`) and `AudioDevice.Type` has no file type. The
+  supported file path is exactly `use_files` + play/record file.
 
 Consequences, honestly stated:
 

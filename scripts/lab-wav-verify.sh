@@ -9,7 +9,7 @@
 # rung by a harness.
 #
 # Usage:
-#   SERIAL=... scripts/lab-wav-verify.sh push  tone.wav [tone.wav]
+#   SERIAL=... scripts/lab-wav-verify.sh push  LOCAL.wav [NAME.wav]
 #   SERIAL=... scripts/lab-wav-verify.sh set   ACCOUNT tone.wav [--once] [downlink.wav]
 #   SERIAL=... scripts/lab-wav-verify.sh clear [ACCOUNT]
 #   SERIAL=... scripts/lab-wav-verify.sh pull  downlink.wav [./downlink.wav]
