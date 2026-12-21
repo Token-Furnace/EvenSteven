@@ -116,7 +116,7 @@ class BackupRestoreController internal constructor(
         scope.launch {
             val bytes = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)!!.use { it.readNBytes(MAX_READ) }
+                    context.contentResolver.openInputStream(uri)!!.use { it.readBounded(MAX_READ) }
                 }.getOrNull()
             }
             if (bytes == null) { stage = Stage.Failed(R.string.restore_damaged); return@launch }
@@ -375,4 +375,16 @@ private fun MessageDialog(title: String, lines: List<String>, onDone: () -> Unit
         text = { Column(Modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) { lines.forEach { Text(it) } } },
         confirmButton = { TextButton(onClick = onDone, modifier = Modifier.testTag(BackupTags.DONE)) { Text(stringResource(R.string.backup_done)) } },
     )
+}
+
+/** Reads at most [max] bytes (InputStream.readNBytes needs API 33; minSdk is 26). */
+private fun java.io.InputStream.readBounded(max: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (out.size() < max) {
+        val n = read(buf, 0, minOf(buf.size, max - out.size()))
+        if (n < 0) break
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
 }
