@@ -537,8 +537,6 @@ object FlightRecorderHooks {
     private fun eventSummary(e: FlightEvent, writer: FlightWriter?): Map<String, Any?> = mapOf(
         "v" to e.v,
         "seq" to (writer?.seqWrittenFor(e.id) ?: e.seq),
-        "v" to e.v,
-        "seq" to e.seq,
         "wall" to e.wall,
         "mono" to e.mono,
         "boot" to e.boot,
@@ -781,14 +779,18 @@ object FlightRecorderHooks {
         // offers an async marker, not a barrier, so a full queue or a kill before drain
         // could lose proc/EXIT records while maxSeen already advanced (spec B.3 one
         // proc/EXIT per new exit since the last seen timestamp, re-emitted until
-        // seen-written). flushAwait() drains synchronously before the write; and maxSeen
+        // seen-written). flushAwait() is the wait-only barrier: the writer loop itself
+        // flushes+fsyncs before releasing its latch, the caller never flushes; and maxSeen
         // advances only for records actually offered accepted - any dropped offer in
         // this batch, or a barrier that could not drain, leaves maxSeen at lastSeen so
         // the exits are re-emitted on the next start instead of marked seen-unwritten
         // (fail-safe: never advance past a record that was not written).
         val drained = if (news.isEmpty()) true else writer?.flushAwait() == true
         val safeMax = if (news.isNotEmpty() && accepted == news.size && drained) maxSeen else lastSeen
-        runCatching { stateFile.writeText(safeMax.toString()) }
+        // Persist only after the barrier: a barrier that could not drain leaves maxSeen at
+        // lastSeen and the exits re-emitted on the next start (fail-safe), so the write
+        // itself must not happen before the barrier returned (spec B.3 seen-written).
+        if (drained) runCatching { stateFile.writeText(safeMax.toString()) }
     }
 
     private fun saveTrace(p: FlightPlatform, info: FlightExitInfo): String? {

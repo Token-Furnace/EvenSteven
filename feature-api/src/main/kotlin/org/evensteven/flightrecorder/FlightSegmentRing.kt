@@ -42,12 +42,20 @@ class FlightSegmentRing(
         }
         file.appendText(line + "\n", Charsets.UTF_8)
         lastTouch[file] = clock.nowMs()
-        enforceCaps()
+        enforceCaps(currentFile) // the segment just appended to stays open: never delete it
         return file
     }
 
-    /** Deletes oldest segments until both caps hold again (spec B.3). */
-    fun enforceCaps() {
+    /**
+     * Deletes oldest segments until both caps hold again (spec B.3). [protected] is the
+     * segment file a writer still appends to: it is NEVER deleted or rolled away while
+     * open - deleting it would unlink the inode the writer holds and every later record
+     * would vanish from the ring (reproduced: age cap expired + flush on a wall-clock
+     * jump emptied the directory and the next record was lost). Caps are enforced on
+     * the closed segments around it; once the segment rolls on size it is closed and
+     * becomes deletable like any other.
+     */
+    fun enforceCaps(protected: File? = null) {
         while (true) {
             val segs = segments()
             if (segs.isEmpty()) return
@@ -55,6 +63,7 @@ class FlightSegmentRing(
             val oldest = segs.first()
             val age = clock.nowMs() - (lastTouch[oldest] ?: oldest.lastModified())
             if (total <= caps.maxTotalBytes && age <= caps.maxSegmentAgeMs) return
+            if (oldest == protected) return // the open segment is kept whole; see KDoc
             oldest.delete()
             lastTouch.remove(oldest)
             currentFile?.takeIf { it == oldest }?.let { currentFile = null }

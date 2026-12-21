@@ -63,6 +63,12 @@ class FlightWriter(
     private var running = false
     private var thread: Thread? = null
 
+    /** Writer-loop idle flag: true only while the loop is at rest between iterations,
+     * i.e. no BufferedWriter write/flush is in flight. Set by the writer loop only;
+     * [flushAwait] waits for it so a caller never races the writer's own flushNow. */
+    @Volatile
+    private var writerIdle = true
+
     private var writer: BufferedWriter? = null
     private var currentFile: File? = null
     private var currentBytes: Long = 0L
@@ -128,17 +134,24 @@ class FlightWriter(
     }
 
     /**
-     * Synchronous drain barrier (spec B.3 exit-history maxSeen): offers a barrier
-     * marker and waits until the writer has consumed it - the queue is FIFO and
-     * single consumer, so a consumed marker means every event offered before the
-     * call is already written and flushed - and until the queue is drained, then
-     * flushes. Returns false when the marker could not even be offered (queue full)
-     * or the wait timed out: the caller must then treat buffered records as not
-     * durable and must not persist a seen-mark that assumes they are on disk.
+     * Synchronous drain barrier (spec B.3 exit-history maxSeen): WAIT-ONLY. Offers a
+     * barrier marker and waits until the writer has consumed it - the queue is FIFO and
+     * single consumer, so a consumed marker means every event offered before the call is
+     * already written - then waits until the queue is empty and the writer loop is idle
+     * (its own flushNow, fsync included, has completed in the loop).
+     *
+     * The caller NEVER flushes or writes the BufferedWriter itself (spec B.3 single
+     * writer thread): the durable flush+fsync of the barrier is the writer loop's
+     * flushNow(fsyncToo = true) on marker consumption, released with this call's latch
+     * before this method returns. Returns false when the marker could not even be
+     * offered (queue full) or a wait timed out: the caller must then treat buffered
+     * records as not durable and must not persist a seen-mark that assumes they are
+     * on disk.
      */
     fun flushAwait(timeoutMs: Long = 5000): Boolean {
         if (Thread.currentThread() == thread) {
-            flushNow(fsyncToo = true)
+            // the writer thread itself: its writes/flushes are already serialized here,
+            // and the loop owns every flushNow - nothing to wait for, nothing to re-flush
             return true
         }
         val marker = FlightEvent(
@@ -171,15 +184,16 @@ class FlightWriter(
             awaitMarkerLatch.compareAndSet(latch, null)
             return false
         }
-        // drain: events offered behind this barrier's marker are not this call's
-        // concern, but the queue must be empty before the flush so the flush does
-        // not overtake anything still queued ahead of it
+        // marker consumed: every event offered before this call is written and the writer
+        // loop has flushed+fsynced it (flushNow(fsyncToo = true) precedes the latch release).
+        // Wait-only tail: queue drained (events offered behind the marker are not this
+        // call's concern, but the writer must not still hold work) and the writer loop
+        // idle after its flushNow - still never touching the BufferedWriter from here.
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-        while (!queue.isEmpty()) {
+        while (queue.isNotEmpty() || !writerIdle) {
             if (System.nanoTime() >= deadline) return false
             LockSupport.parkNanos(1_000_000L)
         }
-        flushNow(fsyncToo = true)
         return true
     }
 
@@ -191,36 +205,49 @@ class FlightWriter(
         try {
             while (running || queue.isNotEmpty()) {
                 val event = queue.poll(AWAKE_POLL_MS, TimeUnit.MILLISECONDS)
-                if (event == null) {
-                    tick()
-                    continue
-                }
-                if (event === FLUSH_MARKER) {
-                    flushNow(fsyncToo = false)
-                    continue
-                }
-                if (event.seq == Long.MIN_VALUE && event.code == RecorderCode.MARK && event !== FLUSH_MARKER) {
-                    // barrier marker (per call): flush durably, then release exactly this
-                    // call's latch - a stale marker from a timed-out call never matches
-                    flushNow(fsyncToo = true)
-                    if (awaitMarkerRef.get() === event) {
-                        awaitMarkerRef.set(null)
-                        awaitMarkerLatch.getAndSet(null)?.countDown()
-                    }
-                    continue
-                }
+                writerIdle = false // a write/flush may start right after poll returns
                 try {
-                    writeEvent(event)
-                } catch (e: Exception) {
-                    // one bad event must not kill the writer thread
+                    if (event == null) {
+                        tick()
+                        continue
+                    }
+                    if (event === FLUSH_MARKER) {
+                        flushNow(fsyncToo = false)
+                        continue
+                    }
+                    if (event.seq == Long.MIN_VALUE && event.code == RecorderCode.MARK && event !== FLUSH_MARKER) {
+                        // barrier marker (per call): flush durably, then release exactly this
+                        // call's latch - a stale marker from a timed-out call never matches.
+                        // fsync too=true happens HERE, on the writer loop, before the latch
+                        // release: flushAwait never flushes from its caller thread.
+                        flushNow(fsyncToo = true)
+                        if (awaitMarkerRef.get() === event) {
+                            awaitMarkerRef.set(null)
+                            awaitMarkerLatch.getAndSet(null)?.countDown()
+                        }
+                        continue
+                    }
+                    try {
+                        writeEvent(event)
+                    } catch (e: Exception) {
+                        // one bad event must not kill the writer thread
+                    }
+                } finally {
+                    writerIdle = true // loop at rest: flushNow (flush+fsync) fully done
                 }
             }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
         } finally {
-            if (pendingDrop.get() > 0L) writeDropRecord()
-            flushNow(fsyncToo = false)
-            closeStream()
+            // the shutdown flush/close writes too: keep the idle flag false until done
+            writerIdle = false
+            try {
+                if (pendingDrop.get() > 0L) writeDropRecord()
+                flushNow(fsyncToo = false)
+                closeStream()
+            } finally {
+                writerIdle = true
+            }
         }
     }
 
@@ -312,8 +339,10 @@ class FlightWriter(
         } catch (e: Exception) {
             // the record path never throws
         }
-        // caps see written truth only once the buffer is pushed: enforce on every flush
-        runCatching { ring.enforceCaps() }
+        // caps see written truth only once the buffer is pushed: enforce on every flush.
+        // The segment this writer still appends to is protected: deleting it would unlink
+        // the inode the open BufferedWriter holds and later records would vanish (spec B.3).
+        runCatching { ring.enforceCaps(currentFile) }
     }
 
     private fun closeStream() {

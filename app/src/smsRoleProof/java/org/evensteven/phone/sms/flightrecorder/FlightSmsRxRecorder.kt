@@ -227,6 +227,11 @@ object FlightSmsRxRecorder {
             "action" to runCatching { intent.action }.getOrDefault(null),
             "type" to runCatching { intent.type }.getOrDefault(null),
             "extra_names" to names,
+            // spec B.5 WAP_PUSH row: all extras - names AND values, unlike the SMS row's
+            // "(names)" - so arbitrary extra values are recorded too, where JSON-safe
+            // (byte arrays as hex strings); credential-named extras are skipped by
+            // construction (spec B.2, FlightCodec.credentialRefused).
+            "extras" to extrasValues(extras, names),
             "header_hex" to hex("header"),
             "data_hex" to hex("data"),
             "transaction_id_hex" to hex("transactionId"),
@@ -237,6 +242,43 @@ object FlightSmsRxRecorder {
             "doze" to dozeState(context),
             "role_held" to roleHeld(context),
         )
+    }
+
+    /** All extras by name with their values, JSON-safe only (spec B.5 WAP_PUSH all extras). */
+    private fun extrasValues(extras: android.os.Bundle?, names: List<String>): Map<String, Any?> {
+        val out = mutableMapOf<String, Any?>()
+        for (name in names) {
+            if (org.evensteven.flightrecorder.FlightCodec.credentialRefused(name)) continue
+            val raw = runCatching { extras?.get(name) }.getOrDefault(null)
+            val safe = jsonSafeValue(raw)
+            if (safe === UNSAFE) continue // not JSON-safe: value not recorded, name stays
+            out[name] = safe
+        }
+        return out
+    }
+
+    private val UNSAFE = Any()
+
+    /** Byte arrays -> hex strings; JSON-safe scalars kept; anything else unsafe (never
+     *  half-encodable, so one bad extra cannot kill the whole record). */
+    private fun jsonSafeValue(v: Any?): Any? {
+        if (v == null) return null
+        return when {
+            v is ByteArray -> v.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            v is String || v is Boolean -> v
+            v is Number -> when {
+                v is Double && (v.isNaN() || v.isInfinite()) -> UNSAFE
+                v is Float && (v.isNaN() || v.isInfinite()) -> UNSAFE
+                else -> v
+            }
+            v is List<*> -> v.map { jsonSafeValue(it) }.filterNot { it === UNSAFE }
+            v is Map<*, *> -> v.entries.mapNotNull { e ->
+                if (org.evensteven.flightrecorder.FlightCodec.credentialRefused(e.key?.toString() ?: "")) return@mapNotNull null
+                val safe = jsonSafeValue(e.value)
+                if (safe === UNSAFE) null else (e.key.toString() to safe)
+            }.toMap()
+            else -> UNSAFE
+        }
     }
 
     /** Spec B.5 table row 1 fields for the SMS_DELIVER intent, complete and unmasked. */
