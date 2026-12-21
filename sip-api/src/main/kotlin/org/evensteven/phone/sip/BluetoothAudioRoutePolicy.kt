@@ -18,6 +18,10 @@ import org.evensteven.phone.model.AudioRoute
  *  - returning to Bluetooth after having left it must re-assert the SCO
  *    communication device, otherwise player/capture reopen on a dead SCO link
  *    (digital silence both ways) while every layer logs the route as matched;
+ *  - a Bluetooth apply that finds Android's communication device not (yet)
+ *    Bluetooth must also re-assert it (#831 D4 call-start race): Telecom can
+ *    report BLUETOOTH before SCO is up, and the framework can then move the
+ *    player stream to another device without any route change;
  *  - "matched" is only honest while Android's communication device agrees
  *    with the requested route.
  *
@@ -90,13 +94,41 @@ object BluetoothAudioRoutePolicy {
     }
 
     /**
-     * Whether to re-assert the communication device before applying [applied].
-     * Only a Bluetooth request that follows a previous Bluetooth leave needs
-     * it; first-time Bluetooth (call starts on it, or a headset connects
-     * mid-call) is left to Telecom, which establishes SCO itself and works.
+     * Whether to re-assert the communication device before applying [applied]
+     * on the leave/return cycle alone. Only a Bluetooth request that follows
+     * a previous Bluetooth leave needs it under this rule; first-time
+     * Bluetooth is normally left to Telecom, which establishes SCO itself.
+     * The #831 D4 observation rule below covers the call-start race where
+     * Telecom reported Bluetooth but the communication device is not there.
      */
     fun shouldReassertCommunicationDevice(applied: AudioRoute, cycle: Cycle): Boolean =
         applied == AudioRoute.BLUETOOTH && cycle == Cycle.LEFT_BLUETOOTH
+
+    /**
+     * #831 D4 call-start race: whether a Bluetooth apply must re-assert the
+     * communication device because Android's current communication device is
+     * not Bluetooth. Cycle-independent by construction: the decision is made
+     * from the live platform observation fed in by the engine, so it covers
+     * the initial Telecom-echo apply (`NEVER`), repeated echoes
+     * (`ON_BLUETOOTH` while SCO dropped), and a return after leaving
+     * (`LEFT_BLUETOOTH`, where the D1 cycle rule already fires). Once the
+     * communication device reads Bluetooth this is false, so a successful
+     * re-assert cannot retrigger itself; a non-Bluetooth route never
+     * re-asserts (the release path owns a stale Bluetooth comm device).
+     */
+    fun shouldReassertCommunicationDeviceWhenCommNotBluetooth(
+        appliedIsBluetooth: Boolean,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean = appliedIsBluetooth && !commDeviceIsBluetooth
+
+    /** [AudioRoute] form of [shouldReassertCommunicationDeviceWhenCommNotBluetooth]. */
+    fun shouldReassertCommunicationDeviceWhenCommNotBluetooth(
+        applied: AudioRoute,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean = shouldReassertCommunicationDeviceWhenCommNotBluetooth(
+        appliedIsBluetooth = applied == AudioRoute.BLUETOOTH,
+        commDeviceIsBluetooth = commDeviceIsBluetooth
+    )
 
     /**
      * Release verdict from the pre/post platform observations. A Bluetooth

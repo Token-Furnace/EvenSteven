@@ -924,16 +924,22 @@ internal fun PixelInCallScreen(
             } else {
                 Spacer(Modifier.height(12.dp))
                 // In-call DTMF Keypad Overlay
-                if (dtmfTyped.isNotEmpty()) {
-                    Text(
-                        text = dtmfTyped,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                }
+                // Issue #749: the entry strip keeps its line even when empty.
+                // It used to be inserted on the first accepted digit, which
+                // pushed the whole keypad down one text line mid-call; taps at
+                // fixed coordinates then hit the row above the intended key
+                // (S20 evidence decodes exactly the one-row-up map: 7,0 -> 78,
+                // 1,2 -> 1, 1..9,0,*,# -> 1123456879). Reserving the line keeps
+                // the keypad geometry stable for the whole call.
+                Text(
+                    text = dtmfTyped,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    minLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
                 InCallDtmfKeypad(
                     onDigit = { ch ->
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
