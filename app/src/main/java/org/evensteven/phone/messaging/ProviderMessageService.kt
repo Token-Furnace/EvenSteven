@@ -109,7 +109,16 @@ class ProviderMessageService(
     }
 
     private fun deliver(message: VoipMessage) {
-        var port = portOf(message.accountId) ?: return
+        val initialPort = portOf(message.accountId)
+        if (initialPort == null) {
+            // The line's source (relay/direct token) was removed while this
+            // message was queued: surface an explicit, retryable failure
+            // instead of leaving the row silently SENDING forever.
+            repository.updateStatus(message.id, VoipMessageStatus.FAILED)
+            log("provider send failed category=no_source")
+            return
+        }
+        var port: ProviderMessagePort = initialPort
         // voip.ms' direct address takes 160 characters without a picture only;
         // a longer text goes to the line's relay when there is one.
         val pictures = media.outgoing(message.id)
