@@ -180,6 +180,15 @@ class CaptionPipeline(
         queue.tapGap(callKey, direction, droppedSamples, sampleRateHz)
     }
 
+    override fun tapDropped(
+        callKey: String,
+        direction: PcmTapDirection,
+        droppedSamples: Long,
+        sampleRateHz: Int,
+    ) {
+        queue.tapDropped(callKey, direction, droppedSamples, sampleRateHz)
+    }
+
     /** Start the queue, bind the backend and start one drain thread per leg. */
     fun start() {
         if (!running.compareAndSet(false, true)) return

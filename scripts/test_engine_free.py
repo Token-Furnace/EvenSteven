@@ -213,6 +213,25 @@ class EngineFreeBoundary(unittest.TestCase):
         self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked-jni")\n')
         self.assert_problem("jniLibs.srcDir outside the baresipNative guard")
 
+    def test_unguarded_native_cmake_path_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\nexternalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }\n',
+        )
+        self.assert_problem("native CMake path is not guarded by engineFree")
+
+    def test_guarded_native_cmake_path_passes(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\nif (!engineFree && tapNative) {\n'
+            '    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }\n'
+            '}\n',
+        )
+        self.assertNotIn(
+            "native CMake path is not guarded by engineFree",
+            "\n".join(eng.problems(self.root)),
+        )
+
     def test_pickfirst_libbaresip_fails(self):
         self.append("app/build.gradle.kts", '\npickFirsts += listOf("lib/arm64-v8a/libbaresip.so")\n')
         self.assert_problem("packaging pickFirst mentions libbaresip")

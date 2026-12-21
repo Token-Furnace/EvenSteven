@@ -241,6 +241,43 @@ class PcmTapQueueTest {
     }
 
     // ------------------------------------------------------------------
+    // 4b. Native seam drop -> one overflow gap at the boundary
+    // ------------------------------------------------------------------
+
+    @Test
+    fun seamDropQueuesOneOverflowGapAndKeepsSequenceAccounting() {
+        val queue = PcmTapQueue("call")
+        val gaps = mutableListOf<GapEvent>()
+        val leg = queue.leg(PcmTapDirection.NEAR)
+        leg.setGapListener { gaps.add(it) }
+
+        produce(queue, PcmTapDirection.NEAR, firstValue = 0, count = 1600)
+        queue.tapDropped("call", PcmTapDirection.NEAR, droppedSamples = 480, sampleRateHz = 16000)
+        // A second drop right after merges into the same overflow episode.
+        queue.tapDropped("call", PcmTapDirection.NEAR, droppedSamples = 160, sampleRateHz = 16000)
+        produce(queue, PcmTapDirection.NEAR, firstValue = 1600, count = 1600)
+
+        val chunks = mutableListOf<PcmChunk>()
+        leg.drainToCallback(PcmChunkSink { chunks.add(it) })
+
+        assertEquals(1, gaps.size)
+        val gap = gaps[0]
+        assertEquals(GapReason.OVERFLOW, gap.reason)
+        assertEquals(1600L, gap.firstSeq)
+        assertEquals(1599L, gap.lastSeq)
+        assertEquals(640L, gap.droppedSamples)
+        assertEquals(40L, gap.droppedMs)
+        // The dropped samples are not invented: sequence continues untouched.
+        assertEquals(0L, chunks.first().startSeq)
+        assertEquals(3200, flatten(chunks).size)
+
+        // FAR leg and other calls are unaffected.
+        assertEquals(0L, queue.leg(PcmTapDirection.FAR).gapEpoch())
+        queue.tapDropped("other-call", PcmTapDirection.NEAR, droppedSamples = 10, sampleRateHz = 16000)
+        assertEquals(1L, leg.gapEpoch())
+    }
+
+    // ------------------------------------------------------------------
     // 5. Mute gate (NEAR only)
     // ------------------------------------------------------------------
 
