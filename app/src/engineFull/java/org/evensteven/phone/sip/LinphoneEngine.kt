@@ -246,7 +246,15 @@ class LinphoneEngine(
         }
         selectPreferredFrontCamera()
         core.setKeepAliveEnabled(true)
+        // #843/#844: EvenSteven owns incoming-call ringing (per-account tones,
+        // silent/vibrate policies). Native ringing off only skips the Android
+        // platform ringtone; liblinphone's own ringtone player would still run
+        // and errors with "Can't start local ringtone without a ringtone to
+        // play!" because no [sound] ring file is configured. Disable that path
+        // too (the [sound] disable_ringing config switch) and its vibration.
         core.setNativeRingingEnabled(false)
+        core.disableCallRinging(true)
+        core.setVibrationOnIncomingCallEnabled(false)
         core.setPushNotificationEnabled(false)
         core.setRegisterOnlyWhenNetworkIsUp(false)
         core.setSipTransportTimeout(10000)
