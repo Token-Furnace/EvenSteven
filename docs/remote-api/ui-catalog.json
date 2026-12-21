@@ -34,10 +34,10 @@
     },
     {
       "area": "settings-main",
-      "entries": 153
+      "entries": 154
     }
   ],
-  "entryCount": 626,
+  "entryCount": 627,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -14398,16 +14398,16 @@
         "tap -> showDeleteConfirm = false"
       ],
       "codePath": "TextButton(onClick = { showDeleteConfirm = false })",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:336",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:392",
       "dataSource": "showDeleteConfirm",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:336",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:392",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "inside the delete-line dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:335",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:392",
       "area": "settings-main"
     },
     {
@@ -14428,16 +14428,16 @@
         "tap -> onDeleteClick(acc.id)"
       ],
       "codePath": "TextButton onClick { showDeleteConfirm = false; onDeleteClick(acc.id) }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:324",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:380",
       "dataSource": "acc.id",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:326",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:382",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "inside the delete-line dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:323",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:379",
       "area": "settings-main"
     },
     {
@@ -16880,16 +16880,16 @@
       "states": [],
       "actions": [],
       "codePath": "SettingsSectionHeader(title = stringResource(R.string.section_sip_engine))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:360",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:417",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:360",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:417",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Always in the settings sheet when the SIP engine section is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:359",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:417",
       "area": "settings-main"
     },
     {
@@ -17660,16 +17660,16 @@
       ],
       "actions": [],
       "codePath": "AlertDialog(onDismissRequest = { showDeleteConfirm = false })",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:317",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:372",
       "dataSource": "showDeleteConfirm local state; acc.effectiveLabel",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:320",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:376",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "showDeleteConfirm",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:316",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:371",
       "area": "settings-main"
     },
     {
@@ -17690,7 +17690,7 @@
         "click -> onDeleteClick(acc.id) -> onDeleteSipAccount(id)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:297",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:353",
       "dataSource": "SipAccount.id",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:127",
       "enginePaths": {
@@ -17720,7 +17720,7 @@
         "click -> onEditClick(acc) -> editingSip = acc; isCreatingSip = true (opens xref_sip_account_editor_dialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:305",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:343",
       "dataSource": "SipAccount",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:389",
       "enginePaths": {
@@ -17778,11 +17778,13 @@
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
         "stringResourceRegDisabled": "R.string.reg_disabled",
-        "stringResourceCertDateWrong": "R.string.cert_date_wrong"
+        "stringResourceCertDateWrong": "R.string.cert_date_wrong",
+        "stringResourceTurnOnBuiltinTailscale": "R.string.turn_on_builtin_tailscale"
       },
       "states": [
         "color = statusColor from sipDotTone",
-        "detail appended only when non-blank"
+        "detail appended only when non-blank",
+        "built-in-offline refusal with pref off renders R.string.turn_on_builtin_tailscale instead of raw detail (see settings_sip_turn_on_builtin_tailscale)"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
@@ -17801,6 +17803,40 @@
       "area": "settings-main"
     },
     {
+      "id": "settings_sip_turn_on_builtin_tailscale",
+      "parent": "settings_sip_card",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.turn_on_builtin_tailscale",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible only when acc.enabled && !builtInTailscaleEnabled && status.isBuiltInTailscaleOffline()",
+        "testTag = settings_sip_turn_on_builtin_tailscale (id == tag)",
+        "status line shows '<state label> • <turn_on_builtin_tailscale>' in place of the raw built-in-offline detail"
+      ],
+      "actions": [
+        "click -> onTurnOnBuiltInTailscale -> onToggleEmbeddedTailscale(true) (same enable path as the Network card switch: persist embedded_ts_enabled, then EmbeddedTailscaleManager.enable())"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:318",
+      "dataSource": "AccountStatus.state/detail (BUILT_IN_TAILSCALE_OFFLINE_DETAIL) + AppSettings.embeddedTailscaleEnabled",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:445",
+      "enginePaths": {
+        "baresip": "none (shared UI; baresip refusal detail differs and its build cannot consume the embedded relay, so no action is offered)",
+        "linphone": "none (shared UI; refusal itself is engine-side, action only flips the shared built-in preference)",
+        "parity": "engine-neutral",
+        "parityNote": "unmapped"
+      },
+      "conditions": "one per SIP account card, only in the actionable built-in-offline state (issue #752)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:318",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:445-446",
+      "area": "settings-main"
+    },
+    {
       "id": "settings_sip_engine_active_hint",
       "parent": "settings_sip_engine_section",
       "kind": "text",
@@ -17816,16 +17852,16 @@
       ],
       "actions": [],
       "codePath": "Text(stringResource(R.string.sip_engine_active_hint, sipEngineLabel(active)))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:396",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:459",
       "dataSource": "SipEngineSettingsState.switchPending/active",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:393",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:456",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "state.switchPending && state.active != null",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:395",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:459",
       "area": "settings-main"
     },
     {
@@ -17851,16 +17887,16 @@
         "tap radio -> onSelect(kind)"
       ],
       "codePath": "SipEngineKind.entries Row clickable(enabled = available) + RadioButton(onClick)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:368",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:430",
       "dataSource": "SipEngineSettingsState.available/requested/active; SipEngineKind.entries",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:363",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:425",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "one row per SipEngineKind",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:374",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:436",
       "area": "settings-main"
     },
     {

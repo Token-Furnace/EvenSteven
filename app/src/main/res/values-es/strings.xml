@@ -125,6 +125,7 @@
     <string name="reg_registered">En línea</string>
     <string name="reg_error">Error</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Desactivado</string>
 
     <string name="provider_local_name">PBX Local / LAN</string>

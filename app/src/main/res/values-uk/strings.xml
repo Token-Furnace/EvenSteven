@@ -127,6 +127,7 @@
     <string name="reg_registered">У мережі</string>
     <string name="reg_error">Помилка</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Вимкнено</string>
 
     <string name="provider_local_name">Локальна АТС / LAN</string>
