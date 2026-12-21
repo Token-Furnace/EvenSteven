@@ -250,6 +250,15 @@ class MutationTests(Case):
         )
         self.fails("gradle_excludes_firebase_gms")
 
+    def test_gradle_excludes_commented_out_fail(self):
+        # ccpump #813 c2: commented-out excludes must not satisfy the check.
+        self.mutate(
+            "engine-linphone/build.gradle.kts",
+            'exclude(group = "com.google.firebase")',
+            '// exclude(group = "com.google.firebase")',
+        )
+        self.fails("gradle_excludes_firebase_gms")
+
     def test_manifest_firebase_remover_missing(self):
         self.mutate(
             "app/src/main/AndroidManifest.xml",

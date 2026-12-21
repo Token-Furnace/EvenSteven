@@ -16,6 +16,43 @@ def top_scalar(text, key):
     return m.group(1) if m else None
 
 
+def strip_kotlin_comments(text):
+    """Blank // and /* */ comments (string-aware); commented-out excludes
+    must not satisfy the firebase/gms needle test (ccpump #813 c2)."""
+    out = []
+    i = 0
+    in_str = False
+    while i < len(text):
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < len(text):
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+            i += 1
+            continue
+        if c == '"':
+            in_str = True
+            out.append(c)
+            i += 1
+        elif text.startswith("//", i):
+            while i < len(text) and text[i] != "\n":
+                out.append(" ")
+                i += 1
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = len(text) if end == -1 else end + 2
+            out.extend("\n" if ch == "\n" else " " for ch in text[i:end])
+            i = end
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
 def build_field(text, field):
     m = re.search(rf"^\s+-?\s*{re.escape(field)}:\s*(.+?)\s*$", text, re.M)
     return m.group(1) if m else None
@@ -198,7 +235,8 @@ def validate(root):
     # The Linphone SDK AAR moved module-side (:engine-linphone owns
     # libs.linphone.sdk and its firebase/gms excludes), so the excludes are
     # pinned on engine-linphone/build.gradle.kts, not app/build.gradle.kts.
-    gradle_exclude_missing = [n for n in gradle_exclude_needles if n not in module_gradle]
+    module_gradle_code = strip_kotlin_comments(module_gradle)
+    gradle_exclude_missing = [n for n in gradle_exclude_needles if n not in module_gradle_code]
     manifest_needles = [
         'android:name="org.linphone.core.tools.firebase.FirebaseMessaging"\n'
         '            tools:node="remove" />'

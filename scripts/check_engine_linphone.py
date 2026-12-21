@@ -368,17 +368,19 @@ def problems(root):
         for dsl in ("jniLibs.srcDir", "externalNativeBuild", "ndkBuild", "prefab"):
             if dsl in build_code:
                 out.append(f"engine-linphone build declares native DSL {dsl!r}")
-        for m in PROJECT_DEP.finditer(build):
+        # Commented-out declarations must not satisfy the checks below:
+        # match against comment-stripped code (ccpump #813 c2 defects 1,3).
+        for m in PROJECT_DEP.finditer(build_code):
             if m.group(1) not in ALLOWED_PROJECTS:
                 out.append(
                     f'engine-linphone build project dependency not whitelisted: project("{m.group(1)}")'
                 )
-        if "libs.linphone.sdk" not in build:
+        if "libs.linphone.sdk" not in build_code:
             out.append("engine-linphone build no longer declares libs.linphone.sdk")
         else:
             for exclude in ('exclude(group = "com.google.firebase")',
                              'exclude(group = "com.google.android.gms")'):
-                if exclude not in build:
+                if exclude not in build_code:
                     out.append(
                         f"engine-linphone build linphone.sdk AAR missing {exclude}"
                     )
@@ -389,8 +391,10 @@ def problems(root):
     else:
         settings_text = settings.read_text(encoding="utf-8", errors="replace")
         settings_code = _strip_comments(settings_text)
-        needle = 'include(":engine-linphone")'
-        indexes = [m.start() for m in re.finditer(re.escape(needle), settings_code)]
+        # Whitespace variants (include (":engine-linphone")) are legal Kotlin
+        # and must be seen by the guard-containment check (ccpump #813 c2).
+        indexes = [m.start() for m in re.finditer(
+            r'include\s*\(\s*":engine-linphone"\s*\)', settings_code)]
         if not indexes:
             out.append("settings.gradle.kts does not include :engine-linphone at all")
         for index in indexes:

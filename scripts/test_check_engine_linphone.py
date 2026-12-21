@@ -499,6 +499,24 @@ class EngineLinphoneBoundary(unittest.TestCase):
         p.write_text(p.read_text().replace("    if (!engineFree) {", "    if (!engineFree)\n    {"))
         self.assertEqual(eng.problems(self.root), [])
 
+    # ccpump #813 c2 defects 1,3 ------------------------------------------
+    def test_commented_out_excludes_fail(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        text = p.read_text()
+        text = text.replace(
+            'exclude(group = "com.google.firebase")',
+            '// exclude(group = "com.google.firebase")',
+        ).replace(
+            'exclude(group = "com.google.android.gms")',
+            '// exclude(group = "com.google.android.gms")',
+        )
+        p.write_text(text)
+        self.assert_problem("linphone.sdk AAR missing")
+
+    def test_whitespace_include_unguarded_fails(self):
+        self.append("settings.gradle.kts", '\ninclude (":engine-linphone")\n')
+        self.assert_problem("without the engineFree guard")
+
     def test_resurrected_internal_class_fails(self):
         self.resurrect(
             "app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt",
