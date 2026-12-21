@@ -398,7 +398,7 @@ internal fun SipEngineSection(
                 selected = selected,
                 onClick = { onSelect(kind) },
                 enabled = available,
-                modifier = Modifier.testTag("sip_engine_radio_${kind.name.lowercase()}")
+                modifier = Modifier.testTag(if (kind == SipEngineKind.LINPHONE) "sip_engine_radio_linphone" else "sip_engine_radio_baresip")
             )
             Column(Modifier.weight(1f)) {
                 Text(
