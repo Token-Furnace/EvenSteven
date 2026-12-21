@@ -198,11 +198,11 @@ class InCallSwitchCameraTileTest {
         )
         assertTrue(
             "baresip switchCamera must surface port Unsupported",
-            baresipEngine.contains("camera switch unsupported: ${result.feature}")
+            baresipEngine.contains("camera switch unsupported: ${'$'}{result.feature}")
         )
         assertTrue(
             "baresip switchCamera must surface port Error",
-            baresipEngine.contains("camera switch failed: ${result.code}")
+            baresipEngine.contains("camera switch failed: ${'$'}{result.code}")
         )
         assertTrue(
             "baresip canSwitchCamera must be capability-gated",
