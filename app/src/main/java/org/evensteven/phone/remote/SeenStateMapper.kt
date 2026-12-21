@@ -9,7 +9,9 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.resolveLegacy
+import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.remotecontrol.SeenAccountSummary
+import org.evensteven.remotecontrol.SeenCallEnd
 import org.evensteven.remotecontrol.SeenCallState
 import org.evensteven.remotecontrol.SeenLineSummary
 import org.evensteven.remotecontrol.SeenPathProfile
@@ -125,4 +127,21 @@ internal object SeenStateMapper {
 
     fun selectedLineKey(selectedLineId: CallLineId?): String? =
         selectedLineId?.storageKey
+
+    /**
+     * #532: coordinator end summary -> wire telemetry DTO. Unknowns stay
+     * null so the DTO omits them; no peer address or Server value exists in
+     * the summary to map.
+     */
+    fun callEnd(summary: SipCallTransitions.CallEndSummary): SeenCallEnd =
+        SeenCallEnd(
+            code = summary.code,
+            phrase = summary.phrase,
+            locallyEnded = summary.locallyEnded,
+            connected = summary.connected,
+            incoming = summary.incoming,
+            video = summary.video,
+            endedAtMs = summary.endedAtMs,
+            endedElapsedMs = summary.endedElapsedMs,
+        )
 }

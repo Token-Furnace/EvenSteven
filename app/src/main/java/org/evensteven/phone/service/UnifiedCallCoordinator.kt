@@ -330,6 +330,13 @@ class UnifiedCallCoordinator(
     private val _lastStrictError = MutableStateFlow<String?>(null)
     val lastStrictError: StateFlow<String?> = _lastStrictError.asStateFlow()
 
+    // #532: single-slot summary of the most recent ended SIP call (structured
+    // seen/events remainder). One value, overwritten at each end - not a
+    // second logger and not live call state. Consumed by the seen telemetry
+    // extension; fields the app cannot observe stay null and are omitted.
+    private val _lastSipEnd = MutableStateFlow<SipCallTransitions.CallEndSummary?>(null)
+    val lastSipEnd: StateFlow<SipCallTransitions.CallEndSummary?> = _lastSipEnd.asStateFlow()
+
     // Localized unavailable/construction message for the engine-choice UI.
     // Sanitized only: the raw stored value and throwable text never enter it.
     private val _sipEngineError = MutableStateFlow<String?>(null)
@@ -2949,6 +2956,18 @@ class UnifiedCallCoordinator(
         // engines report code+phrase in it when they have one; it is null
         // for generic ends ("Call ended", "local hangup").
         val endReason = SipEndReason.parse(reason)
+        // #532: one-slot structured summary for the seen/events telemetry.
+        // The info match uses the pre-cleanup snapshot; a fact the app does
+        // not have (unknown caller info, request type, m-lines) stays absent.
+        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
+        _lastSipEnd.value = SipCallTransitions.callEndSummary(
+            info = _sipActiveCall.value?.takeIf { it.callId == callKey }
+                ?: _sipSecondaryLeg.value?.takeIf { it.callId == callKey },
+            reason = reason,
+            locallyEnded = locallyEnded,
+            endedAtMs = System.currentTimeMillis(),
+            endedElapsedMs = SystemClock.elapsedRealtime(),
+        )
         // #34: a local UI/Telecom decline arrives as a pending REJECTED request;
         // thread it into history classification so a declined SIP call is not
         // recorded as missed. Peer cancel/timeout carry no local request.

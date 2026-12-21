@@ -17,6 +17,7 @@ import org.evensteven.phone.model.SipLineDescriptor
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
+import org.evensteven.phone.service.SipCallTransitions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -203,6 +204,30 @@ class SeenStateMapperTest {
     @Test
     fun callStateNullWhenNoPrimaryCall() {
         assertNull(SeenStateMapper.callState(UnifiedCallState()))
+    }
+
+    @Test
+    fun callEndSummaryMapsAllFieldsAndKeepsUnknownsNull() {
+        val mapped = SeenStateMapper.callEnd(
+            SipCallTransitions.CallEndSummary(
+                code = 486,
+                phrase = "Busy Here",
+                locallyEnded = false,
+                connected = true,
+                incoming = null,
+                video = false,
+                endedAtMs = 11L,
+                endedElapsedMs = 22L,
+            )
+        )
+        assertEquals(486, mapped.code)
+        assertEquals("Busy Here", mapped.phrase)
+        assertFalse(mapped.locallyEnded)
+        assertEquals(true, mapped.connected)
+        assertNull(mapped.incoming)
+        assertEquals(false, mapped.video)
+        assertEquals(11L, mapped.endedAtMs)
+        assertEquals(22L, mapped.endedElapsedMs)
     }
 
     @Test

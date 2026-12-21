@@ -389,6 +389,26 @@ class SeenTreeTests(unittest.TestCase):
             "DTO-shaped seenTree must miss 'v' (and other schema members)",
         )
 
+    def test_telemetry_call_last_end_is_additive_valid(self):
+        """#532: optional telemetry.call.lastEnd must validate as-is."""
+        v = SchemaValidator(load_schema(str(SCHEMA_PATH)))
+        doc = valid_seen_tree()
+        doc["telemetry"] = {
+            "call": {
+                "lastEnd": {
+                    "code": 488,
+                    "phrase": "Not Acceptable Here",
+                    "locallyEnded": False,
+                    "connected": False,
+                    "incoming": False,
+                    "video": True,
+                    "endedAtMs": 1700000000000,
+                    "endedElapsedMs": 123456,
+                }
+            }
+        }
+        self.assertEqual(v.validate(doc, "seenTree"), [])
+
 
 class CliSmokeTests(unittest.TestCase):
     def test_cli_exits_zero_on_valid_doc(self):

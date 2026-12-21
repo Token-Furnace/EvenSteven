@@ -682,6 +682,70 @@ object SipCallTransitions {
         text.replace('\r', ' ').replace('\n', ' ').trim().take(120)
 
     /**
+     * Issue #532: one-slot summary of the most recently ended SIP call, as
+     * far as the coordinator honestly knows it. Every field is optional in
+     * the wire form: a null means "not exposed for this end" and is omitted,
+     * never filled with a guess. No peer address, account id, call id or
+     * Server value is carried.
+     */
+    data class CallEndSummary(
+        /** Parsed SIP response code, from the engine's ended-reason text. */
+        val code: Int? = null,
+        /** CR/LF-stripped, 120-capped response phrase; never a Server value. */
+        val phrase: String? = null,
+        /** True when the end was our own hangup/decline (CANCEL 487, race 4xx). */
+        val locallyEnded: Boolean,
+        /** Whether the call ever reached the connected state; null when unknown. */
+        val connected: Boolean? = null,
+        /** Whether the call was incoming; null when unknown. */
+        val incoming: Boolean? = null,
+        /** Whether the call was offered as video; null when unknown. */
+        val video: Boolean? = null,
+        /** Wall-clock end time (survives reboot; for ordering). */
+        val endedAtMs: Long,
+        /** Monotonic end time (elapsedRealtime; for duration math). */
+        val endedElapsedMs: Long,
+    )
+
+    /**
+     * Issue #532: build the single-slot end summary from facts that already
+     * exist at [UnifiedCallCoordinator.onCallEnded]. Request type (initial vs
+     * re-INVITE) and rejected m-lines are NOT reported by either engine, so
+     * they are absent here rather than inferred.
+     *
+     * Privacy: the phrase is peer/network text. It is dropped entirely when
+     * the reason embeds a `Server:` value (the value itself is never stored),
+     * and otherwise CR/LF are replaced, the text is trimmed and capped at 120
+     * chars - the same bound [SipDiagnostics] applies to registration detail.
+     */
+    fun callEndSummary(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean,
+        endedAtMs: Long,
+        endedElapsedMs: Long,
+    ): CallEndSummary {
+        val end = SipEndReason.parse(reason)
+        val phrase = end.phrase
+            .takeIf { end.server == null }
+            ?.replace('\r', ' ')
+            ?.replace('\n', ' ')
+            ?.trim()
+            ?.take(120)
+            ?.ifBlank { null }
+        return CallEndSummary(
+            code = end.code,
+            phrase = phrase,
+            locallyEnded = locallyEnded,
+            connected = info?.let { it.connectedAtMs > 0L },
+            incoming = info?.isIncoming,
+            video = info?.isVideoCall,
+            endedAtMs = endedAtMs,
+            endedElapsedMs = endedElapsedMs,
+        )
+    }
+
+    /**
      * Issue #595 R4: bounded, engine-neutral detail for a refused video
      * upgrade. Only a parsed SIP final response is surfaced, as the "SIP "
      * prefix plus the numeric code (e.g. "SIP 488"); free-text engine

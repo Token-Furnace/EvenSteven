@@ -212,6 +212,13 @@ private class RegistryRequestHandler(
             RemoteControlTransport.TSNET -> "tsnet"
             RemoteControlTransport.ADB_LOOPBACK -> "loopback"
         }
+        // #532: one optional telemetry object for the most recent ended SIP
+        // call. Omitted entirely (never null-filled) until a call has ended,
+        // per the telemetry extension's "absence = not exposed" rule.
+        val lastEndJson = app.callCoordinator.lastSipEnd.value?.let { summary ->
+            "\"call\":{\"lastEnd\":" +
+                SeenStateMapper.callEnd(summary).toTelemetryJson() + "}"
+        }
         return "{\"v\":1,\"revision\":\"${snapshot.capturedAtMs}\"," +
             "\"screen\":${q(snapshot.activityName)}," +
             "\"tab\":${q(snapshot.activeTab)}," +
@@ -229,7 +236,9 @@ private class RegistryRequestHandler(
             "\"embeddedTailscaleState\":${q(snapshot.pathProfile?.embeddedTailscaleState)}," +
             "\"forceEmergencyViaSim\":${snapshot.pathProfile?.forceEmergencyViaSim ?: true}}," +
             "\"sipEngineChoice\":${q(snapshot.sipEngineChoice)}," +
-            "\"linesCount\":${snapshot.lines.size}}}"
+            "\"linesCount\":${snapshot.lines.size}" +
+            (lastEndJson?.let { ",$it" } ?: "") +
+            "}}"
     }
 
     private fun mapCallState(raw: String): String = when (raw.uppercase()) {
