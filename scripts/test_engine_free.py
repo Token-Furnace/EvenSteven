@@ -227,6 +227,17 @@ class EngineFreeBoundary(unittest.TestCase):
         dup.write_text(f"{eng.LINPHONE_PROVIDER}\n", encoding="utf-8")
         self.assert_problem("duplicate provider service outside allowed roots")
 
+    def test_generated_build_service_copy_ignored(self):
+        # ccpump #813 c1: post-build intermediates copies must not trip.
+        gen = (
+            self.root
+            / "app/build/intermediates/java_res/debug/processDebugJavaRes/out"
+            / "META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"
+        )
+        gen.parent.mkdir(parents=True, exist_ok=True)
+        gen.write_text(f"{eng.LINPHONE_PROVIDER}\n", encoding="utf-8")
+        self.assertEqual(eng.problems(self.root), [])
+
     def test_unguarded_module_linphone_sdk_declaration_fails(self):
         p = self.root / "engine-linphone/build.gradle.kts"
         p.write_text(

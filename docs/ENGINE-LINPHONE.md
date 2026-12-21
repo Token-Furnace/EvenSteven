@@ -33,7 +33,7 @@ every edge below is pinned lexically by `scripts/check_engine_linphone.py`
 ## Consumers → :engine-linphone
 
 - `:app` → `:engine-linphone`: `implementation(project(":engine-linphone"))`
-  behind the `if (!engineFree)` guard (`app/build.gradle.kts:364-367`), landed
+  behind the `if (!engineFree)` guard (`app/build.gradle.kts:371-374`), landed
   with the engine-free build variant
   [#549](https://github.com/Token-Furnace/EvenSteven/pull/549). An engine-free
   build compiles without the module.
@@ -46,10 +46,10 @@ every edge below is pinned lexically by `scripts/check_engine_linphone.py`
   (`app/src/engineFull/resources/META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider`,
   single line `org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider`).
   The `src/engineFull` source tree is added only `if (!engineFree)`
-  (`app/build.gradle.kts:247-254`), and both providers share one ServiceLoader
+  (`app/build.gradle.kts:254-261`), and both providers share one ServiceLoader
   resource merged via
   `packaging.resources.merges += "META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"`
-  (`app/build.gradle.kts:313-316`, issue #25) instead of failing on the
+  (`app/build.gradle.kts:317-324`, issue #25) instead of failing on the
   duplicate resource path. Discovery stays fail-closed: only engines the build
   actually bundles join the map, a selected-but-absent engine surfaces the
   localized unavailable error (no fallback, no cellular reroute), and an
@@ -70,7 +70,7 @@ every edge below is pinned lexically by `scripts/check_engine_linphone.py`
   startup or half-registering engines (`:232-234`); the registry refuses
   without calling any factory and never substitutes another kind on absence
   or failure (`app/src/main/java/org/evensteven/phone/sip/SipEngineFactoryRegistry.kt:71-89`).
-- settings include: `settings.gradle.kts:78-84` includes `:engine-linphone`
+- settings include: `settings.gradle.kts:81-84` includes `:engine-linphone`
   only `if (!providers.gradleProperty("engineFree").isPresent)` (issue #25);
   an engine-free build drops the module, so the app discovers no Linphone SIP
   provider and SIP surfaces stay unavailable.
@@ -104,13 +104,17 @@ packaged (`:10-15`).
 - `implementation(project(":feature-api"))` — feature bundles
   (`BundledFeatures.bundledFeatures` fed by the engine's fdroidWithoutAmr /
   smsRoleProof seams).
-- `implementation(libs.linphone.sdk)` behind
+- `api(libs.linphone.sdk)` behind
   `if (!providers.gradleProperty("engineFree").isPresent)` — the
   `org.linphone:linphone-sdk-android` AAR
-  (`gradle/libs.versions.toml:11,32`, pinned 5.4.129) with
+  (`gradle/libs.versions.toml:12,33`, pinned 5.4.129) with
   `exclude(group = "com.google.firebase")` and
-  `exclude(group = "com.google.android.gms")` (`:29-34`), the exclusions copied
+  `exclude(group = "com.google.android.gms")` (`:29-38`), the exclusions copied
   from the app's former declaration; Firebase/GMS-free by construction.
+  `api` (not `implementation`) is deliberate: the app manifest's
+  `tools:node="remove"` entry for Linphone's FirebaseMessaging service
+  needs the SDK classes on the app lint classpath — `implementation`
+  brings back the `:app:lintRelease` MissingClass failure (#813 CI).
 - `testImplementation(libs.junit)` — host tests only; no Android runtime
   dependency beyond the module's own.
 
@@ -123,10 +127,10 @@ tests host-runnable without `org.linphone`.
 
 The Linphone SDK `.so` ships **by design in the default variant**: the module
 declares the AAR behind the engineFree-absence guard
-(`engine-linphone/build.gradle.kts:29-34`), AGP packages an android-library's
+(`engine-linphone/build.gradle.kts:29-38`), AGP packages an android-library's
 `jniLibs` into its consumers, and the app keeps `packaging.jniLibs` legacy
 packaging with `useLegacyPackaging = true` and `excludes +=
-listOf("lib/x86/**", "lib/x86_64/**")` (`app/build.gradle.kts:307-310`), so
+listOf("lib/x86/**", "lib/x86_64/**")` (`app/build.gradle.kts:313-316`), so
 the default APK/AAB carries the arm `.so` by design and no x86/x86_64 payload.
 `engineFree` drops module+SDK: the settings include, the app
 `implementation` and the module's AAR declaration are all behind the

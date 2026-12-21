@@ -533,7 +533,9 @@ def problems(root):
     for path in sorted(root.rglob("META-INF/services/*")):
         if not path.is_file():
             continue
-        if ".git" in path.parts:
+        # Generated build outputs copy the service file legitimately; only
+        # source registrations count (ccpump #813 c1 defect 1).
+        if {".git", "build", ".gradle"} & set(path.parts):
             continue
         if path.name != SERVICE_REL.name:
             continue
