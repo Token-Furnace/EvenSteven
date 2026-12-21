@@ -1,14 +1,14 @@
-package org.evensteven.phone.sip
+package org.evensteven.phone.model
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Issue #532/#49: the single audio-only-provider classifier lives in sip-api
- * so both engines and the app evaluate the same policy. These are the same
- * forms pinned by the app's SipCallTransitionsTest, asserted directly on the
- * shared implementation.
+ * Issue #532/#49, #750 Part B: the single audio-only-provider classifier
+ * lives in :core-model so :data (legacy videoEnabled default), :sip-api,
+ * both engines and the app evaluate one rule. These are the same forms
+ * pinned by the app's SipCallTransitionsTest.
  */
 class AudioOnlyProviderPolicyTest {
 
