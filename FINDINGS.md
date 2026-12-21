@@ -2688,11 +2688,11 @@ evidence predates that merge. What remained, done here (9 files +291/-8):
   token/docs gap, #478 sip-api callback ordering/ownership contract; kept
   #399/#402/#405 sip-api slices and #400/#418 moves. Titles + merged dates in
   docs/ENGINE-BARESIP.md prerequisite table; only merged PRs linked.
-- scripts/check_engine_baresip.py:16 docstring whitelist wording fixed to
-  :core-model + :sip-api + :core-routing (ALLOWED_PROJECTS :44-48), text
+- scripts/check_engine_baresip.py:17 docstring whitelist wording fixed to
+  :core-model + :sip-api + :core-routing (ALLOWED_PROJECTS :46-50), text
   only, no logic change: check still PASS; scripts.test_check_engine_baresip
   + scripts.test_engine_free 26/0 OK.
-- README.md:153 milestone wording fixed minimally (was flagged stale): an
+- README.md:154-159 milestone wording fixed minimally (was flagged stale): an
   absent engine choice keeps Linphone as default today; selecting BARESIP
   without the staged native library fails closed at initialize
   (RegistrationState.ERROR, "initialize failed: -4301") instead of falling
@@ -2701,8 +2701,9 @@ evidence predates that merge. What remained, done here (9 files +291/-8):
   SIP call until the staged build is selected" contradicted the fail-closed
   discovery (SipEngineFactoryRegistry absentDefault + no-fallback,
   EvenStevenApp discovery comment).
-- Flagged stale, NOT touched — app/src is outside the docs lane; the app/src
-  owner should fix comment text only (code identical):
+- Flagged stale and FIXED in this PR (text-only commit 3afc8253; code
+  identical) — an earlier draft of this entry wrongly said NOT touched
+  (ccpump #793 c1-r2):
   app/src/main/java/org/evensteven/phone/sip/SipEngineFactoryRegistry.kt:6-7
   "Production wires only the engines this build actually bundles (today:
   Linphone — see EvenStevenApp)" is stale because both
