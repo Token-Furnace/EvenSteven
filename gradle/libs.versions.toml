@@ -1,5 +1,6 @@
 [versions]
 agp = "8.10.1"
+jacoco = "0.8.12"
 kotlin = "2.0.21"
 coreKtx = "1.15.0"
 lifecycleRuntimeKtx = "2.8.7"

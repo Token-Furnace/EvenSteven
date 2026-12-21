@@ -1,6 +1,11 @@
 plugins {
     `java-library`
     alias(libs.plugins.kotlin.jvm)
+    jacoco
+}
+
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
 }
 
 java {
@@ -17,4 +22,12 @@ kotlin {
 dependencies {
     implementation(project(":core-model"))
     testImplementation(libs.junit)
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
 }
