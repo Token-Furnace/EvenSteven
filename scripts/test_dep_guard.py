@@ -596,7 +596,59 @@ class DepGuardTests(unittest.TestCase):
                          ':feature-push-google',
                          "declared outside a -PgooglePush guard")
 
-    def test_data_depending_on_push_android_fails(self):
+    def test_google_fdroid_combo_condition_weakened_fails(self):
+        # #708: flipping the combo condition (== "true" -> != "true") lets
+        # Google ON through an F-Droid build; the guard must flag it.
+        def mutate(tree):
+            p = Path(tree) / "settings.gradle.kts"
+            text = p.read_text()
+            old = 'providers.gradleProperty("fdroidWithoutAmr").orNull == "true"'
+            self.assertIn(old, text)
+            p.write_text(
+                text.replace(old,
+                             'providers.gradleProperty("fdroidWithoutAmr").orNull != "true"', 1))
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                          "F-Droid/Google combo guard")
+
+    def test_google_fdroid_combo_guard_removed_fails(self):
+        def mutate(tree):
+            p = Path(tree) / "settings.gradle.kts"
+            text = p.read_text()
+            old = ('if (googlePush && providers.gradleProperty("fdroidWithoutAmr")'
+                   '.orNull == "true") {\n'
+                   '    throw org.gradle.api.GradleException(\n'
+                   '        "-PgooglePush (bare/true) is incompatible with '
+                   '-PfdroidWithoutAmr=true: " +\n'
+                   '            "F-Droid builds must not bundle Firebase/GMS '
+                   '(issue #708)"\n'
+                   '    )\n'
+                   '}\n')
+            self.assertIn(old, text)
+            p.write_text(text.replace(old, ""))
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                          "F-Droid/Google combo guard")
+
+    def test_google_fdroid_combo_throw_neutered_fails(self):
+        # seat 2/2 D4: condition + message kept but throw -> println must
+        # still fail the guard (rejection neutered).
+        def mutate(tree):
+            p = Path(tree) / "settings.gradle.kts"
+            text = p.read_text()
+            old = ('    throw org.gradle.api.GradleException(\n'
+                   '        "-PgooglePush (bare/true) is incompatible with '
+                   '-PfdroidWithoutAmr=true: " +\n'
+                   '            "F-Droid builds must not bundle Firebase/GMS '
+                   '(issue #708)"\n'
+                   '    )\n')
+            self.assertIn(old, text)
+            new = ('    println("-PgooglePush (bare/true) is incompatible with '
+                   '-PfdroidWithoutAmr=true: " +\n'
+                   '            "F-Droid builds must not bundle Firebase/GMS '
+                   '(issue #708)")\n')
+            p.write_text(text.replace(old, new, 1))
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                          "not throwing")
+
         tree = self.make_tree(lambda t: append_dependency(
             t, "data/build.gradle.kts",
             'implementation(project(":feature-push-android"))'))

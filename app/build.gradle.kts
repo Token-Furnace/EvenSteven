@@ -48,8 +48,9 @@ val withoutEmbeddedTailscale =
 // scripts/test_feature_flags.py). Absent or =false = OFF, so the
 // free/default build has no com.google.firebase / com.google.android.gms
 // artifact (scripts/check_dep_guard.py proves it); bare -PgooglePush
-// (empty value) and =true = ON (documented bare opt-in preserved); any
-// other value is rejected. settings.gradle.kts additionally rejects the
+// (empty value) and =true = ON (any case, ignoreCase = true; documented
+// bare opt-in preserved); =false = OFF same as absent; any other value
+// is rejected. settings.gradle.kts additionally rejects the
 // fdroidWithoutAmr=true + Google-ON combination before configuring.
 val googlePushRaw = providers.gradleProperty("googlePush").orNull
 val googlePush = when {
@@ -334,9 +335,11 @@ dependencies {
     implementation(project(":feature-push"))
     implementation(project(":feature-push-android"))
     if (googlePush) {
-        // Optional Google push transport: the module is only in the build
-        // with -PgooglePush (settings.gradle.kts), and this line is only
-        // evaluated then, so the free build can never resolve it.
+        // Optional Google push transport: the module is in the build only
+        // when the switch is ON (bare/empty or =true; settings.gradle.kts),
+        // and this line is only evaluated then, so the free build (absent
+        // or =false) can never resolve it. Invalid values are rejected at
+        // configuration before this block runs.
         implementation(project(":feature-push-google"))
     }
     implementation(project(":data"))
