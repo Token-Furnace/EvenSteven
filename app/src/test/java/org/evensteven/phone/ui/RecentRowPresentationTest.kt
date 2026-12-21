@@ -202,6 +202,10 @@ class RecentRowPresentationTest {
         // Blank segments drop out; the row stays one description.
         val minimal = recentRowContentDescription("+15550100", "Missed call", null, "Just now")
         assertEquals("+15550100, Missed call, Just now", minimal)
+
+        // Declined rows: direction and result are the same word — say it once.
+        val declined = recentRowContentDescription("Alice", "Declined", "Declined", "5m")
+        assertEquals("Alice, Declined, 5m", declined)
     }
 
     @Test

@@ -115,8 +115,11 @@ fun recentRowContentDescription(
 ): String {
     val parts = mutableListOf<String>()
     if (title.isNotBlank()) parts += title
-    if (!directionWord.isNullOrBlank()) parts += directionWord
-    if (!resultWord.isNullOrBlank()) parts += resultWord
+    val direction = directionWord?.trim()
+    if (!direction.isNullOrBlank()) parts += direction
+    // Declined rows have direction == result ("Declined"): say it once.
+    val result = resultWord?.trim()
+    if (!result.isNullOrBlank() && !result.equals(direction, ignoreCase = true)) parts += result
     if (!timeWord.isNullOrBlank()) parts += timeWord
     return parts.joinToString(", ")
 }
