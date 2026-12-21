@@ -63,6 +63,19 @@ interface PcmTapSink {
     fun tapResumed(callKey: String, direction: PcmTapDirection) {}
 
     /**
+     * The engine seam itself lost [droppedSamples] samples for [direction]
+     * before they reached the sink (e.g. a native hand-off ring overflow).
+     * The decoder must treat it as a discontinuity and never stitch audio
+     * across it. Default no-op: engines that cannot drop do not call it.
+     */
+    fun tapDropped(
+        callKey: String,
+        direction: PcmTapDirection,
+        droppedSamples: Long,
+        sampleRateHz: Int,
+    ) {}
+
+    /**
      * The microphone mute changed. While [muted] the NEAR direction must not
      * be transcribed; FAR keeps flowing.
      */

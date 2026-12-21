@@ -112,6 +112,16 @@ class PcmTapQueue(
         }
     }
 
+    override fun tapDropped(
+        callKey: String,
+        direction: PcmTapDirection,
+        droppedSamples: Long,
+        sampleRateHz: Int,
+    ) {
+        if (callKey != this.callKey || !runningAtomic.get()) return
+        leg(direction).reportSeamDrop(droppedSamples, sampleRateHz)
+    }
+
     override fun tapNearMuted(callKey: String, muted: Boolean) {
         if (callKey == this.callKey) {
             nearLeg.setMuted(muted)
@@ -545,6 +555,28 @@ class LegPcmStream internal constructor(
             } else {
                 mutedLocked = true
             }
+        }
+    }
+
+    /**
+     * The native seam lost [droppedSamples] samples for this leg before they
+     * reached the queue. Queues one OVERFLOW gap at the current stream
+     * boundary (zero-width span, honest dropped count) so the decoder resets.
+     * No audio is invented and the sequence accounting is unchanged.
+     */
+    fun reportSeamDrop(droppedSamples: Long, rateHz: Int) {
+        if (droppedSamples <= 0) return
+        val wallTimeMs = nowMs()
+        synchronized(lock) {
+            if (closedAtomic.get()) return
+            val boundary = nextProducedSeq
+            appendOrExtendOverflowLocked(
+                firstSeq = boundary,
+                lastSeq = boundary - 1L,
+                droppedSamples = droppedSamples,
+                rateHz = if (rateHz > 0) rateHz else currentRateLocked,
+                wallTimeMs = wallTimeMs,
+            )
         }
     }
 
