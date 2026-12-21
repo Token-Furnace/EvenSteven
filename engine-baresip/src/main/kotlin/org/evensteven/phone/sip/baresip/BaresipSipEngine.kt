@@ -1621,13 +1621,16 @@ class BaresipSipEngine(
         when (event) {
             is BaresipNativePort.Event.Registration -> {
                 if (accounts[event.accountId]?.attemptId != event.attemptId) return
-                accounts[event.accountId]?.let { entry ->
-                    // Issue #755: any native registration event is fresh
-                    // evidence — end dead-episode suppression; a successful
-                    // registration is the last proven traffic on the transport.
-                    entry.deadReported = false
+                val entry = accounts[event.accountId]
+                entry?.let {
+                    // Issue #755 E1 follow-up: ONLY an establishing success
+                    // ends dead-episode suppression (a probe-induced
+                    // REGISTERING event must not clear it and flap the UI —
+                    // see the honest-error hold at publish below); a
+                    // successful registration is the last proven traffic.
                     if (event.state == RegistrationState.REGISTERED) {
-                        entry.lastTrafficAtMs = monotonicNowMs()
+                        it.deadReported = false
+                        it.lastTrafficAtMs = monotonicNowMs()
                         // Issue #755: the keepalive chain arms with the first
                         // established transport (before that, the initial
                         // registration/recovery paths own liveness; arming
@@ -1637,9 +1640,19 @@ class BaresipSipEngine(
                         scheduleKeepaliveTick()
                     }
                 }
-                listener.onRegistrationChanged(
-                    AccountStatus(event.accountId, event.state, event.detail),
-                )
+                val status = if (
+                    entry != null &&
+                    TransportLivenessPolicy.deadEpisodeHoldsHonestError(entry.deadReported, event.state)
+                ) {
+                    AccountStatus(
+                        event.accountId,
+                        RegistrationState.ERROR,
+                        TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+                    )
+                } else {
+                    AccountStatus(event.accountId, event.state, event.detail)
+                }
+                listener.onRegistrationChanged(status)
             }
             is BaresipNativePort.Event.IncomingCall -> {
                 val binding = nativeBindings[event.callId]

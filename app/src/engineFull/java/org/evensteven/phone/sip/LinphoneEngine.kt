@@ -1084,9 +1084,10 @@ class LinphoneEngine(
 
     private fun handleRegistration(account: Account, state: LinRegState, message: String) {
         val id = accountIdOf(account) ?: return
-        // Issue #755: any registration callback is fresh evidence — it ends
-        // the dead-episode honest-state suppression.
-        keepaliveDeadReported.remove(id)
+        // Issue #755 E1 follow-up: dead-episode suppression is cleared ONLY
+        // by an establishing Ok (in the branch below) — never by arbitrary
+        // callbacks, whose refresh/progress evidence must not resurrect
+        // Online/Registering over the honest ERROR (see publish override).
         val errInfo = account.errorInfo
         val code = errInfo?.protocolCode ?: 0
         val phrase = errInfo?.phrase.orEmpty()
@@ -1104,7 +1105,7 @@ class LinphoneEngine(
             .after(state.name, code)
         registrationEvidence[id] = evidence
 
-        val mapped: RegistrationState
+        var mapped: RegistrationState
         var detail = ""
         when {
             state == LinRegState.Ok -> {
@@ -1113,6 +1114,8 @@ class LinphoneEngine(
                 // Issue #755: a successful registration is the last proven
                 // traffic on this transport (keepalive schedule anchor).
                 keepaliveLastTrafficMs[id] = SystemClock.elapsedRealtime()
+                // E1 follow-up: establishing success ends the dead episode.
+                keepaliveDeadReported.remove(id)
                 mapped = RegistrationState.REGISTERED
                 detail = "OK"
             }
@@ -1160,6 +1163,15 @@ class LinphoneEngine(
                 }
             }
             else -> mapped = RegistrationState.UNREGISTERED
+        }
+
+        // Issue #755 E1 follow-up: during a reported dead episode, refresh/
+        // progress evidence (incl. from the tick's own probe) must not
+        // overwrite the honest ERROR with Online/Registering. Ok cleared
+        // suppression above, so establishing successes publish normally.
+        if (TransportLivenessPolicy.deadEpisodeHoldsHonestError(id in keepaliveDeadReported, mapped)) {
+            mapped = RegistrationState.ERROR
+            detail = TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL
         }
 
         log("Registration ${state.name} ${if (code > 0) "$code " else ""}".trim())
@@ -2530,7 +2542,12 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
-        private const val MAX_AUTO_RECOVERY_ATTEMPTS = 5
+        // Issue #755 E2 follow-up: 6 attempts so the full policy ladder is
+        // reachable (attempts 1..6 -> 0/3/6/12/20/30s). Total recovery
+        // window is unchanged at 71s vs the historical 3+6+12+20+30s —
+        // the first attempt is immediate instead of at 3s, and one extra
+        // capped attempt replaces the removed 3s head start.
+        private const val MAX_AUTO_RECOVERY_ATTEMPTS = 6
         // Issue #755: the recovery ladder moved to TransportLivenessPolicy
         // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) — one source
         // for both engines, never a second parallel table.

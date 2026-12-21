@@ -142,4 +142,17 @@ object TransportLivenessPolicy {
         } else {
             reported
         }
+
+    /**
+     * Dead-episode hold (checker E1 follow-up): while an account's dead
+     * episode is reported, a non-establishing registration callback
+     * (REGISTERED-mapped refresh evidence or REGISTERING) must not
+     * overwrite the honest ERROR state — the episode ends only on an
+     * establishing success, which clears the caller's dead-reported flag
+     * before consulting this predicate. Terminal/other states (already
+     * honest) pass through untouched.
+     */
+    fun deadEpisodeHoldsHonestError(deadReported: Boolean, state: RegistrationState): Boolean =
+        deadReported &&
+            (state == RegistrationState.REGISTERED || state == RegistrationState.REGISTERING)
 }
