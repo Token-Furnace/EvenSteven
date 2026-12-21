@@ -2925,3 +2925,45 @@ implemented natively. Diff vs #784 tip: 13 files +186/-53 (code) + catalog.
   flow); emulator/device proof per surface (button hidden with no
   video account, grey offline, grey SIM-selected, answer-with-video
   absent on video-disabled account).
+
+## #750 Part B Slice 5 — contacts/recents video buttons + refusal turn-off (helper44, stacked)
+
+Base `fix/issue750-video-gating` @367250f01 (Slice 4; stacked PR).
+Seat 141-deepseek inventory-only (loop timeout, zero edits); coordinator
+implemented natively. Diff vs Slice 4 tip: ~28 files +274/-24 code.
+- Contacts: `ContactLineOption.videoEnabled` from the descriptor;
+  `ContactCardPresentation.contactVideoEligibility(option, lines)` pure
+  (SIM options always HIDDEN); per-SIP-row video IconButton
+  (`contact_card_sip_video_button`) composed per eligibility (HIDDEN
+  absent, GREY disabled, VISIBLE enabled) -> `onCallVideoViaLine`
+  (MainActivity: placeCall withVideo=true). Action rows for SIM lines
+  unchanged.
+- Recents: pure `recentsVideoEligibility(record, lines)` (SIP record +
+  resolvable descriptor only; SIM/null/deleted-account -> HIDDEN);
+  per-record video IconButton (`recents_sip_video_button`) by the
+  favorite/call actions, same gating; `lines`+`onCallVideo` params
+  defaulted (empty snapshot hides everywhere) and wired in MainActivity
+  (placeCall withVideo=true on the record's line).
+- Refusal: VideoFailureBanner gains actions on UPGRADE_REJECTED —
+  "Turn video off for this account" (`in_call_video_turn_off_button`,
+  new string x19) -> coordinator `turnOffVideoForCall` (persists
+  videoEnabled=false for the call's account, clears this call's failure
+  banner; snapshot pin of the CURRENT call untouched per #49) and
+  Copy-support (`in_call_video_copy_support_button`) shown only when a
+  parsed SIP detail exists (provider answered) -> clipboard + toast of
+  `supportMessageForCall` (provider name: unsupportedVideoProviderName
+  ?: raw domain host; recorded 488 via SipEndReason). The two helpers
+  moved canonical to sip-api VideoCapabilityPolicy.kt; Slice 3's
+  SettingsSectionLogic functions now delegate (tests unchanged).
+- Tests test-first (RED compile on stacked base recorded for the
+  derivations): VideoButtonSurfacesTest (7: option carry-through,
+  contacts matrix, SIM hidden, no-video-account hidden, recents
+  matrix, SIM/deleted hidden). Verification (es-ship real builder):
+  targeted surfaces+gating+regression 227/0 earlier in slice (pre-fix
+  test bug corrected), full :app:testDebugUnitTest 2045/0; locale
+  parity failures=0; catalog errors=0 (629 entries; +3 entries,
+  shifted refs repaired); testtags 0.
+- Owed: emulator/device proof per surface (contacts video button
+  hidden/grey/visible states, recents SIP-record button, refusal
+  turn-off persists + banner clears, copy message pastes). Merge order:
+  #784 -> #826 -> this PR.
