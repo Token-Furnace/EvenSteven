@@ -153,34 +153,58 @@ class BluetoothRouteCallStartWiringTest {
             "the re-apply must run posted on the main handler, never nested in the SDK callback"
         )
         // Liveness/identity guards (copied discipline of the BT-retry
-        // Runnable) must precede the re-apply inside the posted block.
-        assertBefore(scheduleFn, "key in endedKeys", "applyAudioRoute(", "ended-call guard")
-        assertBefore(scheduleFn, "calls[key] !== call", "applyAudioRoute(", "call-identity guard")
-        assertBefore(scheduleFn, "core.currentCall", "applyAudioRoute(", "current-call guard")
+        // Runnable) must precede the re-apply INSIDE the posted block:
+        // most guards also exist pre-post, so assertions must be scoped
+        // to the substring after mainHandler.post — a whole-function
+        // first-match indexOf would bind to the pre-post occurrence and
+        // stay green if an in-post recheck were deleted (ccpump #848 r1).
+        // The pre-post copies are pinned separately below so neither
+        // half of the double-check can silently disappear.
+        val posted = scheduleFn.substringAfter("mainHandler.post")
+        assertBefore(posted, "key in endedKeys", "applyAudioRoute(", "in-post ended-call guard")
+        assertBefore(posted, "calls[key] !== call", "applyAudioRoute(", "in-post call-identity guard")
+        assertBefore(posted, "core.currentCall", "applyAudioRoute(", "in-post current-call guard")
         assertBefore(
-            scheduleFn,
+            posted,
             "Cycle.ON_BLUETOOTH",
             "applyAudioRoute(",
-            "applied-route-is-Bluetooth (cycle) guard must precede the re-apply"
+            "in-post applied-route-is-Bluetooth (cycle) guard must precede the re-apply"
         )
         assertBefore(
-            scheduleFn,
+            posted,
             "pendingBluetoothRetry?.first == key",
             "applyAudioRoute(",
-            "a pending BT retry for this key heals instead of this re-apply"
+            "in-post: a pending BT retry for this key heals instead of this re-apply"
         )
         assertBefore(
-            scheduleFn,
+            posted,
             "bluetoothCommDeviceActive()",
             "applyAudioRoute(",
-            "comm-not-Bluetooth guard must precede the re-apply"
+            "in-post comm-not-Bluetooth guard must precede the re-apply"
         )
         assertBefore(
-            scheduleFn,
+            posted,
             "bluetoothConnectGrantedForReassert()",
             "applyAudioRoute(",
-            "BLUETOOTH_CONNECT permission guard must precede the re-apply (slice-7 invariant)"
+            "in-post BLUETOOTH_CONNECT permission guard must precede the re-apply (slice-7 invariant)"
         )
+        // Event-time (pre-post) copies of the same guards: pinned in the
+        // substring before mainHandler.post so deleting either half of
+        // the double-check fails here.
+        val prePost = scheduleFn.substringBefore("mainHandler.post")
+        for (guard in listOf(
+            "key in endedKeys",
+            "calls[key] !== call",
+            "Cycle.ON_BLUETOOTH",
+            "pendingBluetoothRetry?.first == key",
+            "bluetoothCommDeviceActive()",
+            "bluetoothConnectGrantedForReassert()"
+        )) {
+            assertTrue(
+                "event-time (pre-post) guard must precede the post: $guard",
+                prePost.contains(guard)
+            )
+        }
         assertTrue(
             "the re-apply must request Bluetooth with mayRetry=false (no timer loop)",
             scheduleFn.contains("applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)")
