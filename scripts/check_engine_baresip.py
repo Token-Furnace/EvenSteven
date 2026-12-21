@@ -40,7 +40,7 @@ APP_PORT_DIR = Path("app/src/main/java/org/evensteven/phone/sip/baresip")
 # "System.load(" (paren directly after load) must not match System.loadLibrary(.
 FORBIDDEN_TOKENS = ("org.linphone", "com.tutpro", "loadLibrary", "System.load(")
 APP_LAYER_IMPORT = re.compile(
-    r"^import\s+org\.evensteven\.phone\.(telecom|service|data|ui|push|network|messaging)\b",
+    r"^\s*import\s+org\.evensteven\.phone\.(telecom|service|data|ui|push|network|messaging)\b",
     re.M,
 )
 ALLOWED_PROJECTS = {
@@ -70,9 +70,9 @@ def problems(root):
         text = path.read_text(encoding="utf-8", errors="replace")
         texts.append(text)
         for n, line in enumerate(text.splitlines(), 1):
-            if re.match(r"^import\s+android\.", line):
+            if re.match(r"^\s*import\s+android\.", line):
                 out.append(f"{rel}:{n}: Android import")
-            if re.match(r"^import\s+androidx\.", line):
+            if re.match(r"^\s*import\s+androidx\.", line):
                 out.append(f"{rel}:{n}: AndroidX import")
             if "org.evensteven.phone.R" in line:
                 out.append(f"{rel}:{n}: app R reference")

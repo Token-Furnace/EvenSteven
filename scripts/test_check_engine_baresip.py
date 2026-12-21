@@ -78,6 +78,20 @@ class EngineBaresipBoundary(unittest.TestCase):
         self.append(PORT, "\nimport org.evensteven.phone.telecom.CellularCallManager\n")
         self.assert_problem("app-layer import")
 
+    def test_indented_android_import_fails(self):
+        # ccpump #793 r2: indented imports are legal Kotlin and must not
+        # evade the ^-anchored import guards.
+        self.append(PORT, "\n\timport android.content.Context\n")
+        self.assert_problem("Android import")
+
+    def test_space_indented_app_layer_import_fails(self):
+        self.append(PORT, "\n    import org.evensteven.phone.telecom.CellularCallManager\n")
+        self.assert_problem("app-layer import")
+
+    def test_indented_androidx_import_fails(self):
+        self.append(PORT, "\n\timport androidx.compose.ui.Modifier\n")
+        self.assert_problem("AndroidX import")
+
     def test_unwhitelisted_project_dependency_fails(self):
         self.append(
             "engine-baresip/build.gradle.kts",
