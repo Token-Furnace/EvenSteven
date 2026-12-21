@@ -1187,6 +1187,19 @@ func (sess *inboundFramedSession) adoptClient(newConn net.Conn) bool {
 	return true
 }
 
+// detachClient releases an adopted loopback connection. When it is still
+// the delivery target, inbound frames fall back to the request's original
+// engine connection; the session itself stays alive. An adopted
+// connection ending must never tear down the session that carries the
+// registration transport (inbound-adoption defect, #755 family).
+func (sess *inboundFramedSession) detachClient(c net.Conn) {
+	sess.mu.Lock()
+	if sess.activeClient == c {
+		sess.activeClient = sess.initialClient
+	}
+	sess.mu.Unlock()
+}
+
 func (sess *inboundFramedSession) writeClient(b []byte) error {
 	sess.clientWriteMu.Lock()
 	defer sess.clientWriteMu.Unlock()
@@ -1326,6 +1339,11 @@ var inDialogAdoptMethods = map[string]bool{
 // connection against sessions that delivered an inbound request:
 // replies match by Via branch; in-dialog requests the engine opens a
 // fresh connection for (ACK/BYE) match by Call-ID.
+//
+// A response must agree on BOTH identifiers it carries: the branch alone
+// is a weak capability (it is a protocol identifier, not a secret), so a
+// frame whose Call-ID maps to a different session - or to none - is not
+// adopted even with a registered branch (#755 adversarial review).
 func (s *sipRelayInstance) lookupAdoptedSession(firstFrame []byte) *inboundFramedSession {
 	headers, _, sep := splitSipMessage(firstFrame)
 	if sep == "" {
@@ -1337,7 +1355,9 @@ func (s *sipRelayInstance) lookupAdoptedSession(firstFrame []byte) *inboundFrame
 	defer s.adoptMu.Unlock()
 	if branch != "" {
 		if sess, ok := s.adoptByBranch[branch]; ok && !sess.isClosed() {
-			return sess
+			if !meta.isResponse || meta.callID == "" || s.adoptByCallID[meta.callID] == sess {
+				return sess
+			}
 		}
 	}
 	if meta.callID != "" && !meta.isResponse && inDialogAdoptMethods[meta.method] {
@@ -2535,13 +2555,28 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 }
 
 // serveAdoptedOutbound pumps outbound frames from an adopted loopback
-// connection onto the session that carried the inbound request. It
-// ends the whole session when the adopted connection closes or writes
-// fail: the remote leg must not outlive its engine connection.
+// connection onto the session that carried the inbound request.
+//
+// Auth on this path (#491/#509): the connection was bound by
+// lookupAdoptedSession to an inbound request the relay already received
+// over its authenticated remote leg (Via branch for responses, Call-ID
+// for in-dialog requests). That binding is the capability that
+// authenticates it: the branch/Call-ID is only known to the engine that
+// received the request. The engine cannot present the ;xev= token here:
+// the app stamps it on outbound request Contacts only, and a SIP response
+// to an inbound INVITE carries a liblinphone-built Contact. Requiring it
+// rejected the app's own answer and closed the registration transport.
+// The fresh-peer token gate in serveFramedSession is unchanged; the token
+// is still stripped here when a frame does carry it.
+//
+// The session's lifetime is owned by its own pumps, not by one adopted
+// connection: when this connection ends it is detached (delivery falls
+// back to the original engine connection) instead of closing the remote
+// leg and registration transport. A failed write to the remote leg still
+// ends the session.
 func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, sess *inboundFramedSession, clientConn net.Conn, clientReader *bufio.Reader, firstFrame []byte, localProxyAddr string) {
-	defer sess.close()
+	defer sess.detachClient(clientConn)
 	pending := firstFrame
-	connAuthed := false
 	for {
 		var frame []byte
 		var err error
@@ -2553,17 +2588,9 @@ func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, sess *inbou
 				return
 			}
 		}
-		// Auth gate (#491) applies to adopted connections too: the
-		// spliced answer must carry the relay token on its first
-		// frame when the gate is armed.
+		// Strip the relay token if the engine included it; possession is
+		// not required on the adopted path (see the function comment).
 		if tok := s.tokenGate(); tok != "" {
-			if !connAuthed {
-				if !frameHasRelayToken(frame, tok) {
-					emitLog("SIP relay rejected unauthenticated adopted peer " + remoteAddrString(clientConn))
-					return
-				}
-				connAuthed = true
-			}
 			frame = stripRelayToken(frame, tok)
 		}
 		if s.socksMode {
