@@ -65,7 +65,10 @@ internal fun VoipMsTokenRow(account: SipAccount) {
             singleLine = true,
             visualTransformation = voipMsTokenVisualTransformation(showToken),
             trailingIcon = {
-                IconButton(onClick = { showToken = !showToken }) {
+                IconButton(
+                    onClick = { showToken = !showToken },
+                    modifier = Modifier.testTag("voipms_token_reveal"),
+                ) {
                     Icon(
                         imageVector = if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                         contentDescription = stringResource(if (showToken) R.string.hide_password else R.string.show_password),
