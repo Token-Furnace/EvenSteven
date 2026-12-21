@@ -230,6 +230,13 @@
     <string name="ts_embedded_connected">متصل (%1$s) • بدون اشغال اسلات VPN</string>
     <string name="ts_embedded_error">خطا: %1$s</string>
     <string name="ts_embedded_off_system_vpn">خاموش (VPN سیستم در حال استفاده است)</string>
+    <string name="sip_account_video_subtitle">اجازه تماس ویدیویی در این حساب</string>
+    <string name="sip_account_video_info">چرا ویدیو نیست؟</string>
+    <string name="sip_video_why_body">‏%1$s تماس ویدیویی نمی‌پذیرد. تماس‌های ویدیویی این حساب فقط صوتی خواهند بود.</string>
+    <string name="sip_video_recorded_answer">پاسخ ضبط‌شده آن‌ها به پیشنهاد ویدیو: %1$s</string>
+    <string name="sip_video_not_evensteven">این محدودیت %1$s است، نه EvenSteven</string>
+    <string name="sip_video_support_message">سلام پشتیبانی %1$s، لطفاً تماس ویدیویی SIP را در حساب من فعال کنید. هنگام پیشنهاد ویدیو، سرورهای شما %2$s پاسخ می‌دهند. متشکرم.</string>
+    <string name="sip_video_open_portal">در پورتال مشتریان %1$s یک تیکت پشتیبانی باز کنید و این پیام را بچسبانید.</string>
     <string name="ts_embedded_sign_in">ورود</string>
     <string name="ts_embedded_login_explainer">برای ورود به Tailnet خود، مرورگر را باز کنید یا پیوند زیر را کپی کنید. نام میزبان دستگاه و URL کنترل در تنظیمات تعیین می‌شوند.</string>
     <string name="ts_embedded_copy">کپی</string>

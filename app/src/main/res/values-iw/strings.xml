@@ -238,6 +238,13 @@
     <string name="ts_embedded_connected">מחובר (%1$s) • ללא שימוש ב-VPN</string>
     <string name="ts_embedded_error">שגיאה: %1$s</string>
     <string name="ts_embedded_off_system_vpn">כבוי (VPN מערכת בשימוש)</string>
+    <string name="sip_account_video_subtitle">אפשר שיחות וידאו בחשבון זה</string>
+    <string name="sip_account_video_info">למה אין וידאו?</string>
+    <string name="sip_video_why_body">%1$s אינו מקבל שיחות וידאו. שיחות וידאו בחשבון זה יהיו אודיו בלבד.</string>
+    <string name="sip_video_recorded_answer">התשובה המוקלטת שלהם להצעת וידאו: %1$s</string>
+    <string name="sip_video_not_evensteven">זו מגבלה של %1$s, לא של EvenSteven</string>
+    <string name="sip_video_support_message">שלום תמיכת %1$s, נא להפעיל שיחות וידאו SIP בחשבוני. כשמוצע וידאו, השרתים שלכם עונים %2$s. תודה.</string>
+    <string name="sip_video_open_portal">פתחו כרטיס תמיכה בפורטל הלקוחות של %1$s והדביקו הודעה זו.</string>
     <string name="ts_embedded_sign_in">התחבר</string>
     <string name="ts_embedded_login_explainer">כדי להתחבר ל-Tailnet שלך, פתח את הדפדפן או העתק את הקישור שלמטה. שם המארח של המכשיר וכתובת ה-control מוגדרים בהגדרות.</string>
     <string name="ts_embedded_copy">העתק</string>
