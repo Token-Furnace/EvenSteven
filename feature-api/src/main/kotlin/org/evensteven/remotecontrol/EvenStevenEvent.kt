@@ -109,7 +109,7 @@ sealed interface EvenStevenEvent {
     }
 
     /**
-     * Periodic (1 s) media snapshot while a call is active (debug stream). Every field beyond [engine] is nullable:
+     * Periodic (1 s) media snapshot while a call is active (runtime-mode stream). Every field beyond [engine] is nullable:
      * null means "the engine/port cannot report this", never a fabricated
      * zero. See `SipCallStatsSnapshot` for which engine fills what.
      */

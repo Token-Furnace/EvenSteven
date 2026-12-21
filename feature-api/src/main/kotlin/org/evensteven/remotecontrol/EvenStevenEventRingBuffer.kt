@@ -10,7 +10,7 @@ fun interface EvenStevenEventSink {
     fun emit(event: EvenStevenEvent)
 }
 
-/** Sink that drops everything; the default in release-inert contexts and tests. */
+/** Sink that drops everything; the default while the stream is off, and in tests. */
 object EvenStevenNoOpEventSink : EvenStevenEventSink {
     override fun emit(event: EvenStevenEvent) = Unit
 }

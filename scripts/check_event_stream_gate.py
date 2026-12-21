@@ -29,6 +29,7 @@ GATE_FILES = (
     "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
     "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt",
     "app/src/main/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt",
+    "feature-api/src/main/kotlin/org/evensteven/remotecontrol/EvenStevenEventRingBuffer.kt",
 )
 
 BUILD_TYPE_TOKENS = ("BuildConfig", "debugBuild", "isDebugBuild", "DEBUG_BUILD")
@@ -43,10 +44,6 @@ def check(root: Path) -> list[str]:
             continue
         text = p.read_text(encoding="utf-8")
         for i, line in enumerate(text.splitlines(), 1):
-            stripped = line.strip()
-            if stripped.startswith("//") or stripped.startswith("*"):
-                # Docs must not promise build-type gating either.
-                pass
             for token in BUILD_TYPE_TOKENS:
                 if token in line:
                     findings.append(f"{rel}:{i}: build-type-token: gate path still references {token!r}; the runtime master switch must be the only gate term")

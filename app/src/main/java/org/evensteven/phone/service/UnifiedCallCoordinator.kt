@@ -2120,7 +2120,7 @@ class UnifiedCallCoordinator(
     fun setSipVideoWindows(remoteView: Any?, previewView: Any?) {
         engine?.setVideoWindows(remoteView, previewView)
         // #489 T3: renderer texture updates are the only true frame evidence;
-        // feed them to the watchdog (debug builds only, no surface ownership).
+        // feed them to the watchdog while the stream is switched on (no surface ownership).
         evenStevenEventStream.attachRendererWindows(remote = remoteView, preview = previewView)
     }
 
