@@ -2885,3 +2885,43 @@ production Kotlin ≈470 lines incl. KDoc, tests ≈590).
   cells (offline-SIP grey+reason, no-service-SIM grey+reason, tap-grey
   starts no call/no dialog, race flip inline), then S20/S25 via lanes.
   Do not queue until fresh AGREE on this head.
+
+## #750 Part B Slice 4 — dialpad + in-call video gating (helper44, stacked on #784)
+
+Base `fix/issue750-strict-routing-ui` @1eb4b3422 (Part A; stacked PR).
+Seat 141-deepseek inventory-only (loop timeout, zero edits); coordinator
+implemented natively. Diff vs #784 tip: 13 files +186/-53 (code) + catalog.
+- `SipLineDescriptor.videoEnabled` from `SipAccount.videoEnabled`
+  (UnifiedCallComposer); `IncomingAccountSnapshot.videoEnabled`
+  (fail-closed false default) pinned by BOTH engines at INVITE time
+  (Linphone `incomingAccountSnapshot(meta)`, Baresip captured account);
+  `UnifiedCallInfo.videoEnabled` mapped from snapshot (legacy fallback:
+  repository account, else false).
+- Pure `dialpadVideoButtonEligibility(lines, mode, selectedLineId)` in
+  DialpadDecision: dual mode evaluates the Part A SIP pick (first
+  registered enabled SIP else first enabled); selected-line mode
+  evaluates the selected descriptor (SIM selection never capable).
+  Emergency forcing unchanged (eligibility applies uniformly; the
+  emergency SIM path never uses the SIP video button).
+- Dialpad wiring: HIDDEN -> video buttons not composed (both dual and
+  selected-SIP skins); GREY -> composed disabled; VISIBLE -> as before.
+  Reason precedence in the single inline line: dial-failure label >
+  video-grey reason (NOT_VIDEO_LINE -> existing `sip_video_not_supported_line`;
+  OFFLINE -> Part A `dialpad_line_offline` with the pick's label) >
+  Part A line reason. No new strings.
+- In-call: `shouldShowAnswerWithVideo` and
+  `shouldShowIncomingVideoUpgradeBanner` primitives gain fail-closed
+  `videoEnabled=false` default; call overloads pass
+  `call.videoEnabled` (snapshot-pinned). Existing regression tests opt
+  in explicitly and pin the false cases.
+- Tests test-first: DialpadVideoGatingTest (7: hidden both modes, dual
+  pick online/capable, dual pick not-video, dual offline, selected
+  matrix, SIM-selected grey, disabled-account hidden, missing-line
+  safe) RED on base (unresolved symbols), then GREEN. Verification
+  (es-ship real builder): targeted gating+regression 227/0; full
+  :app:testDebugUnitTest 2038/0; locale parity failures=0; catalog
+  --check errors=0 (626 entries after ref repairs); testtags 0.
+- Owed: Slice 5 (contacts/call-log video buttons + refusal turn-off
+  flow); emulator/device proof per surface (button hidden with no
+  video account, grey offline, grey SIM-selected, answer-with-video
+  absent on video-disabled account).
