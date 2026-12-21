@@ -16,5 +16,9 @@ kotlin {
 
 dependencies {
     implementation(project(":core-model"))
+    // Android framework provides org.json at app runtime; compileOnly
+    // keeps it off the shipped classpath (same as feature-push).
+    compileOnly("org.json:json:20240303")
+    testImplementation("org.json:json:20240303")
     testImplementation(libs.junit)
 }
