@@ -31,7 +31,7 @@ class EvenStevenEventsGateTest {
     fun tearDown() {
         EvenStevenEvents.sinkOverride = null
         EvenStevenEvents.monoClockForTest = null
-        EvenStevenEvents.gateProvider = { org.evensteven.phone.BuildConfig.DEBUG }
+        EvenStevenEvents.gateProvider = { false }
         EvenStevenEvents.setEnabled(false)
         EvenStevenEvents.clear()
     }
@@ -60,5 +60,21 @@ class EvenStevenEventsGateTest {
         val result = EvenStevenEvents.text("toast", "hello")
         assertNull(result)
         assertEquals(0, recorded.size)
+    }
+
+    @Test
+    fun switch_flipped_off_silences_the_very_next_emission() {
+        EvenStevenEvents.gateProvider = { true }
+        EvenStevenEvents.setEnabled(true)
+        assertNotNull(EvenStevenEvents.press("gate_test_tag"))
+        assertEquals(1, recorded.size)
+
+        // The master switch flipped off re-syncs the emitter flag (#624 HOLD:
+        // auto-off must silence immediately, not on the next tick).
+        EvenStevenEvents.setEnabled(false)
+        assertNull(EvenStevenEvents.press("gate_test_tag"))
+        assertEquals(1, recorded.size)
+        assertNull(EvenStevenEvents.text("toast", "hello"))
+        assertEquals(1, recorded.size)
     }
 }

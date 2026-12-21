@@ -34,7 +34,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.diagnostics.EvenStevenCallEventStream
@@ -238,19 +237,16 @@ class UnifiedCallCoordinator(
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
 
-    // #489 T3 debug event stream. Release-inert: the gate is
-    // BuildConfig.DEBUG AND the persisted master switch, consulted before
-    // every emission (see EvenStevenCallEventStream). One Stats line per
-    // second while a SIP call is non-idle, frame watchdog polled every
-    // 500 ms while video is active.
+    // #489 T3/#624 HOLD rework: runtime master switch (pref, OFF by default) is
+    // the single source of truth, consulted before every emission (see
+    // EvenStevenCallEventStream) in every variant. One Stats line per second
+    // while a SIP call is non-idle, frame watchdog polled every 500 ms while
+    // video is active.
     private val evenStevenEventDispatcher = EvenStevenEvents.dispatcher
     private val evenStevenEventStream = EvenStevenCallEventStream(
         dispatcher = evenStevenEventDispatcher,
         isEnabled = {
-            EvenStevenEventStreamGate.enabled(
-                debugBuild = BuildConfig.DEBUG,
-                prefEnabled = settingsRepository.current.debugEventStreamEnabled,
-            )
+            EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
         },
     )
 
@@ -514,54 +510,48 @@ class UnifiedCallCoordinator(
                 }
             }
         }
-        // Issue #489 debug event stream. Debug builds only: release registers
-        // no collector at all, so the stream is inert there.
-        if (BuildConfig.DEBUG) {
-            scope.launch {
-                _sipActiveCall.collect { current ->
-                    emitDebugCallSignals(EvenStevenCallSignal.LEG_PRIMARY, debugLastPrimaryCall, current)
-                    debugLastPrimaryCall = current
-                }
+        // Issue #489 debug event stream (#624 HOLD rework: one app, one build -
+        // collectors register in every variant; the runtime master switch,
+        // OFF by default, silences every emission while off).
+        scope.launch {
+            _sipActiveCall.collect { current ->
+                emitDebugCallSignals(EvenStevenCallSignal.LEG_PRIMARY, debugLastPrimaryCall, current)
+                debugLastPrimaryCall = current
             }
-            scope.launch {
-                _sipSecondaryLeg.collect { current ->
-                    emitDebugCallSignals(EvenStevenCallSignal.LEG_SECONDARY, debugLastSecondaryCall, current)
-                    debugLastSecondaryCall = current
-                }
+        }
+        scope.launch {
+            _sipSecondaryLeg.collect { current ->
+                emitDebugCallSignals(EvenStevenCallSignal.LEG_SECONDARY, debugLastSecondaryCall, current)
+                debugLastSecondaryCall = current
             }
-            scope.launch {
-                _activeEngineKind.collect { kind ->
-                    val previous = debugLastEngineKind
-                    debugLastEngineKind = kind
-                    val info = _sipActiveCall.value
-                    if (previous != kind && kind != null && info != null &&
-                        EvenStevenEventStreamGate.enabled(
-                            debugBuild = BuildConfig.DEBUG,
-                            prefEnabled = settingsRepository.current.debugEventStreamEnabled,
-                        )
-                    ) {
-                        EvenStevenEvents.dispatcher.callState(
-                            phase = info.phase.name,
-                            changed = "engine",
-                            engine = debugEngineToken(),
-                            screen = debugScreen(EvenStevenCallSignal.LEG_PRIMARY),
-                        )
-                    }
+        }
+        scope.launch {
+            _activeEngineKind.collect { kind ->
+                val previous = debugLastEngineKind
+                debugLastEngineKind = kind
+                val info = _sipActiveCall.value
+                if (previous != kind && kind != null && info != null &&
+                    EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
+                ) {
+                    EvenStevenEvents.dispatcher.callState(
+                        phase = info.phase.name,
+                        changed = "engine",
+                        engine = debugEngineToken(),
+                        screen = debugScreen(EvenStevenCallSignal.LEG_PRIMARY),
+                    )
                 }
             }
         }
         // #489 T3: figures ticker + frame watchdog drive on the existing Main
-        // scope. Debug-only and toggle-gated per emission inside the stream;
-        // release builds never bind.
-        if (BuildConfig.DEBUG) {
-            evenStevenEventStream.bind(
-                scope = scope,
-                calls = _sipActiveCall,
-                secondaryCalls = _sipSecondaryLeg,
-                engineLabel = { _activeEngineKind.value?.name },
-                snapshot = { callId -> getSipCallStats(callId) },
-            )
-        }
+        // scope, in every variant; toggle-gated per emission inside the stream
+        // (runtime master switch, OFF by default) so nothing emits while off.
+        evenStevenEventStream.bind(
+            scope = scope,
+            calls = _sipActiveCall,
+            secondaryCalls = _sipSecondaryLeg,
+            engineLabel = { _activeEngineKind.value?.name },
+            snapshot = { callId -> getSipCallStats(callId) },
+        )
     }
 
     fun consumeStrictError() {
@@ -2130,7 +2120,7 @@ class UnifiedCallCoordinator(
     fun setSipVideoWindows(remoteView: Any?, previewView: Any?) {
         engine?.setVideoWindows(remoteView, previewView)
         // #489 T3: renderer texture updates are the only true frame evidence;
-        // feed them to the watchdog (debug builds only, no surface ownership).
+        // feed them to the watchdog while the stream is switched on (no surface ownership).
         evenStevenEventStream.attachRendererWindows(remote = remoteView, preview = previewView)
     }
 
@@ -3544,11 +3534,7 @@ class UnifiedCallCoordinator(
 
     /** Turns one model diff into sanitized event lines; never values, only field names and enums. */
     private fun emitDebugCallSignals(leg: String, previous: UnifiedCallInfo?, current: UnifiedCallInfo?) {
-        if (!EvenStevenEventStreamGate.enabled(
-                debugBuild = BuildConfig.DEBUG,
-                prefEnabled = settingsRepository.current.debugEventStreamEnabled,
-            )
-        ) {
+        if (!EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)) {
             return
         }
         val signals = EvenStevenCallDiff.diff(leg, previous, current, micAvailable = debugMicAvailable())
@@ -3594,7 +3580,7 @@ class UnifiedCallCoordinator(
      * raw text (phrase, server, exception message) never enters the stream.
      */
     private fun recordDebugEndReason(callKey: String, cause: Int, sipCode: Int?) {
-        if (!BuildConfig.DEBUG) return
+        if (!EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)) return
         if (debugEndReasons.size >= DEBUG_END_REASON_CAP) debugEndReasons.clear()
         debugEndReasons[callKey] = EvenStevenEndReason.label(debugCauseLabel(cause), sipCode)
     }

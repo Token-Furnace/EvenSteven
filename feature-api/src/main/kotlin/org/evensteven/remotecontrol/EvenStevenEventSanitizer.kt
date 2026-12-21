@@ -1,18 +1,19 @@
 package org.evensteven.remotecontrol
 
 /**
- * Redaction boundary for the debug-only EvenSteven event stream (issue #489).
+ * Redaction boundary for the EvenSteven live-call event stream (issue #489,
+ * #624 HOLD rework).
  *
  * Everything that reaches an [EvenStevenEvent.Text] or a free-text event field
- * passes through here first. The rules are deliberately lossy - a debug stream
+ * passes through here first. The rules are deliberately lossy - the stream
  * must never become a second copy of personal content:
  *
  *  - phone/number-like digit spans with 4+ digits (including international and
  *    separator-grouped forms such as `+1 (555) 123-4567`) are masked to
  *    `***` + the last two digits;
  *  - `user@domain` becomes `***@***` (neither user nor domain survives);
- *  - credential-shaped fragments (`password=...`, `Bearer ...`, `api_key: ...`)
- *    and long opaque tokens are replaced with `***`;
+ *  - credential-shaped fragments (`password=...`, `Bearer ...`, `Basic ...`,
+ *    `api_key: ...`) and long opaque tokens are replaced with `***`;
  *  - account/line labels are emitted ONLY when they start with `Lab`
  *    (case-insensitive); anything else falls back to the non-personal line
  *    KIND (`sip`/`sim`/`cellular`);
@@ -43,10 +44,21 @@ object EvenStevenEventSanitizer {
 
     private val CREDENTIAL = Regex(
         "(?i)\\b(password|passwd|pwd|token|secret|api[_\\- ]?key|apikey|authorization|auth)" +
-            "(\\s*[:=]\\s*)(\\S+)"
+            "(\\s*[:=]\\s*)(?!bearer(?=\\s+\\S)|basic(?=\\s+\\S))(\\S+)"
     )
 
-    private val BEARER = Regex("(?i)\\bbearer\\s+[A-Za-z0-9._~+/\\-]+=*")
+    private val BEARER = Regex(
+        "(?i)\\bbearer\\b[,:;.()\\[\\]{}<>\"'_-]*" +
+            "(?:\\s+[,:;.()\\[\\]{}<>\"'_-]*(?:bearer|basic)\\b)*" +
+            "[\\s,:;.()\\[\\]{}<>\"'_-]*[A-Za-z0-9._~+/\\-=]+=*"
+    )
+
+    /** `Basic <base64-ish token>` credentials (case-insensitive scheme word). */
+    private val BASIC = Regex(
+        "(?i)\\bbasic\\b[,:;.()\\[\\]{}<>\"'_-]*" +
+            "(?:\\s+[,:;.()\\[\\]{}<>\"'_-]*(?:bearer|basic)\\b)*" +
+            "[\\s,:;.()\\[\\]{}<>\"'_-]*[A-Za-z0-9+/=\\-_.~]+=*"
+    )
 
     /** Long opaque token-ish run (base64/hex/jwt-ish); long enough to be a credential, not prose. */
     private val LONG_TOKEN = Regex("[A-Za-z0-9+/=_-]{16,}")
@@ -61,15 +73,19 @@ object EvenStevenEventSanitizer {
     fun maskEmails(value: String): String = EMAIL.replace(value, "$MASK@$MASK")
 
     /**
-     * Full free-text redaction: credentials, bearer tokens, long opaque
-     * tokens, e-mail addresses, number spans; then truncation.
+     * Full free-text redaction: e-mail addresses first (so neither half of an
+     * address survives), then `Bearer ...` / `Basic ...` scheme tokens, other
+     * credential-shaped fragments, long opaque tokens, number spans; then
+     * truncation. A credential value that is exactly a scheme word
+     * (`bearer`/`basic`) is left to the scheme rules instead of being eaten.
      */
     fun sanitizeText(value: String, maxLength: Int = DEFAULT_MAX_TEXT_LENGTH): String {
         var out = value.trim()
-        out = CREDENTIAL.replace(out) { m -> m.groupValues[1] + m.groupValues[2] + MASK }
-        out = BEARER.replace(out, "Bearer $MASK")
-        out = LONG_TOKEN.replace(out, MASK)
         out = maskEmails(out)
+        out = BEARER.replace(out, "Bearer $MASK")
+        out = BASIC.replace(out, "Basic $MASK")
+        out = CREDENTIAL.replace(out) { m -> m.groupValues[1] + m.groupValues[2] + MASK }
+        out = LONG_TOKEN.replace(out, MASK)
         out = maskNumbers(out)
         return if (out.length > maxLength) out.take(maxLength) + "…" else out
     }

@@ -49,7 +49,7 @@ class SettingsSnapshotMapperTest {
         assertFalse(settings.smsSavedSendersOnly)
         assertNull(settings.sipEngineChoiceRaw)
         assertFalse(settings.fsiExplainerDismissed)
-        assertTrue(settings.debugEventStreamEnabled)
+        assertFalse(settings.debugEventStreamEnabled)
     }
 
     @Test

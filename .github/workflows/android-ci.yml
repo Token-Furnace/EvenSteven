@@ -73,6 +73,9 @@ jobs:
       - name: Check SMS release gate
         run: python3 scripts/check_sms_release_gate.py --root .
 
+      - name: Check event stream gate (#624 HOLD: runtime switch only)
+        run: python3 scripts/check_event_stream_gate.py --root .
+
       - name: Check SIP TLS root bundle freshness (offline)
         run: python3 -I scripts/check_ca_bundle.py
       - name: Check testTags on interactive elements (#489 slice A)

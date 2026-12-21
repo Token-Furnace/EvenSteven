@@ -308,13 +308,19 @@ class SettingsRepository(context: Context) {
     }
 
     /**
-     * #489 debug stream master switch. Stored like every other setting; the
-     * consumer ANDs it with BuildConfig.DEBUG so release stays inert.
-     * No developer-settings UI exists yet, so this accessor is the switch.
+     * #489/#624 debug stream master switch: OFF by default, the single runtime
+     * source of truth in every variant (no build-type term). This setter is
+     * the seam for the person-at-phone toggle (uiapi) and for the
+     * authenticated-session auto-enable/auto-off (#507 pattern); it re-syncs
+     * the emitter's dispatcher flag immediately so a flip off silences the
+     * very next emission.
      */
     fun setDebugEventStreamEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DEBUG_EVENT_STREAM, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(debugEventStreamEnabled = enabled)
+        org.evensteven.phone.diagnostics.EvenStevenEvents.setEnabled(
+            org.evensteven.phone.diagnostics.EvenStevenEvents.isGateEnabled()
+        )
     }
 
     fun isDebugEventStreamEnabled(): Boolean = _settings.value.debugEventStreamEnabled

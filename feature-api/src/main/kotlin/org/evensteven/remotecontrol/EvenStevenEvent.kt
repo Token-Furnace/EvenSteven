@@ -1,14 +1,15 @@
 package org.evensteven.remotecontrol
 
 /**
- * Debug-only EvenSteven live-call event stream (issue #489, Steve priority).
+ * EvenSteven live-call event stream (issue #489, Steve priority; #624 HOLD rework).
  *
  * One compact, canonical, one-line JSON record per observed UI, call, media or
  * renderer fact. This is a PURE JVM model: no `android.*` types, no I/O, no
  * third-party JSON dependency. The Android emitter
  * (`org.evensteven.phone.diagnostics.EvenStevenEvents`) stamps the clocks and
- * writes one `Log.i("EvenStevenEvent", ...)` line per event in debug builds
- * only; release builds are inert.
+ * writes one `Log.i("EvenStevenEvent", ...)` line per event while the runtime
+ * master switch is on - one app, one build, OFF by default - and emits
+ * nothing while it is off, in every variant.
  *
  * Privacy contract: the schema has NO password, token, key or message-body
  * field. Free text is redacted by [EvenStevenEventSanitizer] before it is put
@@ -108,7 +109,7 @@ sealed interface EvenStevenEvent {
     }
 
     /**
-     * Periodic (1 s) media snapshot while a call is active (debug stream). Every field beyond [engine] is nullable:
+     * Periodic (1 s) media snapshot while a call is active (runtime-mode stream). Every field beyond [engine] is nullable:
      * null means "the engine/port cannot report this", never a fabricated
      * zero. See `SipCallStatsSnapshot` for which engine fills what.
      */

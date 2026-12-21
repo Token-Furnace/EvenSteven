@@ -125,4 +125,113 @@ class EvenStevenEventSanitizerTest {
         assertEquals("unknown", s.sanitizeTag("Steve's phone"))
         assertEquals("unknown", s.sanitizeTag("has space"))
     }
+
+    @Test
+    fun bearer_token_after_header_is_redacted_with_scheme_word_kept() {
+        val out = s.sanitizeText("Authorization: Bearer abc123")
+        assertFalse(out.contains("abc123"))
+        assertFalse(out.contains("Bearer abc123"))
+        assertTrue(out.contains("Bearer ***"))
+    }
+
+    @Test
+    fun jwt_bearer_token_masks_header_payload_and_sig_segments() {
+        val out = s.sanitizeText("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig")
+        assertFalse(out.contains("eyJhbGciOiJIUzI1NiJ9"))
+        assertFalse(out.contains("payload"))
+        assertFalse(out.contains("sig"))
+        assertFalse(out.contains("eyJhbGciOiJIUzI1NiJ9.payload.sig"))
+        assertTrue(out.contains("Bearer ***"))
+    }
+
+    @Test
+    fun email_with_long_local_part_is_fully_masked() {
+        val out = s.sanitizeText("verylongusername@example.com")
+        assertFalse(out.contains("verylongusername"))
+        assertFalse(out.contains("example.com"))
+        assertTrue(out.contains("***@***"))
+    }
+
+    @Test
+    fun email_with_long_domain_label_is_fully_masked() {
+        val out = s.sanitizeText("alice@verylongdomainname.com")
+        assertFalse(out.contains("alice"))
+        assertFalse(out.contains("verylongdomainname"))
+        assertTrue(out.contains("***@***"))
+    }
+
+    @Test
+    fun email_with_long_multi_label_domain_is_fully_masked() {
+        val out = s.sanitizeText("user@sub.verylongdomainname.example.com")
+        assertFalse(out.contains("user"))
+        assertFalse(out.contains("sub"))
+        assertFalse(out.contains("verylongdomainname"))
+        assertFalse(out.contains("example.com"))
+        assertTrue(out.contains("***@***"))
+    }
+
+    @Test
+    fun basic_credentials_are_redacted() {
+        val out = s.sanitizeText("authorization: Basic dXNlcjpwYXNz")
+        assertFalse(out.contains("dXNlcjpwYXNz"))
+        assertFalse(out.contains("Basic dXNlcjpwYXNz"))
+        assertTrue(out.contains("Basic ***"))
+        val bare = s.sanitizeText("Basic abc123")
+        assertFalse(bare.contains("abc123"))
+        assertTrue(bare.contains("Basic ***"))
+    }
+
+    @Test
+    fun scheme_words_in_any_case_mask_the_token() {
+        for (scheme in listOf("BEARER", "bearer", "Bearer")) {
+            val out = s.sanitizeText("$scheme abc123")
+            assertFalse("leak for $scheme", out.contains("abc123"))
+            assertTrue("shape for $scheme", out.contains("Bearer ***"))
+        }
+        for (scheme in listOf("BASIC", "basic", "Basic")) {
+            val out = s.sanitizeText("$scheme abc123")
+            assertFalse("leak for $scheme", out.contains("abc123"))
+            assertTrue("shape for $scheme", out.contains("Basic ***"))
+        }
+    }
+
+    @Test
+    fun nested_scheme_words_do_not_leak_the_token() {
+        val out = s.sanitizeText("Bearer Bearer abc123")
+        assertFalse(out.contains("abc123"))
+        val withHeader = s.sanitizeText("Authorization: Bearer Bearer abc123")
+        assertFalse(withHeader.contains("abc123"))
+        val triple = s.sanitizeText("Bearer Bearer Bearer abc123")
+        assertFalse(triple.contains("abc123"))
+        val cross = s.sanitizeText("Bearer Basic abc123")
+        assertFalse(cross.contains("abc123"))
+    }
+
+    @Test
+    fun email_inside_bearer_scheme_does_not_leak() {
+        val out = s.sanitizeText("Bearer alice@example.org")
+        assertFalse(out.contains("alice"))
+        assertFalse(out.contains("example.org"))
+        val withHeader = s.sanitizeText("Authorization: Bearer alice@example.org")
+        assertFalse(withHeader.contains("alice"))
+        assertFalse(withHeader.contains("example.org"))
+    }
+
+    @Test
+    fun bearer_tokens_adjacent_to_punctuation_are_redacted() {
+        for (raw in listOf("Bearer abc123.", "(Bearer abc123)", "Bearer abc123,", "Bearer: abc123", "\"Bearer abc123\"")) {
+            val out = s.sanitizeText(raw)
+            assertFalse("leak in $raw", out.contains("abc123"))
+        }
+    }
+
+    @Test
+    fun credential_value_starting_with_scheme_word_is_still_masked() {
+        val out = s.sanitizeText("login password=bearer123 failed")
+        assertFalse(out.contains("bearer123"))
+        assertTrue(out.contains("password=***"))
+        val spaced = s.sanitizeText("password: bearer123")
+        assertFalse(spaced.contains("bearer123"))
+        assertTrue(spaced.contains("password: ***"))
+    }
 }

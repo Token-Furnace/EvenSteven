@@ -2,7 +2,6 @@ package org.evensteven.phone.diagnostics
 
 import android.os.SystemClock
 import android.util.Log
-import org.evensteven.phone.BuildConfig
 import org.evensteven.remotecontrol.EvenStevenEvent
 import org.evensteven.remotecontrol.EvenStevenEventDispatcher
 import org.evensteven.remotecontrol.EvenStevenEventJson
@@ -10,14 +9,19 @@ import org.evensteven.remotecontrol.EvenStevenEventRingBuffer
 import org.evensteven.remotecontrol.EvenStevenEventSink
 
 /**
- * Debug-only EvenSteven live-call event stream (issue #489, Steve priority).
+ * EvenSteven live-call event stream (issue #489, Steve priority; #624 HOLD rework).
  *
- * ONE logcat tag ([TAG]) and ONE emission path: every event is formatted by the
- * pure feature-api model ([EvenStevenEventJson]) and written as a single
+ * ONE app, ONE build: the stream exists in every variant and ONE logcat tag
+ * ([TAG]) with ONE emission path - every event is formatted by the pure
+ * feature-api model ([EvenStevenEventJson]) and written as a single
  * `Log.i(TAG, json)` line, mirrored into a small in-memory ring for later
- * export. Release builds are inert: [setEnabled] is driven by
- * `BuildConfig.DEBUG` from [org.evensteven.phone.EvenStevenApp] and the
- * dispatcher drops every event while disabled (no logcat line, no ring entry).
+ * export. The runtime master switch (pref [debugEventStreamEnabled], OFF by
+ * default) is the single source of truth: while disabled the dispatcher drops
+ * every event in every variant (no logcat line, no ring entry). It is enabled
+ * by the person-at-phone toggle ([SettingsRepository.setDebugEventStreamEnabled],
+ * uiapi's visible toggle) or auto-enabled by an authenticated remote-control
+ * session (#507 pattern); it auto-offs when that session ends or the switch is
+ * turned off.
  *
  * There is deliberately NO new logging facade and no file/network sink: the
  * existing policy is that SIP diagnostics stay in memory/logcat only
@@ -35,7 +39,7 @@ object EvenStevenEvents {
 
     private val logcatSink = EvenStevenEventSink { event ->
         ring.record(event)
-        // Gated by the dispatcher's enabled flag (BuildConfig.DEBUG).
+        // Gated by the dispatcher's enabled flag (runtime master switch).
         val override = sinkOverride
         if (override != null) override.emit(event) else Log.i(TAG, EvenStevenEventJson.toJson(event))
     }
@@ -53,8 +57,10 @@ object EvenStevenEvents {
     val enabled: Boolean get() = dispatcher.enabled
 
     /**
-     * Called once from [org.evensteven.phone.EvenStevenApp.onCreate] with
-     * `BuildConfig.DEBUG`. Release builds therefore emit nothing.
+     * Flipped at app init to the runtime master switch and re-synced by
+     * [org.evensteven.phone.data.SettingsRepository.setDebugEventStreamEnabled]
+     * whenever the switch changes. While false the dispatcher drops every
+     * event in every variant.
      */
     fun setEnabled(enabled: Boolean) {
         dispatcher.enabled = enabled
@@ -62,10 +68,10 @@ object EvenStevenEvents {
 
     /**
      * Per-emission gate consulted by press/text paths (and available to
-     * coordinator collectors): the effective switch is DEBUG && pref,
-     * installed at app init. Default is DEBUG alone (tests may override).
+     * coordinator collectors): the runtime master switch installed at app
+     * init. Fail-closed default OFF (tests may override).
      */
-    var gateProvider: () -> Boolean = { BuildConfig.DEBUG }
+    var gateProvider: () -> Boolean = { false }
 
     fun isGateEnabled(): Boolean = gateProvider()
 
@@ -91,7 +97,4 @@ object EvenStevenEvents {
     }
 
     private const val RING_CAPACITY = 256
-
-    /** True in debug builds; lets callers skip building event-only state in release. */
-    val compiledInDebug: Boolean get() = BuildConfig.DEBUG
 }
