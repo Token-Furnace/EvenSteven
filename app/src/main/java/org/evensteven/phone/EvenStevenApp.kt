@@ -9,6 +9,7 @@ import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import org.evensteven.counterjoin.CounterJoinSplitSeamAdapter
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.MediaRelayGuard
@@ -570,6 +571,7 @@ class EvenStevenApp : Application() {
              * a startup crash and never a silent reroute to another engine.
              */
             sipEngineFactories = discoverSipEngineFactories(),
+            counterJoinSplitSeam = CounterJoinSplitSeamAdapter(),
         )
 
         val mainHandler = Handler(Looper.getMainLooper())
