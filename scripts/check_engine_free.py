@@ -45,6 +45,9 @@ PROGUARD = Path("app/proguard-rules.pro")
 
 LANGUAGE_IMPORT = re.compile(r"(?m)^\s*import\s+org\.linphone\.")
 BARESIP_IMPORT = re.compile(r"(?m)^\s*import\s+org\.evensteven\.phone\.sip\.baresip\.")
+# #834: ML Kit is a Google artifact; it may only be imported from the
+# opt-in mlkitFull source tree, never from app/src/main or the stub.
+MLKIT_IMPORT = re.compile(r"(?m)^\s*import\s+com\.google\.mlkit\.")
 SYSTEM_LOAD_CALL = "System.load("
 ENGINE_KIND_TOKENS = (
     "SipEngineKind.BARESIP",
@@ -196,6 +199,33 @@ def problems(root):
                     out.append(
                         f"app/build.gradle.kts:{n}: packaging pickFirst mentions libbaresip"
                     )
+        # #834 ML Kit gating: the Google artifact only behind -PmlkitEngine,
+        # exactly one of the full/stub catalogs on the source path, and an
+        # engineFree combination rejected.
+        mlkit_index = app_build.find("libs.mlkit.genai.speech.recognition")
+        if mlkit_index < 0:
+            out.append("app/build.gradle.kts no longer declares libs.mlkit.genai.speech.recognition")
+        else:
+            window = app_build[max(0, mlkit_index - 800):mlkit_index]
+            if "if (mlkitEngine)" not in window:
+                out.append("libs.mlkit.genai.speech.recognition is not guarded by if (mlkitEngine)")
+        for needle, guard in (
+            ('"src/mlkitFull/java"', "if (mlkitEngine)"),
+            ('"src/mlkitStub/java"', "else"),
+        ):
+            idx = app_build.find(needle)
+            if idx < 0:
+                out.append(f"app/build.gradle.kts does not add {needle}")
+            else:
+                window = app_build[max(0, idx - 300):idx]
+                if guard not in window:
+                    out.append(f"{needle} is not behind the {guard} source-set split")
+        if "mlkitEngine && engineFree" not in app_build:
+            out.append("app/build.gradle.kts does not reject -PmlkitEngine with -PengineFree")
+        if "mlkitEngine && fdroidWithoutAmr" not in app_build:
+            out.append("app/build.gradle.kts does not reject -PmlkitEngine with -PfdroidWithoutAmr")
+        if re.search(r"compileOnly\s*\(\s*libs\.mlkit", app_build):
+            out.append("app/build.gradle.kts smuggles ML Kit through compileOnly")
 
     main_dir = root / APP_MAIN
     if not main_dir.is_dir():
@@ -208,10 +238,14 @@ def problems(root):
                 out.append(f"{rel}: org.linphone import outside engineFull")
             if BARESIP_IMPORT.search(text):
                 out.append(f"{rel}: :engine-baresip import outside engineFull")
+            if MLKIT_IMPORT.search(text):
+                out.append(f"{rel}: com.google.mlkit import outside mlkitFull")
             for n in _token_lines(text, "org.linphone.", LANGUAGE_IMPORT):
                 out.append(f"{rel}:{n}: org.linphone reference outside engineFull")
             for n in _token_lines(text, "org.evensteven.phone.sip.baresip.", BARESIP_IMPORT):
                 out.append(f"{rel}:{n}: :engine-baresip reference outside engineFull")
+            for n in _token_lines(text, "com.google.mlkit.", MLKIT_IMPORT):
+                out.append(f"{rel}:{n}: com.google.mlkit reference outside mlkitFull")
             if SYSTEM_LOAD_CALL in text:
                 for n, line in enumerate(text.splitlines(), 1):
                     if SYSTEM_LOAD_CALL in line:
@@ -238,6 +272,20 @@ def problems(root):
                 out.append(f"{rel}:{n}: org.linphone reference in always-compiled test source")
             for n in _token_lines(text, "org.evensteven.phone.sip.baresip.", BARESIP_IMPORT):
                 out.append(f"{rel}:{n}: :engine-baresip reference in always-compiled test source")
+
+    # #834: ML Kit is Android-only and opt-in. The shared test and
+    # instrumented trees compile in BOTH variants, so a Google import there
+    # breaks the default build - only src/mlkitFull may name it.
+    for extra in (root / "app/src/test", root / "app/src/androidTest"):
+        if not extra.is_dir():
+            continue
+        for path in sorted(extra.rglob("*.kt")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            rel = path.relative_to(root)
+            if MLKIT_IMPORT.search(text):
+                out.append(f"{rel}: com.google.mlkit import in always-compiled test source")
+            for n in _token_lines(text, "com.google.mlkit.", MLKIT_IMPORT):
+                out.append(f"{rel}:{n}: com.google.mlkit reference in always-compiled test source")
 
     engine_full = root / ENGINE_FULL
     linphone_engine = engine_full / "java/org/evensteven/phone/sip/LinphoneEngine.kt"
