@@ -9,6 +9,7 @@ command).
 |---|---|
 | `ring-proof.sh` | #844 per-account ring proof: silent / default / custom / missing-file / vibrate-only / isolation |
 | `wav-proof.sh` | #845 WAV microphone source + downlink recording proof against the echo test 600 |
+| `wav-hardening.sh` | #845 hardening on a PBX bench: CALLS-in-a-row, remote hang-up, cancel while ringing, missing/corrupt WAV, 601 negative |
 | `run-all.sh` | one command: ring proof always, WAV proof when `ACCOUNT` is set |
 | `sip_lab_registrar.py` | local SIP/TCP registrar + INVITE originator used by the ring proof |
 | `sip_lab_registrar.py --self-test` | loopback protocol test of the registrar, no emulator |
@@ -84,6 +85,21 @@ test 600, waits for `lab_audio_src ... dialed=600 ... active=true`, hangs up,
 pulls the downlink WAV and requires the envelope correlation to be at least
 0.5. If the armed account is not the line that dials (or the call never
 connects) it fails with that exact reason; it never dials anything but 600.
+
+## WAV hardening
+
+```sh
+SERIAL=emulator-5598 ACCOUNT=<sip-account> EMU_VM=171 \
+  scripts/lab-proof/wav-hardening.sh all
+```
+
+Assumes the lab APK is installed and one real SIP account is provisioned and
+selected as the outgoing line. `EMU_VM` drives adb through `seatssh` when the
+emulator lives on another VM (and lets the remote-hangup case use a local
+`es-pbx`). Cases: `CALLS` full lab cycles with crash-buffer checks, remote
+hang-up mid-recording, cancel while ringing, missing source WAV, corrupt WAV,
+and a 601 negative. Each prints `PASS|FAIL|SKIP <case> :: <facts>` and the
+`BOARD ...` lines to paste. Never installs anything.
 
 ## Combined
 
