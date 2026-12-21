@@ -416,7 +416,7 @@ class SipLabRegistrar:
             "To: <%s>" % to_uri,
             "Call-ID: %s" % call_id,
             "CSeq: %d INVITE" % call.cseq,
-            "Contact: <sip:caller@%s>" % CALLER_DOMAIN,
+            "Contact: <sip:caller@%s:%d>" % (self.advertise, self.port),
             "User-Agent: EvenSteven-lab-proof",
             "Allow: INVITE, ACK, CANCEL, OPTIONS, BYE",
             "Content-Type: application/sdp",
