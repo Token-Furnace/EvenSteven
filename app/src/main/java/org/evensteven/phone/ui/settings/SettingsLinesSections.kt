@@ -477,6 +477,7 @@ private fun registrationIssueWithFill(context: Context, acc: SipAccount, status:
     val row = providerIssueById(rows, "registration_refused") ?: return null
     if (row.provider != "voip.ms") return null
     val exactWords = detail.removeSuffix(REGISTRATION_REMEDY_SUFFIX)
+    if (exactWords.isBlank()) return null
     val mine = "${acc.username}@${acc.domain}"
     val utc = ProviderIssueTime.utcStamp(System.currentTimeMillis())
     val issue = ProviderIssue(

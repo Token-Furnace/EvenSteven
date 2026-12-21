@@ -3175,6 +3175,7 @@ class UnifiedCallCoordinator(
         other: String
     ): ProviderIssue? {
         _lastStrictRefusalFill.value = null
+        if (exactWords.isBlank()) return null
         val account = sipAccountRepository.getAccount(accountId) ?: return null
         if (!SipCallTransitions.isAudioOnlyProviderDomain(account.domain)) return null
         val rows = loadProviderIssues(appContext)
