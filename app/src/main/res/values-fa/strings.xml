@@ -129,6 +129,7 @@
     <string name="reg_registered">آنلاین</string>
     <string name="reg_error">خطا</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">غیرفعال</string>
 
     <string name="provider_local_name">سانترال محلی / LAN</string>

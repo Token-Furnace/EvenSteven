@@ -129,6 +129,7 @@
     <string name="reg_registered">Online</string>
     <string name="reg_error">Fehler</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Deaktiviert</string>
 
     <string name="provider_local_name">Lokale TK-Anlage / LAN</string>
