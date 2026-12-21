@@ -159,6 +159,23 @@ internal fun PixelInCallScreen(
      * below; irrelevant while the actual sides are null.
      */
     actualRoutesObservedAtElapsedMs: Long? = null,
+    /**
+     * Monotonic stamp (SystemClock.elapsedRealtime) of the newest ACCEPTED
+     * engine audio-route report (#831 D2); null before any such report keeps
+     * the unstamped legacy display behaviour. Lets the stale-actual rule tell
+     * a fresh confirmation from a pre-switch actual sample.
+     */
+    confirmedAtMs: Long? = null,
+    /**
+     * Monotonic stamp (SystemClock.elapsedRealtime) of the newest audio-route
+     * request dispatch (#831 D2); null before any dispatch keeps legacy.
+     */
+    requestedAtMs: Long? = null,
+    /**
+     * Whether the newest ACCEPTED engine report published UNAVAILABLE
+     * (playback == null && capture == null) (#831 D2); false keeps legacy.
+     */
+    engineReportUnavailable: Boolean = false,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
     /**
@@ -206,7 +223,14 @@ internal fun PixelInCallScreen(
         legacyFallback = call.audioRoute,
         actualPlayback = actualPlayback,
         actualCapture = actualCapture,
-        actualAgeMs = actualAgeMs
+        actualAgeMs = actualAgeMs,
+        // #831 D2: the actual stamp itself (elapsedRealtime clock, same base as
+        // the report/request stamps) so the pure function can compare sample
+        // time against confirmation time without deriving it from the age.
+        actualAtMs = actualRoutesObservedAtElapsedMs,
+        confirmedAtMs = confirmedAtMs,
+        requestedAtMs = requestedAtMs,
+        engineReportUnavailable = engineReportUnavailable
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during

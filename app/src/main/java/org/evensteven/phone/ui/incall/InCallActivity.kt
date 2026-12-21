@@ -368,6 +368,12 @@ class InCallActivity : ComponentActivity() {
                         // sides are null.
                         actualRoutesObservedAtElapsedMs =
                             app.callCoordinator.actualRoutesObservedAtElapsedMsStamp,
+                        // #831 D2: engine report / request dispatch stamps and
+                        // the UNAVAILABLE flag of the newest accepted report,
+                        // read like the observation stamp above.
+                        confirmedAtMs = app.callCoordinator.audioRouteReportedAtElapsedMsStamp,
+                        requestedAtMs = app.callCoordinator.audioRouteRequestedAtElapsedMsStamp,
+                        engineReportUnavailable = app.callCoordinator.lastEngineReportUnavailable,
                         dtmfTyped = dtmfText,
                         onDtmfDigit = { ch ->
                             val current = currentPrimary

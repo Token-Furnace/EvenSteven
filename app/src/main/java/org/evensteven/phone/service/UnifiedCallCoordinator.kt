@@ -291,6 +291,33 @@ class UnifiedCallCoordinator(
     /** Read-only observation stamp for the in-call UI age computation (#56 slice 6). */
     val actualRoutesObservedAtElapsedMsStamp: Long? get() = actualRoutesObservedAtElapsedMs
 
+    // #831 D2: monotonic stamp (SystemClock.elapsedRealtime) of the newest
+    // engine audio-route report ACCEPTED by this coordinator (onAudioRouteReported
+    // past its dropped-report early return), so the UI can tell a fresh
+    // confirmation from a pre-switch actual sample. Null before any accepted
+    // report keeps the unstamped legacy display behaviour.
+    private var audioRouteReportedAtElapsedMs: Long? = null
+
+    /** Read-only report stamp for the in-call UI precedence rules (#831 D2). */
+    val audioRouteReportedAtElapsedMsStamp: Long? get() = audioRouteReportedAtElapsedMs
+
+    // #831 D2: monotonic stamp (SystemClock.elapsedRealtime) of the newest
+    // audio-route request dispatch (selectSipAudioRoute / onSipAudioRouteUpdated),
+    // so the confirmation-gap display can tell a fresh request from a stale echo.
+    // Plumbing only: carried to the UI alongside the report stamp.
+    private var audioRouteRequestedAtElapsedMs: Long? = null
+
+    /** Read-only request-dispatch stamp for the in-call UI precedence rules (#831 D2). */
+    val audioRouteRequestedAtElapsedMsStamp: Long? get() = audioRouteRequestedAtElapsedMs
+
+    // #831 D2: whether the newest ACCEPTED engine report published UNAVAILABLE
+    // (playback == null && capture == null, e.g. a stuck Bluetooth communication
+    // device), which cleared confirmation. False before any accepted report.
+    private var lastReportUnavailable: Boolean = false
+
+    /** Read-only UNAVAILABLE flag of the newest accepted report (#831 D2). */
+    val lastEngineReportUnavailable: Boolean get() = lastReportUnavailable
+
     private val actualRouteProvider = ActualAudioRouteProvider(
         audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     ) { routes ->
@@ -2664,6 +2691,10 @@ class UnifiedCallCoordinator(
             refuseBluetoothRoute()
             return
         }
+        // #831 D2: every refusal above returned before any Telecom/engine
+        // dispatch, so reaching here means the request left for Telecom (and
+        // the engine below); stamp it as the newest request dispatch.
+        audioRouteRequestedAtElapsedMs = SystemClock.elapsedRealtime()
         // #178 defect 2: record the request BEFORE the engine call, re-reading
         // fresh state, so a synchronous engine confirmation published during
         // setAudioRoute is not nulled afterwards by audioRouteRequested for
@@ -2759,6 +2790,9 @@ class UnifiedCallCoordinator(
         if (fresh?.callId == info.callId) {
             SipCallTransitions.audioRouteRequested(fresh, current)?.let { _sipActiveCall.value = it }
         }
+        // #831 D2: the framework route update is dispatched to the engine below,
+        // so stamp it as the newest request dispatch.
+        audioRouteRequestedAtElapsedMs = SystemClock.elapsedRealtime()
         engine?.setAudioRoute(info.callId, current)
         val engRoutes = engine?.availableRoutes().orEmpty()
         val after = _sipActiveCall.value
@@ -3290,6 +3324,11 @@ class UnifiedCallCoordinator(
             target, callKey, requested, playback, capture
         ) ?: return
         if (isSecondary) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
+        // #831 D2: stamp the accepted report as the newest confirmation and
+        // remember whether it published UNAVAILABLE (playback == null &&
+        // capture == null clears both confirmed sides).
+        audioRouteReportedAtElapsedMs = SystemClock.elapsedRealtime()
+        lastReportUnavailable = playback == null && capture == null
         // #56 slice 5: the report was accepted and applied to call state (the
         // early return above already dropped superseded/unknown-call reports),
         // so Android's actual routes may have settled on the reported devices
