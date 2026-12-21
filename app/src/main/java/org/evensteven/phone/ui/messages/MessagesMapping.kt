@@ -1,5 +1,9 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.counterjoin.JoinItem
+import org.evensteven.counterjoin.JoinRow
+import org.evensteven.counterjoin.JoinedSet
+import org.evensteven.counterjoin.joinPresentation
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
@@ -176,6 +180,99 @@ fun List<VoipMessage>.toMessageItems(): List<MessageItemUi> {
 }
 
 // ---------------------------------------------------------------------------
+// Counter-join receive presentation (#747): stored rows -> joiner presentation
+// ---------------------------------------------------------------------------
+
+/**
+ * Joiner row for a stored message. Only incoming SIP_SIMPLE rows participate
+ * in joining (spec: plain SIP MESSAGE line only, never the token/provider
+ * route); every other row is carried through [JoinRow.incoming] == false so
+ * it never opens or joins a set but keeps its individual bubble in order.
+ */
+fun VoipMessage.toJoinRow(): JoinRow = JoinRow(
+    id = id,
+    sender = remoteAddress,
+    line = accountId,
+    body = body,
+    timestampMs = timestampMs,
+    incoming = direction == VoipMessageDirection.INCOMING && transport == VoipMessageTransport.SIP_SIMPLE,
+)
+
+fun List<VoipMessage>.toJoinRows(): List<JoinRow> = map { it.toJoinRow() }
+
+/** Synthetic bubble id for a joined set: `join:` + the piece row ids in n order. */
+fun joinBubbleId(pieceRowIds: List<String>): String =
+    JOIN_BUBBLE_ID_PREFIX + pieceRowIds.joinToString(JOIN_PIECE_ID_DELIMITER)
+
+/**
+ * The stored row ids a delete acts on: the piece rows for a joined bubble,
+ * the raw id itself for every normal bubble.
+ */
+fun resolveDeleteMessageIds(id: String): List<String> =
+    if (id.startsWith(JOIN_BUBBLE_ID_PREFIX)) {
+        id.removePrefix(JOIN_BUBBLE_ID_PREFIX)
+            .split(JOIN_PIECE_ID_DELIMITER)
+            .filter { it.isNotEmpty() }
+    } else {
+        listOf(id)
+    }
+
+/**
+ * Receive presentation of a thread's stored rows: [joinPresentation] over the
+ * rows, mapped to bubbles. A completed joined set replaces its piece bubbles
+ * by one bubble (text = set text, timestamp = piece 1); incomplete sets leave
+ * every piece as an individual bubble with its counter visible. Piece rows
+ * stay stored; the join is a presentation of stored rows, reversible.
+ */
+fun List<VoipMessage>.toJoinPresentedItems(): List<MessageItemUi> {
+    val items = joinPresentation(toJoinRows())
+    val occurrences = LinkedHashMap<String, MutableList<VoipMessage>>()
+    for (message in this) occurrences.getOrPut(message.id) { ArrayList() }.add(message)
+    val outputIds = ArrayList<String>(items.size)
+    val bubbles = ArrayList<MessageItemUi>(items.size)
+    for (item in items) {
+        when (item) {
+            is JoinItem.Message -> {
+                val row = occurrences[item.rowId]?.removeFirstOrNull()
+                    ?: firstById(this, item.rowId)
+                outputIds.add(item.rowId)
+                bubbles.add(row.toMessageItemUi(stableKey = "")) // stableKey fixed below
+            }
+            is JoinItem.Joined -> {
+                val set: JoinedSet = item.set
+                outputIds.add(joinBubbleId(set.pieceRowIds))
+                bubbles.add(joinedMessageItemUi(set, this))
+            }
+        }
+    }
+    val stableKeys = stableMessageKeys(outputIds)
+    for (i in bubbles.indices) bubbles[i] = bubbles[i].copy(stableKey = stableKeys[i])
+    return bubbles
+}
+
+private fun firstById(rows: List<VoipMessage>, id: String): VoipMessage =
+    rows.firstOrNull { it.id == id } ?: VoipMessage(
+        id = id, threadKey = "", accountId = "", remoteAddress = "", remoteDisplayName = "",
+        body = "", direction = VoipMessageDirection.INCOMING, status = VoipMessageStatus.RECEIVED,
+        timestampMs = 0L,
+    )
+
+private fun joinedMessageItemUi(set: JoinedSet, rows: List<VoipMessage>): MessageItemUi {
+    val firstPiece = rows.firstOrNull { it.id == set.pieceRowIds.firstOrNull() }
+    return MessageItemUi(
+        stableKey = "",
+        id = joinBubbleId(set.pieceRowIds),
+        accountId = firstPiece?.accountId ?: "",
+        remoteAddress = firstPiece?.remoteAddress ?: "",
+        body = set.text,
+        isOutgoing = false,
+        status = MessageStatusKind.RECEIVED,
+        errorDetail = "",
+        timestampMs = set.timestampMs,
+    )
+}
+
+// ---------------------------------------------------------------------------
 // Accounts -> dialog options / initial new-message state
 // ---------------------------------------------------------------------------
 
@@ -232,3 +329,9 @@ fun VoipMessageSendResult.toSendOutcome(): SendOutcome = when (this) {
  */
 fun formatMessageTime(timestampMs: Long, locale: Locale = Locale.getDefault()): String =
     SimpleDateFormat("HH:mm", locale).format(Date(timestampMs))
+
+/** Synthetic bubble id prefix for a joined counter-join set. */
+const val JOIN_BUBBLE_ID_PREFIX = "join:"
+
+/** Separator inside a joined bubble id: the piece row ids in n order. */
+const val JOIN_PIECE_ID_DELIMITER = ","

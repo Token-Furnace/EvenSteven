@@ -248,7 +248,10 @@ private fun MessageBubble(
                     viewerPart?.let { CarrierPictureViewerDialog(it) { viewerPart = null } }
                 }
                 ProviderPictures(pictures)
-                if (item.body.isNotBlank()) Text(
+                // #747 whitespace-faithful bubbles: render the body verbatim
+                // whenever it holds any character (blank stays blank); never
+                // drop whitespace-only payloads by a blank check.
+                if (item.body.isNotEmpty()) Text(
                     text = item.body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (item.isOutgoing) {
