@@ -285,6 +285,7 @@ class CellularCallManager(
         calls.remove(call)
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
+        callDisconnectCauses.remove(call) // #833 svc-e: per-call capture dies with the call.
         connectedElapsedStamps.remove(call)
         audioAssertedCalls.remove(call)
         // Issue #30: invalidate so any in-flight lookup for this call is stale.
