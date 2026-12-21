@@ -89,6 +89,7 @@
     <string name="in_call_camera_permission_denied">Kameraerlaubnis verweigert - Video nicht gestartet</string>
     <string name="sip_call_rejected">Anruf abgelehnt: %1$s</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
+    <string name="call_fail_title_failed">Anruf fehlgeschlagen</string>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
 
     <string name="decline">Ablehnen</string>

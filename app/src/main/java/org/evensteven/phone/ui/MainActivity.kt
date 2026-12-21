@@ -163,6 +163,11 @@ import org.evensteven.phone.sms.SmsRoleAction
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
+import org.evensteven.phone.ui.components.CallFailureDialog
+import org.evensteven.phone.calls.FailureBlame
+import org.evensteven.phone.calls.FailureVerdict
+import org.evensteven.phone.calls.RetryAdvice
+import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.components.StrictRouteErrorDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
@@ -272,6 +277,7 @@ private fun EvenStevenMainScreen(
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val strictError by app.callCoordinator.lastStrictError.collectAsState()
+    val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
     // #489 W4: REMOTE CONTROL banner state (visible only during a session).
     val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
@@ -459,6 +465,7 @@ private fun EvenStevenMainScreen(
                 if (showNewMessageDialog) add("new_message_dialog")
                 if (pendingLinePick != null) add("line_picker")
                 if (strictError != null) add("strict_route_error")
+                if (callFailure != null) add("call_failure_dialog")
             }
         },
     )
@@ -744,6 +751,28 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    /**
+     * #833 retry is user-initiated ONLY (Retry button in CallFailureDialog);
+     * never auto-invoked on dismiss or auto-dismiss. Best-effort re-dial of the
+     * latest outgoing call-log record by timestamp via the existing list-tap
+     * semantics (handleListTap). No record -> no-op. Honest: the Recents write
+     * may race, so this re-dials the most recent outgoing record available.
+     */
+    fun retryFailedCall() {
+        val latestOutgoing = app.callLogRepository.callLogs.value
+            .filter { it.direction == CallDirection.OUTGOING }
+            .maxByOrNull { it.timestampMs }
+            ?: return
+        val displayName = latestOutgoing.remoteName.ifBlank { latestOutgoing.remoteNumber }
+        handleListTap(
+            TapSource.Recent(
+                number = latestOutgoing.remoteNumber,
+                displayName = displayName,
+                lastLineId = latestOutgoing.lineId
+            )
+        )
+    }
+
     val query = remember(searchQuery) { TelephoneSearch.parseQuery(searchQuery) }
     val favoriteDigits = remember(favorites) { favorites.map { TelephoneSearch.indexDigits(it.number) } }
     val recentDigits = remember(callLogs) { callLogs.map { TelephoneSearch.indexDigits(it.remoteNumber) } }
@@ -826,7 +855,8 @@ private fun EvenStevenMainScreen(
         showNewMessageDialog = showNewMessageDialog,
         showAddFavoriteDialog = showAddFavoriteDialog,
         hasEditingFavorite = editingFavorite != null,
-        strictErrorPresent = strictError != null
+        strictErrorPresent = strictError != null,
+        failurePresent = callFailure != null
     )
 
     Scaffold(
@@ -1815,8 +1845,78 @@ private fun EvenStevenMainScreen(
             onDismiss = { app.callCoordinator.consumeStrictError() }
         )
     }
+
+    if (shellPlan.showCallFailure) callFailure?.let { chain ->
+        // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
+        // interim verdict composition to the agreed Steve+Shri layout until the
+        // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
+        val verdict = chainToFailureVerdict(chain)
+        // #851 interim emit via the existing category-only log seam (codes only,
+        // never raw text/numbers per capture privacy rule); #851 in-app event log
+        // hookup pending owner Shri-SMU - do not build #851 here.
+        android.util.Log.i("EvenStevenCallFailure", "dialog codes-only echo=${verdict.rawChainEcho}")
+        CallFailureDialog(
+            verdict = verdict,
+            onRetry = { retryFailedCall() },
+            onDismiss = { app.callCoordinator.consumeLastCallFailure() }
+        )
+    }
 }
 
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+/**
+ * #833 slice b INTERIM verdict composition (PENDING-SHRI-RULING wording/format;
+ * replace by the engine slice's verdict when it lands). Maps the svc-e verbatim
+ * capture chain to the agreed Steve+Shri dialog layout: main line = reason text
+ * EXACTLY as reported (Android DisconnectCause label/description OS-localized
+ * for SIM; SIP status + reason phrase exactly as received where captured);
+ * small line under it = the code (SIP <code> plus Q.850 cause from the Reason
+ * header RFC 3326 when present; SIM Telecom/Telephony code family interim).
+ * Never-empty fallback unchanged: unknown -> "Call failed (code N)" + raw echo
+ * (codes only; label/description free text never logged here per capture rule).
+ */
+private fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
+    val main = chain.telecomLabel?.takeIf { it.isNotBlank() }
+        ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
+        ?: chain.sipStatus?.let { "SIP $it" }
+        ?: "Call failed (code ${chain.telecomCode})"
+    val codeLine = buildString {
+        chain.sipStatus?.let { append("SIP $it") }
+        chain.sipReasonCause?.let { cause ->
+            if (isNotEmpty()) append(" / ")
+            append("Q.850 cause $cause")
+        }
+        if (isEmpty()) append("code ${chain.telecomCode}")
+    }
+    val retryAdvice = when (chain.retryAdvice) {
+        "retry-now" -> RetryAdvice.retryNow
+        "retry-later" -> RetryAdvice.retryLater
+        "do-not-retry" -> RetryAdvice.doNotRetry
+        else -> RetryAdvice.unknown
+    }
+    val blame = when (chain.blame) {
+        "network" -> FailureBlame.network
+        "far-end" -> FailureBlame.farEnd
+        "phone" -> FailureBlame.phone
+        "app" -> FailureBlame.app
+        else -> FailureBlame.none
+    }
+    val rawEcho = buildString {
+        append("telecom=${chain.telecomCode}")
+        chain.telephonyCause?.let { append(" telephony=$it") }
+        chain.preciseCause?.let { append(" precise=$it") }
+        chain.imsCode?.let { append(" ims=$it") }
+        chain.sipStatus?.let { append(" sip=$it") }
+        chain.sipReasonCause?.let { append(" q850=$it") }
+    }
+    return FailureVerdict(
+        plainMessage = main,
+        exactCode = codeLine,
+        retryAdvice = retryAdvice,
+        blame = blame,
+        rawChainEcho = rawEcho
+    )
+}
 

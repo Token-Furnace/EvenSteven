@@ -89,6 +89,7 @@
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
     <string name="sip_call_rejected">השיחה נדחתה: %1$s</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
+    <string name="call_fail_title_failed">השיחה נכשלה</string>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
 
     <string name="decline">דחה</string>
