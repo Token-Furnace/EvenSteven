@@ -5,11 +5,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * J4 no-silent-text-failure pin (proposed test 2 in the lead hunt): a late
- * FAILED/status callback for an untracked message id updates 0 rows in
- * `VoipMessageRepository.updateStatus`. That dropped update must leave a
- * category log instead of vanishing silently (the send failure it carried
- * is otherwise nowhere recorded).
+ * J4/NETLOSS-5 no-silent-text-failure pin: a late FAILED/status callback for a
+ * message id whose row has not been inserted yet (the engine can beat the
+ * coordinator's insert) must not vanish. It is held in memory and applied
+ * when the row arrives, with a category log while held.
  *
  * Source pin (repo precedent: EngineSwitchSynchronizationTest) because
  * `VoipMessageRepository` is an Android SQLite adapter with no host-JVM
@@ -31,22 +30,25 @@ class VoipMessageRepositoryUpdateStatusTest {
     }
 
     @Test
-    fun lateMessageStateCallbackForUnknownIdIsNotDroppedSilently() {
+    fun lateMessageStateCallbackForUnknownIdIsHeldForTheInsert() {
         val window = updateStatusWindow()
         assertTrue(
-            "updateStatus must capture the affected-row count from the update",
-            window.contains("val updated = dbHelper.writableDatabase.update(")
+            "a status for an untracked id must be held for the row insert",
+            window.contains("pendingStatusUpdates.putIfAbsent(messageId, status to errorDetail)")
         )
-        val zeroCheck = window.indexOf("updated == 0")
         assertTrue(
-            "updateStatus must branch on a zero-row update (untracked id)",
-            zeroCheck >= 0
+            "the held update must log the unknown-message category",
+            window.contains("category=unknown_message")
         )
-        val afterCheck = window.substring(zeroCheck)
+        val insert = source.substringAfter("private fun insertOrReplace(")
+            .substringBefore("private fun toContentValues(")
         assertTrue(
-            "a zero-row status update must log the dropped-update category",
-            afterCheck.contains("Log.w(") &&
-                afterCheck.contains("category=unknown_message")
+            "the row insert must consume the held status",
+            insert.contains("pendingStatusUpdates.remove(msg.id)")
+        )
+        assertTrue(
+            "the held status must be applied after the insert",
+            insert.contains("updateStatus(msg.id, held.first, held.second)")
         )
     }
 }

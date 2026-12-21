@@ -84,6 +84,7 @@ class MessagesRegressionTest {
         direction: VoipMessageDirection = VoipMessageDirection.INCOMING,
         msgStatus: VoipMessageStatus = VoipMessageStatus.RECEIVED,
         errorDetail: String = "",
+        transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
     ) = VoipMessage(
         id = id,
         threadKey = "acc-1|alice@pbx.local",
@@ -93,6 +94,7 @@ class MessagesRegressionTest {
         body = body,
         direction = direction,
         status = msgStatus,
+        transport = transport,
         timestampMs = timestampMs,
         errorDetail = errorDetail,
     )
@@ -103,7 +105,8 @@ class MessagesRegressionTest {
         timestampMs: Long = 1_000L,
         msgStatus: VoipMessageStatus = VoipMessageStatus.SENT,
         errorDetail: String = "",
-    ) = message(id, body, timestampMs, VoipMessageDirection.OUTGOING, msgStatus, errorDetail)
+        transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
+    ) = message(id, body, timestampMs, VoipMessageDirection.OUTGOING, msgStatus, errorDetail, transport)
 
     private fun incoming(
         id: String = "in-1",
@@ -638,8 +641,13 @@ class MessagesRegressionTest {
 
     @Test
     fun outgoingSentAndDeliveredShowSentIndicatorOnly() {
+        // NETLOSS-5: a SIP_SIMPLE SENT is presented as "Not confirmed"
+        // (SipMessageStatusPresentationTest pins that). This generic
+        // indicator gate is pinned on the carrier transport instead.
         for (msgStatus in listOf(VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED)) {
-            val item = listOf(outgoing(msgStatus = msgStatus)).toMessageItems().single()
+            val item = listOf(
+                outgoing(msgStatus = msgStatus, transport = VoipMessageTransport.CARRIER_SMS)
+            ).toMessageItems().single()
             assertTrue("$msgStatus", item.showSentIndicator)
             assertFalse("$msgStatus", item.showSendingIndicator)
             assertFalse("$msgStatus", item.showFailedIndicator)
