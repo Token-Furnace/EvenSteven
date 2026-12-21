@@ -30,6 +30,12 @@ class EvenStevenInCallService : InCallService() {
         manager.onCallRemoved(this, call)
     }
 
+    /** #844: user/system silenced the ringer - stop the app-owned ring too. */
+    override fun onSilenceRinger() {
+        super.onSilenceRinger()
+        manager.onSilenceRingerRequested()
+    }
+
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onCallAudioStateChanged(audioState: CallAudioState?) {
