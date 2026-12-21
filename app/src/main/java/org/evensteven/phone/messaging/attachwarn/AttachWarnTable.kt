@@ -1,156 +1,170 @@
 package org.evensteven.phone.messaging.attachwarn
 
+import org.evensteven.phone.ui.components.providerResultsSlug
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.regex.Pattern
 
 /**
  * PROVIDER-REJECT slice D: pre-send attachment tiers (#757 ADDENDUM + TIER CORRECTION).
  *
  * The measured-results table ships in the app as data (single source
  * docs/provider-results/provider-results.json, byte-identical app copy
- * app/src/main/assets/provider_results.json; the slice-D duplicate asset file is deleted - parser rewrite to the flat E1 rows is owed): adding a row never
- * needs code. Rows are keyed per provider + route +
- * attachment type (+ size window); every row comes from recorded matrix cells only.
- * The tier is computed from the recorded cells by [tierOfCells] so the fails rule
- * (0 delivered, >= 5 attempts, span >= 2 days) lives in one place and is test-pinned.
+ * app/src/main/assets/provider_results.json): adding a row never needs code.
+ * Rows are the flat E1 schema: one row per provider + route + attachment type
+ * (+ size window), publish=true only, tier precomputed from the recorded cells
+ * by the generator so the fails rule (0 delivered, >= 5 attempts, span >= 2 days)
+ * lives in the data, not in app code.
  */
-data class AttachCell(
-    val arrived: Boolean,
-    val date: String,
-    val status: String? = null,
-    val providerMessageId: String? = null
-)
-
 enum class AttachTier {
     WORKS, UNRELIABLE, FAILS, INCONCLUSIVE
 }
 
+/** Stale window shared with the generated results page (STALE_DAYS=90). */
+private const val STALE_DAYS = 90
+
 data class AttachRow(
     val id: String,
-    val family: String? = null,
-    val type: String? = null,
-    val label: String,
+    val provider: String,
+    val route: String,
+    val attachmentType: String,
     val sizeMinBytes: Long? = null,
     val sizeMaxBytes: Long? = null,
-    val optOutSupported: Boolean = false,
-    val resultsAnchor: String? = null,
-    val tested: String? = null,
-    val statuses: List<String> = emptyList(),
+    val tier: AttachTier,
+    val attempts: Int,
+    val arrived: Int,
+    val firstDate: String? = null,
+    val lastTested: String? = null,
+    val statusesSeen: List<String> = emptyList(),
     val providerMessageIds: List<String> = emptyList(),
-    val cells: List<AttachCell> = emptyList()
-) {
-    val tier: AttachTier by lazy { tierOfCells(cells) }
-    val delivered: Int get() = cells.count { it.arrived }
-    val attempts: Int get() = cells.size
-}
+    val resultsPageAnchor: String? = null,
+    val triggerWhen: String? = null,
+    val fallbackNote: String? = null,
+    val plainText: String? = null,
+    val supportMessageTemplate: String? = null,
+    val exactWords: List<String> = emptyList(),
+    val optOutSupported: Boolean = false
+)
 
-data class AttachRoute(val id: String, val rows: List<AttachRow>)
-data class AttachProvider(val id: String, val resultsFile: String? = null, val routes: List<AttachRoute> = emptyList())
 data class AttachResultsTable(
-    val lastTested: String,
-    val staleDays: Int,
-    val appVersion: String,
-    val carrierLabel: String,
-    val resultsBaseUrl: String = "",
-    val providers: List<AttachProvider>
+    val rows: List<AttachRow> = emptyList(),
+    val staleDays: Int = STALE_DAYS
 ) {
     fun resultsUrl(providerId: String, anchor: String?): String {
-        val prov = providers.firstOrNull { it.id.equals(providerId, ignoreCase = true) }
-        val file = prov?.resultsFile ?: return resultsBaseUrl
-        return resultsBaseUrl.trimEnd('/') + "/" + file + (anchor?.let { "#$it" } ?: "")
+        val base = "https://github.com/Token-Furnace/EvenSteven/blob/main/docs/provider-results"
+        return base + "/" + providerResultsSlug(providerId) + ".md" + (anchor?.let { "#$it" } ?: "")
     }
 
     fun rowsOf(providerId: String, routeId: String): List<AttachRow> =
-        providers.firstOrNull { it.id.equals(providerId, ignoreCase = true) }
-            ?.routes?.firstOrNull { it.id == routeId }?.rows ?: emptyList()
+        rows.filter { it.provider.equals(providerId, ignoreCase = true) && routeMatches(it.route, routeId) }
 }
 
-/** Fails rule (#757 TIER CORRECTION): 0 delivered, >= 5 attempts, span >= 2 days. */
-fun tierOfCells(cells: List<AttachCell>): AttachTier {
-    if (cells.isEmpty()) return AttachTier.INCONCLUSIVE
-    val delivered = cells.count { it.arrived }
-    val attempts = cells.size
-    val dates = cells.mapNotNull { c -> runCatching { java.time.LocalDate.parse(c.date) }.getOrNull() }
-    val spanDays = if (dates.size >= 2) {
-        java.time.temporal.ChronoUnit.DAYS.between(dates.minOrNull(), dates.maxOrNull())
-    } else 0L
-    if (delivered == 0 && attempts >= 5 && spanDays >= 2) return AttachTier.FAILS
-    if (delivered in 1 until attempts) return AttachTier.UNRELIABLE
-    if (delivered == attempts) return AttachTier.WORKS
-    return AttachTier.INCONCLUSIVE
+/** A route id matches when it is one of the route text's words ("token" -> "voip.ms token route (3CX webhook)"). */
+fun routeMatches(routeText: String, routeId: String): Boolean {
+    val words = routeText.lowercase(Locale.ROOT).split(ROUTE_WORD_SPLIT).filter { it.isNotEmpty() }.toSet()
+    return routeId.lowercase(Locale.ROOT) in words
+}
+
+private val ROUTE_WORD_SPLIT = Regex("[^a-z0-9]+")
+
+/** Size window match: a row without bounds matches any size; bounds are inclusive. */
+fun rowMatchesSize(row: AttachRow, sizeBytes: Long): Boolean =
+    (row.sizeMinBytes == null || sizeBytes >= row.sizeMinBytes) &&
+        (row.sizeMaxBytes == null || sizeBytes <= row.sizeMaxBytes)
+
+private val severity = mapOf(
+    AttachTier.FAILS to 3, AttachTier.UNRELIABLE to 2, AttachTier.WORKS to 1, AttachTier.INCONCLUSIVE to 0
+)
+
+/** The row's own attachment mime when its triggerWhen names one ("audio/mpeg ..."), else null (family-only row). */
+private val MIME_IN_TRIGGER = Pattern.compile("(audio|video|image|text|application)/[A-Za-z0-9.+-]+")
+
+fun rowMime(row: AttachRow): String? {
+    val t = row.triggerWhen ?: return null
+    val m = MIME_IN_TRIGGER.matcher(t.lowercase(Locale.ROOT))
+    return if (m.find()) m.group().lowercase(Locale.ROOT) else null
+}
+
+/**
+ * Exact-mime lookup first (the row's own mime + size window), then the family
+ * fallback: rows covering the canonical's family, unreliable-only (#757: amr/m4a/
+ * ogg warning-covered, no own rows). Among matching rows the worst tier wins;
+ * INCONCLUSIVE never warns.
+ */
+fun lookupRow(table: AttachResultsTable, providerId: String, routeId: String, canonical: String, sizeBytes: Long): AttachRow? {
+    val rows = table.rowsOf(providerId, routeId)
+    val fam = familyOf(canonical)
+    val exactMimeRows = rows.filter { rowMime(it)?.equals(canonical, ignoreCase = true) == true }
+    if (exactMimeRows.isNotEmpty()) {
+        val exact = exactMimeRows.filter { rowMatchesSize(it, sizeBytes) }
+        if (exact.isNotEmpty()) return exact.maxByOrNull { severity[it.tier] ?: 0 }
+        return null // exact-mime rows exist but none fits the size window: no family fallback
+    }
+    val familyRows = rows.filter { it.attachmentType.equals(fam, ignoreCase = true) }
+        .filter { it.tier == AttachTier.UNRELIABLE }
+        .filter { rowMatchesSize(it, sizeBytes) }
+    if (familyRows.isNotEmpty()) return familyRows.maxByOrNull { severity[it.tier] ?: 0 }
+    return null
 }
 
 fun parseAttachTable(json: String): AttachResultsTable {
     val root = JSONObject(json)
-    val providers = mutableListOf<AttachProvider>()
-    val provArr = root.getJSONArray("providers")
-    for (pi in 0 until provArr.length()) {
-        val prov = provArr.getJSONObject(pi)
-        val routes = mutableListOf<AttachRoute>()
-        val rtArr = prov.getJSONArray("routes")
-        for (ri in 0 until rtArr.length()) {
-            val rt = rtArr.getJSONObject(ri)
-            val rows = mutableListOf<AttachRow>()
-            val rowArr = rt.getJSONArray("rows")
-            for (wi in 0 until rowArr.length()) {
-                val row = rowArr.getJSONObject(wi)
-                val cells = mutableListOf<AttachCell>()
-                if (row.has("cells")) {
-                    val cArr = row.getJSONArray("cells")
-                    for (ci in 0 until cArr.length()) {
-                        val c = cArr.getJSONObject(ci)
-                        cells.add(
-                            AttachCell(
-                                arrived = c.optBoolean("arrived", false),
-                                date = c.getString("date"),
-                                status = c.optString("status", null).takeIf { it != null && it.isNotEmpty() },
-                                providerMessageId = c.optString("providerMessageId", null).takeIf { it != null && it.isNotEmpty() }
-                            )
-                        )
-                    }
-                }
-                rows.add(
-                    AttachRow(
-                        id = row.getString("id"),
-                        family = row.optString("family", null).takeIf { it != null && it.isNotEmpty() },
-                        type = row.optString("type", null).takeIf { it != null && it.isNotEmpty() },
-                        label = row.getString("label"),
-                        sizeMinBytes = if (row.has("sizeMinBytes")) row.getLong("sizeMinBytes") else null,
-                        sizeMaxBytes = if (row.has("sizeMaxBytes")) row.getLong("sizeMaxBytes") else null,
-                        optOutSupported = row.optBoolean("optOutSupported", false),
-                        resultsAnchor = row.optString("resultsAnchor", null).takeIf { it != null && it.isNotEmpty() },
-                        tested = row.optString("tested", null).takeIf { it != null && it.isNotEmpty() },
-                        statuses = statusList(row.optJSONArray("statuses")),
-                        providerMessageIds = statusList(row.optJSONArray("providerMessageIds")),
-                        cells = cells
-                    )
-                )
-            }
-            routes.add(AttachRoute(id = rt.getString("id"), rows = rows))
-        }
-        providers.add(
-            AttachProvider(
-                id = prov.getString("id"),
-                resultsFile = prov.optString("resultsFile", null).takeIf { it != null && it.isNotEmpty() },
-                routes = routes
+    val rows = mutableListOf<AttachRow>()
+    val rowArr = root.getJSONArray("rows")
+    for (i in 0 until rowArr.length()) {
+        val row = rowArr.getJSONObject(i)
+        if (!row.optBoolean("publish", false)) continue // fixtures stay out of the shipped table
+        rows.add(
+            AttachRow(
+                id = row.getString("id"),
+                provider = row.getString("provider"),
+                route = row.getString("route"),
+                attachmentType = row.getString("attachmentType"),
+                sizeMinBytes = if (row.has("sizeMinBytes")) row.getLong("sizeMinBytes") else null,
+                sizeMaxBytes = if (row.has("sizeMaxBytes")) row.getLong("sizeMaxBytes") else null,
+                tier = tierOf(row.optString("tier")),
+                attempts = row.getInt("attempts"),
+                arrived = row.getInt("arrived"),
+                firstDate = row.optString("firstDate").takeIf { it.isNotEmpty() },
+                lastTested = row.optString("lastTested").takeIf { it.isNotEmpty() },
+                statusesSeen = stringList(row.optJSONArray("statusesSeen")),
+                providerMessageIds = markedMessageIds(row.optJSONArray("messageIds")),
+                resultsPageAnchor = row.optString("resultsPageAnchor").takeIf { it.isNotEmpty() },
+                triggerWhen = row.optString("triggerWhen").takeIf { it.isNotEmpty() },
+                fallbackNote = row.optString("fallbackNote").takeIf { it.isNotEmpty() },
+                plainText = row.optString("plainText").takeIf { it.isNotEmpty() },
+                supportMessageTemplate = row.optString("supportMessageTemplate").takeIf { it.isNotEmpty() },
+                exactWords = stringList(row.optJSONArray("exactWords")),
+                optOutSupported = row.optBoolean("optOutSupported", false)
             )
         )
     }
-    return AttachResultsTable(
-        lastTested = root.getString("lastTested"),
-        staleDays = root.getInt("staleDays"),
-        appVersion = root.getString("appVersion"),
-        carrierLabel = root.getString("carrierLabel"),
-        resultsBaseUrl = root.optString("resultsBaseUrl", ""),
-        providers = providers
-    )
+    return AttachResultsTable(rows = rows)
 }
 
-private fun statusList(arr: org.json.JSONArray?): List<String> {
+private fun tierOf(value: String): AttachTier = when (value.lowercase(Locale.ROOT)) {
+    "works" -> AttachTier.WORKS
+    "unreliable" -> AttachTier.UNRELIABLE
+    "fails" -> AttachTier.FAILS
+    else -> AttachTier.INCONCLUSIVE
+}
+
+private fun stringList(arr: JSONArray?): List<String> {
     if (arr == null) return emptyList()
     val out = mutableListOf<String>()
     for (i in 0 until arr.length()) out.add(arr.getString(i))
+    return out
+}
+
+/** Only mayPublish-marked provider message ids ship (unmarked never leave the lab evidence). */
+private fun markedMessageIds(arr: JSONArray?): List<String> {
+    if (arr == null) return emptyList()
+    val out = mutableListOf<String>()
+    for (i in 0 until arr.length()) {
+        val e = arr.optJSONObject(i) ?: continue
+        if (e.optBoolean("mayPublish", false)) e.optString("value").takeIf { it.isNotEmpty() }?.let { out.add(it) }
+    }
     return out
 }
 
@@ -170,32 +184,3 @@ fun canonicalType(detected: String): String {
 }
 
 fun familyOf(canonical: String): String = canonical.substringBefore('/').lowercase(Locale.ROOT)
-
-/** Size window match: a row without bounds matches any size; bounds are inclusive. */
-fun rowMatchesSize(row: AttachRow, sizeBytes: Long): Boolean =
-    (row.sizeMinBytes == null || sizeBytes >= row.sizeMinBytes) &&
-        (row.sizeMaxBytes == null || sizeBytes <= row.sizeMaxBytes)
-
-private val severity = mapOf(
-    AttachTier.FAILS to 3, AttachTier.UNRELIABLE to 2, AttachTier.WORKS to 1, AttachTier.INCONCLUSIVE to 0
-)
-
-/**
- * Exact-type lookup first (type + size window), then the family fallback: audio rows cover
- * audio subtypes that have no own row (#757: amr/m4a/ogg warning-covered, no own rows).
- * Among matching rows the worst tier wins; INCONCLUSIVE never warns.
- */
-fun lookupRow(table: AttachResultsTable, providerId: String, routeId: String, canonical: String, sizeBytes: Long): AttachRow? {
-    val rows = table.rowsOf(providerId, routeId)
-    val exactTypeRows = rows.filter { it.type != null && it.type.equals(canonical, ignoreCase = true) }
-    if (exactTypeRows.isNotEmpty()) {
-        val exact = exactTypeRows.filter { rowMatchesSize(it, sizeBytes) }
-        if (exact.isNotEmpty()) return exact.maxByOrNull { severity[it.tier] ?: 0 }
-        return null
-    }
-    val fam = familyOf(canonical)
-    val familyRows = rows.filter { it.family != null && it.family.equals(fam, ignoreCase = true) }
-        .filter { it.tier == AttachTier.UNRELIABLE }
-    if (familyRows.isNotEmpty()) return familyRows.maxByOrNull { severity[it.tier] ?: 0 }
-    return null
-}

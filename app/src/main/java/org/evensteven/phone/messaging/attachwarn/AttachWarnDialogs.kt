@@ -46,8 +46,8 @@ fun AttachWarnUnreliableDialog(
 ) {
     val body = stringResource(
         R.string.attachwarn_unreliable_body,
-        state.providerLabel, state.row.label, state.row.tested ?: "unknown",
-        state.row.delivered, state.row.attempts, state.row.statuses.joinToString(", ")
+        state.providerLabel, state.row.attachmentType, state.row.lastTested ?: "unknown",
+        state.row.arrived, state.row.attempts, state.row.statusesSeen.joinToString(", ")
     )
     AlertDialog(
         onDismissRequest = onCancel,
@@ -97,8 +97,8 @@ fun AttachWarnFailsDialog(
 ) {
     val body = stringResource(
         R.string.attachwarn_fails_body,
-        state.providerLabel, state.row.label, state.row.tested ?: "unknown",
-        state.row.attempts, state.row.statuses.joinToString(", ")
+        state.providerLabel, state.row.attachmentType, state.row.lastTested ?: "unknown",
+        state.row.attempts, state.row.statusesSeen.joinToString(", ")
     )
     AlertDialog(
         onDismissRequest = onCancel,

@@ -48,13 +48,13 @@ fun buildSupportMessage(
 fun supportMessage(state: AttachWarnDialogState): String =
     buildSupportMessage(
         providerLabel = state.providerLabel,
-        rowLabel = state.row.label,
+        rowLabel = state.row.attachmentType,
         canonical = state.canonical,
         sizeBytes = state.sizeBytes,
-        delivered = state.row.delivered,
+        delivered = state.row.arrived,
         attempts = state.row.attempts,
-        tested = state.row.tested,
-        statuses = state.row.statuses,
+        tested = state.row.lastTested,
+        statuses = state.row.statusesSeen,
         providerMessageIds = state.row.providerMessageIds,
         myNumber = state.myNumber,
         otherNumber = state.otherNumber

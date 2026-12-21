@@ -389,6 +389,8 @@ fun MessageThreadSheet(
     val pictureRevision by app.providerMessages.pictureRevision.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
+    val issues = remember(context) { org.evensteven.phone.ui.components.loadProviderIssues(context) }
+    val tokenIssueRow = org.evensteven.phone.ui.components.providerIssueById(issues, "provider.voipms.token-route-switch-off")
 
     // Carrier thread: no SIP registration; role + subscription are checked at send.
     val isCarrier = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
@@ -592,6 +594,7 @@ fun MessageThreadSheet(
                 },
                 picturesOf = { item -> remember(pictureRevision, item.id) { app.providerMessages.pictures(item.id) } },
                 providerName = account?.preset?.brandName ?: "the provider",
+                providerIssueRow = tokenIssueRow,
                 onCopyProviderWords = { words ->
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", words))
@@ -716,6 +719,7 @@ fun MessageThreadSheet(
                 var warnDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<org.evensteven.phone.messaging.attachwarn.AttachWarnDialogState?>(null) }
                 var pendingSend by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<(() -> Unit)?>(null) }
                 var dontWarn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                var supportIssue by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<org.evensteven.phone.ui.components.ProviderIssue?>(null) }
                 val pick = androidx.activity.compose.rememberLauncherForActivityResult(
                     androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
                 ) { picked ->
@@ -770,11 +774,7 @@ fun MessageThreadSheet(
                         org.evensteven.phone.messaging.attachwarn.AttachWarnFailsDialog(
                             state = state,
                             onCopySupport = { message ->
-                                org.evensteven.phone.messaging.attachwarn.AttachWarnSupportSeam.impl.showSupportCopy(
-                                    context,
-                                    context.getString(R.string.attachwarn_fails_title),
-                                    message
-                                )
+                                supportIssue = org.evensteven.phone.messaging.attachwarn.attachWarnIssue(state, message)
                             },
                             onSendAnyway = { warnDialog = null; pendingSend?.invoke(); pendingSend = null },
                             onCancel = { warnDialog = null; pendingSend = null },
@@ -783,18 +783,14 @@ fun MessageThreadSheet(
                         org.evensteven.phone.messaging.attachwarn.AttachWarnUnreliableDialog(
                             state = state,
                             onSeeResults = {
-                                val url = state.table.resultsUrl(state.providerId, state.row.resultsAnchor)
+                                val url = state.table.resultsUrl(state.providerId, state.row.resultsPageAnchor)
                                 val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
                                     addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                                 runCatching { context.startActivity(intent) }
                             },
                             onContactSupport = { message ->
-                                org.evensteven.phone.messaging.attachwarn.AttachWarnSupportSeam.impl.showSupportCopy(
-                                    context,
-                                    context.getString(R.string.attachwarn_contact_support, state.providerLabel),
-                                    message
-                                )
+                                supportIssue = org.evensteven.phone.messaging.attachwarn.attachWarnIssue(state, message)
                             },
                             onSendAnyway = {
                                 if (dontWarn && state.row.optOutSupported) {
@@ -811,6 +807,13 @@ fun MessageThreadSheet(
                             dontWarn = dontWarn,
                         )
                     }
+                }
+                supportIssue?.let { issue ->
+                    org.evensteven.phone.ui.components.ProviderIssueSheet(
+                        issue = issue,
+                        fill = org.evensteven.phone.ui.components.ProviderIssueFill(),
+                        onDismiss = { supportIssue = null }
+                    )
                 }
             }
 

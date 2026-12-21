@@ -10,65 +10,36 @@ class AttachWarnTableTest {
 
     private fun table(json: String) = parseAttachTable(json)
 
-    @Test
-    fun failsRule_zeroDeliveredFiveAttemptsTwoDaysSpan_isFails() {
-        val cells = List(5) { i ->
-            AttachCell(arrived = false, date = if (i < 2) "2026-12-18" else "2026-12-20", status = "undelivered")
-        }
-        assertEquals(AttachTier.FAILS, tierOfCells(cells))
-    }
-
-    @Test
-    fun failsRule_singleDaySpan_isNotFails() {
-        val cells = List(5) { AttachCell(arrived = false, date = "2026-12-20", status = "undelivered") }
-        assertEquals(AttachTier.INCONCLUSIVE, tierOfCells(cells))
-    }
-
-    @Test
-    fun failsRule_fourAttempts_isNotFails() {
-        val cells = List(4) { AttachCell(arrived = false, date = "2026-12-18") }
-        assertEquals(AttachTier.INCONCLUSIVE, tierOfCells(cells))
-    }
-
-    @Test
-    fun intermittent_threeOfSix_isUnreliable() {
-        val cells = List(6) { i -> AttachCell(arrived = i < 3, date = "2026-12-20") }
-        assertEquals(AttachTier.UNRELIABLE, tierOfCells(cells))
-    }
-
-    @Test
-    fun allArrived_isWorks() {
-        val cells = List(3) { AttachCell(arrived = true, date = "2026-12-20") }
-        assertEquals(AttachTier.WORKS, tierOfCells(cells))
-    }
-
-    @Test
-    fun emptyCells_inconclusive() {
-        assertEquals(AttachTier.INCONCLUSIVE, tierOfCells(emptyList()))
-    }
-
-    @Test
-    fun shippedAsset_hasNoFailsRowsToday() {
+    private fun asset(): String {
         val path = listOf(
             "src/main/assets/provider_results.json",
             "app/src/main/assets/provider_results.json"
         ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
-        val fails = t.providers.flatMap { p -> p.routes.flatMap { r -> r.rows } }.filter { it.tier == AttachTier.FAILS }
+        return java.io.File(path).readText()
+    }
+
+    private fun shipped(): AttachResultsTable = table(asset())
+
+    @Test
+    fun shippedAsset_hasNoFailsRowsToday() {
+        val t = shipped()
+        val fails = t.rows.filter { it.tier == AttachTier.FAILS }
         assertTrue("no fails rows today: mp3 81KB is a single 0/1 send below threshold", fails.isEmpty())
-        val mp3 = t.rowsOf("voip.ms", "token").first { it.id == "audio-mp3-40kb-token" }
+        val mp3 = t.rowsOf("voip.ms", "token").first { it.id == "provider.voipms.audio-mp3-40kb-token" }
         assertEquals(AttachTier.UNRELIABLE, mp3.tier)
-        assertEquals(3, mp3.delivered)
+        assertEquals(3, mp3.arrived)
         assertEquals(6, mp3.attempts)
     }
 
     @Test
+    fun shippedAsset_publishFalseFixturesNeverShip() {
+        val t = shipped()
+        assertTrue(t.rows.none { it.id.startsWith("provider.exampleprovider.") })
+    }
+
+    @Test
     fun spoof_jpgNameMp3Content_triggersByContentOnly() {
-        val path = listOf(
-            "src/main/assets/provider_results.json",
-            "app/src/main/assets/provider_results.json"
-        ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
+        val t = shipped()
         // A .jpg-named file whose content is MP3: detection reads magic bytes, never the name.
         val bytes = ByteArray(40000) { 0 }
         System.arraycopy("ID3".toByteArray(), 0, bytes, 0, 3)
@@ -81,11 +52,7 @@ class AttachWarnTableTest {
 
     @Test
     fun renamedMp3AudioExtension_triggers() {
-        val path = listOf(
-            "src/main/assets/provider_results.json",
-            "app/src/main/assets/provider_results.json"
-        ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
+        val t = shipped()
         val bytes = ByteArray(30000) { 0 }
         bytes[0] = 0xFF.toByte(); bytes[1] = 0xFB.toByte()
         val canonical = canonicalType(detectAttachmentType(bytes)!!)
@@ -95,11 +62,7 @@ class AttachWarnTableTest {
 
     @Test
     fun worksType_noPopup_zeroBehaviorChange() {
-        val path = listOf(
-            "src/main/assets/provider_results.json",
-            "app/src/main/assets/provider_results.json"
-        ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
+        val t = shipped()
         val wav = ByteArray(30000) { 0 }
         System.arraycopy("RIFF".toByteArray(), 0, wav, 0, 4)
         System.arraycopy("WAVE".toByteArray(), 0, wav, 8, 4)
@@ -110,11 +73,7 @@ class AttachWarnTableTest {
 
     @Test
     fun wrongProvider_noPopup() {
-        val path = listOf(
-            "src/main/assets/provider_results.json",
-            "app/src/main/assets/provider_results.json"
-        ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
+        val t = shipped()
         val bytes = ByteArray(40000) { 0 }
         System.arraycopy("ID3".toByteArray(), 0, bytes, 0, 3)
         val canonical = canonicalType(detectAttachmentType(bytes)!!)
@@ -124,11 +83,7 @@ class AttachWarnTableTest {
 
     @Test
     fun sizeBoundary_rows() {
-        val path = listOf(
-            "src/main/assets/provider_results.json",
-            "app/src/main/assets/provider_results.json"
-        ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
+        val t = shipped()
         val canonical = "audio/mpeg"
         val bytes = ByteArray(61440) { 0 }
         System.arraycopy("ID3".toByteArray(), 0, bytes, 0, 3)
@@ -140,11 +95,7 @@ class AttachWarnTableTest {
 
     @Test
     fun preResizeRawPickedBytes_notPostResizeSynthesized() {
-        val path = listOf(
-            "src/main/assets/provider_results.json",
-            "app/src/main/assets/provider_results.json"
-        ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
+        val t = shipped()
         val raw = ByteArray(40000) { 0 }
         System.arraycopy("ID3".toByteArray(), 0, raw, 0, 3)
         val canonical = canonicalType(detectAttachmentType(raw)!!)
@@ -158,13 +109,9 @@ class AttachWarnTableTest {
 
     @Test
     fun amrM4aOgg_warningCoveredSameIntermittentWarning_noOwnRows() {
-        val path = listOf(
-            "src/main/assets/provider_results.json",
-            "app/src/main/assets/provider_results.json"
-        ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
+        val t = shipped()
         val rows = t.rowsOf("voip.ms", "token")
-        assertTrue(rows.none { it.type == "audio/amr" || it.type == "audio/ogg" })
+        assertTrue(rows.none { rowMime(it) == "audio/amr" || rowMime(it) == "audio/ogg" })
         for (fam in listOf("audio/amr", "audio/ogg", "audio/mp4")) {
             val row = warnDecision(t, "voip.ms", "token", fam, 50000, { _, _ -> false })
             assertNotNull("$fam covered by the same intermittent audio warning", row)
@@ -174,30 +121,29 @@ class AttachWarnTableTest {
 
     @Test
     fun threeGp_exactWorksRow_noPopup() {
-        val path = listOf(
-            "src/main/assets/provider_results.json",
-            "app/src/main/assets/provider_results.json"
-        ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
+        val t = shipped()
         assertNull(warnDecision(t, "voip.ms", "token", "video/3gpp", 90000, { _, _ -> false }))
     }
 
     @Test
     fun dontWarnAgain_unreliableOnly_neverAutoSuppressesFails() {
-        val path = listOf(
-            "src/main/assets/provider_results.json",
-            "app/src/main/assets/provider_results.json"
-        ).first { java.io.File(it).exists() }
-        val t = table(java.io.File(path).readText())
+        val t = shipped()
         val mp3 = "audio/mpeg"
         assertNull("opted-out unreliable is suppressed", warnDecision(t, "voip.ms", "token", mp3, 40000, { _, _ -> true }))
-        val failsCells = List(5) { i -> AttachCell(arrived = false, date = if (i < 2) "2026-12-18" else "2026-12-20") }
-        val failsRow = AttachRow(id = "fixture-fails", type = mp3, label = "MP3", cells = failsCells)
-        val fixture = t.copy(providers = t.providers.map { p ->
-            if (p.id.equals("voip.ms", ignoreCase = true)) p.copy(routes = p.routes.map { r ->
-                if (r.id == "token") r.copy(rows = r.rows + failsRow) else r
-            }) else p
-        })
+        val failsRow = AttachRow(
+            id = "fixture-fails",
+            provider = "voip.ms",
+            route = "voip.ms token route (3CX webhook)",
+            attachmentType = "audio",
+            tier = AttachTier.FAILS,
+            attempts = 5,
+            arrived = 0,
+            firstDate = "2026-12-18",
+            lastTested = "2026-12-20",
+            triggerWhen = "audio/mpeg fixture fails row",
+            optOutSupported = false
+        )
+        val fixture = t.copy(rows = t.rows + failsRow)
         val row = warnDecision(fixture, "voip.ms", "token", mp3, 40000, { _, _ -> true })
         assertNotNull("fails tier warns even with the opt-out set", row)
         assertEquals(AttachTier.FAILS, row!!.tier)
@@ -205,10 +151,24 @@ class AttachWarnTableTest {
 
     @Test
     fun staleRow_wordingWindow() {
-        val t = table("""{"lastTested":"2026-12-20","staleDays":90,"appVersion":"1","carrierLabel":"c","providers":[]}""")
-        val fresh = AttachRow(id = "r", label = "MP3", tested = "2026-12-20", cells = emptyList())
-        val old = AttachRow(id = "o", label = "MP3", tested = "2026-09-01", cells = emptyList())
+        val t = table("""{"rows":[]}""")
+        val fresh = AttachRow(id = "r", provider = "voip.ms", route = "voip.ms token route (3CX webhook)", attachmentType = "audio", tier = AttachTier.WORKS, attempts = 1, arrived = 1, lastTested = "2026-12-20")
+        val old = AttachRow(id = "o", provider = "voip.ms", route = "voip.ms token route (3CX webhook)", attachmentType = "audio", tier = AttachTier.WORKS, attempts = 1, arrived = 1, lastTested = "2026-09-01")
         assertTrue(!rowStale(t, fresh, "2026-12-20"))
         assertTrue(rowStale(t, old, "2026-12-20"))
+    }
+
+    @Test
+    fun markedMessageIds_onlyMayPublishShip() {
+        val json = """{"rows":[{
+            "id": "provider.fixture.audio-x", "provider": "fixture", "route": "fixture route",
+            "attachmentType": "audio", "size": 100, "tier": "works", "attempts": 1, "arrived": 1,
+            "firstDate": "2026-01-01", "lastTested": "2026-01-01", "statusesSeen": [],
+            "messageIds": [{"value": "keep-1", "mayPublish": true}, {"value": "lab-2", "mayPublish": false}],
+            "carrier": null, "evidencePath": "lab-not-published/x", "resultsPageAnchor": "audio",
+            "triggerWhen": null, "fallbackNote": null, "supportMessageTemplate": null,
+            "plainText": null, "exactWords": [], "publish": true}]}"""
+        val row = table(json).rows.first()
+        assertEquals(listOf("keep-1"), row.providerMessageIds)
     }
 }

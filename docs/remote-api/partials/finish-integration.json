@@ -1,0 +1,722 @@
+{
+  "area": "finish-integration",
+  "base": "origin/main",
+  "entries": [
+    {
+      "id": "cov_AttachWarnDialogs_60",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper0": "R.string.attachwarn_cancel"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:60",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:60",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:60"
+    },
+    {
+      "id": "cov_AttachWarnDialogs_65",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper1": "R.string.attachwarn_contact_support"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:65",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:65",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:65"
+    },
+    {
+      "id": "cov_AttachWarnDialogs_78",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper2": "R.string.attachwarn_copy_support"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:78",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:78",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:78"
+    },
+    {
+      "id": "cov_AttachWarnDialogs_83",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper3": "R.string.attachwarn_dont_warn"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:83",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:83",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:83"
+    },
+    {
+      "id": "cov_AttachWarnDialogs_110",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper4": "R.string.attachwarn_fails_body"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:110",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:110",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:110"
+    },
+    {
+      "id": "cov_AttachWarnDialogs_116",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper5": "R.string.attachwarn_fails_title"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:116",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:116",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:116"
+    },
+    {
+      "id": "cov_AttachWarnDialogs_122",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper6": "R.string.attachwarn_see_results"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:122",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:122",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:122"
+    },
+    {
+      "id": "cov_MainActivity_1087",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper7": "R.string.attachwarn_send_anyway"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1087",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1087",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1087"
+    },
+    {
+      "id": "cov_MainActivity_1165",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper8": "R.string.attachwarn_unreliable_body"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1165",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1165",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1165"
+    },
+    {
+      "id": "cov_LinePickerDialog_136",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper9": "R.string.attachwarn_unreliable_title"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:136",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:136",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:136"
+    },
+    {
+      "id": "cov_LinePickerDialog_196",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper10": "R.string.msg_provider_refusal_info"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:196",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:196",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:196"
+    },
+    {
+      "id": "cov_LinePickerDialog_310",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper11": "R.string.msg_status_rejected"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:310",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:310",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:310"
+    },
+    {
+      "id": "cov_LinePickerDialog_319",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper12": "R.string.provider_issue_info"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:319",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:319",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:319"
+    },
+    {
+      "id": "cov_ProviderIssue_174",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper13": "R.string.provider_refusal_attribution"
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:174",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:174",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:174"
+    },
+    {
+      "id": "cov_ProviderIssue_303",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:303",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:303",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:303"
+    },
+    {
+      "id": "cov_MessagesConversation_274",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:274",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:274",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:274"
+    },
+    {
+      "id": "cov_MessagesConversation_275",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:275",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:275",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:275"
+    },
+    {
+      "id": "cov_MessagesConversation_375",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:375",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:375",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:375"
+    },
+    {
+      "id": "cov_MessagesConversation_409",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:409",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:409",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:409"
+    },
+    {
+      "id": "cov_MessagesConversation_480",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480"
+    },
+    {
+      "id": "cov_MessagesConversation_502",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:502",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:502",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:502"
+    },
+    {
+      "id": "cov_MessagesConversation_527",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:527",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:527",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:527"
+    },
+    {
+      "id": "cov_MessagesTab_256",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:256",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:256",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:256"
+    },
+    {
+      "id": "cov_MessagesTab_320",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:320",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:320",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:320"
+    },
+    {
+      "id": "cov_SettingsLinesSections_418",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:418",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:418",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:418"
+    },
+    {
+      "id": "cov_SettingsLinesSections_424",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "finish-integration coverage"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:424",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:424",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "finish-integration coverage entry (slice catalog passes owed at PR assembly)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:424"
+    }
+  ]
+}

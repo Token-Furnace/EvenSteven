@@ -26,7 +26,7 @@ fun warnDecision(
 
 /** Stale-row wording: results older than the table's stale window show "not recently tested". */
 fun rowStale(table: AttachResultsTable, row: AttachRow, today: String): Boolean {
-    val tested = runCatching { LocalDate.parse(row.tested ?: return false) }.getOrNull() ?: return false
+    val tested = runCatching { LocalDate.parse(row.lastTested ?: return false) }.getOrNull() ?: return false
     val now = runCatching { LocalDate.parse(today) }.getOrNull() ?: return false
     return java.time.temporal.ChronoUnit.DAYS.between(tested, now) > table.staleDays
 }

@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
@@ -102,7 +101,9 @@ fun ThreadConversation(
     picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() },
     /** Provider name from the account's provider profile, for provider refusals. */
     providerName: String = "the provider",
-    onCopyProviderWords: (String) -> Unit = {}
+    onCopyProviderWords: (String) -> Unit = {},
+    /** The catalogue row for refused provider messages; null keeps the info button silent. */
+    providerIssueRow: org.evensteven.phone.ui.components.ProviderIssue? = null
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -207,26 +208,27 @@ fun ThreadConversation(
         }
     }
 
-    infoItem?.let { issue ->
-        ModalBottomSheet(
-            onDismissRequest = { infoItem = null },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 12.dp)
+    providerIssueRow?.let { row ->
+        infoItem?.let { issue ->
+            ModalBottomSheet(
+                onDismissRequest = { infoItem = null },
+                sheetState = sheetState,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                ProviderRefusalInfoSheet(
-                    item = issue,
-                    providerName = providerName,
-                    onCopyProviderWords = onCopyProviderWords,
-                    onDismiss = { infoItem = null }
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 12.dp)
+                ) {
+                    org.evensteven.phone.ui.components.ProviderIssueSheet(
+                        issue = row,
+                        fill = messageRefusalFill(issue),
+                        onDismiss = { infoItem = null }
+                    )
+                }
             }
         }
     }
@@ -281,6 +283,21 @@ fun DeleteConversationConfirmDialog(
         }
     )
 }
+
+/**
+ * PROVIDER-REJECT finish-integration: fill the refused-message catalogue row
+ * (provider.voipms.token-route-switch-off) from the failed bubble. The refusal
+ * classifier is unwritten today (inventory C gap), so the wiring is
+ * catalogue-only; unfilled placeholders stay verbatim for the user to edit
+ * after pasting.
+ */
+private fun messageRefusalFill(item: MessageItemUi): org.evensteven.phone.ui.components.ProviderIssueFill =
+    org.evensteven.phone.ui.components.ProviderIssueFill(
+        whatIdid = item.body.takeIf { it.isNotBlank() },
+        exactError = item.errorDetail.takeIf { it.isNotBlank() },
+        callIdTimeUtc = item.id + ", " + org.evensteven.phone.ui.components.ProviderIssueTime.utcStamp(item.timestampMs),
+        otherNumber = item.remoteAddress.takeIf { it.isNotBlank() }
+    )
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -423,17 +440,11 @@ private fun MessageBubble(
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }
-                                IconButton(
+                                org.evensteven.phone.ui.components.ProviderIssueInfoButton(
                                     onClick = onProviderIssueInfo,
-                                    modifier = Modifier.testTag("provider_issue_info_rejected")
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Info,
-                                        contentDescription = stringResource(R.string.msg_provider_refusal_info),
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
+                                    contentDescription = stringResource(R.string.msg_provider_refusal_info),
+                                    testTag = "provider_issue_info_rejected"
+                                )
                             }
                             item.canRetry -> {
                                 Icon(
@@ -504,51 +515,6 @@ private fun MessageBubble(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * SLICE-B seam placeholder (PROVIDER-REJECT): the reusable provider-issue sheet
- * belongs to slice B. This plain sheet keeps slice C self-contained: the
- * attribution line and the provider's own words, copyable.
- */
-@Composable
-fun ProviderRefusalInfoSheet(
-    item: MessageItemUi,
-    providerName: String,
-    onCopyProviderWords: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.provider_refusal_attribution, providerName),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error
-        )
-        item.errorDetail.takeIf { it.isNotBlank() }?.let { words ->
-            SelectionContainer(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = words,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(
-                onClick = { onCopyProviderWords(words) },
-                modifier = Modifier.testTag("provider_issue_copy_words")
-            ) {
-                Icon(
-                    Icons.Rounded.ContentCopy,
-                    contentDescription = stringResource(R.string.messages_copy),
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        }
-        TextButton(onClick = onDismiss) {
-            Text(stringResource(R.string.close))
         }
     }
 }

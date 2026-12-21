@@ -731,7 +731,6 @@
     <string name="attachwarn_contact_support">Contact %1$s support</string>
     <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
     <string name="attachwarn_copy_support">Copy support message</string>
-    <string name="attachwarn_support_copied">Support message copied to clipboard</string>
     <string name="attachwarn_close">Close</string>
     <string name="attachwarn_clipboard_label">Support message</string>
     <!-- Settings backup and restore (issue #783) -->

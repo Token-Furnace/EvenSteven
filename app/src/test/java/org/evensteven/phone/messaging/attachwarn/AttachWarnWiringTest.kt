@@ -8,8 +8,8 @@ import java.io.File
 /**
  * PROVIDER-REJECT slice D trigger precision source pins (#757 TRIGGER PRECISION + TIER CORRECTION):
  * popups fire ONLY at the provider attach pick result callback (never at send time), the carrier
- * attach pick stays send-time-only (no rows today; gap noted), the support action reuses the
- * slice B seam, don't-warn-again persists unreliable only and never suppresses fails, and both
+ * attach pick stays send-time-only (no rows today; gap noted), the support action hosts the
+ * consolidated provider-issue sheet, don't-warn-again persists unreliable only and never suppresses fails, and both
  * tier dialogs label every button for TalkBack via string resources.
  */
 class AttachWarnWiringTest {
@@ -51,10 +51,11 @@ class AttachWarnWiringTest {
     }
 
     @Test
-    fun supportAction_reusesSliceBSeam() {
+    fun supportAction_hostsConsolidatedSheet() {
         val tab = src("ui/messages/MessagesTab.kt")
-        val hits = tab.split("showSupportCopy(").size - 1
-        assertTrue("both tiers wire the slice B copy-support seam", hits >= 2)
+        val hits = tab.split("attachWarnIssue(").size - 1
+        assertTrue("both tiers host the consolidated provider-issue sheet", hits >= 2)
+        assertTrue(tab.contains("org.evensteven.phone.ui.components.ProviderIssueSheet("))
     }
 
     @Test
@@ -87,7 +88,7 @@ class AttachWarnWiringTest {
     fun resultsLink_anchorAudioSection() {
         val asset = listOf("src/main/assets/provider_results.json", "app/src/main/assets/provider_results.json")
             .first { File(it).exists() }.let(::File).readText()
-        assertTrue(asset.contains("\"resultsAnchor\": \"audio\""))
+        assertTrue(asset.contains("\"resultsPageAnchor\": \"audio\""))
         val page = listOf("../docs/provider-results/voipms.md", "docs/provider-results/voipms.md")
             .first { File(it).exists() }.let(::File).readText()
         assertTrue(page.contains("## Audio"))
