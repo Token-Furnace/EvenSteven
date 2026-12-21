@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Google push adapter declarations (#19 slice 7 part B). This module is
-  included only under -PgooglePush; the default build contains none of
-  this. No permissions are declared here (the app manifest owns them).
+  included only when the -PgooglePush switch is ON (bare/empty or =true,
+  any case; absent or =false = OFF, invalid rejected at configuration);
+  the default build contains none of this. No permissions are declared
+  here (the app manifest owns them).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 

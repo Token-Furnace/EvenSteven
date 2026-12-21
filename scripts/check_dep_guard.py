@@ -1056,6 +1056,23 @@ def check_tree(root, bases):
                         f"{gated_label(guard) or 'none'}]")
     result["google_owners"] = google_owners
 
+    # #708 F-Droid/Google combo guard: whenever :feature-push-google is
+    # included, settings must reject Google ON together with
+    # fdroidWithoutAmr=true before configuring. A missing, weakened
+    # condition or a lost rejection message lets an F-Droid build bundle
+    # Firebase/GMS, so any of them is a VIOLATION here.
+    if ":feature-push-google" in modules:
+        combo_cond = re.search(
+            r'if\s*\(\s*googlePush\s*&&\s*providers\.gradleProperty\('
+            r'"fdroidWithoutAmr"\)\.orNull\s*==\s*"true"\s*\)',
+            settings_text)
+        combo_msg = "incompatible with -PfdroidWithoutAmr=true" in settings_text
+        if not (combo_cond and combo_msg):
+            result["violations"].append(
+                "VIOLATION settings.gradle.kts: F-Droid/Google combo guard "
+                "(googlePush ON + fdroidWithoutAmr=true) missing or weakened "
+                "(#708): F-Droid builds must not bundle Firebase/GMS")
+
     # Root subprojects{}/allprojects{} declarations apply to every
     # module, the base included: shipping ones with engine/unknown
     # payloads are violations, not root-only notes.
