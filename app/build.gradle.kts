@@ -133,6 +133,34 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val whisperVersion = "1.9.6"
+val whisperSha256 = "7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445"
+val whisperSrcDir: File = (providers.gradleProperty("whisperSrc").orNull?.let { file(it) })
+    ?: layout.buildDirectory.dir("whisper-src/whisper.cpp-$whisperVersion").get().asFile
+
+val fetchWhisperCpp = tasks.register("fetchWhisperCpp") {
+    description = "Download whisper.cpp $whisperVersion, verify SHA-256, extract (no-op when -PwhisperSrc or already present)."
+    val out = whisperSrcDir
+    val root = layout.buildDirectory.dir("whisper-src").get().asFile
+    onlyIf { !providers.gradleProperty("whisperSrc").isPresent && !File(out, "CMakeLists.txt").exists() }
+    doLast {
+        root.mkdirs()
+        val tgz = File(root, "whisper.cpp-$whisperVersion.tar.gz")
+        java.net.URL("https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v$whisperVersion.tar.gz").openStream().use { i ->
+            tgz.outputStream().use { o -> i.copyTo(o) }
+        }
+        val got = java.security.MessageDigest.getInstance("SHA-256").digest(tgz.readBytes()).joinToString("") { "%02x".format(it) }
+        check(got == whisperSha256) { "whisper.cpp tarball checksum mismatch: $got" }
+        val rc = ProcessBuilder("tar", "xzf", tgz.absolutePath, "-C", root.absolutePath).inheritIO().start().waitFor()
+        check(rc == 0) { "tar failed: $rc" }
+    }
+}
+tasks.configureEach {
+    if (name.startsWith("configureCMake") || name.startsWith("buildCMake") || name.startsWith("generateJsonModel")) {
+        dependsOn(fetchWhisperCpp)
+    }
+}
+
 android {
     namespace = "org.evensteven.phone"
     compileSdk = 36
@@ -187,6 +215,22 @@ android {
                 reset()
                 include(*shippedAbis.toTypedArray())
                 isUniversalApk = true
+            }
+        }
+    }
+
+    // simcap: whisper.cpp (MIT) JNI built from a pinned, checksum-verified source tarball fetched at
+    // build time (not committed). Override with -PwhisperSrc=<extracted dir> for an offline build.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+    defaultConfig {
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DWHISPER_SRC=${whisperSrcDir.absolutePath}", "-DANDROID_STL=c++_static")
             }
         }
     }

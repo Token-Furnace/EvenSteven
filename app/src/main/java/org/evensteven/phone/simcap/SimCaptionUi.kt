@@ -75,6 +75,17 @@ fun SimCaptionSettingsCard(rt: SimCaptionRuntime = EvenStevenApp.instance.simCap
                 }, enabled = port.isNotEmpty() && code.length == 6) { Text("Pair") }
                 TextButton(onClick = { rt.forgetPairing(); msg = "Pairing forgotten" }) { Text("Forget pairing") }
             }
+            var model by remember { mutableStateOf(if (rt.modelStore.isInstalled()) "Speech model installed" else "Speech model not downloaded (78 MB, fetched once from huggingface.co)") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(model, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Button(onClick = {
+                    model = "Downloading..."
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { rt.downloadModel { b -> model = "Downloading ${b / 1_000_000} MB" } }
+                        model = r.fold({ "Speech model installed" }, { "Download failed: ${it.message}" })
+                    }
+                }, enabled = !rt.modelStore.isInstalled()) { Text("Download") }
+            }
             Row {
                 Column(Modifier.weight(1f)) {
                     Text("Re-enable Wireless debugging automatically", style = MaterialTheme.typography.titleSmall)

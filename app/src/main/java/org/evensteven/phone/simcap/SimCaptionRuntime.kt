@@ -63,6 +63,15 @@ class SimCaptionRuntime(private val context: Context) {
         prefs.edit().putBoolean("paired", true).apply()
     }
 
+    val modelStore = SpeechModelStore(File(context.filesDir, "models"))
+
+    /** Worker-thread download of the speech model after the user's tap. */
+    fun downloadModel(onProgress: (Long) -> Unit): Result<Unit> = runCatching {
+        val c = java.net.URL(SpeechModelStore.TINY_EN.url).openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 15000; c.readTimeout = 30000
+        modelStore.install(c.inputStream, onProgress)
+    }
+
     fun forgetPairing() { keys.forget(); prefs.edit().putBoolean("paired", false).remove("port").apply() }
 
     fun canWriteSecure() = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
@@ -88,20 +97,20 @@ class SimCaptionRuntime(private val context: Context) {
 }
 
 /**
- * whisper.cpp recogniser slot. NOT bundled in this prototype: it is available
- * only when a JNI library `libwhisper_jni.so` (exposing `nativeInit(String model)`,
- * `nativeTranscribe(long ctx, short[] pcm16k): String`) and a ggml model file
- * `files/models/ggml-base.en.bin` are present. Otherwise it reports why, and the
- * controller refuses to open the privileged capture.
+ * whisper.cpp recogniser: JNI library `libwhisper_jni.so` (built from pinned
+ * whisper.cpp by app/src/main/cpp) plus the tiny.en model that the user
+ * downloads once ([SpeechModelStore]). While either is missing it reports why and
+ * the controller refuses to open the privileged capture.
  */
 class WhisperCppRecognizer(private val context: Context) : UtteranceRecognizer {
-    private val model get() = File(context.filesDir, "models/ggml-base.en.bin")
+    private val store = SpeechModelStore(File(context.filesDir, "models"))
+    private val model get() = store.file
     private val loaded: Boolean by lazy { runCatching { System.loadLibrary("whisper_jni") }.isSuccess }
     private var ctx = 0L
 
     override fun availability(): String? = when {
         !loaded -> "native runtime not bundled (libwhisper_jni.so missing)"
-        !model.exists() -> "speech model missing: ${model.name}"
+        !store.isInstalled() -> "speech model not downloaded (${model.name}, 78 MB): tap Download in settings"
         else -> null
     }
 
