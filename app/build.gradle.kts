@@ -213,6 +213,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -240,6 +243,10 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    testCoverage {
+        jacocoVersion = libs.versions.jacoco.get()
     }
 
     sourceSets {
