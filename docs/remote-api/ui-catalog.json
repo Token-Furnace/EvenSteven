@@ -34,10 +34,10 @@
     },
     {
       "area": "settings-main",
-      "entries": 162
+      "entries": 164
     }
   ],
-  "entryCount": 639,
+  "entryCount": 641,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -18023,6 +18023,76 @@
       },
       "conditions": "one row per SipEngineKind",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:436",
+      "area": "settings-main"
+    },
+    {
+      "id": "sip_engine_radio_baresip",
+      "parent": "settings_sip_engine_section",
+      "kind": "radio_button",
+      "role": "RadioButton",
+      "label": {
+        "text": "Baresip (sipEngineLabel(SipEngineKind.BARESIP))",
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option"
+      },
+      "states": [
+        "selected = (state.requested ?: state.active ?: sipEngineDefaultKind(state.available.toSet())) == SipEngineKind.BARESIP",
+        "unselected otherwise",
+        "enabled = SipEngineKind.BARESIP in state.available (constructible in this build)",
+        "disabled + unavailable subtitle R.string.sip_engine_unavailable_option when not constructible"
+      ],
+      "actions": [
+        "tap -> onSelect(SipEngineKind.BARESIP): RadioButton onClick = { onSelect(kind) }; parent row .clickable(enabled = available) selects the same kind"
+      ],
+      "codePath": "RadioButton(selected/enabled/onClick = { onSelect(kind) }) in the SipEngineSection SipEngineKind loop, testTag if (kind == SipEngineKind.LINPHONE) \"sip_engine_radio_linphone\" else \"sip_engine_radio_baresip\" resolves to this row for SipEngineKind.BARESIP; onSelect wired SipEngineSection(onSelect = onRequestSipEngine) -> MainActivity onRequestSipEngine = { app.callCoordinator.requestSipEngine(it) } -> UnifiedCallCoordinator.requestSipEngine(kind)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:434",
+      "dataSource": "SipEngineSettingsState.available/requested/active (UnifiedCallCoordinator.sipEngineSettings: engineFactoryRegistry.availableKinds + settingsRepository.sipEngineChoiceRaw); SipEngineKind.BARESIP constructible iff in availableKinds (registry factory present)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipEngineSettingsState.kt:15",
+      "enginePaths": {
+        "baresip": "none (local UI choice; no engine call)",
+        "linphone": "none (local UI choice; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "identical for both radio rows; render/selection is local UI only, applying the choice flows through SipEngineSection onSelect"
+      },
+      "conditions": "SipEngineKind.entries loop row for SipEngineKind.BARESIP; never the fresh-install default (bundled default is Linphone)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:434",
+      "area": "settings-main"
+    },
+    {
+      "id": "sip_engine_radio_linphone",
+      "parent": "settings_sip_engine_section",
+      "kind": "radio_button",
+      "role": "RadioButton",
+      "label": {
+        "text": "Linphone (sipEngineLabel(SipEngineKind.LINPHONE))",
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option"
+      },
+      "states": [
+        "selected = (state.requested ?: state.active ?: sipEngineDefaultKind(state.available.toSet())) == SipEngineKind.LINPHONE",
+        "unselected otherwise",
+        "enabled = SipEngineKind.LINPHONE in state.available (constructible in this build)",
+        "disabled + unavailable subtitle R.string.sip_engine_unavailable_option when not constructible"
+      ],
+      "actions": [
+        "tap -> onSelect(SipEngineKind.LINPHONE): RadioButton onClick = { onSelect(kind) }; parent row .clickable(enabled = available) selects the same kind"
+      ],
+      "codePath": "RadioButton(selected/enabled/onClick = { onSelect(kind) }) in the SipEngineSection SipEngineKind loop, testTag if (kind == SipEngineKind.LINPHONE) \"sip_engine_radio_linphone\"; onSelect wired SipEngineSection(onSelect = onRequestSipEngine) -> MainActivity onRequestSipEngine = { app.callCoordinator.requestSipEngine(it) } -> UnifiedCallCoordinator.requestSipEngine(kind)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:434",
+      "dataSource": "SipEngineSettingsState.available/requested/active (UnifiedCallCoordinator.sipEngineSettings: engineFactoryRegistry.availableKinds + settingsRepository.sipEngineChoiceRaw); SipEngineKind.LINPHONE constructible iff in availableKinds",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipEngineSettingsState.kt:15",
+      "enginePaths": {
+        "baresip": "none (local UI choice; no engine call)",
+        "linphone": "none (local UI choice; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "identical for both radio rows; render/selection is local UI only, applying the choice flows through SipEngineSection onSelect"
+      },
+      "conditions": "SipEngineKind.entries loop row for SipEngineKind.LINPHONE; bundled default kind (EngineSelection.currentKind) selected on fresh install when constructible",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:434",
       "area": "settings-main"
     },
     {
