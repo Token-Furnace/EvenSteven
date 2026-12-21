@@ -148,7 +148,7 @@
 
     <!-- Линии и настройки -->
     <string name="settings_title">Линии и настройки</string>
-    <string name="settings_subtitle">SIM-карты, SIP-аккаунты, строгая маршрутизация, тема</string>
+    <string name="settings_subtitle">SIM-карты, SIP-аккаунты, тема</string>
     <string name="sim_rename_title">Переименовать SIM-карту</string>
     <string name="sim_rename_hint">Своё название (напр. Личная / Рабочая)</string>
     <string name="sim_none_detected">Нет активных SIM-линий</string>

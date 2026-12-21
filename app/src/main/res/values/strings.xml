@@ -141,7 +141,7 @@
 
     <!-- Lines & Settings Sheet -->
     <string name="settings_title">Lines &amp; Settings</string>
-    <string name="settings_subtitle">SIM cards, SIP accounts, strict routing, appearance</string>
+    <string name="settings_subtitle">SIM cards, SIP accounts, appearance</string>
     <string name="sim_rename_title">Rename SIM card</string>
     <string name="sim_rename_hint">Custom name (e.g. Personal / Work)</string>
     <string name="sim_none_detected">No active SIM lines</string>

@@ -59,7 +59,7 @@ class CallIntentExactHandleTest {
         shell("appops set ${context.packageName} READ_PHONE_STATE allow")
         shell("pm grant ${context.packageName} android.permission.CALL_PHONE")
         shell("appops set ${context.packageName} CALL_PHONE allow")
-        app.callCoordinator.consumeStrictError()
+        app.callCoordinator.consumeCallError()
         seam = CellularPlacementSeam.install()
     }
 
@@ -67,7 +67,7 @@ class CallIntentExactHandleTest {
     fun tearDown() {
         seam?.close()
         seam = null
-        app.callCoordinator.consumeStrictError()
+        app.callCoordinator.consumeCallError()
         ExplicitHandleHarnessActivity.last = null
     }
 
@@ -98,8 +98,8 @@ class CallIntentExactHandleTest {
             app.callCoordinator.callState.value.primaryCall
         )
         assertNull(
-            "exact placement must not surface a strict error",
-            app.callCoordinator.lastStrictError.value
+            "exact placement must not surface a call error",
+            app.callCoordinator.lastCallError.value
         )
     }
 
@@ -109,7 +109,7 @@ class CallIntentExactHandleTest {
         Assume.assumeTrue("needs a real eligible SIM account: ${fired.skipReason}", fired.skipReason == null)
         val handle = checkNotNull(fired.handle)
 
-        awaitStrictError(context.getString(R.string.route_err_sim_unavailable, handle.id))
+        awaitCallError(context.getString(R.string.route_err_sim_unavailable, handle.id))
 
         assertEquals("wrong-package handle must make zero placements", 0, recordedPlacements())
         assertNull("wrong-package handle must not start a call", app.callCoordinator.callState.value.primaryCall)
@@ -121,7 +121,7 @@ class CallIntentExactHandleTest {
         Assume.assumeTrue("needs a real eligible SIM account: ${fired.skipReason}", fired.skipReason == null)
         val handle = checkNotNull(fired.handle)
 
-        awaitStrictError(context.getString(R.string.route_err_sim_unavailable, handle.id))
+        awaitCallError(context.getString(R.string.route_err_sim_unavailable, handle.id))
 
         assertEquals("missing handle must make zero placements", 0, recordedPlacements())
         assertNull("missing handle must not start a call", app.callCoordinator.callState.value.primaryCall)
@@ -133,7 +133,7 @@ class CallIntentExactHandleTest {
         Assume.assumeTrue("wrong-user case skipped: ${fired.skipReason}", fired.skipReason == null)
         val handle = checkNotNull(fired.handle)
 
-        awaitStrictError(context.getString(R.string.route_err_sim_unavailable, handle.id))
+        awaitCallError(context.getString(R.string.route_err_sim_unavailable, handle.id))
 
         assertEquals("wrong-user handle must make zero placements", 0, recordedPlacements())
         assertNull("wrong-user handle must not start a call", app.callCoordinator.callState.value.primaryCall)
@@ -205,12 +205,12 @@ class CallIntentExactHandleTest {
         throw AssertionError("no cellular placement captured within ${timeoutMs}ms")
     }
 
-    private fun awaitStrictError(expected: String, timeoutMs: Long = 5_000) {
+    private fun awaitCallError(expected: String, timeoutMs: Long = 5_000) {
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
-        var error = app.callCoordinator.lastStrictError.value
+        var error = app.callCoordinator.lastCallError.value
         while (error == null && System.nanoTime() < deadline) {
             Thread.sleep(100)
-            error = app.callCoordinator.lastStrictError.value
+            error = app.callCoordinator.lastCallError.value
         }
         assertEquals(expected, error)
     }

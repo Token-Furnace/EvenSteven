@@ -135,7 +135,7 @@
     <string name="provider_custom_name">Kohandatud SIP</string>
 
     <string name="settings_title">Liinid ja seaded</string>
-    <string name="settings_subtitle">SIM-kaardid, SIP-kontod, range marsruutimine, teema</string>
+    <string name="settings_subtitle">SIM-kaardid, SIP-kontod, teema</string>
     <string name="sim_rename_title">Nimeta SIM-kaart ümber</string>
     <string name="sim_rename_hint">Kohandatud nimi (nt Isiklik / Töö)</string>
     <string name="sim_none_detected">Aktiivseid SIM-liine pole</string>

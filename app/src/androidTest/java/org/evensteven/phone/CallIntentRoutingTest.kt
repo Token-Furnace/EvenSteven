@@ -21,9 +21,9 @@ import org.junit.runner.RunWith
  *
  * A handle copying a real SIM's class+id under a different package is not
  * an Exact full-identity match, so CallIntentActivity must make zero
- * placement attempts and surface the strict SIM-unavailable error
- * (coordinator lastStrictError, shown by MainActivity's strict-error
- * dialog) before opening MainActivity on the dialer. The fake handle can
+ * placement attempts and surface the SIM-unavailable error
+ * (coordinator lastCallError inline notice) before opening
+ * MainActivity on the dialer. The fake handle can
  * never place even if the gate regresses: the router rejects the unknown
  * identity before TelecomManager is touched, and the dialed number is
  * fictional. Skips (Assumption) on a device with no SIM line to copy.
@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
  * Exact-match placement is covered by the pure matchExplicit unit tests;
  * coordinator S25 manual proof: ACTION_CALL with a real SIM handle places
  * on that SIM only, wrong-package handle places nothing and shows the
- * strict SIM-unavailable dialog.
+ * SIM-unavailable inline notice.
  *
  * Prerequisites: device idle (no active call), SIM present. MainActivity
  * is opened by the activity under test and left running; dismiss it
@@ -73,7 +73,7 @@ class CallIntentRoutingTest {
         )
         val line = checkNotNull(realLine)
 
-        app.callCoordinator.consumeStrictError()
+        app.callCoordinator.consumeCallError()
         val fakeHandle = PhoneAccountHandle(
             ComponentName("com.example.wrongprofile", line.id.componentClassName),
             line.id.handleId
@@ -87,13 +87,13 @@ class CallIntentRoutingTest {
             ActivityScenario.launch<CallIntentActivity>(intent).use { }
 
             val deadline = System.nanoTime() + 5_000_000_000L
-            var error: String? = app.callCoordinator.lastStrictError.value
+            var error: String? = app.callCoordinator.lastCallError.value
             while (error == null && System.nanoTime() < deadline) {
                 Thread.sleep(100)
-                error = app.callCoordinator.lastStrictError.value
+                error = app.callCoordinator.lastCallError.value
             }
             assertEquals(
-                "wrong-package explicit handle must surface the strict SIM-unavailable error",
+                "wrong-package explicit handle must surface the SIM-unavailable error",
                 expected,
                 error
             )
@@ -102,7 +102,7 @@ class CallIntentRoutingTest {
                 app.callCoordinator.callState.value.primaryCall
             )
         } finally {
-            app.callCoordinator.consumeStrictError()
+            app.callCoordinator.consumeCallError()
         }
     }
 }

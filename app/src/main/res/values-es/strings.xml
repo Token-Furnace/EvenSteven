@@ -135,7 +135,7 @@
     <string name="provider_custom_name">SIP personalizado</string>
 
     <string name="settings_title">Líneas y ajustes</string>
-    <string name="settings_subtitle">SIM, cuentas SIP, enrutamiento estricto, tema</string>
+    <string name="settings_subtitle">SIM, cuentas SIP, tema</string>
     <string name="sim_rename_title">Renombrar tarjeta SIM</string>
     <string name="sim_rename_hint">Nombre personalizado (ej. Personal / Trabajo)</string>
     <string name="sim_none_detected">Sin líneas SIM activas</string>

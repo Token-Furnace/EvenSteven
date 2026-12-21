@@ -137,7 +137,7 @@
     <string name="provider_custom_name">SIP מותאם אישית</string>
 
     <string name="settings_title">קווים והגדרות</string>
-    <string name="settings_subtitle">כרטיסי SIM, חשבונות SIP, ניתוב קפדני, עיצוב</string>
+    <string name="settings_subtitle">כרטיסי SIM, חשבונות SIP, עיצוב</string>
     <string name="sim_rename_title">שנה שם לכרטיס SIM</string>
     <string name="sim_rename_hint">שם מותאם (למשל אישי / עבודה)</string>
     <string name="sim_none_detected">אין קווי SIM פעילים</string>

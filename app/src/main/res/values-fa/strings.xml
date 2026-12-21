@@ -135,7 +135,7 @@
     <string name="provider_custom_name">SIP سفارشی</string>
 
     <string name="settings_title">خطوط و تنظیمات</string>
-    <string name="settings_subtitle">سیم‌کارت‌ها، حساب‌های SIP، مسیریابی سخت‌گیرانه، پوسته</string>
+    <string name="settings_subtitle">سیم‌کارت‌ها، حساب‌های SIP، پوسته</string>
     <string name="sim_rename_title">تغییر نام سیم‌کارت</string>
     <string name="sim_rename_hint">نام دلخواه (مثلاً شخصی / کاری)</string>
     <string name="sim_none_detected">خط سیم فعالی نیست</string>

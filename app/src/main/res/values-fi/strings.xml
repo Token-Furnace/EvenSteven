@@ -135,7 +135,7 @@
     <string name="provider_custom_name">Mukautettu SIP</string>
 
     <string name="settings_title">Linjat ja asetukset</string>
-    <string name="settings_subtitle">SIM-kortit, SIP-tilit, tiukka reititys, ulkoasu</string>
+    <string name="settings_subtitle">SIM-kortit, SIP-tilit, ulkoasu</string>
     <string name="sim_rename_title">Nimeä SIM-kortti uudelleen</string>
     <string name="sim_rename_hint">Mukautettu nimi (esim. Henkilökohtainen / Työ)</string>
     <string name="sim_none_detected">Ei aktiivisia SIM-linjoja</string>

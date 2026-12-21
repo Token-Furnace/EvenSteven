@@ -134,7 +134,7 @@
     <string name="provider_custom_name">カスタムSIP</string>
 
     <string name="settings_title">回線と設定</string>
-    <string name="settings_subtitle">SIMカード、SIPアカウント、厳格ルーティング、外観</string>
+    <string name="settings_subtitle">SIMカード、SIPアカウント、外観</string>
     <string name="sim_rename_title">SIMカードの名前を変更</string>
     <string name="sim_rename_hint">カスタム名（例：個人 / 仕事）</string>
     <string name="sim_none_detected">有効なSIM回線がありません</string>

@@ -135,7 +135,7 @@
     <string name="provider_custom_name">باشقا SIP</string>
 
     <string name="settings_title">لىنىيە ۋە تەڭشەكلەر</string>
-    <string name="settings_subtitle">SIM كارتىلار، SIP ھېساباتلىرى، قاتتىق يۆنىلىش، كۆرۈنۈش</string>
+    <string name="settings_subtitle">SIM كارتىلار، SIP ھېساباتلىرى، كۆرۈنۈش</string>
     <string name="sim_rename_title">SIM كارتا نامىنى ئۆزگەرتىش</string>
     <string name="sim_rename_hint">خاس نام (مەسىلەن: شەخسىي / خىزمەت)</string>
     <string name="sim_none_detected">ئاكتىپ SIM لىنىيە يوق</string>

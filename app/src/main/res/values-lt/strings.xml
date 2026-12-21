@@ -137,7 +137,7 @@
     <string name="provider_custom_name">Kitas SIP</string>
 
     <string name="settings_title">Linijos ir nustatymai</string>
-    <string name="settings_subtitle">SIM kortelės, SIP paskyros, griežtas maršrutizavimas, tema</string>
+    <string name="settings_subtitle">SIM kortelės, SIP paskyros, tema</string>
     <string name="sim_rename_title">Pervadinti SIM kortelę</string>
     <string name="sim_rename_hint">Pasirinktinis pavadinimas (pvz. Asmeninė / Darbo)</string>
     <string name="sim_none_detected">Nėra aktyvių SIM linijų</string>
