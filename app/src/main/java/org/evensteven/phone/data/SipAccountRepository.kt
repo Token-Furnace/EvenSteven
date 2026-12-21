@@ -57,6 +57,8 @@ class SipAccountRepository(context: Context) {
     private var messageRelays: Map<String, MessageRelayConfig>? = null
     private var voipmsTokens: Map<String, String>? = null
     private var voipmsDids: Map<String, String>? = null
+    private var ntfyTopicUrls: Map<String, String>? = null
+    private var providerCursors: Map<String, String>? = null
 
     /** Raw texts of rows quarantined at load (issue #591); kept across saves. */
     val quarantinedRowTexts: List<String>
@@ -81,6 +83,8 @@ class SipAccountRepository(context: Context) {
         if (accountId in getMessageRelays()) setMessageRelay(accountId, null)
         if (accountId in getVoipMsTokens()) setVoipMsToken(accountId, null)
         if (accountId in getVoipMsDids()) setVoipMsDid(accountId, null)
+        if (accountId in getNtfyTopicUrls()) setNtfyTopicUrl(accountId, null)
+        if (getProviderCursor(accountId).isNotEmpty()) setProviderCursor(accountId, "")
         return true
     }
 
@@ -182,6 +186,93 @@ class SipAccountRepository(context: Context) {
         updated.forEach { (id, d) -> json.put(id, d) }
         prefs.edit().putString(KEY_VOIPMS_3CX_DIDS_ENC, encrypt(json.toString())).apply()
         voipmsDids = updated
+    }
+
+    /**
+     * ntfy topic URLs by account id for the voip.ms webhook mailbox,
+     * encrypted like the relay and voip.ms tokens above: a topic is a
+     * secret anyone could post to. One malformed row is skipped, the
+     * good rows still load. Null/absent per line = mailbox off.
+     */
+    @Synchronized
+    fun getNtfyTopicUrls(): Map<String, String> = ntfyTopicUrls ?: run {
+        val json = prefs.getString(KEY_NTFY_TOPIC_URLS_ENC, null)?.let(::decrypt)
+        decodeStringMap(json).also { ntfyTopicUrls = it }
+    }
+
+    @Synchronized
+    fun getNtfyTopicUrl(accountId: String): String? = getNtfyTopicUrls()[accountId]
+
+    /** Null removes the topic URL of [accountId]. False when the write was refused. */
+    @Synchronized
+    fun setNtfyTopicUrl(accountId: String, url: String?): Boolean {
+        if (isStoreUnreadable) {
+            Log.w(TAG, "ntfy_topic_save_refused_unreadable_store")
+            return false
+        }
+        val clean = url?.trim()?.takeIf { it.isNotEmpty() }
+        val updated = if (clean == null) getNtfyTopicUrls() - accountId else getNtfyTopicUrls() + (accountId to clean)
+        val encrypted = try {
+            val json = JSONObject()
+            updated.forEach { (id, u) -> json.put(id, u) }
+            encrypt(json.toString())
+        } catch (_: Exception) {
+            Log.w(TAG, "ntfy_topic_save_encrypt_failed")
+            return false
+        }
+        prefs.edit().putString(KEY_NTFY_TOPIC_URLS_ENC, encrypted).apply()
+        ntfyTopicUrls = updated
+        return true
+    }
+
+    /**
+     * Last mailbox cursor per account id, for `since=` on the next fetch
+     * after a restart, stored like the topics above. Empty = never
+     * fetched for this topic yet: the mailbox port reads that as
+     * `since=all`, which is the first-enable start (see FINDINGS).
+     * [setProviderCursor] with "" clears the line's cursor.
+     */
+    @Synchronized
+    fun getProviderCursor(accountId: String): String = getProviderCursors()[accountId].orEmpty()
+
+    /** False when the write was refused. */
+    @Synchronized
+    fun setProviderCursor(accountId: String, cursor: String): Boolean {
+        if (isStoreUnreadable) {
+            Log.w(TAG, "provider_cursor_save_refused_unreadable_store")
+            return false
+        }
+        val updated = if (cursor.isEmpty()) getProviderCursors() - accountId else getProviderCursors() + (accountId to cursor)
+        val encrypted = try {
+            val json = JSONObject()
+            updated.forEach { (id, c) -> json.put(id, c) }
+            encrypt(json.toString())
+        } catch (_: Exception) {
+            Log.w(TAG, "provider_cursor_save_encrypt_failed")
+            return false
+        }
+        prefs.edit().putString(KEY_PROVIDER_CURSOR_ENC, encrypted).apply()
+        providerCursors = updated
+        return true
+    }
+
+    @Synchronized
+    private fun getProviderCursors(): Map<String, String> = providerCursors ?: run {
+        val json = prefs.getString(KEY_PROVIDER_CURSOR_ENC, null)?.let(::decrypt)
+        decodeStringMap(json).also { providerCursors = it }
+    }
+
+    /** String-valued rows only; one malformed row never drops the good ones. */
+    private fun decodeStringMap(json: String?): Map<String, String> {
+        val all = runCatching { JSONObject(json ?: "{}") }.getOrDefault(JSONObject())
+        val map = mutableMapOf<String, String>()
+        val keys = all.keys()
+        while (keys.hasNext()) {
+            val id = keys.next()
+            val value = all.opt(id) as? String
+            if (!value.isNullOrBlank()) map[id] = value
+        }
+        return map
     }
 
     /** This device's encrypted Web Push (RFC 8291) keys, made on first use; kept encrypted like the tokens. */
@@ -367,6 +458,8 @@ class SipAccountRepository(context: Context) {
         private const val KEY_MESSAGE_RELAYS_ENC = "message_relays_enc"
         private const val KEY_VOIPMS_3CX_TOKENS_ENC = "voipms_3cx_tokens_enc"
         private const val KEY_VOIPMS_3CX_DIDS_ENC = "voipms_3cx_dids_enc"
+        private const val KEY_NTFY_TOPIC_URLS_ENC = "ntfy_topic_urls_enc"
+        private const val KEY_PROVIDER_CURSOR_ENC = "provider_cursor_enc"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "evensteven_sip_key_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
