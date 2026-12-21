@@ -295,14 +295,15 @@ fun sipVideoControlPresentation(
  * single [AudioOnlyProviderPolicy] rule shared with persistence/engines.
  */
 fun unsupportedVideoProviderName(domain: String?): String? =
-    if (AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)) "VoIP.ms" else null
+    org.evensteven.phone.sip.unsupportedVideoProviderName(domain)
 
 /**
  * The recorded provider answer shown in the "Why no video?" sheet: the
- * engine-neutral SIP display form of the 488 media rejection.
+ * engine-neutral SIP display form of the 488 media rejection. Canonical
+ * implementation lives in sip-api (shared with the refusal flow).
  */
 fun recordedVideoRejectionAnswer(): String =
-    SipEndReason(code = 488, phrase = "Not Acceptable Here", server = null, raw = "").display
+    org.evensteven.phone.sip.recordedVideoRejectionAnswer()
 
 /** Digits-only filter applied to every port text-field change. */
 fun filterPortInput(input: String): String = input.filter { ch -> ch in '0'..'9' }

@@ -241,6 +241,7 @@
     <string name="sip_video_not_evensteven">بۇ %1$s نىڭ چەكلىمىسى، EvenSteven نىڭ ئەمەس</string>
     <string name="sip_video_support_message">سالام %1$s قوللاش گۇرۇپپىسى، ھېساباتىمدا SIP سىنلىق چاقىرىشنى قوزغىتىڭ. سىن تەكلىپ قىلىنغاندا سېرۋېرلىرىڭىز %2$s دەپ جاۋاب بېرىدۇ. رەھمەت.</string>
     <string name="sip_video_open_portal">%1$s خېرىدار پورتالىدا قوللاش بېلىتى ئېچىپ بۇ ئۇچۇرنى چاپلاڭ.</string>
+    <string name="sip_video_turn_off_account">بۇ ھېسابات ئۈچۈن سىننى ئۆچۈرۈش</string>
     <string name="ts_embedded_sign_in">كىرىش</string>
     <string name="ts_embedded_login_explainer">Tailnet ىڭىزغا كىرىش ئۈچۈن توركۆرگۈنى ئېچىڭ ياكى تۆۋەندىكى ئۇلانمىنى كۆچۈرۈڭ. ئۈسكۈنە ھوسىت نامى ۋە كونترول URL ى تەڭشەكتە بەلگىلىنىدۇ.</string>
     <string name="ts_embedded_copy">كۆچۈرۈش</string>

@@ -6,6 +6,9 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.sip.VideoButtonEligibility
+import org.evensteven.phone.sip.VideoButtonState
+import org.evensteven.phone.sip.videoButtonEligibility
 
 /** Whether the card edits an existing contact or would create a new one. */
 enum class ContactEditMode { EDIT_EXISTING, ADD_NEW }
@@ -27,7 +30,10 @@ data class ContactLineOption(
     val title: String,
     val subtitle: String?,
     val registrationState: RegistrationState? = null,
-    val sipAddress: String? = null
+    val sipAddress: String? = null,
+    // Issue #750 Part B slice 5: per-account video permission (SIP only;
+    // SIM options always false).
+    val videoEnabled: Boolean = false
 )
 
 /** A history record with its legacy display flag: [showDuration] = `record.durationSec > 0`. */
@@ -133,9 +139,29 @@ object ContactCardPresentation {
                 title = sip.effectiveLabel,
                 subtitle = null,
                 registrationState = sip.registrationState,
-                sipAddress = sip.username + '@' + sip.domain
+                sipAddress = sip.username + '@' + sip.domain,
+                videoEnabled = sip.videoEnabled
             )
         }
         return simOptions + sipOptions
+    }
+
+    /**
+     * Issue #750 Part B slice 5: video-button eligibility for one contact
+     * line option. SIM options never show a video button; SIP options
+     * follow the shared predicate with this line as the selected account.
+     */
+    fun contactVideoEligibility(
+        option: ContactLineOption,
+        lines: AvailableLinesSnapshot
+    ): VideoButtonEligibility {
+        if (option.kind != ContactLineKind.SIP) {
+            return VideoButtonEligibility(state = VideoButtonState.HIDDEN)
+        }
+        return videoButtonEligibility(
+            hasVideoEnabledAccount = lines.sips.any { it.enabled && it.videoEnabled },
+            selectedAccountOnline = option.registrationState == RegistrationState.REGISTERED,
+            selectedAccountVideoCapable = option.videoEnabled,
+        )
     }
 }

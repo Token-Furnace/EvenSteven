@@ -245,6 +245,7 @@
     <string name="sip_video_not_evensteven">Šis ir %1$s ierobežojums, ne EvenSteven</string>
     <string name="sip_video_support_message">Sveiki, %1$s atbalsts, lūdzu, iespējojiet SIP videozvanus manā kontā. Kad tiek piedāvāts video, jūsu serveri atbild ar %2$s. Paldies.</string>
     <string name="sip_video_open_portal">Atveriet atbalsta biļeti %1$s klientu portālā un ielīmējiet šo ziņojumu.</string>
+    <string name="sip_video_turn_off_account">Izslēgt video šim kontam</string>
     <string name="ts_embedded_sign_in">Pieslēgties</string>
     <string name="ts_embedded_login_explainer">Lai pieteiktos Tailnet, atveriet pārlūku vai kopējiet saiti zemāk. Ierīces resursdatora nosaukums un vadības URL tiek iestatīti konfigurācijā.</string>
     <string name="ts_embedded_copy">Kopēt</string>

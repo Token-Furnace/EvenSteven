@@ -32,6 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Edit
@@ -89,6 +92,8 @@ fun ContactCardSheet(
     recentHistory: List<UnifiedCallRecord>,
     onCallDefault: () -> Unit,
     onCallViaLine: (CallLineId) -> Unit,
+    // Issue #750 Part B slice 5: video call via a specific SIP line.
+    onCallVideoViaLine: (CallLineId) -> Unit = {},
     onOpenInDialpad: () -> Unit,
     onAddToFavorites: () -> Unit,
     onDismiss: () -> Unit
@@ -395,6 +400,24 @@ fun ContactCardSheet(
                                         .background(dotColor)
                                 )
                                 Spacer(Modifier.width(10.dp))
+                                // #750 Part B slice 5: per-line video action,
+                                // gated by the shared eligibility predicate.
+                                val sipVideoEligibility =
+                                    ContactCardPresentation.contactVideoEligibility(sip, lines)
+                                if (sipVideoEligibility.state != org.evensteven.phone.sip.VideoButtonState.HIDDEN) {
+                                    IconButton(
+                                        onClick = { onCallVideoViaLine(sip.lineId) },
+                                        enabled = sipVideoEligibility.state == org.evensteven.phone.sip.VideoButtonState.VISIBLE,
+                                        modifier = Modifier.testTag("contact_card_sip_video_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Videocam,
+                                            contentDescription = stringResource(R.string.video),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                                 Icon(
                                     Icons.Rounded.Call,
                                     contentDescription = null,

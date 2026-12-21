@@ -96,6 +96,8 @@ import org.evensteven.phone.sip.MediaHealthMonitor
 import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEndReason
+import org.evensteven.phone.sip.recordedVideoRejectionAnswer
+import org.evensteven.phone.sip.unsupportedVideoProviderName
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
@@ -3179,6 +3181,42 @@ class UnifiedCallCoordinator(
         // guard rejects any interpolated identifier from its sensitive list.
         val sipCode = SipCallTransitions.endedSipCode(reason)
         onSipLog("sip_video_upgrade_rejected code=${sipCode ?: 0}")
+    }
+
+    /**
+     * Issue #750 Part B slice 5: "Turn video off for this account" from the
+     * refusal banner. Persists videoEnabled=false for the call's account
+     * (future calls; the ringing/current snapshot pin is untouched) and
+     * clears this call's failure banner. Returns false when the account is
+     * unknown or video is already off.
+     */
+    fun turnOffVideoForCall(callId: String): Boolean {
+        val call = sipCallById(callId) ?: return false
+        val accountId = (call.lineId as? CallLineId.Sip)?.accountId ?: return false
+        val account = sipAccountRepository.getAccount(accountId) ?: return false
+        if (!account.videoEnabled) return false
+        sipAccountRepository.saveAccount(account.copy(videoEnabled = false))
+        updateSipCallById(callId) { it.copy(videoFailure = null, videoFailureDetail = null) }
+        onSipLog("video permission turned off for account")
+        return true
+    }
+
+    /**
+     * Issue #750 Part B slice 5: paste-ready support message for a call
+     * whose video upgrade was rejected (provider name + recorded 488
+     * answer). Null when the call/account cannot be resolved.
+     */
+    fun supportMessageForCall(callId: String): String? {
+        val call = sipCallById(callId) ?: return null
+        val accountId = (call.lineId as? CallLineId.Sip)?.accountId ?: return null
+        val account = sipAccountRepository.getAccount(accountId) ?: return null
+        val provider = unsupportedVideoProviderName(account.domain)
+            ?: account.domain.substringBefore(':').substringBefore('/').ifBlank { call.lineLabel }
+        return appContext.getString(
+            R.string.sip_video_support_message,
+            provider,
+            recordedVideoRejectionAnswer()
+        )
     }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {

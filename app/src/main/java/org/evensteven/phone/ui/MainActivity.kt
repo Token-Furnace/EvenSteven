@@ -1247,6 +1247,15 @@ private fun EvenStevenMainScreen(
                             )
                         )
                     },
+                    // Issue #750 Part B slice 5: live lines + video redial.
+                    lines = availableLines,
+                    onCallVideo = { rec ->
+                        rec.lineId?.let { lineId ->
+                            app.callCoordinator.placeCall(
+                                rec.remoteNumber, lineId, rec.remoteName, withVideo = true
+                            )
+                        }
+                    },
                     onOpenDetails = { rec ->
                         // One transport-aware matcher for both entry points. Only a
                         // unique identity is attached; an ambiguous recent entry
@@ -1560,6 +1569,10 @@ private fun EvenStevenMainScreen(
             onCallViaLine = { chosenLine ->
                 selectContact(null)
                 app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+            },
+            onCallVideoViaLine = { chosenLine ->
+                selectContact(null)
+                app.callCoordinator.placeCall(contact.number, chosenLine, contact.name, withVideo = true)
             },
             onOpenInDialpad = {
                 selectContact(null)

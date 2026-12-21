@@ -241,6 +241,7 @@
     <string name="sip_video_not_evensteven">Dies ist eine Einschränkung von %1$s, nicht von EvenSteven</string>
     <string name="sip_video_support_message">Hallo %1$s-Support, bitte aktivieren Sie SIP-Videoanrufe für mein Konto. Bei einem Videoangebot antworten Ihre Server mit %2$s. Danke.</string>
     <string name="sip_video_open_portal">Öffnen Sie ein Supportticket in Ihrem %1$s-Kundenportal und fügen Sie diese Nachricht ein.</string>
+    <string name="sip_video_turn_off_account">Video für dieses Konto ausschalten</string>
     <string name="ts_embedded_sign_in">Anmelden</string>
     <string name="ts_embedded_login_explainer">Um dich bei deinem Tailnet anzumelden, öffne den Browser oder kopiere den Link unten. Gerätehostname und Steuerungs-URL werden in Konfigurieren festgelegt.</string>
     <string name="ts_embedded_copy">Kopieren</string>

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
@@ -44,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -71,11 +73,37 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.sip.VideoButtonEligibility
+import org.evensteven.phone.sip.VideoButtonState
+import org.evensteven.phone.sip.videoButtonEligibility
 import org.evensteven.phone.ui.contacts.ContactCardSheet
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/**
+ * Issue #750 Part B slice 5: video-button eligibility for one call-log
+ * record. Only SIP records whose account still resolves get a button;
+ * SIM records and records whose account is gone never show one.
+ */
+internal fun recentsVideoEligibility(
+    record: UnifiedCallRecord,
+    lines: AvailableLinesSnapshot
+): VideoButtonEligibility {
+    val sipId = record.lineId as? CallLineId.Sip
+        ?: return VideoButtonEligibility(state = VideoButtonState.HIDDEN)
+    val descriptor = lines.findSip(sipId)
+        ?: return VideoButtonEligibility(state = VideoButtonState.HIDDEN)
+    return videoButtonEligibility(
+        hasVideoEnabledAccount = lines.sips.any { it.enabled && it.videoEnabled },
+        selectedAccountOnline = descriptor.registrationState == RegistrationState.REGISTERED,
+        selectedAccountVideoCapable = descriptor.videoEnabled,
+    )
+}
 
 @Composable
 internal fun RecentsTab(
@@ -90,6 +118,11 @@ internal fun RecentsTab(
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
     onCall: (UnifiedCallRecord) -> Unit,
+    // Issue #750 Part B slice 5: live lines for per-record video eligibility
+    // + video-call action. Defaults keep preview/test callers compiling and
+    // hide every video button (empty snapshot -> HIDDEN).
+    lines: AvailableLinesSnapshot = AvailableLinesSnapshot(emptyList(), emptyList()),
+    onCallVideo: (UnifiedCallRecord) -> Unit = {},
     onOpenDetails: (UnifiedCallRecord) -> Unit,
     onAddFavorite: (UnifiedCallRecord) -> Unit,
     onSetLabel: (UnifiedCallRecord, String) -> Unit,
@@ -238,6 +271,8 @@ internal fun RecentsTab(
                         inSelectionMode = inSelectionMode,
                         onToggleSelect = { onToggleSelect(rec.uniqueKey) },
                         onCall = onCall,
+                        lines = lines,
+                        onCallVideo = onCallVideo,
                         onOpenDetails = onOpenDetails,
                         onAddFavorite = onAddFavorite,
                         onSetLabel = onSetLabel,
@@ -258,6 +293,9 @@ private fun RecentRowItem(
     inSelectionMode: Boolean,
     onToggleSelect: () -> Unit,
     onCall: (UnifiedCallRecord) -> Unit,
+    // Issue #750 Part B slice 5: per-record video eligibility + action.
+    lines: AvailableLinesSnapshot = AvailableLinesSnapshot(emptyList(), emptyList()),
+    onCallVideo: (UnifiedCallRecord) -> Unit = {},
     onOpenDetails: (UnifiedCallRecord) -> Unit,
     onAddFavorite: (UnifiedCallRecord) -> Unit,
     onSetLabel: (UnifiedCallRecord, String) -> Unit,
@@ -341,6 +379,22 @@ private fun RecentRowItem(
                         Icons.Rounded.StarBorder,
                         contentDescription = stringResource(R.string.add_to_favorites),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            // Issue #750 Part B slice 5: video action for SIP records whose
+            // account resolves and allows video (hidden otherwise).
+            val recVideoEligibility = recentsVideoEligibility(rec, lines)
+            if (recVideoEligibility.state != VideoButtonState.HIDDEN) {
+                IconButton(
+                    onClick = { onCallVideo(rec) },
+                    enabled = recVideoEligibility.state == VideoButtonState.VISIBLE,
+                    modifier = Modifier.testTag("recents_sip_video_button")
+                ) {
+                    Icon(
+                        Icons.Rounded.Videocam,
+                        contentDescription = stringResource(R.string.video),
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }

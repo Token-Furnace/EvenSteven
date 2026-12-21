@@ -42,6 +42,22 @@ object VideoCapabilityPolicy {
     }
 }
 
+/**
+ * Issue #750 Part B: display name for a known video-unsupported provider
+ * domain, or null when the domain is not a recorded audio-only provider.
+ * Single shared classifier ([AudioOnlyProviderPolicy]) — no second rule.
+ */
+fun unsupportedVideoProviderName(domain: String?): String? =
+    if (AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)) "VoIP.ms" else null
+
+/**
+ * Issue #750 Part B: the recorded provider answer shown for a rejected
+ * video offer — the engine-neutral SIP display form of the 488 media
+ * rejection, derived from [SipEndReason] rather than copied text.
+ */
+fun recordedVideoRejectionAnswer(): String =
+    SipEndReason(code = 488, phrase = "Not Acceptable Here", server = null, raw = "").display
+
 /** Visual state of the in-call video button (issue #750 Part B). */
 enum class VideoButtonState { VISIBLE, GREY, HIDDEN }
 

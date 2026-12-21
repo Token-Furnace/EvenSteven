@@ -86,6 +86,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -139,6 +143,10 @@ internal fun PixelInCallScreen(
     onSwap: () -> Unit,
     onMerge: () -> Unit,
     onEndParticipant: (String) -> Unit = {},
+    // Issue #750 Part B slice 5: refusal turn-off + copy-support message for
+    // the video-failure banner (null message hides the copy action).
+    onTurnOffVideoForCall: (String) -> Unit = {},
+    videoSupportMessage: String? = null,
     recordingEnabled: Boolean = false,
     recordingActive: Boolean = false,
     onToggleRecording: () -> Unit = {},
@@ -614,7 +622,16 @@ internal fun PixelInCallScreen(
             // Media item (b): camera/display failure or rejected video upgrade.
             if (InCallLogic.shouldShowVideoFailureBanner(call)) {
                 Spacer(Modifier.height(10.dp))
-                VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
+                VideoFailureBanner(
+                    failure = call.videoFailure,
+                    detail = call.videoFailureDetail,
+                    onTurnOffVideo = if (call.videoEnabled && call.lineId is CallLineId.Sip) {
+                        { onTurnOffVideoForCall(call.callId) }
+                    } else {
+                        null
+                    },
+                    supportMessage = videoSupportMessage
+                )
             }
 
             // Secondary / Held Call Banner (Swap / Merge)
@@ -1424,7 +1441,13 @@ internal fun PixelInCallScreen(
 }
 
 @Composable
-private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
+private fun VideoFailureBanner(
+    failure: VideoFailure?,
+    detail: String? = null,
+    // Issue #750 Part B slice 5: refusal actions (null hides them).
+    onTurnOffVideo: (() -> Unit)? = null,
+    supportMessage: String? = null
+) {
     val textRes = when (failure) {
         VideoFailure.CAMERA_NOT_WORKING -> R.string.in_call_camera_failed
         VideoFailure.VIDEO_DISPLAY_ERROR -> R.string.in_call_video_display_failed
@@ -1447,23 +1470,56 @@ private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
             .fillMaxWidth()
             .testTag("in_call_video_failure_banner")
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Rounded.VideocamOff,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f)
-            )
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.VideocamOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            // Issue #750 Part B slice 5: on a rejected upgrade the user can
+            // switch video off for the account; the copy action appears only
+            // when the provider actually answered (parsed detail present).
+            if (failure == VideoFailure.UPGRADE_REJECTED && onTurnOffVideo != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    if (supportMessage != null && detailText != null) {
+                        val bannerContext = LocalContext.current
+                        TextButton(
+                            onClick = {
+                                val cm = bannerContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(
+                                    ClipData.newPlainText(
+                                        bannerContext.getString(R.string.sip_video_not_available),
+                                        supportMessage
+                                    )
+                                )
+                                Toast.makeText(bannerContext, R.string.messages_copied, Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.testTag("in_call_video_copy_support_button")
+                        ) {
+                            Text(stringResource(android.R.string.copy))
+                        }
+                    }
+                    TextButton(
+                        onClick = onTurnOffVideo,
+                        modifier = Modifier.testTag("in_call_video_turn_off_button")
+                    ) {
+                        Text(stringResource(R.string.sip_video_turn_off_account))
+                    }
+                }
+            }
         }
     }
 }

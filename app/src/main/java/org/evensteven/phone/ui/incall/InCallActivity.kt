@@ -341,6 +341,10 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onEndParticipant = { legId -> app.callCoordinator.endConferenceParticipant(legId) },
+                        onTurnOffVideoForCall = { callId -> app.callCoordinator.turnOffVideoForCall(callId) },
+                        videoSupportMessage = remember(primary.callId) {
+                            app.callCoordinator.supportMessageForCall(primary.callId)
+                        },
                         recordingEnabled = recordingEnabled,
                         recordingActive = sipRecordingActive,
                         onToggleRecording = {
