@@ -170,7 +170,7 @@ object SipCallTransitions {
                 failureFields = CallFailureFields(
                     telecomCode = disconnectCause,
                     sipStatus = endReason?.code,
-                    sipPhrase = endReason?.phrase.takeIf { it.isNotBlank() },
+                    sipPhrase = endReason?.phrase?.takeIf { it.isNotBlank() },
                     sipReasonProtocol = reasonHeader?.protocol,
                     sipReasonCause = reasonHeader?.cause,
                     sipReasonText = reasonHeader?.text,
