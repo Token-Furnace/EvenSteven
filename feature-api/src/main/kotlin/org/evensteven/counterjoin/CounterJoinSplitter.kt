@@ -71,9 +71,6 @@ class CounterJoinSplitter {
      * Spec lines 7-13, 26-33. Invariants I1-I8.
      */
     fun split(text: String): SplitResult {
-        if (text.isEmpty()) {
-            return SplitResult.Ok(listOf(Piece("", 1, 1)))
-        }
         val gStarts = Graphemes.starts(text)
         // Grapheme boundaries are starts union {text.length}, in ascending order.
         val boundaries = graphemeBoundaries(text, gStarts)
