@@ -151,14 +151,25 @@ cmd_get() {
 # One bounded wait for the receiver's ack line; no polling loop.
 # The logcat process is long-lived, so under pipefail its status must not
 # decide the result: capture the matched line and test that instead.
+# Returns 2 instead of exiting, so a best-effort caller (clear) can go on,
+# and a receiver refusal (accepted=false) is a failure, not a success.
 wait_ack() {
   local serial_args=()
   [ -n "${SERIAL:-}" ] && serial_args=(-s "$SERIAL")
   local line
   line=$(timeout 10 "$ADB" "${serial_args[@]}" logcat -s EvenStevenLabAudio 2>/dev/null \
     | grep -m1 "lab_audio_cmd" || true)
-  [ -n "$line" ] || die "no lab_audio_cmd ack within 10 s"
+  if [ -z "$line" ]; then
+    echo "lab-wav-verify: no lab_audio_cmd ack within 10 s" >&2
+    return 2
+  fi
   echo "$line"
+  case "$line" in
+    *accepted=false*)
+      echo "lab-wav-verify: receiver refused: $line" >&2
+      return 2 ;;
+  esac
+  return 0
 }
 
 cmd_pull() {
@@ -215,6 +226,11 @@ cmd_run() {
 
   local work source_wav src_name device_src device_rec loop=true callee
   work=$(mktemp -d "$TMP_ROOT/lab-wav.XXXXXX")
+  # Trap at once: every failure below (bad --src, no device, bad --seconds)
+  # must not leak the work dir.
+  RUN_KEEP=$keep
+  RUN_WORK="$work"
+  trap cleanup_run EXIT
   if [ -n "$src" ]; then
     [ -f "$src" ] || die "no such source WAV: $src"
     source_wav="$src"
@@ -256,9 +272,6 @@ cmd_run() {
 
   require_device
   RUN_ARMED=false
-  RUN_KEEP=$keep
-  RUN_WORK="$work"
-  trap cleanup_run EXIT
 
   cmd_push "$source_wav" "$src_name"
   local set_args=("$account" "$src_name" --callee "$callee" --direction outgoing "$record")

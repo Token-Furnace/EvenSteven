@@ -2036,12 +2036,15 @@ class LinphoneEngine(
         if (!BuildConfig.DEBUG) return false
         // No adb session for this account: an ordinary call, nothing to refuse.
         val config = LabAudioRegistry.configFor(accountId) ?: return false
+        // Booleans instead of identifiers: SIP diagnostics must not carry
+        // account ids or dialed strings (scripts/test_private_diagnostics.py).
+        val isEchoTarget = LabAudioGate.callRefusal(incoming = false, targetUser = targetUser) == null
         LabAudioGate.callRefusal(incoming, targetUser)?.let { refusal ->
-            log("lab_audio_refused reason=${refusal.name.lowercase()} account=$accountId target=${targetUser ?: "-"}")
+            log("lab_audio_refused reason=${refusal.name.lowercase()} echo=$isEchoTarget")
             return false
         }
         if (labAudioKey != null) {
-            log("lab_audio_refused reason=busy account=$accountId")
+            log("lab_audio_refused reason=busy")
             return false
         }
         val applied = runCatching {
@@ -2060,7 +2063,7 @@ class LinphoneEngine(
         labAudioConfig = config
         LabAudioRegistry.markActive(config)
         log(
-            "lab_audio_src account=$accountId target=${targetUser ?: "-"} file=${config.sourcePath} " +
+            "lab_audio_src echo=$isEchoTarget file=${config.sourcePath} " +
                 "record=${config.recordPath ?: "-"} loop=${config.loop} active=true"
         )
         scheduleLabAudioOneShot(config)
@@ -2097,7 +2100,6 @@ class LinphoneEngine(
      */
     private fun labAudioResync(key: String) {
         if (labAudioKey != key || !labAudioResyncedKeys.add(key)) return
-        val accountId = labAudioAccount ?: return
         // The session applied at call start, not the registry: an adb clear
         // mid-call must not leave the running call without its re-assert.
         val config = labAudioConfig ?: return
@@ -2108,8 +2110,7 @@ class LinphoneEngine(
             .onFailure { err -> log("lab_audio_src resync failed: ${err.javaClass.simpleName}") }
         scheduleLabAudioOneShot(config)
         log(
-            "lab_audio_src resync account=$accountId " +
-                "record=${config.recordPath ?: "-"} active=true"
+            "lab_audio_src resync record=${config.recordPath ?: "-"} active=true"
         )
     }
 

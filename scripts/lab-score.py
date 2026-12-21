@@ -238,7 +238,9 @@ def word_diff(expected, heard):
         else:
             insertions += 1
             j -= 1
-    wer = min(1.0, dist[m][n] / max(m, 1))
+    # Uncapped: many insertions can push WER above 1.0; a cap would let a
+    # completely wrong transcript pass --max-wer 1.0.
+    wer = dist[m][n] / max(m, 1)
     return wer, substitutions, deletions, insertions, m, n
 
 
@@ -253,10 +255,13 @@ def parakeet_command(explicit):
 
 
 def run_parakeet(cmd, wav_path):
-    if "{input}" in cmd:
-        argv = shlex.split(cmd.replace("{input}", wav_path))
+    # Split FIRST, then substitute: splicing a path into the command string
+    # before tokenizing breaks on spaces and quotes in the path.
+    argv = shlex.split(cmd)
+    if any("{input}" in arg for arg in argv):
+        argv = [arg.replace("{input}", wav_path) for arg in argv]
     else:
-        argv = shlex.split(cmd) + [wav_path]
+        argv = argv + [wav_path]
     proc = subprocess.run(argv, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         sys.stderr.write(
