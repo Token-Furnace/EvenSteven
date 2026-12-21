@@ -2994,7 +2994,7 @@ class UnifiedCallCoordinator(
         // builder holds the whole decision so it is host-testable, and it
         // gets the same locally-ended rule as the banner/redial below: our
         // own hangup can still carry the network's final response for it.
-        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
+        // (locallyEnded is computed once, above, and also gates the summary.)
         val telecomText = SipCallTransitions.telecomDisconnectText(
             endReason, localReasonText, locallyEnded
         )
