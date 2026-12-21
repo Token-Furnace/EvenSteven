@@ -103,7 +103,7 @@ private class RegistryRequestHandler(
                 RemoteControlHandlerResult.Result("{\"stopped\":true}")
             }
             "seen.get", "seen" -> seen(context)
-            "action.tap", "action.text", "action.key", "act" -> act(context)
+            "action.tap", "action.text", "action.key", "action.swipe", "act" -> act(context)
             else -> RemoteControlHandlerResult.Error(
                 code = "UNSUPPORTED_ACTION",
                 message = "unknown action: ${context.envelope.action}"
@@ -315,6 +315,14 @@ private class RegistryRequestHandler(
                 RemoteControlHandlerResult.Result(
                     actionResultJson("dtmf", ",\"nodeId\":\"${escapeJson(exec.nodeId)}\"")
                 )
+            is RemoteControlExecution.SwipePerformed ->
+                RemoteControlHandlerResult.Result(
+                    actionResultJson(
+                        "swipe",
+                        ",\"nodeId\":\"${escapeJson(exec.nodeId)}\"," +
+                            "\"direction\":\"${escapeJson(exec.direction)}\"",
+                    )
+                )
             is RemoteControlExecution.Rejected -> RemoteControlHandlerResult.Error(
                 code = errorCodeFor(exec.reason),
                 message = "action rejected: ${exec.reason}"
@@ -353,7 +361,13 @@ private class RegistryRequestHandler(
                 targetId = obj.optString("ref").ifBlank { null },
                 digit = obj.optString("dtmf").firstOrNull(),
             )
-            else -> null // long_press/swipe/unknown: no W3 executor yet
+            "swipe" -> RemoteControlActionRequest(
+                kind = RemoteControlActionKind.SWIPE,
+                targetId = obj.optString("fromRef").ifBlank { null },
+                text = obj.optString("toRef").ifBlank { null },
+                key = obj.optString("direction").ifBlank { null },
+            )
+            else -> null // long_press/unknown: no W3 executor yet
         }
     }
 
@@ -362,6 +376,7 @@ private class RegistryRequestHandler(
             "action.tap" -> RemoteControlActionKind.TAP
             "action.text" -> RemoteControlActionKind.TEXT
             "action.key" -> RemoteControlActionKind.KEY
+            "action.swipe" -> RemoteControlActionKind.SWIPE
             else -> payloadKind
         }
 
@@ -370,6 +385,7 @@ private class RegistryRequestHandler(
         "TARGET_NOT_FOUND" -> "REF_NOT_FOUND"
         "TARGET_NOT_CLICKABLE", "TARGET_NOT_EDITABLE" -> "NOT_ENABLED"
         "INVALID_REQUEST" -> "INVALID_PAYLOAD"
+        "UNSUPPORTED_ACTION" -> "UNSUPPORTED_ACTION"
         else -> "INVALID_PAYLOAD"
     }
 

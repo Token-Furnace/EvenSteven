@@ -1,12 +1,21 @@
 package org.evensteven.phone.remote
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.getScrollViewportLength
+import androidx.compose.ui.semantics.pageDown
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
@@ -17,6 +26,7 @@ import org.evensteven.remotecontrol.RemoteControlActionKind
 import org.evensteven.remotecontrol.RemoteControlActionRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -148,6 +158,167 @@ class RemoteControlActionDispatchTest {
                 false,
                 RemoteControlDispatchContext.isRemoteDispatch(),
             )
+        } finally {
+            registration.close()
+        }
+    }
+
+    @Test
+    fun swipeInvokesPageDownActionAndRefusesWithoutScrollActions() {
+        var pageClicks = 0
+        var pageHandled = true
+        composeRule.setContent {
+            Column {
+                Box(
+                    Modifier
+                        .testTag("probe_page")
+                        .semantics { pageDown { pageClicks++; pageHandled } },
+                )
+                Text("plain", Modifier.testTag("probe_plain"))
+            }
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_page", "up"),
+        )
+        assertEquals(1, pageClicks)
+
+        // False-returning page action -> ACTION_RETURNED_FALSE refusal.
+        pageHandled = false
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.ACTION_RETURNED_FALSE,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_page", "up"),
+        )
+
+        // Node without PageUp/ScrollBy: down refuses NOT_SCROLLABLE.
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.NOT_SCROLLABLE,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_page", "down"),
+        )
+        // Node without any scroll action refuses.
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.NOT_SCROLLABLE,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_plain", "up"),
+        )
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.NOT_FOUND,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_missing", "up"),
+        )
+    }
+
+    @Test
+    fun swipeScrollByFallbackCapturesPageSizedDeltas() {
+        var captured: Pair<Float, Float>? = null
+        var viewport: Float? = null
+        composeRule.setContent {
+            Box(
+                Modifier
+                    .testTag("probe_scroll")
+                    .semantics {
+                        scrollBy { x, y ->
+                            captured = x to y
+                            true
+                        }
+                        getScrollViewportLength { viewport }
+                    },
+            )
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+
+        // No viewport length exposed yet -> best-effort fallback page.
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_scroll", "down"),
+        )
+        assertEquals(0f to -500f, captured)
+
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_scroll", "left"),
+        )
+        assertEquals(500f to 0f, captured)
+
+        // Viewport-sized page when the node exposes it.
+        viewport = 720f
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_scroll", "up"),
+        )
+        assertEquals(0f to 720f, captured)
+    }
+
+    @Test
+    fun swipeScrollsLazyColumnBelowFoldHeadlessly() {
+        val listState = rememberLazyListState()
+        composeRule.setContent {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .testTag("probe_list")
+                    .fillMaxSize(),
+            ) {
+                items(60) { index -> Text("item $index") }
+            }
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_list", "up"),
+        )
+        // ScrollBy pages asynchronously; wait for the content to move.
+        var scrolled = false
+        repeat(50) {
+            composeRule.waitForIdle()
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                scrolled = true
+                return@repeat
+            }
+        }
+        assertTrue("lazy column did not scroll on swipe up", scrolled)
+    }
+
+    @Test
+    fun registryExecutesSwipePlanEndToEnd() {
+        var pageClicks = 0
+        composeRule.setContent {
+            Box(
+                Modifier
+                    .testTag("probe_registry_page")
+                    .semantics { pageDown { pageClicks++; true } },
+            )
+        }
+        composeRule.waitForIdle()
+        val registration = RemoteControlRegistry.register(
+            RemoteControlHost(
+                activityName = "ProbeActivity",
+                activeTab = { "probe" },
+                openDialogs = { emptyList() },
+                semanticsRoot = {
+                    composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+                },
+                keyView = { null },
+            ),
+        )
+        try {
+            val execution = RemoteControlRegistry.executeOnMain(
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.SWIPE,
+                    targetId = "probe_registry_page",
+                    text = "probe_to_ref",
+                    key = "up",
+                ),
+            )
+            assertEquals(
+                RemoteControlExecution.SwipePerformed("probe_registry_page", "up"),
+                execution,
+            )
+            assertEquals(1, pageClicks)
         } finally {
             registration.close()
         }

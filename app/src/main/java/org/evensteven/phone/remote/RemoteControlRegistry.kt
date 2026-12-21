@@ -59,6 +59,7 @@ sealed class RemoteControlExecution {
     data class TextPerformed(val nodeId: String) : RemoteControlExecution()
     data class KeyPerformed(val key: String) : RemoteControlExecution()
     data class DtmfPerformed(val nodeId: String, val digit: Char) : RemoteControlExecution()
+    data class SwipePerformed(val nodeId: String, val direction: String) : RemoteControlExecution()
 
     /** Plan or executor refused; [reason] is stable wire vocabulary. */
     data class Rejected(val reason: String) : RemoteControlExecution() {
@@ -282,6 +283,23 @@ object RemoteControlRegistry {
                             RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
                         )
                 }
+            is RemoteControlActionPlan.Swipe ->
+                when (dispatchSwipe(roots, plan.nodeId, plan.direction)) {
+                    RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED ->
+                        RemoteControlExecution.SwipePerformed(plan.nodeId, plan.direction)
+                    RemoteControlSemanticsExecutor.SwipeOutcome.NOT_FOUND ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_FOUND.name,
+                        )
+                    RemoteControlSemanticsExecutor.SwipeOutcome.NOT_SCROLLABLE ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
+                        )
+                    RemoteControlSemanticsExecutor.SwipeOutcome.ACTION_RETURNED_FALSE ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
+                        )
+                }
             is RemoteControlActionPlan.SetText ->
                 when (
                     dispatchSetText(
@@ -355,6 +373,16 @@ object RemoteControlRegistry {
             RemoteControlSemanticsExecutor.dispatchSetText(root, ref, text, prefix)
                 .takeIf { it != RemoteControlSemanticsExecutor.TextOutcome.NOT_FOUND }
         } ?: RemoteControlSemanticsExecutor.TextOutcome.NOT_FOUND
+
+    private fun dispatchSwipe(
+        roots: List<Pair<SemanticsNode, String>>,
+        ref: String,
+        direction: String,
+    ): RemoteControlSemanticsExecutor.SwipeOutcome = roots
+        .firstNotNullOfOrNull { (root, prefix) ->
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, ref, direction, prefix)
+                .takeIf { it != RemoteControlSemanticsExecutor.SwipeOutcome.NOT_FOUND }
+        } ?: RemoteControlSemanticsExecutor.SwipeOutcome.NOT_FOUND
 
     // ---- any-thread entry points (main-looper hop) ----
 
