@@ -42,6 +42,7 @@ class FlightWriter(
 
     private val ring = FlightSegmentRing(directory, clock, caps)
     private val queue: ArrayBlockingQueue<FlightEvent> = ArrayBlockingQueue(queueCapacity)
+    private val offerLock = Any()
     private val droppedTotal = AtomicLong(0L)
     private val pendingDrop = AtomicLong(0L)
 
@@ -82,18 +83,30 @@ class FlightWriter(
     // ------------------------------------------------------------------
 
     /**
-     * Offers one event. Never blocks: returns false (and counts a drop) when
-     * the queue is full. The seq is stamped from the injected [SequenceStore]
-     * when the writer thread reaches the event.
+     * Offers one event. Never blocks: returns null (and counts a drop) when the
+     * queue is full. The seq is stamped from the injected [SequenceStore] under
+     * the offer lock BEFORE the event is enqueued, so the stamped copy is visible
+     * to the caller (spec B.7 carried events carry their real seq) and the queue
+     * preserves stamp order: the writer thread writes FIFO, so file order keeps
+     * seq strictly increasing.
      */
-    fun offer(event: FlightEvent): Boolean {
-        if (!queue.offer(event)) {
+    fun offerStamped(event: FlightEvent): FlightEvent? {
+        val stamped: FlightEvent
+        val accepted: Boolean
+        synchronized(offerLock) {
+            stamped = event.copy(seq = sequenceStore.next())
+            accepted = queue.offer(stamped)
+        }
+        if (!accepted) {
             droppedTotal.incrementAndGet()
             pendingDrop.incrementAndGet()
-            return false
+            return null
         }
-        return true
+        return stamped
     }
+
+    /** Offers one event: true when accepted, drop counted otherwise. */
+    fun offer(event: FlightEvent): Boolean = offerStamped(event) != null
 
     /** Events dropped because the queue was full (ever, on this instance). */
     fun droppedCount(): Long = droppedTotal.get()
@@ -146,9 +159,9 @@ class FlightWriter(
 
     private fun writeEvent(event: FlightEvent) {
         if (pendingDrop.get() > 0L) writeDropRecord()
-        val stamped = event.copy(seq = sequenceStore.next())
-        val line = FlightCodec.encodeLine(stamped)
-        emitLine(stamped, line)
+        // seq is already stamped by offerStamped under the offer lock; never re-stamp.
+        val line = FlightCodec.encodeLine(event)
+        emitLine(event, line)
         if (isUrgent(stamped.src)) {
             flushNow(fsyncToo = true)
             eventsSinceFlush = 0

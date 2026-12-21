@@ -192,9 +192,9 @@ object FlightRecorderHooks {
         val isRx = e.src == FlightSource.SMS_RX
         if (isRx && e.code != SmsRxCode.DELIVER_INTENT) buildStateRecord("sms-rx")
         else if (isStateTrigger(e)) buildStateRecord("event")
-        w.offer(e.copy(seq = 0L))
+        val stamped = w.offerStamped(e.copy(seq = 0L))
         if (isRx && e.code == SmsRxCode.DELIVER_INTENT) buildStateRecord("sms-deliver")
-        afterRecorded(e)
+        afterRecorded(stamped ?: e)
     }
 
     /** Boot id consistent across every record: BOOT_COUNT first, derived id only as fallback (spec B.2). */
@@ -326,8 +326,8 @@ object FlightRecorderHooks {
         )
         val w = writer ?: return
         if (isStateTrigger(e)) buildStateRecord("event") // inline before the offer: ordering is deterministic
-        w.offer(e)
-        afterRecorded(e)
+        val stamped = w.offerStamped(e)
+        afterRecorded(stamped ?: e)
     }
 
     private fun afterRecorded(e: FlightEvent) {
