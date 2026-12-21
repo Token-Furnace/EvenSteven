@@ -547,4 +547,6 @@
     <string name="provider_issue_why">Warum?</string>
     <string name="provider_issue_why_video_unavailable">Warum ist Video nicht verfügbar?</string>
     <string name="provider_issue_unavailable">Nicht verfügbar</string>
+    <string name="provider_issue_info">Information zum Provider-Problem</string>
+    <string name="provider_refusal_attribution">Dies kam von %1$s, nicht von EvenSteven</string>
 </resources>

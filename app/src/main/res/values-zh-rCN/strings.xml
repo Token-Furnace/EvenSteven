@@ -541,4 +541,6 @@
     <string name="provider_issue_why">为什么？</string>
     <string name="provider_issue_why_video_unavailable">为什么视频不可用？</string>
     <string name="provider_issue_unavailable">不可用</string>
+    <string name="provider_issue_info">提供商问题信息</string>
+    <string name="provider_refusal_attribution">这来自 %1$s，不是 EvenSteven</string>
 </resources>

@@ -49,9 +49,10 @@ import org.json.JSONObject
 
 /**
  * One provider-specific issue from the catalogue
- * (res/raw/provider_issues.json, provider-neutral: adding an issue is a data
- * row, not new UI). [exactWords] are the provider's own words, byte-exact,
- * never translated.
+ * (docs/provider-issues/provider-issues.json shipped byte-identical as
+ * app/src/main/assets/provider_issues.json, provider-neutral: adding an issue
+ * is a data row, not new UI). [exactWords] are the provider's own words,
+ * byte-exact, never translated.
  */
 data class ProviderIssue(
     val id: String,
@@ -88,7 +89,7 @@ data class ProviderIssueFill(
     }
 }
 
-/** Parse the catalogue text (res/raw/provider_issues.json). Pure: no Android. */
+/** Parse the catalogue text (provider_issues.json single source). Pure: no Android. */
 fun parseProviderIssues(json: String): List<ProviderIssue> {
     val root = JSONObject(json)
     val out = mutableListOf<ProviderIssue>()
@@ -116,9 +117,11 @@ private fun jsonArrayToList(array: JSONArray): List<String> {
     return out
 }
 
-/** Load the shipped catalogue; callers remember the result. */
+/** Load the shipped catalogue (byte-identical app copy of docs/provider-issues/provider-issues.json); callers remember the result. */
 fun loadProviderIssues(context: Context): List<ProviderIssue> =
-    parseProviderIssues(context.resources.openRawResource(R.raw.provider_issues).bufferedReader().use { it.readText() })
+    runCatching {
+        context.assets.open("provider_issues.json").bufferedReader().use { it.readText() }
+    }.mapCatching { parseProviderIssues(it) }.getOrDefault(emptyList())
 
 /** Catalogue lookup by id; a missing id is handled: null, never throws. */
 fun providerIssueById(issues: List<ProviderIssue>, id: String): ProviderIssue? =

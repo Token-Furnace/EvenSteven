@@ -547,4 +547,6 @@
     <string name="provider_issue_why">Miks?</string>
     <string name="provider_issue_why_video_unavailable">Miks video pole saadaval?</string>
     <string name="provider_issue_unavailable">Pole saadaval</string>
+    <string name="provider_issue_info">Teenusepakkuja probleemi teave</string>
+    <string name="provider_refusal_attribution">See tuli %1$s käest, mitte EvenStevenilt</string>
 </resources>

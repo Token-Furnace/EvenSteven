@@ -82,6 +82,8 @@ import org.evensteven.phone.service.shouldShowFsiExplainer
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
+import org.evensteven.phone.ui.components.ProviderIssueFill
+import org.evensteven.phone.ui.components.ProviderIssueSheet
 
 /**
  * Settings sheet entry point (signature preserved for callers).
@@ -168,6 +170,7 @@ fun LinesAndSettingsSheet(
     var renamingSim by remember { mutableStateOf<SimLineDescriptor?>(null) }
     var editingSip by remember { mutableStateOf<SipAccount?>(null) }
     var isCreatingSip by remember { mutableStateOf(false) }
+    var providerIssueWithFill by remember { mutableStateOf<ProviderIssueWithFill?>(null) }
     var showEmergencyConfirm by remember { mutableStateOf(false) }
     var showSipLogs by remember { mutableStateOf(false) }
     var showFaq by remember { mutableStateOf(false) }
@@ -440,7 +443,8 @@ fun LinesAndSettingsSheet(
                         editingSip = it
                         isCreatingSip = true
                     },
-                    onDeleteClick = onDeleteSipAccount
+                    onDeleteClick = onDeleteSipAccount,
+                    onProviderIssue = { providerIssueWithFill = it }
                 )
                 MessageServerRow(acc)
             }
@@ -600,6 +604,14 @@ fun LinesAndSettingsSheet(
                 }
             }
         }
+    }
+
+    providerIssueWithFill?.let { holder ->
+        ProviderIssueSheet(
+            issue = holder.issue,
+            fill = holder.fill,
+            onDismiss = { providerIssueWithFill = null }
+        )
     }
 
     renamingSim?.let { sim ->

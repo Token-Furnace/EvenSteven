@@ -547,4 +547,6 @@
     <string name="provider_issue_why">Miksi?</string>
     <string name="provider_issue_why_video_unavailable">Miksi video ei ole saatavilla?</string>
     <string name="provider_issue_unavailable">Ei saatavilla</string>
+    <string name="provider_issue_info">Palveluntarjoajan ongelman tiedot</string>
+    <string name="provider_refusal_attribution">Tämä tuli %1$s:lta, ei EvenSteveniltä</string>
 </resources>

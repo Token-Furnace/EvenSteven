@@ -571,4 +571,6 @@
     <string name="provider_issue_why">لماذا؟</string>
     <string name="provider_issue_why_video_unavailable">لماذا الفيديو غير متاح؟</string>
     <string name="provider_issue_unavailable">غير متاح</string>
+    <string name="provider_issue_info">معلومات مشكلة المزوّد</string>
+    <string name="provider_refusal_attribution">جاء هذا من %1$s، وليس EvenSteven</string>
 </resources>

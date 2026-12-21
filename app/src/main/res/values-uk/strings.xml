@@ -559,4 +559,6 @@
     <string name="provider_issue_why">Чому?</string>
     <string name="provider_issue_why_video_unavailable">Чому відео недоступне?</string>
     <string name="provider_issue_unavailable">Недоступно</string>
+    <string name="provider_issue_info">Інформація про проблему постачальника</string>
+    <string name="provider_refusal_attribution">Це прийшло від %1$s, не від EvenSteven</string>
 </resources>

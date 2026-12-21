@@ -106,6 +106,11 @@ import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
+import org.evensteven.phone.ui.components.ProviderIssue
+import org.evensteven.phone.ui.components.ProviderIssueFill
+import org.evensteven.phone.ui.components.ProviderIssueTime
+import org.evensteven.phone.ui.components.loadProviderIssues
+import org.evensteven.phone.ui.components.providerIssueById
 import org.evensteven.phone.ui.incall.recordingTileEnabled
 import java.io.File
 import java.time.LocalTime
@@ -330,6 +335,21 @@ class UnifiedCallCoordinator(
     private val _lastStrictError = MutableStateFlow<String?>(null)
     val lastStrictError: StateFlow<String?> = _lastStrictError.asStateFlow()
 
+    /**
+     * PROVIDER-REJECT: provider-specific refusal attached to the strict error
+     * above, when the surfaced message carries provider words (call refusal
+     * SIP code+phrase, registration detail). Null keeps the plain dialog.
+     */
+    private val _lastStrictRefusal = MutableStateFlow<ProviderIssue?>(null)
+    val lastStrictRefusal: StateFlow<ProviderIssue?> = _lastStrictRefusal.asStateFlow()
+
+    /**
+     * Support-message fill for the refusal above (call id/UTC/numbers at attach
+     * time); null keeps the sheet's unfilled placeholders verbatim.
+     */
+    private val _lastStrictRefusalFill = MutableStateFlow<ProviderIssueFill?>(null)
+    val lastStrictRefusalFill: StateFlow<ProviderIssueFill?> = _lastStrictRefusalFill.asStateFlow()
+
     // Localized unavailable/construction message for the engine-choice UI.
     // Sanitized only: the raw stored value and throwable text never enter it.
     private val _sipEngineError = MutableStateFlow<String?>(null)
@@ -477,6 +497,8 @@ class UnifiedCallCoordinator(
 
     fun consumeStrictError() {
         _lastStrictError.value = null
+        _lastStrictRefusal.value = null
+        _lastStrictRefusalFill.value = null
     }
 
     /**
@@ -3097,6 +3119,16 @@ class UnifiedCallCoordinator(
                 appContext.getString(R.string.sip_video_not_supported_line), endReason
             )
             _lastStrictError.value = msg
+            // PROVIDER-REJECT: the notice carries provider words (the video
+            // refusal code+phrase); attach the reusable provider-issue sheet.
+            _lastStrictRefusal.value = callRefusalIssue(
+                rowId = "video_redial",
+                accountId = accountId,
+                exactWords = endReason.display.ifBlank { reason },
+                callId = info.callId,
+                utcMs = nowMs,
+                other = info.remoteNumber
+            )
             onSipLog("sip_video_488_audio_redial")
             placeCall(
                 rawNumber = info.remoteNumber,
@@ -3110,6 +3142,15 @@ class UnifiedCallCoordinator(
             _lastStrictError.value = appContext.getString(
                 R.string.sip_call_rejected, endReason.display
             )
+            // PROVIDER-REJECT: provider words present -> attribution + info sheet.
+            _lastStrictRefusal.value = callRefusalIssue(
+                rowId = "call_refused",
+                accountId = accountId,
+                exactWords = endReason.display,
+                callId = info.callId,
+                utcMs = nowMs,
+                other = info.remoteNumber
+            )
             onSipLog("sip_invite_rejected code=${endReason.code}")
         }
     }
@@ -3117,6 +3158,59 @@ class UnifiedCallCoordinator(
     /** #532: append the engine's SIP code/phrase to a user-facing base message. */
     private fun withSipReason(base: String, reason: SipEndReason): String =
         if (reason.display.isBlank()) base else "$base: ${reason.display}"
+
+    /**
+     * PROVIDER-REJECT: build the reusable provider-issue presentation for a
+     * provider-specific call refusal whose message carries provider words.
+     * Unknown provider (no voip.ms-classifier match) returns null: no
+     * provider-named attribution or info affordance (spec: unknown provider
+     * keeps the plain surface; profile wiring for other presets is future).
+     */
+    private fun callRefusalIssue(
+        rowId: String,
+        accountId: String,
+        exactWords: String,
+        callId: String,
+        utcMs: Long,
+        other: String
+    ): ProviderIssue? {
+        _lastStrictRefusalFill.value = null
+        val account = sipAccountRepository.getAccount(accountId) ?: return null
+        if (!SipCallTransitions.isAudioOnlyProviderDomain(account.domain)) return null
+        val rows = loadProviderIssues(appContext)
+        val row = providerIssueById(rows, rowId) ?: return null
+        if (row.provider != "voip.ms") return null
+        val utc = utcStamp(utcMs)
+        val mine = "${account.username}@${account.domain}"
+        val words = listOf(exactWords)
+        val expected = if (rowId == "video_redial") "the call to connect with video" else "the call to connect"
+        val happened = if (rowId == "video_redial") "video was refused and EvenSteven redialed the call as audio only" else "the call was refused"
+        val issue = ProviderIssue(
+            id = row.id,
+            provider = row.provider,
+            whereShows = row.whereShows,
+            plainText = row.plainText,
+            exactWords = words,
+            supportMessage = row.supportMessage,
+            resultsPageAnchor = row.resultsPageAnchor,
+            triggerWhen = row.triggerWhen,
+            fallbackNote = row.fallbackNote
+        )
+        _lastStrictRefusalFill.value = ProviderIssueFill(
+            whatIdid = null,
+            expected = expected,
+            exactlyHappened = happened,
+            exactError = exactWords,
+            callIdTimeUtc = "$callId, $utc",
+            myNumber = mine,
+            otherNumber = other.ifBlank { null },
+            attachment = "n/a"
+        )
+        return issue
+    }
+
+    /** UTC stamp for the support message ("2026-12-21 05:30:00 UTC"). */
+    private fun utcStamp(utcMs: Long): String = ProviderIssueTime.utcStamp(utcMs)
 
     override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
         // Issue #532: the audio call stays up (engine kept it); revert the

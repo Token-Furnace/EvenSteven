@@ -547,4 +547,6 @@
     <string name="provider_issue_why">نېمە ئۈچۈن؟</string>
     <string name="provider_issue_why_video_unavailable">نېمە ئۈچۈن سىنە ئىشلىمەيدۇ؟</string>
     <string name="provider_issue_unavailable">يوق</string>
+    <string name="provider_issue_info">تەمىنلىگۈچى مەسىلىسى ئۇچۇرى</string>
+    <string name="provider_refusal_attribution">بۇ %1$s دىن كەلدى، EvenStevendin ئەمەس</string>
 </resources>

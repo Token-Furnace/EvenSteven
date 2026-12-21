@@ -553,4 +553,6 @@
     <string name="provider_issue_why">Kāpēc?</string>
     <string name="provider_issue_why_video_unavailable">Kāpēc video nav pieejams?</string>
     <string name="provider_issue_unavailable">Nav pieejams</string>
+    <string name="provider_issue_info">Pakalpojuma sniedzēja problēmas informācija</string>
+    <string name="provider_refusal_attribution">Tas nāca no %1$s, ne no EvenSteven</string>
 </resources>

@@ -565,4 +565,7 @@
     <string name="provider_issue_why">Why?</string>
     <string name="provider_issue_why_video_unavailable">Why video is unavailable</string>
     <string name="provider_issue_unavailable">Unavailable</string>
+    <!-- PROVIDER-REJECT calls surfaces: attribution + info affordance (spec CORRECTION) -->
+    <string name="provider_issue_info">Provider issue info</string>
+    <string name="provider_refusal_attribution">This came from %1$s, not EvenSteven</string>
 </resources>

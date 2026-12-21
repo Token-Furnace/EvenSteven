@@ -28,6 +28,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -265,9 +269,19 @@ internal fun strictRouteErrorDisplay(message: String): StrictRouteErrorDisplay =
 @Composable
 fun StrictRouteErrorDialog(
     message: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    providerRefusal: ProviderIssue? = null,
+    providerRefusalFill: ProviderIssueFill? = null
 ) {
     val display = strictRouteErrorDisplay(message)
+    var showProviderSheet by remember { mutableStateOf(false) }
+    // PROVIDER-REJECT: attribution/info affordance only while the surfaced
+    // message actually carries this refusal's provider words (a stale refusal
+    // must never ride a generic error). exactWords is the provider-word list;
+    // every listed word must appear in the surfaced message.
+    val refusal = providerRefusal?.takeIf {
+        it.exactWords.isNotEmpty() && it.exactWords.all { word -> message.contains(word) }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -278,11 +292,40 @@ fun StrictRouteErrorDialog(
             )
         },
         title = { Text(stringResource(display.titleRes)) },
-        text = { Text(display.message, style = MaterialTheme.typography.bodyMedium) },
+        text = {
+            Column {
+                Text(display.message, style = MaterialTheme.typography.bodyMedium)
+                refusal?.let { refusal ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.provider_refusal_attribution, refusal.provider),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        ProviderIssueInfoButton(
+                            onClick = { showProviderSheet = true },
+                            contentDescription = stringResource(R.string.provider_issue_info),
+                            testTag = "provider_issue_info_strict_dialog"
+                        )
+                    }
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(display.confirmRes))
             }
         }
     )
+    if (showProviderSheet && refusal != null) {
+        ProviderIssueSheet(
+            issue = refusal,
+            fill = providerRefusalFill ?: ProviderIssueFill(),
+            onDismiss = { showProviderSheet = false }
+        )
+    }
 }

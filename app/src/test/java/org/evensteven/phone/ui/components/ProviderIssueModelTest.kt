@@ -9,30 +9,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * PROVIDER-REJECT slice B: catalogue parsing/lookup and support-message
+ * PROVIDER-REJECT consolidated: catalogue parsing/lookup and support-message
  * template filling are pure; these pins run host-side with no Android runtime.
- * The catalogue fixture is the shipped res/raw/provider_issues.json (read as a
+ * The catalogue fixture is the shipped app/src/main/assets/provider_issues.json
+ * (byte-identical copy of docs/provider-issues/provider-issues.json, read as a
  * file, precedent InCallLandscapeIncomingTest).
  */
 class ProviderIssueModelTest {
 
     private val catalogue: String = listOf(
-        File("src/main/res/raw/provider_issues.json"),
-        File("app/src/main/res/raw/provider_issues.json")
+        File("src/main/assets/provider_issues.json"),
+        File("app/src/main/assets/provider_issues.json")
     ).first { it.exists() }.readText()
 
     private val issues: List<ProviderIssue> = parseProviderIssues(catalogue)
 
     @Test
-    fun catalogueParsesBothRows() {
-        assertEquals(2, issues.size)
+    fun catalogueParsesAllRows() {
+        assertEquals(5, issues.size)
         val video = issues.firstOrNull { it.id == "provider.voipms.video-not-carried" }
         assertNotNull(video)
         assertEquals("voip.ms", video?.provider)
         assertEquals(listOf("dialpad-video-button", "incall-video-tile"), video?.whereShows)
         // exactWords byte-exact, never translated
         assertEquals(listOf("SIP/2.0 488 Not acceptable here", "Server: voip.ms"), video?.exactWords)
-        assertEquals("video-not-carried", video?.resultsPageAnchor)
+        // results-page section anchor (docs/provider-results/voipms.md ### Video)
+        assertEquals("video", video?.resultsPageAnchor)
     }
 
     @Test
@@ -101,7 +103,7 @@ class ProviderIssueModelTest {
         val video = providerIssueById(issues, "provider.voipms.video-not-carried")!!
         assertEquals("voipms", providerResultsSlug("voip.ms"))
         assertEquals(
-            "https://github.com/Token-Furnace/EvenSteven/blob/main/docs/provider-results/voipms.md#video-not-carried",
+            "https://github.com/Token-Furnace/EvenSteven/blob/main/docs/provider-results/voipms.md#video",
             providerResultsUrl(video)
         )
         val token = providerIssueById(issues, "provider.voipms.token-route-switch-off")!!

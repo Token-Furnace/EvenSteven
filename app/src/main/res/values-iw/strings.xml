@@ -559,4 +559,6 @@
     <string name="provider_issue_why">למה?</string>
     <string name="provider_issue_why_video_unavailable">למה וידאו לא זמין?</string>
     <string name="provider_issue_unavailable">לא זמין</string>
+    <string name="provider_issue_info">מידע על בעיית הספק</string>
+    <string name="provider_refusal_attribution">זה הגיע מ%1$s, לא מEvenSteven</string>
 </resources>

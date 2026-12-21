@@ -559,4 +559,6 @@
     <string name="provider_issue_why">Kodėl?</string>
     <string name="provider_issue_why_video_unavailable">Kodėl vaizdo įrašas neprieinamas?</string>
     <string name="provider_issue_unavailable">Neprieinama</string>
+    <string name="provider_issue_info">Teikėjo problemos informacija</string>
+    <string name="provider_refusal_attribution">Tai atkeliavo iš %1$s, ne iš EvenSteven</string>
 </resources>

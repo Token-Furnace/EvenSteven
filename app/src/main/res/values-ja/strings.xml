@@ -541,4 +541,6 @@
     <string name="provider_issue_why">なぜ？</string>
     <string name="provider_issue_why_video_unavailable">なぜビデオが利用できないのですか？</string>
     <string name="provider_issue_unavailable">利用不可</string>
+    <string name="provider_issue_info">プロバイダーの問題情報</string>
+    <string name="provider_refusal_attribution">これは %1$s からのもので、EvenSteven からではありません</string>
 </resources>

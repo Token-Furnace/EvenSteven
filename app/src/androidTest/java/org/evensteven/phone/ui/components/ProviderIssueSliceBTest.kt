@@ -39,7 +39,7 @@ class ProviderIssueSliceBTest {
         plainText = "voip.ms does not carry video calls.",
         exactWords = listOf("SIP/2.0 488 Not acceptable here", "Server: voip.ms"),
         supportMessage = "I placed a {what I did} from my {provider} account.\n{provider} answered: {exact error}\nMy number: {my number} — other number: {other number}",
-        resultsPageAnchor = "video-not-carried",
+        resultsPageAnchor = "video",
         triggerWhen = "voip.ms line",
         fallbackNote = "audio works"
     )
