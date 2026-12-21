@@ -14,7 +14,7 @@
 #define EVENSTEVEN_TAP_INTERNAL_H
 
 #include "ms_abi.h"
-#include "pcm_tap_ring.h"
+#include "tap_ring.h"
 
 #include <stdatomic.h>
 
@@ -36,8 +36,8 @@ typedef struct {
 	_Atomic int near_muted;
 	_Atomic int paused;
 	int rate;
-	struct pcm_tap_ring near_ring;
-	struct pcm_tap_ring far_ring;
+	TapRing near_ring;
+	TapRing far_ring;
 } TapSlot;
 
 typedef struct {

@@ -49,8 +49,8 @@ static void slot_clear(TapSlot *slot) {
 	 * drain pass may still hold the old indices, and resetting (never
 	 * freeing) them removes any use-after-free window. The generation
 	 * check makes that pass return 0 without reading new data. */
-	pcm_tap_ring_reset(&slot->near_ring);
-	pcm_tap_ring_reset(&slot->far_ring);
+	tap_ring_reset(&slot->near_ring);
+	tap_ring_reset(&slot->far_ring);
 }
 
 int tap_slot_find(const char *call_key) {
@@ -93,10 +93,8 @@ int tap_slot_acquire(const char *call_key, int rate, uint32_t *generation_out) {
 	 * Runs on the bind thread, never on the audio thread; the slot is
 	 * inactive until `active` is set. */
 	slot_clear(slot);
-	if (!pcm_tap_ring_allocated(&slot->near_ring) &&
-	    pcm_tap_ring_alloc_samples(&slot->near_ring, TAP_RING_SAMPLES) != 0) return -1;
-	if (!pcm_tap_ring_allocated(&slot->far_ring) &&
-	    pcm_tap_ring_alloc_samples(&slot->far_ring, TAP_RING_SAMPLES) != 0) return -1;
+	if (slot->near_ring.buffer == NULL && tap_ring_init(&slot->near_ring, TAP_RING_SAMPLES) != 0) return -1;
+	if (slot->far_ring.buffer == NULL && tap_ring_init(&slot->far_ring, TAP_RING_SAMPLES) != 0) return -1;
 	slot->rate = rate;
 	strncpy(slot->call_key, call_key, TAP_CALL_KEY_MAX - 1);
 	slot->call_key[TAP_CALL_KEY_MAX - 1] = '\0';
@@ -139,8 +137,8 @@ void tap_unbind_filter_slot(MSFilter *f) {
 /* Filter callbacks                                                        */
 /* ---------------------------------------------------------------------- */
 
-static void tap_copy_queue_to_ring(MSQueue *queue, struct pcm_tap_ring *ring) {
-	if (queue == NULL || ring == NULL || !pcm_tap_ring_allocated(ring)) return;
+static void tap_copy_queue_to_ring(MSQueue *queue, TapRing *ring) {
+	if (queue == NULL || ring == NULL || ring->buffer == NULL) return;
 	mblk_t *stopper = &queue->q._q_stopper;
 	for (mblk_t *m = stopper->b_next; m != NULL && m != stopper; m = m->b_next) {
 		const uint8_t *rptr = m->b_rptr;
@@ -149,7 +147,7 @@ static void tap_copy_queue_to_ring(MSQueue *queue, struct pcm_tap_ring *ring) {
 		uint32_t samples = (uint32_t)(wptr - rptr) / 2;
 		if (samples == 0) continue;
 		if (((uintptr_t)rptr & 1u) == 0u) {
-			pcm_tap_ring_push(ring, (const int16_t *)rptr, samples);
+			tap_ring_write(ring, (const int16_t *)rptr, samples);
 		} else {
 			/* Defensive: unaligned payload - copy through a small window. */
 			int16_t window[128];
@@ -161,7 +159,7 @@ static void tap_copy_queue_to_ring(MSQueue *queue, struct pcm_tap_ring *ring) {
 					const uint8_t *p = rptr + 2 * (done + i);
 					window[i] = (int16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
 				}
-				pcm_tap_ring_push(ring, window, n);
+				tap_ring_write(ring, window, n);
 				done += n;
 			}
 		}

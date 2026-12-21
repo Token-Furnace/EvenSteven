@@ -269,11 +269,11 @@ JNIEXPORT jint JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeDra
 	if (slot < 0 || slot >= TAP_MAX_SLOTS || out == NULL) return 0;
 	TapSlot *s = &g_tap_slots[slot];
 	if ((jint)atomic_load_explicit(&s->generation, memory_order_acquire) != generation) return 0;
-	struct pcm_tap_ring *ring = direction == 0 ? &s->near_ring : &s->far_ring;
+	TapRing *ring = direction == 0 ? &s->near_ring : &s->far_ring;
 	jsize length = (*env)->GetArrayLength(env, out);
 	jshort *elements = (*env)->GetShortArrayElements(env, out, NULL);
 	if (elements == NULL) return 0;
-	uint32_t read = pcm_tap_ring_pop(ring, (int16_t *)elements, (uint32_t)length);
+	uint32_t read = tap_ring_read(ring, (int16_t *)elements, (uint32_t)length);
 	(*env)->ReleaseShortArrayElements(env, out, elements, 0);
 	return (jint)read;
 }
@@ -287,8 +287,8 @@ JNIEXPORT jlong JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeTa
 	if (slot < 0 || slot >= TAP_MAX_SLOTS) return 0;
 	TapSlot *s = &g_tap_slots[slot];
 	if ((jint)atomic_load_explicit(&s->generation, memory_order_acquire) != generation) return 0;
-	struct pcm_tap_ring *ring = direction == 0 ? &s->near_ring : &s->far_ring;
-	return (jlong)pcm_tap_ring_take_gap(ring);
+	TapRing *ring = direction == 0 ? &s->near_ring : &s->far_ring;
+	return (jlong)tap_ring_take_dropped(ring);
 }
 
 JNIEXPORT jint JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeRate(JNIEnv *env, jobject thiz,
@@ -341,10 +341,10 @@ JNIEXPORT void JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeSta
 	jlong values[9];
 	values[0] = (jlong)atomic_load_explicit(&s->near_ring.enqueued, memory_order_relaxed);
 	values[1] = (jlong)atomic_load_explicit(&s->near_ring.delivered, memory_order_relaxed);
-	values[2] = (jlong)pcm_tap_ring_filled(&s->near_ring);
+	values[2] = (jlong)tap_ring_fill(&s->near_ring);
 	values[3] = (jlong)atomic_load_explicit(&s->far_ring.enqueued, memory_order_relaxed);
 	values[4] = (jlong)atomic_load_explicit(&s->far_ring.delivered, memory_order_relaxed);
-	values[5] = (jlong)pcm_tap_ring_filled(&s->far_ring);
+	values[5] = (jlong)tap_ring_fill(&s->far_ring);
 	values[6] = (jlong)s->rate;
 	values[7] = (jlong)atomic_load_explicit(&s->active, memory_order_acquire);
 	values[8] = (jlong)atomic_load_explicit(&s->generation, memory_order_acquire);
