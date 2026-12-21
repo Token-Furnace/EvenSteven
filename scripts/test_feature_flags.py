@@ -201,10 +201,32 @@ def google_problems(settings: str, app: str):
         out.append("settings: :feature-push-google not gated on parsed googlePush")
     if "incompatible with -PfdroidWithoutAmr=true" not in settings:
         out.append("settings: missing F-Droid/Google incompatibility guard (#708)")
-    if not re.search(
-            r'if\s*\(\s*googlePush\s*&&\s*providers\.gradleProperty\("fdroidWithoutAmr"\)\.orNull\s*==\s*"true"\s*\)',
-            settings):
+    cm = re.search(
+        r'if\s*\(\s*googlePush\s*&&\s*providers\.gradleProperty\("fdroidWithoutAmr"\)\.orNull\s*==\s*"true"\s*\)',
+        settings)
+    if not cm:
         out.append("settings: F-Droid combo guard condition not pinned (#708)")
+    else:
+        i = settings.find("{", cm.end())
+        if i < 0:
+            out.append(
+                "settings: F-Droid combo guard condition not followed by a "
+                "block (#708)")
+        else:
+            depth, j = 0, i
+            while j < len(settings):
+                if settings[j] == "{":
+                    depth += 1
+                elif settings[j] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            body = settings[i:j]
+            if not re.search(r"throw\s+org\.gradle\.api\.GradleException\s*\(", body):
+                out.append(
+                    "settings: F-Droid combo guard condition present but does "
+                    "not throw GradleException (#708)")
     m = re.search(
         rf'(?m)^[^\n]*buildConfigField\("boolean",\s*"GOOGLE_PUSH",\s*(.+)\)\s*$',
         app,
@@ -349,6 +371,31 @@ class GooglePushSwitch(unittest.TestCase):
         self.assertNotEqual(mutated, self.gradle)
         found = google_problems(self.settings, mutated)
         self.assertTrue(any("GOOGLE_PUSH" in p for p in found), found)
+
+    def test_combo_throw_replaced_by_println_fails(self):
+        # seat 2/2 D4: condition + message kept, rejection neutered
+        # (throw -> println) must fail the pin.
+        old = ('if (googlePush && providers.gradleProperty("fdroidWithoutAmr")'
+               '.orNull == "true") {\n'
+               '    throw org.gradle.api.GradleException(\n'
+               '        "-PgooglePush (bare/true) is incompatible with '
+               '-PfdroidWithoutAmr=true: " +\n'
+               '            "F-Droid builds must not bundle Firebase/GMS '
+               '(issue #708)"\n'
+               '    )\n'
+               '}\n')
+        new = ('if (googlePush && providers.gradleProperty("fdroidWithoutAmr")'
+               '.orNull == "true") {\n'
+               '    println("-PgooglePush (bare/true) is incompatible with '
+               '-PfdroidWithoutAmr=true: " +\n'
+               '            "F-Droid builds must not bundle Firebase/GMS '
+               '(issue #708)")\n'
+               '}\n')
+        mutated = self.settings.replace(old, new)
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(
+            any("does not throw GradleException" in p for p in found), found)
 
 
 if __name__ == "__main__":
