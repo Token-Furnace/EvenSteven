@@ -446,6 +446,16 @@ class SmsDeliveryEligibilityReceiver internal constructor(
             // Rejected before the job ever queued: no QUEUED, only the terminal (spec B.5).
             FlightSmsRxRecorder.emit(SmsRxCode.EXIT_EXECUTOR_REJECTED, id = rxId)
             finishPending(pending, intent, rxId, deliverMono)
+        } catch (e: Throwable) {
+            // Any other unexpected throw after goAsync() (e.g. executor refuse of another
+            // kind or a scheduling failure): still one terminal, FINISHED last and
+            // pending.finish() so the broadcast window never leaks (spec B.5).
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_EXCEPTION,
+                f = FlightSmsRxRecorder.exceptionFields(e),
+                id = rxId,
+            )
+            finishPending(pending, intent, rxId, deliverMono)
         } finally {
             queuedOffered.countDown()
         }
