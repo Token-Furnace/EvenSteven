@@ -205,12 +205,14 @@ time: a declared `callee` that is not `600` (normalized from `600`,
 extras are omitted the receiver cannot know the future call, so it accepts
 and logs `callee=unspecified`.
 
-Call-time enforcement belongs to the engine. PR #850's engine currently
-calls `labAudioBegin` both for an outgoing INVITE and when answering an
-incoming call, with no 600 check, so that engine-side hook is still
-missing (it is not in this branch and must not be worked around in the
-receiver). Until it lands, only arm lab audio while you are about to place
-the outgoing 600 call yourself.
+Call-time enforcement is the engine's, and it is in place:
+`LinphoneEngine.labAudioBegin` checks every starting call with
+`LabAudioGate.callRefusal` on the resolved SIP user part. An incoming call
+is refused (`lab_audio_refused reason=incoming`) and keeps the normal
+microphone and speaker; an outgoing call to anything but the echo test is
+refused (`reason=target_not_echo`) and records nothing. Matching forms are
+`600`, `" 600 "`, `"6 00"`, `"+600"`, `tel:600` and `sip:600@host`; `+1600...`
+normalizes to `1600...` and is refused.
 
 ## Scoring
 
@@ -261,7 +263,7 @@ controller is latched off (`ring_lab_wav_engine active=true`), the incoming
 notification channel is silent by construction, and on a Nothing device the
 glyph ring is skipped for an armed account (`lab_audio_ring_suppressed ...
 where=glyph`). The incoming screen and Recents still show the call. Expected
-engine lines: `lab_audio_src ... target=600 ... active=true` on the fed call,
+engine lines: `lab_audio_src echo=true ... active=true` on the fed call,
 `lab_audio_src resync ... record=... active=true` at answer, and
 `lab_audio_refused reason=target_not_echo` when dialing anything else.
 
