@@ -1,0 +1,256 @@
+package org.evensteven.phone.service
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.net.Uri
+import android.app.NotificationManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.telecom.TelecomManager
+import android.util.Log
+import org.evensteven.phone.data.RingSettingsRepository
+import org.evensteven.phone.ring.InterruptionFilter
+import org.evensteven.phone.ring.ResolvedTone
+import org.evensteven.phone.ring.RingDecision
+import org.evensteven.phone.ring.RingEnvironment
+import org.evensteven.phone.ring.RingMode
+import org.evensteven.phone.ring.RingPolicy
+import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ring.RingTransport
+import org.evensteven.phone.ring.RingerMode
+import java.io.File
+
+/**
+ * Owns incoming-call ringing for both transports (#844): resolves the
+ * per-account policy, plays the tone looped and/or vibrates, and stops on
+ * answer/decline/end.
+ *
+ * This replaces the notification-channel sound for SIP calls (#843) and
+ * silences Telecom's SIM ringtone before taking over when a SIM account has a
+ * non-default policy. One owner token at a time: a new incoming call stops the
+ * previous alert, so the two transports can never ring over each other.
+ *
+ * All methods run on the main thread (Telecom/coordinator callbacks) and are
+ * synchronized defensively.
+ */
+class IncomingRingController(
+    context: Context,
+    private val repository: RingSettingsRepository,
+) {
+    private val appContext = context.applicationContext
+    private val telecomManager =
+        appContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+
+    private var mediaPlayer: MediaPlayer? = null
+    private var vibrator: Vibrator? = null
+    private var owner: String? = null
+    private var accountKey: String? = null
+
+    /**
+     * Starts (or keeps) ringing for [callOwner]. Idempotent for the same
+     * owner; a different owner replaces the previous alert.
+     *
+     * For a SIM with a non-default policy Telecom's own ringtone is silenced
+     * first (it may already have started - see the race note below). If the
+     * silence request is refused we still run the vibrator but skip our tone:
+     * two ringtones at once is worse than the platform's one.
+     */
+    @Synchronized
+    fun start(callOwner: String, transport: RingTransport, ringAccountKey: String, lineLabel: String) {
+        if (owner == callOwner && accountKey == ringAccountKey) return
+        stopLocked()
+
+        val settings = repository.get(ringAccountKey)
+        val environment = readEnvironment()
+        val systemDefaultUri = runCatching {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.toString()
+        }.getOrNull()
+        val customFileExists = (settings.tone as? RingTone.Custom)?.let { tone ->
+            File(tone.path).let { it.exists() && it.canRead() }
+        } ?: true
+        val decision = RingPolicy.resolve(settings, environment, systemDefaultUri, customFileExists)
+
+        // SIM in the pure default state: Telecom already rings with the system
+        // ringtone and vibrates per system settings. Do nothing extra.
+        if (transport == RingTransport.CELLULAR && settings.isSystemDefault) {
+            owner = callOwner
+            accountKey = ringAccountKey
+            Log.i(
+                TAG,
+                "ring_decision account=$ringAccountKey transport=$transport label=$lineLabel " +
+                    "mode=PLATFORM tone=platform vibrate=platform fallback=false " +
+                    "ringer=${environment.ringerMode} dnd=${environment.interruptionFilter} " +
+                    "platform_silenced=n/a tone_started=false"
+            )
+            return
+        }
+
+        // SIM: Telecom rings the system ringtone. For anything but the pure
+        // default policy ask it to silence, as early as this callback allows.
+        // Race: Telecom may have started the ringtone before InCallService is
+        // bound, so a brief system ring is possible before it stops - we
+        // cannot remove that window from a dialer, only shrink it.
+        var platformSilenced = true
+        if (transport == RingTransport.CELLULAR && RingPolicy.needsPlatformSilencing(settings)) {
+            platformSilenced = silencePlatformRinger()
+        }
+
+        owner = callOwner
+        accountKey = ringAccountKey
+
+        val playTone = decision.tone != null &&
+            (transport == RingTransport.SIP || platformSilenced)
+        if (playTone) startTone(decision.tone!!)
+        if (decision.vibrate) startVibration()
+
+        Log.i(
+            TAG,
+            "ring_decision account=$ringAccountKey transport=$transport label=$lineLabel " +
+                "mode=${decision.mode} tone=${toneToken(decision)} vibrate=${decision.vibrate} " +
+                "fallback=${decision.fallbackToDefault} ringer=${environment.ringerMode} " +
+                "dnd=${environment.interruptionFilter} platform_silenced=$platformSilenced " +
+                "tone_started=${playTone}"
+        )
+        if (decision.mode == RingMode.SILENT && !decision.hasAlert) {
+            Log.i(TAG, "ring_silent account=$ringAccountKey transport=$transport")
+        }
+    }
+
+    /**
+     * Stops ringing. With a non-null [callOwner] only that owner is stopped, so
+     * a stale end callback for an old call can never kill a newer alert.
+     */
+    @Synchronized
+    fun stop(callOwner: String? = null) {
+        if (callOwner != null && callOwner != owner) return
+        stopLocked()
+    }
+
+    /** True while this owner is the active ring. Used by tests/diagnostics. */
+    @Synchronized
+    fun isRingingFor(callOwner: String): Boolean = owner == callOwner && (mediaPlayer != null || vibrator != null)
+
+    private fun stopLocked() {
+        val stoppedOwner = owner
+        val stoppedAccount = accountKey
+        runCatching { mediaPlayer?.stop() }
+        runCatching { mediaPlayer?.release() }
+        mediaPlayer = null
+        runCatching { vibrator?.cancel() }
+        vibrator = null
+        owner = null
+        accountKey = null
+        if (stoppedOwner != null) {
+            Log.i(TAG, "ring_stopped owner=$stoppedOwner account=$stoppedAccount")
+        }
+    }
+
+    private fun startTone(tone: ResolvedTone) {
+        runCatching {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            // Ring volume is the system's: never call setVolume here.
+            mediaPlayer = MediaPlayer().apply {
+                setAudioAttributes(attrs)
+                when (tone) {
+                    is ResolvedTone.FileTone -> setDataSource(tone.path)
+                    is ResolvedTone.UriTone -> setDataSource(appContext, Uri.parse(tone.uri))
+                }
+                isLooping = true
+                prepare()
+                start()
+            }
+        }.onFailure {
+            Log.w(TAG, "ring_tone_failed category=${it.javaClass.simpleName}")
+            runCatching { mediaPlayer?.release() }
+            mediaPlayer = null
+        }
+    }
+
+    private fun startVibration() {
+        val v = vibrator() ?: return
+        if (!v.hasVibrator()) return
+        runCatching {
+            val effect = VibrationEffect.createWaveform(VIBRATION_PATTERN, VIBRATION_REPEAT_FROM)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            v.vibrate(effect, attrs)
+            vibrator = v
+        }.onFailure {
+            Log.w(TAG, "ring_vibrate_failed category=${it.javaClass.simpleName}")
+        }
+    }
+
+    private fun vibrator(): Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+
+    private fun readEnvironment(): RingEnvironment {
+        val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val notifications = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val ringerMode = when (audio?.ringerMode) {
+            AudioManager.RINGER_MODE_VIBRATE -> RingerMode.VIBRATE
+            AudioManager.RINGER_MODE_SILENT -> RingerMode.SILENT
+            else -> RingerMode.NORMAL
+        }
+        val filter = when (notifications?.currentInterruptionFilter) {
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY -> InterruptionFilter.PRIORITY
+            NotificationManager.INTERRUPTION_FILTER_ALARMS -> InterruptionFilter.ALARMS
+            NotificationManager.INTERRUPTION_FILTER_NONE -> InterruptionFilter.NONE
+            else -> InterruptionFilter.ALL
+        }
+        return RingEnvironment(
+            ringerMode = ringerMode,
+            interruptionFilter = filter,
+            vibratorAvailable = runCatching { vibrator()?.hasVibrator() == true }.getOrDefault(true),
+        )
+    }
+
+    /**
+     * Asks Telecom to stop the SIM ringtone. The default dialer is allowed to
+     * call this even though the public API is annotated MODIFY_PHONE_STATE
+     * (TelecomServiceImpl uses enforcePermissionOrPrivilegedDialer); a
+     * non-default dialer gets a SecurityException, which we report rather
+     * than crash. Returns whether the request was accepted.
+     */
+    private fun silencePlatformRinger(): Boolean {
+        val tm = telecomManager ?: return false
+        val result = runCatching { tm.silenceRinger() }
+        return result.fold(
+            onSuccess = {
+                Log.i(TAG, "ring_platform_silence result=ok")
+                true
+            },
+            onFailure = {
+                Log.w(TAG, "ring_platform_silence result=refused category=${it.javaClass.simpleName}")
+                false
+            }
+        )
+    }
+
+    private fun toneToken(decision: RingDecision): String = when (val tone = decision.tone) {
+        null -> "none"
+        is ResolvedTone.FileTone -> "file:${File(tone.path).name}"
+        is ResolvedTone.UriTone -> tone.uri.substringBefore('?')
+    }
+
+    companion object {
+        private const val TAG = "EvenStevenRing"
+
+        // Ring cadence: ~1 s vibrate, ~1 s pause, repeating.
+        private val VIBRATION_PATTERN = longArrayOf(0, 1000, 1000)
+        private const val VIBRATION_REPEAT_FROM = 0
+    }
+}

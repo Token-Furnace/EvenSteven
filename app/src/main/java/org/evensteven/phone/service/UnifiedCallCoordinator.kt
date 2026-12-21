@@ -36,6 +36,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
+import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.data.routingPolicy
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.SimRepository
@@ -80,6 +81,8 @@ import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
@@ -149,6 +152,7 @@ class UnifiedCallCoordinator(
     private val simRepository: SimRepository,
     private val sipAccountRepository: SipAccountRepository,
     private val settingsRepository: SettingsRepository,
+    private val ringSettingsRepository: RingSettingsRepository,
     private val callLogRepository: UnifiedCallLogRepository,
     val glyphManager: NothingGlyphManager,
     private val voipMessageRepository: VoipMessageRepository? = null,
@@ -175,10 +179,19 @@ class UnifiedCallCoordinator(
     val emergencyDetector = AndroidEmergencyDetector(appContext)
     val sipTelecomHelper = SipTelecomHelper(appContext)
 
+    /**
+     * #844: the single incoming-ring owner for both transports. Plays the
+     * per-account tone/vibration resolved by the pure RingPolicy and is
+     * stopped on answer/decline/end. Declared before the cellular manager
+     * because that manager receives it.
+     */
+    val incomingRing = IncomingRingController(appContext, ringSettingsRepository)
+
     val cellularCallManager = CellularCallManager(
         context = appContext,
         simRepository = simRepository,
         settingsRepository = settingsRepository,
+        incomingRing = incomingRing,
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
         onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
@@ -444,6 +457,29 @@ class UnifiedCallCoordinator(
     )
 
     init {
+        // #844: one ring owner for SIP. Ring while the active SIP call is an
+        // incoming INVITE; stop on answer/decline/end (the phase changes) via
+        // the owner token. Cellular ringing is handled in CellularCallManager
+        // with the same controller.
+        scope.launch {
+            var ringOwner: String? = null
+            _sipActiveCall.collect { call ->
+                val incoming = call != null && call.isIncoming && call.phase == CallPhase.INCOMING
+                if (incoming && call != null) {
+                    val accountId = (call.lineId as? CallLineId.Sip)?.accountId.orEmpty()
+                    ringOwner = SIP_RING_OWNER_PREFIX + call.callId
+                    incomingRing.start(
+                        callOwner = ringOwner!!,
+                        transport = RingTransport.SIP,
+                        ringAccountKey = RingAccountKeys.sip(accountId),
+                        lineLabel = call.lineLabel,
+                    )
+                } else {
+                    ringOwner?.let { incomingRing.stop(it) }
+                    ringOwner = null
+                }
+            }
+        }
         // #56: actual audio-device sampling follows SIP call publication.
         // It starts when the first leg appears (the same _sipActiveCall /
         // _sipSecondaryLeg state that route reports update) and is released
@@ -2028,6 +2064,15 @@ class UnifiedCallCoordinator(
 
     // ---------------------------------------------------------------- SIP Call Control
 
+    /**
+     * #844: the platform asked to silence the ringer for [callId] (volume-down
+     * or the system call UI). Stops only that call's app ringtone/vibration.
+     */
+    fun onSipRingSilenced(callId: String?) {
+        if (callId.isNullOrBlank()) return
+        incomingRing.stop(SIP_RING_OWNER_PREFIX + callId)
+    }
+
     // #49/#706: single seam for the mid-call/answer audio-only verdict. Pinned
     // verdict wins (legacyDomain lambda never evaluated); only pin-null legacy
     // incoming/outgoing reads the live account domain. Pin-null has no INVITE
@@ -2044,6 +2089,8 @@ class UnifiedCallCoordinator(
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
+        // #844: the ring belongs to the INVITE; answering always ends it.
+        onSipRingSilenced(callId)
         // #55: never publish CONNECTING for an incoming call the engine no
         // longer holds live (remote cancelled / answered elsewhere but the
         // callback has not been processed into the snapshot yet).
@@ -2283,6 +2330,9 @@ class UnifiedCallCoordinator(
 
     private fun requestSipEnd(callId: String, cause: Int, reasonText: String? = null) {
         val owner = engine ?: return
+        // #844: a decline/hangup of a ringing INVITE stops the ring at once;
+        // waiting for the engine's end callback would keep it ringing.
+        onSipRingSilenced(callId)
         val connection = sipConnections[callId]
         sipEnds.request(
             callId, cause,
@@ -3534,6 +3584,9 @@ class UnifiedCallCoordinator(
 
     private companion object {
         const val TAG = "UnifiedCallCoordinator"
+
+        /** #844: owner-token prefix for the SIP incoming ring. */
+        const val SIP_RING_OWNER_PREFIX = "sip:"
 
         /** #55: ended-call tombstones retained (FIFO) to block resurrection. */
         const val ENDED_SIP_CALL_KEY_CAP = 64

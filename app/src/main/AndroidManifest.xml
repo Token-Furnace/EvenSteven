@@ -198,6 +198,17 @@
             android:name=".service.CallActionReceiver"
             android:exported="false" />
 
+        <!-- #844 lab/adb ring-mode hook. Explicit broadcasts only; the receiver
+             itself ignores everything unless this is a DEBUG build. -->
+        <receiver
+            android:name=".service.LabRingModeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.evensteven.phone.LAB_SET_RING_MODE" />
+                <action android:name="org.evensteven.phone.LAB_GET_RING_MODE" />
+            </intent-filter>
+        </receiver>
+
         <!-- Ensure Linphone's optional Firebase service is never merged (Zero GMS) -->
         <service
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
