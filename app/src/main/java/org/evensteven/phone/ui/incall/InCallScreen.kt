@@ -111,6 +111,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
@@ -1454,7 +1455,7 @@ internal fun PixelInCallScreen(
 }
 
 @Composable
-private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
+private fun VideoFailureBanner(failure: VideoFailure?, detail: SipFailureText? = null) {
     val textRes = when (failure) {
         VideoFailure.CAMERA_NOT_WORKING -> R.string.in_call_camera_failed
         VideoFailure.VIDEO_DISPLAY_ERROR -> R.string.in_call_video_display_failed
@@ -1462,14 +1463,11 @@ private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
         null -> return
     }
     val baseText = stringResource(textRes)
-    // #595 R4: only a parsed SIP code from a rejected upgrade is appended;
-    // the detail is bounded upstream and never raw engine/server text.
+    // #833 layout (Steve+Shri): the main line is exactly what the network
+    // reported and the code is the small line under it; the app's own
+    // wording is kept only when nothing was reported. #595 R4 privacy: the
+    // detail carries no Server header value and no raw engine text.
     val detailText = InCallLogic.videoFailureBannerDetail(failure, detail)
-    val text = if (detailText == null) {
-        baseText
-    } else {
-        stringResource(R.string.label_value_format, baseText, detailText)
-    }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.errorContainer,
@@ -1488,12 +1486,20 @@ private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
                 modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f)
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = detailText?.main ?: baseText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                detailText?.code?.let { code ->
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
+                    )
+                }
+            }
         }
     }
 }
