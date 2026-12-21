@@ -111,7 +111,7 @@ def validate(root):
     bridge_p = root / "scripts/build-tailscale-bridge.sh"
     settings_p = root / "settings.gradle.kts"
     manifest_p = root / "app/src/main/AndroidManifest.xml"
-    for p in (recipe_p, gradle_p, ci_p, lic_p, settings_p, manifest_p):
+    for p in (recipe_p, gradle_p, ci_p, lic_p, bridge_p, settings_p, manifest_p):
         ok(f"exists:{p.relative_to(root)}", p.is_file())
     if not all(c["ok"] for c in checks):
         return {"verdict": "FAIL", "checks": checks, "warnings": warns}

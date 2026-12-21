@@ -347,7 +347,44 @@ def _smuggle_lines(root, rel_dir):
 
 
 def source_files(root):
-    return sorted((Path(root) / SRC).rglob("*.kt"))
+    # Scan all of src/main (kotlin/ and java/ roots alike — a .java leak
+    # under src/main/java must not evade the purity scan, ccpump #813 c2-r1).
+    base = Path(root) / MODULE / "src/main"
+    return sorted(base.rglob("*.kt")) + sorted(base.rglob("*.java"))
+
+
+def _code_spans(text):
+    """Comment + string literal spans; build-shape needles must occur
+    outside them (ccpump #813 c2-r1 defect 1)."""
+    spans = list(_comment_spans(text))
+    ordered = sorted(spans)
+    ci = 0
+    n = len(text)
+    i = 0
+    while i < n:
+        while ci < len(ordered) and ordered[ci][1] <= i:
+            ci += 1
+        if ci < len(ordered) and ordered[ci][0] <= i < ordered[ci][1]:
+            i = ordered[ci][1]
+            continue
+        if text[i] in "\"'":
+            j = _skip_string_literal(text, i)
+            spans.append((i, j))
+            i = j
+            continue
+        i += 1
+    return spans
+
+
+def _found_outside(text, needle, spans):
+    start = 0
+    while True:
+        i = text.find(needle, start)
+        if i == -1:
+            return False
+        if not any(s <= i < e for s, e in spans):
+            return True
+        start = i + 1
 
 
 def problems(root):
@@ -395,16 +432,19 @@ def problems(root):
         # Build-shape checks run on comment-stripped code so a commented
         # mention cannot satisfy/spoof them (ccpump #813 c2-r2 defect 1).
         build_code = _strip_comments(build)
-        if "android.library" not in build_code:
+        spans = _code_spans(build)
+        if not _found_outside(build, "android.library", spans):
             out.append("engine-linphone build missing com.android.library")
-        if "kotlin.android" not in build_code:
+        if not _found_outside(build, "kotlin.android", spans):
             out.append("engine-linphone build missing kotlin.android")
-        if 'namespace = "org.evensteven.phone.sip"' not in build_code:
+        if not _found_outside(build, 'namespace = "org.evensteven.phone.sip"', spans):
             out.append("engine-linphone build namespace is not org.evensteven.phone.sip")
-        if "compileSdk = 36" not in build_code:
+        if not _found_outside(build, "compileSdk = 36", spans):
             out.append("engine-linphone build compileSdk is not 36")
-        if "minSdk = 26" not in build_code:
+        if not _found_outside(build, "minSdk = 26", spans):
             out.append("engine-linphone build minSdk is not 26")
+        # Absence checks stay fail-closed on comment-stripped code (string
+        # mentions count): a real .aar/compose declaration lives in strings.
         if "android.application" in build_code:
             out.append("engine-linphone build declares com.android.application (must be android-library)")
         for bad in ("compose", ".aar"):
@@ -420,12 +460,12 @@ def problems(root):
                 out.append(
                     f'engine-linphone build project dependency not whitelisted: project("{m.group(1)}")'
                 )
-        if "libs.linphone.sdk" not in build_code:
+        if not _found_outside(build, "libs.linphone.sdk", spans):
             out.append("engine-linphone build no longer declares libs.linphone.sdk")
         else:
             for exclude in ('exclude(group = "com.google.firebase")',
                              'exclude(group = "com.google.android.gms")'):
-                if exclude not in build_code:
+                if not _found_outside(build, exclude, spans):
                     out.append(
                         f"engine-linphone build linphone.sdk AAR missing {exclude}"
                     )
@@ -464,7 +504,7 @@ def problems(root):
         out.append("engine-linphone no longer declares class LinphoneEngine")
     app_src = root / "app/src"
     if app_src.is_dir():
-        for path in sorted(app_src.rglob("*.kt")):
+        for path in sorted(app_src.rglob("*.kt")) + sorted(app_src.rglob("*.java")):
             text = path.read_text(encoding="utf-8", errors="replace")
             if DECL.search(_strip_comments(text)):
                 out.append(f"moved type still declared in app: LinphoneEngine ({path.relative_to(root)})")

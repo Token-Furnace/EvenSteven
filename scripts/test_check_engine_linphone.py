@@ -572,6 +572,41 @@ class EngineLinphoneBoundary(unittest.TestCase):
         p.write_text(text.replace(old, new))
         self.assertEqual(eng.problems(self.root), [])
 
+    # ccpump #813 c2-r1 defects 1-3 ----------------------------------------
+    def test_raw_string_spoof_does_not_satisfy_build_shape(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        text = p.read_text()
+        text = text.replace(
+            'namespace = "org.evensteven.phone.sip"',
+            'namespace = "org.evensteven.phone.wrong"',
+        ).replace('exclude(group = "com.google.firebase")', "").replace(
+            'exclude(group = "com.google.android.gms")', ""
+        )
+        text += (
+            '\nval note = """namespace = "org.evensteven.phone.sip" '
+            'exclude(group = "com.google.firebase") '
+            'exclude(group = "com.google.android.gms")"""\n'
+        )
+        p.write_text(text)
+        self.assert_problem("namespace is not org.evensteven.phone.sip")
+
+    def test_java_source_leak_fails(self):
+        leak = self.root / "engine-linphone/src/main/java/org/evensteven/phone/sip/Leak.java"
+        leak.parent.mkdir(parents=True, exist_ok=True)
+        leak.write_text(
+            "package org.evensteven.phone.sip;\n"
+            "import androidx.compose.ui.Modifier;\n"
+            "class Leak { void f() { System.loadLibrary(\"x\"); } }\n"
+        )
+        self.assert_problem("AndroidX import")
+
+    def test_resurrected_java_class_fails(self):
+        self.resurrect(
+            "app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.java",
+            "package org.evensteven.phone.sip;\n\npublic class LinphoneEngine {}\n",
+        )
+        self.assert_problem("still declared in app")
+
     def test_resurrected_internal_class_fails(self):
         self.resurrect(
             "app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt",

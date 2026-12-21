@@ -267,6 +267,10 @@ class MutationTests(Case):
         )
         self.fails("gradle_excludes_firebase_gms")
 
+    def test_missing_bridge_script_fails(self):
+        (self.root / "scripts/build-tailscale-bridge.sh").unlink()
+        self.fails("exists:scripts/build-tailscale-bridge.sh")
+
     def test_char_literal_escape_does_not_desync_spans(self):
         # ccpump #813 c2-r2 defect 4: escaped char literals must not
         # desynchronise span tracking for later needles.
