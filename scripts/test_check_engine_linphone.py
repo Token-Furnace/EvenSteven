@@ -517,6 +517,29 @@ class EngineLinphoneBoundary(unittest.TestCase):
         self.append("settings.gradle.kts", '\ninclude (":engine-linphone")\n')
         self.assert_problem("without the engineFree guard")
 
+    # ccpump #813 bc2191e3 defects 2-4 -------------------------------------
+    def test_brace_in_string_does_not_extend_guard(self):
+        p = self.root / "settings.gradle.kts"
+        text = p.read_text()
+        text = text.replace(
+            '        include(":engine-baresip")\n        include(":engine-linphone")\n    }',
+            '        include(":engine-baresip")\n        println("{")\n    }\n    include(":engine-linphone")',
+        )
+        p.write_text(text)
+        self.assert_problem("without the engineFree guard")
+
+    def test_decl_mention_in_comment_stays_clean(self):
+        note = self.root / "app/src/main/java/org/evensteven/phone/sip/MigrationNote.kt"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text(
+            "package org.evensteven.phone.sip\n\n// class LinphoneEngine moved to :engine-linphone\n"
+        )
+        self.assertEqual(eng.problems(self.root), [])
+
+    def test_block_comment_compose_word_stays_clean(self):
+        self.append(ENGINE, "\n/* no compose here */\n")
+        self.assertEqual(eng.problems(self.root), [])
+
     def test_resurrected_internal_class_fails(self):
         self.resurrect(
             "app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt",

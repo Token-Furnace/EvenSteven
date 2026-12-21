@@ -133,6 +133,25 @@ def _strip_comments(text):
     return "".join(chars)
 
 
+def _skip_string_literal(text, i):
+    """Index just past the Kotlin string literal starting at i (normal or
+    raw triple-quoted), so brace counting never sees braces in strings."""
+    n = len(text)
+    if text.startswith('"""', i):
+        j = text.find('"""', i + 3)
+        return n if j == -1 else j + 3
+    j = i + 1
+    while j < n:
+        c = text[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c == '"':
+            return j + 1
+        j += 1
+    return n
+
+
 def _if_blocks(text):
     """[(condition, open_brace_index)] for every if (...) { in text."""
     blocks = []
@@ -174,7 +193,12 @@ def _inside_guard_block(text, index, cond_pred):
             continue
         depth = 1
         closed = False
-        for ch in text[open_b + 1:index]:
+        k = open_b + 1
+        while k < index:
+            ch = text[k]
+            if ch == '"':
+                k = _skip_string_literal(text, k)
+                continue
             if ch == "{":
                 depth += 1
             elif ch == "}":
@@ -182,6 +206,7 @@ def _inside_guard_block(text, index, cond_pred):
                 if depth == 0:
                     closed = True
                     break
+            k += 1
         if not closed and depth >= 1:
             return True
     # single-line if (cond) stmt; without braces the statement runs to ';'
@@ -324,10 +349,7 @@ def problems(root):
                 out.append(f"{rel}:{n}: app-layer import {line.strip()!r}")
         if ANDROIDX_TOKEN.search(text):
             out.append(f"{rel}: androidx reference")
-        for n, line in enumerate(text.splitlines(), 1):
-            stripped = line.strip()
-            if stripped.startswith("//"):
-                continue
+        for n, line in enumerate(_strip_comments(text).splitlines(), 1):
             if COMPOSE_TOKEN.search(line):
                 out.append(f"{rel}:{n}: compose reference")
         for token in FORBIDDEN_TOKENS:
@@ -415,13 +437,13 @@ def problems(root):
                 out.append("app/build.gradle.kts :engine-linphone dependency is not guarded by if (!engineFree)")
 
     core_text = "\n".join(texts)
-    if not DECL.search(core_text):
+    if not DECL.search(_strip_comments(core_text)):
         out.append("engine-linphone no longer declares class LinphoneEngine")
     app_src = root / "app/src"
     if app_src.is_dir():
         for path in sorted(app_src.rglob("*.kt")):
             text = path.read_text(encoding="utf-8", errors="replace")
-            if DECL.search(text):
+            if DECL.search(_strip_comments(text)):
                 out.append(f"moved type still declared in app: LinphoneEngine ({path.relative_to(root)})")
     for scope in SMUGGLE_SCOPES:
         for v in _smuggle_lines(root, scope):

@@ -147,6 +147,25 @@ def _strip_comments(text):
     return "".join(chars)
 
 
+def _skip_string_literal(text, i):
+    """Index just past the Kotlin string literal starting at i (normal or
+    raw triple-quote), so brace counting never sees braces in strings."""
+    n = len(text)
+    if text.startswith('"""', i):
+        j = text.find('"""', i + 3)
+        return n if j == -1 else j + 3
+    j = i + 1
+    while j < n:
+        c = text[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c == '"':
+            return j + 1
+        j += 1
+    return n
+
+
 def _if_blocks(text):
     """[(condition, open_brace_index)] for every if (...) { in text."""
     blocks = []
@@ -165,7 +184,7 @@ def _if_blocks(text):
             j += 1
         cond = text[i + 1:j]
         k = j + 1
-        while k < len(text) and text[k] in " \t":
+        while k < len(text) and text[k].isspace():
             k += 1
         if k < len(text) and text[k] == "{":
             blocks.append((cond, k))
@@ -181,7 +200,12 @@ def _inside_guard_block(text, index, cond_pred):
             continue
         depth = 1
         closed = False
-        for ch in text[open_b + 1:index]:
+        k = open_b + 1
+        while k < index:
+            ch = text[k]
+            if ch == '"':
+                k = _skip_string_literal(text, k)
+                continue
             if ch == "{":
                 depth += 1
             elif ch == "}":
@@ -189,6 +213,7 @@ def _inside_guard_block(text, index, cond_pred):
                 if depth == 0:
                     closed = True
                     break
+            k += 1
         if not closed and depth >= 1:
             return True
     for m in re.finditer(r"\bif\s*\(", text):
@@ -214,15 +239,33 @@ def _inside_guard_block(text, index, cond_pred):
             continue
         if m.start() >= index:
             continue
-        semi = text.find(";", k)
-        if semi == -1 or index < semi:
-            if "{" not in text[k:index]:
-                return True
+        # Brace-less if guards only its own logical line (paren-aware).
+        depth_paren = 0
+        end = k
+        while end < len(text):
+            ch = text[end]
+            if ch == "(":
+                depth_paren += 1
+            elif ch == ")":
+                depth_paren -= 1
+            elif ch in "\n;" and depth_paren <= 0:
+                break
+            end += 1
+        if k <= index < end and "{" not in text[k:index]:
+            return True
     return False
 
 
+_ABSENCE_FORMS = (
+    re.compile(r"\s*!\s*engineFree\s*"),
+    re.compile(r'\s*!\s*providers\s*\.\s*gradleProperty\s*\(\s*"engineFree"\s*\)\s*\.\s*isPresent\s*'),
+)
+
+
 def _absence_cond(cond):
-    return bool(ENGINE_FREE_ABSENCE.search(cond) or re.search(r"!engineFree\b", cond))
+    # Whole-condition match (parity with check_engine_linphone.py):
+    # `!engineFree || true` and the bare presence form must not pass.
+    return any(p.fullmatch(cond) for p in _ABSENCE_FORMS)
 
 
 def _inside_absence_guard(text, index):
@@ -343,13 +386,13 @@ def problems(root):
     if settings is None:
         out.append(f"missing {SETTINGS}")
     else:
-        include = 'include(":engine-baresip")'
         settings_code = _strip_comments(settings)
-        indexes = [m.start() for m in re.finditer(re.escape(include), settings_code)]
+        indexes = [m.start() for m in re.finditer(
+            r'include\s*\(\s*":engine-baresip"\s*\)', settings_code)]
         if not indexes:
             out.append("settings.gradle.kts does not include :engine-baresip at all")
         for index in indexes:
-            if not _inside_enginefree_guard(settings_code, index):
+            if not _inside_absence_guard(settings_code, index):
                 out.append("settings.gradle.kts includes :engine-baresip without the engineFree guard")
         if 'gradleProperty("engineFree")' not in settings:
             out.append("settings.gradle.kts has no engineFree property guard")

@@ -250,6 +250,23 @@ class MutationTests(Case):
         )
         self.fails("gradle_excludes_firebase_gms")
 
+    def test_gradle_exclude_nested_comment_fail(self):
+        # ccpump #813 bc2191e3: Kotlin block comments nest.
+        self.mutate(
+            "engine-linphone/build.gradle.kts",
+            'exclude(group = "com.google.firebase")',
+            '/* outer /* inner */ exclude(group = "com.google.firebase") */',
+        )
+        self.fails("gradle_excludes_firebase_gms")
+
+    def test_gradle_exclude_in_raw_string_fail(self):
+        self.mutate(
+            "engine-linphone/build.gradle.kts",
+            'exclude(group = "com.google.firebase")',
+            'val note = """exclude(group = "com.google.firebase")"""',
+        )
+        self.fails("gradle_excludes_firebase_gms")
+
     def test_gradle_excludes_commented_out_fail(self):
         # ccpump #813 c2: commented-out excludes must not satisfy the check.
         self.mutate(

@@ -227,6 +227,52 @@ class EngineFreeBoundary(unittest.TestCase):
         dup.write_text(f"{eng.LINPHONE_PROVIDER}\n", encoding="utf-8")
         self.assert_problem("duplicate provider service outside allowed roots")
 
+    # ccpump #813 c1 parity: containment must match check_engine_linphone.
+    def test_weakened_guard_condition_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(p.read_text().replace("if (!engineFree) {", "if (!engineFree || true) {"))
+        self.assert_problem("not guarded by if (!engineFree)")
+
+    def test_inverted_settings_guard_fails(self):
+        p = self.root / "settings.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                'if (!providers.gradleProperty("engineFree").isPresent) {',
+                'if (providers.gradleProperty("engineFree").isPresent) {',
+            )
+        )
+        self.assert_problem("without the engineFree guard")
+
+    def test_braceless_guard_swallow_fails(self):
+        p = self.root / "settings.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                'if (!providers.gradleProperty("engineFree").isPresent) {',
+                'if (!providers.gradleProperty("engineFree").isPresent) include(":engine-baresip")',
+            )
+        )
+        self.assert_problem("without the engineFree guard")
+
+    def test_allman_guard_stays_guarded(self):
+        p = self.root / "settings.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                'if (!providers.gradleProperty("engineFree").isPresent) {',
+                'if (!providers.gradleProperty("engineFree").isPresent)\n{',
+            )
+        )
+        self.assertEqual(eng.problems(self.root), [])
+
+    def test_brace_in_string_does_not_extend_guard(self):
+        p = self.root / "settings.gradle.kts"
+        text = p.read_text()
+        text = text.replace(
+            '        include(":engine-baresip")\n        include(":engine-linphone")\n    }',
+            '        println("{")\n    }\n    include(":engine-baresip")\n        include(":engine-linphone")\n    }',
+        )
+        p.write_text(text)
+        self.assert_problem("without the engineFree guard")
+
     def test_generated_build_service_copy_ignored(self):
         # ccpump #813 c1: post-build intermediates copies must not trip.
         gen = (

@@ -16,41 +16,74 @@ def top_scalar(text, key):
     return m.group(1) if m else None
 
 
-def strip_kotlin_comments(text):
-    """Blank // and /* */ comments (string-aware); commented-out excludes
-    must not satisfy the firebase/gms needle test (ccpump #813 c2)."""
-    out = []
+def _comment_string_spans(text):
+    """(start, end) spans of Kotlin comments (nesting-aware /* */, //) and
+    string/char literals. A needle only counts when an occurrence starts
+    outside every span, so commented-out or in-string excludes cannot
+    satisfy the firebase/gms test (ccpump #813 c2 + bc2191e3 review)."""
+    spans = []
+    n = len(text)
     i = 0
-    in_str = False
-    while i < len(text):
-        c = text[i]
-        if in_str:
-            out.append(c)
-            if c == "\\" and i + 1 < len(text):
-                out.append(text[i + 1])
-                i += 2
-                continue
-            if c == '"':
-                in_str = False
-            i += 1
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            if text.startswith('"""', i):
+                j = text.find('"""', i + 3)
+                j = n if j == -1 else j + 3
+            else:
+                j = i + 1
+                while j < n:
+                    if text[j] == "\\":
+                        j += 2
+                        continue
+                    if text[j] == '"':
+                        j += 1
+                        break
+                    j += 1
+            spans.append((i, min(j, n)))
+            i = j
             continue
-        if c == '"':
-            in_str = True
-            out.append(c)
-            i += 1
-        elif text.startswith("//", i):
-            while i < len(text) and text[i] != "\n":
-                out.append(" ")
-                i += 1
-        elif text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            end = len(text) if end == -1 else end + 2
-            out.extend("\n" if ch == "\n" else " " for ch in text[i:end])
-            i = end
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+        if ch == "'" and i + 1 < n:
+            j = i + 2 if text[i + 1] == "\\" else i + 2
+            if j < n and text[j] == "'":
+                spans.append((i, j + 1))
+                i = j + 1
+                continue
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j == -1 else j
+            spans.append((i, j))
+            i = j
+            continue
+        if text.startswith("/*", i):
+            depth = 1
+            j = i + 2
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth += 1
+                    j += 2
+                    continue
+                if text.startswith("*/", j):
+                    depth -= 1
+                    j += 2
+                    continue
+                j += 1
+            spans.append((i, min(j, n)))
+            i = j
+            continue
+        i += 1
+    return spans
+
+
+def _needle_outside_spans(text, needle, spans):
+    start = 0
+    while True:
+        i = text.find(needle, start)
+        if i == -1:
+            return False
+        if not any(s <= i < e for s, e in spans):
+            return True
+        start = i + 1
 
 
 def build_field(text, field):
@@ -235,8 +268,11 @@ def validate(root):
     # The Linphone SDK AAR moved module-side (:engine-linphone owns
     # libs.linphone.sdk and its firebase/gms excludes), so the excludes are
     # pinned on engine-linphone/build.gradle.kts, not app/build.gradle.kts.
-    module_gradle_code = strip_kotlin_comments(module_gradle)
-    gradle_exclude_missing = [n for n in gradle_exclude_needles if n not in module_gradle_code]
+    module_spans = _comment_string_spans(module_gradle)
+    gradle_exclude_missing = [
+        n for n in gradle_exclude_needles
+        if not _needle_outside_spans(module_gradle, n, module_spans)
+    ]
     manifest_needles = [
         'android:name="org.linphone.core.tools.firebase.FirebaseMessaging"\n'
         '            tools:node="remove" />'
