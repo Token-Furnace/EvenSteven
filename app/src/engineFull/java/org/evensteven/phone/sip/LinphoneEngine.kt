@@ -113,6 +113,15 @@ class LinphoneEngine(
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
+    // #834: native PCM tap. The bridge exists only while the tap is enabled
+    // AND the native library is packaged; per-call sinks attach when the
+    // captions pipeline starts. Default off: no bridge, no name change.
+    private var tapBridge: LinphoneTapBridge? = null
+    private val tapSinks = HashMap<String, PcmTapSink>()
+    // Calls whose AudioStream is running: a sink attached later binds now.
+    private val tapRunningKeys = HashSet<String>()
+    // One honest line per disabled episode instead of one per engine resolve.
+    private var tapUnavailableLogged = false
     // Media item (b): per-call listeners for camera/display failures. The
     // core listener does not receive these; they are Call-scoped. Attached
     // when a call enters [calls] and detached at termination.
@@ -812,6 +821,10 @@ class LinphoneEngine(
             runCatching { cancelBluetoothRetry() }
             runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             runCatching { encryptionTerminateRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
+            runCatching { tapBridge?.disable() }
+            tapBridge = null
+            tapSinks.clear()
+            tapRunningKeys.clear()
             runCatching { core.terminateAllCalls() }
             // Issue #755: this teardown ends every transport by lifetime, not policy.
             runCatching { diagnostics?.engineShutdown("linphone") }
@@ -1830,6 +1843,9 @@ class LinphoneEngine(
 
     override fun setMute(muted: Boolean) {
         core.setMicEnabled(!muted)
+        // #834 defence in depth: the NEAR tap copies nothing while muted
+        // (the app-side queue gates again before its ring).
+        tapBridge?.setNearMuted(muted)
     }
 
     override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.
@@ -2336,6 +2352,7 @@ class LinphoneEngine(
         when (state) {
             Call.State.IncomingReceived, Call.State.IncomingEarlyMedia -> {
                 if (storedKeyOf(call) != null) return
+                tapBridge?.forceSoftwareEc(call.nativePointer)
                 val key = UUID.randomUUID().toString()
                 calls[key] = call
                 attachCallListener(key, call)
@@ -2414,6 +2431,7 @@ class LinphoneEngine(
             }
 
             Call.State.OutgoingRinging -> {
+                tapBridge?.forceSoftwareEc(call.nativePointer)
                 keyOf(call)?.let { listener.onCallRinging(it, earlyMedia = false) }
             }
 
@@ -2423,6 +2441,12 @@ class LinphoneEngine(
 
             Call.State.Connected, Call.State.StreamsRunning -> {
                 val key = keyOf(call) ?: return
+                // #834: on resume the AudioStream is a fresh object; rebind.
+                if (state == Call.State.StreamsRunning) {
+                    tapRunningKeys.add(key)
+                    tapBridge?.setPaused(key, false)
+                }
+                bindTap(key, call)
                 // Issue #50: connected state is distinct from confirmed
                 // protection. The encryption verdict runs FIRST; only a
                 // Forward may publish first-connect or confirm a resume.
@@ -2482,6 +2506,9 @@ class LinphoneEngine(
                 // Local pause confirmed by the core. Remote pause is a
                 // different state (PausedByRemote) and stays remote-only.
                 val key = keyOf(call) ?: return
+                // #834: the AudioStream is stopped (and recreated) on hold.
+                tapRunningKeys.remove(key)
+                tapBridge?.unbind(key)
                 localPauseMarker.onPausedConfirmed(key)
                 listener.onSipLocalHoldChanged(key, true)
             }
@@ -2489,11 +2516,14 @@ class LinphoneEngine(
             Call.State.PausedByRemote -> {
                 val key = keyOf(call) ?: return
                 remoteHeldKeys.add(key)
+                // #834: media is not expected while the peer holds.
+                tapBridge?.setPaused(key, true)
                 listener.onRemoteHoldChanged(key, true)
             }
 
             Call.State.End, Call.State.Error -> {
                 val key = keyOf(call) ?: return
+                unbindTap(key)
                 val reason = endReasonText(call, message)
                 // Issue #532: an Error resolving a pending video upgrade is
                 // reported as an upgrade rejection too (reason surfacing);
@@ -2506,6 +2536,7 @@ class LinphoneEngine(
 
             Call.State.Released -> {
                 storedKeyOf(call)?.let { key ->
+                    unbindTap(key)
                     // #532: a bare Released used to collapse to the generic
                     // message and lose the final response. errorInfo is
                     // still on the call here, so keep the code+phrase.
@@ -2533,6 +2564,7 @@ class LinphoneEngine(
     }
 
     private fun finishCall(key: String, reason: String) {
+        unbindTap(key)
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
         bluetoothCycleByKey.remove(key)
@@ -2648,6 +2680,81 @@ class LinphoneEngine(
             h.startsWith("192.168.") ||
             h.startsWith("127.") ||
             Regex("""^172\.(1[6-9]|2\d|3[01])\.""").containsMatchIn(h)
+    }
+
+    // ------------------------------------------------------------------
+    // #834: native PCM tap (Linphone engine)
+    // ------------------------------------------------------------------
+
+    override fun setPcmTapEnabled(enabled: Boolean) {
+        val current = tapBridge != null
+        if (enabled == current) return
+        if (!enabled) {
+            val bridge = tapBridge ?: return
+            bridge.disable()
+            tapBridge = null
+            tapSinks.clear()
+            tapRunningKeys.clear()
+            tapUnavailableLogged = false
+            log("tap disabled engine=linphone category=tap")
+            return
+        }
+        val bridge = LinphoneTapBridge.create(core.nativePointer, logger = ::log)
+        if (bridge == null) {
+            // No native tap in this build (or registration refused): the
+            // stock echo canceller stays exactly as it is.
+            if (!tapUnavailableLogged) {
+                tapUnavailableLogged = true
+                log("tap unavailable engine=linphone category=tap")
+            }
+            return
+        }
+        tapBridge = bridge
+        bridge.enable()
+        // Device fact for the acceptance record: with a builtin (hardware)
+        // echo canceller the SDK may destroy the software EC slot at stream
+        // start unless a software EC is forced.
+        log("tap enabled engine=linphone builtinEc=${runCatching { core.hasBuiltinEchoCanceller() }.getOrDefault(false)} category=tap")
+    }
+
+    override fun setPcmTapSink(callKey: String, sink: PcmTapSink?) {
+        if (sink == null) {
+            tapSinks.remove(callKey)
+            tapBridge?.unbind(callKey)
+            tapBridge?.detachSink(callKey)
+            return
+        }
+        tapSinks[callKey] = sink
+        tapBridge?.attachSink(callKey, sink)
+        // The sink may attach after StreamsRunning (pipeline starts on
+        // Connected): bind now when the stream is already running.
+        val call = calls[callKey]
+        if (call != null && callKey in tapRunningKeys) bindTap(callKey, call)
+    }
+
+    private fun bindTap(key: String, call: Call) {
+        val bridge = tapBridge ?: return
+        if (!tapSinks.containsKey(key) || bridge.isBound(key)) return
+        val slot = bridge.bind(call.nativePointer, key)
+        if (slot >= 0) {
+            log("tap bound engine=linphone category=tap")
+        } else {
+            log("tap not bound engine=linphone reason=${tapReason(slot)} category=tap")
+        }
+    }
+
+    private fun unbindTap(key: String) {
+        tapRunningKeys.remove(key)
+        tapBridge?.unbind(key)
+    }
+
+    private fun tapReason(code: Int): String = when (code) {
+        -1 -> "no-stream"
+        -2 -> "no-ec-slot"
+        -3 -> "not-tap"
+        -4 -> "slot"
+        -5 -> "abi"
+        else -> "unknown"
     }
 
     private fun log(line: String) {

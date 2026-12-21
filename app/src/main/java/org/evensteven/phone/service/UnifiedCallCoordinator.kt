@@ -1403,6 +1403,11 @@ class UnifiedCallCoordinator(
     @Synchronized
     private fun ensureEngine(): SipEngine? {
         val existing = engine
+        // #834: keep the PCM tap availability in step with the captions
+        // settings on every resolution (no-op on engines without a tap). The
+        // EC filter name must be installed before a call's audio stream is
+        // created, so a settings change applies to the next call.
+        existing?.setPcmTapEnabled(captionsTapWanted())
         if (existing != null) {
             val availableEngines = engineFactoryRegistry.availableKinds
             val rawChoice = settingsRepository.current.sipEngineChoiceRaw
@@ -1495,6 +1500,7 @@ class UnifiedCallCoordinator(
             is SipEngineFactoryRegistry.CreateResult.Created -> {
                 val instance = created.engine
                 createdInstance = instance
+                instance.setPcmTapEnabled(captionsTapWanted())
                 engine = instance
                 _activeEngineKind.value = created.kind
                 engineInitError = null
@@ -1540,6 +1546,10 @@ class UnifiedCallCoordinator(
      * every consumer (strict routing error, engine-init status, settings UI).
      * Sanitized by construction: never the raw stored value or throwable text.
      */
+    /** #834: whether a call's captions pipeline (or the debug WAV tap) wants PCM. */
+    private fun captionsTapWanted(): Boolean =
+        settingsRepository.isCaptionsEnabled() || settingsRepository.isTranscriptTapEnabled()
+
     private fun surfaceEngineUnavailable() {
         val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
         engineInitError = msg
@@ -3614,6 +3624,9 @@ class UnifiedCallCoordinator(
         if (debugWav) transcriptTap.tapStarted(callKey)
         captionPipelines[callKey] = pipeline
         pipeline.start()
+        // #834: the engine seam feeds this call's pipeline (no-op for
+        // engines without a PCM tap).
+        engine?.setPcmTapSink(callKey, pipeline)
         // The spike marker tracks the DEBUG WAV tap only, not product captions.
         _transcriptTapActive.value = debugWav
     }
@@ -3624,6 +3637,9 @@ class UnifiedCallCoordinator(
         // dropped by the store's key check.
         pipeline.setGeneration(captionGeneration.incrementAndGet())
         pipeline.stop()
+        // Detach after stop: the pipeline rejects late frames itself, and
+        // the engine can release its native binding for this call.
+        engine?.setPcmTapSink(callKey, null)
         transcriptTap.tapStopped(callKey)
         if (captionPipelines.isEmpty()) {
             _transcriptTapActive.value = false

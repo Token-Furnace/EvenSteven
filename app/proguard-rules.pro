@@ -13,3 +13,7 @@
 -keep class go.** { *; }
 -dontwarn org.evensteven.tsbridge.**
 -dontwarn go.**
+
+# Issue #834: JNI bridge of the Linphone PCM tap. libevensteven_tap.so resolves
+# these class/method names at runtime, so R8 must not rename or strip them.
+-keep class org.evensteven.phone.sip.LinphoneTapNative { *; }

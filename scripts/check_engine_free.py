@@ -80,9 +80,9 @@ def _guard_window(text, needle, before=400):
     return False
 
 
-def _inside_baresip_native_guard(text, index):
-    """True when index sits inside an `if (.. baresipNative ..) {` block."""
-    guard = re.compile(r"if\s*\([^)]*\bbaresipNative\b[^)]*\)\s*\{")
+def _inside_if_guard(text, index, token):
+    """True when index sits inside an `if (.. token ..) {` block."""
+    guard = re.compile(r"if\s*\([^)]*\b" + re.escape(token) + r"\b[^)]*\)\s*\{")
     saw_guard = False
     for m in guard.finditer(text):
         if m.start() >= index:
@@ -100,7 +100,7 @@ def _inside_baresip_native_guard(text, index):
                     break
         if not closed and depth >= 1:
             return True
-    single = re.compile(r"if\s*\([^)]*\bbaresipNative\b[^)]*\)\s*(?!\{)")
+    single = re.compile(r"if\s*\([^)]*\b" + re.escape(token) + r"\b[^)]*\)\s*(?!\{)")
     for m in single.finditer(text):
         if m.start() >= index:
             continue
@@ -111,7 +111,7 @@ def _inside_baresip_native_guard(text, index):
     if saw_guard:
         return False
     window_start = max(0, index - 400)
-    j = text.rfind("baresipNative", window_start, index)
+    j = text.rfind(token, window_start, index)
     if j >= 0:
         seg = text[j:index]
         net = seg.count("{") - seg.count("}")
@@ -182,12 +182,17 @@ def problems(root):
         if "merges +=" not in app_build or str(SERVICE_REL) not in app_build:
             out.append("app/build.gradle.kts does not merge the provider service files")
         for m in re.finditer(r"jniLibs\.srcDir\(", app_build):
-            if not _inside_baresip_native_guard(app_build, m.start()):
+            if not _inside_if_guard(app_build, m.start(), "baresipNative"):
                 line_no = app_build.count("\n", 0, m.start()) + 1
                 out.append(
                     f"app/build.gradle.kts:{line_no}: "
                     "jniLibs.srcDir outside the baresipNative guard"
                 )
+        # #834: the app's only native CMake module (Linphone PCM tap) must
+        # never be configured for an engine-free build.
+        for m in re.finditer(r"src/main/cpp/CMakeLists\.txt", app_build):
+            if not _inside_if_guard(app_build, m.start(), "engineFree"):
+                out.append("app/build.gradle.kts: native CMake path is not guarded by engineFree")
         build_lines = app_build.splitlines()
         for n, line in enumerate(build_lines, 1):
             if "pickFirst" in line:

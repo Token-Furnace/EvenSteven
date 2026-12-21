@@ -32,6 +32,12 @@ val engineFree = providers.gradleProperty("engineFree").isPresent
 // engine-free build never reads it.
 val baresipNative = providers.gradleProperty("baresipNative").isPresent
 
+// #834: opt-in staging of the Linphone PCM tap native library
+// (app/src/main/cpp). Like baresipNative this is an optional native payload:
+// the default and engine-free builds never configure CMake, and the engine
+// tap is simply unavailable at runtime (fail-closed).
+val linphoneTapNative = providers.gradleProperty("linphoneTapNative").isPresent
+
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
 // Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
@@ -185,6 +191,18 @@ android {
                 abiFilters += shippedAbis
             }
         }
+        if (!engineFree && linphoneTapNative) {
+            externalNativeBuild {
+                cmake {
+                    // Follow shippedAbis, including the debug x86_64 overlay
+                    // that rewrites the shippedAbis literal on the builder.
+                    abiFilters += shippedAbis
+                    // Pure C sources: no STL is linked, so AGP does not add a
+                    // second libc++_shared.so next to the AAR's copy.
+                    arguments += "-DANDROID_STL=none"
+                }
+            }
+        }
     }
 
     if (enableAbiSplits) {
@@ -274,6 +292,33 @@ android {
                 // an engine-free build has neither the classes nor modules
                 // they compile against.
                 java.srcDir("src/engineFullTest/java")
+            }
+        }
+    }
+
+    if (!engineFree && linphoneTapNative) {
+        // #834: the only Gradle-built native module. The property is the
+        // single switch: without it AGP's C++ model never activates.
+        // The NDK comes from the environment both on the builder (es-ship
+        // sources the versioned SDK) and in CI (ANDROID_NDK_HOME is exported
+        // for the Go bridge). ndkPath and ndkVersion must agree, so the
+        // version is read from the NDK's own source.properties.
+        val ndkHome = System.getenv("ANDROID_NDK_HOME")
+        if (!ndkHome.isNullOrBlank()) {
+            ndkPath = ndkHome
+            val revision = file("$ndkHome/source.properties")
+                .takeIf { it.isFile }
+                ?.readLines()
+                ?.firstOrNull { it.startsWith("Pkg.Revision") }
+                ?.substringAfter("=")
+                ?.trim()
+            if (!revision.isNullOrBlank()) ndkVersion = revision
+        }
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                // The versioned builder SDK ships CMake 3.31.6.
+                version = "3.31.6"
             }
         }
     }
@@ -427,9 +472,10 @@ androidComponents.beforeVariants { variant ->
 //
 // Boundary: libraries *generated during* the build (externalNativeBuild
 // outputs, custom transforms that synthesise .so files) do not exist before
-// compilation and cannot be inspected here; this repo has none. Those stay
-// covered by the final APK gate (scripts/verify-16k-apk.py) wired as a
-// required job in .github/workflows/android-ci.yml.
+// compilation and cannot be inspected here; the #834 Linphone tap .so
+// (-PlinphoneTapNative) is such an output. Those stay covered by the final
+// APK gate (scripts/verify-16k-apk.py) wired as a required job in
+// .github/workflows/android-ci.yml.
 // ---------------------------------------------------------------------------
 androidComponents.onVariants { variant ->
     if (engineFree) {
