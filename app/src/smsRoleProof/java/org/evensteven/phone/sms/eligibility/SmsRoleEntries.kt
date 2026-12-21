@@ -38,6 +38,9 @@ internal enum class EntryRefusal {
     UNIMPLEMENTED,
 }
 
+/** inspect() answer: the refusal plus the gate throwable when the role check itself failed. */
+internal data class EntryRefusalResult(val refusal: EntryRefusal, val gateError: Throwable? = null)
+
 internal enum class SmsRoleEntry(
     private val expectedAction: String,
     private val expectedType: String? = null,
@@ -53,17 +56,17 @@ internal enum class SmsRoleEntry(
         return if (needsMessagingScheme) intent.scheme in MESSAGING_SCHEMES else intent.data == null
     }
 
-    fun inspect(intent: Intent?, role: SmsRoleGate, log: (String) -> Unit = {}): EntryRefusal {
-        if (!matches(intent)) return EntryRefusal.WRONG_INTENT
+    fun inspect(intent: Intent?, role: SmsRoleGate, log: (String) -> Unit = {}): EntryRefusalResult {
+        if (!matches(intent)) return EntryRefusalResult(EntryRefusal.WRONG_INTENT)
         val held = try {
             role.isSmsRoleHeld()
         } catch (e: RuntimeException) {
             log.logSafely("GATE_EXCEPTION category=role_entry gate=${e.javaClass.simpleName}")
-            return EntryRefusal.ROLE_REQUIRED
+            return EntryRefusalResult(EntryRefusal.ROLE_REQUIRED, e)
         }
-        if (held) return EntryRefusal.UNIMPLEMENTED
+        if (held) return EntryRefusalResult(EntryRefusal.UNIMPLEMENTED)
         log.logSafely("ROLE_LOST category=role_entry")
-        return EntryRefusal.ROLE_REQUIRED
+        return EntryRefusalResult(EntryRefusal.ROLE_REQUIRED)
     }
 
     private companion object {
@@ -77,6 +80,7 @@ private fun Context.inspect(entry: SmsRoleEntry, intent: Intent?) {
 }
 
 class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
+
     override fun onReceive(context: Context, intent: Intent) {
         val mmsId = FlightSmsRxRecorder.nextMmsId()
         val deliverMono = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
@@ -89,7 +93,7 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
         )
         val pending = runCatching { goAsync() }.getOrDefault(null)
         val refusal = SmsRoleEntry.MMS.inspect(intent, org.evensteven.phone.sms.AndroidSmsRoleGate(context), smsRoleLogger)
-        when (refusal) {
+        when (refusal.refusal) {
             EntryRefusal.WRONG_INTENT -> {
                 FlightSmsRxRecorder.emit(
                     org.evensteven.flightrecorder.MmsRxCode.EXIT_NOT_WAP_PUSH,
@@ -103,11 +107,13 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
                 return
             }
             EntryRefusal.ROLE_REQUIRED -> {
-                val gateError = runCatching { org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld() }.exceptionOrNull()
+                // One terminal, then exit: no fallthrough into QUEUED/WORKER_START and no
+                // second role check inside MmsLive.arrived for this delivery (spec B.5).
+                val gateError = refusal.gateError
                 if (gateError != null) {
                     FlightSmsRxRecorder.emit(
                         org.evensteven.flightrecorder.MmsRxCode.EXIT_GATE_EXCEPTION,
-                        f = FlightSmsRxRecorder.exceptionFields(gateError),
+                        f = FlightSmsRxRecorder.exceptionFields(gateError).plus("category" to "role_entry"),
                         id = mmsId,
                     )
                 } else {
@@ -117,24 +123,29 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
                         id = mmsId,
                     )
                 }
+                mmsFinishPending(pending, intent, mmsId, deliverMono)
+                return
             }
             EntryRefusal.UNIMPLEMENTED -> Unit
         }
         context.logMmsDescriptorOutcome(intent)
         val app = context.applicationContext
+        // Measured, after the delivery is actually queued (spec B.5 QUEUED row).
+        val queued = mmsInFlight.incrementAndGet()
         FlightSmsRxRecorder.emit(
             org.evensteven.flightrecorder.MmsRxCode.QUEUED,
-            f = mapOf("queue_length" to 0),
-            id = mmsId,
-        )
-        FlightSmsRxRecorder.emit(
-            org.evensteven.flightrecorder.MmsRxCode.WORKER_START,
-            f = mapOf("wait_in_queue_ms" to 0),
+            f = mapOf("queue_length" to queued),
             id = mmsId,
         )
         Thread {
             FlightSmsRxRecorder.bindRxId(mmsId)
             FlightSmsRxRecorder.bindDeliverMono(deliverMono)
+            val waitMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.MmsRxCode.WORKER_START,
+                f = mapOf("wait_in_queue_ms" to waitMs),
+                id = mmsId,
+            )
             try { MmsLive.arrived(app, intent) } catch (e: Exception) {
                 FlightSmsRxRecorder.emit(
                     org.evensteven.flightrecorder.MmsRxCode.EXIT_EXCEPTION,
@@ -143,6 +154,7 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
                 )
                 MmsLive.log("PUSH category=${e.javaClass.simpleName}")
             } finally {
+                mmsInFlight.decrementAndGet()
                 val totalMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
                 FlightSmsRxRecorder.emit(
                     org.evensteven.flightrecorder.MmsRxCode.FINISHED,
@@ -157,6 +169,14 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
                 pending?.finish()
             }
         }.start()
+        // This thread's delivery bookkeeping is done; clear so the next main-thread
+        // delivery cannot inherit this id (spec B.5).
+        FlightSmsRxRecorder.clearRxId()
+        FlightSmsRxRecorder.clearDeliverMono()
+    }
+
+    companion object {
+        val mmsInFlight = java.util.concurrent.atomic.AtomicInteger(0)
     }
 }
 

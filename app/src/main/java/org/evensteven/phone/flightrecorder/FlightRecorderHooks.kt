@@ -175,7 +175,6 @@ object FlightRecorderHooks {
     @Volatile private var lastRxMonoMs: Long? = null
     @Volatile private var lastTxOkMonoMs: Long? = null
     @Volatile private var lastBeatMonoMs: Long = 0L
-    @Volatile private var deliverNotePending: Boolean = false
     @Volatile private var processStartRecorded: Boolean = false
 
     private val procPowerRing = ArrayDeque<Map<String, Any?>>()
@@ -190,16 +189,35 @@ object FlightRecorderHooks {
     fun record(e: FlightEvent) {
         if (!recording) return
         val w = writer ?: return
+        val isRx = e.src == FlightSource.SMS_RX
+        if (isRx && e.code != SmsRxCode.DELIVER_INTENT) buildStateRecord("sms-rx")
+        else if (isStateTrigger(e)) buildStateRecord("event")
         w.offer(e.copy(seq = 0L))
+        if (isRx && e.code == SmsRxCode.DELIVER_INTENT) buildStateRecord("sms-deliver")
         afterRecorded(e)
+    }
+
+    /** Boot id consistent across every record: BOOT_COUNT first, derived id only as fallback (spec B.2). */
+    fun currentBootId(): Long {
+        val p = platform ?: testPlatform
+        if (p != null) return p.bootId()
+        val deltaMs = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
+        return kotlin.math.round(deltaMs / 10000.0).toLong()
+    }
+
+    /** The recorder loop as an android Handler, for registrations that take one (never main). */
+    fun recorderHandler(): android.os.Handler? {
+        val l = loop ?: return null
+        val p = platform ?: testPlatform ?: return null
+        return p.handlerFor(l)
     }
 
     /** The SMS_DELIVER arrival, stamped by the receive path first thing in onReceive. */
     fun noteSmsRxDeliver(monoMs: Long) {
         if (!recording) return
         lastRxMonoMs = monoMs
-        deliverNotePending = true
-        scheduleStateRecord()
+        // No state record here: DELIVER_INTENT's own record() builds it inline right
+        // after the offer, so the intent's first line is never raced by a heartbeat.
     }
 
     // ------------------------------------------------------------- lifecycle
@@ -217,10 +235,14 @@ object FlightRecorderHooks {
             pid = p.pid(),
             sequenceStore = FileSequenceStore(File(dir, "seq.store")),
             clock = FlightClock { p.nowWallMs() },
+            monoClock = { p.nowMonoMs() },
             fsync = FlightFsync.real,
             caps = FlightCaps.DEFAULT,
         ).also { it.start() }
         lastBeatMonoMs = p.nowMonoMs()
+        // Nothing-arrived case: sinceRxMs starts at recorder start so QUIET can fire
+        // before the first SMS was ever recorded (spec B.7).
+        lastRxMonoMs = p.nowMonoMs()
         heartbeatCancellable = l.postDelayed({ beat() }, HEARTBEAT_MS)
 
         recording = true
@@ -303,13 +325,12 @@ object FlightRecorderHooks {
             f = f,
         )
         val w = writer ?: return
+        if (isStateTrigger(e)) buildStateRecord("event") // inline before the offer: ordering is deterministic
         w.offer(e)
         afterRecorded(e)
     }
 
     private fun afterRecorded(e: FlightEvent) {
-        val coveredByNote = (e.src == FlightSource.SMS_RX) && deliverNotePending
-        if (coveredByNote) deliverNotePending = false
         when {
             e.src == FlightSource.SMS_RX && e.code == SmsRxCode.DELIVER_INTENT -> {
                 lastRxMonoMs = e.mono
@@ -318,31 +339,32 @@ object FlightRecorderHooks {
         }
         if (e.src == FlightSource.PROC || e.src == FlightSource.POWER) {
             synchronized(procPowerRing) {
-                procPowerRing.addLast(
-                    mapOf(
-                        "src" to e.src.wire,
-                        "code" to e.code.toString(),
-                        "wall" to e.wall,
-                        "mono" to e.mono,
-                    )
-                )
+                procPowerRing.addLast(eventSummary(e))
                 while (procPowerRing.size > PROC_POWER_KEPT) procPowerRing.removeFirst()
             }
         }
-        if (!coveredByNote && isStateTrigger(e)) scheduleStateRecord()
     }
+
+    /** One proc/power event in full (spec B.7 QUIET carries the last five, complete). */
+    private fun eventSummary(e: FlightEvent): Map<String, Any?> = mapOf(
+        "v" to e.v,
+        "seq" to e.seq,
+        "wall" to e.wall,
+        "mono" to e.mono,
+        "boot" to e.boot,
+        "pid" to e.pid,
+        "src" to e.src.wire,
+        "code" to e.code.toString(),
+        "sub" to e.sub,
+        "slot" to e.slot,
+        "id" to e.id,
+        "f" to e.f,
+    )
 
     private fun isStateTrigger(e: FlightEvent): Boolean = when {
-        e.src == FlightSource.SMS_RX || e.src == FlightSource.RADIO_SERVICE ||
-            e.src == FlightSource.POWER || e.src == FlightSource.PROC -> true
+        e.src == FlightSource.RADIO_SERVICE || e.src == FlightSource.POWER || e.src == FlightSource.PROC -> true
         e.src == FlightSource.RECORDER && e.code == RecorderCode.PROCESS_START -> true
         else -> false
-    }
-
-    private fun scheduleStateRecord() {
-        val l = loop ?: return
-        if (!recording) return
-        l.post { buildStateRecord("event") }
     }
 
     private fun emitRadioService(summary: FlightServiceSummary, regInfos: List<FlightRegInfo>, changed: Boolean) {
@@ -523,10 +545,9 @@ object FlightRecorderHooks {
         val anr = info.reason == android.app.ApplicationExitInfo.REASON_ANR
         val tombstone = info.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
         if (!anr && !tombstone) return null
-        val name = "traces/exit-${info.timestamp}-${info.pid}.trace"
+        val name = "exit-${info.timestamp}-${info.pid}.trace"
         val file = File(p.filesDir, name)
         try {
-            file.parentFile?.mkdirs()
             file.writeBytes(bytes)
         } catch (t: Throwable) {
             return null

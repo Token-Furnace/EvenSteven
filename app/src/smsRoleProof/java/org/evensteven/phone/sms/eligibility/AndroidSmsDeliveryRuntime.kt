@@ -39,7 +39,8 @@ internal fun deliverOnAndroid(
     log: (String) -> Unit = smsRoleLogger,
 ) {
     val role = AndroidSmsRoleGate(context)
-    when (role.checkHeld("delivery_runtime", log)) {
+    val gate = role.checkHeldWithError("delivery_runtime", log)
+    when (gate.check) {
         GateCheck.HELD -> Unit
         GateCheck.ROLE_LOST -> {
             log.logSafely("ROLE_LOST category=delivery_runtime")
@@ -47,7 +48,10 @@ internal fun deliverOnAndroid(
             return
         }
         GateCheck.EXCEPTION -> {
-            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.EXIT_GATE_EXCEPTION, f = mapOf("stage" to "delivery_runtime"))
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.SmsRxCode.EXIT_GATE_EXCEPTION,
+                f = FlightSmsRxRecorder.exceptionFields(gate.error).plus("stage" to "delivery_runtime"),
+            )
             return // gate_exception already logged
         }
     }
@@ -117,24 +121,20 @@ internal fun deliverOnAndroid(
             store, journal, gateway, role, log = log,
             alertMode = smsAlertModeFor(context),
         ) { _tag ->
+            // Pure alert posting; the single ALERT_POSTED/ALERT_SUPPRESSED record is
+            // DurableSmsDelivery's one-per-decision emit (spec B.5).
             when (role.checkHeld("delivery_runtime", log)) {
                 GateCheck.HELD -> {
                     val posted = postCarrierSmsAlert(context, complete)
-                    if (posted) {
-                        FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.ALERT_POSTED)
-                    } else {
-                        FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "notification_permission_off_or_channel_blocked"))
-                    }
-                    posted
+                    if (posted) AlertOutcome.Posted
+                    else AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
                 }
                 GateCheck.ROLE_LOST -> {
                     log.logSafely("ROLE_LOST category=delivery_runtime")
-                    FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "role_lost"))
-                    false
+                    AlertOutcome.Suppressed("role_lost")
                 }
                 GateCheck.EXCEPTION -> {
-                    FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "gate_exception"))
-                    false // gate_exception already logged
+                    AlertOutcome.Suppressed("gate_exception")
                 }
             }
         }.deliver(complete)

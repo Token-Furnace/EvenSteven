@@ -34,7 +34,7 @@ class FlightSegmentRing(
         directory.mkdirs()
         var file = currentFile
         if (file == null || currentBoot != boot ||
-            file.length() + line.length + 1 > FlightCaps.SEGMENT_MAX_BYTES
+            file.length() + line.toByteArray(Charsets.UTF_8).size + 1 > FlightCaps.SEGMENT_MAX_BYTES
         ) {
             file = segmentFile(boot, firstSeq)
             currentBoot = boot

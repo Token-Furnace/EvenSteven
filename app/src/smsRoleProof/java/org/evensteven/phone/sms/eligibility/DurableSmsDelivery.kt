@@ -18,6 +18,12 @@ import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 internal enum class DeliveryStatus { STORED, DUPLICATE, HELD_UNCERTAIN, ROLE_LOST }
 internal data class DurableDeliveryResult(val status: DeliveryStatus, val alerted: Boolean = false)
 
+/** One alert decision: posted, or suppressed with its single reason (spec B.5 one record per decision). */
+internal sealed interface AlertOutcome {
+    data object Posted : AlertOutcome
+    data class Suppressed(val reason: String) : AlertOutcome
+}
+
 /**
  * A1565's durable provider acknowledgment and pre-post alert decision, keyed
  * by a wire identity. The attempt survives an uncertain provider write.
@@ -129,7 +135,7 @@ internal class DurableSmsDelivery(
     // alertMode precedes postSavedAlert so trailing-lambda call sites keep
     // binding the lambda to postSavedAlert.
     private val alertMode: InboundAlertMode = InboundAlertMode.ALL,
-    private val postSavedAlert: (String) -> Boolean,
+    private val postSavedAlert: (String) -> AlertOutcome,
 ) {
     fun deliver(complete: IntakeOutcome.Complete): DurableDeliveryResult {
         if (!roleHeld("delivery")) {
@@ -150,6 +156,7 @@ internal class DurableSmsDelivery(
         val assembled = complete.message
         val receipt = journal.reserve(identity, assembled.completedAt.coerceAtLeast(1))
         if (receipt.providerId != null) {
+            FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: reserve() already emitted the terminal
             return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
         }
         val message = StoredMessage(
@@ -228,6 +235,23 @@ internal class DurableSmsDelivery(
             return roleLost(identity)
         }
         if (verifiedId == null || verifiedId <= 0) {
+            // Every early return gets its own terminal code (spec B.5). Paths that
+            // already emitted a terminal get none extra: emit() suppresses a second
+            // terminal on this delivery.
+            val reason = when {
+                receipt.attempted && verifiedId == null -> "attempted_find_null"
+                verifiedId != null && verifiedId <= 0 -> "inserted_id_invalid"
+                else -> "no_provider_row"
+            }
+            FlightSmsRxRecorder.emit(
+                SmsRxCode.EXIT_HELD_UNCERTAIN,
+                f = mapOf(
+                    "reason" to reason,
+                    "provider_id" to verifiedId,
+                    "wire_identity" to identity,
+                    "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
+                ),
+            )
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         FlightSmsRxRecorder.emit(
@@ -248,24 +272,39 @@ internal class DurableSmsDelivery(
 
         val contactOutcome = complete.contact.toSenderContactOutcome()
         val allowedByPolicy = complete.alertAllowed && decideInboundAlert(alertMode, contactOutcome)
-        if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT && !allowedByPolicy) {
+        // Exactly one ALERT_SUPPRESSED (or ALERT_POSTED) per decision (spec B.5).
+        var suppressReason: String? = null
+        if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.SUPPRESSED) {
+            suppressReason = "duplicate"
+        } else if (!allowedByPolicy) {
             log.logSafely("inbound_alert_suppressed mode=$alertMode outcome=$contactOutcome")
+            suppressReason = policySuppressReason(alertMode, contactOutcome)
+        }
+        var alerted = false
+        if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT && allowedByPolicy) {
+            if (!roleHeld("delivery")) {
+                suppressReason = "role_lost"
+            } else {
+                val outcome = try {
+                    postSavedAlert(identity)
+                } catch (e: RuntimeException) {
+                    FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: the single ALERT_SUPPRESSED below carries the reason
+                    AlertOutcome.Suppressed("alert_post_failed")
+                }
+                when (outcome) {
+                    AlertOutcome.Posted -> {
+                        FlightSmsRxRecorder.emit(SmsRxCode.ALERT_POSTED)
+                        alerted = true
+                    }
+                    is AlertOutcome.Suppressed -> suppressReason = outcome.reason
+                }
+            }
+        }
+        if (!alerted && suppressReason != null) {
             FlightSmsRxRecorder.emit(
                 SmsRxCode.ALERT_SUPPRESSED,
-                f = mapOf("reason" to policySuppressReason(alertMode, contactOutcome)),
+                f = mapOf("reason" to suppressReason),
             )
-        }
-        val alerted = acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT &&
-            allowedByPolicy && roleHeld("delivery") && try {
-            postSavedAlert(identity)
-        } catch (e: RuntimeException) {
-            FlightSmsRxRecorder.emit(SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "alert_post_failed", "exception" to e.javaClass.name))
-            false
-        }
-        if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.SUPPRESSED) {
-            FlightSmsRxRecorder.emit(SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "duplicate"))
-        } else if (!alerted && acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT && allowedByPolicy) {
-            FlightSmsRxRecorder.emit(SmsRxCode.ALERT_SUPPRESSED, f = mapOf("reason" to "alert_post_failed_or_role_lost"))
         }
         FlightSmsRxRecorder.emit(
             SmsRxCode.STORED,
@@ -297,6 +336,7 @@ internal class DurableSmsDelivery(
     private fun roleLost(identity: String?, logRoleLost: Boolean = false): DurableDeliveryResult {
         if (identity != null) journal.suppressAlert(identity)
         if (logRoleLost) log.logSafely("ROLE_LOST category=delivery")
+        FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: callers emit the terminal before roleLost()
         return DurableDeliveryResult(DeliveryStatus.ROLE_LOST)
     }
 }
@@ -312,15 +352,28 @@ internal fun ((String) -> Unit).logSafely(line: String) {
 
 internal enum class GateCheck { HELD, ROLE_LOST, EXCEPTION }
 
+/** checkHeld answer plus the throwable of the failed role check, for EXIT_GATE_EXCEPTION fields (spec B.5). */
+internal data class GateCheckResult(val check: GateCheck, val error: Throwable? = null)
+
 internal fun SmsRoleGate.checkHeld(category: String, log: (String) -> Unit): GateCheck = try {
     if (isSmsRoleHeld()) GateCheck.HELD else GateCheck.ROLE_LOST
 } catch (e: RuntimeException) {
     log.logSafely("GATE_EXCEPTION category=$category gate=${e.javaClass.simpleName}")
+    FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: the caller emits EXIT_GATE_EXCEPTION
     GateCheck.EXCEPTION
+}
+
+internal fun SmsRoleGate.checkHeldWithError(category: String, log: (String) -> Unit): GateCheckResult = try {
+    if (isSmsRoleHeld()) GateCheckResult(GateCheck.HELD) else GateCheckResult(GateCheck.ROLE_LOST)
+} catch (e: RuntimeException) {
+    log.logSafely("GATE_EXCEPTION category=$category gate=${e.javaClass.simpleName}")
+    FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: the caller emits EXIT_GATE_EXCEPTION
+    GateCheckResult(GateCheck.EXCEPTION, e)
 }
 
 internal fun SmsRoleGate.isHeld(): Boolean = try {
     isSmsRoleHeld()
 } catch (_: RuntimeException) {
+    FlightSmsRxRecorder.totalMsSinceDeliver() // recorder touch: silent fail-closed gate read
     false
 }

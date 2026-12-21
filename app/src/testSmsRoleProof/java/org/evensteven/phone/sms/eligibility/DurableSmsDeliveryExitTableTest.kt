@@ -74,7 +74,7 @@ class DurableSmsDeliveryExitTableTest {
         store, SqliteDeliveryJournal(journalDb), gateway, SmsRoleGate { roleHeld() },
         log = {},
         alertMode = InboundAlertMode.ALL,
-    ) { false }
+    ) { AlertOutcome.Posted }
 
     @Test
     fun storedExit() {

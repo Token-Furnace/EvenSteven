@@ -1,5 +1,6 @@
 package org.evensteven.phone.flightrecorder
 
+import android.os.Handler
 import java.io.File
 
 /**
@@ -131,6 +132,9 @@ interface FlightPlatform {
     fun nowMonoMs(): Long
     fun bootId(): Long
     fun pid(): Int
+
+    /** The recorder loop as an android Handler, for registrations that take one (never main). */
+    fun handlerFor(loop: FlightRecorderLoop): android.os.Handler? = null
 
     /** Creates the recorder loop; the hooks schedule the heartbeat on it. */
     fun createRecorderLoop(name: String): FlightRecorderLoop

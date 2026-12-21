@@ -32,6 +32,7 @@ class FlightWriter(
     private val pid: Int,
     private val sequenceStore: SequenceStore,
     private val clock: FlightClock = FlightClock.system,
+    private val monoClock: () -> Long = { System.nanoTime() / 1_000_000L },
     private val fsync: FlightFsync = FlightFsync.real,
     private val caps: FlightCaps = FlightCaps.DEFAULT,
     queueCapacity: Int = DEFAULT_QUEUE_CAPACITY,
@@ -50,6 +51,7 @@ class FlightWriter(
 
     private var writer: BufferedWriter? = null
     private var currentFile: File? = null
+    private var currentBytes: Long = 0L
     private var eventsSinceFlush = 0
     private var lastFlushMs = 0L
 
@@ -185,10 +187,15 @@ class FlightWriter(
 
     private fun segmentFileFor(event: FlightEvent, line: String): File {
         val current = currentFile
-        if (current != null && current.length() + line.length <= FlightCaps.SEGMENT_MAX_BYTES) {
+        // Segment size in UTF-8 bytes (spec B.3 1 MiB cap), counted including what is
+        // still buffered in the writer, not File.length() which misses it.
+        val lineBytes = line.toByteArray(StandardCharsets.UTF_8).size.toLong()
+        if (current != null && currentBytes + lineBytes <= FlightCaps.SEGMENT_MAX_BYTES) {
+            currentBytes += lineBytes
             return current
         }
         closeStream()
+        currentBytes = lineBytes
         val next = File(directory, "fr-${boot}-${event.seq}.jsonl")
         currentFile = next
         return next
@@ -227,7 +234,7 @@ class FlightWriter(
         src == FlightSource.SMS_RX || src == FlightSource.SMS_TX ||
             src.wire.startsWith("call.") || src == FlightSource.PROC
 
-    private fun monoNow(): Long = System.nanoTime() / 1_000_000L
+    private fun monoNow(): Long = monoClock()
 
     companion object {
         const val DEFAULT_QUEUE_CAPACITY: Int = 4096

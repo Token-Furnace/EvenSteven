@@ -26,6 +26,15 @@ class FlightRecorderHooksCredentialAbsenceTest {
     private val pushToken = "voipms-token-ABCDEF123456"
     private val webPushKey = "webpush-key-xyz789"
 
+    private class SecretsBag(
+        val password: String,
+        val digestResponse: String,
+        val proxyPassword: String,
+        val turnPassword: String,
+        val pushToken: String,
+        val webPushKey: String,
+    )
+
     private val register = "REGISTER sip:pbx.lab SIP/2.0"
     private val status401 = "401 Unauthorized"
     private val register2 = "REGISTER (retry) sip:pbx.lab SIP/2.0"
@@ -68,6 +77,17 @@ class FlightRecorderHooksCredentialAbsenceTest {
                     ),
                 )
             )
+            // the credential strings themselves, fed through the entry points inside
+            // credential-bearing objects (the event API has no field type that takes
+            // them, so a leak would have to serialize the object to surface here)
+            val secretsBag = SecretsBag(password, digestResponse, proxyPassword, turnPassword, pushToken, webPushKey)
+            FlightRecorderHooks.record(
+                FlightEvent(
+                    seq = 0L, wall = "2026-12-20T00:00:00.004Z", mono = 1005L, boot = 7L, pid = 1,
+                    src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                    f = mapOf("account_object" to account, "secrets_bag" to secretsBag),
+                )
+            )
             FlightRecorderHooks.record(
                 FlightEvent(
                     seq = 0L, wall = "2026-12-20T00:00:00.001Z", mono = 1001L, boot = 7L, pid = 1,
@@ -99,6 +119,13 @@ class FlightRecorderHooksCredentialAbsenceTest {
                             seq = 0L, wall = "w", mono = 1005L, boot = 7L, pid = 1,
                             src = FlightSource.RECORDER, code = RecorderCode.MARK,
                             f = mapOf("seam_user" to account.username),
+                        )
+                    )
+                    hooks.record(
+                        FlightEvent(
+                            seq = 0L, wall = "w", mono = 1006L, boot = 7L, pid = 1,
+                            src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                            f = mapOf("secrets_bag" to secretsBag),
                         )
                     )
                 }
