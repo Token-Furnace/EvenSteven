@@ -463,7 +463,10 @@ private fun NativeCallStats.toCallStats(rtcpRecent: Boolean): BaresipNativePort.
         bytesRecv = saturatedInt(audioRxBytes + videoRxBytes),
         bytesSent = saturatedInt(audioTxBytes + videoTxBytes),
         lossRateRxPercent = lossPercent(rtcpRxLost, rtcpRxSent),
-        lossRateTxPercent = lossPercent(rtcpTxLost, rtcpTxSent),
+        // TX denominator differs: rtcpTxSent is our own sent count (psent),
+        // already the expected total, so loss = lost/sent (ccpump #773).
+        // The RX pair uses lost/(received+lost) = lost/expected (see below).
+        lossRateTxPercent = txLossPercent(rtcpTxLost, rtcpTxSent),
         // No honest baresip source for discarded packets in this shim.
         discardedPackets = 0,
         jitterMs = rtcpRxJitterUs / 1000f,
@@ -480,6 +483,21 @@ private fun NativeCallStats.toCallStats(rtcpRecent: Boolean): BaresipNativePort.
  */
 private fun saturatedInt(value: Long): Int =
     value.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+
+/**
+ * TX loss percentage: [sent] is our own RTP sent count (libre `txstat.psent`),
+ * already the expected total, and [lost] is the peer's cumulative lost for
+ * our stream — so the fraction is lost/sent, unlike RX where sent means
+ * received and the denominator is received+lost (= expected). Clamped to
+ * 0..100 (peer reports can transiently exceed our count across windows).
+ */
+private fun txLossPercent(lost: Long, sent: Long): Float {
+    val sentNonNegative = sent.coerceAtLeast(0L)
+    if (sentNonNegative == 0L) return 0f
+    return (lost.coerceAtLeast(0L).toDouble() * 100.0 / sentNonNegative.toDouble())
+        .toFloat()
+        .coerceIn(0f, 100f)
+}
 
 /** Loss percentage from an RTCP report pair; 0 when no report exists. */
 private fun lossPercent(lost: Long, received: Long): Float {
