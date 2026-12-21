@@ -580,81 +580,140 @@ class SettingsSheetRegressionTest {
     // -----------------------------------------------------------------------------------------
 
     @Test
-    fun embeddedTailscaleStatusText_runningUsesIpWithBlankFallback100x() {
+    fun embeddedTailscaleStatusText_runningUsesEmbeddedIpWithBlankFallback100x() {
         val running = embeddedTailscaleStatusText(
-            EmbeddedTailscaleState.RUNNING, "100.64.1.2", "", systemTailscaleConnected = false, systemTailscaleIp = null
+            embeddedEnabled = true,
+            state = EmbeddedTailscaleState.RUNNING,
+            embeddedTailscaleIp = "100.64.1.2",
+            embeddedDetail = "",
+            systemVpnPresent = false,
+            systemVpnAddress = null
         )
         assertEquals(EmbeddedTailscaleStatusTextKind.CONNECTED, running.kind)
         assertEquals("100.64.1.2", running.argument)
         assertEquals(
             "100.x",
-            embeddedTailscaleStatusText(EmbeddedTailscaleState.RUNNING, "", "", false, null).argument
+            embeddedTailscaleStatusText(true, EmbeddedTailscaleState.RUNNING, "", "", false, null).argument
         )
         assertEquals(
             "100.x",
-            embeddedTailscaleStatusText(EmbeddedTailscaleState.RUNNING, "   ", "", false, null).argument
+            embeddedTailscaleStatusText(true, EmbeddedTailscaleState.RUNNING, "   ", "", false, null).argument
         )
     }
 
     @Test
-    fun embeddedTailscaleStatusText_startingAndNeedsLoginHaveNoArgument() {
+    fun embeddedTailscaleStatusText_enabledStartingAndNeedsLoginHaveNoArgument() {
         val starting = embeddedTailscaleStatusText(
-            EmbeddedTailscaleState.STARTING, "100.64.1.2", "noise", systemTailscaleConnected = true, systemTailscaleIp = "100.64.9.9"
+            embeddedEnabled = true,
+            state = EmbeddedTailscaleState.STARTING,
+            embeddedTailscaleIp = "100.64.1.2",
+            embeddedDetail = "noise",
+            systemVpnPresent = true,
+            systemVpnAddress = "100.103.108.83"
         )
         assertEquals(EmbeddedTailscaleStatusTextKind.STARTING, starting.kind)
         assertNull(starting.argument)
         val needsLogin = embeddedTailscaleStatusText(
-            EmbeddedTailscaleState.NEEDS_LOGIN, "", "", systemTailscaleConnected = false, systemTailscaleIp = null
+            embeddedEnabled = true,
+            state = EmbeddedTailscaleState.NEEDS_LOGIN,
+            embeddedTailscaleIp = "",
+            embeddedDetail = "",
+            systemVpnPresent = false,
+            systemVpnAddress = null
         )
         assertEquals(EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN, needsLogin.kind)
         assertNull(needsLogin.argument)
     }
 
     @Test
-    fun embeddedTailscaleStatusText_errorUsesDetailWithBlankFallbackError() {
+    fun embeddedTailscaleStatusText_enabledErrorUsesDetailWithBlankFallbackError() {
         val error = embeddedTailscaleStatusText(
-            EmbeddedTailscaleState.ERROR, "", "boom", systemTailscaleConnected = false, systemTailscaleIp = null
+            embeddedEnabled = true,
+            state = EmbeddedTailscaleState.ERROR,
+            embeddedTailscaleIp = "",
+            embeddedDetail = "boom",
+            systemVpnPresent = false,
+            systemVpnAddress = null
         )
         assertEquals(EmbeddedTailscaleStatusTextKind.ERROR, error.kind)
         assertEquals("boom", error.argument)
         assertEquals(
             "error",
-            embeddedTailscaleStatusText(EmbeddedTailscaleState.ERROR, "", "", false, null).argument
+            embeddedTailscaleStatusText(true, EmbeddedTailscaleState.ERROR, "", "", false, null).argument
         )
         assertEquals(
             "error",
-            embeddedTailscaleStatusText(EmbeddedTailscaleState.ERROR, "", "   ", false, null).argument
+            embeddedTailscaleStatusText(true, EmbeddedTailscaleState.ERROR, "", "   ", false, null).argument
         )
     }
 
     @Test
-    fun embeddedTailscaleStatusText_stoppedShowsSystemConnectionOnlyWhenConnectedWithIp() {
-        val system = embeddedTailscaleStatusText(
-            EmbeddedTailscaleState.STOPPED, "", "", systemTailscaleConnected = true, systemTailscaleIp = "100.64.0.9"
+    fun embeddedTailscaleStatusText_enabledStoppedIsStoppedSubtitleNeverSystemAddress() {
+        val systemVpn = embeddedTailscaleStatusText(
+            embeddedEnabled = true,
+            state = EmbeddedTailscaleState.STOPPED,
+            embeddedTailscaleIp = "",
+            embeddedDetail = "",
+            systemVpnPresent = true,
+            systemVpnAddress = "100.103.108.83"
         )
-        assertEquals(EmbeddedTailscaleStatusTextKind.SYSTEM_CONNECTED, system.kind)
-        assertEquals("100.64.0.9", system.argument)
+        assertEquals(EmbeddedTailscaleStatusTextKind.STOPPED_SUBTITLE, systemVpn.kind)
+        assertNull(systemVpn.argument)
+        assertFalse(systemVpn.argument == "100.103.108.83")
 
-        val connectedNoIp = embeddedTailscaleStatusText(
-            EmbeddedTailscaleState.STOPPED, "", "", systemTailscaleConnected = true, systemTailscaleIp = null
-        )
-        assertEquals(EmbeddedTailscaleStatusTextKind.STOPPED_SUBTITLE, connectedNoIp.kind)
-        assertNull(connectedNoIp.argument)
-
-        val ipNotConnected = embeddedTailscaleStatusText(
-            EmbeddedTailscaleState.STOPPED, "", "", systemTailscaleConnected = false, systemTailscaleIp = "100.64.0.9"
-        )
-        assertEquals(EmbeddedTailscaleStatusTextKind.STOPPED_SUBTITLE, ipNotConnected.kind)
+        val noSystem = embeddedTailscaleStatusText(true, EmbeddedTailscaleState.STOPPED, "", "", false, null)
+        assertEquals(EmbeddedTailscaleStatusTextKind.STOPPED_SUBTITLE, noSystem.kind)
+        assertNull(noSystem.argument)
     }
 
     @Test
-    fun embeddedTailscaleStatusText_stoppedEmptyButNonNullSystemIpStillCountsAsConnected() {
-        // Original sheet checked `tailscaleIp != null` (not isNotBlank), so "" passes through.
+    fun embeddedTailscaleStatusText_disabledWinsOverEveryEmbeddedStateAndSystemAddress() {
+        // Issue #751: switch OFF must never render Connected or carry the
+        // SYSTEM VPN address (100.103.x), even when stale node state or a
+        // running embedded state is still reported.
+        for (state in EmbeddedTailscaleState.values()) {
+            val result = embeddedTailscaleStatusText(
+                embeddedEnabled = false,
+                state = state,
+                embeddedTailscaleIp = "100.85.33.8",
+                embeddedDetail = "boom",
+                systemVpnPresent = true,
+                systemVpnAddress = "100.103.108.83"
+            )
+            assertEquals("state=$state must be OFF with system VPN", EmbeddedTailscaleStatusTextKind.OFF_SYSTEM_VPN, result.kind)
+            assertNull("state=$state OFF must not carry any address", result.argument)
+            assertFalse(result.kind == EmbeddedTailscaleStatusTextKind.CONNECTED)
+        }
+    }
+
+    @Test
+    fun embeddedTailscaleStatusText_disabledWithoutSystemVpnIsOff() {
+        for (state in EmbeddedTailscaleState.values()) {
+            val result = embeddedTailscaleStatusText(
+                embeddedEnabled = false,
+                state = state,
+                embeddedTailscaleIp = "100.85.33.8",
+                embeddedDetail = "boom",
+                systemVpnPresent = false,
+                systemVpnAddress = "100.103.108.83"
+            )
+            assertEquals("state=$state must be OFF without system VPN", EmbeddedTailscaleStatusTextKind.OFF, result.kind)
+            assertNull("state=$state OFF must not carry any address", result.argument)
+        }
+    }
+
+    @Test
+    fun embeddedTailscaleStatusText_enabledConnectedIgnoringSystemAddressUsesEmbeddedAddress() {
         val result = embeddedTailscaleStatusText(
-            EmbeddedTailscaleState.STOPPED, "", "", systemTailscaleConnected = true, systemTailscaleIp = ""
+            embeddedEnabled = true,
+            state = EmbeddedTailscaleState.RUNNING,
+            embeddedTailscaleIp = "100.85.33.8",
+            embeddedDetail = "",
+            systemVpnPresent = true,
+            systemVpnAddress = "100.103.108.83"
         )
-        assertEquals(EmbeddedTailscaleStatusTextKind.SYSTEM_CONNECTED, result.kind)
-        assertEquals("", result.argument)
+        assertEquals(EmbeddedTailscaleStatusTextKind.CONNECTED, result.kind)
+        assertEquals("100.85.33.8", result.argument)
     }
 
     @Test

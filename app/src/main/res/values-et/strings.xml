@@ -233,6 +233,7 @@
     <string name="ts_embedded_needs_login">Logi sisse, et siduda seade oma Tailnetiga</string>
     <string name="ts_embedded_connected">Ühendatud (%1$s) • VPN-pesa vaba</string>
     <string name="ts_embedded_error">Viga: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Väljas (süsteemi VPN on kasutusel)</string>
     <string name="ts_embedded_sign_in">Logi sisse</string>
     <string name="ts_embedded_login_explainer">Tailneti sisselogimiseks ava brauser või kopeeri allolev link. Seadme hostinimi ja juhtimis-URL määratakse seadetes.</string>
     <string name="ts_embedded_copy">Kopeeri</string>

@@ -229,6 +229,7 @@
     <string name="ts_embedded_needs_login">請登入以將此裝置連結至你嘅 Tailnet</string>
     <string name="ts_embedded_connected">已連線 (%1$s) • 未佔用 VPN 插槽</string>
     <string name="ts_embedded_error">錯誤：%1$s</string>
+    <string name="ts_embedded_off_system_vpn">關閉（正在使用系統 VPN）</string>
     <string name="ts_embedded_sign_in">登入</string>
     <string name="ts_embedded_login_explainer">要登入您的 Tailnet，請開啟瀏覽器或複製下方連結。裝置主機名稱和控制 URL 在設定中指定。</string>
     <string name="ts_embedded_copy">複製</string>

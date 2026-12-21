@@ -233,6 +233,7 @@
     <string name="ts_embedded_needs_login">Inicia sesión para vincular este dispositivo a tu Tailnet</string>
     <string name="ts_embedded_connected">Conectado (%1$s) • Sin usar ranura VPN</string>
     <string name="ts_embedded_error">Error: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Desactivado (VPN del sistema en uso)</string>
     <string name="ts_embedded_sign_in">Iniciar sesión</string>
     <string name="ts_embedded_login_explainer">Para iniciar sesión en tu Tailnet, abre el navegador o copia el enlace siguiente. El nombre del dispositivo y la URL de control se configuran en Configurar.</string>
     <string name="ts_embedded_copy">Copiar</string>

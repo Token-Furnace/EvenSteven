@@ -241,6 +241,7 @@
     <string name="ts_embedded_needs_login">Увійдіть у браузері, щоб прив\'язати пристрій до Tailnet</string>
     <string name="ts_embedded_connected">Підключено (%1$s) • VPN-слот вільний</string>
     <string name="ts_embedded_error">Помилка: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Вимкнено (використовується системний VPN)</string>
     <string name="ts_embedded_sign_in">Увійти</string>
     <string name="ts_embedded_login_explainer">Щоб увійти у свій Tailnet, відкрийте браузер або скопіюйте посилання нижче. Ім’я хоста пристрою та URL контролера задаються в налаштуваннях.</string>
     <string name="ts_embedded_copy">Копіювати</string>
