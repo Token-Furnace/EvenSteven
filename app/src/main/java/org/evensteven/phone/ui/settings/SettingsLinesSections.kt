@@ -57,6 +57,8 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.isBuiltInTailscaleOffline
+import org.evensteven.phone.ring.AccountRingSettings
+import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.SipEngineKind
@@ -64,6 +66,27 @@ import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.network.TailscaleMonitor
 
 // ---------- SIM lines section (narrow inputs; parent owns LazyColumn keys/contentTypes) ----------
+
+/**
+ * #844: one-line ring summary for a line card ("Default", "Silent",
+ * "Custom + vibrate", ...). Single place so SIM and SIP cards stay consistent.
+ */
+@Composable
+internal fun ringSummaryText(settings: AccountRingSettings?): String {
+    val s = settings ?: AccountRingSettings.DEFAULT
+    val base = when {
+        s.silent -> stringResource(R.string.ring_summary_silent)
+        s.vibrateOnly -> stringResource(R.string.ring_summary_vibrate_only)
+        s.tone is RingTone.Custom -> stringResource(R.string.ring_summary_custom)
+        s.tone is RingTone.Preinstalled -> stringResource(R.string.ring_summary_tone)
+        else -> stringResource(R.string.ring_summary_default)
+    }
+    return if (s.vibrate && !s.vibrateOnly && !s.silent) {
+        stringResource(R.string.ring_summary_vibrate_suffix, base)
+    } else {
+        base
+    }
+}
 
 @Composable
 internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
@@ -85,7 +108,12 @@ internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
 }
 
 @Composable
-internal fun SimLineCard(sim: SimLineDescriptor, onRenameClick: (SimLineDescriptor) -> Unit) {
+internal fun SimLineCard(
+    sim: SimLineDescriptor,
+    ringSummary: String,
+    onRenameClick: (SimLineDescriptor) -> Unit,
+    onRingClick: (SimLineDescriptor) -> Unit
+) {
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -129,6 +157,13 @@ internal fun SimLineCard(sim: SimLineDescriptor, onRenameClick: (SimLineDescript
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            TextButton(
+                onClick = { onRingClick(sim) },
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.testTag("sim_ring_button")
+            ) {
+                Text(stringResource(R.string.ring_button, ringSummary))
             }
             TextButton(onClick = { onRenameClick(sim) }) {
                 Text(stringResource(R.string.rename))
@@ -178,9 +213,12 @@ internal fun SipSectionHeader(
 internal fun SipAccountCard(
     acc: SipAccount,
     status: AccountStatus?,
+    // #844: defaulted so existing previews/tests keep compiling unchanged.
+    ringSummary: String = "",
     onToggle: (SipAccount, Boolean) -> Unit,
     onEditClick: (SipAccount) -> Unit,
     onDeleteClick: (String) -> Unit,
+    onRingClick: (SipAccount) -> Unit = {},
     // Issue #752: one-tap remedy for the built-in-offline refusal. The
     // parent wires this to the same enable path as the Network card
     // switch; shown only when built-in Tailscale is actually off.
@@ -335,6 +373,18 @@ internal fun SipAccountCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
                         modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(
+                    onClick = { onRingClick(acc) },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier.testTag("sip_ring_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.ring_button, ringSummary),
+                        style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

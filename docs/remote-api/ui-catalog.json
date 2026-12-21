@@ -35,9 +35,13 @@
     {
       "area": "settings-main",
       "entries": 164
+    },
+    {
+      "area": "settings-ring",
+      "entries": 8
     }
   ],
-  "entryCount": 641,
+  "entryCount": 649,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -12826,6 +12830,170 @@
       "area": "settings-main"
     },
     {
+      "id": "ring_settings_cancel",
+      "parent": "ring_settings_dialog",
+      "kind": "button",
+      "role": "TextButton",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled"
+      ],
+      "actions": [
+        "dismiss without saving"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:241",
+      "dataSource": "local dialog state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:241",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "An imported custom file may stay on disk unused; the stored setting is unchanged.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:241",
+      "area": "settings-ring"
+    },
+    {
+      "id": "ring_settings_save",
+      "parent": "ring_settings_dialog",
+      "kind": "button",
+      "role": "TextButton",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.save",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled"
+      ],
+      "actions": [
+        "persist the edited AccountRingSettings and close"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:224",
+      "dataSource": "RingSettingsRepository.set",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:36",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Writes the account entry under the key the ring controller reads at the next incoming call.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:224",
+      "area": "settings-ring"
+    },
+    {
+      "id": "ring_settings_switches",
+      "parent": "ring_settings_dialog",
+      "kind": "switch_row",
+      "role": "Switch",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.ring_silent",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceVibrate": "R.string.ring_vibrate",
+        "stringResourceVibrateOnly": "R.string.ring_vibrate_only"
+      },
+      "states": [
+        "silent_on_off",
+        "vibrate_on_off",
+        "vibrate_only_on_off"
+      ],
+      "actions": [
+        "toggle silent (clears vibrate only)",
+        "toggle vibrate",
+        "toggle vibrate only (clears silent, forces vibrate)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:199",
+      "dataSource": "AccountRingSettings",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ring/RingSettings.kt:20",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Silent and vibrate-only are mutually exclusive in the UI; the resolver still bounds every combination by ringer mode and DND.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:199",
+      "area": "settings-ring"
+    },
+    {
+      "id": "ring_tone_custom_row",
+      "parent": "ring_settings_dialog",
+      "kind": "radio_row_with_picker",
+      "role": "RadioButton",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.ring_tone_custom",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceNone": "R.string.ring_tone_custom_none",
+        "stringResourcePick": "R.string.ring_tone_pick"
+      },
+      "states": [
+        "no_file",
+        "file_chosen",
+        "selected",
+        "unselected"
+      ],
+      "actions": [
+        "tap radio opens the system audio picker when no custom tone is chosen",
+        "tap Choose audio file opens the system audio picker"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:161",
+      "dataSource": "RingSettingsRepository.importCustomTone (copied into filesDir/ringtones)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:54",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Uses ActivityResultContracts.OpenDocument with audio/*; the picked file is copied to app storage and only persisted on Save.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:161",
+      "area": "settings-ring"
+    },
+    {
+      "id": "ring_tone_preinstalled_row",
+      "parent": "ring_settings_dialog",
+      "kind": "radio_row",
+      "role": "RadioButton",
+      "label": {
+        "text": "RingtoneManager title for each preinstalled ringtone",
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "selected",
+        "unselected",
+        "disabled_when_silent_or_vibrate_only"
+      ],
+      "actions": [
+        "tap selects that preinstalled tone"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:140",
+      "dataSource": "RingtoneManager TYPE_RINGTONE cursor",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:140",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "One row per device ringtone, listed in the dialog scroll; titles are localized by the system.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:140",
+      "area": "settings-ring"
+    },
+    {
       "id": "call_intent_router",
       "parent": "root",
       "kind": "behavior",
@@ -16469,6 +16637,47 @@
       "area": "settings-main"
     },
     {
+      "id": "ring_settings_dialog",
+      "parent": "settings_sheet",
+      "kind": "dialog",
+      "role": "Dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.ring_dialog_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceSection": "R.string.ring_section_title",
+        "stringResourceToneSystem": "R.string.ring_tone_system_default"
+      },
+      "states": [
+        "system_default_selected",
+        "preinstalled_selected",
+        "custom_selected",
+        "silent",
+        "vibrate_only"
+      ],
+      "actions": [
+        "choose tone",
+        "toggle silent",
+        "toggle vibrate",
+        "toggle vibrate only",
+        "save",
+        "cancel"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:115",
+      "dataSource": "AccountRingSettings",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ring/RingSettings.kt:20",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Opened from a SIM line card or a SIP account card. Tone rows are disabled while silent or vibrate-only is on; the system default row is the initial state for every account.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsRingDialogs.kt:115",
+      "area": "settings-ring"
+    },
+    {
       "id": "settings_appearance_section",
       "parent": "settings_sheet",
       "kind": "section",
@@ -17524,6 +17733,47 @@
       "area": "settings-main"
     },
     {
+      "id": "sim_ring_button",
+      "parent": "settings_sim_card",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.ring_button",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceSummaryDefault": "R.string.ring_summary_default",
+        "stringResourceSummaryTone": "R.string.ring_summary_tone",
+        "stringResourceSummaryCustom": "R.string.ring_summary_custom",
+        "stringResourceSummarySilent": "R.string.ring_summary_silent",
+        "stringResourceSummaryVibrateOnly": "R.string.ring_summary_vibrate_only",
+        "stringResourceSummaryVibrateSuffix": "R.string.ring_summary_vibrate_suffix"
+      },
+      "states": [
+        "default",
+        "preinstalled_tone",
+        "custom_tone",
+        "silent",
+        "vibrate_only",
+        "any_of_the_above_with_vibrate"
+      ],
+      "actions": [
+        "tap opens the per-SIM ring settings dialog"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:164",
+      "dataSource": "RingSettingsRepository keyed by RingAccountKeys.sim(subscriptionId, slotIndex, handleId)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:25",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown for every discovered SIM line; summary text is ringSummaryText(ringSettings[key]) with the same key the ring controller uses at call time.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:164",
+      "area": "settings-ring"
+    },
+    {
       "id": "settings_sim_rename_cancel",
       "parent": "settings_sim_rename_dialog",
       "kind": "button",
@@ -17816,7 +18066,7 @@
         "click -> onDeleteClick(acc.id) -> onDeleteSipAccount(id)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:353",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:402",
       "dataSource": "SipAccount.id",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:127",
       "enginePaths": {
@@ -17948,7 +18198,7 @@
         "click -> onTurnOnBuiltInTailscale -> onToggleEmbeddedTailscale(true) (same enable path as the Network card switch: persist embedded_ts_enabled, then EmbeddedTailscaleManager.enable())"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:318",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:355",
       "dataSource": "AccountStatus.state/detail (BUILT_IN_TAILSCALE_OFFLINE_DETAIL) + AppSettings.embeddedTailscaleEnabled",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:445",
       "enginePaths": {
@@ -17958,9 +18208,43 @@
         "parityNote": "unmapped"
       },
       "conditions": "one per SIP account card, only in the actionable built-in-offline state (issue #752)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:318",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:355",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:445-446",
       "area": "settings-main"
+    },
+    {
+      "id": "sip_ring_button",
+      "parent": "settings_sip_card",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.ring_button",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "default",
+        "preinstalled_tone",
+        "custom_tone",
+        "silent",
+        "vibrate_only"
+      ],
+      "actions": [
+        "tap opens the per-SIP-account ring settings dialog"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:382",
+      "dataSource": "RingSettingsRepository keyed by RingAccountKeys.sip(account.id)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:25",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown on every SIP account card; the key is the persisted SipAccount id.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:382",
+      "area": "settings-ring"
     },
     {
       "id": "settings_sip_engine_active_hint",
@@ -18013,7 +18297,7 @@
         "tap radio -> onSelect(kind)"
       ],
       "codePath": "SipEngineKind.entries Row clickable(enabled = available) + RadioButton(onClick)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:430",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:479",
       "dataSource": "SipEngineSettingsState.available/requested/active; SipEngineKind.entries",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:425",
       "enginePaths": {
@@ -18047,7 +18331,7 @@
         "tap -> onSelect(SipEngineKind.BARESIP): RadioButton onClick = { onSelect(kind) }; parent row .clickable(enabled = available) selects the same kind"
       ],
       "codePath": "RadioButton(selected/enabled/onClick = { onSelect(kind) }) in the SipEngineSection SipEngineKind loop, testTag if (kind == SipEngineKind.LINPHONE) \"sip_engine_radio_linphone\" else \"sip_engine_radio_baresip\" resolves to this row for SipEngineKind.BARESIP; onSelect wired SipEngineSection(onSelect = onRequestSipEngine) -> MainActivity onRequestSipEngine = { app.callCoordinator.requestSipEngine(it) } -> UnifiedCallCoordinator.requestSipEngine(kind)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:434",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:485",
       "dataSource": "SipEngineSettingsState.available/requested/active (UnifiedCallCoordinator.sipEngineSettings: engineFactoryRegistry.availableKinds + settingsRepository.sipEngineChoiceRaw); SipEngineKind.BARESIP constructible iff in availableKinds (registry factory present)",
       "dataRef": "app/src/main/java/org/evensteven/phone/service/SipEngineSettingsState.kt:15",
       "enginePaths": {
@@ -18057,7 +18341,7 @@
         "parityNote": "identical for both radio rows; render/selection is local UI only, applying the choice flows through SipEngineSection onSelect"
       },
       "conditions": "SipEngineKind.entries loop row for SipEngineKind.BARESIP; never the fresh-install default (bundled default is Linphone)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:434",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:485",
       "area": "settings-main"
     },
     {
@@ -18082,7 +18366,7 @@
         "tap -> onSelect(SipEngineKind.LINPHONE): RadioButton onClick = { onSelect(kind) }; parent row .clickable(enabled = available) selects the same kind"
       ],
       "codePath": "RadioButton(selected/enabled/onClick = { onSelect(kind) }) in the SipEngineSection SipEngineKind loop, testTag if (kind == SipEngineKind.LINPHONE) \"sip_engine_radio_linphone\"; onSelect wired SipEngineSection(onSelect = onRequestSipEngine) -> MainActivity onRequestSipEngine = { app.callCoordinator.requestSipEngine(it) } -> UnifiedCallCoordinator.requestSipEngine(kind)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:434",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:485",
       "dataSource": "SipEngineSettingsState.available/requested/active (UnifiedCallCoordinator.sipEngineSettings: engineFactoryRegistry.availableKinds + settingsRepository.sipEngineChoiceRaw); SipEngineKind.LINPHONE constructible iff in availableKinds",
       "dataRef": "app/src/main/java/org/evensteven/phone/service/SipEngineSettingsState.kt:15",
       "enginePaths": {
@@ -18092,7 +18376,7 @@
         "parityNote": "identical for both radio rows; render/selection is local UI only, applying the choice flows through SipEngineSection onSelect"
       },
       "conditions": "SipEngineKind.entries loop row for SipEngineKind.LINPHONE; bundled default kind (EngineSelection.currentKind) selected on fresh install when constructible",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:434",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:485",
       "area": "settings-main"
     },
     {
@@ -18267,7 +18551,7 @@
         "click -> editingSip = null; isCreatingSip = true (opens xref_sip_account_editor_dialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:140",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:195",
       "dataSource": "none (local sheet state)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:377",
       "enginePaths": {
@@ -18361,7 +18645,7 @@
         "click -> onReconnectAllSip()"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:137",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:192",
       "dataSource": "none (host callback)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:129",
       "enginePaths": {
