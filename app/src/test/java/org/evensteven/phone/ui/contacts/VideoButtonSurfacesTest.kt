@@ -112,7 +112,8 @@ class VideoButtonSurfacesTest {
     @Test
     fun contactNoVideoAccountHidesAllOptions() {
         val snapshot = lines(sips = listOf(sip(video = false)))
-        val option = ContactCardPresentation.lineOptionsFor(snapshot).single()
+        val option = ContactCardPresentation.lineOptionsFor(snapshot)
+            .single { it.kind == ContactLineKind.SIP }
         assertEquals(
             VideoButtonState.HIDDEN,
             ContactCardPresentation.contactVideoEligibility(option, snapshot).state,
