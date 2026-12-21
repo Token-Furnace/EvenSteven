@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "lastTested": "2026-12-20",
+  "staleDays": 90,
+  "appVersion": "1.1.9-dev",
+  "carrierLabel": "a Canadian mobile carrier",
+  "resultsBaseUrl": "https://github.com/Token-Furnace/EvenSteven/blob/main/docs/provider-results",
+  "providers": [
+    {
+      "id": "voip.ms",
+      "resultsFile": "voipms.md",
+      "routes": [
+        {
+          "id": "token",
+          "rows": [
+            {
+              "id": "audio-mp3-40kb-token",
+              "family": "audio",
+              "type": "audio/mpeg",
+              "label": "MP3",
+              "sizeClassKb": 40,
+              "sizeMinBytes": 20480,
+              "sizeMaxBytes": 61440,
+              "optOutSupported": true,
+              "resultsAnchor": "audio",
+              "tested": "2026-12-20",
+              "statuses": ["could-not-download-media", "undelivered"],
+              "providerMessageIds": ["11195370", "11195456", "11195451"],
+              "cells": [
+                {"arrived": true, "date": "2026-12-20", "providerMessageId": "11195451"},
+                {"arrived": true, "date": "2026-12-20"},
+                {"arrived": true, "date": "2026-12-20"},
+                {"arrived": false, "date": "2026-12-20", "status": "could-not-download-media", "providerMessageId": "11195370"},
+                {"arrived": false, "date": "2026-12-20", "status": "undelivered", "providerMessageId": "11195456"},
+                {"arrived": false, "date": "2026-12-20"}
+              ]
+            },
+            {
+              "id": "audio-mp3-81kb-token",
+              "family": "audio",
+              "type": "audio/mpeg",
+              "label": "MP3 stereo",
+              "sizeClassKb": 81,
+              "sizeMinBytes": 61441,
+              "sizeMaxBytes": 121500,
+              "optOutSupported": false,
+              "resultsAnchor": "audio",
+              "tested": "2026-12-20",
+              "statuses": ["destination-rejected-message-size-invalid"],
+              "providerMessageIds": ["11195531"],
+              "cells": [
+                {"arrived": false, "date": "2026-12-20", "status": "destination-rejected-message-size-invalid", "providerMessageId": "11195531"}
+              ]
+            },
+            {
+              "id": "audio-wav-token",
+              "family": "audio",
+              "type": "audio/wav",
+              "label": "WAV",
+              "optOutSupported": false,
+              "resultsAnchor": "audio",
+              "tested": "2026-12-20",
+              "cells": [
+                {"arrived": true, "date": "2026-12-20"}
+              ]
+            },
+            {
+              "id": "audio-3gp-token",
+              "family": "audio",
+              "type": "video/3gpp",
+              "label": "3GP audio",
+              "optOutSupported": false,
+              "resultsAnchor": "audio",
+              "tested": "2026-12-20",
+              "cells": [
+                {"arrived": true, "date": "2026-12-20"}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
