@@ -128,8 +128,32 @@ class VoipMsDirectPortTest {
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message().copy(clientRef = clientRefSafe())))
         code = 401
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message().copy(clientRef = clientRefSafe())))
+        code = 200
+    }
+
+    @Test
+    fun `a definitive auth refusal is refused, not unknown`() {
+        // J4 (S12/S13): HTTP 401/403 from voip.ms refuse the token/line
+        // before the message is accepted — nothing was sent, so the
+        // outcome is REFUSED (a FAILED row the user can act on), never
+        // the uncertain neutral NoAnswer. A 502 and a malformed 200
+        // answer stay NoAnswer: acceptance cannot be ruled out there.
+        code = 401
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            port.send(message().copy(clientRef = clientRefSafe())),
+        )
+        code = 403
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            port.send(message().copy(clientRef = clientRefSafe())),
+        )
+        code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message().copy(clientRef = clientRefSafe())))
         code = 200
+        body = "<html>not json</html>".toByteArray()
+        assertEquals(ProviderSendOutcome.NoAnswer, port.send(message().copy(clientRef = clientRefSafe())))
     }
 
     @Test

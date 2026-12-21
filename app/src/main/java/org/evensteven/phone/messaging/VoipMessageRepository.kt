@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -100,12 +101,18 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             put("status", status.name)
             put("error_detail", errorDetail)
         }
-        dbHelper.writableDatabase.update(
+        val updated = dbHelper.writableDatabase.update(
             TABLE_MESSAGES,
             values,
             "id = ?",
             arrayOf(messageId)
         )
+        if (updated == 0) {
+            // A late FAILED (or any status) callback for an untracked id must
+            // not vanish silently: record the category so the dropped update
+            // is diagnosable. Category/status only — no message content.
+            Log.w(TAG, "message status update dropped category=unknown_message status=$status")
+        }
         refreshConversations()
     }
 
@@ -446,6 +453,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     companion object {
+        private const val TAG = "EvenStevenMessages"
         private const val DB_NAME = "evensteven_voip_messages.db"
         private const val DB_VERSION = 1
         private const val TABLE_MESSAGES = "voip_messages"

@@ -717,12 +717,15 @@ class MessagesRegressionTest {
     }
 
     @Test
-    fun outgoingUnknownNeverOffersRetryOrIndicators() {
-        // UNKNOWN means the outcome is uncertain (it may already have reached
-        // the peer), so the verbatim SIP resend must stay unavailable even
-        // when an error detail is stored.
+    fun outgoingUnknownNeverOffersRetryButShowsRecordedFailureDetail() {
+        // J4 (S23): UNKNOWN means the outcome is uncertain (it may already
+        // have reached the peer), so the verbatim resend must stay
+        // unavailable. But a recorded definitive-failure detail (e.g. a
+        // carrier partial failure) is shown as error text under the
+        // neutral not-confirmed icon — visible failure, still no retry,
+        // and the status never becomes FAILED.
         val item = listOf(
-            outgoing(msgStatus = VoipMessageStatus.UNKNOWN, errorDetail = "carrier accepted 1 of 2 parts")
+            outgoing(msgStatus = VoipMessageStatus.UNKNOWN, errorDetail = "carrier_send_partial_failure")
         ).toMessageItems().single()
         assertEquals(MessageStatusKind.UNKNOWN, item.status)
         assertFalse(item.isFailed)
@@ -730,9 +733,22 @@ class MessagesRegressionTest {
         assertFalse(item.showSentIndicator)
         assertFalse(item.showFailedIndicator)
         assertFalse(item.canRetry)
-        assertNull(item.visibleErrorDetail)
-        // The raw detail rides along untouched; only its visibility is gated.
-        assertEquals("carrier accepted 1 of 2 parts", item.errorDetail)
+        assertEquals("carrier_send_partial_failure", item.errorDetail)
+        assertEquals("carrier_send_partial_failure", item.visibleErrorDetail)
+    }
+
+    @Test
+    fun outgoingUnknownWithBlankDetailShowsNoErrorText() {
+        for (detail in listOf("", "   ")) {
+            val item = listOf(
+                outgoing(msgStatus = VoipMessageStatus.UNKNOWN, errorDetail = detail)
+            ).toMessageItems().single()
+            assertEquals(MessageStatusKind.UNKNOWN, item.status)
+            assertFalse(item.canRetry)
+            assertFalse(item.showFailedIndicator)
+            assertNull("detail='$detail' must not be shown", item.visibleErrorDetail)
+            assertEquals(detail, item.errorDetail)
+        }
     }
 
     // ------------------------------------------------------------ initial letter & account label
