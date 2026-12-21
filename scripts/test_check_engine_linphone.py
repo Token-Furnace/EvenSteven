@@ -1,0 +1,349 @@
+"""Tests for check_engine_linphone.py (#22 engine module extraction).
+
+Hermetic: tempfile copies of the real settings, Gradle and sources are
+mutated only inside the copy; the real tree is also checked read-only.
+"""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+CHK = HERE / "check_engine_linphone.py"
+sys.path.insert(0, str(HERE))
+import check_engine_linphone as eng  # noqa: E402
+
+ENGINE = "engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"
+
+
+def copy_tree(dest):
+    dest = Path(dest)
+    for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / rel, target)
+    shutil.copytree(
+        ROOT / "engine-linphone",
+        dest / "engine-linphone",
+        ignore=shutil.ignore_patterns("build"),
+    )
+    return dest
+
+
+class EngineLinphoneBoundary(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = copy_tree(self._tmp.name)
+
+    def assert_problem(self, needle):
+        found = eng.problems(self.root)
+        self.assertTrue(found, "mutation must fail the checker")
+        self.assertTrue(any(needle in p for p in found), found)
+
+    def assert_clean(self, needle):
+        found = eng.problems(self.root)
+        self.assertFalse(any(needle in p for p in found), found)
+
+    def append(self, rel, text):
+        p = self.root / rel
+        p.write_text(p.read_text() + text)
+
+    def test_real_tree_is_green(self):
+        self.assertEqual(eng.problems(ROOT), [])
+
+    def test_copied_tree_is_green(self):
+        self.assertEqual(eng.problems(self.root), [])
+
+    def test_cli_exit_zero_on_real_tree(self):
+        r = subprocess.run(
+            [sys.executable, "-B", str(CHK), "--root", str(ROOT)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("0 violation(s)", r.stdout)
+
+    # --- source purity -----------------------------------------------------
+
+    def test_android_import_stays_green(self):
+        self.append(ENGINE, "\nimport android.media.AudioManager\n")
+        self.assert_clean("Android import")
+
+    def test_androidx_import_fails(self):
+        self.append(ENGINE, "\nimport androidx.compose.ui.Modifier\n")
+        self.assert_problem("AndroidX import")
+
+    def test_indented_androidx_import_fails(self):
+        self.append(ENGINE, "\n\timport androidx.compose.ui.Modifier\n")
+        self.assert_problem("AndroidX import")
+
+    def test_compose_reference_fails(self):
+        self.append(ENGINE, "\nval ui = composeLayout()\n")
+        self.assert_problem("compose reference")
+
+    def test_composable_annotation_needs_androidx_import_fails(self):
+        self.append(ENGINE, "\nimport androidx.compose.runtime.Composable\nval c = @Composable fun() {}\n")
+        self.assert_problem("AndroidX import")
+
+    def test_app_layer_import_fails(self):
+        self.append(ENGINE, "\nimport org.evensteven.phone.telecom.CellularCallManager\n")
+        self.assert_problem("app-layer import")
+
+    def test_indented_app_layer_import_fails(self):
+        self.append(ENGINE, "\n\timport org.evensteven.phone.ui.settings.SettingsScreen\n")
+        self.assert_problem("app-layer import")
+
+    def test_space_indented_app_layer_import_fails(self):
+        self.append(ENGINE, "\n    import org.evensteven.phone.data.SipDataStore\n")
+        self.assert_problem("app-layer import")
+
+    def test_network_app_layer_import_fails(self):
+        self.append(ENGINE, "\nimport org.evensteven.phone.network.Tailnet\n")
+        self.assert_problem("app-layer import")
+
+    def test_remote_app_layer_import_fails(self):
+        self.append(ENGINE, "\nimport org.evensteven.phone.remote.RemoteSupport\n")
+        self.assert_problem("app-layer import")
+
+    def test_sms_app_layer_import_fails(self):
+        self.append(ENGINE, "\nimport org.evensteven.phone.sms.SmsRelay\n")
+        self.assert_problem("app-layer import")
+
+    def test_i18n_app_layer_import_fails(self):
+        self.append(ENGINE, "\nimport org.evensteven.phone.i18n.Strings\n")
+        self.assert_problem("app-layer import")
+
+    def test_push_app_layer_import_fails(self):
+        self.append(ENGINE, "\nimport org.evensteven.phone.push.PushRelay\n")
+        self.assert_problem("app-layer import")
+
+    def test_messaging_app_layer_import_fails(self):
+        self.append(ENGINE, "\nimport org.evensteven.phone.messaging.MmsRelay\n")
+        self.assert_problem("app-layer import")
+
+    def test_service_app_layer_import_fails(self):
+        self.append(ENGINE, "\nimport org.evensteven.phone.service.CellularCallManager\n")
+        self.assert_problem("app-layer import")
+
+    def test_data_app_layer_import_fails(self):
+        self.append(ENGINE, "\nimport org.evensteven.phone.data.CallDataStore\n")
+        self.assert_problem("app-layer import")
+
+    # --- engine/native absence --------------------------------------------
+
+    def test_baresip_token_in_module_fails(self):
+        self.append(ENGINE, "\n// org.evensteven.phone.sip.baresip.BaresipSipEngine leak\n")
+        self.assert_problem("engine/native reference 'org.evensteven.phone.sip.baresip'")
+
+    def test_tutpro_token_in_module_fails(self):
+        self.append(ENGINE, "\n// com.tutpro.evil leak\n")
+        self.assert_problem("engine/native reference 'com.tutpro'")
+
+    def test_system_load_call_in_module_kotlin_fails(self):
+        self.append(ENGINE, '\nval l = System.load("/tmp/liblinphone.so")\n')
+        self.assert_problem("'System.load('")
+
+    def test_system_load_library_not_matched_by_system_load_call(self):
+        self.append(ENGINE, '\nval l = System.loadLibrary("linphone")\n')
+        found = eng.problems(self.root)
+        self.assertFalse(any("'System.load('" in p for p in found), found)
+
+    def test_loadlibrary_token_in_module_kotlin_fails(self):
+        self.append(ENGINE, '\nval l = System.loadLibrary("linphone")\n')
+        self.assert_problem("engine/native reference 'loadLibrary'")
+
+    # --- build shape -------------------------------------------------------
+
+    def test_missing_android_library_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(p.read_text().replace("alias(libs.plugins.android.library)", "// removed"))
+        self.assert_problem("missing com.android.library")
+
+    def test_missing_kotlin_android_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(p.read_text().replace("alias(libs.plugins.kotlin.android)", "// removed"))
+        self.assert_problem("missing kotlin.android")
+
+    def test_wrong_namespace_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(p.read_text().replace('namespace = "org.evensteven.phone.sip"', 'namespace = "org.evensteven.phone.linphone"'))
+        self.assert_problem("namespace is not org.evensteven.phone.sip")
+
+    def test_wrong_compilesdk_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(p.read_text().replace("compileSdk = 36", "compileSdk = 35"))
+        self.assert_problem("compileSdk is not 36")
+
+    def test_wrong_minsdk_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(p.read_text().replace("minSdk = 26", "minSdk = 21"))
+        self.assert_problem("minSdk is not 26")
+
+    def test_android_application_shape_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(p.read_text().replace("alias(libs.plugins.android.library)", "alias(libs.plugins.android.application)"))
+        self.assert_problem("com.android.application")
+
+    def test_unwhitelisted_project_dependency_fails(self):
+        self.append(
+            "engine-linphone/build.gradle.kts",
+            '\ndependencies {\n    implementation(project(":data"))\n}\n',
+        )
+        self.assert_problem("not whitelisted")
+
+    def test_missing_linphone_sdk_declaration_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(p.read_text().replace("implementation(libs.linphone.sdk) {", "implementation(libs.other.sdk) {"))
+        self.assert_problem("no longer declares libs.linphone.sdk")
+
+    def test_missing_firebase_exclude_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(p.read_text().replace('exclude(group = "com.google.firebase")', ""))
+        self.assert_problem('missing exclude(group = "com.google.firebase")')
+
+    def test_missing_gms_exclude_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(p.read_text().replace('exclude(group = "com.google.android.gms")', ""))
+        self.assert_problem('missing exclude(group = "com.google.android.gms")')
+
+    def test_compose_in_module_build_fails(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\ncompose { }\n", encoding="utf-8")
+        self.assert_problem("forbidden 'compose'")
+
+    def test_aar_in_module_build_fails(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + '\nimplementation(files("libs/leak.aar"))\n', encoding="utf-8")
+        self.assert_problem("forbidden '.aar'")
+
+    def test_native_dsl_jnilibs_srcdir_in_module_build_fails(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\njniLibs.srcDir(\"../leak\")\n", encoding="utf-8")
+        self.assert_problem("native DSL 'jniLibs.srcDir'")
+
+    def test_native_dsl_externalnativebuild_in_module_build_fails(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\nexternalNativeBuild { cmake { } }\n", encoding="utf-8")
+        self.assert_problem("native DSL 'externalNativeBuild'")
+
+    def test_native_dsl_ndkbuild_in_module_build_fails(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\nndkBuild { path = 'x' }\n", encoding="utf-8")
+        self.assert_problem("native DSL 'ndkBuild'")
+
+    def test_native_dsl_prefab_in_module_build_fails(self):
+        b = self.root / "engine-linphone/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\nprefab { }\n", encoding="utf-8")
+        self.assert_problem("native DSL 'prefab'")
+
+    # --- wiring ------------------------------------------------------------
+
+    def test_missing_settings_include_fails(self):
+        p = self.root / "settings.gradle.kts"
+        p.write_text(p.read_text().replace('        include(":engine-linphone")\n', ""))
+        self.assert_problem("does not include :engine-linphone at all")
+
+    def test_unguarded_settings_include_fails(self):
+        p = self.root / "settings.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                'if (!providers.gradleProperty("engineFree").isPresent) {',
+                "if (true) {",
+            )
+        )
+        self.assert_problem("without the engineFree guard")
+
+    def test_missing_app_dependency_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace('implementation(project(":engine-linphone"))', "")
+        )
+        self.assert_problem('no longer declares project(":engine-linphone")')
+
+    def test_unguarded_app_dependency_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                "    if (!engineFree) {\n"
+                '        implementation(project(":engine-baresip"))\n'
+                '        implementation(project(":engine-linphone"))\n'
+                "    }",
+                '    implementation(project(":engine-linphone"))',
+            )
+        )
+        self.assert_problem("not guarded by if (!engineFree)")
+
+    # --- anti-resurrection -------------------------------------------------
+
+    def resurrect(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
+    def test_resurrected_engine_in_app_fails(self):
+        self.resurrect(
+            "app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt",
+            "package org.evensteven.phone.sip\n\nclass LinphoneEngine\n",
+        )
+        self.assert_problem("moved type still declared in app: LinphoneEngine")
+
+    def test_resurrected_engine_in_enginefull_fails(self):
+        self.resurrect(
+            "app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt",
+            "package org.evensteven.phone.sip\n\nclass LinphoneEngine\n",
+        )
+        self.assert_problem("moved type still declared in app: LinphoneEngine")
+
+    def test_missing_engine_in_module_fails(self):
+        p = self.root / ENGINE
+        p.write_text(p.read_text().replace("class LinphoneEngine", "class LinphoneEngineRenamed"))
+        self.assert_problem("no longer declares class LinphoneEngine")
+
+    # --- ServiceLoader registration ---------------------------------------
+
+    def test_module_service_missing_registration_fails(self):
+        p = self.root / eng.MODULE_SERVICE
+        p.write_text("# emptied\n")
+        self.assert_problem("must register exactly")
+
+    def test_module_service_duplicate_registration_fails(self):
+        p = self.root / eng.MODULE_SERVICE
+        p.write_text(f"{eng.LINPHONE_PROVIDER}\n{eng.LINPHONE_PROVIDER}\n")
+        self.assert_problem("must register exactly")
+
+    def test_module_service_wrong_provider_fails(self):
+        p = self.root / eng.MODULE_SERVICE
+        p.write_text("org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider\n")
+        self.assert_problem("must register exactly")
+
+    def test_module_service_missing_file_fails(self):
+        (self.root / eng.MODULE_SERVICE).unlink()
+        self.assert_problem(f"missing {eng.MODULE_SERVICE}")
+
+    # --- module tests stay host-runnable ----------------------------------
+
+    def test_module_test_org_linphone_fails(self):
+        bad = self.root / "engine-linphone/src/test/kotlin/org/evensteven/phone/sip/SdkTest.kt"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip\nimport org.linphone.core.Core\n",
+            encoding="utf-8",
+        )
+        self.assert_problem("module test references org.linphone")
+
+    def test_module_test_fqcn_org_linphone_fails(self):
+        bad = self.root / "engine-linphone/src/test/kotlin/org/evensteven/phone/sip/FqcnTest.kt"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip\nval c = org.linphone.core.Core::class.java\n",
+            encoding="utf-8",
+        )
+        self.assert_problem("module test references org.linphone")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

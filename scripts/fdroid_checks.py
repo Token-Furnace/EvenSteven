@@ -1,5 +1,6 @@
 """Offline F-Droid recipe + CI release-policy validator (stdlib only, read-only).
 Checks recipe (fdroid/org.evensteven.phone.yml) against app/build.gradle.kts,
+engine-linphone/build.gradle.kts (Linphone SDK AAR excludes),
 settings.gradle.kts, app/src/main/AndroidManifest.xml, LICENSE,
 .github/workflows/android-ci.yml and scripts/build-tailscale-bridge.sh
 in a checkout tree. Verdict READY iff no FAIL checks; `disable:` is a WARN."""
@@ -42,6 +43,8 @@ def validate(root):
         return {"verdict": "FAIL", "checks": checks, "warnings": warns}
     recipe = recipe_p.read_text()
     gradle = gradle_p.read_text()
+    module_gradle_p = root / "engine-linphone/build.gradle.kts"
+    module_gradle = module_gradle_p.read_text() if module_gradle_p.is_file() else ""
     ci = ci_p.read_text()
     lic = lic_p.read_text()
     bridge = bridge_p.read_text() if bridge_p.is_file() else ""
@@ -192,7 +195,10 @@ def validate(root):
         'exclude(group = "com.google.firebase")',
         'exclude(group = "com.google.android.gms")',
     ]
-    gradle_exclude_missing = [n for n in gradle_exclude_needles if n not in gradle]
+    # The Linphone SDK AAR moved module-side (:engine-linphone owns
+    # libs.linphone.sdk and its firebase/gms excludes), so the excludes are
+    # pinned on engine-linphone/build.gradle.kts, not app/build.gradle.kts.
+    gradle_exclude_missing = [n for n in gradle_exclude_needles if n not in module_gradle]
     manifest_needles = [
         'android:name="org.linphone.core.tools.firebase.FirebaseMessaging"\n'
         '            tools:node="remove" />'
@@ -201,7 +207,7 @@ def validate(root):
     ok(
         "gradle_excludes_firebase_gms",
         not gradle_exclude_missing and not manifest_missing,
-        f"app/build.gradle.kts "
+        f"engine-linphone/build.gradle.kts "
         f"{len(gradle_exclude_needles) - len(gradle_exclude_missing)}/"
         f"{len(gradle_exclude_needles)} missing={gradle_exclude_missing}; "
         f"app/src/main/AndroidManifest.xml "

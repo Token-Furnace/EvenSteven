@@ -9,17 +9,22 @@ Checks:
   1. settings.gradle.kts includes :engine-baresip only behind the
      engineFree presence guard.
   2. app/build.gradle.kts publishes BuildConfig ENGINE_FREE, makes the
-     Linphone SDK and :engine-baresip dependencies conditional, adds the
+     :engine-baresip and :engine-linphone dependencies conditional, adds the
      engineFull source root only for engine builds, and registers the
-     engineFree manifest overlay.
+     engineFree manifest overlay; the Linphone SDK moved module-side and now
+     lives in engine-linphone/build.gradle.kts behind the engineFree-absence
+     guard (the app no longer declares it).
   3. no org.linphone import (and no :engine-baresip app-layer import)
      remains under app/src/main: adapters live in app/src/engineFull or
-     :engine-baresip.
-  4. the provider registration exists exactly where ServiceLoader reads it
-     (app/src/engineFull/resources/META-INF/services/...), naming both the
-     Linphone and the baresip provider exactly once: :engine-baresip stays a
-     pure adapter module and cannot construct the app-side Android port, so
-     both app-side provider implementations live in engineFull.
+     :engine-linphone.
+  4. the provider registration exists exactly where ServiceLoader reads it:
+     the baresip provider app-side in
+     app/src/engineFull/resources/META-INF/services/... exactly once (and
+     never the linphone provider), the linphone provider module-side in
+     engine-linphone/src/main/resources/META-INF/services/... exactly once;
+     :engine-baresip stays a pure adapter module and cannot construct the
+     app-side Android port, so the app-side provider implementation lives in
+     engineFull and the engine itself in :engine-linphone.
   5. the engineFree manifest overlay disables the VoIP ConnectionService,
      and the R8 keep rule for discovered providers is present.
 
@@ -36,8 +41,13 @@ SETTINGS = Path("settings.gradle.kts")
 APP_BUILD = Path("app/build.gradle.kts")
 APP_MAIN = Path("app/src/main")
 ENGINE_FULL = Path("app/src/engineFull")
+MODULE_BUILD = Path("engine-linphone/build.gradle.kts")
+MODULE_SRC = Path("engine-linphone/src/main/kotlin")
+MODULE_ENGINE = MODULE_SRC / "org/evensteven/phone/sip/LinphoneEngine.kt"
 SERVICE_REL = Path("META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider")
-LINPHONE_SERVICE = ENGINE_FULL / "resources" / SERVICE_REL
+APP_SERVICE = ENGINE_FULL / "resources" / SERVICE_REL
+MODULE_SERVICE = Path("engine-linphone/src/main/resources") / SERVICE_REL
+SIPAPI_TEST_SERVICE = Path("sip-api/src/test/resources") / SERVICE_REL
 LINPHONE_PROVIDER = "org.evensteven.phone.sip.LinphoneSipEngineFactoryProvider"
 BARESIP_PROVIDER = "org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider"
 ENGINE_FREE_MANIFEST = Path("app/src/engineFree/AndroidManifest.xml")
@@ -58,7 +68,7 @@ ENGINE_KIND_TOKENS = (
 # behavior branch above the port; the guard skips this one file.
 G_ALLOWLIST = Path("app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt")
 REVERSE_LAYER_IMPORT = re.compile(
-    r"(?m)^[ \t]*import\s+org\.evensteven\.phone\.(service|telecom|ui|data|push|messaging)\b",
+    r"(?m)^[ \t]*import\s+org\.evensteven\.phone\.(service|telecom|ui|data|push|messaging|network|remote|sms|i18n)\b",
 )
 
 
@@ -77,6 +87,20 @@ def _guard_window(text, needle, before=400):
         if 'gradleProperty("engineFree")' in window or "engineFree" in window:
             return True
         index = text.find(needle, index + 1)
+    return False
+
+
+ENGINE_FREE_ABSENCE = re.compile(r'!providers\.gradleProperty\("engineFree"\)\.isPresent')
+
+
+def _absence_guarded(text, index, before=400):
+    """True when index sits behind an engineFree-ABSENCE guard (`!...isPresent`
+    or `!engineFree` with the presence val bound in the same file)."""
+    window = text[max(0, index - before):index]
+    if ENGINE_FREE_ABSENCE.search(window):
+        return True
+    if "!engineFree" in window and 'gradleProperty("engineFree")' in text:
+        return True
     return False
 
 
@@ -156,13 +180,18 @@ def problems(root):
             out.append("app/build.gradle.kts does not publish BuildConfig ENGINE_FREE")
         if "if (!engineFree)" not in app_build:
             out.append("app/build.gradle.kts has no if (!engineFree) conditional")
-        linphone_index = app_build.find("libs.linphone.sdk")
-        if linphone_index < 0:
-            out.append("app/build.gradle.kts no longer declares libs.linphone.sdk")
+        if "libs.linphone.sdk" in app_build:
+            out.append(
+                "app/build.gradle.kts must not declare libs.linphone.sdk "
+                "(module-side :engine-linphone owns it)"
+            )
+        linphone_project_index = app_build.find('project(":engine-linphone")')
+        if linphone_project_index < 0:
+            out.append('app/build.gradle.kts no longer declares project(":engine-linphone")')
         else:
-            window = app_build[max(0, linphone_index - 200):linphone_index]
+            window = app_build[max(0, linphone_project_index - 200):linphone_project_index]
             if "if (!engineFree)" not in window:
-                out.append("libs.linphone.sdk is not guarded by if (!engineFree)")
+                out.append(":engine-linphone dependency is not guarded by if (!engineFree)")
         baresip_index = app_build.find('project(":engine-baresip")')
         if baresip_index < 0:
             out.append('app/build.gradle.kts no longer declares project(":engine-baresip")')
@@ -196,6 +225,19 @@ def problems(root):
                     out.append(
                         f"app/build.gradle.kts:{n}: packaging pickFirst mentions libbaresip"
                     )
+
+    module_build = _text(root, MODULE_BUILD)
+    if module_build is None:
+        out.append(f"missing {MODULE_BUILD}")
+    else:
+        linphone_index = module_build.find("libs.linphone.sdk")
+        if linphone_index < 0:
+            out.append("engine-linphone/build.gradle.kts no longer declares libs.linphone.sdk")
+        elif not _absence_guarded(module_build, linphone_index):
+            out.append(
+                "engine-linphone/build.gradle.kts libs.linphone.sdk is not guarded "
+                "by the engineFree-absence guard"
+            )
 
     main_dir = root / APP_MAIN
     if not main_dir.is_dir():
@@ -240,11 +282,11 @@ def problems(root):
                 out.append(f"{rel}:{n}: :engine-baresip reference in always-compiled test source")
 
     engine_full = root / ENGINE_FULL
-    linphone_engine = engine_full / "java/org/evensteven/phone/sip/LinphoneEngine.kt"
-    if not linphone_engine.is_file():
-        out.append(f"missing {linphone_engine.relative_to(root)}")
-    elif not LANGUAGE_IMPORT.search(linphone_engine.read_text(encoding="utf-8", errors="replace")):
-        out.append("engineFull LinphoneEngine.kt no longer imports org.linphone")
+    module_engine_path = root / MODULE_ENGINE
+    if not module_engine_path.is_file():
+        out.append(f"missing {MODULE_ENGINE}")
+    elif not LANGUAGE_IMPORT.search(module_engine_path.read_text(encoding="utf-8", errors="replace")):
+        out.append("engine-linphone LinphoneEngine.kt no longer imports org.linphone")
     if engine_full.is_dir():
         for path in sorted(engine_full.rglob("*.kt")):
             text = path.read_text(encoding="utf-8", errors="replace")
@@ -252,37 +294,69 @@ def problems(root):
             for n, line in enumerate(text.splitlines(), 1):
                 if REVERSE_LAYER_IMPORT.search(line):
                     out.append(f"{rel}:{n}: engineFull reverse-layer import {line.strip()!r}")
+    module_src = root / MODULE_SRC
+    if module_src.is_dir():
+        for path in sorted(module_src.rglob("*.kt")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            rel = path.relative_to(root)
+            for n, line in enumerate(text.splitlines(), 1):
+                if REVERSE_LAYER_IMPORT.search(line):
+                    out.append(f"{rel}:{n}: engine-linphone reverse-layer import {line.strip()!r}")
 
-    service_text = _text(root, LINPHONE_SERVICE)
-    if service_text is None:
-        out.append(f"missing {LINPHONE_SERVICE}")
-    else:
-        entries = [
+    def service_entries(text):
+        return [
             line.strip()
-            for line in service_text.splitlines()
+            for line in text.splitlines()
             if line.strip() and not line.strip().startswith("#")
         ]
-        for provider in (LINPHONE_PROVIDER, BARESIP_PROVIDER):
-            if provider not in entries:
-                out.append(f"{LINPHONE_SERVICE} does not register {provider}")
-        if len(entries) != 2 or len(set(entries)) != 2:
+
+    app_service_text = _text(root, APP_SERVICE)
+    if app_service_text is None:
+        out.append(f"missing {APP_SERVICE}")
+    else:
+        entries = service_entries(app_service_text)
+        if entries != [BARESIP_PROVIDER]:
             out.append(
-                f"{LINPHONE_SERVICE} must register exactly the two engine providers, "
+                f"{APP_SERVICE} must register exactly {BARESIP_PROVIDER} once, "
                 f"found {entries}"
             )
-    allowed_service = root / ENGINE_FULL / "resources" / SERVICE_REL
+        if LINPHONE_PROVIDER in entries:
+            out.append(
+                f"{APP_SERVICE} must NOT register the linphone provider "
+                f"{LINPHONE_PROVIDER} (module-side :engine-linphone owns it)"
+            )
+    module_service_text = _text(root, MODULE_SERVICE)
+    if module_service_text is None:
+        out.append(f"missing {MODULE_SERVICE}")
+    else:
+        entries = service_entries(module_service_text)
+        if entries != [LINPHONE_PROVIDER]:
+            out.append(
+                f"{MODULE_SERVICE} must register exactly {LINPHONE_PROVIDER} once, "
+                f"found {entries}"
+            )
+    allowed_services = [
+        root / APP_SERVICE,
+        root / MODULE_SERVICE,
+        root / SIPAPI_TEST_SERVICE,
+    ]
+    allowed_resolved = {p.resolve() for p in allowed_services if p.is_file()}
+    for path in sorted(root.rglob("META-INF/services/*")):
+        if not path.is_file():
+            continue
+        if ".git" in path.parts:
+            continue
+        if path.name != SERVICE_REL.name:
+            continue
+        if path.resolve() in allowed_resolved:
+            continue
+        out.append(
+            f"duplicate provider service outside allowed roots "
+            f"(app engineFull resources, :engine-linphone resources, sip-api "
+            f"test resources): {path.relative_to(root)}"
+        )
     app_src = root / "app/src"
     if app_src.is_dir():
-        for path in sorted(app_src.rglob("META-INF/services/*")):
-            if not path.is_file():
-                continue
-            if path.name != SERVICE_REL.name:
-                continue
-            if path.resolve() != allowed_service.resolve():
-                out.append(
-                    f"duplicate provider service outside engineFull/resources: "
-                    f"{path.relative_to(root)}"
-                )
         for path in sorted(app_src.rglob("libbaresip*.so")):
             rel = path.relative_to(root)
             if "jniLibs" in rel.parts:

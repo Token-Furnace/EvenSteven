@@ -19,7 +19,7 @@ PROVIDER = (
 )
 ENGINE = (
     ROOT
-    / "app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt"
+    / "engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"
 )
 
 # (BuildConfig field, Gradle val, Gradle property it is read from)
@@ -74,7 +74,7 @@ class FeatureFlags(unittest.TestCase):
     def test_engine_surfaces_amr_omission(self):
         engine = ENGINE.read_text()
         self.assertIn("BuildConfig.FDROID_WITHOUT_AMR", engine)
-        self.assertIn("BuildConfig.SMS_ROLE_PROOF", engine)
+        self.assertIn("smsRoleProof = smsRoleProof", engine)
         self.assertIn("BundledFeatures.bundledFeatures", engine)
         self.assertIn("AMR omitted (fdroidWithoutAmr)", engine)
 

@@ -19,6 +19,7 @@ def make_tree(dst):
     for sub, src in [
         ("fdroid", REAL / "fdroid/org.evensteven.phone.yml"),
         ("app", REAL / "app/build.gradle.kts"),
+        ("engine-linphone", REAL / "engine-linphone/build.gradle.kts"),
         (".github/workflows", REAL / ".github/workflows/android-ci.yml"),
         ("scripts", REAL / "scripts/build-tailscale-bridge.sh"),
     ]:
@@ -243,7 +244,7 @@ class MutationTests(Case):
 
     def test_gradle_gms_exclude_missing(self):
         self.mutate(
-            "app/build.gradle.kts",
+            "engine-linphone/build.gradle.kts",
             'exclude(group = "com.google.android.gms")',
             "",
         )

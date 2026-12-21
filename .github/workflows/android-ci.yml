@@ -61,6 +61,9 @@ jobs:
       - name: Check engine-free build boundary (#25)
         run: python3 scripts/check_engine_free.py --root .
 
+      - name: Check engine-linphone module boundary (#22)
+        run: python3 scripts/check_engine_linphone.py --root .
+
       - name: Check testTags on interactive elements (#489 slice A)
         run: python3 scripts/check_testtags.py --root .
 

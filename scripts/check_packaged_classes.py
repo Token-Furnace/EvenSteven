@@ -7,9 +7,10 @@ this one opens the *built* artifact and proves no engine class was packaged
 anyway (transitive AAR/JAR, stale build output, opaque local .aar, ...).
 
 Engine package roots are derived from this tree, not invented:
-  * linphone: ``org/linphone/``. App sources import ``org.linphone.core.*``
-    (app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:7-19,
-    .../sip/SipAudioDevicePolicy.kt:3); the catalog coordinate is
+  * linphone: ``org/linphone/``. :engine-linphone sources import
+    ``org.linphone.core.*``
+    (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:11-25,65);
+    the catalog coordinate is
     ``org.linphone:linphone-sdk-android`` (gradle/libs.versions.toml).
   * baresip: ``org/evensteven/phone/sip/baresip/``. Package declarations in
     engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/*.kt:1 and

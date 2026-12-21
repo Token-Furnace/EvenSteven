@@ -38,6 +38,11 @@ def copy_tree(dest):
             dest / rel,
             ignore=shutil.ignore_patterns("build"),
         )
+    shutil.copytree(
+        ROOT / "engine-linphone",
+        dest / "engine-linphone",
+        ignore=shutil.ignore_patterns("build"),
+    )
     return dest
 
 
@@ -93,15 +98,25 @@ class EngineFreeBoundary(unittest.TestCase):
         self.append(APP_MAIN_APP, "\nimport org.evensteven.phone.sip.baresip.BaresipSipEngine\n")
         self.assert_problem(":engine-baresip import outside engineFull")
 
-    def test_missing_linphone_service_registration_fails(self):
-        p = self.root / eng.LINPHONE_SERVICE
+    def test_module_service_missing_linphone_registration_fails(self):
+        p = self.root / eng.MODULE_SERVICE
         p.write_text(f"{eng.BARESIP_PROVIDER}\n")
-        self.assert_problem("does not register")
+        self.assert_problem("must register exactly")
 
-    def test_missing_baresip_service_registration_fails(self):
-        p = self.root / eng.LINPHONE_SERVICE
-        p.write_text(f"{eng.LINPHONE_PROVIDER}\n")
-        self.assert_problem("does not register")
+    def test_module_service_duplicate_linphone_registration_fails(self):
+        p = self.root / eng.MODULE_SERVICE
+        p.write_text(f"{eng.LINPHONE_PROVIDER}\n{eng.LINPHONE_PROVIDER}\n")
+        self.assert_problem("must register exactly")
+
+    def test_app_service_missing_baresip_registration_fails(self):
+        p = self.root / eng.APP_SERVICE
+        p.write_text("")
+        self.assert_problem("must register exactly")
+
+    def test_app_service_registers_linphone_provider_fails(self):
+        p = self.root / eng.APP_SERVICE
+        p.write_text(f"{eng.BARESIP_PROVIDER}\n{eng.LINPHONE_PROVIDER}\n")
+        self.assert_problem("must NOT register the linphone provider")
 
     def test_unguarded_engine_full_source_dir_fails(self):
         p = self.root / "app/build.gradle.kts"
@@ -200,8 +215,34 @@ class EngineFreeBoundary(unittest.TestCase):
             / "app/src/main/resources/META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"
         )
         dup.parent.mkdir(parents=True, exist_ok=True)
-        dup.write_text((self.root / eng.LINPHONE_SERVICE).read_text(), encoding="utf-8")
-        self.assert_problem("duplicate provider service outside engineFull/resources")
+        dup.write_text((self.root / eng.APP_SERVICE).read_text(), encoding="utf-8")
+        self.assert_problem("duplicate provider service outside allowed roots")
+
+    def test_duplicate_linphone_provider_service_outside_module_fails(self):
+        dup = (
+            self.root
+            / "app/src/main/resources/META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"
+        )
+        dup.parent.mkdir(parents=True, exist_ok=True)
+        dup.write_text(f"{eng.LINPHONE_PROVIDER}\n", encoding="utf-8")
+        self.assert_problem("duplicate provider service outside allowed roots")
+
+    def test_unguarded_module_linphone_sdk_declaration_fails(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                'if (!providers.gradleProperty("engineFree").isPresent) {',
+                "if (true) {",
+            )
+        )
+        self.assert_problem("not guarded by the engineFree-absence guard")
+
+    def test_app_declares_linphone_sdk_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\n    implementation(libs.linphone.sdk)\n',
+        )
+        self.assert_problem("must not declare libs.linphone.sdk")
 
     def test_libbaresip_so_under_jnilibs_fails(self):
         so = self.root / "app/src/main/jniLibs/arm64-v8a/libbaresip.so"
@@ -227,12 +268,23 @@ class EngineFreeBoundary(unittest.TestCase):
         self.assertFalse(any("System.load(" in p for p in found), found)
 
     def test_enginefull_reverse_layer_import_fails(self):
-        engine = self.root / "app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt"
+        engine = self.root / "app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt"
         self.append(
             str(engine.relative_to(self.root)),
             "\nimport org.evensteven.phone.service.CellularCallManager\n",
         )
         self.assert_problem("engineFull reverse-layer import")
+
+    def test_module_reverse_layer_import_fails(self):
+        module = (
+            self.root
+            / "engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"
+        )
+        self.append(
+            str(module.relative_to(self.root)),
+            "\nimport org.evensteven.phone.service.CellularCallManager\n",
+        )
+        self.assert_problem("engine-linphone reverse-layer import")
 
     def test_engine_kind_enum_branch_outside_allowlist_fails(self):
         self.append(APP_MAIN_APP, '\nfun f(k: Any) { if (k == SipEngineKind.BARESIP) {} }\n')
