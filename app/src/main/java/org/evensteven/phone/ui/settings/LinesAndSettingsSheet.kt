@@ -446,6 +446,8 @@ fun LinesAndSettingsSheet(
                     builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
                 )
                 MessageServerRow(acc)
+                VoipMsTokenRow(acc)
+                VoipMsDidRow(acc)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {

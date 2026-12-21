@@ -34,10 +34,10 @@
     },
     {
       "area": "settings-main",
-      "entries": 154
+      "entries": 162
     }
   ],
-  "entryCount": 614,
+  "entryCount": 622,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -16741,6 +16741,73 @@
       "area": "settings-accounts-network"
     },
     {
+      "id": "voipms_did_row",
+      "parent": "settings_sheet",
+      "kind": "row",
+      "role": "settings_row",
+      "label": {
+        "text": "voip.ms 3CX sending DID",
+        "stringResource": "R.string.voipms_did_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceNotSet": "R.string.voipms_did_not_set",
+        "stringResourceSet": "R.string.voipms_did_set",
+        "stringResourceHint": "R.string.voipms_did_hint",
+        "stringResourceField": "R.string.voipms_did_field",
+        "stringResourceInvalid": "R.string.voipms_did_invalid"
+      },
+      "states": [
+        "did_set",
+        "did_unset"
+      ],
+      "actions": [],
+      "codePath": "VoipMsDidRow Column(testTag = \"voipms_did_row\") for voip.ms accounts",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:49",
+      "dataSource": "sipAccountRepository.getVoipMsDid(account.id)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:27",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "isVoipMs(account.domain); empty default = direct port unusable, never username",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:450",
+      "area": "settings-main"
+    },
+    {
+      "id": "voipms_token_row",
+      "parent": "settings_sheet",
+      "kind": "row",
+      "role": "settings_row",
+      "label": {
+        "text": "voip.ms 3CX sending token",
+        "stringResource": "R.string.voipms_token_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceOff": "R.string.voipms_token_off",
+        "stringResourceOn": "R.string.voipms_token_on",
+        "stringResourceHint": "R.string.voipms_token_hint",
+        "stringResourceField": "R.string.voipms_token_field"
+      },
+      "states": [
+        "token_set",
+        "token_unset"
+      ],
+      "actions": [],
+      "codePath": "VoipMsTokenRow Column(testTag = \"voipms_token_row\") for voip.ms accounts",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:38",
+      "dataSource": "sipAccountRepository.getVoipMsTokens()[account.id]",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:30",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "isVoipMs(account.domain); token value itself is never displayed",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:449",
+      "area": "settings-main"
+    },
+    {
       "id": "xref_audio_codecs_dialog",
       "parent": "settings_sheet",
       "kind": "crossref_stub",
@@ -19616,6 +19683,180 @@
       "conditions": "Shown only when the system Tailscale app is installed and the embedded node is off. Re-detects the system tailnet (TailscaleMonitor.refresh).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/network/TailscaleMonitor.kt:74",
       "area": "settings-accounts-network"
+    },
+    {
+      "id": "voipms_did_clear_button",
+      "parent": "voipms_did_row",
+      "kind": "text_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.remove",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap -> clearDid() nulls stored DID"
+      ],
+      "codePath": "TextButton(onClick = { clearDid() }) testTag voipms_did_clear",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:91",
+      "dataSource": "did; account.id",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:27",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "always shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:91",
+      "area": "settings-main"
+    },
+    {
+      "id": "voipms_did_input",
+      "parent": "voipms_did_row",
+      "kind": "text_field",
+      "role": "input",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.voipms_did_field",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "ten_digit_nanp_expected"
+      ],
+      "actions": [],
+      "codePath": "OutlinedTextField(value = field, onValueChange) testTag voipms_did_input",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:72",
+      "dataSource": "field compose state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:27",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "always shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:70",
+      "area": "settings-main"
+    },
+    {
+      "id": "voipms_did_save_button",
+      "parent": "voipms_did_row",
+      "kind": "text_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.save",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceInvalid": "R.string.voipms_did_invalid"
+      },
+      "states": [
+        "clear_refuse_or_save_by_nanp"
+      ],
+      "actions": [
+        "tap -> voipMsDidSaveAction(field): Clear clearDid / Refuse Toast voipms_did_invalid / Save setVoipMsDid normalized digits + sourceChanged"
+      ],
+      "codePath": "TextButton(onClick = { save gate }) testTag voipms_did_save",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:75",
+      "dataSource": "field; voipMsDidSaveAction",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:99",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "always shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:75",
+      "area": "settings-main"
+    },
+    {
+      "id": "voipms_token_input",
+      "parent": "voipms_token_row",
+      "kind": "text_field",
+      "role": "input",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.voipms_token_field",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "empty_until_pasted"
+      ],
+      "actions": [],
+      "codePath": "OutlinedTextField(value = tokenInput, onValueChange) testTag voipms_token_input",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:58",
+      "dataSource": "tokenInput compose state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:32",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "token unset",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:55",
+      "area": "settings-main"
+    },
+    {
+      "id": "voipms_token_remove_button",
+      "parent": "voipms_token_row",
+      "kind": "text_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.remove",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap -> setVoipMsToken(account.id, null); storedToken = null"
+      ],
+      "codePath": "TextButton(onClick = { remove }) testTag voipms_token_remove",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:73",
+      "dataSource": "storedToken; sipAccountRepository",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:30",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "token set",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:73",
+      "area": "settings-main"
+    },
+    {
+      "id": "voipms_token_save_button",
+      "parent": "voipms_token_row",
+      "kind": "text_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.save",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled_when_nonblank_input",
+        "disabled_when_blank_input"
+      ],
+      "actions": [
+        "tap -> setVoipMsToken(account.id, trimmed); providerMessages.sourceChanged(account.id)"
+      ],
+      "codePath": "TextButton(enabled = canSaveVoipMsToken(tokenInput), onClick = { save }) testTag voipms_token_save",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:61",
+      "dataSource": "tokenInput.trim(); sipAccountRepository",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:30",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "always shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:61",
+      "area": "settings-main"
     }
   ]
 }

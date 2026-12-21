@@ -4,7 +4,8 @@ The baresip SIP engine port lives in the pure-JVM `:engine-baresip` module
 (issue #21 slices 1-2): [#400](https://github.com/WikiSteve/EvenSteven/pull/400)
 moved `BaresipNativePort` here, [#418](https://github.com/WikiSteve/EvenSteven/pull/418)
 moved `BaresipSipEngine` here against the `:sip-api` contract and `:core-model`
-types. It is a plain `java-library` + `kotlin.jvm` module with no Android,
+types, and [#793](https://github.com/WikiSteve/EvenSteven/pull/793) completed
+the extraction (Linphone-free adapter tests, boundary guards, docs). It is a plain `java-library` + `kotlin.jvm` module with no Android,
 AndroidX, Compose, Linphone SDK, `.aar` or native loading inside it
 (`engine-baresip/build.gradle.kts:1-15`; `scripts/check_engine_baresip.py`
 checks 1-3: source purity, engine/native token absence, build shape).
@@ -109,6 +110,7 @@ bundled at all (engineFree builds)
 | [#405](https://github.com/WikiSteve/EvenSteven/pull/405) | refactor(sip): move SipAudioDevicePolicy to :sip-api (#16 slice 7, stacked on #402) | 2026-12-18 |
 | [#400](https://github.com/WikiSteve/EvenSteven/pull/400) | refactor(sip): #21 slice1 move BaresipNativePort to :engine-baresip | 2026-12-18 |
 | [#418](https://github.com/WikiSteve/EvenSteven/pull/418) | refactor(sip): #21 slice2 move BaresipSipEngine to :engine-baresip | 2026-12-18 |
+| [#793](https://github.com/WikiSteve/EvenSteven/pull/793) | feat(sip): #21 complete :engine-baresip extraction - Linphone-free adapter tests, boundary guards, docs | 2026-12-21 |
 
 Verified merged via `gh pr view --json title,state,mergedAt` (repo
 Token-Furnace/EvenSteven); only merged PRs are linked. The sip-api slices
