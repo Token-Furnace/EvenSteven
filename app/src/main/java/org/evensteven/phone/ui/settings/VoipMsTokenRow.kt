@@ -75,6 +75,7 @@ internal fun VoipMsTokenRow(account: SipAccount) {
                         app.sipAccountRepository.setVoipMsToken(account.id, null)
                         storedToken = null
                         tokenInput = ""
+                        app.providerMessages.invalidatePort(account.id)
                         app.providerMessages.sourceChanged(account.id)
                     },
                     modifier = Modifier.testTag("voipms_token_remove"),
