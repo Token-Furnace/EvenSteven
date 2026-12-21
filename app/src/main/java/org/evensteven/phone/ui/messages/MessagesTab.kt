@@ -52,6 +52,9 @@ import org.evensteven.phone.model.labelRes
  * MessagesNewMessageDialog), which take only pure UI models and callbacks.
  */
 
+/** Marker result reason: a counter-join offer dialog is pending; the dialog performs the send. */
+private const val CJ_OFFER_PENDING = "counterjoin-offer-pending"
+
 @Composable
 fun MessagesTab(
     conversations: List<VoipConversation>,
@@ -194,6 +197,12 @@ fun MessageThreadSheet(
                         app.providerMessages.retry(item.id)
                         return@retry
                     }
+                    // Counter-join: retry whole group via the coordinator before
+                    // falling back to the single-piece delete/send path. If the
+                    // coordinator starts a group resend (or refuses because it
+                    // cannot), never single-piece this row.
+                    val resent = app.callCoordinator.counterJoinResendWhole(item.id)
+                    if (resent) return@retry
                     if (isCarrier) {
                         // The new attempt replaces the failed bubble.
                         if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
@@ -303,13 +312,17 @@ fun MessageThreadSheet(
                             text,
                             conversation.remoteDisplayName
                         )
-                        threadState = reduceThreadUiState(
-                            threadState,
-                            ThreadUiEvent.SendOutcomeReceived(
-                                outcome = res.toSendOutcome(),
-                                clearDraftOnSuccess = true
+                        // A counter-join offer dialog was shown for this message key;
+                        // the dialog performs the actual send once the user chooses.
+                        if (!(res is VoipMessageSendResult.Failed && res.reason == CJ_OFFER_PENDING)) {
+                            threadState = reduceThreadUiState(
+                                threadState,
+                                ThreadUiEvent.SendOutcomeReceived(
+                                    outcome = res.toSendOutcome(),
+                                    clearDraftOnSuccess = true
+                                )
                             )
-                        )
+                        }
                     }
                 }
             )
@@ -409,7 +422,11 @@ fun NewSipMessageDialog(
                 when (val res = onSend(payload.accountId, payload.target, payload.body)) {
                     is VoipMessageSendResult.Dispatched -> onDismiss()
                     is VoipMessageSendResult.Failed ->
-                        uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
+                        // A counter-join offer dialog was shown for this message key;
+                        // the dialog performs the actual send once the user chooses.
+                        if (res.reason != CJ_OFFER_PENDING) {
+                            uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
+                        }
                 }
             }
         },
