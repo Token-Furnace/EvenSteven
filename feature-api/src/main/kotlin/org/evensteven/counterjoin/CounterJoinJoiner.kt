@@ -116,13 +116,13 @@ private data class SetKey(
     val m: Int,
 )
 
-private data class Piece(
+private data class JoinPiece(
     val row: JoinRow,
     val payload: String,
 )
 
 private data class OpenSet(
-    val pieces: LinkedHashMap<Int, Piece>,
+    val pieces: LinkedHashMap<Int, JoinPiece>,
     var lastArrivalMs: Long,
 )
 
@@ -169,7 +169,7 @@ fun joinPresentation(rows: List<JoinRow>): List<JoinItem> {
         if (current == null) {
             // Seed a new set with this piece (out-of-order first piece is fine).
             open[key] = OpenSet(
-                pieces = linkedMapOf(parsed.counter.n to Piece(row, parsed.payload)),
+                pieces = linkedMapOf(parsed.counter.n to JoinPiece(row, parsed.payload)),
                 lastArrivalMs = row.timestampMs,
             )
             continue
@@ -187,7 +187,7 @@ fun joinPresentation(rows: List<JoinRow>): List<JoinItem> {
                 // spec line 15/16), not a new set.  Only when piece 1 is already
                 // present is the open set closed and replaced.
                 open[key] = OpenSet(
-                    pieces = linkedMapOf(1 to Piece(row, parsed.payload)),
+                    pieces = linkedMapOf(1 to JoinPiece(row, parsed.payload)),
                     lastArrivalMs = row.timestampMs,
                 )
             } else {
@@ -202,13 +202,13 @@ fun joinPresentation(rows: List<JoinRow>): List<JoinItem> {
             // Window violated between consecutive arrivals: close unjoined,
             // then treat this arrival as a first piece of a new set.
             open[key] = OpenSet(
-                pieces = linkedMapOf(parsed.counter.n to Piece(row, parsed.payload)),
+                pieces = linkedMapOf(parsed.counter.n to JoinPiece(row, parsed.payload)),
                 lastArrivalMs = row.timestampMs,
             )
             continue
         }
 
-        current.pieces[parsed.counter.n] = Piece(row, parsed.payload)
+        current.pieces[parsed.counter.n] = JoinPiece(row, parsed.payload)
         current.lastArrivalMs = row.timestampMs
 
         val m = parsed.counter.m
