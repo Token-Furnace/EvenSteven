@@ -153,6 +153,10 @@ class LinphoneEngine(
 
     private var lastBluetoothDeviceRefresh: Long? = null
     private var pendingBluetoothRetry: Pair<String, Runnable>? = null
+    // #831 D1: per-call Bluetooth leave/return cycle. A return to Bluetooth
+    // after a leave must re-assert Android's communication device; the SDK's
+    // legacy startBluetoothSco() pair is ignored while a call owns SCO.
+    private val bluetoothCycleByKey = HashMap<String, BluetoothAudioRoutePolicy.Cycle>()
 
     // Issue #46 terminal-close state. Set LAST in shutdown() (after the
     // listener is removed and the core stopped) so call-end callbacks
@@ -2004,6 +2008,16 @@ class LinphoneEngine(
 
     private fun applyAudioRoute(key: String?, route: AudioRoute, mayRetry: Boolean) {
         val call = if (key == null) core.currentCall else calls[key] ?: return
+        // #831 D1: returning to Bluetooth after leaving it must re-assert the
+        // communication device BEFORE the SDK applies (and restarts) its
+        // output stream, so the new stream opens on a live SCO link instead of
+        // looping on a disconnected one. First-time Bluetooth is left to
+        // Telecom, which establishes SCO itself (BT1/BT3 pass).
+        val cycleBefore = bluetoothCycle(key)
+        var reassertAccepted = false
+        if (BluetoothAudioRoutePolicy.shouldReassertCommunicationDevice(route, cycleBefore)) {
+            reassertAccepted = reassertBluetoothCommunicationDevice()
+        }
         val currentOutput = if (call != null) call.outputAudioDevice else core.outputAudioDevice
         var selection = selectAudioDevices(route, currentOutput?.id)
         if (route == AudioRoute.BLUETOOTH && selection.output == null) {
@@ -2061,7 +2075,7 @@ class LinphoneEngine(
                 } else {
                     AudioRoute.EARPIECE
                 }
-            val btRelease = releaseBluetoothCommDeviceIfNeeded(appliedRoute)
+            val btRelease = releaseBluetoothCommDeviceIfNeeded(appliedRoute, key)
             if (fallback != null) {
                 if (call != null) {
                     call.outputAudioDevice = fallback
@@ -2069,16 +2083,33 @@ class LinphoneEngine(
                     core.outputAudioDevice = fallback
                 }
             }
-            if (btRelease == BtCommRelease.RELEASED) runCatching { core.audioRouteChanged() }
+            if (BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(btRelease)) {
+                runCatching { core.audioRouteChanged() }
+            }
+            val commDeviceIsBluetooth = bluetoothCommDeviceActive()
+            val appliedIsBluetooth = appliedRoute == AudioRoute.BLUETOOTH
+            val linkUnproven = appliedIsBluetooth &&
+                cycleBefore == BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH && !reassertAccepted
+            // #831 D1 honest log: never print the matched/CONFIRMED shape for
+            // Bluetooth while Android's communication device is not Bluetooth.
+            if (appliedIsBluetooth &&
+                (linkUnproven || !BluetoothAudioRoutePolicy.commDeviceMatchesRoute(true, commDeviceIsBluetooth))
+            ) {
+                log("Audio route ${route.name}: unavailable; communication device is not Bluetooth")
+            }
             publishAudioRouteReport(
                 key ?: call?.let(::keyOf), route, selection,
-                commDeviceStillBluetooth = btRelease == BtCommRelease.STUCK
+                commDeviceStillBluetooth = btRelease == BluetoothAudioRoutePolicy.Release.STUCK,
+                commDeviceIsBluetooth = commDeviceIsBluetooth,
+                appliedIsBluetooth = appliedIsBluetooth,
+                linkUnproven = linkUnproven
             )
+            setBluetoothCycle(key, BluetoothAudioRoutePolicy.settledCycle(bluetoothCycle(key), appliedIsBluetooth, reassertAccepted))
             return
         }
         // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
         // route must not leave Android's comm device on a dead BT SCO.
-        val btRelease = releaseBluetoothCommDeviceIfNeeded(route)
+        val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key)
         if (call != null) {
             call.outputAudioDevice = output
         } else {
@@ -2092,12 +2123,30 @@ class LinphoneEngine(
                 core.inputAudioDevice = input
             }
         }
-        log(SipAudioDevicePolicy.describe(route = route, outputType = toAudioDeviceKind(output.type), inputType = input?.type?.let(::toAudioDeviceKind), inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
-        if (btRelease == BtCommRelease.RELEASED) runCatching { core.audioRouteChanged() }
+        val commDeviceIsBluetooth = bluetoothCommDeviceActive()
+        val appliedIsBluetooth = toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH
+        val linkUnproven = appliedIsBluetooth &&
+            cycleBefore == BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH && !reassertAccepted
+        // #831 D1 honest log: never print the matched/CONFIRMED shape for
+        // Bluetooth while Android's communication device is not Bluetooth.
+        if (appliedIsBluetooth &&
+            (linkUnproven || !BluetoothAudioRoutePolicy.commDeviceMatchesRoute(true, commDeviceIsBluetooth))
+        ) {
+            log("Audio route ${route.name}: unavailable; communication device is not Bluetooth")
+        } else {
+            log(SipAudioDevicePolicy.describe(route = route, outputType = toAudioDeviceKind(output.type), inputType = input?.type?.let(::toAudioDeviceKind), inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+        }
+        if (BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(btRelease)) {
+            runCatching { core.audioRouteChanged() }
+        }
         publishAudioRouteReport(
             key ?: call?.let(::keyOf), route, selection,
-            commDeviceStillBluetooth = btRelease == BtCommRelease.STUCK
+            commDeviceStillBluetooth = btRelease == BluetoothAudioRoutePolicy.Release.STUCK,
+            commDeviceIsBluetooth = commDeviceIsBluetooth,
+            appliedIsBluetooth = appliedIsBluetooth,
+            linkUnproven = linkUnproven
         )
+        setBluetoothCycle(key, BluetoothAudioRoutePolicy.settledCycle(bluetoothCycle(key), appliedIsBluetooth, reassertAccepted))
     }
 
     /** True when Android's communication device is a Bluetooth SCO/BLE headset. */
@@ -2112,7 +2161,46 @@ class LinphoneEngine(
         }
     }.getOrDefault(false)
 
-    private enum class BtCommRelease { NOT_NEEDED, RELEASED, STUCK }
+    private fun bluetoothCycle(key: String?): BluetoothAudioRoutePolicy.Cycle =
+        bluetoothCycleByKey[key ?: ""] ?: BluetoothAudioRoutePolicy.Cycle.NEVER
+
+    private fun setBluetoothCycle(key: String?, cycle: BluetoothAudioRoutePolicy.Cycle) {
+        bluetoothCycleByKey[key ?: ""] = cycle
+    }
+
+    /**
+     * #831 D1: re-establish the SCO communication device with the API Android
+     * 12+ actually honors. The SDK's legacy `startBluetoothSco()` pair is
+     * ignored while a call owns the SCO link, so a return to Bluetooth after
+     * leaving it must select the device explicitly. Returns whether the
+     * platform accepted the request; the honest report still reads the
+     * communication device afterwards.
+     */
+    private fun reassertBluetoothCommunicationDevice(): Boolean {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        val accepted = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val sco = am.availableCommunicationDevices.firstOrNull { device ->
+                    device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                } ?: return@runCatching false
+                // Documented recovery: clear first so the platform re-negotiates
+                // SCO even when the communication device never left Bluetooth
+                // (the stuck-release case), then select the SCO device. When the
+                // comm device is already elsewhere, no clear is needed (and none
+                // can drop the call audio on a failed select).
+                if (bluetoothCommDeviceActive()) am.clearCommunicationDevice()
+                am.setCommunicationDevice(sco)
+            } else {
+                @Suppress("DEPRECATION") am.setBluetoothScoOn(true)
+                @Suppress("DEPRECATION") am.startBluetoothSco()
+                true
+            }
+        }.getOrDefault(false)
+        log("bluetooth comm device reassert requested: accepted=$accepted")
+        return accepted
+    }
 
     /**
      * BT-SCO silent-call guard: when the requested route is not Bluetooth
@@ -2122,30 +2210,38 @@ class LinphoneEngine(
      * NOT_NEEDED: comm device was not Bluetooth (no SDK notification
      * owed). RELEASED: released and verified non-Bluetooth. STUCK: still
      * Bluetooth afterwards (caller reports the route unavailable).
+     *
+     * #831 D1: `clearCommunicationDevice()` is the documented clear. The
+     * previous reflective `setCommunicationDevice(null)` cannot succeed on
+     * API 31+ (the parameter is @NonNull), which is why every release logged
+     * `released=false` and the dead SCO stayed applied.
      */
-    private fun releaseBluetoothCommDeviceIfNeeded(route: AudioRoute): BtCommRelease {
-        if (!SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(
-                route, bluetoothCommDeviceActive()
-            )
-        ) return BtCommRelease.NOT_NEEDED
+    private fun releaseBluetoothCommDeviceIfNeeded(
+        route: AudioRoute,
+        key: String?
+    ): BluetoothAudioRoutePolicy.Release {
+        val wasBluetooth = bluetoothCommDeviceActive()
+        if (!SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(route, wasBluetooth)) {
+            return BluetoothAudioRoutePolicy.Release.NOT_NEEDED
+        }
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            ?: return BtCommRelease.STUCK
-        val released = runCatching {
+        val accepted = am != null && runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // android.jar (API 36) annotates the parameter @NonNull even
-                // though the runtime contract is "null resets to default" —
-                // invoke reflectively so this compiles across stub versions.
-                val m = AudioManager::class.java.getMethod(
-                    "setCommunicationDevice", AudioDeviceInfo::class.java
-                )
-                (m.invoke(am, null) as? Boolean) ?: false
+                am.clearCommunicationDevice()
             } else {
                 @Suppress("DEPRECATION") am.stopBluetoothSco()
-                true
             }
+            true
         }.getOrDefault(false)
-        log("bluetooth comm device release requested: released=$released")
-        return if (bluetoothCommDeviceActive()) BtCommRelease.STUCK else BtCommRelease.RELEASED
+        val stillBluetooth = bluetoothCommDeviceActive()
+        val release = BluetoothAudioRoutePolicy.releaseOutcome(route, wasBluetooth, stillBluetooth)
+        log("bluetooth comm device release requested: released=$accepted")
+        // Record the leave even when the platform read raced to non-Bluetooth:
+        // the next Bluetooth request must re-assert SCO either way.
+        if (release.attempted) {
+            setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
+        }
+        return release
     }
 
     /**
@@ -2159,7 +2255,10 @@ class LinphoneEngine(
         callKey: String?,
         route: AudioRoute,
         selection: SipAudioDevicePolicy.Selection<AudioDevice>,
-        commDeviceStillBluetooth: Boolean = false
+        commDeviceStillBluetooth: Boolean = false,
+        commDeviceIsBluetooth: Boolean = false,
+        appliedIsBluetooth: Boolean = route == AudioRoute.BLUETOOTH,
+        linkUnproven: Boolean = false
     ) {
         if (callKey == null) return
         // #56/#178 residual: never publish for a call that ended or was
@@ -2173,7 +2272,17 @@ class LinphoneEngine(
         if (commDeviceStillBluetooth) {
             log("audio route reported unavailable: bluetooth comm device still active")
         }
-        listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
+        // #831 D1: the comm-device observation is the observable half of
+        // liveness. A Bluetooth request while Android is not on Bluetooth (or
+        // the reverse) is not a confirmed route, whatever the SDK device list
+        // says - publish the honest unavailable shape instead of CONFIRMED.
+        val honest = BluetoothAudioRoutePolicy.honestRouteClasses(
+            classes, appliedIsBluetooth, commDeviceIsBluetooth, linkUnproven
+        )
+        if (honest != classes) {
+            log("audio route reported unavailable: communication device mismatch")
+        }
+        listener.onAudioRouteReported(callKey, honest.requested, honest.playback, honest.capture)
     }
 
     private fun selectAudioDevices(route: AudioRoute, currentOutputId: String?) = SipAudioDevicePolicy.select(
@@ -2426,6 +2535,7 @@ class LinphoneEngine(
     private fun finishCall(key: String, reason: String) {
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
+        bluetoothCycleByKey.remove(key)
         if (!endedKeys.add(key)) return
         detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)
