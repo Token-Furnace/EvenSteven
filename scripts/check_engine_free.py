@@ -148,9 +148,17 @@ def _strip_comments(text):
 
 
 def _skip_string_literal(text, i):
-    """Index just past the Kotlin string literal starting at i (normal or
-    raw triple-quote), so brace counting never sees braces in strings."""
+    """Index just past the Kotlin string/char literal starting at i (normal,
+    raw triple-quoted, or char), so brace counting never sees braces in
+    literals (parity with check_engine_linphone.py)."""
     n = len(text)
+    if text[i] == "'":
+        j = i + 1
+        if j < n and text[j] == "\\":
+            j += 2
+        elif j < n:
+            j += 1
+        return j + 1 if j < n and text[j] == "'" else j
     if text.startswith('"""', i):
         j = text.find('"""', i + 3)
         return n if j == -1 else j + 3
@@ -203,7 +211,7 @@ def _inside_guard_block(text, index, cond_pred):
         k = open_b + 1
         while k < index:
             ch = text[k]
-            if ch == '"':
+            if ch in "\"'":
                 k = _skip_string_literal(text, k)
                 continue
             if ch == "{":

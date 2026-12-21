@@ -267,6 +267,25 @@ class MutationTests(Case):
         )
         self.fails("gradle_excludes_firebase_gms")
 
+    def test_char_literal_escape_does_not_desync_spans(self):
+        # ccpump #813 c2-r2 defect 4: escaped char literals must not
+        # desynchronise span tracking for later needles.
+        from fdroid_checks import _comment_string_spans, _needle_outside_spans
+
+        text = (
+            "val a = '\\''\n"
+            "val b = \"\\\\\"\n"
+            'exclude(group = "com.google.firebase")\n'
+            "/* outer /* inner */ exclude(group = \"com.google.android.gms\") */\n"
+        )
+        spans = _comment_string_spans(text)
+        self.assertTrue(
+            _needle_outside_spans(text, 'exclude(group = "com.google.firebase")', spans)
+        )
+        self.assertFalse(
+            _needle_outside_spans(text, 'exclude(group = "com.google.android.gms")', spans)
+        )
+
     def test_gradle_excludes_commented_out_fail(self):
         # ccpump #813 c2: commented-out excludes must not satisfy the check.
         self.mutate(

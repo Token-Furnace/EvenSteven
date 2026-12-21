@@ -86,6 +86,10 @@ def _comment_spans(text):
     while i < n:
         ch = text[i]
         if ch == '"':
+            if text.startswith('"""', i):
+                j = text.find('"""', i + 3)
+                i = n if j == -1 else j + 3
+                continue
             j = i + 1
             while j < n:
                 if text[j] == "\\":
@@ -96,6 +100,15 @@ def _comment_spans(text):
                 j += 1
             i = j + 1
             continue
+        if ch == "'":
+            j = i + 1
+            if j < n and text[j] == "\\":
+                j += 2
+            elif j < n:
+                j += 1
+            if j < n and text[j] == "'":
+                i = j + 1
+                continue
         if ch == "/" and i + 1 < n and text[i + 1] == "/":
             j = text.find("\n", i)
             if j == -1:
@@ -134,9 +147,17 @@ def _strip_comments(text):
 
 
 def _skip_string_literal(text, i):
-    """Index just past the Kotlin string literal starting at i (normal or
-    raw triple-quoted), so brace counting never sees braces in strings."""
+    """Index just past the Kotlin string/char literal starting at i (normal,
+    raw triple-quoted, or char), so brace counting never sees braces in
+    literals (ccpump #813 c2-r2 defect 3)."""
     n = len(text)
+    if text[i] == "'":
+        j = i + 1
+        if j < n and text[j] == "\\":
+            j += 2
+        elif j < n:
+            j += 1
+        return j + 1 if j < n and text[j] == "'" else j
     if text.startswith('"""', i):
         j = text.find('"""', i + 3)
         return n if j == -1 else j + 3
@@ -196,7 +217,7 @@ def _inside_guard_block(text, index, cond_pred):
         k = open_b + 1
         while k < index:
             ch = text[k]
-            if ch == '"':
+            if ch in "\"'":
                 k = _skip_string_literal(text, k)
                 continue
             if ch == "{":
@@ -225,7 +246,7 @@ def _inside_guard_block(text, index, cond_pred):
             j += 1
         cond = text[i + 1:j]
         k = j + 1
-        while k < len(text) and text[k] in " \t":
+        while k < len(text) and text[k].isspace():
             k += 1
         if k < len(text) and text[k] == "{":
             continue
@@ -347,7 +368,7 @@ def problems(root):
                 out.append(f"{rel}:{n}: AndroidX import")
             if APP_LAYER_IMPORT.match(line):
                 out.append(f"{rel}:{n}: app-layer import {line.strip()!r}")
-        if ANDROIDX_TOKEN.search(text):
+        if ANDROIDX_TOKEN.search(_strip_comments(text)):
             out.append(f"{rel}: androidx reference")
         for n, line in enumerate(_strip_comments(text).splitlines(), 1):
             if COMPOSE_TOKEN.search(line):
@@ -371,22 +392,24 @@ def problems(root):
         out.append(f"missing {BUILD}")
     else:
         build = build_path.read_text(encoding="utf-8", errors="replace")
-        if "android.library" not in build:
+        # Build-shape checks run on comment-stripped code so a commented
+        # mention cannot satisfy/spoof them (ccpump #813 c2-r2 defect 1).
+        build_code = _strip_comments(build)
+        if "android.library" not in build_code:
             out.append("engine-linphone build missing com.android.library")
-        if "kotlin.android" not in build:
+        if "kotlin.android" not in build_code:
             out.append("engine-linphone build missing kotlin.android")
-        if 'namespace = "org.evensteven.phone.sip"' not in build:
+        if 'namespace = "org.evensteven.phone.sip"' not in build_code:
             out.append("engine-linphone build namespace is not org.evensteven.phone.sip")
-        if "compileSdk = 36" not in build:
+        if "compileSdk = 36" not in build_code:
             out.append("engine-linphone build compileSdk is not 36")
-        if "minSdk = 26" not in build:
+        if "minSdk = 26" not in build_code:
             out.append("engine-linphone build minSdk is not 26")
-        if "android.application" in build:
+        if "android.application" in build_code:
             out.append("engine-linphone build declares com.android.application (must be android-library)")
         for bad in ("compose", ".aar"):
-            if bad in build:
+            if bad in build_code:
                 out.append(f"engine-linphone build contains forbidden {bad!r}")
-        build_code = _strip_comments(build)
         for dsl in ("jniLibs.srcDir", "externalNativeBuild", "ndkBuild", "prefab"):
             if dsl in build_code:
                 out.append(f"engine-linphone build declares native DSL {dsl!r}")

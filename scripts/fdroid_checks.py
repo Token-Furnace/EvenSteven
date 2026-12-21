@@ -44,7 +44,11 @@ def _comment_string_spans(text):
             i = j
             continue
         if ch == "'" and i + 1 < n:
-            j = i + 2 if text[i + 1] == "\\" else i + 2
+            j = i + 1
+            if text[j] == "\\":
+                j += 2
+            else:
+                j += 1
             if j < n and text[j] == "'":
                 spans.append((i, j + 1))
                 i = j + 1

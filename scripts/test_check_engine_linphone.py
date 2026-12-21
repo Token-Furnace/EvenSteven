@@ -540,6 +540,38 @@ class EngineLinphoneBoundary(unittest.TestCase):
         self.append(ENGINE, "\n/* no compose here */\n")
         self.assertEqual(eng.problems(self.root), [])
 
+    # ccpump #813 c2-r2 defects 1-3 ----------------------------------------
+    def test_commented_plugin_mention_does_not_satisfy(self):
+        p = self.root / "engine-linphone/build.gradle.kts"
+        text = p.read_text()
+        text = text.replace("alias(libs.plugins.android.library)", "// com.android.library mentioned only")
+        p.write_text(text)
+        self.assert_problem("missing com.android.library")
+
+    def test_androidx_word_in_comment_stays_clean(self):
+        self.append(ENGINE, "\n/* androidx mentioned in a comment */\n")
+        self.assertEqual(eng.problems(self.root), [])
+
+    def test_braceless_allman_include_stays_guarded(self):
+        p = self.root / "settings.gradle.kts"
+        text = p.read_text()
+        old = (
+            '    if (!providers.gradleProperty("engineFree").isPresent) {\n'
+            '        include(":engine-baresip")\n'
+            '        include(":engine-linphone")\n'
+            '    }'
+        )
+        new = (
+            '    if (!providers.gradleProperty("engineFree").isPresent) {\n'
+            '        include(":engine-baresip")\n'
+            '    }\n'
+            '    if (!providers.gradleProperty("engineFree").isPresent)\n'
+            '        include(":engine-linphone")'
+        )
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new))
+        self.assertEqual(eng.problems(self.root), [])
+
     def test_resurrected_internal_class_fails(self):
         self.resurrect(
             "app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt",
