@@ -539,4 +539,12 @@
     <string name="remote_control_settings_title">کنترل از راه دور (#489)</string>
     <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
     <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
+    <string name="provider_issue_limitation">این محدودیت %1$s است، نه EvenSteven</string>
+    <string name="provider_issue_portal_line">در پورتال مشتری %1$s یک تیکت پشتیبانی باز کنید و این را جای‌گذاری کنید.</string>
+    <string name="provider_issue_test_results">نتایج آزمایش ما را ببینید</string>
+    <string name="provider_issue_copy">کپی پیام پشتیبانی</string>
+    <string name="provider_issue_copied">پیام پشتیبانی کپی شد</string>
+    <string name="provider_issue_why">چرا؟</string>
+    <string name="provider_issue_why_video_unavailable">چرا ویدیو در دسترس نیست؟</string>
+    <string name="provider_issue_unavailable">در دسترس نیست</string>
 </resources>

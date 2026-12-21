@@ -551,4 +551,12 @@
     <string name="remote_control_settings_title">שליטה מרחוק (#489)</string>
     <string name="remote_control_settings_subtitle">כשמופעל, בקר מותאם יכול לקרוא ולשלוט באפליקציה זו. ההפעלות פגות לאחר 5 דקות של חוסר פעילות. כיבוי מסיים כל הפעלה פעילה.</string>
     <string name="remote_control_paired_keys">מפתחות בקר מותאמים: %1$d</string>
+    <string name="provider_issue_limitation">זו מגבלה של %1$s, לא של EvenSteven</string>
+    <string name="provider_issue_portal_line">פתח כרטיס תמיכה בפורטל הלקוחות של %1$s והדבק את זה.</string>
+    <string name="provider_issue_test_results">ראה את תוצאות הבדיקות שלנו</string>
+    <string name="provider_issue_copy">העתק הודעת תמיכה</string>
+    <string name="provider_issue_copied">הודעת התמיכה הועתקה</string>
+    <string name="provider_issue_why">למה?</string>
+    <string name="provider_issue_why_video_unavailable">למה וידאו לא זמין?</string>
+    <string name="provider_issue_unavailable">לא זמין</string>
 </resources>

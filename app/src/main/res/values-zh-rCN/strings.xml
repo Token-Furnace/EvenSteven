@@ -533,4 +533,12 @@
     <string name="remote_control_settings_title">远程控制 (#489)</string>
     <string name="remote_control_settings_subtitle">开启后，已配对的控制器可以读取并操作此应用。会话在空闲 5 分钟后超时。关闭将结束任何活动会话。</string>
     <string name="remote_control_paired_keys">已配对的控制器密钥: %1$d</string>
+    <string name="provider_issue_limitation">这是 %1$s 的限制，不是 EvenSteven 的</string>
+    <string name="provider_issue_portal_line">在 %1$s 客户门户中打开支持工单并粘贴此内容。</string>
+    <string name="provider_issue_test_results">查看我们的测试结果</string>
+    <string name="provider_issue_copy">复制支持消息</string>
+    <string name="provider_issue_copied">支持消息已复制</string>
+    <string name="provider_issue_why">为什么？</string>
+    <string name="provider_issue_why_video_unavailable">为什么视频不可用？</string>
+    <string name="provider_issue_unavailable">不可用</string>
 </resources>

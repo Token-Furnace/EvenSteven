@@ -533,4 +533,12 @@
     <string name="remote_control_settings_title">リモートコントロール (#489)</string>
     <string name="remote_control_settings_subtitle">オンにすると、ペアリング済みコントローラーでこのアプリを読み取り、操作できます。セッションは5分間のアイドルでタイムアウトします。オフにするとアクティブなセッションがすべて終了します。</string>
     <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
+    <string name="provider_issue_limitation">これは%1$sの制限であり、EvenStevenのものではありません</string>
+    <string name="provider_issue_portal_line">%1$sのカスタマーポータルでサポートチケットを開き、これを貼り付けてください。</string>
+    <string name="provider_issue_test_results">テスト結果を見る</string>
+    <string name="provider_issue_copy">サポートメッセージをコピー</string>
+    <string name="provider_issue_copied">サポートメッセージをコピーしました</string>
+    <string name="provider_issue_why">なぜ？</string>
+    <string name="provider_issue_why_video_unavailable">なぜビデオが利用できないのですか？</string>
+    <string name="provider_issue_unavailable">利用不可</string>
 </resources>

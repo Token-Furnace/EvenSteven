@@ -539,4 +539,12 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_limitation">See on %1$s piirang, mitte EvenSteveni oma</string>
+    <string name="provider_issue_portal_line">Avage %1$s kliendiportaalis tugipilet ja kleepige see.</string>
+    <string name="provider_issue_test_results">Vaata meie testitulemusi</string>
+    <string name="provider_issue_copy">Kopeeri tugisõnum</string>
+    <string name="provider_issue_copied">Tugisõnum kopeeritud</string>
+    <string name="provider_issue_why">Miks?</string>
+    <string name="provider_issue_why_video_unavailable">Miks video pole saadaval?</string>
+    <string name="provider_issue_unavailable">Pole saadaval</string>
 </resources>
