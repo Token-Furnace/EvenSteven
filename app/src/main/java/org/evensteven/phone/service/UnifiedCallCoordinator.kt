@@ -464,12 +464,12 @@ class UnifiedCallCoordinator(
         scope.launch {
             var ringOwner: String? = null
             _sipActiveCall.collect { call ->
-                val incoming = call != null && call.isIncoming && call.phase == CallPhase.INCOMING
-                if (incoming && call != null) {
+                if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING) {
                     val accountId = (call.lineId as? CallLineId.Sip)?.accountId.orEmpty()
-                    ringOwner = SIP_RING_OWNER_PREFIX + call.callId
+                    val owner = SIP_RING_OWNER_PREFIX + call.callId
+                    ringOwner = owner
                     incomingRing.start(
-                        callOwner = ringOwner!!,
+                        callOwner = owner,
                         transport = RingTransport.SIP,
                         ringAccountKey = RingAccountKeys.sip(accountId),
                         lineLabel = call.lineLabel,
@@ -2070,7 +2070,7 @@ class UnifiedCallCoordinator(
      */
     fun onSipRingSilenced(callId: String?) {
         if (callId.isNullOrBlank()) return
-        incomingRing.stop(SIP_RING_OWNER_PREFIX + callId)
+        incomingRing.silence(SIP_RING_OWNER_PREFIX + callId)
     }
 
     // #49/#706: single seam for the mid-call/answer audio-only verdict. Pinned

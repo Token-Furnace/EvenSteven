@@ -544,8 +544,7 @@ class CellularCallManager(
      */
     private fun syncIncomingRing() {
         val primary = _snapshot.value.primary
-        val ringing = primary != null && primary.isIncoming && primary.phase == CallPhase.INCOMING
-        if (ringing && primary != null) {
+        if (primary != null && primary.isIncoming && primary.phase == CallPhase.INCOMING) {
             val owner = CELL_RING_OWNER_PREFIX + primary.callId
             cellRingOwner = owner
             incomingRing.start(
@@ -574,7 +573,7 @@ class CellularCallManager(
 
     /** #844: the platform asked to silence the ringer (volume-down/system UI). */
     fun onSilenceRingerRequested() {
-        cellRingOwner?.let { incomingRing.stop(it) }
+        cellRingOwner?.let { incomingRing.silence(it) }
         cellRingOwner = null
     }
 

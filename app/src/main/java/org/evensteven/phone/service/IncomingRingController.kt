@@ -51,6 +51,14 @@ class IncomingRingController(
     private var owner: String? = null
     private var accountKey: String? = null
 
+    // #844: the last owner silenced by the user/platform. Latched so a later
+    // snapshot emission for the same still-ringing call cannot re-arm the tone.
+    private var silencedOwner: String? = null
+
+    // #844 lab hook (see setLabWavRingEngineActive): while true the lab WAV
+    // ring engine owns the ring and this controller starts nothing.
+    private var labWavRingEngineActive = false
+
     /**
      * Starts (or keeps) ringing for [callOwner]. Idempotent for the same
      * owner; a different owner replaces the previous alert.
@@ -64,6 +72,25 @@ class IncomingRingController(
     fun start(callOwner: String, transport: RingTransport, ringAccountKey: String, lineLabel: String) {
         if (owner == callOwner && accountKey == ringAccountKey) return
         stopLocked()
+
+        // Latched silence or the lab WAV engine owning the ring: keep the owner
+        // token (so a later stop callback is exact) but start no tone, no
+        // vibration and ask Telecom to silence nothing.
+        val suppression = when {
+            labWavRingEngineActive -> "lab_wav_engine"
+            callOwner == silencedOwner -> "silenced"
+            else -> null
+        }
+        if (suppression != null) {
+            owner = callOwner
+            accountKey = ringAccountKey
+            Log.i(
+                TAG,
+                "ring_suppressed reason=$suppression account=$ringAccountKey " +
+                    "transport=$transport label=$lineLabel"
+            )
+            return
+        }
 
         val settings = repository.get(ringAccountKey)
         val environment = readEnvironment()
@@ -130,6 +157,39 @@ class IncomingRingController(
         if (callOwner != null && callOwner != owner) return
         stopLocked()
     }
+
+    /**
+     * #844: the user or the platform asked for silence. Stops the alert and
+     * latches the owner so a later snapshot emission for the same ringing call
+     * cannot start it again. With a non-null [callOwner] only that owner is
+     * affected, so a stale silence callback can never kill a newer alert.
+     */
+    @Synchronized
+    fun silence(callOwner: String? = null) {
+        if (callOwner != null && callOwner != owner) return
+        val current = owner ?: return
+        silencedOwner = current
+        stopLocked()
+    }
+
+    /**
+     * #844 lab hook for the WAV ring engine: while [active] this controller
+     * starts no tone, no vibration and requests no platform-ringer silencing -
+     * the lab engine is the single ring owner in its `use_files` mode. Turning
+     * it on also stops an alert already playing. Wired by the integrator to the
+     * engine; every other caller leaves it false.
+     */
+    @Synchronized
+    fun setLabWavRingEngineActive(active: Boolean) {
+        if (labWavRingEngineActive == active) return
+        labWavRingEngineActive = active
+        if (active) stopLocked()
+        Log.i(TAG, "ring_lab_wav_engine active=$active")
+    }
+
+    /** True while the lab WAV ring engine owns incoming ringing (#844). */
+    @Synchronized
+    fun isLabWavRingEngineActive(): Boolean = labWavRingEngineActive
 
     /** True while this owner is the active ring. Used by tests/diagnostics. */
     @Synchronized
