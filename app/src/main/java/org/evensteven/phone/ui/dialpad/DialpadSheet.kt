@@ -74,6 +74,8 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.ListTapBehavior
+import org.evensteven.phone.sip.VideoButtonReason
+import org.evensteven.phone.sip.VideoButtonState
 import org.evensteven.phone.routing.EmergencyNumberDetector
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.ui.isolateLtr
@@ -196,11 +198,32 @@ fun DialpadSheet(
         isEmergencyForced = isEmergencyForced
     )
     val reasonFallbackLabel = stringResource(R.string.select_line)
+    // #750 Part B: video-button eligibility from the same live snapshot.
+    // HIDDEN removes the video buttons entirely; GREY disables them and
+    // its reason wins over the generic line reason below (most specific).
+    val videoEligibility = dialpadVideoButtonEligibility(lines, callButtonMode, selectedLineId)
+    val videoGreyText: String? = when {
+        videoEligibility.state != VideoButtonState.GREY -> null
+        videoEligibility.reason == VideoButtonReason.NOT_VIDEO_LINE ->
+            stringResource(R.string.sip_video_not_supported_line)
+        videoEligibility.reason == VideoButtonReason.OFFLINE -> stringResource(
+            R.string.dialpad_line_offline,
+            isolateLtr(
+                (if (callButtonMode == DialpadCallButtonMode.SIM_AND_SIP) {
+                    dualAvailability.sip.label
+                } else {
+                    selectedAvailability?.label.orEmpty()
+                }).ifBlank { reasonFallbackLabel }
+            )
+        )
+        else -> null
+    }
     val reasonText = when {
         dialpadCallFailureLabel != null -> stringResource(
             R.string.dialpad_call_failed_offline,
             isolateLtr(dialpadCallFailureLabel)
         )
+        videoGreyText != null -> videoGreyText
         reasonAvailability == null -> null
         else -> {
             val rawLabel = reasonAvailability.label.ifBlank {
@@ -565,6 +588,7 @@ fun DialpadSheet(
                 }
                 DialpadDualCallButtons(
                     state = dualButtonState,
+                    videoButtonState = videoEligibility.state,
                     simButtonLabel = dialpadSimButtonLabel(
                         lines = lines,
                         selectedSim = resolved.selectedSim,
@@ -580,6 +604,7 @@ fun DialpadSheet(
                 DialpadSipAudioVideoButtons(
                     skin = skin,
                     enabled = number.isNotBlank() && availabilityUsable,
+                    videoButtonState = videoEligibility.state,
                     onAudioClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = false)) },
                     onVideoClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = true)) }
                 )

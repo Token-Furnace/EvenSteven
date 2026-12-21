@@ -1629,6 +1629,8 @@ class BaresipSipEngine(
             enabledAtPin = account.enabled,
             // #49: verdict from this captured account, not a later repository read.
             audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(account.domain),
+            // Issue #750 Part B: pin the account's video permission.
+            videoEnabled = account.videoEnabled,
         )
         listener.onIncomingCall(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,

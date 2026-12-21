@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.DialpadSkin
+import org.evensteven.phone.sip.VideoButtonState
 import org.evensteven.phone.ui.isolateLtr
 
 // #489 catalog ids shared by the mutually exclusive circle/pill skin
@@ -58,7 +59,10 @@ internal fun DialpadDualCallButtons(
     onSimClick: () -> Unit,
     onSipAudioClick: () -> Unit,
     onSipVideoClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Issue #750 Part B: HIDDEN removes the SIP video button entirely;
+    // GREY composes it disabled (reason line lives in the sheet).
+    videoButtonState: VideoButtonState = VideoButtonState.VISIBLE
 ) {
     val isEmergencyForced = simButtonLabel is DialpadSimButtonLabel.EmergencyCall
     val simVisibleLabel = when (simButtonLabel) {
@@ -121,17 +125,19 @@ internal fun DialpadDualCallButtons(
                 .testTag("dialpad_dual_sip_audio_button")
         )
 
-        SipCallActionButton(
-            label = stringResource(R.string.video),
-            accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, stringResource(R.string.video)),
-            icon = Icons.Rounded.Videocam,
-            enabled = state.canCallSip,
-            onClick = onSipVideoClick,
-            modifier = Modifier
-                .weight(1f)
-                .height(56.dp)
-                .testTag("dialpad_dual_sip_video_button")
-        )
+        if (videoButtonState != VideoButtonState.HIDDEN) {
+            SipCallActionButton(
+                label = stringResource(R.string.video),
+                accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, stringResource(R.string.video)),
+                icon = Icons.Rounded.Videocam,
+                enabled = state.canCallSip && videoButtonState == VideoButtonState.VISIBLE,
+                onClick = onSipVideoClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp)
+                    .testTag("dialpad_dual_sip_video_button")
+            )
+        }
     }
 }
 
@@ -145,7 +151,9 @@ internal fun DialpadSipAudioVideoButtons(
     enabled: Boolean,
     onAudioClick: () -> Unit,
     onVideoClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Issue #750 Part B: HIDDEN removes the video button; GREY disables it.
+    videoButtonState: VideoButtonState = VideoButtonState.VISIBLE
 ) {
     val sipTransportLabel = stringResource(R.string.call_via_sip)
     val audioLabel = stringResource(R.string.audio)
@@ -162,13 +170,15 @@ internal fun DialpadSipAudioVideoButtons(
                 onClick = onAudioClick,
                 testTag = TAG_DIALPAD_SIP_AUDIO_BUTTON
             )
-            SipCircleActionButton(
-                icon = Icons.Rounded.Videocam,
-                contentDescription = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
-                enabled = enabled,
-                onClick = onVideoClick,
-                testTag = TAG_DIALPAD_SIP_VIDEO_BUTTON
-            )
+            if (videoButtonState != VideoButtonState.HIDDEN) {
+                SipCircleActionButton(
+                    icon = Icons.Rounded.Videocam,
+                    contentDescription = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
+                    enabled = enabled && videoButtonState == VideoButtonState.VISIBLE,
+                    onClick = onVideoClick,
+                    testTag = TAG_DIALPAD_SIP_VIDEO_BUTTON
+                )
+            }
         }
     } else {
         Row(
@@ -186,17 +196,19 @@ internal fun DialpadSipAudioVideoButtons(
                     .height(56.dp)
                     .testTag(TAG_DIALPAD_SIP_AUDIO_BUTTON)
             )
-            SipCallActionButton(
-                label = videoLabel,
-                accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
-                icon = Icons.Rounded.Videocam,
-                enabled = enabled,
-                onClick = onVideoClick,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .testTag(TAG_DIALPAD_SIP_VIDEO_BUTTON)
-            )
+            if (videoButtonState != VideoButtonState.HIDDEN) {
+                SipCallActionButton(
+                    label = videoLabel,
+                    accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
+                    icon = Icons.Rounded.Videocam,
+                    enabled = enabled && videoButtonState == VideoButtonState.VISIBLE,
+                    onClick = onVideoClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .testTag(TAG_DIALPAD_SIP_VIDEO_BUTTON)
+                )
+            }
         }
     }
 }

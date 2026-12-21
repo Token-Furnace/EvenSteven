@@ -38,7 +38,7 @@ class DialpadVideoGatingTest {
     private fun lines(
         sips: List<SipLineDescriptor> = listOf(sip()),
         sims: List<SimLineDescriptor> = listOf(
-            SimLineDescriptor("sim-1", 0, "SIM 1"),
+            SimLineDescriptor(CallLineId.Sim("sim-1"), 0, "SIM 1"),
         ),
     ) = AvailableLinesSnapshot(sims = sims, sips = sips)
 
@@ -49,7 +49,7 @@ class DialpadVideoGatingTest {
         assertEquals(VideoButtonState.HIDDEN, dual.state)
         assertNull(dual.reason)
         val selected = dialpadVideoButtonEligibility(
-            l, DialpadCallButtonMode.SINGLE, CallLineId.Sip("sip-1"),
+            l, DialpadCallButtonMode.SELECTED_LINE, CallLineId.Sip("sip-1"),
         )
         assertEquals(VideoButtonState.HIDDEN, selected.state)
     }
@@ -91,14 +91,14 @@ class DialpadVideoGatingTest {
             ),
         )
         val on = dialpadVideoButtonEligibility(
-            l, DialpadCallButtonMode.SINGLE, CallLineId.Sip("sip-1"),
+            l, DialpadCallButtonMode.SELECTED_LINE, CallLineId.Sip("sip-1"),
         )
         assertEquals(VideoButtonState.VISIBLE, on.state)
 
         // Selected line is a non-video SIP -> grey NOT_VIDEO_LINE even
         // though another video account exists.
         val notVideo = dialpadVideoButtonEligibility(
-            l, DialpadCallButtonMode.SINGLE, CallLineId.Sip("sip-2"),
+            l, DialpadCallButtonMode.SELECTED_LINE, CallLineId.Sip("sip-2"),
         )
         assertEquals(VideoButtonState.GREY, notVideo.state)
         assertEquals(VideoButtonReason.NOT_VIDEO_LINE, notVideo.reason)
@@ -106,7 +106,7 @@ class DialpadVideoGatingTest {
         // Selected video SIP offline -> grey OFFLINE.
         val l2 = lines(sips = listOf(sip(registered = false, video = true)))
         val off = dialpadVideoButtonEligibility(
-            l2, DialpadCallButtonMode.SINGLE, CallLineId.Sip("sip-1"),
+            l2, DialpadCallButtonMode.SELECTED_LINE, CallLineId.Sip("sip-1"),
         )
         assertEquals(VideoButtonState.GREY, off.state)
         assertEquals(VideoButtonReason.OFFLINE, off.reason)
@@ -115,7 +115,7 @@ class DialpadVideoGatingTest {
     @Test
     fun selectedSimGreysNotVideoLineWhenVideoAccountExists() {
         val r = dialpadVideoButtonEligibility(
-            lines(), DialpadCallButtonMode.SINGLE, CallLineId.Sim("sim-1"),
+            lines(), DialpadCallButtonMode.SELECTED_LINE, CallLineId.Sim("sim-1"),
         )
         assertEquals(VideoButtonState.GREY, r.state)
         assertEquals(VideoButtonReason.NOT_VIDEO_LINE, r.reason)
@@ -132,7 +132,7 @@ class DialpadVideoGatingTest {
     fun missingSelectedLineFallsBackSafe() {
         // Unknown selection: no capable line -> grey, never visible.
         val r = dialpadVideoButtonEligibility(
-            lines(), DialpadCallButtonMode.SINGLE, CallLineId.Sip("gone"),
+            lines(), DialpadCallButtonMode.SELECTED_LINE, CallLineId.Sip("gone"),
         )
         assertEquals(VideoButtonState.GREY, r.state)
         assertEquals(VideoButtonReason.NOT_VIDEO_LINE, r.reason)

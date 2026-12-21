@@ -49,6 +49,12 @@ data class UnifiedCallInfo(
     val incomingVideoOffer: Boolean = false,
     val canSwitchCamera: Boolean = false,
     /**
+     * Issue #750 Part B: account's video permission pinned from the
+     * INVITE-time snapshot (incoming) — gates answer-with-video/upgrade
+     * offers in UI. Fail-closed false when no snapshot supplied it.
+     */
+    val videoEnabled: Boolean = false,
+    /**
      * Route the app last asked the engine to apply, or null before any
      * request. Reuses [AudioRoute]; there is no parallel route enum.
      */

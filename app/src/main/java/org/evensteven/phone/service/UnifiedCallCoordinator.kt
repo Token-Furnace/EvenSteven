@@ -2863,7 +2863,10 @@ class UnifiedCallCoordinator(
             engineCanHold = engine?.canHold() ?: false, // #57: capability pre-gate
             // #49: pin the audio-only verdict from the same INVITE snapshot
             // as the identity/policy; null only on the legacy no-snapshot path.
-            pinnedAudioOnlyProvider = SipCallTransitions.incomingPinnedAudioOnlyProvider(accountSnapshot)
+            pinnedAudioOnlyProvider = SipCallTransitions.incomingPinnedAudioOnlyProvider(accountSnapshot),
+            // #750 Part B: pin video permission from the same INVITE snapshot
+            // (legacy no-snapshot path falls back to the repository read).
+            videoEnabled = accountSnapshot?.videoEnabled ?: account?.videoEnabled ?: false
         )
         _sipActiveCall.value = callInfo
         if (!SipForegroundService.start(appContext)) {

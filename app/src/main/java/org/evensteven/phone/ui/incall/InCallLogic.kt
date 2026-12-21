@@ -652,26 +652,33 @@ fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
 fun shouldShowAnswerWithVideo(
     transportType: CallTransportType?,
     phase: CallPhase?,
-    incomingVideoOffer: Boolean
+    incomingVideoOffer: Boolean,
+    // Issue #750 Part B: only accounts with video permission may answer
+    // with video. Default false keeps every legacy caller fail-closed.
+    videoEnabled: Boolean = false
 ): Boolean =
     phase == CallPhase.INCOMING &&
         transportType == CallTransportType.SIP &&
-        incomingVideoOffer
+        incomingVideoOffer &&
+        videoEnabled
 
 /** Null call never shows the button; otherwise delegates to the primitive predicate. */
 fun shouldShowAnswerWithVideo(call: UnifiedCallInfo?): Boolean =
     call != null &&
-        shouldShowAnswerWithVideo(call.transportType, call.phase, call.incomingVideoOffer)
+        shouldShowAnswerWithVideo(call.transportType, call.phase, call.incomingVideoOffer, call.videoEnabled)
 
 /** Video-upgrade banner during an active SIP audio call with a remote offer. */
 fun shouldShowIncomingVideoUpgradeBanner(
     transportType: CallTransportType?,
     phase: CallPhase?,
-    incomingVideoOffer: Boolean
+    incomingVideoOffer: Boolean,
+    // Issue #750 Part B: never offer an upgrade the account forbids.
+    videoEnabled: Boolean = false
 ): Boolean =
     transportType == CallTransportType.SIP &&
         phase == CallPhase.ACTIVE &&
-        incomingVideoOffer
+        incomingVideoOffer &&
+        videoEnabled
 
 /** Null call never shows the banner; otherwise delegates to the primitive predicate. */
 fun shouldShowIncomingVideoUpgradeBanner(call: UnifiedCallInfo?): Boolean =
@@ -679,7 +686,8 @@ fun shouldShowIncomingVideoUpgradeBanner(call: UnifiedCallInfo?): Boolean =
         shouldShowIncomingVideoUpgradeBanner(
             call.transportType,
             call.phase,
-            call.incomingVideoOffer
+            call.incomingVideoOffer,
+            call.videoEnabled
         )
 
 /**

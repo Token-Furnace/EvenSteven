@@ -14,6 +14,8 @@ import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.EmergencyNumberDetector
 import org.evensteven.phone.routing.SipTarget
+import org.evensteven.phone.sip.VideoButtonEligibility
+import org.evensteven.phone.sip.videoButtonEligibility
 
 /**
  * Pure dialpad call-decision logic extracted from `DialpadSheet`.
@@ -546,6 +548,40 @@ fun dialpadReasonFor(
         }
     }
     return selectedAvailability?.takeIf { !it.enabled }
+}
+
+/**
+ * Issue #750 Part B slice 4: video-button eligibility for the dialpad,
+ * sourced from the same [AvailableLinesSnapshot] Part A uses. Dual mode
+ * evaluates the SIP line the dual SIP buttons would dial (first
+ * registered enabled SIP, else first enabled — the Part A pick);
+ * selected-line mode evaluates the selected line (a SIM selection is
+ * never video-capable). Emergency forcing is applied by the caller
+ * (Part A emergency semantics stay untouched).
+ */
+fun dialpadVideoButtonEligibility(
+    lines: AvailableLinesSnapshot,
+    callButtonMode: DialpadCallButtonMode,
+    selectedLineId: CallLineId?
+): VideoButtonEligibility {
+    val hasVideoEnabledAccount = lines.sips.any { it.enabled && it.videoEnabled }
+    val (online, capable) = if (callButtonMode == DialpadCallButtonMode.SIM_AND_SIP) {
+        val pick = lines.enabledSips.firstOrNull { sipLineAvailability(it).enabled }
+            ?: lines.enabledSips.firstOrNull()
+        (pick?.let { sipLineAvailability(it).enabled } ?: false) to (pick?.videoEnabled ?: false)
+    } else {
+        val selected = selectedLineAvailability(selectedLineId, lines)
+        val descriptor = when (selectedLineId) {
+            is CallLineId.Sip -> lines.findSip(selectedLineId)
+            else -> null
+        }
+        (selected?.enabled ?: false) to (descriptor?.videoEnabled ?: false)
+    }
+    return videoButtonEligibility(
+        hasVideoEnabledAccount = hasVideoEnabledAccount,
+        selectedAccountOnline = online,
+        selectedAccountVideoCapable = capable,
+    )
 }
 
 /**

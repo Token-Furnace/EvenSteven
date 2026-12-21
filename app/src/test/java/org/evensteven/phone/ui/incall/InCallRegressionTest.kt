@@ -87,6 +87,7 @@ class InCallRegressionTest {
         localVideoEnabled: Boolean = false,
         remoteVideoEnabled: Boolean = false,
         incomingVideoOffer: Boolean = false,
+        videoEnabled: Boolean = false,
         canSwitchCamera: Boolean = false,
         isConference: Boolean = false,
         localHold: LocalHoldState = LocalHoldState.IDLE,
@@ -105,6 +106,7 @@ class InCallRegressionTest {
         localVideoEnabled = localVideoEnabled,
         remoteVideoEnabled = remoteVideoEnabled,
         incomingVideoOffer = incomingVideoOffer,
+        videoEnabled = videoEnabled,
         canSwitchCamera = canSwitchCamera,
         isConference = isConference,
         localHold = localHold,
@@ -1665,7 +1667,13 @@ class InCallRegressionTest {
     fun answerWithVideoRequiresIncomingSipVideoOffer() {
         assertTrue(
             shouldShowAnswerWithVideo(
-                CallTransportType.SIP, CallPhase.INCOMING, incomingVideoOffer = true
+                CallTransportType.SIP, CallPhase.INCOMING, incomingVideoOffer = true, videoEnabled = true
+            )
+        )
+        // #750 Part B: account video permission off -> never offered.
+        assertFalse(
+            shouldShowAnswerWithVideo(
+                CallTransportType.SIP, CallPhase.INCOMING, incomingVideoOffer = true, videoEnabled = false
             )
         )
         assertFalse(
@@ -1688,13 +1696,18 @@ class InCallRegressionTest {
 
         assertTrue(
             shouldShowAnswerWithVideo(
-                unifiedCall(phase = CallPhase.INCOMING, incomingVideoOffer = true)
+                unifiedCall(phase = CallPhase.INCOMING, incomingVideoOffer = true, videoEnabled = true)
+            )
+        )
+        assertFalse(
+            shouldShowAnswerWithVideo(
+                unifiedCall(phase = CallPhase.INCOMING, incomingVideoOffer = true, videoEnabled = false)
             )
         )
         assertFalse(shouldShowAnswerWithVideo(null))
         assertFalse(
             shouldShowAnswerWithVideo(
-                unifiedCall(phase = CallPhase.INCOMING, incomingVideoOffer = false)
+                unifiedCall(phase = CallPhase.INCOMING, incomingVideoOffer = false, videoEnabled = true)
             )
         )
     }
@@ -1703,7 +1716,12 @@ class InCallRegressionTest {
     fun incomingVideoUpgradeBannerRequiresActiveSipOffer() {
         assertTrue(
             shouldShowIncomingVideoUpgradeBanner(
-                CallTransportType.SIP, CallPhase.ACTIVE, incomingVideoOffer = true
+                CallTransportType.SIP, CallPhase.ACTIVE, incomingVideoOffer = true, videoEnabled = true
+            )
+        )
+        assertFalse(
+            shouldShowIncomingVideoUpgradeBanner(
+                CallTransportType.SIP, CallPhase.ACTIVE, incomingVideoOffer = true, videoEnabled = false
             )
         )
         assertFalse(
@@ -1725,9 +1743,22 @@ class InCallRegressionTest {
             shouldShowIncomingVideoUpgradeBanner(null, CallPhase.ACTIVE, incomingVideoOffer = true)
         )
 
-        assertTrue(shouldShowIncomingVideoUpgradeBanner(unifiedCall(incomingVideoOffer = true)))
+        assertTrue(
+            shouldShowIncomingVideoUpgradeBanner(
+                unifiedCall(incomingVideoOffer = true, videoEnabled = true)
+            )
+        )
+        assertFalse(
+            shouldShowIncomingVideoUpgradeBanner(
+                unifiedCall(incomingVideoOffer = true, videoEnabled = false)
+            )
+        )
         assertFalse(shouldShowIncomingVideoUpgradeBanner(null))
-        assertFalse(shouldShowIncomingVideoUpgradeBanner(unifiedCall(incomingVideoOffer = false)))
+        assertFalse(
+            shouldShowIncomingVideoUpgradeBanner(
+                unifiedCall(incomingVideoOffer = false, videoEnabled = true)
+            )
+        )
     }
 
     // Media item (b): camera/display failure banner.

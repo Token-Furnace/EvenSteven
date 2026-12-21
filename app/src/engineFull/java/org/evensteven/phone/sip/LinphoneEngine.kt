@@ -2566,6 +2566,8 @@ internal fun incomingAccountSnapshot(
     mediaEncryption = mediaEncryption,
     enabledAtPin = true,
     audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(meta.domain),
+    // Issue #750 Part B: pin the account's video permission with the snapshot.
+    videoEnabled = meta.videoEnabled,
 )
 
 /**

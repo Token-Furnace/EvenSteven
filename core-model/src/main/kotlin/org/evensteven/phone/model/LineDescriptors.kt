@@ -12,7 +12,9 @@ data class SipLineDescriptor(
     val domain: String,
     val enabled: Boolean,
     val registrationState: RegistrationState,
-    val registrationDetail: String = ""
+    val registrationDetail: String = "",
+    // Issue #750 Part B: per-account video permission (SipAccount.videoEnabled).
+    val videoEnabled: Boolean = false
 ) {
     val id: CallLineId.Sip get() = CallLineId.Sip(accountId)
 
