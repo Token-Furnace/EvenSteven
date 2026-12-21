@@ -18,7 +18,7 @@
     },
     {
       "area": "incall-incoming",
-      "entries": 118
+      "entries": 105
     },
     {
       "area": "messages",
@@ -37,7 +37,7 @@
       "entries": 153
     }
   ],
-  "entryCount": 626,
+  "entryCount": 613,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -1659,16 +1659,16 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:814",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:878",
       "dataSource": "searchQuery",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:326",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:878",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "compactSearch = maxWidth < 308.dp || fontScale >= 1.2f; overlaid at the end of the field",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:813",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:878",
       "area": "contacts"
     },
     {
@@ -1689,16 +1689,16 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:827",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:891",
       "dataSource": "searchQuery",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:326",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:891",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "trailing variant in the non-compact layout; same action as contacts_search_clear_inline",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:826",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:891",
       "area": "contacts"
     },
     {
@@ -3489,16 +3489,16 @@
         "long_press"
       ],
       "codePath": "combinedClickable onClick → haptic KEYBOARD_TAP + number = DialpadInput.backspace(number); onLongClick → haptic LONG_PRESS + number = \"\"",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:439",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:491",
       "dataSource": "number.isNotEmpty()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:441",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:491",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Dialpad number row with non-empty number",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:448",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:491",
       "area": "dialer-shell"
     },
     {
@@ -4328,7 +4328,7 @@
         "tap"
       ],
       "codePath": "Surface clickable { onPick(contact) } → number = contact.number",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:130",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:159",
       "dataSource": "quickMatches ← quickContactMatches(number, contacts) (digitsOnly/t9Name)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:182",
       "enginePaths": {
@@ -4338,6 +4338,40 @@
       },
       "conditions": "!keyboardMode && quickMatches.isNotEmpty()",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:296",
+      "area": "dialer-shell"
+    },
+    {
+      "id": "dialpad_reason_line",
+      "parent": "dialpad_sheet",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.dialpad_line_offline",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceSimNoService": "R.string.dialpad_sim_no_service",
+        "stringResourceSimAirplane": "R.string.dialpad_sim_airplane",
+        "stringResourceSimAbsent": "R.string.dialpad_sim_absent",
+        "stringResourceCallFailedOffline": "R.string.dialpad_call_failed_offline"
+      },
+      "states": [
+        "visible_when_line_unavailable",
+        "visible_when_call_refused"
+      ],
+      "actions": [],
+      "codePath": "DialpadReasonLine(reason) in DialpadSheet reason area",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:122",
+      "dataSource": "LineAvailability (DialpadDecision predicates)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:122",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral",
+        "parityNote": "presentation only; routing safety unchanged in CallRouter"
+      },
+      "conditions": "Shown instead of any modal when the selected/dual line is unavailable or a dial attempt was refused (#750).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:122",
       "area": "dialer-shell"
     },
     {
@@ -4406,7 +4440,7 @@
         "parity": "identical"
       },
       "conditions": "SELECTED_LINE mode, skin MINIMAL_FLAT or CLASSIC_CIRCLES, and not showSipAudioVideoButtons",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:530",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:591",
       "area": "dialer-shell"
     },
     {
@@ -4446,7 +4480,7 @@
         "parity": "identical"
       },
       "conditions": "SELECTED_LINE mode and skin MATERIAL_PILLS or OUTLINE_OLED",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:539",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:600",
       "area": "dialer-shell"
     },
     {
@@ -4574,14 +4608,14 @@
       "codePath": "Surface clickable(role = Role.Button) { onClick() } → DialpadSheet { lineMenuSipOnly = true; showLineMenu = true }",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:87",
       "dataSource": "singleButtonState.sipNeedsLine ← dialpadSipNeedsLine(callButtonMode, selectedSim, isSipLikeInput)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:275",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:339",
       "enginePaths": {
         "baresip": "line selection only",
         "linphone": "line selection only",
         "parity": "engine-neutral"
       },
       "conditions": "Selected-line mode, SIM selected and SIP-like input",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:283",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:339",
       "area": "dialer-shell"
     },
     {
@@ -5327,6 +5361,35 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:80",
       "stringRef": "app/src/main/res/values/strings.xml:34 (speed_dial)",
       "area": "history-favorites"
+    },
+    {
+      "id": "in_call_notice_close",
+      "parent": "in_call_notice_banner",
+      "kind": "button",
+      "role": "Dismiss",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "InCallNoticeBanner Close TextButton (onDismiss -> callCoordinator.consumeCallError())",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:554",
+      "dataSource": "coordinator lastCallError",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:554",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral",
+        "parityNote": "shared dismiss semantics"
+      },
+      "conditions": "Always shown inside the notice banner.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:554",
+      "area": "incall-incoming"
     },
     {
       "id": "incall_audio_route_close",
@@ -6903,9 +6966,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#recordingConsent.confirm",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:418",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:448",
       "dataSource": "RECORD_AUDIO permission rechecked at tap time + persisted opt-in",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:420",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:448",
       "enginePaths": {
         "baresip": "no-op: engine cannot record",
         "linphone": "toggleSipRecording(explicitTapConsent=true, recordAudioGranted=...)",
@@ -6913,9 +6976,53 @@
         "parityNote": "SIP-only"
       },
       "conditions": "Visible inside the consent dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:430",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:448",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:348-359",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:350-356; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:882",
+      "area": "incall-incoming"
+    },
+    {
+      "id": "in_call_notice_banner",
+      "parent": "incall_screen",
+      "kind": "banner",
+      "role": "Banner",
+      "label": {
+        "text": "callNotice message",
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceBluetoothPermission": "R.string.route_err_bluetooth_permission",
+        "stringResourceCellularFailed": "R.string.route_err_cellular_failed",
+        "stringResourceEmptyNumber": "R.string.route_err_empty_number",
+        "stringResourceInvalidNumberForSim": "R.string.route_err_invalid_number_for_sim",
+        "stringResourceInvalidSipTarget": "R.string.route_err_invalid_sip_target",
+        "stringResourceNoLine": "R.string.route_err_no_line",
+        "stringResourceRemoteEmergency": "R.string.route_err_remote_emergency",
+        "stringResourceSimPermission": "R.string.route_err_sim_permission",
+        "stringResourceSimUnavailable": "R.string.route_err_sim_unavailable",
+        "stringResourceSipBusy": "R.string.route_err_sip_busy",
+        "stringResourceSipDisabled": "R.string.route_err_sip_disabled",
+        "stringResourceSipEngine": "R.string.route_err_sip_engine",
+        "stringResourceSipEngineUnavailable": "R.string.route_err_sip_engine_unavailable",
+        "stringResourceSipMissing": "R.string.route_err_sip_missing",
+        "stringResourceSipOffline": "R.string.route_err_sip_offline"
+      },
+      "states": [
+        "visible_when_lastCallError_present"
+      ],
+      "actions": [],
+      "codePath": "InCallNoticeBanner(message, onDismiss -> callCoordinator.consumeCallError())",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:530",
+      "dataSource": "coordinator lastCallError (UnifiedCallCoordinator.formatRouteError)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:530",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral",
+        "parityNote": "dismiss consumes the shared notice once; no surface re-shows it"
+      },
+      "conditions": "Non-modal inline notice replacing the removed strict-route dialog (#750, follow-up to #532).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:530",
       "area": "incall-incoming"
     },
     {
@@ -8685,16 +8792,16 @@
         "tap"
       ],
       "codePath": "Surface clickable → context.startActivity(InCallActivity, FLAG_ACTIVITY_SINGLE_TOP)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:901",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:956",
       "dataSource": "callState.primaryCall (remoteName, remoteNumber)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:892",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:956",
       "enginePaths": {
         "baresip": "call state via UnifiedCallCoordinator",
         "linphone": "call state via UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callState.primaryCall != null",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:900",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:956",
       "area": "dialer-shell"
     },
     {
@@ -8716,20 +8823,20 @@
         "tap"
       ],
       "codePath": "IconButton onClick { dismissDefaultBanner = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1021",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1052",
       "sourceRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1035",
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1068"
       ],
       "dataSource": "dismissDefaultBanner",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:361",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1052",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Inside main_default_dialer_banner (second instance at line 950 in wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1023",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1099",
       "area": "dialer-shell"
     },
     {
@@ -8780,7 +8887,7 @@
         "tap"
       ],
       "codePath": "FloatingActionButton onClick → applyNav(snapshotNav().openDialpad())",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1099",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1130",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
       "enginePaths": {
@@ -8789,7 +8896,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Selected tab != MESSAGES",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1100",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1130",
       "area": "dialer-shell"
     },
     {
@@ -8922,16 +9029,16 @@
         "tap"
       ],
       "codePath": "Surface clickable { showSettingsSheet = true } → LinesAndSettingsSheet",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:876",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:907",
       "dataSource": "statusDotColor (sipStatuses × sims), badgeLabel (sims × enabled SIP accounts)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:710",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:907",
       "enginePaths": {
         "baresip": "registration state via UnifiedCallCoordinator.accountStatuses",
         "linphone": "registration state via UnifiedCallCoordinator.accountStatuses",
         "parity": "identical"
       },
       "conditions": "Top app bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:877",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:907",
       "area": "dialer-shell"
     },
     {
@@ -9042,19 +9149,19 @@
         "tap"
       ],
       "codePath": "TextButton onClick = requestDefaultDialer → DefaultDialerHelper.createRequestDefaultDialerIntent + defaultDialerLauncher",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1015",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1046",
       "sourceRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1031"
       ],
       "dataSource": "requestDefaultDialer lambda",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:600",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1046",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Inside main_default_dialer_banner (second instance at line 946 in wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1015",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1046",
       "area": "dialer-shell"
     },
     {
@@ -9108,16 +9215,16 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 2 } → LaunchedEffect(selectedTab) applyNav(selectTab(CONTACTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1135",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1166",
       "dataSource": "selectedTab",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:269",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1166",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1136",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1166",
       "area": "dialer-shell"
     },
     {
@@ -9176,16 +9283,16 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1142",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1173",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:269",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1173",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1143",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1173",
       "area": "dialer-shell"
     },
     {
@@ -9209,16 +9316,16 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 1 } → LaunchedEffect(selectedTab) applyNav(selectTab(RECENTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1128",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1159",
       "dataSource": "selectedTab",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:269",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1159",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1129",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1159",
       "area": "dialer-shell"
     },
     {
@@ -9314,34 +9421,6 @@
       },
       "conditions": "state.indicatorRequired && state.activeSessionCount > 0",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:751",
-      "area": "dialer-shell"
-    },
-    {
-      "id": "strict_route_error_dialog",
-      "parent": "main_shell",
-      "kind": "dialog",
-      "role": "Dialog",
-      "label": {
-        "text": "<strictError message>",
-        "stringResource": null,
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible_when_strict_error_present"
-      ],
-      "actions": [],
-      "codePath": "StrictRouteErrorDialog(message, onDismiss → callCoordinator.consumeStrictError()); inner UI in components/LinePickerDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1657",
-      "dataSource": "callCoordinator.lastStrictError",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:258",
-      "enginePaths": {
-        "baresip": "none",
-        "linphone": "none",
-        "parity": "engine-neutral"
-      },
-      "conditions": "shellPlan.showStrictError (strict call routing refused a placement)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1659",
       "area": "dialer-shell"
     },
     {
@@ -13022,36 +13101,6 @@
       "area": "history-favorites"
     },
     {
-      "id": "route_error_dialog",
-      "parent": "root",
-      "kind": "dialog",
-      "role": "strict_route_error",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_error_title",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null,
-        "stringResourceRemoteEmergency": "R.string.route_err_remote_emergency"
-      },
-      "states": [],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#StrictRouteErrorDialog",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:267",
-      "dataSource": "coordinator-formatted RouteError message",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:248",
-      "enginePaths": {
-        "baresip": "engine/route refusal text from the coordinator",
-        "linphone": "engine/route refusal text from the coordinator",
-        "parity": "engine-neutral",
-        "parityNote": "shown when strict routing blocks a call; never falls back silently"
-      },
-      "conditions": "Opened by MainActivity when the coordinator reports a strict route error.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:248-259",
-      "area": "incall-incoming"
-    },
-    {
       "id": "settings_shared_faq_entry",
       "parent": "root",
       "kind": "component",
@@ -13175,428 +13224,6 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:97",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:97-148",
       "area": "settings-main"
-    },
-    {
-      "id": "route_error_cellular_failed",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_cellular_failed",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_cellular_failed",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: TelecomManager.placeCall result is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.cellular_failed",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:543",
-      "dataSource": "TelecomManager.placeCall result",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:508",
-      "enginePaths": {
-        "baresip": "n/a",
-        "linphone": "n/a",
-        "parity": "cellular-only",
-        "parityNote": "cellular placement only"
-      },
-      "conditions": "TelecomManager.placeCall failed for the SIM call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:543; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_close",
-      "parent": "route_error_dialog",
-      "kind": "button",
-      "role": "dismiss_route_error",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.close",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [],
-      "actions": [
-        "tap"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#StrictRouteErrorDialog.close",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:280",
-      "dataSource": "display.confirmRes",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:254",
-      "enginePaths": {
-        "baresip": "no engine path",
-        "linphone": "no engine path",
-        "parity": "engine-neutral",
-        "parityNote": "shared dialog"
-      },
-      "conditions": "Always shown inside the dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:279",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:279-281",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:254-259",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_empty_number",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_empty_number",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_empty_number",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: RouteError.EmptyNumber is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.empty_number",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:668",
-      "dataSource": "RouteError.EmptyNumber",
-      "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:54",
-      "enginePaths": {
-        "baresip": "no engine reached",
-        "linphone": "no engine reached",
-        "parity": "engine-neutral",
-        "parityNote": "shared strict routing; rejects before any transport"
-      },
-      "conditions": "The dialed text is empty: routing rejects before any line is chosen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:668; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_invalid_number_for_sim",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_invalid_number_for_sim",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_invalid_number_for_sim",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: RouteError.InvalidNumberForSim(number) is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_number_for_sim",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:671",
-      "dataSource": "RouteError.InvalidNumberForSim(number)",
-      "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:56",
-      "enginePaths": {
-        "baresip": "n/a (SIM-only validation)",
-        "linphone": "n/a (SIM-only validation)",
-        "parity": "cellular-only",
-        "parityNote": "cellular target validation; SIP targets use route_err_invalid_sip_target"
-      },
-      "conditions": "The dialed text is not a valid number for a SIM call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:671; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_invalid_sip_target",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_invalid_sip_target",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_invalid_sip_target",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: RouteError.InvalidSipTarget(input) is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_sip_target",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:684",
-      "dataSource": "RouteError.InvalidSipTarget(input)",
-      "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:67",
-      "enginePaths": {
-        "baresip": "malformed SIP URI",
-        "linphone": "malformed SIP URI",
-        "parity": "sip-only",
-        "parityNote": "SIP-only; SIM numbers use route_err_invalid_number_for_sim"
-      },
-      "conditions": "The dialed text cannot be turned into a valid SIP request URI.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:684; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_message",
-      "parent": "route_error_dialog",
-      "kind": "text",
-      "role": "route_error_detail",
-      "label": {
-        "text": "display.message",
-        "stringResource": null,
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "value: one of the route_err_* messages, one entry per kind (route_error_<kind>)"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#StrictRouteErrorDialog.message",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:277",
-      "dataSource": "display.message (UnifiedCallCoordinator.formatRouteError)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:248",
-      "enginePaths": {
-        "baresip": "e.g. SIP engine unavailable/disabled/offline",
-        "linphone": "e.g. SIP engine unavailable/disabled/offline",
-        "parity": "engine-neutral",
-        "parityNote": "e.g. SIM unavailable or missing CALL_PHONE permission"
-      },
-      "conditions": "Always shown inside the dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:276",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:276-277",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:248-259",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_no_line",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_no_line",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_no_line",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: RouteError.NoLineSelected is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.no_line",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:669",
-      "dataSource": "RouteError.NoLineSelected",
-      "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:55",
-      "enginePaths": {
-        "baresip": "no engine reached",
-        "linphone": "no engine reached",
-        "parity": "engine-neutral",
-        "parityNote": "shared strict routing; rejects before any transport"
-      },
-      "conditions": "No SIM or SIP line is selected and no default resolves.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:669; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_sim_permission",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_sim_permission",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_sim_permission",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: CALL_PHONE permission check is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sim_permission",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:463",
-      "dataSource": "CALL_PHONE permission check",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:460",
-      "enginePaths": {
-        "baresip": "n/a",
-        "linphone": "n/a",
-        "parity": "cellular-only",
-        "parityNote": "cellular placement gate"
-      },
-      "conditions": "Cellular placement requested without CALL_PHONE.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:463; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_sim_unavailable",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_sim_unavailable",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_sim_unavailable",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: RouteError.SimUnavailable(requestedHandleId) is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sim_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:673",
-      "dataSource": "RouteError.SimUnavailable(requestedHandleId)",
-      "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:57",
-      "enginePaths": {
-        "baresip": "n/a",
-        "linphone": "n/a",
-        "parity": "engine-neutral",
-        "parityNote": "never falls back to another SIM or to SIP"
-      },
-      "conditions": "The explicit SIM handle no longer matches the refreshed inventory.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:673; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_sip_busy",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_sip_busy",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_sip_busy",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: active SIP call / pending outgoing SIP call / secondary SIP leg is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_busy",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:568",
-      "dataSource": "active SIP call / pending outgoing SIP call / secondary SIP leg",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:567",
-      "enginePaths": {
-        "baresip": "baresip already has an active/held/secondary SIP call",
-        "linphone": "Linphone same",
-        "parity": "sip-only",
-        "parityNote": "SIP-only; cellular call-state conflicts are handled by Telecom"
-      },
-      "conditions": "Another SIP call is already active, pending, or held as a secondary leg (also used when merge hold staging is refused).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:568; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_sip_disabled",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_sip_disabled",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_sip_disabled",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: RouteError.SipAccountDisabled(accountLabel) is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_disabled",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:677",
-      "dataSource": "RouteError.SipAccountDisabled(accountLabel)",
-      "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:59",
-      "enginePaths": {
-        "baresip": "SIP account disabled",
-        "linphone": "SIP account disabled",
-        "parity": "sip-only",
-        "parityNote": "SIP-only"
-      },
-      "conditions": "The selected SIP account is disabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:677; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_sip_engine",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_sip_engine",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_sip_engine",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: SIP engine start/place failure is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:635",
-      "dataSource": "SIP engine start/place failure",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:634",
-      "enginePaths": {
-        "baresip": "baresip engine failed to start/place",
-        "linphone": "Linphone engine failed to start/place",
-        "parity": "sip-only",
-        "parityNote": "SIP-only; never falls back to SIM"
-      },
-      "conditions": "The SIP engine failed to start or place the call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:635; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_sip_engine_unavailable",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_sip_engine_unavailable",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_sip_engine_unavailable",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: SipEngineFactoryRegistry CreateResult.Unavailable/Failed is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1213",
-      "dataSource": "SipEngineFactoryRegistry CreateResult.Unavailable/Failed",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1212",
-      "enginePaths": {
-        "baresip": "selected baresip engine unavailable",
-        "linphone": "selected Linphone engine unavailable",
-        "parity": "sip-only",
-        "parityNote": "SIP-only; no fallback to another engine or SIM"
-      },
-      "conditions": "The selected SIP engine is unavailable in this build or failed to initialise.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1213; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
-    },
-    {
-      "id": "route_error_sip_missing",
-      "parent": "route_error_dialog",
-      "kind": "error_text",
-      "role": "strict_route_error_sip_missing",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.route_err_sip_missing",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "visible-when: RouteError.SipAccountNotFound(accountId) is reported",
-        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_missing",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:675",
-      "dataSource": "RouteError.SipAccountNotFound(accountId)",
-      "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:58",
-      "enginePaths": {
-        "baresip": "SIP account no longer exists",
-        "linphone": "SIP account no longer exists",
-        "parity": "sip-only",
-        "parityNote": "SIP-only"
-      },
-      "conditions": "The selected SIP account no longer exists.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:675; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284",
-      "area": "incall-incoming"
     },
     {
       "id": "settings_audio_codecs",
