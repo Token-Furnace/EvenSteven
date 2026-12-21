@@ -766,7 +766,7 @@ Entries: 649
 |---|---|---|---|---|
 | `ring_settings_cancel` | button/TextButton | R.string.cancel | dismiss without saving | engine-neutral |
 | `ring_settings_save` | button/TextButton | R.string.save | persist the edited AccountRingSettings and close | engine-neutral |
-| `ring_settings_switches` | switch_row/Switch | R.string.ring_silent | toggle silent (clears vibrate only), toggle vibrate, toggle vibrate only (clears silent, forces vibrate) | engine-neutral |
+| `ring_settings_switches` | switch_row/Switch | R.string.ring_silent | toggle silent (clears vibrate only), toggle vibrate (disabled while vibrate only is on; shown on because the resolver forces it), toggle vibrate only (clears silent; vibration is forced by the resolver, the saved vibrate choice is kept) | engine-neutral |
 | `ring_tone_custom_row` | radio_row_with_picker/RadioButton | R.string.ring_tone_custom | tap radio opens the system audio picker when no custom tone is chosen, tap Choose audio file opens the system audio picker | engine-neutral |
 | `ring_tone_preinstalled_row` | radio_row/RadioButton | RingtoneManager title for each preinstalled ringtone | tap selects that preinstalled tone | engine-neutral |
 

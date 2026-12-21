@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui.settings
 
+import android.media.RingtoneManager
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,27 +67,49 @@ import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.network.TailscaleMonitor
+import java.io.File
 
 // ---------- SIM lines section (narrow inputs; parent owns LazyColumn keys/contentTypes) ----------
 
 /**
  * #844: one-line ring summary for a line card ("Default", "Silent",
- * "Custom + vibrate", ...). Single place so SIM and SIP cards stay consistent.
+ * "Custom + vibrate", an actual preinstalled tone title, ...). Single place so
+ * SIM and SIP cards stay consistent. A custom tone whose file is gone reads as
+ * missing - the ring resolver falls back to the system default at call time, so
+ * the summary must not claim a working custom tone.
  */
 @Composable
 internal fun ringSummaryText(settings: AccountRingSettings?): String {
     val s = settings ?: AccountRingSettings.DEFAULT
-    val base = when {
-        s.silent -> stringResource(R.string.ring_summary_silent)
-        s.vibrateOnly -> stringResource(R.string.ring_summary_vibrate_only)
-        s.tone is RingTone.Custom -> stringResource(R.string.ring_summary_custom)
-        s.tone is RingTone.Preinstalled -> stringResource(R.string.ring_summary_tone)
-        else -> stringResource(R.string.ring_summary_default)
+    val customFileExists = remember(s.tone) {
+        (s.tone as? RingTone.Custom)?.let { File(it.path).exists() } ?: true
     }
-    return if (s.vibrate && !s.vibrateOnly && !s.silent) {
+    val state = ringSummaryState(s, customFileExists)
+    val base = when (state.kind) {
+        RingSummaryKind.SILENT -> stringResource(R.string.ring_summary_silent)
+        RingSummaryKind.VIBRATE_ONLY -> stringResource(R.string.ring_summary_vibrate_only)
+        RingSummaryKind.CUSTOM -> stringResource(R.string.ring_summary_custom)
+        RingSummaryKind.CUSTOM_MISSING -> stringResource(R.string.ring_summary_custom_missing)
+        RingSummaryKind.TONE ->
+            preinstalledToneTitle((s.tone as RingTone.Preinstalled).uri)
+                ?: stringResource(R.string.ring_summary_tone)
+        RingSummaryKind.DEFAULT -> stringResource(R.string.ring_summary_default)
+    }
+    return if (state.extraVibrate) {
         stringResource(R.string.ring_summary_vibrate_suffix, base)
     } else {
         base
+    }
+}
+
+/** #844: the device's own title for a preinstalled ringtone, so the card names the actual choice. */
+@Composable
+private fun preinstalledToneTitle(uri: String): String? {
+    val context = LocalContext.current
+    return remember(uri) {
+        runCatching {
+            RingtoneManager.getRingtone(context, Uri.parse(uri))?.getTitle(context)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 }
 
@@ -114,6 +139,8 @@ internal fun SimLineCard(
     onRenameClick: (SimLineDescriptor) -> Unit,
     onRingClick: (SimLineDescriptor) -> Unit
 ) {
+    // #844: the visible text is the summary; TalkBack also gets the line name.
+    val ringDescription = stringResource(R.string.ring_button_a11y, sim.effectiveLabel, ringSummary)
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -161,9 +188,15 @@ internal fun SimLineCard(
             TextButton(
                 onClick = { onRingClick(sim) },
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.testTag("sim_ring_button")
+                modifier = Modifier
+                    .testTag("sim_ring_button")
+                    .semantics { contentDescription = ringDescription }
             ) {
-                Text(stringResource(R.string.ring_button, ringSummary))
+                Text(
+                    text = stringResource(R.string.ring_button, ringSummary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             TextButton(onClick = { onRenameClick(sim) }) {
                 Text(stringResource(R.string.rename))
@@ -240,6 +273,8 @@ internal fun SipAccountCard(
     // dead-end raw detail. Disabled lines never show it (#546 above).
     val showTurnOnBuiltInTailscale =
         acc.enabled && !builtInTailscaleEnabled && status?.isBuiltInTailscaleOffline() == true
+    // #844: the visible text is the summary; TalkBack also gets the line name.
+    val ringDescription = stringResource(R.string.ring_button_a11y, acc.effectiveLabel, ringSummary)
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -380,7 +415,9 @@ internal fun SipAccountCard(
                 TextButton(
                     onClick = { onRingClick(acc) },
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                    modifier = Modifier.testTag("sip_ring_button")
+                    modifier = Modifier
+                        .testTag("sip_ring_button")
+                        .semantics { contentDescription = ringDescription }
                 ) {
                     Text(
                         text = stringResource(R.string.ring_button, ringSummary),

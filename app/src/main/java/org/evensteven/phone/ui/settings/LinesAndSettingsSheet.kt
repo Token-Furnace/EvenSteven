@@ -78,6 +78,7 @@ import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.ring.AccountRingSettings
 import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
@@ -751,7 +752,15 @@ fun LinesAndSettingsSheet(
             onPickCustomTone = { uri ->
                 app.ringSettingsRepository.importCustomTone(target.accountKey, uri)
             },
-            onSave = { app.ringSettingsRepository.set(target.accountKey, it) },
+            onSave = { updated ->
+                // #844: leaving a custom tone deletes its copied file too, so
+                // app storage never keeps a tone nothing references any more.
+                val previous = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT
+                if (previous.tone is RingTone.Custom && updated.tone !is RingTone.Custom) {
+                    app.ringSettingsRepository.clearCustomTone(target.accountKey)
+                }
+                app.ringSettingsRepository.set(target.accountKey, updated)
+            },
             onDismiss = { ringEditing = null }
         )
     }
