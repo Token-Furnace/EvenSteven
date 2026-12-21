@@ -1,5 +1,6 @@
 package org.evensteven.phone.service
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -303,7 +304,12 @@ class IncomingRingController(
      * (TelecomServiceImpl uses enforcePermissionOrPrivilegedDialer); a
      * non-default dialer gets a SecurityException, which we report rather
      * than crash. Returns whether the request was accepted.
+     *
+     * MODIFY_PHONE_STATE is not requested in the manifest on purpose: the
+     * default-dialer role is what grants this at runtime, and the call is
+     * wrapped so a refusal cannot crash. Lint cannot see the role check.
      */
+    @SuppressLint("MissingPermission")
     private fun silencePlatformRinger(): Boolean {
         val tm = telecomManager ?: return false
         val result = runCatching { tm.silenceRinger() }
