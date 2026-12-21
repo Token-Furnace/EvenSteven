@@ -18,6 +18,8 @@ import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SocksTurnRelayPolicy
+import org.evensteven.phone.sip.RefreshTrigger
+import org.evensteven.phone.sip.SipDiagnostics
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.droppedOrClampedFields
@@ -129,6 +131,9 @@ class BaresipSipEngine(
     // the last parameter - existing trailing-lambda callsites bind
     // delayedScheduler below.
     private val pushContactParamsProvider: () -> String? = { null },
+    // Issue #755 REDIRECT: instrumentation sink (shared with Linphone and
+    // fed at the same seams). Null = no diagnostics, no behavior change.
+    private val diagnostics: SipDiagnostics? = null,
     // Issue #755: monotonic clock for transport-liveness timestamps. Default
     // is a JVM monotonic source; tests inject a mutable fake to age the
     // keepalive schedule deterministically. Must not be the last parameter
@@ -559,7 +564,9 @@ class BaresipSipEngine(
                     val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
                     listener.onSipLog("evensteven: account route fields not applied by this engine: $fieldNames")
                 }
-                register(id, refresh = false, announce = true)
+                // Issue #755: per-account route/expiry record for tunnel correlation.
+                diagnostics?.accountApplied("baresip", effectiveAccount)
+                register(id, refresh = false, announce = true, trigger = if (existing == null) RefreshTrigger.INITIAL else RefreshTrigger.ACCOUNT_UPDATE)
             } else {
                 if (existing != null) removeAccount(id)
                 reportRegistrationFailure(id, result)
@@ -667,8 +674,16 @@ class BaresipSipEngine(
         SipMediaEncryption.ZRTP -> caps.zrtp
     }
 
-    private fun register(id: String, refresh: Boolean, announce: Boolean = false) {
+    private fun register(
+        id: String,
+        refresh: Boolean,
+        announce: Boolean = false,
+        trigger: RefreshTrigger = RefreshTrigger.APP_REFRESH,
+    ) {
         val entry = accounts[id] ?: return
+        // Issue #755: every registration/refresh attempt is recorded with its
+        // app-side trigger before the port is touched.
+        diagnostics?.refreshRequested(id, trigger)
         val attempt = registrationIds.incrementAndGet()
         entry.attemptId = attempt
         if (announce) {
@@ -695,14 +710,14 @@ class BaresipSipEngine(
 
     override fun refreshRegistrations() {
         if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
-        accounts.keys.toList().forEach { register(it, refresh = false) }
+        accounts.keys.toList().forEach { register(it, refresh = false, trigger = RefreshTrigger.APP_REFRESH) }
     }
 
-    override fun onAppForeground() = reregisterAll()
+    override fun onAppForeground() = reregisterAll(RefreshTrigger.FOREGROUND)
 
-    override fun onNetworkAvailable() = reregisterAll()
+    override fun onNetworkAvailable() = reregisterAll(RefreshTrigger.NETWORK_CHANGE)
 
-    override fun onPushWake() = reregisterAll()
+    override fun onPushWake() = reregisterAll(RefreshTrigger.PUSH_WAKE)
 
     override fun reinviteActiveRelayCalls(relayKey: String) {
         if (closed) return
@@ -769,9 +784,9 @@ class BaresipSipEngine(
         )
     }
 
-    private fun reregisterAll() {
+    private fun reregisterAll(trigger: RefreshTrigger) {
         if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
-        accounts.keys.toList().forEach { register(it, refresh = true) }
+        accounts.keys.toList().forEach { register(it, refresh = true, trigger = trigger) }
     }
 
     /**
@@ -833,6 +848,8 @@ class BaresipSipEngine(
     private fun monotonicNowMs(): Long = monotonicClockMs()
 
     private fun removeAccount(id: String) {
+        // Issue #755: the app itself ends this account's transport.
+        diagnostics?.accountRemoved(id)
         accounts.remove(id)
         messageAccounts.filterValues { it == id }.keys.toList()
             .forEach { messageAccounts.remove(it) }
@@ -860,6 +877,9 @@ class BaresipSipEngine(
         }
         accounts.keys.toList().forEach { id ->
             accounts.remove(id)
+            // Issue #755: account reset ends tracked transport state too, so
+            // since_open_ms never spans a removeAll (mirrors removeAccount).
+            diagnostics?.accountRemoved(id)
             release("removeAccount") { port.removeAccount(id) is BaresipNativePort.Result.Ok }
         }
         messageAccounts.clear()
@@ -885,6 +905,8 @@ class BaresipSipEngine(
                 port.setEventListener { }
                 true
             }
+            // Issue #755: this teardown ends every transport by lifetime, not policy.
+            diagnostics?.engineShutdown("baresip")
             removeAll()
         } finally {
             if (initialized) {
@@ -1640,6 +1662,12 @@ class BaresipSipEngine(
                         scheduleKeepaliveTick()
                     }
                 }
+                // Issue #755: engine-neutral records at the same seam the UI sees.
+                // Records the raw native event; the listener below receives the
+                // E1-held honest status when a dead episode is suppressed.
+                diagnostics?.registrationChanged(
+                    "baresip", event.accountId, event.state, event.detail,
+                )
                 val status = if (
                     entry != null &&
                     TransportLivenessPolicy.deadEpisodeHoldsHonestError(entry.deadReported, event.state)
