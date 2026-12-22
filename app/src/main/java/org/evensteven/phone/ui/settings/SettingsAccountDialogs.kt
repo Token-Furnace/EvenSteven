@@ -65,8 +65,10 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.TurnRelayTransport
-import org.evensteven.phone.model.labelRes
-import org.evensteven.phone.model.nameRes
+import org.evensteven.phone.model.mediaRelayPolicyLabelRes
+import org.evensteven.phone.model.providerPresetNameRes
+import org.evensteven.phone.model.sipMediaEncryptionLabelRes
+import org.evensteven.phone.model.turnRelayTransportLabelRes
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.sip.VideoCapabilityPolicy
 
@@ -166,8 +168,8 @@ internal fun SipAccountEditorDialog(
     var encryptionMenuExpanded by remember { mutableStateOf(false) }
     var mediaRelayMenuExpanded by remember { mutableStateOf(false) }
 
-    val selectedProviderLabel = if (preset.nameRes != null) {
-        stringResource(preset.nameRes!!)
+    val selectedProviderLabel = if (preset.nameKey != null) {
+        stringResource(providerPresetNameRes(preset.nameKey)!!)
     } else if (preset.regionTag.isNotEmpty()) {
         "${preset.brandName} (${preset.regionTag})"
     } else {
@@ -214,9 +216,9 @@ internal fun SipAccountEditorDialog(
                             onDismissRequest = { providerMenuExpanded = false }
                         ) {
                             ProviderPreset.entries.forEach { p ->
-                                val pNameRes = p.nameRes
+                                val pNameRes = p.nameKey
                                 val itemLabel = if (pNameRes != null) {
-                                    stringResource(pNameRes)
+                                    stringResource(providerPresetNameRes(pNameRes)!!)
                                 } else if (p.regionTag.isNotEmpty()) {
                                     "${p.brandName} (${p.regionTag})"
                                 } else {
@@ -358,7 +360,7 @@ internal fun SipAccountEditorDialog(
 
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
-                        value = mediaEncryption?.let { stringResource(it.labelRes) }.orEmpty(),
+                        value = mediaEncryption?.let { stringResource(sipMediaEncryptionLabelRes(it.labelKey)) }.orEmpty(),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.media_encryption_label)) },
@@ -384,7 +386,7 @@ internal fun SipAccountEditorDialog(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = stringResource(enc.labelRes),
+                                        text = stringResource(sipMediaEncryptionLabelRes(enc.labelKey)),
                                         fontWeight = if (mediaEncryption == enc) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (mediaEncryption == enc) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
@@ -444,7 +446,7 @@ internal fun SipAccountEditorDialog(
                 Box(modifier = Modifier.fillMaxWidth()) {
                     val mediaRelayFieldLabel = stringResource(R.string.media_relay_policy_label)
                     OutlinedTextField(
-                        value = stringResource(mediaRelayPolicy.labelRes),
+                        value = stringResource(mediaRelayPolicyLabelRes(mediaRelayPolicy.labelKey)),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.media_relay_policy_label)) },
@@ -474,7 +476,7 @@ internal fun SipAccountEditorDialog(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = stringResource(policy.labelRes),
+                                        text = stringResource(mediaRelayPolicyLabelRes(policy.labelKey)),
                                         fontWeight = if (mediaRelayPolicy == policy) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (mediaRelayPolicy == policy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
@@ -562,7 +564,7 @@ internal fun SipAccountEditorDialog(
                             FilterChip(
                                 selected = turnRelayTransport == t,
                                 onClick = { turnRelayTransport = t },
-                                label = { Text(stringResource(t.labelRes)) }
+                                label = { Text(stringResource(turnRelayTransportLabelRes(t.labelKey))) }
                             )
                         }
                     }

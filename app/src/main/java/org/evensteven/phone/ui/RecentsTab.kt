@@ -55,6 +55,8 @@ import org.evensteven.phone.R
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.model.callDirectionLabelRes
+import org.evensteven.phone.model.callOutcomeLabelRes
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -241,8 +243,8 @@ private fun RecentRowItem(
         RecentsTimeBucket.WEEKS -> stringResource(R.string.recents_time_weeks, recentsTimeValue(rec.timestampMs, nowMs))
         RecentsTimeBucket.OLDER -> SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(rec.timestampMs))
     }
-    val directionWord = stringResource(recentsDirectionWordRes(rec.direction))
-    val resultWordRes = recentsResultWordRes(rec.outcome)
+    val directionWord = stringResource(callDirectionLabelRes(rec.direction.labelKey))
+    val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
     val resultWord = resultWordRes?.let { stringResource(it) }
     val talkBackDescription = remember(rowTitle, directionWord, resultWord, timeWord) {
         recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord)

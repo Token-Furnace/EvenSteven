@@ -40,7 +40,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.registrationStateLabelRes
 
 /**
  * Wiring layer for the Messages tab.
@@ -136,7 +136,7 @@ fun MessageThreadSheet(
     val offlineBanner = stringResource(
         R.string.route_err_sip_offline,
         account?.effectiveLabel ?: "SIP",
-        stringResource(regState.labelRes)
+        stringResource(registrationStateLabelRes(regState.labelKey))
     )
 
     ModalBottomSheet(
@@ -390,7 +390,7 @@ fun NewSipMessageDialog(
     val offlineWarning = stringResource(
         R.string.route_err_sip_offline,
         selectedLabel,
-        stringResource(selectedRegState.labelRes)
+        stringResource(registrationStateLabelRes(selectedRegState.labelKey))
     )
 
     NewMessageDialogUi(
