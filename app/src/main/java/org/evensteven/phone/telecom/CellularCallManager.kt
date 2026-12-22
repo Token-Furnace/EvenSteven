@@ -106,6 +106,16 @@ class CellularCallManager(
     // capture time (onStateChanged/onDetailsChanged) and read by the
     // coordinator through onCellularCallFailure; entries die with the call.
     private val callDisconnectCauses = HashMap<Call, CauseChain>()
+    // #833 svc-e R5 published-identity set: calls whose real chain was published.
+    // Survives teardown (re-add-duplicate guard) and releaseCall (exactly-once
+    // latch for late capture after retire); see NOTES.md for the judgment.
+    private val publishedCallIdentities = HashSet<Call>()
+    // #833 svc-e R4 capture-linger callback per tracked call: only attempts
+    // real-aware capture on late callbacks after retire/removal; never refreshes
+    // UI/snapshot; survives releaseCall's unregister of the main callback.
+    private val captureLingerCallbacks = HashMap<Call, Call.Callback>()
+    // #833 svc-e R4 bound: delayed final capture attempt per call.
+    private val finalCaptureTasks = HashMap<Call, Runnable>()
     private val contacts = CallContacts<Call, ResolvedContact>()
     // Generation guard for async contact lookups: confined to the same
     // Telecom-callback/main-handler thread as the rest of this manager state.
@@ -253,6 +263,9 @@ class CellularCallManager(
         }
         callbacks[call] = callback
         call.registerCallback(callback)
+        // #833 svc-e R4 capture-linger for tracked calls only (filtered self-managed
+        // SIP never reaches here): late real-cause capture after retire/removal.
+        registerCaptureLinger(call)
 
         val isIncoming = call.stateCompat() == Call.STATE_RINGING
         if (isIncoming) {
@@ -268,7 +281,13 @@ class CellularCallManager(
     }
 
     fun onCallRemoved(service: InCallService, call: Call) {
-        if (!binding.owns(service) || call !in calls) return
+        if (!binding.owns(service)) return // stale-instance ignore kept
+        // #833 svc-e R3 terminal removal capture-first: attempt real capture from
+        // call.details BEFORE the membership skip can lose it (under R2 deferred
+        // calls stay in calls so membership holds). Never-tracked filtered
+        // self-managed SIP stays silently ignored (membership in calls suffices).
+        if (call in calls) captureRetiredDisconnectCause(call, call)
+        if (call !in calls) return
         refreshState(removed = call)
     }
 
@@ -278,6 +297,7 @@ class CellularCallManager(
      * self-managed SIP), so their removal callbacks stay ignored.
      */
     private fun releaseCall(call: Call): Boolean {
+        cancelFinalCaptureAttempt(call) // #833 svc-e R4: bound window ends with release.
         val callback = callbacks.remove(call) ?: return false
         val callKey = callIds[call]
         dtmf.disconnected(call)
@@ -301,6 +321,8 @@ class CellularCallManager(
     /**
      * Snapshots the disconnect cause of a disconnected cellular call into a
      * primitive-only [CauseChain] and hands it to [onCellularCallFailure].
+     * Returns true only when a REAL chain was latched and published; a dummy
+     * (ctor-default all-default) or null observation captures nothing (R1).
      *
      * Capture ordering: called from onStateChanged/onDetailsChanged while this
      * callback is still registered (guard `binding.owns(service) &&
@@ -311,11 +333,27 @@ class CellularCallManager(
      * description / reason strings are copied into the chain as primitives for
      * the raw-chain debug view only and never appear in logcat.
      */
-    private fun captureDisconnectCause(call: Call, details: android.telecom.Call.Details) {
-        if (callDisconnectCauses.containsKey(call)) return // #833 svc-e: exactly once per call.
-        val cause = details.disconnectCause ?: return
+    private fun captureDisconnectCause(call: Call, details: android.telecom.Call.Details): Boolean {
+        if (alreadyCaptured(call)) return false // #833 svc-e: exactly once per call.
+        val cause = details.disconnectCause
+        if (cause == null) {
+            // #833 svc-e R4 belt-and-braces: null observation is not a real capture;
+            // bound window lets a later cause-fill still publish before retire.
+            scheduleFinalCaptureAttempt(call)
+            return false
+        }
         val chain = buildCauseChain(cause)
+        if (!isRealDisconnectChain(chain)) {
+            // #833 svc-e R1 realness gate: ctor-default dummy / all-default cause is
+            // not a failure chain - nothing latched, nothing published. Category-only
+            // deferred line on the first observation, no label/description/reason text.
+            if (scheduleFinalCaptureAttempt(call)) {
+                Log.i(TAG, "cellular_call_capture deferred cause=not-real")
+            }
+            return false
+        }
         callDisconnectCauses[call] = chain
+        publishedCallIdentities.add(call)
         // Log codes only: category-style, no label/description/reason text,
         // no phone numbers, no call identities.
         Log.i(
@@ -326,20 +364,111 @@ class CellularCallManager(
                 "imsCode=${imsCodeOf(cause) ?: "null"}"
         )
         onCellularCallFailure(chain)
+        return true
     }
 
     /**
      * #833 svc-e: defensive capture at the retired loop, before releaseCall()
      * unregisters the callback. Only fills a call whose cause was never
      * captured (Telecom may retire without a DISCONNECTED callback first);
-     * already-captured calls publish exactly once.
+     * already-captured calls publish exactly once. Real-aware (R1): a dummy
+     * or null observation latches nothing and schedules the bound window.
      */
     private fun captureRetiredDisconnectCause(call: Call, removed: Call?) {
-        if (callDisconnectCauses.containsKey(call)) return
+        if (alreadyCaptured(call)) return
         val details = call.details ?: return
-        val cause = details.disconnectCause ?: return
         if (call.stateCompat() != Call.STATE_DISCONNECTED && call !== removed) return
         captureDisconnectCause(call, details)
+    }
+
+    /** #833 svc-e R1: exactly-once latch - latched map entry or surviving published identity. */
+    private fun alreadyCaptured(call: Call): Boolean =
+        callDisconnectCauses.containsKey(call) || publishedCallIdentities.contains(call)
+
+    /**
+     * #833 svc-e R1 realness gate: real iff NOT all-default ctor-dummy shape
+     * (UNKNOWN code 0, blank label/description/reason, telephony 36/65535
+     * defaults, no IMS). A dummy/null observation is never latched or published.
+     */
+    private fun isRealDisconnectChain(chain: CauseChain): Boolean =
+        !(chain.telecomCode == 0 &&
+            chain.telecomLabel.isNullOrBlank() &&
+            chain.telecomDescription.isNullOrBlank() &&
+            chain.telecomReason.isNullOrBlank() &&
+            (chain.telephonyCause == null || chain.telephonyCause == 36) &&
+            (chain.preciseCause == null || chain.preciseCause == 65535) &&
+            chain.imsCode == null &&
+            chain.imsExtra == null &&
+            chain.imsExtraText.isNullOrBlank())
+
+    /**
+     * #833 svc-e R4 bound: delayed final attempt scheduled on first
+     * DISCONNECTED-not-real observation. At expiry re-attempt real capture,
+     * then release tracking regardless (publish nothing extra when still dummy).
+     */
+    private fun scheduleFinalCaptureAttempt(call: Call): Boolean {
+        if (finalCaptureTasks.containsKey(call)) return false // first observation only
+        val task = Runnable {
+            finalCaptureTasks.remove(call)
+            call.details?.let { captureDisconnectCause(call, it) }
+            releaseCall(call) // bound: release tracking regardless
+            refreshState()
+        }
+        finalCaptureTasks[call] = task
+        mainHandler.postDelayed(task, FINAL_CAPTURE_DELAY_MS)
+        return true
+    }
+
+    private fun cancelFinalCaptureAttempt(call: Call) {
+        finalCaptureTasks.remove(call)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    private fun cancelBoundTasks() {
+        finalCaptureTasks.values.forEach { mainHandler.removeCallbacks(it) }
+        finalCaptureTasks.clear()
+    }
+
+    /**
+     * #833 svc-e R4 capture-linger: per tracked call a Call.Callback that ONLY
+     * attempts real-aware capture on late callbacks (onStateChanged /
+     * onDetailsChanged / onCallDestroyed) with the exactly-once latch. Never
+     * refreshes UI/snapshot; survives releaseCall's unregister of the main
+     * callback (releaseCall unregisters only its own callback object);
+     * unregistered in onServiceDestroyed only (service destroyed = identity gone).
+     */
+    private fun registerCaptureLinger(call: Call) {
+        if (captureLingerCallbacks.containsKey(call)) return
+        val linger = object : Call.Callback() {
+            override fun onStateChanged(c: Call, state: Int) {
+                if (state == Call.STATE_DISCONNECTED) attemptLateCapture(c)
+            }
+
+            override fun onDetailsChanged(c: Call, details: Call.Details) {
+                if (c.stateCompat() == Call.STATE_DISCONNECTED) attemptLateCapture(c, details)
+            }
+
+            override fun onCallDestroyed(c: Call) {
+                attemptLateCapture(c)
+            }
+        }
+        captureLingerCallbacks[call] = linger
+        runCatching { call.registerCallback(linger) }
+    }
+
+    private fun attemptLateCapture(c: Call, details: Call.Details? = null) {
+        val d = details ?: c.details ?: return
+        captureDisconnectCause(c, d)
+    }
+
+    /**
+     * #833 svc-e R5 binding-lifecycle capture: one real-aware capture attempt per
+     * tracked call from its details before the unregister loop (publish only if
+     * real; mid-ACTIVE destroy with null/dummy publishes nothing).
+     */
+    private fun captureTrackedCallsAtTeardown() {
+        for (call in calls.toList()) {
+            call.details?.let { captureDisconnectCause(call, it) }
+        }
     }
 
     /**
@@ -352,13 +481,15 @@ class CellularCallManager(
      * are the only inputs.
      */
     private fun buildCauseChain(cause: android.telecom.DisconnectCause): CauseChain {
+        val telephonyCause = telephonyDisconnectCause(cause)
+        val preciseCause = preciseDisconnectCause(cause)
         return CauseChain(
             telecomCode = cause.code,
             telecomLabel = cause.label?.toString(),
             telecomDescription = cause.description?.toString(),
             telecomReason = cause.reason,
-            telephonyCause = telephonyDisconnectCause(cause),
-            preciseCause = preciseDisconnectCause(cause),
+            telephonyCause = telephonyCause,
+            preciseCause = preciseCause,
             imsCode = imsCodeOf(cause),
             imsExtra = imsExtraOf(cause),
             imsExtraText = imsExtraTextOf(cause),
@@ -369,6 +500,11 @@ class CellularCallManager(
             provisionalOnly = false,
             endedAtMs = System.currentTimeMillis(),
             imsAbsent = imsReasonInfo(cause) == null,
+            // #833 svc-e R1: flag the ConnectionService ctor-default telephony
+            // values (AOSP defaults 36 / 65535 when the four-arg ctor never set
+            // them) so a terminal-fallback chain cannot misread them as real.
+            telephonyCauseDefaulted = telephonyCause == null || telephonyCause == 36,
+            preciseCauseDefaulted = preciseCause == null || preciseCause == 65535,
         )
     }
 
@@ -507,19 +643,25 @@ class CellularCallManager(
         lastLoggedAudioState = null
         droppedBindingCallbacks = 0
         unregisterContactsObserver()
-        // Issue #30: invalidate in-flight lookups on teardown.
         lookupGuard.invalidateAll()
         contacts.clear()
+        cancelBoundTasks()
         if (callbacks.isEmpty() && calls.isEmpty()) return
-
+        captureTrackedCallsAtTeardown()
         val registered = callbacks.toMap()
         callbacks.clear()
         registered.forEach { (call, callback) ->
             runCatching { call.unregisterCallback(callback) }
         }
+        val lingerRegistered = captureLingerCallbacks.toMap()
+        captureLingerCallbacks.clear()
+        lingerRegistered.forEach { (call, cb) ->
+            runCatching { call.unregisterCallback(cb) }
+        }
         calls.clear()
         callIds.clear()
         connectedElapsedStamps.clear()
+        callDisconnectCauses.clear() // #833 svc-e R5: teardown clears capture entries.
         CustomRingbackManager.stop()
         // #844: no incoming call survives service teardown.
         onSilenceRingerRequested()
@@ -669,11 +811,23 @@ class CellularCallManager(
             // prior onStateChanged/onDetailsChanged DISCONNECTED callback (the
             // state can be skipped); snapshot before releaseCall unregisters.
             captureRetiredDisconnectCause(call, removed)
-            releaseCall(call)
+            // #833 svc-e R2 defer tracking-retire: release only when the cause
+            // was really captured now or previously (latch entry), or terminal
+            // removal. A DISCONNECTED call whose cause is still the ctor-default
+            // dummy keeps tracking (calls/callbacks/callIds) so a later real
+            // cause-fill callback still captures; seq13 becomes a no-op for
+            // tracking and seq14 publishes with the deferred release below.
+            if (callDisconnectCauses.containsKey(call) || call === removed) releaseCall(call)
         }
         if (retired.isNotEmpty() && calls.isEmpty()) resetAudioState()
 
-        val topLevel = topLevelCalls()
+        // #833 svc-e R2 display: exclude not-yet-captured DISCONNECTED calls so an
+        // ENDED pending call (tracking deferred until real capture / bound) does
+        // not appear as primary in snapshot/notification. topLevelCalls() itself
+        // and action consumers stay untouched.
+        val topLevel = topLevelCalls().filterNot {
+            it.stateCompat() == Call.STATE_DISCONNECTED && !alreadyCaptured(it)
+        }
         val primary = selectPrimaryCall(topLevel)
         val secondary = topLevel.firstOrNull { it !== primary }
         // A conference child can change identity while it has no displayed row.
@@ -1320,6 +1474,9 @@ class CellularCallManager(
         /** #844: owner-token prefix for the SIM incoming ring. */
         private const val CELL_RING_OWNER_PREFIX = "cell:"
 
+        // #833 svc-e R4 bound window: seconds-scale, comfortably above the observed
+        // ~2ms Telecom cause-fill lag; cancelled on release/teardown before expiry.
+        private const val FINAL_CAPTURE_DELAY_MS = 3000L
         // #833 svc-e toString fallback tier: public DisconnectCause.toString()
         // "TelephonyCause: <t>/<p> ImsReasonInfo: ..." (codes only).
         private val TOSTRING_CAUSES = Regex("""TelephonyCause:\s*(-?\d+)/([^\s]+)\s+ImsReasonInfo:""")
