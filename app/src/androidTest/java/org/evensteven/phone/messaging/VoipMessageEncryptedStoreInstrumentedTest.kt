@@ -508,6 +508,26 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     }
 
     @Test
+    fun damageInsideTheFileIsReportedAndOffersAFreshStart() {
+        val first = repository()
+        repeat(200) { storeRow(first, "fixture body $it ".repeat(20)) }
+        first.close()
+        java.io.RandomAccessFile(databaseFile(), "rw").use { file ->
+            val from = file.length() / 2 / 4096 * 4096
+            file.seek(from)
+            file.write(ByteArray((file.length() - from).toInt()) { 0x42 })
+        }
+
+        val second = repository()
+
+        assertEquals(VoipMessageStoreState.QUARANTINED, second.storeState.value)
+        assertTrue(
+            databaseFile().parentFile!!.listFiles().orEmpty().any { it.name.contains(".quarantine-") && it.length() > 0 },
+        )
+        second.close()
+    }
+
+    @Test
     fun unopenableDatabaseStaysQuarantinedAfterRestart() {
         val first = repository()
         first.recordIncoming(
