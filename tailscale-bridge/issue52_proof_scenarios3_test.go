@@ -3,6 +3,7 @@ package tsbridge
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"testing"
@@ -88,6 +89,10 @@ func TestIssue52ProxyDisconnectWhileRegisteredFailClosedNoDirectNoDuplicateRegis
 		_ = clientSide.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 		br2 := bufio.NewReader(clientSide)
 		if _, err := readSipTcpFrame(br2); err != nil {
+			var nerr net.Error
+			if errors.As(err, &nerr) && nerr.Timeout() {
+				continue
+			}
 			closed = true
 			break
 		}
@@ -122,6 +127,10 @@ func TestIssue52ProxyDisconnectWhileRegisteredFailClosedNoDirectNoDuplicateRegis
 		_ = client2.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 		br3 := bufio.NewReader(client2)
 		if _, err := readSipTcpFrame(br3); err != nil {
+			var nerr net.Error
+			if errors.As(err, &nerr) && nerr.Timeout() {
+				continue
+			}
 			closed2 = true
 			break
 		}

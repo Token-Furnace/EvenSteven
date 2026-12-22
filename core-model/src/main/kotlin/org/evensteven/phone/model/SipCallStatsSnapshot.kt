@@ -94,5 +94,16 @@ data class SipCallStatsSnapshot(
     // recently"). Engines that can report an RTCP RX bandwidth leave this
     // false and use [rtcpDownloadKbps] instead; an engine with neither has
     // no RTCP evidence. Never a peer address or identity.
-    val rtcpRecent: Boolean = false
+    val rtcpRecent: Boolean = false,
+
+    // ---- Issue #831 G1 uplink debug figure --------------------------------
+    // Mic flags read directly from the pinned Linphone 5.4.129 SDK
+    // (Core.isMicEnabled, Call.getMicrophoneMuted). Null means "this engine
+    // cannot report it" (the other engine today), never a guessed value.
+
+    /** `Core.isMicEnabled()`; null when the engine cannot report it. */
+    val micEnabled: Boolean? = null,
+
+    /** `Call.getMicrophoneMuted()`; null when the engine cannot report it. */
+    val microphoneMuted: Boolean? = null
 )

@@ -158,3 +158,29 @@ func (r *issue52Registrar) registerZero() int {
 	defer r.mu.Unlock()
 	return r.regZero
 }
+
+// TestRedactSocksUsernameEdgeShapes pins the ccpump #875 defect-3 shapes:
+// usernames containing ':' or '->' must be fully redacted.
+func TestRedactSocksUsernameEdgeShapes(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"socks:proxy.example:1080:alice->registrar.example:5061",
+			"socks:proxy.example:1080:<redacted>->registrar.example:5061"},
+		{"socks:proxy.example:1080:alice:bob->registrar.example:5061",
+			"socks:proxy.example:1080:<redacted>->registrar.example:5061"},
+		{"socks:proxy.example:1080:alice->x->registrar.example:5061",
+			"socks:proxy.example:1080:<redacted>->registrar.example:5061"},
+		{"socks:[2001:db8::1]:1080:alice->registrar.example:5061",
+			"socks:[2001:db8::1]:1080:<redacted>->registrar.example:5061"},
+		{"socks:proxy.example:1080:->registrar.example:5061",
+			"socks:proxy.example:1080:<redacted>->registrar.example:5061"},
+		{"socks:proxy.example:1080->registrar.example:5061",
+			"socks:proxy.example:1080->registrar.example:5061"},
+		{"socksturn:abc123:1080->registrar.example:5061",
+			"socksturn:abc123:1080->registrar.example:5061"},
+	}
+	for _, tc := range cases {
+		if got := redactSocksUsername(tc.in); got != tc.want {
+			t.Errorf("redactSocksUsername(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

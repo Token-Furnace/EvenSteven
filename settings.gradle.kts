@@ -95,6 +95,11 @@ if (!providers.gradleProperty("shellOnly").isPresent) {
         include(":feature-push-google")
     }
     include(":data")
+    // #851 event-log foundation: encrypted (SQLCipher) Room storage shared
+    // by every lane. Full-app only: the standalone shell has no event log
+    // and must stay free of the native SQLCipher library (check_dep_guard /
+    // check_shell_graph).
+    include(":eventlog")
     include(":sip-api")
     include(":telecom-sim")
     // Issue #25: an engine-free build drops the baresip engine module; the

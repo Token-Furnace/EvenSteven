@@ -3,6 +3,7 @@ package tsbridge
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"testing"
@@ -67,6 +68,12 @@ func TestIssue52RegistrarHostnameMismatchFailClosedNoRegistrarContact(t *testing
 		br := bufio.NewReader(clientSide)
 		_, err := readSipTcpFrame(br)
 		if err != nil {
+			// A read deadline timeout means still open, not closed
+			// (ccpump #875 defect 4); only EOF/ErrClosed proves closure.
+			var nerr net.Error
+			if errors.As(err, &nerr) && nerr.Timeout() {
+				continue
+			}
 			closed = true
 			break
 		}

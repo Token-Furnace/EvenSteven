@@ -556,6 +556,9 @@ dependencies {
         implementation(project(":feature-push-google"))
     }
     implementation(project(":data"))
+    // #851 event-log foundation: encrypted Room/SQLCipher storage shared by
+    // every lane. Foundation only in this slice - no producer is wired yet.
+    implementation(project(":eventlog"))
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
     implementation(project(":screening-core"))

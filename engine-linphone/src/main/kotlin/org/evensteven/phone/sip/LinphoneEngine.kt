@@ -72,6 +72,7 @@ import org.evensteven.phone.sip.sendDtmfOnce
 import org.evensteven.phone.sip.toSignalingRouteInput
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executor
 import org.linphone.core.RegistrationState as LinRegState
 
 /**
@@ -219,13 +220,75 @@ class LinphoneEngine(
     // legacy startBluetoothSco() pair is ignored while a call owns SCO.
     private val bluetoothCycleByKey = HashMap<String, BluetoothAudioRoutePolicy.Cycle>()
 
-    // #831 D4: call keys that already spent their one callback-driven
-    // dead-comm-device re-apply for the current mismatch episode. Rearmed
-    // when the comm device reads Bluetooth again or the applied route
-    // leaves Bluetooth; cleared on call end. Prevents the device-changed
-    // callback (which our own applies also produce) from storming
-    // setCommunicationDevice/stream restarts while SCO negotiates.
-    private val bluetoothAutoReapplyAttemptedKeys = HashSet<String>()
+    // #831 D4/#831-followup P1+P2: bounded bookkeeping for callback-driven
+    // dead-comm-device re-applies. The in-flight claim is released when a
+    // posted attempt finishes (P1: a finished attempt that ended with the
+    // comm device still not Bluetooth must not spend every later distinct
+    // callback in the episode), while the per-episode attempt count is
+    // retained and caps applies at
+    // BluetoothDeadCommReapplyBookkeeping.MAX_ATTEMPTS_PER_EPISODE per
+    // mismatch episode, so device-changed callbacks our own applies produce
+    // cannot storm setCommunicationDevice/stream restarts while SCO
+    // negotiates. The budget resets only on a comm-device Bluetooth
+    // observation, on leaving Bluetooth, or on call end (resetEpisode).
+    private val bluetoothDeadCommReapplyBookkeeping = BluetoothDeadCommReapplyBookkeeping()
+
+    // #831-followup P2: comm-device change seam (API 31+ only, verified in
+    // the API 35 android.jar: AudioManager.addOnCommunicationDeviceChanged-
+    // Listener exists since API 31). The SDK device-changed callback can
+    // precede the communication-device clear landing, after which no
+    // callback re-drives the dead-comm re-apply; this listener fires on the
+    // clear itself. Fail-closed by construction: registered/unregistered
+    // under runCatching, a no-op below API 31 or without an AudioManager,
+    // and the body below only forwards to the guarded schedule seam — it
+    // reads no device, name or type and plays/selects no audio itself.
+    // Whether a given device/OS actually dispatches this for an SCO
+    // comm-device clear is a device observation still owed (OBS in FINDINGS),
+    // not claimed here; the SDK-callback path remains as the other seam.
+    private val mainExecutorCompat = Executor { command -> mainHandler.post(command) }
+
+    // Held as Any so no API-31 listener type is created (or referenced by a
+    // field type) on API 26-30 devices where the interface does not exist:
+    // the listener object is created only inside the SDK_INT-gated
+    // register call below, and cast back only inside the gated unregister.
+    @Volatile
+    private var bluetoothCommDeviceChangedListener: Any? = null
+
+    private fun registerBluetoothCommDeviceListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (bluetoothCommDeviceChangedListener != null) return
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val listener = AudioManager.OnCommunicationDeviceChangedListener { _device ->
+            if (closedFlag || shutdownInProgress) {
+                return@OnCommunicationDeviceChangedListener
+            }
+            runCatching { core.currentCall?.let { scheduleBluetoothDeadCommReapply(it) } }
+        }
+        runCatching {
+            am.addOnCommunicationDeviceChangedListener(mainExecutorCompat, listener)
+            bluetoothCommDeviceChangedListener = listener
+        }
+    }
+
+    private fun unregisterBluetoothCommDeviceListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val listener = bluetoothCommDeviceChangedListener
+            as? AudioManager.OnCommunicationDeviceChangedListener ?: return
+        bluetoothCommDeviceChangedListener = null
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        runCatching {
+            am.removeOnCommunicationDeviceChangedListener(listener)
+        }
+    }
+
+    // #831 D5: debug-only capture probe. Armed for a call whose dialed user is
+    // the PBX recorder extension (the one-way uplink test), run once after the
+    // Bluetooth capture device is applied, and dropped with the call. The
+    // gates in CaptureProbePolicy make it a no-op in release builds and on
+    // every non-Bluetooth route; it logs integer energy only (no samples).
+    private val captureProbeArmedKeys = HashSet<String>()
+    private val captureProbeRanKeys = HashSet<String>()
+    private var captureProbeExecutor: java.util.concurrent.ExecutorService? = null
 
     // Issue #46 terminal-close state. Set LAST in shutdown() (after the
     // listener is removed and the core stopped) so call-end callbacks
@@ -361,6 +424,7 @@ class LinphoneEngine(
         }
 
         core.addListener(coreListener)
+        registerBluetoothCommDeviceListener()
         core.start()
         // Issue #755: scheduled keepalive/liveness ticks (SDK-native CRLF
         // keepalive above stays enabled; the tick adds the end-to-end proof
@@ -894,6 +958,11 @@ class LinphoneEngine(
                 keepaliveRunnable = null
             }
             runCatching { cancelBluetoothRetry() }
+            runCatching {
+                captureProbeExecutor?.shutdownNow()
+                captureProbeExecutor = null
+            }
+            runCatching { unregisterBluetoothCommDeviceListener() }
             runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             runCatching { encryptionTerminateRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             runCatching { tapBridge?.disable() }
@@ -1434,6 +1503,11 @@ class LinphoneEngine(
         // SDK's file mode when this account was configured over adb AND the
         // destination is the echo test.
         labAudioBegin(key, accountId, incoming = false, targetUser = resolvedTarget.user)
+        // #831 D5: arm the debug capture probe for the PBX recorder extension
+        // (the #831 uplink test). Release builds never arm it.
+        if (debugBuild && resolvedTarget.user == CaptureProbePolicy.RECORDER_EXTENSION) {
+            captureProbeArmedKeys.add(key)
+        }
         val modeTag = if (withVideo) "VIDEO " else ""
         val encTag = if (meta.mediaEncryption != SipMediaEncryption.NONE) " [${meta.mediaEncryption.shortLabel}]" else ""
         log("${modeTag}INVITE queued$encTag")
@@ -1950,6 +2024,11 @@ class LinphoneEngine(
             } else {
                 null
             }
+            // #831 G1 uplink debug figure: javap-verified 5.4.129 APIs
+            // (Core.isMicEnabled, Call.getMicrophoneMuted). Each read is
+            // isolated so an SDK throw leaves that flag null, not the snapshot.
+            val micEnabled = runCatching { core.isMicEnabled }.getOrNull()
+            val microphoneMuted = runCatching { call.microphoneMuted }.getOrNull()
             val enc = fromLinphoneEncryption(params?.mediaEncryption)
             val srtpSuite = audio?.srtpSuite?.name.orEmpty()
             val encText = when {
@@ -2001,7 +2080,10 @@ class LinphoneEngine(
                 ),
                 cameraFacing = LinphoneStatsMapping.cameraFacing(cameraDevice),
                 cameraWidth = previewSize?.first,
-                cameraHeight = previewSize?.second
+                cameraHeight = previewSize?.second,
+                // #831 G1 mic flags (pinned 5.4.129; null on SDK throw).
+                micEnabled = micEnabled,
+                microphoneMuted = microphoneMuted
             )
         }.getOrNull()
     }
@@ -2388,8 +2470,9 @@ class LinphoneEngine(
         val cycleBefore = bluetoothCycle(key)
         val commDeviceIsBluetoothBeforeApply = bluetoothCommDeviceActive()
         if (commDeviceIsBluetoothBeforeApply && key != null) {
-            // SCO observed live: rearm the D4 one-shot for the next episode.
-            bluetoothAutoReapplyAttemptedKeys.remove(key)
+            // SCO observed live: end the mismatch episode (fresh budget for
+            // the next dead-comm episode).
+            bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
         }
         var reassertAccepted = false
         if (BluetoothAudioRoutePolicy.shouldReassertCommunicationDevice(route, cycleBefore) ||
@@ -2505,6 +2588,7 @@ class LinphoneEngine(
                 core.inputAudioDevice = input
             }
         }
+        maybeRunCaptureProbe(key, route)
         val commDeviceIsBluetooth = bluetoothCommDeviceActive()
         val appliedIsBluetooth = toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH
         val linkUnproven = appliedIsBluetooth &&
@@ -2548,9 +2632,9 @@ class LinphoneEngine(
 
     private fun setBluetoothCycle(key: String?, cycle: BluetoothAudioRoutePolicy.Cycle) {
         bluetoothCycleByKey[key ?: ""] = cycle
-        // Leaving the applied-Bluetooth state rearms the D4 one-shot.
+        // Leaving the applied-Bluetooth state ends the mismatch episode.
         if (cycle != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH && key != null) {
-            bluetoothAutoReapplyAttemptedKeys.remove(key)
+            bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
         }
     }
 
@@ -2578,9 +2662,21 @@ class LinphoneEngine(
      * call identity, not ended, no shutdown, still ON_BLUETOOTH, no pending
      * Bluetooth retry for the key (that retry heals instead; cancelling it
      * would lose reconnect recovery), comm device still not Bluetooth, and
-     * BLUETOOTH_CONNECT still granted. One attempt per mismatch episode
-     * (attempted-set, rearmed on comm-Bluetooth observation or leaving
-     * Bluetooth) bounds SCO-negotiation callback storms.
+     * BLUETOOTH_CONNECT still granted. Bounded attempts per mismatch
+     * episode (BluetoothDeadCommReapplyBookkeeping, reset on a
+     * comm-Bluetooth observation or leaving Bluetooth) bound
+     * SCO-negotiation callback storms without the old one-shot hole.
+     *
+     * #831-followup P2: NO comm-device decision is made at callback time.
+     * A callback that reads the comm device as Bluetooth may simply precede
+     * the clear landing (no later callback would then re-drive this), so the
+     * event always claims and posts a recheck; the comm read, and the
+     * episode reset on a Bluetooth observation, happen only inside the
+     * posted block. #831-followup P1: the claim is released in `finally`
+     * when the posted attempt finishes, so a finished attempt that left the
+     * comm device non-Bluetooth does not silently swallow the next distinct
+     * callback — the retained episode count, not a stale set entry, is the
+     * bound.
      */
     private fun scheduleBluetoothDeadCommReapply(call: Call) {
         if (closedFlag || shutdownInProgress) return
@@ -2588,34 +2684,82 @@ class LinphoneEngine(
         if (key in endedKeys || calls[key] !== call) return
         if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return
         if (pendingBluetoothRetry?.first == key) return
-        val commDeviceIsBluetooth = bluetoothCommDeviceActive()
-        if (commDeviceIsBluetooth) {
-            bluetoothAutoReapplyAttemptedKeys.remove(key)
-            return
-        }
-        if (!BluetoothAudioRoutePolicy.shouldReassertCommunicationDeviceWhenCommNotBluetooth(
-                appliedIsBluetooth = true,
-                commDeviceIsBluetooth = commDeviceIsBluetooth
-            )
-        ) return
         if (!bluetoothConnectGrantedForReassert()) {
             log("bluetooth comm device auto-reapply skipped: BLUETOOTH_CONNECT not granted")
             return
         }
-        if (!bluetoothAutoReapplyAttemptedKeys.add(key)) return
+        if (!bluetoothDeadCommReapplyBookkeeping.tryClaim(key)) return
         mainHandler.post {
-            if (closedFlag || shutdownInProgress) return@post
-            if (key in endedKeys || calls[key] !== call) return@post
-            if (core.currentCall?.let(::keyOf) != key) return@post
-            if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return@post
-            if (pendingBluetoothRetry?.first == key) return@post
-            if (bluetoothCommDeviceActive()) {
-                bluetoothAutoReapplyAttemptedKeys.remove(key)
-                return@post
+            try {
+                if (closedFlag || shutdownInProgress) return@post
+                if (key in endedKeys || calls[key] !== call) return@post
+                if (core.currentCall?.let(::keyOf) != key) return@post
+                if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return@post
+                if (pendingBluetoothRetry?.first == key) return@post
+                val commDeviceIsBluetoothNow = bluetoothCommDeviceActive()
+                if (commDeviceIsBluetoothNow) {
+                    bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
+                    return@post
+                }
+                if (!BluetoothAudioRoutePolicy.shouldReassertCommunicationDeviceWhenCommNotBluetooth(
+                        appliedIsBluetooth = true,
+                        commDeviceIsBluetooth = commDeviceIsBluetoothNow
+                    )
+                ) return@post
+                if (!bluetoothConnectGrantedForReassert()) return@post
+                bluetoothDeadCommReapplyBookkeeping.recordAttempt(key)
+                applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
+            } finally {
+                bluetoothDeadCommReapplyBookkeeping.finishClaim(key)
             }
-            if (!bluetoothConnectGrantedForReassert()) return@post
-            applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
         }
+    }
+
+    /**
+     * #831 D5: run the debug capture probe once per armed call, right after
+     * the Bluetooth capture device was applied. The microphone read runs on a
+     * worker thread (never the main looper); the log lines are posted back to
+     * the main thread so the listener sees them where every other engine line
+     * is delivered. Logs integer energy only - see [CaptureEnergyProbe].
+     */
+    private fun maybeRunCaptureProbe(key: String?, route: AudioRoute) {
+        if (key == null) return
+        if (!CaptureProbePolicy.shouldProbe(
+                debugBuild = debugBuild,
+                routeIsBluetooth = route == AudioRoute.BLUETOOTH,
+                callActive = calls[key] != null && key !in endedKeys,
+                dialedUser = if (key in captureProbeArmedKeys) CaptureProbePolicy.RECORDER_EXTENSION else null,
+            )
+        ) {
+            return
+        }
+        if (!captureProbeRanKeys.add(key)) return
+        // Settle first: the first Bluetooth apply of a call lands ~200 ms before
+        // StreamsRunning, and the probe must not race the SDK's own capture open.
+        // Every guard is rechecked inside the posted block (the call can end or
+        // leave Bluetooth meanwhile), mirroring the #831 D4 posted-reapply style.
+        mainHandler.postDelayed({
+            if (closedFlag || key in endedKeys) return@postDelayed
+            val call = calls[key] ?: return@postDelayed
+            if (runCatching { call.state }.getOrNull() != Call.State.StreamsRunning) return@postDelayed
+            if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return@postDelayed
+            // SDK-side state at probe time, main thread (Core is not thread-safe).
+            // One line, no audio: the values separate a mute/gain cause from the
+            // device/rate causes the energy rows measure.
+            log(
+                "capture_probe sdk mic_enabled=${core.isMicEnabled} aec=${core.isEchoCancellationEnabled}" +
+                    " aec_filter=${core.echoCancellerFilterName ?: "none"} mic_gain_db=${core.micGainDb}"
+            )
+            val executor = captureProbeExecutor
+                ?: java.util.concurrent.Executors.newSingleThreadExecutor()
+                    .also { captureProbeExecutor = it }
+            executor.execute {
+                CaptureEnergyProbe(
+                    context = appContext,
+                    log = { line -> mainHandler.post { log(line) } },
+                ).run()
+            }
+        }, CAPTURE_PROBE_SETTLE_MS)
     }
 
     /**
@@ -3016,7 +3160,9 @@ class LinphoneEngine(
         // following call in the same process starts with normal audio.
         labAudioEnd(key)
         bluetoothCycleByKey.remove(key)
-        bluetoothAutoReapplyAttemptedKeys.remove(key)
+        captureProbeArmedKeys.remove(key)
+        captureProbeRanKeys.remove(key)
+        bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
         if (!endedKeys.add(key)) return
         detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)
@@ -3228,6 +3374,9 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
+        // #831 D5: settle time before the debug capture probe reads the mic, so
+        // it starts after the SDK's own capture stream is up (StreamsRunning).
+        private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
         // Issue #755: the recovery ladder moved to TransportLivenessPolicy
         // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) and the fast
         // attempt count to .REREGISTER_FAST_ATTEMPTS (6) — one source for
@@ -3518,7 +3667,7 @@ internal fun SipAccount.linphoneRegistrationFields(
     useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
     turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), secretFingerprint(turnRelayPassword),
     turnRelayRealm.trim(), turnRelayTransport,
-    embeddedRelayPort ?: 0, contactUriParams,
+    embeddedRelayPort ?: 0, fingerprintContactToken(contactUriParams),
     // Caller ID name feeds the From display name (issue #516); a name-only edit
     // must rebuild the account identity. Compare the sanitized value so whitespace/
     // non-ASCII-only edits that normalize to the same result don't churn registration.
@@ -3534,6 +3683,21 @@ internal fun SipAccount.linphoneRegistrationFields(
  * and equal secrets compare equal - change-detection semantics are identical
  * to carrying the raw value. Non-secret fields stay verbatim.
  */
+// The xev relay token in contact params is a credential (bridge.go:
+// "callers must not log it"); the registration-fields compare list must
+// carry only its fingerprint, like the password fields (ccpump #875 d2).
+internal fun fingerprintContactToken(contactUriParams: String): String {
+    val idx = contactUriParams.indexOf("xev=")
+    if (idx < 0) return contactUriParams
+    val valueStart = idx + 4
+    val semi = contactUriParams.indexOf(';', valueStart)
+    val valueEnd = if (semi < 0) contactUriParams.length else semi
+    val token = contactUriParams.substring(valueStart, valueEnd)
+    if (token.isEmpty()) return contactUriParams
+    return contactUriParams.substring(0, valueStart) + secretFingerprint(token) +
+        contactUriParams.substring(valueEnd)
+}
+
 internal fun secretFingerprint(secret: String): String {
     if (secret.isEmpty()) return ""
     val digest = java.security.MessageDigest.getInstance("SHA-256")
