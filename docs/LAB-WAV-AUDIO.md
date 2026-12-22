@@ -142,18 +142,21 @@ adb shell run-as org.evensteven.phone mkdir -p files/lab-audio
 adb shell run-as org.evensteven.phone cp /data/local/tmp/tone.wav files/lab-audio/tone.wav
 
 # configure it for one SIP account (UUID or unique SIP username)
+# (Android 16: name the package so the implicit broadcast is delivered)
 adb shell am broadcast -a org.evensteven.phone.LAB_SET_AUDIO \
   --es account_id "<account-uuid-or-username>" \
   --es src_path /data/user/0/org.evensteven.phone/files/lab-audio/tone.wav \
   --ez loop true \
   --es record_path /data/user/0/org.evensteven.phone/files/lab-audio/downlink.wav \
   --es callee 600 \
-  --es direction outgoing
+  --es direction outgoing \
+  org.evensteven.phone
 
 # read back what is armed / active / on disk (in-memory configs are lost
 # when the app process restarts; the file list survives)
 adb shell am broadcast -a org.evensteven.phone.LAB_GET_AUDIO \
-  --es account_id "<account-uuid-or-username>"
+  --es account_id "<account-uuid-or-username>" \
+  org.evensteven.phone
 
 # watch the ack + engine lines
 adb logcat -s EvenStevenLabAudio EvenStevenSip
@@ -162,7 +165,7 @@ adb logcat -s EvenStevenLabAudio EvenStevenSip
 adb exec-out run-as org.evensteven.phone cat files/lab-audio/downlink.wav > downlink.wav
 
 # remove the configuration
-adb shell am broadcast -a org.evensteven.phone.LAB_CLEAR_AUDIO
+adb shell am broadcast -a org.evensteven.phone.LAB_CLEAR_AUDIO org.evensteven.phone
 ```
 
 Every command logs exactly one `lab_audio_cmd` line: `set` with the accepted
@@ -189,11 +192,13 @@ scripts/lab-wav-verify.sh selftest
 `run` is dry-run safe (no adb call at all with `--dry-run`), uses `run-as`
 so it works on an emulator with the debug build, clears lab audio on any
 exit path once it has armed it, and keeps the source WAV when it arms
-without dialing. `--dial` uses `ACTION_CALL` (`tel:<number>`), which routes
-through the app's `CallIntentActivity` when EvenSteven is the selected line;
-`--dial-cmd CMD` exists for anything the emulator console or a scripted
-setup needs instead (`adb emu gsm call` is *incoming*, which the echo rule
-below forbids for lab audio).
+without dialing. `--dial` uses `ACTION_CALL` (`tel:<number>`) with the
+app package and `category.DEFAULT` (Android 16 does not deliver the
+action-only implicit intent), which routes through the app's
+`CallIntentActivity` when EvenSteven is the selected line; `--dial-cmd CMD`
+exists for anything the emulator console or a scripted setup needs instead
+(`adb emu gsm call` is *incoming*, which the echo rule below forbids for
+lab audio).
 
 ## Echo-test rule (Steve's decision)
 
