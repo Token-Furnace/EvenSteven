@@ -97,6 +97,9 @@ data class RingDecision(
  *   not a total-silence filter; no vibration when the ringer is SILENT.
  * - `silent` removes the tone; `vibrateOnly` removes the tone and forces
  *   vibration (still bounded by the system).
+ * - A Default line follows the phone's ringer mode: VIBRATE yields
+ *   [RingMode.VIBRATE_ONLY] (no tone) instead of silence. An explicit
+ *   `silent` line stays silent, and a non-default tone keeps the old rule.
  */
 object RingPolicy {
 
@@ -131,7 +134,15 @@ object RingPolicy {
         }
 
         val wantsTone = !settings.silent && !settings.vibrateOnly
-        val wantsVibrate = settings.vibrateOnly || settings.vibrate
+        // #844 follow-phone: a Default line must never go silent in the
+        // phone's VIBRATE mode (the platform itself would vibrate). Only the
+        // Default line follows the phone; explicit silent/vibrate-only and a
+        // chosen tone keep the old rules.
+        val followsPhoneRinger = settings.tone == RingTone.SystemDefault &&
+            !settings.silent && !settings.vibrateOnly
+        val ringerWantsVibrate =
+            followsPhoneRinger && environment.ringerMode == RingerMode.VIBRATE
+        val wantsVibrate = settings.vibrateOnly || settings.vibrate || ringerWantsVibrate
         val tone = if (wantsTone && soundAllowed) resolvedTone else null
         val vibrate = wantsVibrate && vibrationAllowed
         val mode = when {
