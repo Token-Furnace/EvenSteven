@@ -34,6 +34,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
@@ -2355,8 +2356,12 @@ class UnifiedCallCoordinator(
         val sample = snapshot?.toMediaActivitySample()
         val state = mediaHealth.onSample(nowMs, sample)
         // #831 G1: one sampler line per tick through the existing MediaHealthMonitor
-        // log surface (onSipLog, same gating as the sip_media_* state lines).
-        onSipLog(mediaHealth.onDebugSnapshot(snapshot).render())
+        // log surface (onSipLog, same gating as the sip_media_* state lines), plus
+        // a DEBUG logcat mirror under EvenStevenSip: the ring alone evicts these
+        // lines in ~60s, so coordinator logcat captures would miss them.
+        val debugFigureLine = mediaHealth.onDebugSnapshot(snapshot).render()
+        onSipLog(debugFigureLine)
+        if (BuildConfig.DEBUG) Log.i("EvenStevenSip", debugFigureLine)
         if (state != mediaLastState) {
             when (state) {
                 MediaHealthState.MEDIA_INTERRUPTED -> onSipLog("sip_media_interrupted")
