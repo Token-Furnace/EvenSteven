@@ -1,0 +1,100 @@
+package org.evensteven.phone.service
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * #833 slice b item 2: source pins for the SIP busy (486) carry seam.
+ *
+ * Read-only pins over the production sources, mirroring
+ * CallFailureSurfaceWiringTest.kt style. They pin the carry chain the seats
+ * verified (G3 CHECK3 B2 + check 135-subq): on base the outgoing SIP 486 busy
+ * chain reaches _lastCallFailure exactly once through
+ * UCC.onCallEnded :3117 -> VoipConnection.markDisconnected read-only capture
+ * publish -> reportCallFailure :513-514 (remove-once, ownership-gated).
+ * Busy chain fields: label "SIP 486" (telecomDisconnectText code-only shape)
+ * -> telecomLabel -> sipStatus=486 via SIP_STATUS_PATTERN.
+ */
+class B833BusyCarryPinsTest {
+
+    private val repoRoot: File by lazy {
+        var dir = File("").absoluteFile
+        while (!File(dir, "settings.gradle.kts").isFile) {
+            val parent = dir.parentFile ?: break
+            dir = parent
+        }
+        dir
+    }
+
+    private fun repoFile(rel: String): File {
+        val f = File(repoRoot, rel)
+        assertTrue("missing source file: $f", f.isFile)
+        return f
+    }
+
+    private fun read(rel: String): String = repoFile(rel).readText()
+
+    @Test
+    fun ucc_onCallEnded_callsMarkDisconnectedRemoveOnceWithTelecomText() {
+        val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+        val seam = "val conn = sipConnections.remove(callKey)"
+        val seamIdx = ucc.indexOf(seam)
+        assertTrue("onCallEnded busy carry conn capture remove-once present", seamIdx >= 0)
+        val after = ucc.substring(seamIdx, seamIdx + 1200)
+        assertTrue("registered-conn path calls markDisconnected", after.contains("conn.markDisconnected("))
+        assertTrue("carries cause=cause", after.contains("cause = cause,"))
+        assertTrue("carries label=telecomText.label", after.contains("label = telecomText.label,"))
+        assertTrue("carries description=telecomText.description", after.contains("description = telecomText.description,"))
+        assertTrue("carries reason=telecomText.reason", after.contains("reason = telecomText.reason"))
+        assertTrue("carry branch gated pendingEnd==null && !alreadyEnded",
+            after.contains("else if (pendingEnd == null && !alreadyEnded)"))
+        assertTrue("carry publishes via reportCallFailure(CauseChain(",
+            after.contains("reportCallFailure(") && after.contains("CauseChain("))
+        // remove-once: the seam appears in onCallEnded (and requestSipEnd finish uses remove(callId))
+        val region = ucc.substring(ucc.indexOf("override fun onCallEnded"))
+        val removeOnce = "sipConnections.remove(callKey)"
+        assertTrue("remove-once seam present in onCallEnded", region.contains(removeOnce))
+    }
+
+    @Test
+    fun voip_markDisconnected_ownershipGateBeforePublishAndPatternExtracts486() {
+        val vcs = read("app/src/main/java/org/evensteven/phone/telecom/VoipConnectionService.kt")
+        val gateIdx = vcs.indexOf("if (!sipCallId.isNullOrBlank())")
+        val publishIdx = vcs.indexOf("reportCallFailure(chain)")
+        assertTrue("ownership gate precedes publish in markDisconnected", gateIdx >= 0 && publishIdx > gateIdx)
+        assertTrue("publish refused guard logged",
+            vcs.contains("voip_disconnect_cause publish refused"))
+        assertTrue("SIP_STATUS_PATTERN code-only shape declared",
+            vcs.contains("SIP_STATUS_PATTERN = Regex(\"^SIP[ ]([1-6]") &&
+                vcs.contains("d{2})$\")"))
+        assertTrue("sipStatus extracted from label via pattern",
+            vcs.contains("SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(1)?.toIntOrNull()"))
+    }
+
+    @Test
+    fun coordinator_reportCallFailure_writesSlotExactlyOnce() {
+        val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+        assertTrue("reportCallFailure single slot assignment",
+            Regex("""fun reportCallFailure\(chain: CauseChain\) \{\s*_lastCallFailure\.value = chain\s*\}""")
+                .containsMatchIn(ucc))
+    }
+
+    @Test
+    fun ucc_secondaryLegPublishesBeforeEarlyReturn() {
+        val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+        val ocStart = ucc.indexOf("override fun onCallEnded")
+        val region = ucc.substring(ocStart)
+        val pub = region.indexOf("publishNoFinalResponseClass(")
+        val infoIdx = region.indexOf("val info = _sipActiveCall.value")
+        assertTrue("secondary-leg publish present in onCallEnded", pub >= 0)
+        assertTrue("publish precedes the primary early-return read", infoIdx < 0 || pub < infoIdx)
+    }
+
+    @Test
+    fun telecomDisconnectText_busy486LabelCodeOnlyShape() {
+        val sct = read("app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt")
+        assertTrue("final response code-only SIP <code> label shape",
+            sct.contains("?.let { \"SIP \$it\" }"))
+    }
+}
