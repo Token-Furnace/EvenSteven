@@ -3447,6 +3447,7 @@ class LinphoneEngine(
         -4 -> "slot"
         -5 -> "abi"
         -6 -> "not-running"
+        -7 -> "no-splice"
         else -> "unknown"
     }
 

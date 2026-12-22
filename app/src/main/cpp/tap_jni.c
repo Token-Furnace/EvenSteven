@@ -22,6 +22,7 @@
 #include <android/log.h>
 #include <dlfcn.h>
 #include <jni.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -34,12 +35,16 @@
  * host probe (app/src/main/cpp/tests/audio_stream_offsets_probe.c) and
  * independently cross-checked against the AAR's libmediastreamer2.so
  * disassembly (sizeof(AudioStream) == 768, ec == 360, volsend == 368,
- * volrecv == 376, force_software_ec == 654, MediaStream.factory == 224):
- * linphone-sdk 5.4.129, LP64 only. Re-derive (and review every use) on an SDK
- * bump. 32-bit ABIs have a different layout and are not enabled.
+ * volrecv == 376, sample_rate == 628, force_software_ec == 654,
+ * MediaStream.factory == 224): linphone-sdk 5.4.129, LP64 only. Re-derive (and
+ * review every use) on an SDK bump. 32-bit ABIs have a different layout and
+ * are not enabled.
  */
 #if defined(__LP64__) || defined(_WIN64)
 #define TAP_AUDIO_STREAM_EC_OFFSET 360u
+#define TAP_AUDIO_STREAM_VOLSEND_OFFSET 368u
+#define TAP_AUDIO_STREAM_VOLRECV_OFFSET 376u
+#define TAP_AUDIO_STREAM_SAMPLE_RATE_OFFSET 628u
 #define TAP_MEDIA_STREAM_FACTORY_OFFSET 224u
 #define TAP_AUDIO_STREAM_EC_OFFSET_AVAILABLE 1
 #else
@@ -56,11 +61,16 @@ typedef void *(*TapCoreGetMsFactoryFn)(void *core);
 typedef void *(*TapCallGetStreamFn)(void *call, int type);
 typedef int (*TapMediaStreamGetStateFn)(void *stream);
 typedef void *(*TapFilterGetTickerFn)(void *filter);
+typedef int (*TapFilterLinkFn)(MSFilter *, int, MSFilter *, int);
+typedef void (*TapFilterPreprocessFn)(MSFilter *, MSTicker *);
 
 static TapCoreGetMsFactoryFn p_core_get_ms_factory;
 static TapCallGetStreamFn p_call_get_stream;
 static TapMediaStreamGetStateFn p_media_stream_get_state;
 static TapFilterGetTickerFn p_ms_filter_get_ticker;
+static TapFilterLinkFn p_filter_link;
+static TapFilterLinkFn p_filter_unlink;
+static TapFilterPreprocessFn p_filter_preprocess;
 static void (*p_register_filter)(MSFactory *, MSFilterDesc *);
 static void (*p_set_ec_name)(MSFactory *, const char *);
 static const char *(*p_get_ec_name)(MSFactory *);
@@ -103,6 +113,12 @@ static int load_symbols(void) {
 		g_tap_queue_destroy = (TapQueueDestroyFn)dlsym(ms2, "ms_queue_destroy");
 		p_media_stream_get_state = (TapMediaStreamGetStateFn)dlsym(ms2, "media_stream_get_state");
 		p_ms_filter_get_ticker = (TapFilterGetTickerFn)dlsym(ms2, "ms_filter_get_ticker");
+		/* Graph-surgery fallback (hardware-AEC devices): splice the tap at
+		 * the EC positions and keep stream->ec pointing at it, so the SDK's
+		 * own teardown stays consistent (see tap_bind_surgery). */
+		p_filter_link = (TapFilterLinkFn)dlsym(ms2, "ms_filter_link");
+		p_filter_unlink = (TapFilterLinkFn)dlsym(ms2, "ms_filter_unlink");
+		p_filter_preprocess = (TapFilterPreprocessFn)dlsym(ms2, "ms_filter_preprocess");
 		if (p_register_filter == NULL) missing++;
 		if (p_set_ec_name == NULL) missing++;
 		if (p_get_ec_name == NULL) missing++;
@@ -186,6 +202,163 @@ JNIEXPORT jstring JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_native
 	return name == NULL ? NULL : (*env)->NewStringUTF(env, name);
 }
 
+/*
+ * Graph-surgery fallback for devices whose sound card runs a hardware AEC.
+ *
+ * Why it is needed: audio_stream_start_from_io() clears AUDIO_STREAM_FEATURE_EC
+ * and destroys stream->ec when the capture sound card advertises
+ * MS_SND_CARD_CAP_BUILTIN_ECHO_CANCELLER and force_software_ec is false
+ * (mediastreamer2 5.4.129 audiostream.c:1463-1473), so the EC-slot tap has no
+ * anchor. Forcing a software EC instead would make the SDK DISABLE the
+ * hardware AEC (audiostream.c:1569-1576) - an echo-quality tradeoff, not a
+ * silent fix.
+ *
+ * What it does: splice the tap exactly where the SDK would have linked
+ * stream->ec (send: prev -> ec.in1, ec.out1 -> volsend.in0; recv: prev ->
+ * ec.in0, ec.out0 -> write_resampler.in0) and set stream->ec = tap. Setting
+ * the field is what keeps the SDK teardown consistent: audio_stream_stop()
+ * unlinks the EC pairs only when stream->ec != NULL (audiostream.c:2446/2470)
+ * and audio_stream_free() destroys it (audiostream.c:362). On hold/resume the
+ * restart destroys it again (audiostream.c:1469) and the next bind splices a
+ * fresh instance. The filter is a pure pass-through in this mode (hardware AEC
+ * stays active); the slot binding is cleared by nativeUnbind, which never
+ * touches the graph.
+ *
+ * Safety: the splice runs under the ticker's own lock. ms_mutex_t is
+ * pthread_mutex_t on Android (bctoolbox port.h) and is the FIRST field of
+ * MSTicker (msticker.h 5.4.129:73-75); the ticker thread holds it while
+ * running graphs (msticker.c:485) and ms_ticker_detach() takes the same lock
+ * (msticker.c:209), so holding it excludes both the audio thread and a
+ * concurrent audio_stream_stop(). The stream state is re-checked under it.
+ */
+
+#if TAP_AUDIO_STREAM_EC_OFFSET_AVAILABLE
+
+/* Bounded walk from the receive volume filter to the graph's write
+ * resampler: the filter the SDK links stream->ec.out0 into. */
+#define TAP_RECV_WALK_MAX 16
+static MSFilter *find_write_resampler(MSFilter *start) {
+	MSFilter *f = start;
+	for (int i = 0; i < TAP_RECV_WALK_MAX && f != NULL; i++) {
+		if (f->desc != NULL && f->desc->name != NULL && strcmp(f->desc->name, "MSResample") == 0)
+			return f;
+		if (f->desc == NULL || f->desc->noutputs <= 0 || f->outputs == NULL) return NULL;
+		MSQueue *q = f->outputs[0];
+		f = q == NULL ? NULL : q->next.filter;
+	}
+	return NULL;
+}
+
+/* Replaces prev->next by prev->tap->next; rolls back completely on failure. */
+static int splice_between(MSFilter *prev, int prev_pin, MSFilter *tap, int tap_in, int tap_out,
+                          MSFilter *next, int next_pin) {
+	if (p_filter_unlink(prev, prev_pin, next, next_pin) != 0) return -1;
+	if (p_filter_link(prev, prev_pin, tap, tap_in) != 0) {
+		p_filter_link(prev, prev_pin, next, next_pin);
+		return -1;
+	}
+	if (p_filter_link(tap, tap_out, next, next_pin) != 0) {
+		p_filter_unlink(prev, prev_pin, tap, tap_in);
+		p_filter_link(prev, prev_pin, next, next_pin);
+		return -1;
+	}
+	return 0;
+}
+
+/* Splices [tap] at the EC positions; both splices or none. */
+static int splice_ec_positions(MSFilter *tap, void *stream) {
+	MSFilter *volsend = *(MSFilter **)((char *)stream + TAP_AUDIO_STREAM_VOLSEND_OFFSET);
+	MSFilter *volrecv = *(MSFilter **)((char *)stream + TAP_AUDIO_STREAM_VOLRECV_OFFSET);
+	if (volsend == NULL || volrecv == NULL || volsend->desc == NULL || volsend->desc->ninputs < 1 ||
+	    volsend->inputs == NULL || volsend->inputs[0] == NULL)
+		return -1;
+	MSQueue *send_q = volsend->inputs[0];
+	MSFilter *send_prev = send_q->prev.filter;
+	int send_pin = send_q->prev.pin;
+	if (send_prev == NULL) return -1;
+	MSFilter *write_resampler = find_write_resampler(volrecv);
+	if (write_resampler == NULL || write_resampler->inputs == NULL || write_resampler->inputs[0] == NULL)
+		return -1;
+	MSQueue *recv_q = write_resampler->inputs[0];
+	MSFilter *recv_prev = recv_q->prev.filter;
+	int recv_pin = recv_q->prev.pin;
+	if (recv_prev == NULL) return -1;
+	if (splice_between(send_prev, send_pin, tap, 1, 1, volsend, 0) != 0) return -1;
+	if (splice_between(recv_prev, recv_pin, tap, 0, 0, write_resampler, 0) != 0) {
+		/* Restore the send side (unlink tap pair, relink original). */
+		p_filter_unlink(send_prev, send_pin, tap, 1);
+		p_filter_unlink(tap, 1, volsend, 0);
+		p_filter_link(send_prev, send_pin, volsend, 0);
+		return -1;
+	}
+	return 0;
+}
+
+/* Returns the slot (>= 0) or a negative reason. See nativeBind. */
+static int bind_surgery(void *stream, const char *key) {
+	if (p_filter_link == NULL || p_filter_unlink == NULL || p_filter_preprocess == NULL ||
+	    p_ms_filter_get_ticker == NULL || p_media_stream_get_state == NULL)
+		return -7;
+	MSFilter *volsend = *(MSFilter **)((char *)stream + TAP_AUDIO_STREAM_VOLSEND_OFFSET);
+	MSFilter *volrecv = *(MSFilter **)((char *)stream + TAP_AUDIO_STREAM_VOLRECV_OFFSET);
+	if (volsend == NULL || volrecv == NULL) return -7;
+	MSTicker *ticker = p_ms_filter_get_ticker(volsend);
+	if (ticker == NULL) ticker = p_ms_filter_get_ticker(volrecv);
+	if (ticker == NULL) return -6;
+	MSFilter *tap = g_tap_create_from_desc(g_tap_factory, &g_tap_desc);
+	if (tap == NULL) return -4;
+	int rate = (int)*(const int32_t *)((const char *)stream + TAP_AUDIO_STREAM_SAMPLE_RATE_OFFSET);
+	if (rate <= 0) rate = 8000;
+	g_tap_call_method(tap, MS_TAP_SET_SURGERY_MODE, NULL);
+	g_tap_call_method(tap, MS_FILTER_SET_SAMPLE_RATE, &rate);
+	uint32_t generation = 0;
+	int slot = tap_slot_acquire(key, rate, &generation);
+	if (slot < 0) {
+		g_tap_destroy_filter(tap);
+		return -4;
+	}
+	if (tap_bind_ec(tap, slot, generation) != 0) {
+		tap_slot_release(slot);
+		g_tap_destroy_filter(tap);
+		return -4;
+	}
+	int result = -7;
+	int release_slot = 0;
+	pthread_mutex_lock((pthread_mutex_t *)ticker);
+	if (p_media_stream_get_state(stream) == TAP_MS_STREAM_STARTED &&
+	    *(MSFilter **)((char *)stream + TAP_AUDIO_STREAM_EC_OFFSET) == NULL &&
+	    splice_ec_positions(tap, stream) == 0) {
+		/*
+		 * Preprocess so f->ticker is set: a later bind for this stream then
+		 * takes the EC branch (tap_ec_known + ticker check) and rebinds the
+		 * slot instead of trying a second splice. Safe here: we hold the
+		 * ticker lock, so the ticker thread is not running the graph.
+		 */
+		p_filter_preprocess(tap, ticker);
+		/* stream->ec keeps the SDK teardown consistent (see above). */
+		*(MSFilter **)((char *)stream + TAP_AUDIO_STREAM_EC_OFFSET) = tap;
+		result = slot;
+	} else if (*(MSFilter **)((char *)stream + TAP_AUDIO_STREAM_EC_OFFSET) == NULL) {
+		/*
+		 * Nobody took the EC position: the slot is ours to release. If a
+		 * concurrent bind won it, its filter shares the same callKey slot,
+		 * so releasing here would deactivate the winner - leave it alone.
+		 */
+		release_slot = 1;
+	}
+	pthread_mutex_unlock((pthread_mutex_t *)ticker);
+	if (result < 0) {
+		if (release_slot) {
+			tap_unbind_slot(slot);
+			tap_slot_release(slot);
+		}
+		g_tap_destroy_filter(tap);
+	}
+	return result;
+}
+
+#endif /* TAP_AUDIO_STREAM_EC_OFFSET_AVAILABLE */
+
 JNIEXPORT jint JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeBind(JNIEnv *env, jobject thiz,
                                                                                 jlong call_ptr, jstring call_key) {
 	(void)thiz;
@@ -217,7 +390,11 @@ JNIEXPORT jint JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeBin
 	} else {
 		MSFilter *ec = *(MSFilter **)((char *)stream + TAP_AUDIO_STREAM_EC_OFFSET);
 		if (ec == NULL) {
-			result = -2; /* EC slot absent (hardware AEC / EC disabled) */
+			/* Hardware-AEC device: the SDK destroyed the EC slot
+			 * (audiostream.c:1463-1473). Splice the tap at the EC
+			 * positions instead - graph surgery, hardware AEC stays. */
+			result = bind_surgery(stream, key);
+			if (result >= 0) LOGI("tap spliced engine=linphone category=tap");
 		} else if (!tap_ec_known(ec)) {
 			result = -3; /* EC slot is not our filter (name not installed) */
 		} else if (p_ms_filter_get_ticker != NULL && p_ms_filter_get_ticker(ec) == NULL) {
