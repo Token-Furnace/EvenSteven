@@ -171,6 +171,31 @@ fun recentsShowLineIndicator(sims: Int, enabledSips: Int): Boolean =
     sims + enabledSips > 1
 
 /**
+ * Pure scroll decision for Recents (issue #837): when a new call is
+ * prepended to the list, scroll to top only if the user is already at the
+ * very top (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0).
+ * Scrolled-down users must never be yanked.
+ *
+ * @param previousNewestKey The uniqueKey of the previously-newest row, or null if the list was empty.
+ * @param newestKey The uniqueKey of the current newest row (logs.firstOrNull()?.uniqueKey), or null if the list is empty.
+ * @param firstVisibleItemIndex The current LazyListState.firstVisibleItemIndex.
+ * @param firstVisibleItemScrollOffset The current LazyListState.firstVisibleItemScrollOffset.
+ * @return true iff a new distinct row was added at the top AND the viewport is exactly at the top.
+ */
+fun recentsShouldScrollToTop(
+    previousNewestKey: String?,
+    newestKey: String?,
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int
+): Boolean {
+    return previousNewestKey != null &&
+           newestKey != null &&
+           newestKey != previousNewestKey &&
+           firstVisibleItemIndex == 0 &&
+           firstVisibleItemScrollOffset == 0
+}
+
+/**
  * TalkBack direction word per row kind (#846); every kind stays distinct.
  * De-resourced #20 slice 2: [CallDirection.labelKey] -> app resolver
  * `callDirectionLabelRes`.
