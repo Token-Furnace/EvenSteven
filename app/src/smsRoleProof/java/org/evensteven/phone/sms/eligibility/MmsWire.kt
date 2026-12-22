@@ -100,4 +100,29 @@ internal object MmsWire {
     }
     /** Response status of M-Send.conf: 0x80 is accepted. -1 when absent. */
     fun sendStatus(d: ByteArray?): Int { if (d == null) return -1; val i = In(d); return try { i.byte(); i.byte(); while (i.more()) { val f = i.byte(); if (f == 0x92) return i.byte(); i.skip() }; -1 } catch (e: Bad) { -2 } }
+
+    /**
+     * Honest outcome of one M-Send.conf answer (D1, Refs #450 #42), mirroring
+     * the SIP precedent that nothing but a 2xx can produce SENT: only
+     * carrier-accepted (0x80) may be [ACCEPTED]. An unreadable (-2) or
+     * unknown (-1: absent/null) answer with ok=true is [UNCONFIRMED] —
+     * the carrier may have taken the message, so it must never render as
+     * SENT and must never be offered for a blind resend. A definitive
+     * refusal (status > 0, not 0x80) and any ok=false stay [FAILED].
+     */
+    enum class SendOutcome { ACCEPTED, UNCONFIRMED, FAILED }
+
+    fun sendOutcome(ok: Boolean, st: Int): SendOutcome = when {
+        !ok -> SendOutcome.FAILED
+        st == 0x80 -> SendOutcome.ACCEPTED
+        st < 0 -> SendOutcome.UNCONFIRMED
+        else -> SendOutcome.FAILED
+    }
+
+    /**
+     * True only for the negative resp_st marker MmsLive writes on the
+     * UNCONFIRMED branch (the raw st, -1/-2). FAILED branches never write a
+     * negative resp_st, so an ok=false negative answer cannot reach here.
+     */
+    fun isUnconfirmedRespStatus(respSt: Int?): Boolean = respSt != null && respSt < 0
 }
