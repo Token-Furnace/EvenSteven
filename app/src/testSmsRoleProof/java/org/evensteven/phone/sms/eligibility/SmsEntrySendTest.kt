@@ -3,6 +3,7 @@ package org.evensteven.phone.sms.eligibility
 import java.io.File
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.sms.CARRIER_SEND_UNKNOWN
+import org.evensteven.phone.sms.isUnconfirmedSend
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,7 +49,7 @@ class SmsEntrySendTest {
         run(send = { null })
         assertEquals(2, shown.size)
         assertFalse(shown.any { it.isUnconfirmedSend() })
-        run(send = { VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN) })
+        run(send = { VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN, mayHaveLeft = true) })
         run(send = { throw IllegalStateException() })
         assertTrue(shown.drop(2).size == 2 && shown.drop(2).all { it.isUnconfirmedSend() })
     }
@@ -60,7 +61,7 @@ class SmsEntrySendTest {
         val source = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
         assertTrue(source.contains("CarrierSmsHistoryHolder.send(context, sub, to, text)"))
         assertTrue(source.substringAfter("class RespondEligibilityService").contains("sendFromEntry(applicationContext, recipient, body, sim)"))
-        assertTrue(source.substringAfter("class ComposeEligibilityActivity").contains("sendFromEntry(applicationContext, recipient, body)"))
+        assertTrue(source.substringAfter("class ComposeEligibilityActivity").contains("sendFromEntry(app, recipient, body)"))
         assertFalse("no second sender beside the stored path", source.contains("AndroidSmsSender("))
     }
 }

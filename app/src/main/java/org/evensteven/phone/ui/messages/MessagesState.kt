@@ -52,7 +52,11 @@ sealed interface SendOutcome {
         val threadKey: String = ""
     ) : SendOutcome
 
-    data class Failed(val reason: String) : SendOutcome
+    /**
+     * [textStaysOut]: do not put the text back into the composer. Its failed
+     * row in the thread offers the retry, or it may already have been sent.
+     */
+    data class Failed(val reason: String, val textStaysOut: Boolean = false) : SendOutcome
 }
 
 /** Reason of a [SendOutcome.Failed], or null when dispatched. */
@@ -196,14 +200,16 @@ data class NewMessageUiState(
     val target: String = "",
     val body: String = "",
     val errorText: String? = null,
-    val selectedRegistration: RegistrationKind = RegistrationKind.UNREGISTERED
+    val selectedRegistration: RegistrationKind = RegistrationKind.UNREGISTERED,
+    /** Waiting for the outcome of the text shown: a second press must not send it twice. */
+    val sending: Boolean = false
 ) {
     /**
      * Exact original rule (untrimmed `isNotBlank` checks):
      * selected id non-blank && REGISTERED && target non-blank && body non-blank.
      */
     val canSend: Boolean
-        get() = selectedAccountId.isNotBlank() &&
+        get() = !sending && selectedAccountId.isNotBlank() &&
             selectedRegistration == RegistrationKind.REGISTERED &&
             target.isNotBlank() &&
             body.isNotBlank()
@@ -250,6 +256,12 @@ sealed interface ThreadUiEvent {
         val clearDraftOnSuccess: Boolean
     ) : ThreadUiEvent
 
+    /** A send whose outcome comes later has begun: the composer is free for the next text. */
+    data object SendStarted : ThreadUiEvent
+
+    /** The outcome of an earlier [SendStarted]; [text] is what was sent. */
+    data class SendSettled(val text: String, val outcome: SendOutcome) : ThreadUiEvent
+
     /** Convenience: failed send/retry keeps the draft and sets the error. */
     data class SendFailed(val reason: String) : ThreadUiEvent
 
@@ -274,6 +286,18 @@ fun reduceThreadUiState(state: ThreadUiState, event: ThreadUiEvent): ThreadUiSta
         is ThreadUiEvent.IsOnlineChanged -> state.copy(isOnline = event.isOnline)
         is ThreadUiEvent.SendOutcomeReceived ->
             applyThreadSendOutcome(state, event.outcome, event.clearDraftOnSuccess)
+        ThreadUiEvent.SendStarted -> state.copy(draft = "", sendError = null)
+        is ThreadUiEvent.SendSettled -> when (val outcome = event.outcome) {
+            is SendOutcome.Dispatched -> state // a newer draft, or an earlier text's error, stays
+            is SendOutcome.Failed -> state.copy(
+                draft = if (outcome.textStaysOut) {
+                    state.draft
+                } else {
+                    listOf(event.text, state.draft).filter { it.isNotBlank() }.joinToString("\n")
+                },
+                sendError = outcome.reason
+            )
+        }
         is ThreadUiEvent.SendFailed -> state.copy(sendError = event.reason)
         is ThreadUiEvent.SendSucceeded ->
             state.copy(draft = if (event.clearDraftOnSuccess) "" else state.draft, sendError = null)
@@ -313,6 +337,7 @@ sealed interface NewMessageUiEvent {
 
     data class TargetChanged(val text: String) : NewMessageUiEvent
     data class BodyChanged(val text: String) : NewMessageUiEvent
+    data object SendStarted : NewMessageUiEvent
     data class SendFailed(val reason: String) : NewMessageUiEvent
 
     /** Dispatched clears the error (lead then dismisses); Failed sets it. */
@@ -330,10 +355,11 @@ fun reduceNewMessageUiState(state: NewMessageUiState, event: NewMessageUiEvent):
             state.copy(selectedRegistration = event.registrationKind)
         is NewMessageUiEvent.TargetChanged -> state.copy(target = event.text, errorText = null)
         is NewMessageUiEvent.BodyChanged -> state.copy(body = event.text, errorText = null)
-        is NewMessageUiEvent.SendFailed -> state.copy(errorText = event.reason)
+        NewMessageUiEvent.SendStarted -> state.copy(errorText = null, sending = true)
+        is NewMessageUiEvent.SendFailed -> state.copy(errorText = event.reason, sending = false)
         is NewMessageUiEvent.SendOutcomeReceived -> when (val outcome = event.outcome) {
-            is SendOutcome.Dispatched -> state.copy(errorText = null)
-            is SendOutcome.Failed -> state.copy(errorText = outcome.reason)
+            is SendOutcome.Dispatched -> state.copy(errorText = null, sending = false)
+            is SendOutcome.Failed -> state.copy(errorText = outcome.reason, sending = false)
         }
     }
 

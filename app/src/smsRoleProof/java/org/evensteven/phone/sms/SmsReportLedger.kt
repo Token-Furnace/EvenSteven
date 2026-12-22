@@ -10,6 +10,8 @@ import android.provider.Telephony
 import android.telephony.SmsMessage
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.sms.eligibility.postCarrierSendResult
 import org.evensteven.phone.sms.eligibility.smsRoleLogger
 import org.evensteven.smsprovider.OutgoingSmsDispatch
 import org.evensteven.smsprovider.OutgoingSmsMessageRollup
@@ -22,6 +24,10 @@ import org.evensteven.smsprovider.SmsSendResult
 
 /** Failure reason of a send without any answer from the radio: it may have gone out. */
 internal const val CARRIER_SEND_UNKNOWN = "carrier_send_has_unknown"
+
+/** The text may have gone out. The flag decides, never the wording of the reason. */
+internal fun VoipMessageSendResult?.isUnconfirmedSend(): Boolean =
+    this is VoipMessageSendResult.Failed && mayHaveLeft
 
 /** What one status report says about one part. */
 enum class DeliveryVerdict { DELIVERED, NOT_DELIVERED, NO_VERDICT }
@@ -140,6 +146,32 @@ internal fun settledRowState(ledger: TextRowState?, dispatched: Boolean, unknown
     else -> TextRowState.FAILED
 }
 
+/** How a send call left its row; [recorded] is false when the provider did not take it. */
+data class SettledRow(val state: TextRowState, val recorded: Boolean)
+
+/**
+ * The outcome told to the user, always the same one the stored row shows: a
+ * refused part means failed, even if the call itself ran out of time.
+ */
+internal fun settledResult(
+    result: VoipMessageSendResult,
+    row: SettledRow,
+    sent: () -> VoipMessageSendResult.Dispatched,
+): VoipMessageSendResult {
+    val reason = (result as? VoipMessageSendResult.Failed)?.reason
+    return when (row.state) {
+        TextRowState.SENT, TextRowState.DELIVERED -> result as? VoipMessageSendResult.Dispatched ?: sent()
+        // Only a row that really shows the failure can offer the retry.
+        TextRowState.FAILED -> VoipMessageSendResult.Failed(
+            reason?.takeUnless { it == CARRIER_SEND_UNKNOWN } ?: "carrier_send_partial_failure",
+            storedInThread = row.recorded,
+        )
+        TextRowState.UNCONFIRMED -> VoipMessageSendResult.Failed(
+            reason ?: CARRIER_SEND_UNKNOWN, storedInThread = row.recorded, mayHaveLeft = true,
+        )
+    }
+}
+
 /**
  * Decides when a carrier report may change the stored row. While the send call
  * is still running it alone settles the row, so a half-sent text is never
@@ -147,7 +179,10 @@ internal fun settledRowState(ledger: TextRowState?, dispatched: Boolean, unknown
  */
 class SmsRowReports(
     private val ledger: SmsReportLedger,
-    private val writeRow: (Long, TextRowState) -> Unit,
+    /** A text that failed after its send call ended; nobody is waiting for that answer any more. */
+    private val onLateFailure: (Long) -> Unit = {},
+    /** False when the provider did not take the change. */
+    private val writeRow: (Long, TextRowState) -> Boolean,
 ) {
     private val sending = mutableSetOf<Long>()
 
@@ -158,16 +193,21 @@ class SmsRowReports(
     }
 
     @Synchronized
-    fun settle(row: Long, dispatched: Boolean, unknown: Boolean) {
+    fun settle(row: Long, dispatched: Boolean, unknown: Boolean): SettledRow {
         sending -= row
-        writeRow(row, settledRowState(ledger.current(row), dispatched, unknown))
+        val state = settledRowState(ledger.current(row), dispatched, unknown)
+        return SettledRow(state, writeRow(row, state))
     }
 
     @Synchronized
     fun report(row: Long, part: OutgoingSmsPartId, report: PartReport): TextRowState? {
+        val before = ledger.current(row)
         val state = ledger.report(row, part, report)
         // Unconfirmed is no news: the row already says so, or "sending".
-        if (state != null && state != TextRowState.UNCONFIRMED && row !in sending) writeRow(row, state)
+        if (state != null && state != TextRowState.UNCONFIRMED && row !in sending) {
+            val written = writeRow(row, state)
+            if (written && state == TextRowState.FAILED && before != TextRowState.FAILED) onLateFailure(row)
+        }
         return state
     }
 
@@ -195,7 +235,7 @@ internal object SmsReports {
 
     fun of(context: Context): SmsRowReports = synchronized(this) {
         instance ?: context.applicationContext.let { app ->
-            SmsRowReports(SmsReportLedger(PrefsStore(app))) { row, state -> writeRow(app, row, state) }
+            SmsRowReports(SmsReportLedger(PrefsStore(app)), { row -> announceFailure(app, row) }) { row, state -> writeRow(app, row, state) }
         }.also { instance = it }
     }
 
@@ -213,21 +253,44 @@ internal object SmsReports {
         }
     }
 
-    private fun writeRow(c: Context, row: Long, state: TextRowState) {
+    /** Says "not sent" in the shade, as for a text whose send call failed. */
+    private fun announceFailure(c: Context, row: Long) {
+        runCatching {
+            c.contentResolver.query(
+                ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, row),
+                arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.SUBSCRIPTION_ID), null, null, null,
+            )?.use {
+                if (!it.moveToFirst()) return@use
+                val address = it.getString(0).orEmpty()
+                val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(it.getInt(2), address)
+                postCarrierSendResult(
+                    c, threadKey, threadKey.hashCode(), address, it.getString(1).orEmpty(),
+                    VoipMessageSendResult.Failed("late_report"),
+                )
+            }
+        }.onFailure { smsRoleLogger("SMS_REPORT category=late_notice_failed error=${it.javaClass.simpleName}") }
+    }
+
+    // The provider reuses the id of a deleted newest row, so a late report may
+    // only ever change an outgoing text, never a received one.
+    private const val OUTGOING_ONLY = "${Telephony.Sms.TYPE} IN (${Telephony.Sms.MESSAGE_TYPE_OUTBOX}, " +
+        "${Telephony.Sms.MESSAGE_TYPE_SENT}, ${Telephony.Sms.MESSAGE_TYPE_FAILED})"
+
+    private fun writeRow(c: Context, row: Long, state: TextRowState): Boolean {
         val values = ContentValues().apply {
             val failed = state == TextRowState.FAILED || state == TextRowState.UNCONFIRMED
             put(Telephony.Sms.TYPE, if (failed) Telephony.Sms.MESSAGE_TYPE_FAILED else Telephony.Sms.MESSAGE_TYPE_SENT)
             put(Telephony.Sms.ERROR_CODE, if (state == TextRowState.UNCONFIRMED) ERROR_UNCONFIRMED else 0)
             if (state == TextRowState.DELIVERED) put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_COMPLETE)
         }
-        runCatching {
-            c.contentResolver.update(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, row), values, null, null)
+        return runCatching {
+            c.contentResolver.update(ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, row), values, OUTGOING_ONLY, null) > 0
         }.onSuccess {
             // Deleted by the user, or the SMS role is gone.
-            if (it == 0) smsRoleLogger("SMS_REPORT category=row_not_updated")
+            if (!it) smsRoleLogger("SMS_REPORT category=row_not_updated")
         }.onFailure {
             smsRoleLogger("SMS_REPORT carrier provider row update failed category=${it.javaClass.simpleName}")
-        }
+        }.getOrDefault(false)
     }
 }
 

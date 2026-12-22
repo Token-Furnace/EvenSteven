@@ -252,6 +252,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun getMessagesByStatus(accountId: String, status: VoipMessageStatus): List<VoipMessage> =
         queryMessages("account_id = ? AND status = ?", arrayOf(accountId, status.name), 200).asReversed()
 
+    /** The same over every line, also those whose source is gone. */
+    fun getMessagesByStatus(status: VoipMessageStatus): List<VoipMessage> =
+        queryMessages("status = ?", arrayOf(status.name), 200).asReversed()
+
     /** Addresses already used on this line, latest first. */
     fun remoteAddresses(accountId: String): List<String> =
         _conversations.value.filter { it.accountId == accountId }.map { it.remoteAddress }

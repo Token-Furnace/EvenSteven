@@ -14,7 +14,9 @@ interface ProviderMessageStore {
     /** False when the message is already stored. Must not touch a stored message (its read state stays). */
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
     fun status(clientRef: String): VoipMessageStatus?
-    fun setStatus(clientRef: String, status: VoipMessageStatus)
+
+    /** [errorDetail] is a fixed category, never message content, an address, a token or a number. */
+    fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String = "")
 
     /** Messages handed to [ProviderMessagePort.send] without an answer yet. */
     fun unanswered(): List<ProviderOutgoing>
@@ -67,7 +69,14 @@ class ProviderMessageSync(
     }
 
     fun deliver(message: ProviderOutgoing) {
-        when (val outcome = port.send(message)) {
+        val answer = try {
+            port.send(message)
+        } catch (_: Exception) {
+            // The request may have left before the port broke: not confirmed, and never repeated from here.
+            apply(message.clientRef, ProviderStatus.UNKNOWN, ProviderSendAttempts.SEND_ERROR)
+            return
+        }
+        when (val outcome = answer) {
             is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status)
             ProviderSendOutcome.NoAnswer ->
                 if (port.retriesNoAnswer) Unit // stays SENDING; the next pass repeats it with the same reference
@@ -75,7 +84,7 @@ class ProviderMessageSync(
         }
     }
 
-    private fun apply(clientRef: String, status: ProviderStatus) {
+    private fun apply(clientRef: String, status: ProviderStatus, errorDetail: String = "") {
         val current = store.status(clientRef) ?: return
         val next = when (status) {
             ProviderStatus.PENDING -> return
@@ -93,7 +102,7 @@ class ProviderMessageSync(
         // report stays allowed: that is reconciliation, not regression.
         if (current == VoipMessageStatus.DELIVERED || current == VoipMessageStatus.FAILED) return
         if (next == VoipMessageStatus.UNKNOWN && current == VoipMessageStatus.SENT) return
-        store.setStatus(clientRef, next)
+        store.setStatus(clientRef, next, errorDetail)
     }
 
     private companion object {

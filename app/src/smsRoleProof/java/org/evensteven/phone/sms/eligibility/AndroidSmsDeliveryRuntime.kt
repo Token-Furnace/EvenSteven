@@ -1,5 +1,6 @@
 package org.evensteven.phone.sms.eligibility
 
+import org.evensteven.phone.sms.isUnconfirmedSend
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -484,7 +485,3 @@ internal fun carrierSendProblem(
 } else {
     context.getString(R.string.notif_carrier_not_sent, text)
 }
-
-/** No answer from the radio: the text may have gone out. */
-internal fun org.evensteven.phone.messaging.VoipMessageSendResult?.isUnconfirmedSend(): Boolean =
-    this == org.evensteven.phone.messaging.VoipMessageSendResult.Failed(org.evensteven.phone.sms.CARRIER_SEND_UNKNOWN)

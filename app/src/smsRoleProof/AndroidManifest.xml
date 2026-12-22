@@ -62,8 +62,7 @@
             android:name="org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity"
             android:enabled="true"
             android:exported="true"
-            android:excludeFromRecents="true"
-            android:noHistory="true">
+            android:excludeFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.SENDTO" />
                 <action android:name="android.intent.action.VIEW" />

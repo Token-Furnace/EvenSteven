@@ -16,6 +16,7 @@ import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.widget.EditText
 import android.widget.Toast
+import java.util.UUID
 import org.evensteven.phone.R
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.messaging.VoipMessageSendResult
@@ -157,7 +158,7 @@ internal fun sendFromEntry(
             val result = try {
                 send(chosen.subscriptionId, recipient, body) ?: VoipMessageSendResult.Failed("no_carrier_support")
             } catch (_: RuntimeException) {
-                VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN)
+                VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN, mayHaveLeft = true)
             }
             if (result !is VoipMessageSendResult.Dispatched) show(chosen.subscriptionId, result)
             result.javaClass.simpleName.lowercase()
@@ -171,27 +172,36 @@ private fun sendFromEntry(context: Context, recipient: String, body: String, req
         recipient, body,
         sim = { entrySim(context, requestedSim) },
         send = { sub, to, text -> CarrierSmsHistoryHolder.send(context, sub, to, text) },
-        show = { sub, result ->
-            val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient)
-            val shown = runCatching {
-                postCarrierSendResult(
-                    context, threadKey, threadKey.hashCode(),
-                    recipient.ifBlank { context.getString(R.string.tab_messages) }, body, result,
-                )
-            }.getOrDefault(false)
-            // Notifications are off: say it on the screen instead.
-            if (!shown) {
-                Handler(Looper.getMainLooper()).post {
-                    Toast.makeText(context, carrierSendProblem(context, body, result), Toast.LENGTH_LONG).show()
-                }
-            }
-        },
+        show = { sub, result -> showEntryResult(context, recipient, body, sub, result) },
     )
+
+private fun showEntryResult(context: Context, recipient: String, body: String, sub: Int, result: VoipMessageSendResult) {
+    val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient)
+    val shown = runCatching {
+        postCarrierSendResult(
+            context, threadKey, threadKey.hashCode(),
+            recipient.ifBlank { context.getString(R.string.tab_messages) }, body, result,
+        )
+    }.getOrDefault(false)
+    // Notifications are off: say it on the screen instead.
+    if (!shown) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context, carrierSendProblem(context, body, result), Toast.LENGTH_LONG).show()
+        }
+    }
+}
 
 private fun Intent.entryRecipient(): String = data?.schemeSpecificPart?.substringBefore('?')?.trim().orEmpty()
 
+/**
+ * Compose request from outside the app. Android rebuilds the screen on
+ * rotation, or after the process died, so what the user typed and whether Send
+ * was pressed are saved; [composeStep] decides what the new screen may do.
+ */
 class ComposeEligibilityActivity : Activity() {
-    private var editor: AlertDialog? = null
+    private var dialog: AlertDialog? = null
+    private var input: EditText? = null
+    private var saved: ComposeSaved? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -204,16 +214,33 @@ class ComposeEligibilityActivity : Activity() {
             return
         }
         val body = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        when {
-            link || body.isBlank() -> edit(recipient, body.ifBlank { linkBody() })
-            // Recreated (rotation) while the first send is still running.
-            savedInstanceState != null -> finish()
-            else -> send(recipient, body)
+        saved = savedInstanceState?.getString(STATE_TEXT)?.let { ComposeSaved(it, savedInstanceState.getString(STATE_SEND)) }
+        when (val step = composeStep(body.ifBlank { linkBody() }, sendAtOnce = !link && body.isNotBlank(), saved, composeSends)) {
+            is ComposeStep.Edit -> edit(recipient, step.text)
+            is ComposeStep.Send -> send(recipient, step.text)
+            is ComposeStep.Sending -> showSending(recipient, step.text, step.sendId)
+            is ComposeStep.Interrupted -> {
+                smsRoleLogger.logSafely("COMPOSE_SEND category=interrupted")
+                showEntryResult(
+                    applicationContext, recipient, step.text, -1,
+                    VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN, mayHaveLeft = true),
+                )
+                finish()
+            }
+            ComposeStep.Done -> finish()
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val now = saved?.takeIf { it.sendId != null } ?: input?.let { ComposeSaved(it.text.toString(), null) } ?: return
+        outState.putString(STATE_TEXT, now.text)
+        outState.putString(STATE_SEND, now.sendId)
+    }
+
     override fun onDestroy() {
-        editor?.dismiss()
+        saved?.sendId?.let(composeSends::unwatch)
+        dialog?.dismiss()
         super.onDestroy()
     }
 
@@ -224,32 +251,61 @@ class ComposeEligibilityActivity : Activity() {
 
     /** No text yet, or text chosen by a web page: the user writes and presses Send. */
     private fun edit(recipient: String, text: String) {
-        val input = EditText(this).apply {
+        val field = EditText(this).apply {
             setHint(R.string.messages_input_hint)
             setText(text)
         }
-        editor = AlertDialog.Builder(this)
+        input = field
+        dialog = AlertDialog.Builder(this)
             .setTitle(recipient)
-            .setView(input)
-            .setPositiveButton(R.string.messages_send) { _, _ -> send(recipient, input.text.toString()) }
+            .setView(field)
+            .setPositiveButton(R.string.messages_send) { _, _ -> send(recipient, field.text.toString()) }
             .setNegativeButton(R.string.cancel) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
     }
 
     private fun send(recipient: String, body: String) {
+        val sendId = UUID.randomUUID().toString()
+        // Known before the worker starts, so a rebuilt screen never offers Send again.
+        composeSends.begin(sendId)
+        saved = ComposeSaved(body, sendId)
         // Send on a worker: the sender latch-waits for the carrier sent
         // broadcast, which is delivered on the main thread.
+        val app = applicationContext
         Thread {
-            val category = sendFromEntry(applicationContext, recipient, body)
-            smsRoleLogger.logSafely("COMPOSE_SEND category=$category")
-            runOnUiThread { finish() }
+            try {
+                val category = sendFromEntry(app, recipient, body)
+                smsRoleLogger.logSafely("COMPOSE_SEND category=$category")
+            } finally {
+                composeSends.end(sendId)
+            }
         }.start()
+        showSending(recipient, body, sendId)
+    }
+
+    /** No Send button here. Closing it does not stop the send; a failure is still announced. */
+    private fun showSending(recipient: String, body: String, sendId: String) {
+        dialog = AlertDialog.Builder(this)
+            .setTitle(recipient)
+            .setMessage(getString(R.string.msg_status_sending) + ": " + body)
+            .setNegativeButton(R.string.close) { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
+        composeSends.watch(sendId) { runOnUiThread { finish() } }
     }
 
     private fun openApp() {
         startActivity(Intent(this, MainActivity::class.java))
         finish()
+    }
+
+    private companion object {
+        const val STATE_TEXT = "compose_text"
+        const val STATE_SEND = "compose_send"
+
+        /** Lives as long as the process, like the send threads it describes. */
+        val composeSends = ComposeSends()
     }
 }
 

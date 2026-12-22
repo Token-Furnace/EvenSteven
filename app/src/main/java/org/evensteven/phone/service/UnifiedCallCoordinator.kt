@@ -1918,7 +1918,7 @@ class UnifiedCallCoordinator(
                 transport = VoipMessageTransport.SIP_SIMPLE,
                 errorDetail = err
             )
-            VoipMessageSendResult.Failed(err)
+            VoipMessageSendResult.Failed(err, storedInThread = voipMessageRepository != null)
         }
     }
 

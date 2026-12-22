@@ -1,6 +1,7 @@
 package org.evensteven.phone.sms
 
 import java.io.File
+import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.smsprovider.OutgoingSmsPartId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,10 +22,12 @@ class SmsReportLedgerTest {
     }
 
     private val disk = MapStore()
+    private val late = mutableListOf<Long>()
+    private var stored = true
     private val written = mutableListOf<Pair<Long, TextRowState>>()
 
     /** A new process: only [disk] is carried over. */
-    private fun process() = SmsRowReports(SmsReportLedger(disk)) { row, state -> written += row to state }
+    private fun process() = SmsRowReports(SmsReportLedger(disk), { late += it }) { row, state -> written += row to state; stored }
 
     private fun part(index: Int, message: String = "m") = OutgoingSmsPartId(message, index)
     private fun rowNow() = written.last().second
@@ -86,6 +89,47 @@ class SmsReportLedgerTest {
         assertFalse(reports.recover(7))
         reports.settle(7, dispatched = false, unknown = true)
         assertEquals("the definite answer beats the timeout", TextRowState.FAILED, rowNow())
+    }
+
+    /** What the user is told and what the row offers must agree (#928 marks "unknown" with a flag). */
+    @Test
+    fun theToldOutcomeIsTheOneTheRowShows() {
+        fun end(result: VoipMessageSendResult, vararg reports: PartReport): VoipMessageSendResult {
+            val rows = process().apply { open(7, 1, "m", 2) }
+            reports.forEachIndexed { i, r -> rows.report(7, part(i), r) }
+            val settled = rows.settle(7, result is VoipMessageSendResult.Dispatched, result.isUnconfirmedSend())
+            return settledResult(result, settled) { VoipMessageSendResult.Dispatched("x", "t") }
+        }
+        val unknown = VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN, mayHaveLeft = true)
+
+        assertEquals(unknown.copy(storedInThread = true), end(unknown, PartReport.SENT))
+        assertEquals("no retry", TextRowState.UNCONFIRMED, rowNow())
+        // Any other reason with the flag is just as unconfirmed.
+        end(VoipMessageSendResult.Failed("carrier_send_error", mayHaveLeft = true))
+        assertEquals(TextRowState.UNCONFIRMED, rowNow())
+
+        val refused = end(unknown, PartReport.SENT, PartReport.REFUSED)
+        assertFalse("a refused part is a failure", refused.isUnconfirmedSend())
+        assertEquals("retry by hand", TextRowState.FAILED, rowNow())
+
+        assertTrue(end(unknown, PartReport.SENT, PartReport.SENT) is VoipMessageSendResult.Dispatched)
+        assertTrue(end(VoipMessageSendResult.Dispatched("x", "t"), PartReport.NOT_DELIVERED) is VoipMessageSendResult.Failed)
+        stored = false
+        assertFalse((end(VoipMessageSendResult.Failed("no_sms_manager")) as VoipMessageSendResult.Failed).storedInThread)
+    }
+
+    @Test
+    fun aFailureAfterTheSendCallIsAnnouncedOnce() {
+        val reports = process().apply { open(7, 1, "m", 2) }
+        reports.report(7, part(0), PartReport.SENT)
+        reports.settle(7, dispatched = true, unknown = false)
+        assertTrue(late.isEmpty())
+        repeat(2) { process().report(7, part(0), PartReport.NOT_DELIVERED) }
+        process().report(7, part(1), PartReport.REFUSED)
+        assertEquals(listOf(7L), late)
+        // The send call itself announces what it already knows.
+        process().apply { open(8, 1, "n", 1); report(8, part(0, "n"), PartReport.REFUSED); settle(8, false, false) }
+        assertEquals(listOf(7L), late)
     }
 
     @Test

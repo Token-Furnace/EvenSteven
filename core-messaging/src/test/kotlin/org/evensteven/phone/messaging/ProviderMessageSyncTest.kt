@@ -42,7 +42,7 @@ class ProviderMessageSyncTest {
             return true
         }
         override fun status(clientRef: String) = statuses[clientRef]
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) { statuses[clientRef] = status }
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) { statuses[clientRef] = status }
         override fun unanswered() = outbox.values.filter { statuses[it.clientRef] == VoipMessageStatus.SENDING }
         override fun missingMedia() = media.filterValues { it == null }.keys.map { ProviderMediaRef(it, "image/jpeg") }
         override fun saveMedia(ref: String, bytes: ByteArray) { media[ref] = bytes }
@@ -121,6 +121,25 @@ class ProviderMessageSyncTest {
         port.mediaBytes = byteArrayOf(7)
         assertEquals(0, sync.fetchMedia())
         assertEquals(7.toByte(), store.media.getValue("m1")!![0])
+    }
+
+    @Test
+    fun `a port that throws leaves the message not confirmed and the pass goes on`() {
+        var requests = 0
+        val broken = object : ProviderMessagePort {
+            override fun fetch(cursor: String) = page("c1", incoming("1"))
+            override fun media(ref: String): ByteArray? = null
+            override fun send(message: ProviderOutgoing): ProviderSendOutcome {
+                requests++
+                throw IllegalStateException("broken")
+            }
+        }
+        store.queue("r1")
+        ProviderMessageSync(broken, store).run()
+        ProviderMessageSync(broken, store).run()
+        assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
+        assertEquals(1, requests)
+        assertEquals(setOf("1"), store.messages.keys)
     }
 
     @Test
