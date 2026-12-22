@@ -97,6 +97,16 @@ class CaptionStoreEventStreamTest {
     }
 
     @Test
+    fun unavailableState_isReportedWithItsOwnReason() {
+        val s = store()
+        s.setState(CaptionsState.UNAVAILABLE)
+        val e = events.single()
+        assertEquals(EvenStevenEvent.Caption.KIND_ENGINE_STALLED, e.kind)
+        assertEquals("engine_unavailable", e.reason)
+        assertEquals(null, e.side) // engine-wide
+    }
+
+    @Test
     fun staleGeneration_emitsNothing() {
         val s = store()
         generation.set(2L)
