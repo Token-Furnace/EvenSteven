@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.incall
 
+import androidx.compose.ui.draw.clipToBounds
 import org.evensteven.phone.ui.CappedFontScale
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -459,13 +460,21 @@ internal fun PixelInCallScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-                // #714: held landscape scrolls; every vertical weight spacer
-                // below is gated by `!heldLandscape` so no weighted child is
-                // measured under an unbounded scroll height.
-                .then(if (heldLandscape) Modifier.verticalScroll(contentScroll) else Modifier),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // #966: a Column measures unweighted children first, so the call buttons
+            // below always get their height and this part gives way (large font).
+            // #714: held landscape scrolls; every vertical weight spacer below is
+            // gated by `!heldLandscape` so no weighted child is measured unbounded.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .then(if (heldLandscape) Modifier.verticalScroll(contentScroll) else Modifier),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1034,6 +1043,7 @@ internal fun PixelInCallScreen(
             // vertical flow, after the keypad block and before the controls.
             // Composes nothing when captions are off for this call.
             InCallCaptions(captions = captions)
+            }
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================
             if (call.phase == CallPhase.INCOMING) {
@@ -1161,6 +1171,12 @@ internal fun PixelInCallScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1290,6 +1306,8 @@ internal fun PixelInCallScreen(
                                 }
                                 Spacer(Modifier.weight(2f))
                             }
+                        }
+
                         }
 
                         Spacer(Modifier.height(if (controlsShown) 18.dp else 10.dp))
