@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
@@ -2851,6 +2852,12 @@ class LinphoneEngine(
      * no such state: this stays false and the hold releases at the
      * limit with the honest fallback published.
      */
+    // MissingPermission: lint does not track the wrapper guard — the
+    // first statement checks BLUETOOTH_CONNECT via
+    // bluetoothConnectGrantedForReassert() (same pattern as
+    // CaptureEnergyProbe), and every call is additionally under
+    // runCatching fail-closed.
+    @SuppressLint("MissingPermission")
     private fun bluetoothAudioConnectedNow(): Boolean = runCatching {
         if (!bluetoothConnectGrantedForReassert()) return false
         val adapter = (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
