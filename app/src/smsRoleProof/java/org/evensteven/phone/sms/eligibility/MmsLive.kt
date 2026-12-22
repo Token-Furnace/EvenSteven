@@ -52,14 +52,21 @@ internal object MmsLive {
         val tid = "T" + System.currentTimeMillis().toString(16)
         val row = store(c, sub, Telephony.Mms.MESSAGE_BOX_OUTBOX, 128, tid, null, null, to,
             listOfNotNull(jpeg?.let { MmsWire.Part("image/jpeg", "image.jpg", null, it) }, text?.takeIf(String::isNotBlank)?.let { MmsWire.Part("text/plain", "text.txt", it, it.toByteArray()) }))
-        val f = file(c); f.writeBytes(MmsWire.sendReq(tid, to, text?.takeIf(String::isNotBlank), jpeg))
-        log("SEND category=start bytes=${f.length()} cap=$cap to=${to.size} stored=${row >= 0}")
+        val f = file(c)
+        try {
+            f.writeBytes(MmsWire.sendReq(tid, to, text?.takeIf(String::isNotBlank), jpeg))
+            log("SEND category=start bytes=${f.length()} cap=$cap to=${to.size} stored=${row >= 0}")
+        } catch (e: Exception) {
+            f.delete(); throw e
+        }
         return runCatching { manager.sendMultimediaMessage(c, uri(c, f), null, null, pending(c, "SENT", f, row, sub)); true }
             .getOrElse { log("SEND category=${it.javaClass.simpleName}"); box(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); f.delete(); false }
     }
 
     private fun shrink(c: Context, u: Uri, cap: Int): ByteArray? = runCatching {
-        val raw = c.contentResolver.openInputStream(u)!!.use { it.readBytes() }
+        // Bounded source read; the passed cap still governs the in-cap fast
+        // path (byte-identical) and the downscaled output size below.
+        val raw = c.contentResolver.openInputStream(u)!!.use { MmsWire.readBounded(it, MmsWire.MAX_SOURCE_IMAGE_BYTES) ?: return null }
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(raw, 0, raw.size, o)
         if (raw.size <= cap && o.outMimeType == "image/jpeg") return raw
         var s = 1; while (maxOf(o.outWidth, o.outHeight) / s > 1600) s *= 2
@@ -88,10 +95,12 @@ internal object MmsLive {
         if (silent) quiet.add(row) else quiet.remove(row)
         // Monotonic stamp: immune to wall-clock jumps (issue #607).
         lastAttempt[row] = SystemClock.elapsedRealtime()
-        val f = file(c); f.createNewFile(); val m = AndroidSmsSender.smsManagerFor(c, sub)
-        if (m == null) { fetching.remove(row); log("FETCH category=no_manager"); notifyDownloadFailed(c, row, sub); return false }
+        val f = file(c)
+        try { f.createNewFile() } catch (e: Exception) { f.delete(); fetching.remove(row); throw e }
+        val m = AndroidSmsSender.smsManagerFor(c, sub)
+        if (m == null) { f.delete(); fetching.remove(row); log("FETCH category=no_manager"); notifyDownloadFailed(c, row, sub); return false }
         return runCatching { m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc)); log("FETCH category=start"); true }
-            .getOrElse { log("FETCH category=${it.javaClass.simpleName}"); fetching.remove(row); notifyDownloadFailed(c, row, sub); false }
+            .getOrElse { f.delete(); log("FETCH category=${it.javaClass.simpleName}"); fetching.remove(row); notifyDownloadFailed(c, row, sub); false }
     }
 
     private fun addrOf(c: Context, row: Long): String? = runCatching {
@@ -204,7 +213,8 @@ internal object MmsLive {
             "org.evensteven.phone.MMS_FETCHED" -> {
                 fetching.remove(row)
                 if (!ok) { log("FETCH category=failed code=$code http=$http"); notifyDownloadFailed(c, row, sub); return }
-                val r = try { MmsWire.received(f.readBytes()) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); notifyDownloadFailed(c, row, sub); return }
+                val pdu = MmsWire.readBoundedFile(f, MmsWire.MAX_RECEIVED_BYTES)
+                val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); notifyDownloadFailed(c, row, sub); return }
                 val tid = c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("tr_id"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: r.transactionId
                 val from = r.from ?: run { log("FETCH category=no_sender"); notifyDownloadFailed(c, row, sub); return }
                 val stored = store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, tid.orEmpty(), null, from, r.to, r.parts.filter { it.type != "application/smil" })
@@ -215,7 +225,21 @@ internal object MmsLive {
                 c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
                 val words = r.parts.mapNotNull { it.text }.joinToString("\n")
                 postCarrierAlert(c, sub, from, null, words.ifBlank { c.getString(R.string.messages_mms_picture_message) })
-                if (tid != null) { val a = file(c); a.writeBytes(MmsWire.retrieved(tid)); AndroidSmsSender.smsManagerFor(c, sub)?.sendMultimediaMessage(c, uri(c, a), i.getStringExtra("loc"), null, pending(c, "ACKED", a, -1, sub)) }
+                if (tid != null) {
+                    val a = file(c)
+                    try {
+                        a.writeBytes(MmsWire.retrieved(tid))
+                        val ackManager = AndroidSmsSender.smsManagerFor(c, sub)
+                        if (ackManager == null) {
+                            a.delete()
+                        } else {
+                            ackManager.sendMultimediaMessage(c, uri(c, a), i.getStringExtra("loc"), null, pending(c, "ACKED", a, -1, sub))
+                            // Success: the pending ACKED result's finally deletes a.
+                        }
+                    } catch (e: Exception) {
+                        a.delete(); throw e
+                    }
+                }
             }
             else -> log("ACK category=${if (ok) "sent" else "failed"} code=$code http=$http")
         } } finally { f.delete(); quiet.remove(row) }
