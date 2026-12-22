@@ -22,7 +22,7 @@
     },
     {
       "area": "incall-incoming",
-      "entries": 118
+      "entries": 119
     },
     {
       "area": "messages",
@@ -45,7 +45,7 @@
       "entries": 8
     }
   ],
-  "entryCount": 690,
+  "entryCount": 691,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -9899,7 +9899,12 @@
         "contentDescriptionText": null,
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
-          "R.string.msg_err_empty_body"
+          "R.string.msg_err_empty_body",
+          "R.string.msg_err_account_missing",
+          "R.string.msg_err_account_disabled",
+          "R.string.msg_err_account_offline",
+          "R.string.msg_err_engine_unavailable",
+          "R.string.msg_err_engine_refused"
         ]
       },
       "states": [
@@ -10095,12 +10100,12 @@
       "dataSource": "MessageItemUi.visibleErrorDetail",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:107",
       "enginePaths": {
-        "baresip": "Detail is the route_err_sip_offline message recorded by the coordinator when the port returns null.",
+        "baresip": "Detail is the msg_err_* wording recorded by the coordinator (own sentence, raw reason on the next line), e.g. msg_err_account_offline or msg_err_engine_refused.",
         "linphone": "Detail is the SIP code/phrase from ChatMessage errorInfo (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:382-387).",
         "parity": "identical",
         "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:532 Unsupported SIP_MESSAGE) — h-check note."
       },
-      "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; single line ellipsized.",
+      "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; wraps over several lines so the raw reason stays readable.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:251",
       "area": "messages"
     },
@@ -10779,7 +10784,12 @@
         "contentDescriptionText": null,
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
-          "R.string.msg_err_empty_body"
+          "R.string.msg_err_empty_body",
+          "R.string.msg_err_account_missing",
+          "R.string.msg_err_account_disabled",
+          "R.string.msg_err_account_offline",
+          "R.string.msg_err_engine_unavailable",
+          "R.string.msg_err_engine_refused"
         ]
       },
       "states": [
@@ -10863,7 +10873,7 @@
       "role": "Text",
       "label": {
         "text": null,
-        "stringResource": "R.string.route_err_sip_offline",
+        "stringResource": "R.string.msg_account_offline",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -10881,8 +10891,8 @@
         "linphone": "No engine call; reflects registration state.",
         "parity": "engine-neutral"
       },
-      "conditions": "Text pre-resolved in MessagesTab with the selected chip label and registration state label; error color.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:267",
+      "conditions": "Text pre-resolved in MessagesTab with the selected chip label and the raw registration state and detail; error color.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:392",
       "area": "messages"
     },
     {
@@ -11727,7 +11737,7 @@
       "role": "Text",
       "label": {
         "text": null,
-        "stringResource": "R.string.route_err_sip_offline",
+        "stringResource": "R.string.msg_account_offline",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -11738,8 +11748,8 @@
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:137",
-      "dataSource": "offlineBanner = route_err_sip_offline(account label or SIP, registration state label)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:118",
+      "dataSource": "offlineBanner = msg_account_offline(account label or SIP, raw registration state and detail)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:138",
       "enginePaths": {
         "baresip": "No engine call; text reflects registration state only.",
         "linphone": "No engine call; text reflects registration state only.",
@@ -14276,6 +14286,35 @@
       },
       "conditions": "The selected SIP account no longer exists.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:702; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "area": "incall-incoming"
+    },
+    {
+      "id": "route_error_sip_offline",
+      "parent": "route_error_dialog",
+      "kind": "error_text",
+      "role": "strict_route_error_sip_offline",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.route_err_sip_offline",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: the chosen SIP account is not registered",
+        "value: message formatted by UnifiedCallCoordinator.formatRouteError"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_offline",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1097",
+      "dataSource": "RouteError account label, registration state label and detail",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1086",
+      "enginePaths": {
+        "baresip": "No engine call; reflects registration state.",
+        "linphone": "No engine call; reflects registration state.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Calls only; texts use R.string.msg_err_account_offline and R.string.msg_account_offline.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1097",
       "area": "incall-incoming"
     },
     {
