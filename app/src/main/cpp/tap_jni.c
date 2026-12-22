@@ -97,6 +97,10 @@ static int load_symbols(void) {
 		g_tap_destroy_filter = (TapFilterDestroyFn)dlsym(ms2, "ms_filter_destroy");
 		g_tap_add_notify = (TapAddNotifyFn)dlsym(ms2, "ms_filter_add_notify_callback");
 		g_tap_notify = (TapNotifyFn)dlsym(ms2, "ms_filter_notify");
+		/* D1: the inner stock AEC is not part of the ticker graph, so its pins
+		 * are linked by us; these two build and free those private queues. */
+		g_tap_queue_new = (TapQueueNewFn)dlsym(ms2, "ms_queue_new");
+		g_tap_queue_destroy = (TapQueueDestroyFn)dlsym(ms2, "ms_queue_destroy");
 		p_media_stream_get_state = (TapMediaStreamGetStateFn)dlsym(ms2, "media_stream_get_state");
 		p_ms_filter_get_ticker = (TapFilterGetTickerFn)dlsym(ms2, "ms_filter_get_ticker");
 		if (p_register_filter == NULL) missing++;
@@ -106,6 +110,10 @@ static int load_symbols(void) {
 		if (g_tap_create_from_desc == NULL) missing++;
 		if (g_tap_call_method == NULL) missing++;
 		if (g_tap_destroy_filter == NULL) missing++;
+		/* D1: without these the inner stock AEC cannot be linked, and an
+		 * unlinked AEC must never be enabled - refuse the tap instead
+		 * (the stock echo canceller then stays exactly as it is). */
+		if (g_tap_queue_new == NULL) missing++;
 	}
 	if (ortp == NULL) {
 		LOGW("dlopen libortp category=unavailable");

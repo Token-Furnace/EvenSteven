@@ -75,6 +75,8 @@ typedef mblk_t *(*TapGetqFn)(queue_t *);
 typedef void (*TapPutqFn)(queue_t *, mblk_t *);
 typedef void (*TapAddNotifyFn)(MSFilter *, MSFilterNotifyFunc, void *, bool_t);
 typedef void (*TapNotifyFn)(MSFilter *, unsigned int, void *);
+typedef MSQueue *(*TapQueueNewFn)(MSFilter *, int, MSFilter *, int);
+typedef void (*TapQueueDestroyFn)(MSQueue *);
 
 extern TapCallMethodFn g_tap_call_method;
 extern TapLookupDescFn g_tap_lookup_desc;
@@ -84,6 +86,8 @@ extern TapGetqFn g_tap_getq;
 extern TapPutqFn g_tap_putq;
 extern TapAddNotifyFn g_tap_add_notify;
 extern TapNotifyFn g_tap_notify;
+extern TapQueueNewFn g_tap_queue_new;
+extern TapQueueDestroyFn g_tap_queue_destroy;
 
 extern TapFilterState g_tap_states[TAP_MAX_FILTERS];
 extern TapSlot g_tap_slots[TAP_MAX_SLOTS];

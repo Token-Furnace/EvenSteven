@@ -46,6 +46,8 @@ TapGetqFn g_tap_getq;
 TapPutqFn g_tap_putq;
 TapAddNotifyFn g_tap_add_notify;
 TapNotifyFn g_tap_notify;
+TapQueueNewFn g_tap_queue_new;
+TapQueueDestroyFn g_tap_queue_destroy;
 
 /* ---------------------------------------------------------------------- */
 /* Registry                                                                */
@@ -345,16 +347,42 @@ static void tap_queue_put(MSQueue *queue, mblk_t *m) {
 static void tap_chain_inner(MSFilter *f) {
 	TapFilterState *state = (TapFilterState *)f->data;
 	MSFilter *inner = state == NULL ? NULL : state->inner_aec;
-	if (inner != NULL && inner->desc != NULL && inner->desc->process != NULL) {
+	/*
+	 * D1: only run the inner AEC when its pins really exist. The inner filter
+	 * is not part of the ticker graph, so its queues are the ones created in
+	 * tap_init; a missing queue (symbol unavailable) means pass-through, never
+	 * a call into a half-linked filter (SIGSEGV in ms_bufferizer_put_from_queue).
+	 */
+	int linked = inner != NULL && inner->desc != NULL && inner->desc->process != NULL &&
+	             g_tap_getq != NULL && g_tap_putq != NULL;
+	if (linked) {
+		for (int i = 0; i < inner->desc->ninputs; i++) {
+			if (inner->inputs[i] == NULL) {
+				linked = 0;
+				break;
+			}
+		}
+	}
+	if (linked) {
+		for (int i = 0; i < inner->desc->noutputs; i++) {
+			if (inner->outputs[i] == NULL) {
+				linked = 0;
+				break;
+			}
+		}
+	}
+	if (linked) {
 		mblk_t *m;
-		while ((m = tap_queue_get(f->inputs[0])) != NULL) tap_queue_put(inner->inputs[0], m);
-		while ((m = tap_queue_get(f->inputs[1])) != NULL) tap_queue_put(inner->inputs[1], m);
+		int nin = inner->desc->ninputs < f->desc->ninputs ? inner->desc->ninputs : f->desc->ninputs;
+		int nout = inner->desc->noutputs < f->desc->noutputs ? inner->desc->noutputs : f->desc->noutputs;
+		for (int i = 0; i < nin; i++)
+			while ((m = tap_queue_get(f->inputs[i])) != NULL) tap_queue_put(inner->inputs[i], m);
 		inner->desc->process(inner);
-		while ((m = tap_queue_get(inner->outputs[0])) != NULL) tap_queue_put(f->outputs[0], m);
-		while ((m = tap_queue_get(inner->outputs[1])) != NULL) tap_queue_put(f->outputs[1], m);
+		for (int i = 0; i < nout; i++)
+			while ((m = tap_queue_get(inner->outputs[i])) != NULL) tap_queue_put(f->outputs[i], m);
 		return;
 	}
-	/* No inner AEC (or no state): plain pass-through, same pin mapping. */
+	/* No inner AEC (or not linked): plain pass-through, same pin mapping. */
 	mblk_t *m;
 	while ((m = tap_queue_get(f->inputs[0])) != NULL) tap_queue_put(f->outputs[0], m);
 	while ((m = tap_queue_get(f->inputs[1])) != NULL) tap_queue_put(f->outputs[1], m);
@@ -399,6 +427,46 @@ static void tap_notify_bridge(void *userdata, MSFilter *inner, unsigned int id, 
 	if (g_tap_notify != NULL) g_tap_notify((MSFilter *)userdata, id, arg);
 }
 
+/*
+ * D1: the inner AEC is created standalone (tap_init), so it is not part of the
+ * ticker graph and nobody links its pins. Give it private queues on every pin:
+ * without them its process() dereferences NULL (SIGSEGV in
+ * ms_bufferizer_put_from_queue on the audio thread). Same pin indices as the
+ * outer filter - the SDK feeds the stock EC the same way in both directions
+ * (send pin 1, recv pin 0), so the inner filter sees exactly what it would see
+ * as stream->ec itself.
+ */
+static void tap_inner_link(TapFilterState *state, MSFilter *f) {
+	MSFilter *inner = state->inner_aec;
+	if (inner == NULL || inner->desc == NULL || g_tap_queue_new == NULL) return;
+	for (int i = 0; i < inner->desc->ninputs; i++) {
+		if (inner->inputs[i] == NULL) inner->inputs[i] = g_tap_queue_new(f, i, inner, i);
+	}
+	for (int i = 0; i < inner->desc->noutputs; i++) {
+		if (inner->outputs[i] == NULL) inner->outputs[i] = g_tap_queue_new(inner, i, f, i);
+	}
+	inner->n_connected_inputs = inner->desc->ninputs;
+	inner->n_connected_outputs = inner->desc->noutputs;
+}
+
+/* Destroys the private pin queues (before the inner filter itself). */
+static void tap_inner_unlink(TapFilterState *state) {
+	MSFilter *inner = state->inner_aec;
+	if (inner == NULL || inner->desc == NULL) return;
+	for (int i = 0; i < inner->desc->ninputs; i++) {
+		MSQueue *q = inner->inputs[i];
+		inner->inputs[i] = NULL;
+		if (q != NULL && g_tap_queue_destroy != NULL) g_tap_queue_destroy(q);
+	}
+	for (int i = 0; i < inner->desc->noutputs; i++) {
+		MSQueue *q = inner->outputs[i];
+		inner->outputs[i] = NULL;
+		if (q != NULL && g_tap_queue_destroy != NULL) g_tap_queue_destroy(q);
+	}
+	inner->n_connected_inputs = 0;
+	inner->n_connected_outputs = 0;
+}
+
 static void tap_init(MSFilter *f) {
 	TapFilterState *state = filter_claim(f);
 	if (state == NULL) {
@@ -414,6 +482,7 @@ static void tap_init(MSFilter *f) {
 			if (state->inner_aec != NULL && g_tap_add_notify != NULL) {
 				g_tap_add_notify(state->inner_aec, tap_notify_bridge, f, 0);
 			}
+			tap_inner_link(state, f);
 		}
 	}
 }
@@ -425,6 +494,7 @@ static void tap_uninit(MSFilter *f) {
 	 * a new filter may claim the same static state and set its own
 	 * inner_aec (K9). */
 	if (state->inner_aec != NULL) {
+		tap_inner_unlink(state);
 		if (g_tap_destroy_filter != NULL) g_tap_destroy_filter(state->inner_aec);
 		state->inner_aec = NULL;
 	}
