@@ -500,6 +500,37 @@ class SettingsRepository(
         prefs.edit().remove("push_up_token:$distributorPackage").apply()
     }
 
+    fun saveSwitchPending(state: org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState?) {
+        val encoded = state?.let {
+            listOf(
+                it.distributors.joinToString(","),
+                it.target,
+                it.epoch.toString(),
+                it.endpointReceived.toString(),
+                it.armEpoch.toString(),
+            ).joinToString("|")
+        } ?: ""
+        prefs.edit().putString("push_switch_pending", encoded).apply()
+    }
+
+    fun loadSwitchPending(): org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState? {
+        val raw = prefs.getString("push_switch_pending", null) ?: return null
+        if (raw.isBlank()) return null
+        val parts = raw.split("|", limit = 5)
+        val distributors = parts.getOrNull(0).orEmpty().split(",").filter { it.isNotBlank() }
+        val target = parts.getOrNull(1).orEmpty()
+        val epoch = parts.getOrNull(2)?.toIntOrNull() ?: 0
+        val endpointReceived = parts.getOrNull(3)?.toBoolean() ?: false
+        val armEpoch = parts.getOrNull(4)?.toIntOrNull() ?: -1
+        return org.evensteven.phone.push.PushSettingsProvider.SwitchPendingState(
+            distributors = distributors,
+            target = target,
+            epoch = epoch,
+            endpointReceived = endpointReceived,
+            armEpoch = armEpoch,
+        )
+    }
+
     fun setPushNtfyConfig(serverUrl: String, topic: String) {
         val cleanServer = SettingsValueEncoder.encodePushNtfyServerUrl(serverUrl)
         val cleanTopic = SettingsValueEncoder.encodePushNtfyTopic(topic)

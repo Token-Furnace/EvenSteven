@@ -58,6 +58,21 @@ interface PushSettingsProvider {
      */
     fun removePushToken(distributorPackage: String) {}
 
+    /** Durable pending distributor-switch state (PR #906 repair R-D). */
+    data class SwitchPendingState(
+        val distributors: List<String>,
+        val target: String,
+        val epoch: Int,
+        val endpointReceived: Boolean,
+        val armEpoch: Int = -1,
+    )
+
+    /** Restores a pending switch after a session recreation; null = none. */
+    fun loadSwitchPending(): SwitchPendingState? = null
+
+    /** Persists the pending switch; null clears it. */
+    fun saveSwitchPending(state: SwitchPendingState?) {}
+
     fun setPushNtfyTopic(topic: String)
 }
 
@@ -268,7 +283,8 @@ interface PushUiDelegate {
     /**
      * Begin a UnifiedPush distributor switch away from [previousDistributor]: the
      * old distributor is retired ONLY after the new one registered, its endpoint
-     * arrived and the test-push proof wake dispatched (see PushSession). Never
+     * arrived and a FRESH inbound connector message through the current target
+     * distributor proved the switch (PR #906 R-A; see PushSession). Never
      * unregisters up front; blank clears a pending switch.
      */
     fun beginDistributorSwitch(previousDistributor: String)
