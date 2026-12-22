@@ -412,6 +412,8 @@
     <string name="history_elsewhere">已在其他裝置接聽</string>
     <string name="history_voicemail">留言信箱</string>
     <string name="history_unknown">未知</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">來電如何喚醒此手機</string>
     <string name="push_wake_choice_always_on">始終連線</string>
     <string name="push_wake_choice_always_on_req">無需額外應用程式或伺服器。SIP 連線始終保持開啟，因此電池消耗最高。</string>
@@ -437,6 +439,23 @@
     <string name="push_wake_configure">設定</string>
     <string name="history_name_source_contact">聯絡人</string>
     <string name="history_name_source_cached">快取名稱</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
+    <string name="cause_call_failed">Call failed (code %1$s)</string>
     <string name="caller_label_add_title">新增標籤</string>
     <string name="caller_label_edit_title">編輯標籤</string>
     <string name="caller_label_hint">個人標籤</string>

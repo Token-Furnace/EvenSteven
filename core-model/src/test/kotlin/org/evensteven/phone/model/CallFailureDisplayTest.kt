@@ -3,6 +3,7 @@ package org.evensteven.phone.model
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -81,5 +82,75 @@ class CallFailureDisplayTest {
     @Test
     fun callDirectionFailedRoundTrip() {
         assertEquals(CallDirection.FAILED, CallDirection.valueOf("FAILED"))
+    }
+
+    // ------------------------------------------------- reasonMain / codeLine (layout pair)
+
+    @Test
+    fun reasonMainSipPhraseExactlyAsReceived() {
+        assertEquals(
+            "Busy Here",
+            CallFailureDisplay.reasonMain(
+                CallFailureFields(sipStatus = 486, sipPhrase = "Busy Here"),
+                CallTransportType.SIP
+            )
+        )
+        assertEquals(
+            "486",
+            CallFailureDisplay.reasonMain(
+                CallFailureFields(sipStatus = 486),
+                CallTransportType.SIP
+            )
+        )
+        assertNull(
+            CallFailureDisplay.reasonMain(
+                CallFailureFields(),
+                CallTransportType.SIP
+            )
+        )
+    }
+
+    @Test
+    fun codeLineSipStatusPlusQ850Cause() {
+        assertEquals(
+            "SIP 486",
+            CallFailureDisplay.codeLine(
+                CallFailureFields(sipStatus = 486),
+                CallTransportType.SIP
+            )
+        )
+        assertEquals(
+            "SIP 503 Q.850 cause=34",
+            CallFailureDisplay.codeLine(
+                CallFailureFields(sipStatus = 503, sipReasonCause = 34),
+                CallTransportType.SIP
+            )
+        )
+        assertNull(
+            CallFailureDisplay.codeLine(
+                CallFailureFields(sipPhrase = "Busy Here"),
+                CallTransportType.SIP
+            )
+        )
+    }
+
+    @Test
+    fun reasonMainCellularOsLabelThenDescriptionThenReason() {
+        assertEquals("Number unobtainable",
+            CallFailureDisplay.reasonMain(CallFailureFields(telecomLabel = "Number unobtainable"), CallTransportType.CELLULAR))
+        assertEquals("user busy",
+            CallFailureDisplay.reasonMain(CallFailureFields(telecomDescription = "user busy"), CallTransportType.CELLULAR))
+        assertEquals("unassigned number",
+            CallFailureDisplay.reasonMain(CallFailureFields(telecomReason = "unassigned number"), CallTransportType.CELLULAR))
+        assertNull(
+            CallFailureDisplay.reasonMain(CallFailureFields(telecomCode = 5), CallTransportType.CELLULAR))
+    }
+
+    @Test
+    fun codeLineCellularInterimCodeN() {
+        assertEquals("code 5",
+            CallFailureDisplay.codeLine(CallFailureFields(telecomCode = 5), CallTransportType.CELLULAR))
+        assertEquals("code 0",
+            CallFailureDisplay.codeLine(CallFailureFields(), CallTransportType.CELLULAR))
     }
 }

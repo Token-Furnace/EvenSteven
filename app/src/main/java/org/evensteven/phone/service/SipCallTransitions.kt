@@ -53,6 +53,8 @@ object SipCallTransitions {
         val isMissed: Boolean,
         val failureFields: CallFailureFields? = null,
         val failureVerbatim: String? = null,
+        val failureReasonMain: String? = null,
+        val failureCodeLine: String? = null,
         val failed: Boolean = false,
         val outcome: CallOutcome? = null,
     )
@@ -139,6 +141,8 @@ object SipCallTransitions {
         val failed: Boolean
         var failureFields: CallFailureFields? = null
         var failureVerbatim: String? = null
+        var failureReasonMain: String? = null
+        var failureCodeLine: String? = null
         var outcome: CallOutcome? = null
 
         if (isIncoming) {
@@ -183,6 +187,12 @@ object SipCallTransitions {
                 failureVerbatim = CallFailureDisplay.verbatimRowText(
                     failureFields, CallTransportType.SIP
                 )
+                failureReasonMain = CallFailureDisplay.reasonMain(
+                    failureFields, CallTransportType.SIP
+                )
+                failureCodeLine = CallFailureDisplay.codeLine(
+                    failureFields, CallTransportType.SIP
+                )
                 outcome = CallOutcome.FAILED
             }
         }
@@ -193,6 +203,8 @@ object SipCallTransitions {
             isMissed = direction == CallDirection.MISSED,
             failureFields = failureFields,
             failureVerbatim = failureVerbatim,
+            failureReasonMain = failureReasonMain,
+            failureCodeLine = failureCodeLine,
             failed = failed,
             outcome = outcome,
         )

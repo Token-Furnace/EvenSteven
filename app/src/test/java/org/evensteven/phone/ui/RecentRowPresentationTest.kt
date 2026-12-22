@@ -267,4 +267,33 @@ class RecentRowPresentationTest {
         assertEquals(1, recentsTimeValue(now - 90_000L, now))
         assertEquals(2, recentsTimeValue(now - 120_000L, now))
     }
+
+    // ------------------------------------------------- #833 reason segments
+
+    @Test
+    fun subtitleIncludesReasonMainAndReasonCodeBetweenNumberAndTime() {
+        assertEquals(
+            "SIM 1 • +15550100 • Service Unavailable • SIP 503 • 10:00 • 32s",
+            buildRecentSubtitle(
+                lineLabel = "SIM 1",
+                timeText = "10:00",
+                durationSec = 32L,
+                sourceLabelWord = null,
+                numberAppend = "+15550100",
+                reasonMain = "Service Unavailable",
+                reasonCode = "SIP 503"
+            )
+        )
+        // Null reason segments are dropped: order unchanged for non-failed rows.
+        assertEquals(
+            "SIM 1 • +15550100 • 10:00 • 32s",
+            buildRecentSubtitle(
+                lineLabel = "SIM 1",
+                timeText = "10:00",
+                durationSec = 32L,
+                sourceLabelWord = null,
+                numberAppend = "+15550100"
+            )
+        )
+    }
 }

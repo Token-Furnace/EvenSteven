@@ -43,7 +43,20 @@ data class UnifiedCallRecord(
      * row/list text for this failed call (exactly what OS/network reported,
      * never empty when present). Null when the call did not fail.
      */
-    val failureVerbatim: String? = null
+    val failureVerbatim: String? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: the main
+     * reason line for this failed call, exactly as reported
+     * ([CallFailureDisplay.reasonMain]). Null when the call did not fail or no
+     * reason is known.
+     */
+    val failureReasonMain: String? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: the small
+     * code line shown under the main reason ([CallFailureDisplay.codeLine]).
+     * Null when the call did not fail or no code is known.
+     */
+    val failureCodeLine: String? = null
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"

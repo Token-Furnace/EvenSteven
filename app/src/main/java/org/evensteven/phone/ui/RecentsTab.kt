@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
@@ -233,6 +234,41 @@ private fun RecentRowItem(
     onOpenCard: () -> Unit
 ) {
     val view = LocalView.current
+    var showLabelDialog by remember(rec.uniqueKey) { mutableStateOf(false) }
+    val labelEligible = personalLabelEligible(rec)
+    val personalLabel = recentPersonalLabel(rec)
+    val sourceLabel = recentNameSourceLabel(rec.nameSource)
+    val sourceWord = sourceLabel?.let { stringResource(it.labelRes) }
+    val numberAppend = remember(rec) { recentNumberToAppend(rec) }
+    val separator = stringResource(R.string.display_separator_bullet)
+    val durationText = if (rec.durationSec > 0) {
+        stringResource(R.string.duration_seconds_short, rec.durationSec)
+    } else {
+        null
+    }
+    // #833: reason segments per layout -- main reason line exactly as reported
+    // plus a small code line under it, derived verbatim-first from the captured
+    // failure cause chain. Default null keeps non-failed rows unchanged.
+    val (reasonMain, reasonCode) = rec.failureFields?.let { fields ->
+        Pair(
+            CallFailureDisplay.reasonMain(fields, rec.transportType),
+            CallFailureDisplay.codeLine(fields, rec.transportType)
+        )
+    } ?: Pair(null, null)
+    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel, separator, durationText, reasonMain, reasonCode) {
+        buildRecentSubtitle(
+            lineLabel = rec.lineLabel,
+            timeText = dateFormat.format(Date(rec.timestampMs)),
+            durationSec = rec.durationSec,
+            sourceLabelWord = sourceWord,
+            numberAppend = numberAppend,
+            personalLabelWord = personalLabel,
+            separator = separator,
+            durationText = durationText,
+            reasonMain = reasonMain,
+            reasonCode = reasonCode
+        )
+    }
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
     val nowMs = remember { System.currentTimeMillis() }
     val bucket = recentsTimeBucket(rec.timestampMs, nowMs)
@@ -286,12 +322,12 @@ private fun RecentRowItem(
                         textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
                     ),
                     fontWeight = FontWeight.Medium,
-                    color = if (rec.direction == CallDirection.MISSED) {
+                    color = if (rec.direction == CallDirection.MISSED || rec.direction == CallDirection.FAILED) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                    maxLines = 1,
+                    maxLines = if (compact) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
