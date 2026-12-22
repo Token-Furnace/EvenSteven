@@ -412,7 +412,7 @@ internal fun AppearanceSettingsSection(
             // #834 honesty (DESIGN-C 4.2): the row itself reports the real
             // state - resolved AUTO target or why the choice is unavailable -
             // instead of silently showing a selectable-looking engine.
-            captionsEngineStatusText(captionsEngine, engineFree)?.let { status ->
+            captionsEngineStatusText(captionsEngine, engineFree, mlkitEngine)?.let { status ->
                 Text(
                     text = status,
                     style = MaterialTheme.typography.bodySmall,
@@ -735,10 +735,29 @@ private fun captionsEngineRadioTag(engine: CaptionsEngine): String = when (engin
  * available and needs no explanation.
  */
 @Composable
-private fun captionsEngineStatusText(current: CaptionsEngine, engineFree: Boolean): String? {
+private fun captionsEngineStatusText(
+    current: CaptionsEngine,
+    engineFree: Boolean,
+    mlkitEngine: Boolean,
+): String? {
     val resolved =
-        if (current == CaptionsEngine.AUTO) CaptionsEngineAvailability.resolveAuto(engineFree) else current
-    return when (CaptionsEngineAvailability.verdict(resolved, engineFree)) {
+        if (current == CaptionsEngine.AUTO) {
+            CaptionsEngineAvailability.resolveAuto(
+                engineFree,
+                moonshineBundled = moonshineEngineBundled(),
+                mlkitBundled = mlkitEngine,
+            )
+        } else {
+            current
+        }
+    return when (
+        CaptionsEngineAvailability.verdict(
+            resolved,
+            engineFree,
+            moonshineBundled = moonshineEngineBundled(),
+            mlkitBundled = mlkitEngine,
+        )
+    ) {
         is CaptionsEngineVerdict.Unavailable ->
             if (current == CaptionsEngine.AUTO) {
                 stringResource(R.string.captions_engine_none_available)
