@@ -535,7 +535,9 @@ class MessagesRegressionTest {
         assertTrue(call.contains("onSenderUsed = app.settingsRepository::setLastMessageSender"))
         val dialog = source("messages/MessagesTab.kt").substringAfter("fun NewSipMessageDialog(")
         assertTrue(dialog.contains("is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)"))
-        assertTrue(dialog.contains("onSenderUsed(payload.accountId)"))
+        val remembered = dialog.indexOf("if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)")
+        assertTrue(remembered >= 0)
+        assertTrue("also when the dialog closed before the outcome", remembered < dialog.indexOf("if (!shown.get())"))
     }
 
     @Test

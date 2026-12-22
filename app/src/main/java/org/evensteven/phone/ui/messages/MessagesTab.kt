@@ -428,10 +428,11 @@ fun NewSipMessageDialog(
             if (payload != null) {
                 uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
                 onSend(payload.accountId, payload.target, payload.body) { res ->
+                    // Before the check below: the text left from this line even if the dialog was closed meanwhile (#820).
+                    if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
                     if (!shown.get()) return@onSend false
                     when (res) {
                         is VoipMessageSendResult.Dispatched -> {
-                            onSenderUsed(payload.accountId)
                             onOpenThread(payload.accountId, payload.target, res.threadKey)
                             onDismiss()
                             true
