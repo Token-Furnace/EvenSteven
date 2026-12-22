@@ -1018,6 +1018,11 @@ class CellularCallManager(
             audioRoute = currentAudioRoute,
             availableRoutes = availableAudioRoutes,
             detailBadge = badge,
+            spamListName = if (phase == CallPhase.INCOMING) {
+                org.evensteven.phone.spamlist.spamWarning(context, details.handle?.schemeSpecificPart)
+            } else {
+                null
+            },
             callerNameAllowsName = presentation.showName
         )
     }
@@ -1317,6 +1322,7 @@ class CellularCallManager(
             unknownLabel = context.getString(R.string.history_unknown),
         )
 
+        val warning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val caller = Person.Builder()
                 .setName(identity.title)
@@ -1326,7 +1332,7 @@ class CellularCallManager(
             val builder = Notification.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(identity.title)
-                .setContentText(identity.body)
+                .setContentText(warning ?: identity.body)
                 .setContentIntent(openIntent)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
@@ -1359,7 +1365,7 @@ class CellularCallManager(
         val fallbackBuilder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
-            .setContentText(identity.body)
+            .setContentText(warning ?: identity.body)
             .setContentIntent(openIntent)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)

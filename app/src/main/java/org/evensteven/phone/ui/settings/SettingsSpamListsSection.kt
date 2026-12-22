@@ -12,20 +12,61 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlin.concurrent.thread
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.spamlist.SpamListCatalog
 import org.evensteven.phone.spamlist.SpamListError
 import org.evensteven.phone.spamlist.SpamListOffer
+import org.evensteven.phone.spamlist.SpamListRefreshJob
 import org.evensteven.phone.spamlist.SubscribedSpamList
+import org.evensteven.phone.telecom.homeCountry
+
+/** [SpamListsSection] on the app's own store. */
+@Composable
+internal fun SpamListsSettings() {
+    val context = LocalContext.current.applicationContext
+    val store = EvenStevenApp.instance.spamLists
+    val lists by store.lists.collectAsState()
+    val homeCode = remember(context) { CallerCountry.plusOneOrNull(homeCountry(context)) }
+    // A plain thread, so leaving Settings does not stop a download.
+    fun background(work: () -> Unit) { thread(name = "spam-list-settings") { work() } }
+    fun schedule() = SpamListRefreshJob.schedule(context, store.lists.value.isNotEmpty())
+
+    SpamListsSection(
+        lists = lists,
+        homeCountryCode = homeCode,
+        onAccept = { offer ->
+            background {
+                store.add(offer)?.let {
+                    schedule()
+                    store.refresh(it.id)
+                }
+            }
+        },
+        onSetBlock = { id, block -> background { store.setBlock(id, block) } },
+        onUpdateNow = { id -> background { store.refresh(id, acceptSmaller = true) } },
+        onRemove = { id ->
+            background {
+                store.remove(id)
+                schedule()
+            }
+        },
+    )
+}
 
 /**
  * Spam-number lists the user picked (#958). Choosing one opens the terms step;
@@ -56,7 +97,7 @@ internal fun SpamListsSection(
                     offer.covers?.let { Note(stringResource(it)) }
                     offer.canadianNumbers?.let { Note(pluralStringResource(R.plurals.spam_list_canadian, it, it)) }
                 }
-                TextButton(onClick = { asking = offer }) { Text(stringResource(R.string.spam_list_add)) }
+                TextButton(onClick = { asking = offer }, modifier = Modifier.testTag("spam_list_add_${offer.name}")) { Text(stringResource(R.string.spam_list_add)) }
             }
         }
         val typed = SpamListCatalog.fromAddress(address, homeCountryCode)
@@ -65,9 +106,9 @@ internal fun SpamListsSection(
             onValueChange = { address = it },
             label = { Text(stringResource(R.string.spam_list_address)) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("spam_list_address"),
         )
-        OutlinedButton(onClick = { asking = typed }, enabled = typed != null) {
+        OutlinedButton(onClick = { asking = typed }, enabled = typed != null, modifier = Modifier.testTag("spam_list_add_address")) {
             Text(stringResource(R.string.spam_list_add_address))
         }
     }
@@ -88,6 +129,7 @@ internal fun SpamListsSection(
 @Composable
 private fun TermsStep(offer: SpamListOffer, onDismiss: () -> Unit, onAccept: () -> Unit) {
     val browser = LocalUriHandler.current
+    var opened by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(offer.name) },
@@ -95,13 +137,13 @@ private fun TermsStep(offer: SpamListOffer, onDismiss: () -> Unit, onAccept: () 
             Column {
                 Text(stringResource(R.string.spam_list_terms_explained))
                 offer.license?.let { Note(stringResource(R.string.spam_list_license, it)) }
-                TextButton(onClick = { runCatching { browser.openUri(offer.termsUrl) } }) {
+                TextButton(onClick = { opened = runCatching { browser.openUri(offer.termsUrl) }.isSuccess || opened }, modifier = Modifier.testTag("spam_list_open_terms")) {
                     Text(stringResource(R.string.spam_list_open_terms))
                 }
                 Note(offer.termsUrl)
             }
         },
-        confirmButton = { TextButton(onClick = onAccept) { Text(stringResource(R.string.spam_list_accept)) } },
+        confirmButton = { TextButton(onClick = onAccept, enabled = opened, modifier = Modifier.testTag("spam_list_accept")) { Text(stringResource(R.string.spam_list_accept)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
@@ -129,8 +171,8 @@ private fun SubscribedList(
         val accepted = DateUtils.getRelativeTimeSpanString(list.termsAcceptedMs).toString()
         Note(stringResource(R.string.spam_list_accepted, accepted))
         Row {
-            TextButton(onClick = { onUpdateNow(list.id) }) { Text(stringResource(R.string.spam_list_update)) }
-            TextButton(onClick = { onRemove(list.id) }) { Text(stringResource(R.string.spam_list_remove)) }
+            TextButton(onClick = { onUpdateNow(list.id) }, modifier = Modifier.testTag("spam_list_update_${list.offer.name}")) { Text(stringResource(R.string.spam_list_update)) }
+            TextButton(onClick = { onRemove(list.id) }, modifier = Modifier.testTag("spam_list_remove_${list.offer.name}")) { Text(stringResource(R.string.spam_list_remove)) }
         }
     }
 }

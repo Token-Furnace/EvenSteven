@@ -24,7 +24,8 @@ package org.evensteven.phone.screening
  *  9. contact lookup missing/error -> allow (fail open)
  * 10. unsaved/unknown -> silent reject only when explicitly opted in
  * 11. foreign prefix -> reject
- * 12. otherwise -> allow (ring)
+ * 12. on a spam list the user set to block -> reject
+ *     otherwise -> allow (ring)
  * 13. evaluation deadline reached (elapsed >= budget) -> allow (fail open)
  */
 data class ScreeningConfig(
@@ -62,6 +63,8 @@ data class IncomingCall(
     val homeCountry: String? = null,
     /** True while [EmergencyCallbackWindow] is open. */
     val afterEmergencyCall: Boolean = false,
+    /** True when a list the user set to block names this number. */
+    val onBlockingSpamList: Boolean = false,
 )
 
 /**
@@ -115,7 +118,7 @@ sealed interface KeywordMatch {
 
 enum class KeywordAction { SILENT_REJECT, REJECT_TO_FOLDER }
 
-enum class RejectReason { EXPLICIT_DENY, UNKNOWN, WITHHELD, FOREIGN, SCAM_CODE }
+enum class RejectReason { EXPLICIT_DENY, UNKNOWN, WITHHELD, FOREIGN, SCAM_CODE, SPAM_LIST }
 
 sealed interface ScreeningDecision {
     data object AllowRing : ScreeningDecision
@@ -178,8 +181,7 @@ object ScreeningRules {
         val denyMatch = config.explicitDeny.any { canonicalNumber(normalize(it)) == canonicalDigits }
         if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
 
-        val allowMatch = config.explicitAllow.any { canonicalNumber(normalize(it)) == canonicalDigits }
-        if (allowMatch) return ScreeningDecision.AllowRing
+        if (isAllowed(normalized, config)) return ScreeningDecision.AllowRing
 
         when (call.identity) {
             is CallerIdentity.Saved -> return ScreeningDecision.AllowRing
@@ -208,8 +210,15 @@ object ScreeningRules {
                 return ScreeningDecision.Reject(RejectReason.FOREIGN)
             }
         }
+        if (call.onBlockingSpamList) return ScreeningDecision.Reject(RejectReason.SPAM_LIST)
 
         return ScreeningDecision.AllowRing
+    }
+
+    /** True when the user put this number on the allowed list. */
+    fun isAllowed(number: String, config: ScreeningConfig): Boolean {
+        val canonicalDigits = canonicalNumber(normalize(number))
+        return config.explicitAllow.any { canonicalNumber(normalize(it)) == canonicalDigits }
     }
 
     /**

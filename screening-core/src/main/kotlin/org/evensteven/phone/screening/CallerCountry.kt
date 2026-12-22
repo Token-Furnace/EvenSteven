@@ -117,6 +117,10 @@ object CallerCountry {
         return (4 downTo 1).firstNotNullOfOrNull { countryByPrefix[digits.take(it)] }
     }
 
+    /** "1" when [homeCountry] uses the North American plan, else null. */
+    fun plusOneOrNull(homeCountry: String?): String? =
+        "1".takeIf { homeCountry?.uppercase() in northAmericanPlan }
+
     /** Digits after the `+` of the full international number, or null. */
     internal fun internationalDigits(number: String?, homeCountry: String?): String? {
         val normalized = ScreeningRules.normalize(number)

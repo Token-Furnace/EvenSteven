@@ -153,6 +153,7 @@ fun featureActionLabelRes(key: String): Int = when (key) {
 fun blockReasonLabelRes(reason: String?): Int? = when (reason) {
     RejectReason.WITHHELD.name -> R.string.screening_reason_withheld
     RejectReason.FOREIGN.name -> R.string.screening_reason_country
+    RejectReason.SPAM_LIST.name -> R.string.screening_reason_spam_list
     RejectReason.SCAM_CODE.name -> R.string.screening_reason_scam
     RejectReason.EXPLICIT_DENY.name -> R.string.screening_reason_number
     RejectReason.UNKNOWN.name -> R.string.screening_reason_contacts

@@ -103,6 +103,8 @@ import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.spamlist.spamListHit
+import org.evensteven.phone.spamlist.spamWarning
 import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
 import org.evensteven.phone.routing.AndroidEmergencyDetector
@@ -3390,6 +3392,7 @@ class UnifiedCallCoordinator(
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
+            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number)),
             // #50: seed negotiated-unknown (NONE), never desired config
             // (the #49 snapshot carries the pinned DESIRED mode for policy;
             // this field is negotiated state, overwritten only on Forward).
@@ -3440,6 +3443,7 @@ class UnifiedCallCoordinator(
                 identityOf = { screeningIdentity(appContext, it) },
                 homeCountry = homeCountry(appContext),
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
+                onBlockingSpamList = spamListHit(appContext, phoneNumber)?.block == true,
             )
         )
     }

@@ -6,6 +6,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,8 +55,19 @@ internal class SpamListStore(
     @Volatile
     private var numbers: Map<String, SpamList> = emptyMap()
 
+    private val loaded = CountDownLatch(1)
+
+    /** Waits until [load] has finished, at most [timeoutMs]. */
+    fun awaitLoaded(timeoutMs: Long): Boolean = loaded.await(timeoutMs, TimeUnit.MILLISECONDS)
+
+    fun load() = try {
+        readSaved()
+    } finally {
+        loaded.countDown()
+    }
+
     @Synchronized
-    fun load() {
+    private fun readSaved() {
         val saved = runCatching { JSONArray(index().readText()) }.getOrNull() ?: return
         val lists = (0 until saved.length()).mapNotNull { runCatching { fromJson(saved.getJSONObject(it)) }.getOrNull() }
         numbers = lists.mapNotNull { list ->

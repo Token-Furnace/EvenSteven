@@ -559,6 +559,7 @@
     <string name="spam_list_error_large">The list is too large. Any earlier copy is still used.</string>
     <string name="spam_list_error_unreadable">The download was not a readable number list. Any earlier copy is still used.</string>
     <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Update now to accept it.</string>
+    <string name="screening_reason_spam_list">Blocked: on a spam list</string>
     <string name="spam_warning">Possible spam: on the list %1$s</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d Canadian number when we checked</item>
