@@ -11,6 +11,8 @@ import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.ComponentActivity
 import android.os.Handler
 import android.os.Looper
@@ -1182,47 +1184,51 @@ private fun EvenStevenMainScreen(
             // Slice 9: fontScale >= 1.2f also compacts (360dp/1.3 "Messages"
             // ellipsized); 1.15-1.19 residual accepted.
             BoxWithConstraints {
-                val compactNav = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
-                val labelMaxLines = if (compactNav) 2 else 1
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        modifier = Modifier.testTag("main_tab_favorites"),
-                        icon = { Icon(Icons.Rounded.Star, contentDescription = null) },
-                        label = { Text(stringResource(R.string.tab_favorites), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        modifier = Modifier.testTag("main_tab_recents"),
-                        icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
-                        label = { Text(stringResource(R.string.tab_recents), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        modifier = Modifier.testTag("main_tab_contacts"),
-                        icon = { Icon(Icons.Rounded.People, contentDescription = null) },
-                        label = { Text(stringResource(R.string.tab_contacts), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        modifier = Modifier.testTag("main_tab_messages"),
-                        icon = {
-                            BadgedBox(
-                                badge = {
-                                    if (totalUnreadMessages > 0) {
-                                        Badge { Text(totalUnreadMessages.coerceAtMost(99).toString()) }
+                // #983: cap the label scale so each tab name stays on one line.
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, navLabelFontScale(density.fontScale))
+                ) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        NavigationBarItem(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            modifier = Modifier.testTag("main_tab_favorites"),
+                            icon = { Icon(Icons.Rounded.Star, contentDescription = null) },
+                            label = { Text(stringResource(R.string.tab_favorites), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            modifier = Modifier.testTag("main_tab_recents"),
+                            icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
+                            label = { Text(stringResource(R.string.tab_recents), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 2,
+                            onClick = { selectedTab = 2 },
+                            modifier = Modifier.testTag("main_tab_contacts"),
+                            icon = { Icon(Icons.Rounded.People, contentDescription = null) },
+                            label = { Text(stringResource(R.string.tab_contacts), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 3,
+                            onClick = { selectedTab = 3 },
+                            modifier = Modifier.testTag("main_tab_messages"),
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (totalUnreadMessages > 0) {
+                                            Badge { Text(totalUnreadMessages.coerceAtMost(99).toString()) }
+                                        }
                                     }
+                                ) {
+                                    Icon(Icons.Rounded.ChatBubble, contentDescription = null)
                                 }
-                            ) {
-                                Icon(Icons.Rounded.ChatBubble, contentDescription = null)
-                            }
-                        },
-                        label = { Text(stringResource(R.string.tab_messages), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
-                    )
+                            },
+                            label = { Text(stringResource(R.string.tab_messages), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
                 }
             }
         }
@@ -1829,3 +1835,5 @@ private fun EvenStevenMainScreen(
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+/** #983: largest font scale at which four tab labels fit a 360 dp screen. */
+internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost(1.15f)
