@@ -488,7 +488,11 @@
     <string name="screening_allow_number">Salli numero</string>
     <string name="screening_blocked_title">Estetyt numerot</string>
     <string name="screening_allowed_title">Sallitut numerot</string>
-    <string name="screening_disclaimer">Suodattaa SIP-puhelut ja matkapuhelut, jotka Android välittää EvenStevenille. Puhelut voivat silti soida, jos yhteystietojen käyttöoikeus, suodatusrooli tai soittajan tiedot puuttuvat. Vain yhteystiedot koskee matkapuheluita. Lähteviä puheluita ei suodateta. Hätäpuhelun jälkeen kaikki puhelut soivat 48 tunnin ajan.</string>
+    <string name="screening_disclaimer">Suodattaa SIP-puhelut ja matkapuhelut, jotka Android välittää EvenStevenille.\nPuhelut voivat silti soida, jos yhteystietojen käyttöoikeus, suodatusrooli tai soittajan tiedot puuttuvat.\nVain yhteystiedot koskee matkapuheluita.\nLähteviä puheluita ei suodateta.\nHätäpuhelun jälkeen kaikki puhelut soivat 48 tunnin ajan.</string>
+    <string name="screening_role_missing">Matkapuheluja ei vielä seulota.</string>
+    <string name="screening_countries_none">Maita ei löytynyt</string>
+    <string name="screening_countries_show">Näytä maat: %1$s</string>
+    <string name="screening_countries_hide">Piilota maat: %1$s</string>
     <string name="screening_countries_title">Maat, joista saa soittaa</string>
     <string name="screening_countries_everywhere">Kaikkialta</string>
     <string name="screening_countries_custom">Mukautettu</string>

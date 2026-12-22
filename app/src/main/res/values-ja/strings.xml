@@ -482,7 +482,11 @@
     <string name="screening_allow_number">番号を許可</string>
     <string name="screening_blocked_title">ブロックした番号</string>
     <string name="screening_allowed_title">許可した番号</string>
-    <string name="screening_disclaimer">SIP 通話と、Android が EvenSteven に渡すモバイル通話をスクリーニングします。連絡先へのアクセス、スクリーニングの役割、発信者情報が利用できない場合は着信することがあります。「連絡先のみ」はモバイル通話に適用されます。発信はスクリーニングされません。緊急通報後の48時間はすべての着信が鳴ります。</string>
+    <string name="screening_disclaimer">SIP 通話と、Android が EvenSteven に渡すモバイル通話をスクリーニングします。\n連絡先へのアクセス、スクリーニングの役割、発信者情報が利用できない場合は着信することがあります。\n「連絡先のみ」はモバイル通話に適用されます。\n発信はスクリーニングされません。\n緊急通報後の48時間はすべての着信が鳴ります。</string>
+    <string name="screening_role_missing">携帯電話の着信はまだ判定されていません。</string>
+    <string name="screening_countries_none">国が見つかりません</string>
+    <string name="screening_countries_show">%1$sの国を表示</string>
+    <string name="screening_countries_hide">%1$sの国を非表示</string>
     <string name="screening_countries_title">着信を許可する国</string>
     <string name="screening_countries_everywhere">すべての国</string>
     <string name="screening_countries_custom">カスタム</string>

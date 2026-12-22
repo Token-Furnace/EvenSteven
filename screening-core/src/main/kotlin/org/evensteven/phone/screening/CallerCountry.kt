@@ -190,6 +190,29 @@ object SipCaller {
             bare.substringAfter('@').substringBefore(':').equals("anonymous.invalid", ignoreCase = true)
     }
 
+    /**
+     * What the screening rules see of a SIP caller. Both engines pass only the
+     * user part of the From address as [address].
+     */
+    fun incomingCall(
+        address: String,
+        displayName: String,
+        identityOf: (String) -> CallerIdentity,
+        homeCountry: String?,
+        afterEmergencyCall: Boolean,
+    ): IncomingCall {
+        val hidden = isAnonymous(address) ||
+            (address.isBlank() && displayName.equals("Anonymous", ignoreCase = true))
+        val number = phoneNumber(address)
+        return IncomingCall(
+            number = number,
+            presentation = if (hidden) CallerPresentation.WITHHELD else CallerPresentation.ALLOWED,
+            identity = number?.let(identityOf) ?: CallerIdentity.ContactsUnavailable,
+            homeCountry = homeCountry,
+            afterEmergencyCall = afterEmergencyCall,
+        )
+    }
+
     /** The phone number in a SIP address, or null for names such as `alice`. */
     fun phoneNumber(address: String?): String? =
         bareAddress(address).substringBefore('@').takeIf { user ->

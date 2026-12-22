@@ -488,7 +488,11 @@
     <string name="screening_allow_number">Luba number</string>
     <string name="screening_blocked_title">Blokeeritud numbrid</string>
     <string name="screening_allowed_title">Lubatud numbrid</string>
-    <string name="screening_disclaimer">Kontrollib SIP-kõnesid ja mobiilikõnesid, mille Android EvenStevenile edastab. Kõned võivad siiski heliseda, kui kontaktide juurdepääs, kontrollimise roll või helistaja andmed pole saadaval. Ainult kontaktid kehtib mobiilikõnedele. Väljuvaid kõnesid ei kontrollita. Pärast hädaabikõnet helisevad 48 tundi kõik kõned.</string>
+    <string name="screening_disclaimer">Kontrollib SIP-kõnesid ja mobiilikõnesid, mille Android EvenStevenile edastab.\nKõned võivad siiski heliseda, kui kontaktide juurdepääs, kontrollimise roll või helistaja andmed pole saadaval.\nAinult kontaktid kehtib mobiilikõnedele.\nVäljuvaid kõnesid ei kontrollita.\nPärast hädaabikõnet helisevad 48 tundi kõik kõned.</string>
+    <string name="screening_role_missing">Mobiilikõnesid veel ei filtreerita.</string>
+    <string name="screening_countries_none">Riike ei leitud</string>
+    <string name="screening_countries_show">Näita riike: %1$s</string>
+    <string name="screening_countries_hide">Peida riigid: %1$s</string>
     <string name="screening_countries_title">Riigid, mis võivad heliseda</string>
     <string name="screening_countries_everywhere">Kõikjal</string>
     <string name="screening_countries_custom">Kohandatud</string>

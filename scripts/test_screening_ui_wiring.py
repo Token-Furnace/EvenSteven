@@ -26,11 +26,11 @@ UI_FILES = {
 BASE = "1a34cee"  # stacked #36 base this UI branch builds on
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 DISCLAIMER = (
-    "Screens SIP calls, and cellular calls Android delivers to EvenSteven. "
-    "Calls may still ring when contacts access, the screening role, or "
-    "caller details are unavailable. Contacts only applies to cellular calls. "
-    "Outgoing calls are not screened. All calls ring for 48 hours after an "
-    "emergency call."
+    r"Screens SIP calls, and cellular calls that Android passes to EvenSteven.\n"
+    r"Calls may still ring when contacts access, the screening role, or "
+    r"caller details are unavailable.\nContacts only applies to cellular calls.\n"
+    r"Outgoing calls are not screened.\nAll calls ring for 48 hours after an "
+    r"emergency call."
 )
 
 

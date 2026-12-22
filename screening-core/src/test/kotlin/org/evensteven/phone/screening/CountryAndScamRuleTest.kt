@@ -68,4 +68,23 @@ class CountryAndScamRuleTest {
             coordinator.sipBlockReason(IncomingCall(null, CallerPresentation.WITHHELD)),
         )
     }
+
+    /** The inputs as the SIP engines deliver them: From user part, and name falling back to it. */
+    @Test fun `hidden and shown SIP callers from engine inputs`() {
+        val noRole = object : RoleSnapshotSource {
+            override fun snapshot(nowMs: Long): RoleSnapshot = error("SIP must not read the role")
+        }
+        fun reason(address: String, name: String, config: ScreeningConfig) =
+            ScreeningCoordinator(noRole, { config }, { 0L }).sipBlockReason(
+                SipCaller.incomingCall(address, name, { CallerIdentity.Unsaved }, "CA", false)
+            )
+        val strict = ScreeningConfig(enabled = true, rejectWithheld = true, allowedCountries = setOf("CA"))
+        assertEquals(RejectReason.WITHHELD, reason("anonymous", "Anonymous", strict))
+        assertEquals(RejectReason.WITHHELD, reason("", "Anonymous", strict))
+        assertEquals(RejectReason.FOREIGN, reason("+442079460000", "Anonymous", strict))
+        assertEquals(null, reason("9025550100", "Anonymous", strict))
+        assertEquals(null, reason("alice", "alice", strict))
+        assertEquals(null, reason("anonymous", "Anonymous", strict.copy(rejectWithheld = false)))
+        assertEquals(null, reason("anonymous", "Anonymous", strict.copy(enabled = false)))
+    }
 }

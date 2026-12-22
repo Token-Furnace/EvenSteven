@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -108,5 +109,30 @@ class CountryPickerDialogTest {
 
     private companion object {
         val FIXED = setOf("country_picker_save", "country_picker_close")
+    }
+}
+
+class CountryPickerRestoreTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    @Test
+    fun unsavedTicksSurviveRecreation() {
+        var saved: CountryChoice? = null
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
+            MaterialTheme {
+                CountryPickerDialog(
+                    initial = CountryChoice.fromStored(emptySet(), blockScamCodes = false, exceptions = emptySet()),
+                    homeCountry = "CA",
+                    onSave = { saved = it },
+                    onDismiss = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("country_picker_preset_1").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag("country_picker_save").performClick()
+        assertEquals(CANADA_AND_US, saved!!.countries)
     }
 }

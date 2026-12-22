@@ -513,7 +513,11 @@
     <string name="screening_allow_number">Разрешить номер</string>
     <string name="screening_blocked_title">Заблокированные номера</string>
     <string name="screening_allowed_title">Разрешённые номера</string>
-    <string name="screening_disclaimer">Фильтрует звонки SIP и мобильные звонки, которые Android передаёт в EvenSteven. Звонки всё равно могут звонить, если недоступны контакты, роль фильтрации или сведения о звонящем. «Только контакты» действует для мобильных звонков. Исходящие звонки не фильтруются. После экстренного вызова 48 часов проходят все звонки.</string>
+    <string name="screening_disclaimer">Фильтрует звонки SIP и мобильные звонки, которые Android передаёт в EvenSteven.\nЗвонки всё равно могут звонить, если недоступны контакты, роль фильтрации или сведения о звонящем.\n«Только контакты» действует для мобильных звонков.\nИсходящие звонки не фильтруются.\nПосле экстренного вызова 48 часов проходят все звонки.</string>
+    <string name="screening_role_missing">Сотовые вызовы пока не фильтруются.</string>
+    <string name="screening_countries_none">Страны не найдены</string>
+    <string name="screening_countries_show">Показать страны: %1$s</string>
+    <string name="screening_countries_hide">Скрыть страны: %1$s</string>
     <string name="screening_countries_title">Страны, из которых можно звонить</string>
     <string name="screening_countries_everywhere">Все страны</string>
     <string name="screening_countries_custom">Свой выбор</string>

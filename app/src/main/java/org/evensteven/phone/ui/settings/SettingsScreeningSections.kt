@@ -1,8 +1,6 @@
 package org.evensteven.phone.ui.settings
 
-import org.evensteven.phone.telecom.homeCountry
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,7 +74,9 @@ internal fun ScreeningSettingsSection(
     onSetScreeningRejectUnknown: (Boolean) -> Unit,
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
-    onSetScreeningCountries: (CountryChoice) -> Unit
+    onPickCountries: () -> Unit,
+    roleMissing: Boolean = false,
+    onRequestScreeningRole: () -> Unit = {},
 ) {
     var numberText by remember { mutableStateOf("") }
 
@@ -127,6 +127,18 @@ internal fun ScreeningSettingsSection(
         onCheckedChange = onSetScreeningEnabled
     )
 
+    // Said next to the switch: the role card is far up the sheet (#957).
+    if (state.enabled && roleMissing) {
+        Text(
+            text = stringResource(R.string.screening_role_missing),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error
+        )
+        TextButton(onClick = onRequestScreeningRole, modifier = Modifier.testTag("screening_role_missing_action")) {
+            Text(stringResource(R.string.screening_role_action))
+        }
+    }
+
     Text(
         text = stringResource(R.string.screening_disclaimer),
         style = MaterialTheme.typography.bodySmall,
@@ -147,11 +159,10 @@ internal fun ScreeningSettingsSection(
             checked = state.rejectWithheld,
             onCheckedChange = onSetScreeningRejectWithheld
         )
-        var pickingCountries by remember { mutableStateOf(false) }
         Column(
             Modifier
                 .fillMaxWidth()
-                .clickable { pickingCountries = true }
+                .clickable(onClick = onPickCountries)
                 .testTag("screening_countries_row")
                 .padding(vertical = 10.dp)
         ) {
@@ -162,21 +173,6 @@ internal fun ScreeningSettingsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (pickingCountries) {
-            val context = LocalContext.current
-            CountryPickerDialog(
-                initial = CountryChoice.fromStored(
-                    state.allowedCountries, state.rejectScamCodes, state.scamCodeExceptions
-                ),
-                homeCountry = remember(context) { homeCountry(context) },
-                onSave = {
-                    onSetScreeningCountries(it)
-                    pickingCountries = false
-                },
-                onDismiss = { pickingCountries = false }
-            )
-        }
-
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = numberText,

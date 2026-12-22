@@ -488,7 +488,11 @@
     <string name="screening_allow_number">نومۇرغا يول قويۇش</string>
     <string name="screening_blocked_title">توسۇلغان نومۇرلار</string>
     <string name="screening_allowed_title">يول قويۇلغان نومۇرلار</string>
-    <string name="screening_disclaimer">SIP چاقىرىقلىرى ۋە Android EvenSteven غا يەتكۈزگەن كۆچمە چاقىرىقلارنى سۈزىدۇ. ئالاقىداش زىيارىتى، سۈزۈش رولى ياكى چاقىرغۇچى ئۇچۇرى بولمىسا چاقىرىقلار يەنىلا جىرىڭلىشى مۇمكىن. «پەقەت ئالاقىداشلار» كۆچمە چاقىرىقلارغىلا قوللىنىلىدۇ. چىققان چاقىرىقلار سۈزۈلمەيدۇ. جىددىي چاقىرىقتىن كېيىن 48 سائەت ھەممە چاقىرىق جىرىڭلايدۇ.</string>
+    <string name="screening_disclaimer">SIP چاقىرىقلىرى ۋە Android EvenSteven غا يەتكۈزگەن كۆچمە چاقىرىقلارنى سۈزىدۇ.\nئالاقىداش زىيارىتى، سۈزۈش رولى ياكى چاقىرغۇچى ئۇچۇرى بولمىسا چاقىرىقلار يەنىلا جىرىڭلىشى مۇمكىن.\n«پەقەت ئالاقىداشلار» كۆچمە چاقىرىقلارغىلا قوللىنىلىدۇ.\nچىققان چاقىرىقلار سۈزۈلمەيدۇ.\nجىددىي چاقىرىقتىن كېيىن 48 سائەت ھەممە چاقىرىق جىرىڭلايدۇ.</string>
+    <string name="screening_role_missing">يانفون چاقىرىقلىرى تېخى سۈزۈلمىدى.</string>
+    <string name="screening_countries_none">دۆلەت تېپىلمىدى</string>
+    <string name="screening_countries_show">%1$s دىكى دۆلەتلەرنى كۆرسەت</string>
+    <string name="screening_countries_hide">%1$s دىكى دۆلەتلەرنى يوشۇر</string>
     <string name="screening_countries_title">جىرىڭلىسا بولىدىغان دۆلەتلەر</string>
     <string name="screening_countries_everywhere">ھەممە دۆلەت</string>
     <string name="screening_countries_custom">ئىختىيارى</string>

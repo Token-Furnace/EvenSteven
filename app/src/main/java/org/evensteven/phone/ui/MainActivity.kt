@@ -519,9 +519,12 @@ private fun EvenStevenMainScreen(
     // Independent CALL_SCREENING role (#35): on return ONLY re-read the
     // screening role state. Never request call-log permissions and never
     // refresh dialer/SIM state here - those belong to the dialer launcher.
+    var screeningRoleDenied by remember { mutableStateOf(false) }
     val screeningRoleLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
+        // Android answers a repeatedly denied request at once, with no dialog (#957).
+        screeningRoleDenied = result.resultCode != android.app.Activity.RESULT_OK
         screeningRoleAction =
             decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
     }
@@ -710,7 +713,8 @@ private fun EvenStevenMainScreen(
             // call-log side effects.
             when (decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))) {
                 ScreeningRoleAction.REQUEST_SCREENING ->
-                    DefaultDialerHelper.createRequestCallScreeningRoleIntent(context)?.let { intent ->
+                    (if (screeningRoleDenied) DefaultDialerHelper.createDefaultAppsSettingsIntent()
+                    else DefaultDialerHelper.createRequestCallScreeningRoleIntent(context))?.let { intent ->
                         screeningRoleLauncher.launch(intent)
                     }
                 ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS ->
@@ -1423,6 +1427,8 @@ private fun EvenStevenMainScreen(
                 app.settingsRepository.setScreeningConfig(
                     app.settingsRepository.current.screeningConfig.copy(enabled = enabled)
                 )
+                // Without the role Android never asks us about cellular calls; this is a no-op when held (#957).
+                if (enabled) requestScreeningRole()
             },
             onSetScreeningRejectUnknown = { rejectUnknown ->
                 app.settingsRepository.setScreeningConfig(

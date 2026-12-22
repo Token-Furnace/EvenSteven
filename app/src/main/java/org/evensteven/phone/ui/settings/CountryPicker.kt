@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui.settings
 
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +44,20 @@ data class CountryChoice(
     }
 }
 
+/** Keeps unsaved ticks when Android recreates the screen. */
+@Suppress("UNCHECKED_CAST")
+private val countryChoiceSaver = listSaver<CountryChoice, Any>(
+    save = { listOf(ArrayList(it.countries), it.blockScamCodes, ArrayList(it.scamCodeExceptions)) },
+    restore = {
+        CountryChoice((it[0] as List<String>).toSet(), it[1] as Boolean, (it[2] as List<String>).toSet())
+    },
+)
+
+private val countryGroupsSaver = listSaver<Set<CountryGroup>, String>(
+    save = { groups -> groups.map { it.name } },
+    restore = { names -> names.map(CountryGroup::valueOf).toSet() },
+)
+
 internal val CANADA_AND_US = setOf("CA", "US")
 
 /** Ready-made choices, in display order. Outside Canada and the US, "my country" comes along too. */
@@ -80,9 +96,9 @@ internal fun CountryPickerDialog(
     onSave: (CountryChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var choice by remember { mutableStateOf(initial) }
-    var query by remember { mutableStateOf("") }
-    var expanded by remember { mutableStateOf(emptySet<CountryGroup>()) }
+    var choice by rememberSaveable(stateSaver = countryChoiceSaver) { mutableStateOf(initial) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var expanded by rememberSaveable(stateSaver = countryGroupsSaver) { mutableStateOf(emptySet<CountryGroup>()) }
     val names = remember { CallerCountry.all.associateWith(::regionName) }
     fun tick(codes: Set<String>, on: Boolean) {
         choice = choice.copy(countries = if (on) choice.countries + codes else choice.countries - codes)
@@ -172,6 +188,14 @@ internal fun CountryPickerDialog(
                 }
                 if (query.isNotBlank()) {
                     val found = names.filterValues { it.contains(query.trim(), ignoreCase = true) }
+                    if (found.isEmpty()) {
+                        item(key = "none") {
+                            Text(
+                                stringResource(R.string.screening_countries_none),
+                                Modifier.padding(12.dp).testTag("country_picker_none"),
+                            )
+                        }
+                    }
                     items(found.keys.sortedBy { names[it] }, key = { "found_$it" }) { iso ->
                         TickRow(names.getValue(iso), iso in choice.countries, "country_picker_$iso") { tick(setOf(iso), it) }
                     }
@@ -251,7 +275,10 @@ private fun GroupRow(
             }
         }
         IconButton(onClick = onToggleOpen, modifier = Modifier.testTag("country_picker_open_${group.name.lowercase()}")) {
-            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = name)
+            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = stringResource(
+                if (open) R.string.screening_countries_hide else R.string.screening_countries_show,
+                name,
+            ))
         }
     }
 }

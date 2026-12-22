@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui.settings
 
+import org.evensteven.phone.telecom.homeCountry
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -174,6 +176,8 @@ fun LinesAndSettingsSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Held here, not in the list item: an item that rotation pushes out of view is disposed (#957).
+    var pickingCountries by rememberSaveable { mutableStateOf(false) }
 
     var renamingSim by remember { mutableStateOf<SimLineDescriptor?>(null) }
     var editingSip by remember { mutableStateOf<SipAccount?>(null) }
@@ -527,7 +531,10 @@ fun LinesAndSettingsSheet(
                     onSetScreeningRejectUnknown = onSetScreeningRejectUnknown,
                     onSetScreeningRejectWithheld = onSetScreeningRejectWithheld,
                     onSetScreeningRules = onSetScreeningRules,
-                    onSetScreeningCountries = onSetScreeningCountries
+                    onPickCountries = { pickingCountries = true },
+                    roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
+                        screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
+                    onRequestScreeningRole = onRequestScreeningRole
                 )
             }
 
@@ -652,6 +659,24 @@ fun LinesAndSettingsSheet(
                 }
             }
         }
+    }
+
+    // After the sheet, so that a restored picker's window opens above it.
+    if (pickingCountries) {
+        val context = LocalContext.current
+        CountryPickerDialog(
+            initial = CountryChoice.fromStored(
+                settings.screeningAllowedCountries,
+                settings.screeningRejectScamCodes,
+                settings.screeningScamCodeExceptions
+            ),
+            homeCountry = remember(context) { homeCountry(context) },
+            onSave = {
+                onSetScreeningCountries(it)
+                pickingCountries = false
+            },
+            onDismiss = { pickingCountries = false }
+        )
     }
 
     renamingSim?.let { sim ->

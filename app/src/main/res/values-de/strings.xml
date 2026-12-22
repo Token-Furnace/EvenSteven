@@ -488,7 +488,11 @@
     <string name="screening_allow_number">Nummer zulassen</string>
     <string name="screening_blocked_title">Blockierte Nummern</string>
     <string name="screening_allowed_title">Zugelassene Nummern</string>
-    <string name="screening_disclaimer">Prüft SIP-Anrufe und Mobilanrufe, die Android an EvenSteven liefert. Anrufe können weiterhin klingeln, wenn Kontaktzugriff, die Screening-Rolle oder Anruferdetails nicht verfügbar sind. „Nur Kontakte“ gilt nur für Mobilanrufe. Ausgehende Anrufe werden nicht geprüft. Nach einem Notruf klingeln 48 Stunden lang alle Anrufe.</string>
+    <string name="screening_disclaimer">Prüft SIP-Anrufe und Mobilanrufe, die Android an EvenSteven liefert.\nAnrufe können weiterhin klingeln, wenn Kontaktzugriff, die Screening-Rolle oder Anruferdetails nicht verfügbar sind.\n„Nur Kontakte“ gilt nur für Mobilanrufe.\nAusgehende Anrufe werden nicht geprüft.\nNach einem Notruf klingeln 48 Stunden lang alle Anrufe.</string>
+    <string name="screening_role_missing">Mobilfunkanrufe werden noch nicht gefiltert.</string>
+    <string name="screening_countries_none">Keine Länder gefunden</string>
+    <string name="screening_countries_show">Länder in %1$s anzeigen</string>
+    <string name="screening_countries_hide">Länder in %1$s ausblenden</string>
     <string name="screening_countries_title">Länder, die klingeln dürfen</string>
     <string name="screening_countries_everywhere">Überall</string>
     <string name="screening_countries_custom">Eigene Auswahl</string>
