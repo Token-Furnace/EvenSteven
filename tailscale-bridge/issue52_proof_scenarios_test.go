@@ -3,6 +3,7 @@ package tsbridge
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"net"
 	"strings"
 	"sync/atomic"
@@ -58,7 +59,7 @@ func startIssue52RegistrarServer(t *testing.T, cert tls.Certificate) (addr strin
 // no duplicate call) and every leg arrives via the proxy (no direct
 // signaling, no duplicate SOCKS CONNECT).
 func TestIssue52VerifiedTlsRegistrationDialogInDialogAndDeregistrationOverSocksProxy(t *testing.T) {
-	cert, pool := testCAAndLeafDNS(t, []string{"registrar.example"}, []net.IP{net.ParseIP("127.0.0.1")})
+	cert, pool, _ := testCAAndLeafDNS(t, []string{"registrar.example"}, []net.IP{net.ParseIP("127.0.0.1")})
 	sipAddr, reg, _, closeSip := startIssue52RegistrarServer(t, cert)
 	defer closeSip()
 	_, sipPortStr, _ := net.SplitHostPort(sipAddr)

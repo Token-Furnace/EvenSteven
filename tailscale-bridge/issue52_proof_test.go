@@ -1,8 +1,6 @@
 package tsbridge
 
 import (
-	"bufio"
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,20 +8,17 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
-	"fmt"
-	"io"
 	"math/big"
 	"net"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
 
 // testCAAndLeafDNS issues a leaf valid for the given DNS names and IPs
 // (issue #52 proof: registrar identity binding needs a named endpoint).
-func testCAAndLeafDNS(t *testing.T, dns []string, ips []net.IP) (tls.Certificate, *x509.CertPool) {
+func testCAAndLeafDNS(t *testing.T, dns []string, ips []net.IP) (tls.Certificate, *x509.CertPool, []byte) {
 	t.Helper()
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -79,7 +74,7 @@ func testCAAndLeafDNS(t *testing.T, dns []string, ips []net.IP) (tls.Certificate
 	if !pool.AppendCertsFromPEM(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})) {
 		t.Fatal("CA PEM not appended")
 	}
-	return cert, pool
+	return cert, pool, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
 }
 
 // issue52Registrar counts SIP frames per Call-ID so the proof can assert
@@ -119,7 +114,9 @@ func (r *issue52Registrar) record(frame string) {
 			r.regZero++
 		}
 	case strings.Contains(frame, "INVITE"):
-		r.invites[cid]++
+		if strings.Contains(frame, "CSeq: 1 INVITE") {
+			r.invites[cid]++
+		}
 		if strings.Contains(frame, "CSeq: 2 INVITE") {
 			r.reinvites[cid]++
 		}
