@@ -2609,8 +2609,8 @@ class LinphoneEngine(
      * communication device on Android), then the paired capture device.
      */
     override fun setAudioRoute(key: String?, route: AudioRoute) {
-        cancelBluetoothRetry()
         cancelStaleRouteRetries(key ?: core.currentCall?.let(::keyOf), route)
+        cancelBluetoothRetry()
         applyAudioRoute(key, route, mayRetry = true)
     }
 
