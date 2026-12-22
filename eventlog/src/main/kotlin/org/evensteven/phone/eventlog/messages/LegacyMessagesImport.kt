@@ -9,7 +9,7 @@ import java.util.concurrent.Callable
  * Carries the old plaintext message database over into the encrypted store
  * (#851; Steve, 22 December 2026: "carryover is fine").
  *
- * The caller runs [copy] and [flush], closes and reopens the encrypted store, runs [verify]
+ * The caller runs [copy] and [flush], opens the encrypted store a second time, runs [verify] there
  * and only then [retire]. Until [retire] the old file is only read, so a crash,
  * a full disk or a Keystore failure at any point leaves it for the next start.
  * A repeated [copy] adds nothing twice, because message ids are primary keys.
@@ -71,9 +71,11 @@ object LegacyMessagesImport {
                 source.rawQuery("SELECT seq, source, source_id FROM merged_conv_seq ORDER BY seq", null).use {
                     while (it.moveToNext()) {
                         // Not the DAO: Room gives a zero seq a new number. The old number
-                        // replaces one that was handed out while the import was pending.
+                        // replaces one that was handed out while the import was pending; after
+                        // an earlier import the numbers in use stay.
                         target.execSQL(
-                            "INSERT OR REPLACE INTO merged_conv_seq (seq, source, source_id) VALUES (?,?,?)",
+                            "INSERT OR ${if (append) "IGNORE" else "REPLACE"} INTO merged_conv_seq " +
+                                "(seq, source, source_id) VALUES (?,?,?)",
                             arrayOf<Any>(it.getLong(0) + seqShift, it.getString(1), it.getString(2)),
                         )
                     }
@@ -90,7 +92,7 @@ object LegacyMessagesImport {
         }
     }
 
-    /** Throws unless every old message is in the reopened [store], and those in [added] are identical. */
+    /** Throws unless every old message is in the newly opened [store], and those in [added] are identical. */
     fun verify(old: File, store: VoipMessagesDatabase, added: Set<String>) = withOld(old) { source ->
         val dao = store.voipMessageDao()
         source.messages { _, row ->

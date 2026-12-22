@@ -1,12 +1,14 @@
 package org.evensteven.phone.messaging
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
+import org.evensteven.phone.eventlog.KeyLoad
 import org.evensteven.phone.eventlog.messages.ConversationSeqRow
 import org.evensteven.phone.eventlog.messages.LegacyMessagesImport
 import org.evensteven.phone.eventlog.messages.VoipMessageDao
@@ -91,13 +93,21 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /** True while old texts wait in the old database because their import failed. */
     val legacyImportPending: StateFlow<Boolean> = _legacyImportPending.asStateFlow()
 
+    /** Copied, but the check did not finish: only a full import may open the store again. */
+    private var importUnchecked = false
+    private var lastAutomaticRetryMs = 0L
+
     init {
-        start()
+        start(withImport = true)
     }
 
-    private fun start() {
+    private fun start(withImport: Boolean) {
         openStore()
-        importLegacyStore()
+        if (withImport) {
+            importLegacyStore()
+        } else {
+            _legacyImportPending.value = LegacyMessagesImport.oldFile(appContext).exists()
+        }
         try {
             reconcileInterruptedSipSends()
             refreshConversations()
@@ -108,34 +118,42 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
     }
 
-    /**
-     * Opens the store again after a temporary Keystore or disk failure, so that one
-     * bad moment at launch does not cost every text until the next launch.
-     */
-    fun retryOpen(): Boolean = synchronized(statusLock) {
-        if (dao == null && _storeState.value == VoipMessageStoreState.UNAVAILABLE) start()
-        dao != null
-    }
-
-    /** User action: tries once more to bring the old texts over. */
-    fun retryLegacyImport() {
+    /** User action: opens the store again and brings waiting old texts over. Not on the main thread. */
+    fun retry() {
         synchronized(statusLock) {
-            if (dao == null) return
-            importLegacyStore()
-            refreshConversations()
+            if (_storeState.value == VoipMessageStoreState.UNAVAILABLE) {
+                start(withImport = true)
+            } else if (dao != null) {
+                importLegacyStore()
+                refreshConversations()
+            }
         }
     }
 
     /**
+     * Opens the store again after a temporary Keystore or disk failure, so that one
+     * bad moment at launch does not cost every text until the next launch. Callers may
+     * be on the main thread: at most one try in five seconds, and never the import.
+     */
+    private fun reopen(): Boolean = synchronized(statusLock) {
+        val now = SystemClock.elapsedRealtime()
+        val due = lastAutomaticRetryMs == 0L || now - lastAutomaticRetryMs >= AUTOMATIC_RETRY_MS
+        if (dao == null && due && !importUnchecked && _storeState.value == VoipMessageStoreState.UNAVAILABLE) {
+            lastAutomaticRetryMs = now
+            start(withImport = false)
+        }
+        dao != null
+    }
+
+    /**
      * Brings the texts of the old plaintext database over, then removes that file.
-     * It is removed only after the encrypted store was closed, opened again with the
+     * It is removed only after the encrypted store was opened a second time with the
      * stored key and compared. After any failure the old file stays, this store works
      * without the old texts, and the next start or the user tries again.
      */
     private fun importLegacyStore() {
         val store = database ?: return
         val old = LegacyMessagesImport.oldFile(appContext)
-        var copied = false
         try {
             LegacyMessagesImport.removeRetired(old)
             if (!old.exists()) {
@@ -145,24 +163,26 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             }
             _legacyImportPending.value = true
             val added = LegacyMessagesImport.copy(old, store, append = keyManager.isLegacySettled)
-            copied = true
+            importUnchecked = true
             LegacyMessagesImport.flush(store)
-            store.close()
-            database = null
-            dao = null
-            openStore()
-            val reopened = checkNotNull(database) { "store did not reopen" }
-            LegacyMessagesImport.verify(old, reopened, added)
-            copied = false
-            keyManager.markLegacySettled()
+            // A second connection with the key as stored: this is what the next launch will see.
+            val key = checkNotNull(keyManager.load() as? KeyLoad.Ready) { "stored key does not load" }
+            val second = VoipMessagesDatabase.open(appContext, key.passphrase)
+            try {
+                LegacyMessagesImport.verify(old, second, added)
+            } finally {
+                second.close()
+            }
+            importUnchecked = false
             check(LegacyMessagesImport.retire(old)) { "old database could not be renamed" }
+            keyManager.markLegacySettled()
             _legacyImportPending.value = false
             Log.i(TAG, "old message store imported")
         } catch (e: Exception) {
             Log.w(TAG, "old message store kept, import retries later type=${e.javaClass.simpleName}")
             // Copied but not checked: a text deleted now would come back with the next
             // import, so the store stays closed until a retry gets through.
-            if (copied && _storeState.value == VoipMessageStoreState.OK) disable(e)
+            if (importUnchecked) disable(e)
         }
     }
 
@@ -188,9 +208,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
     }
 
-    /** Closes the store for this process; files stay where they are. */
+    /**
+     * Refuses the store until a retry; files stay where they are. The database object is
+     * not closed, because another thread may be in the middle of a query on it.
+     */
     private fun disable(cause: Throwable) {
-        runCatching { database?.close() }
         database = null
         dao = null
         _storeState.value = VoipMessageStoreState.UNAVAILABLE
@@ -209,14 +231,14 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /** False while the store is quarantined, unavailable or closed: nothing new can be kept. */
-    val isWritable: Boolean get() = dao != null || retryOpen()
+    val isWritable: Boolean get() = dao != null || reopen()
 
     /**
      * The DAO for a mutating operation, or null with a category-only refusal log
      * while the store is quarantined/closed. Never logs content.
      */
     private fun writableDao(op: String): VoipMessageDao? {
-        if (dao == null) retryOpen()
+        if (dao == null) reopen()
         val current = dao
         if (current == null) Log.w(TAG, "message store write refused category=quarantined op=$op")
         return current
@@ -248,7 +270,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 providerPrefs.all.keys.filter { it.startsWith("cursor:") || it.startsWith("history:") }.forEach(::remove)
             }.apply()
             _storeState.value = VoipMessageStoreState.OK
-            start()
+            start(withImport = true)
         }
         Log.i(TAG, "message store reset category=explicit state=${_storeState.value}")
     }
@@ -318,16 +340,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) {
-        // Quarantined store: refuse with the right category instead of
+        // An unavailable store refuses with the right category (writableDao) instead of
         // misdiagnosing the unreadable row as "not inserted yet".
-        if (dao == null) {
-            Log.w(TAG, "message status refused category=quarantined")
-            return
-        }
         // read -> decide -> write stays inside one lock: two concurrent
         // terminal callbacks for the same id must not both act on the same
         // pre-write row and let the last write win (first terminal wins).
         val changed = synchronized(statusLock) {
+            if (writableDao("status") == null) return
             val row = getMessage(messageId)
             if (row == null) {
                 // A late FAILED (or any status) callback for an untracked id
@@ -425,7 +444,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     override fun markThreadRead(threadKey: String) {
-        writableDao("mark_thread_read")?.markThreadRead(threadKey)
+        // The lock keeps this out of a running import check, here and in the deletes.
+        synchronized(statusLock) { writableDao("mark_thread_read")?.markThreadRead(threadKey) }
         refreshConversations()
     }
 
@@ -465,12 +485,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun markProviderHistoryDone(accountId: String) = providerPrefs.edit().putBoolean("history:$accountId", true).apply()
 
     override fun deleteMessage(messageId: String) {
-        writableDao("delete_message")?.deleteById(messageId)
+        synchronized(statusLock) { writableDao("delete_message")?.deleteById(messageId) }
         refreshConversations()
     }
 
     override fun deleteThread(threadKey: String) {
-        writableDao("delete_thread")?.deleteThread(threadKey)
+        synchronized(statusLock) { writableDao("delete_thread")?.deleteThread(threadKey) }
         refreshConversations()
     }
 
@@ -491,7 +511,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             }
         }
         if (updates.isEmpty()) return
-        database?.runInTransaction {
+        synchronized(statusLock) { database }?.runInTransaction {
             updates.forEach { (id, canonical, newKey) ->
                 dao.updateThreadIdentity(id, canonical, newKey)
             }
@@ -588,6 +608,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
         /** Early engine callbacks held for a row insert; bounded on purpose. */
         private const val MAX_PENDING_STATUS_UPDATES = 64
+        private const val AUTOMATIC_RETRY_MS = 5_000L
 
         // Threading policy lives in :core-messaging (#18); these wrappers keep
         // existing callers and the stored thread-key format unchanged.

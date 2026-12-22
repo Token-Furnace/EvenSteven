@@ -11,9 +11,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageStoreState
@@ -28,9 +35,9 @@ fun WithMessageStoreNotice(repository: VoipMessageRepository, content: @Composab
             state == VoipMessageStoreState.QUARANTINED ->
                 Notice(R.string.msg_store_closed, R.string.msg_store_start_fresh) { repository.resetQuarantined() }
             state == VoipMessageStoreState.UNAVAILABLE ->
-                Notice(R.string.msg_store_closed, R.string.retry_button) { repository.retryOpen() }
+                Notice(R.string.msg_store_closed, R.string.retry_button) { repository.retry() }
             oldPending ->
-                Notice(R.string.msg_store_old_pending, R.string.retry_button) { repository.retryLegacyImport() }
+                Notice(R.string.msg_store_old_pending, R.string.retry_button) { repository.retry() }
         }
         Box(Modifier.weight(1f)) { content() }
     }
@@ -38,8 +45,20 @@ fun WithMessageStoreNotice(repository: VoipMessageRepository, content: @Composab
 
 @Composable
 private fun Notice(text: Int, action: Int, onAction: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(stringResource(text), Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp))
-        TextButton(onClick = onAction, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(action)) }
+        val start: () -> Unit = {
+            busy = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { onAction() }
+                } finally {
+                    busy = false
+                }
+            }
+        }
+        TextButton(onClick = start, enabled = !busy, modifier = Modifier.padding(horizontal = 4.dp)) { Text(stringResource(action)) }
     }
 }
