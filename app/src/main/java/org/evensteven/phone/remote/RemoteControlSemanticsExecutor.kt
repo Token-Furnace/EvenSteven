@@ -21,11 +21,13 @@ import androidx.compose.ui.text.AnnotatedString
  * the API cannot either. KEY actions go through the normal Android key
  * pipeline ([View.dispatchKeyEvent]) to the focused view/activity.
  * SWIPE (headless-scroll fallback) pages the fromRef container through
- * the same semantics surface: PageDown/PageUp when the node exposes them,
+ * the same semantics surface: PageDown/PageUp (vertical) or
+ * PageLeft/PageRight (horizontal) when the node exposes them,
  * else ScrollBy (see [dispatchSwipe] for the direction mapping).
  *
  * Must be called on the main thread (semantics tree + key dispatch).
- * Public Compose 1.7 surface only (verified against the 1.7.5 jar:
+ * Public Compose surface only (verified against the 1.7.5 jar originally;
+ * re-verified by compile under BOM 2026.06.01 / ui 1.11.4 after #861:
  * `SemanticsActions.OnClick` is `AccessibilityAction<() -> Boolean>`,
  * `SetText` is `AccessibilityAction<(AnnotatedString) -> Boolean>`).
  */
@@ -90,15 +92,17 @@ object RemoteControlSemanticsExecutor {
      * fold (content-forward), mirroring touch scroll:
      *   "up"    finger up    -> content forward  : PageDown,  fallback ScrollBy(0f, +page)
      *   "down"  finger down  -> content backward : PageUp,   fallback ScrollBy(0f, -page)
-     *   "left"  finger left  -> content forward right : ScrollBy(+page, 0f)
-     *   "right" finger right -> content backward left : ScrollBy(-page, 0f)
+     *   "left"  finger left  -> content forward right : PageRight, fallback ScrollBy(+page, 0f)
+     *   "right" finger right -> content backward left : PageLeft,  fallback ScrollBy(-page, 0f)
      * Vertical paging first invokes the accessibility page actions
      * PageDown/PageUp on the fromRef node config; when the node does not
      * expose them (a LazyColumn exposes ScrollBy only — Compose sets
      * pageUp/pageDown on pagers) it falls back to SemanticsActions.ScrollBy
-     * by one viewport-sized page. Horizontal directions have no
-     * PageDown/PageUp equivalent in this fallback, so they scroll via
-     * ScrollBy directly. ScrollBy's own action applies reverseLayout, so
+     * by one viewport-sized page. Horizontal paging mirrors the vertical
+     * order: PageLeft/PageRight primary on the fromRef node config (a
+     * HorizontalPager exposes them — pageLeft pages backward, pageRight
+     * forward), else ScrollBy directly with the signs above unchanged.
+     * ScrollBy's own action applies reverseLayout, so
      * the signs above are content-forward regardless of reverseScrolling;
      * positive y / positive x scroll content forward (Compose ui-test
      * scrolls a below-viewport target with positive deltas).
@@ -148,6 +152,21 @@ object RemoteControlSemanticsExecutor {
     }
 
     private fun scrollHorizontal(node: SemanticsNode, forward: Boolean): SwipeOutcome {
+        val pageAction = (if (forward) {
+            node.config.cfgOrNull(SemanticsActions.PageRight)
+        } else {
+            node.config.cfgOrNull(SemanticsActions.PageLeft)
+        })?.action
+        if (pageAction != null) {
+            // () -> Boolean action; guarded anyway so a throwing handler
+            // (ScrollToIndex-style require) can never crash dispatch.
+            val handled = try {
+                pageAction()
+            } catch (t: Throwable) {
+                false
+            }
+            return handledOf(handled)
+        }
         val scroll = node.config.cfgOrNull(SemanticsActions.ScrollBy)?.action
             ?: return SwipeOutcome.NOT_SCROLLABLE
         val page = viewportPagePx(node) ?: SWIPE_FALLBACK_PAGE_PX
