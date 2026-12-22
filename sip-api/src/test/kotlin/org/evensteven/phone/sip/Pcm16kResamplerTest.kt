@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -168,5 +169,61 @@ class Pcm16kResamplerTest {
         assertEquals(0, resampler.process(sine(100, 48000, 1000.0), offset = 10, count = 0).size)
         // State untouched by the empty calls: a following full call is exact.
         assertEquals(16000, resampler.process(sine(48000, 48000, 1000.0)).size)
+    }
+
+    /**
+     * The windowed-sinc definition, evaluated independently per output
+     * position (no phase table, no streaming carry): the spec the optimized
+     * kernel cache must still implement. Whole input in one call.
+     */
+    private fun referenceWindowedSinc(input: ShortArray, inputRateHz: Int, outputRateHz: Int = 16000): ShortArray {
+        val scale = minOf(1.0, outputRateHz.toDouble() / inputRateHz.toDouble())
+        val zero = 12.0
+        val halfWidth = kotlin.math.ceil(zero / scale).toInt()
+        fun sinc(x: Double) = if (x == 0.0) 1.0 else sin(PI * x) / (PI * x)
+        fun blackman(u: Double) = 0.42 + 0.5 * cos(PI * u) + 0.08 * cos(2.0 * PI * u)
+        val outCount = ((input.size.toLong() * outputRateHz + inputRateHz - 1) / inputRateHz).toInt()
+        return ShortArray(outCount) { m ->
+            val relX = m.toDouble() * inputRateHz / outputRateHz
+            val iStart = maxOf(0, kotlin.math.ceil(relX - halfWidth).toInt())
+            val iEnd = minOf(input.size - 1, kotlin.math.floor(relX + halfWidth).toInt())
+            var sum = 0.0
+            var coeffSum = 0.0
+            for (i in iStart..iEnd) {
+                val d = (relX - i) * scale
+                if (kotlin.math.abs(d) >= zero) continue
+                val coeff = sinc(d) * blackman(d / zero)
+                sum += input[i] * coeff
+                coeffSum += coeff
+            }
+            (if (coeffSum == 0.0) 0.0 else sum / coeffSum)
+                .roundToInt().coerceIn(-32768, 32767).toShort()
+        }
+    }
+
+    @Test
+    fun phaseKernelCacheMatchesTheWindowedSincDefinition() {
+        // Deterministic pseudo-speech: mixed tones plus a sawtooth envelope, so
+        // every tap contributes.
+        val n = 6000
+        val input = ShortArray(n) { i ->
+            val t = i.toDouble()
+            ((sin(2.0 * PI * 440.0 * t / 8000.0) * 3000.0) +
+                (sin(2.0 * PI * 1234.0 * t / 8000.0) * 1500.0) +
+                ((i % 97) - 48) * 40.0).toInt().coerceIn(-32768, 32767).toShort()
+        }
+        for (rate in intArrayOf(8000, 11025, 44100, 48000)) {
+            val optimized = Pcm16kResampler(rate).process(input)
+            val reference = referenceWindowedSinc(input, rate)
+            assertTrue(
+                "rate $rate: size ${optimized.size} vs reference ${reference.size}",
+                kotlin.math.abs(optimized.size - reference.size) <= 1,
+            )
+            var maxDiff = 0
+            for (i in 0 until minOf(optimized.size, reference.size)) {
+                maxDiff = maxOf(maxDiff, kotlin.math.abs(optimized[i] - reference[i]))
+            }
+            assertTrue("rate $rate: max sample difference $maxDiff > 1 LSB", maxDiff <= 1)
+        }
     }
 }

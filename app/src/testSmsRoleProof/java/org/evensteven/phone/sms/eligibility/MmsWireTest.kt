@@ -236,4 +236,46 @@ class MmsWireTest {
         assertTrue(!MmsWire.isUnconfirmedRespStatus(0x80))
         assertTrue(!MmsWire.isUnconfirmedRespStatus(null))
     }
+
+    // ---- D3: bounded reads (Refs #42 #450) ----
+
+    private class CountingStream(private val byte: Int = 65) : java.io.InputStream() {
+        var totalRead = 0L
+        override fun read(): Int { totalRead++; return byte }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            totalRead += len
+            java.util.Arrays.fill(b, off, off + len, byte.toByte())
+            return len
+        }
+    }
+
+    @Test
+    fun readBounded_inCapReturnsExactBytes() {
+        val data = byteArrayOf(1, 2, 3, 4, 5)
+        assertArrayEquals(data, MmsWire.readBounded(java.io.ByteArrayInputStream(data), 5))
+        assertArrayEquals(data, MmsWire.readBounded(java.io.ByteArrayInputStream(data), 100))
+        assertArrayEquals(ByteArray(0), MmsWire.readBounded(java.io.ByteArrayInputStream(ByteArray(0)), 10))
+    }
+
+    @Test
+    fun readBounded_overCapReturnsNullWithoutUnboundedRead() {
+        val stream = CountingStream()
+        assertNull(MmsWire.readBounded(stream, 100))
+        assertEquals("must stop after cap+1 bytes, never drain the stream", 101L, stream.totalRead)
+        assertNull(MmsWire.readBounded(java.io.ByteArrayInputStream(ByteArray(11)), 10))
+    }
+
+    @Test
+    fun readBoundedFile_oversizeReturnsNullAndInCapExact() {
+        val inCap = java.io.File.createTempFile("mms-wire-incap", ".bin")
+        val overCap = java.io.File.createTempFile("mms-wire-overcap", ".bin")
+        try {
+            inCap.writeBytes(byteArrayOf(9, 8, 7))
+            overCap.writeBytes(ByteArray(64))
+            assertArrayEquals(byteArrayOf(9, 8, 7), MmsWire.readBoundedFile(inCap, 3))
+            assertNull(MmsWire.readBoundedFile(overCap, 3))
+        } finally {
+            inCap.delete(); overCap.delete()
+        }
+    }
 }

@@ -1,6 +1,9 @@
 package org.evensteven.phone.sms.eligibility
 
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import java.nio.charset.Charset
 
 /** MMS wire format as real carriers send it. Unknown headers are skipped by the WSP value rule. */
@@ -10,6 +13,36 @@ internal object MmsWire {
     class Received(val transactionId: String?, val from: String?, val to: List<String>, val cc: List<String>, val parts: List<Part>)
     /** Safe to log: position and header code, never content. */
     class Bad(val at: Int, val code: Int) : Exception("at=$at code=$code")
+
+    /** Carrier answer cap for a received PDU: the 2 MiB absolute parse ceiling used by the feature-api codec. */
+    const val MAX_RECEIVED_BYTES = 2 * 1024 * 1024
+
+    /** Hard ceiling for a provider picture read before downscaling; the send output cap still governs the result. */
+    const val MAX_SOURCE_IMAGE_BYTES = 8_000_000
+
+    /**
+     * Read at most [maxBytes] bytes, or null when the stream holds more.
+     * Never reads beyond maxBytes+1, so an oversize stream cannot become an
+     * unbounded read/allocation (D3, Refs #42 #450).
+     */
+    fun readBounded(input: InputStream, maxBytes: Int): ByteArray? {
+        require(maxBytes >= 0) { "maxBytes=$maxBytes" }
+        val out = ByteArrayOutputStream(minOf(maxBytes, 8192))
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val want = minOf(buffer.size.toLong(), maxBytes + 1L - total).toInt()
+            if (want <= 0) return null
+            val n = input.read(buffer, 0, want)
+            if (n < 0) return out.toByteArray()
+            if (n == 0) continue
+            total += n
+            if (total > maxBytes) return null
+            out.write(buffer, 0, n)
+        }
+    }
+
+    fun readBoundedFile(file: File, maxBytes: Int): ByteArray? = FileInputStream(file).use { readBounded(it, maxBytes) }
 
     private val KNOWN = mapOf(0x02 to "text/html", 0x03 to "text/plain", 0x1D to "image/gif", 0x1E to "image/jpeg", 0x1F to "image/tiff",
         0x20 to "image/png", 0x21 to "image/vnd.wap.wbmp", 0x23 to "application/vnd.wap.multipart.mixed", 0x26 to "application/vnd.wap.multipart.alternative", 0x33 to "application/vnd.wap.multipart.related")
@@ -58,7 +91,21 @@ internal object MmsWire {
         fun int(): Int { val b = byte(); if (b >= 128) return b and 127; if (b > 4) throw Bad(p, b); return take(b).fold(0) { a, x -> (a shl 8) or (x.toInt() and 255) } }
         fun skip() { val b = peek(); when { b >= 128 -> p++; b >= 32 -> raw(); else -> take(length()) } }
         fun encoded(): String { if (peek() > 31) return text(); val n = length(); val e = p + n; if (e > d.size) throw Bad(p, -2); val cs = int(); if (p > e) throw Bad(p, -4); var r = d.copyOfRange(p, e); p = e
-            while (r.isNotEmpty() && r.last().toInt() == 0 && cs != 1000) r = r.copyOfRange(0, r.size - 1); return String(r, charset(cs)) }
+            var cut = r.size
+            if (cs == 1000 || cs == 1015) {
+                // UTF-16 family (1000 UTF_16BE, 1015 UTF_16): strip whole zero 16-bit units only,
+                // never half a unit — byte-wise trim corrupts multi-byte values (XX 00 -> X).
+                // A malformed odd-length value has no start-aligned unit pairing; leave it
+                // untrimmed instead of misaligning the pair scan (parity guard).
+                if (r.size % 2 == 0) {
+                    while (cut >= 2 && r[cut - 2].toInt() == 0 && r[cut - 1].toInt() == 0) cut -= 2
+                }
+            } else {
+                // Single-byte charsets (4 ISO_8859_1, default UTF_8): trailing NUL padding strip
+                // as before, but found in one O(n) pass with a single copyOfRange.
+                while (cut > 0 && r[cut - 1].toInt() == 0) cut -= 1
+            }
+            if (cut < r.size) r = r.copyOfRange(0, cut); return String(r, charset(cs)) }
         fun address() = encoded().substringBefore("/TYPE=")
         fun from(): String? { val n = length(); val e = p + n; if (e > d.size) throw Bad(p, -2); val r = if (byte() == 0x80) address() else null; p = e; return r }
         fun media(): String { val b = peek(); return if (b >= 128) { p++; KNOWN[b and 127] ?: "application/octet-stream" } else text().lowercase() }

@@ -38,6 +38,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -838,6 +843,7 @@ private fun EvenStevenMainScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 // #489 W4: REMOTE CONTROL banner — first child so it is above
@@ -1478,6 +1484,7 @@ private fun EvenStevenMainScreen(
                 } else {
                     if (acc.enabled) SipForegroundService.start(context)
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    app.providerMessages.invalidatePort(acc.id)
                 }
             },
             onDeleteSipAccount = { accId ->
@@ -1485,6 +1492,7 @@ private fun EvenStevenMainScreen(
                     Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
                 } else {
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    app.providerMessages.invalidatePort(accId)
                 }
             },
             onToggleSipAccount = { acc, enabled ->
@@ -1493,6 +1501,7 @@ private fun EvenStevenMainScreen(
                 } else {
                     if (enabled) SipForegroundService.start(context)
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    app.providerMessages.invalidatePort(acc.id)
                 }
             },
             onReconnectAllSip = {
