@@ -1,6 +1,8 @@
 package org.evensteven.phone.remote
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.remotecontrol.RemoteControlActionKind
 import org.evensteven.remotecontrol.RemoteControlActionPayload
@@ -71,11 +73,17 @@ private class ManagerHooks(private val app: EvenStevenApp) : RemoteControlAppSer
         runCatching { manager.state.value.isEnabled }.getOrDefault(false) ||
             RemoteControlKeyLoader.isEnabled(app.applicationContext.filesDir)
 
+    override fun acceptsRequests(): Boolean = BenchAudioSwitch.publicKey != null || isEnabled()
+
     override fun enrolledKeysX509(): Map<String, ByteArray> =
-        runCatching { app.remoteControlKeyStore.loadVerifierKeys() }
-            .getOrDefault(emptyMap())
+        BenchAudioSwitch.verifierKeys(
+            remoteControlOn = isEnabled(),
+            enrolled = { runCatching { app.remoteControlKeyStore.loadVerifierKeys() }.getOrDefault(emptyMap()) },
+        )
 
     override fun onAuthenticatedRequest(transport: RemoteControlTransport, peerLabel: String) {
+        // Only the bench key can get here while remote control is off; it must not open a session and so turn it on.
+        if (!isEnabled()) return
         val state = manager.state.value
         if (transport in state.activeTransports) {
             manager.onRequestObserved()
@@ -90,8 +98,11 @@ private class RegistryRequestHandler(
     private val app: EvenStevenApp,
 ) : RemoteControlRequestHandler {
 
-    override fun handle(context: RemoteControlRequestContext): RemoteControlHandlerResult =
-        when (context.envelope.action) {
+    override fun handle(context: RemoteControlRequestContext): RemoteControlHandlerResult {
+        val refusal = BenchAudioSwitch.refusal(context.envelope.keyId, context.envelope.action)
+        if (refusal != null) return RemoteControlHandlerResult.Error("UNSUPPORTED_ACTION", refusal)
+        return when (context.envelope.action) {
+            BenchAudioSwitch.ACTION -> benchAudio(context)
             "session.status", "ping" -> sessionStatus(context)
             "session.stop" -> {
                 // Respond first, stop shortly after (listener close must
@@ -109,6 +120,25 @@ private class RegistryRequestHandler(
                 message = "unknown action: ${context.envelope.action}"
             )
         }
+    }
+
+    /** Asks for the route and answers at once; the bench measures the headset link itself (docs/BENCH-BLUETOOTH.md). */
+    private fun benchAudio(context: RemoteControlRequestContext): RemoteControlHandlerResult {
+        val op = BenchAudioSwitch.parse(context.envelope.payloadCanonicalJson)
+            ?: return RemoteControlHandlerResult.Error("INVALID_PAYLOAD", "op must be take, release or status")
+        val coordinator = app.callCoordinator
+        val call = coordinator.callState.value.primaryCall
+        if (call == null) {
+            if (op == BenchAudioSwitch.Op.STATUS) return RemoteControlHandlerResult.Result("{\"call\":false}")
+            return RemoteControlHandlerResult.Error("INVALID_PAYLOAD", "no call to switch")
+        }
+        BenchAudioSwitch.routeFor(op, call.availableRoutes)?.let { route ->
+            Handler(Looper.getMainLooper()).post { coordinator.selectAudioRoute(route) }
+        }
+        return RemoteControlHandlerResult.Result(
+            "{\"call\":true,\"phase\":\"${call.phase}\",\"routeBefore\":\"${call.audioRoute}\"}"
+        )
+    }
 
     private fun sessionStatus(context: RemoteControlRequestContext): RemoteControlHandlerResult {
         val state = app.remoteControlSessionManager.state.value

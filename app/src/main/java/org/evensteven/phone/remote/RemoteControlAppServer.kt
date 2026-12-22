@@ -57,6 +57,9 @@ object RemoteControlAppServer {
     interface Hooks {
         fun isEnabled(): Boolean
 
+        /** Whether the loopback listener answers at all. Wider than [isEnabled] only in a bench build (BenchAudioSwitch). */
+        fun acceptsRequests(): Boolean = isEnabled()
+
         /** keyId -> X.509 DER Ed25519 public key bytes. Re-read per verify. */
         fun enrolledKeysX509(): Map<String, ByteArray>
 
@@ -148,7 +151,7 @@ object RemoteControlAppServer {
             handler = notifyingHandler,
             transport = RemoteControlTransport.ADB_LOOPBACK,
             peerLabel = "ADB (loopback)",
-            enabled = { runCatching { hooks.isEnabled() }.getOrDefault(false) },
+            enabled = { runCatching { hooks.acceptsRequests() }.getOrDefault(false) },
         )
         val server = RemoteControlLoopbackServer(
             pipeline = loopbackPipeline,

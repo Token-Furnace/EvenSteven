@@ -327,8 +327,15 @@ android {
     buildTypes {
         debug {
             enableUnitTestCoverage = true
+            // Ed25519 PUBLIC key of a test bench (docs/BENCH-BLUETOOTH.md). Empty = the bench switch refuses everything.
+            val benchPublicKey = providers.gradleProperty("benchPublicKey").orNull?.trim().orEmpty()
+            require(benchPublicKey.isEmpty() || Regex("[A-Za-z0-9_+/-]{43,60}=*").matches(benchPublicKey)) {
+                "benchPublicKey must be the publicKeyBase64Url printed by scripts/es-remote keygen"
+            }
+            buildConfigField("String", "BENCH_PUBLIC_KEY", "\"$benchPublicKey\"")
         }
         release {
+            buildConfigField("String", "BENCH_PUBLIC_KEY", "\"\"") // never in a release, whatever the property says
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
