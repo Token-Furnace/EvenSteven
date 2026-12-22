@@ -2020,7 +2020,7 @@ class UnifiedCallCoordinator(
                 val reason = when (progress.reason) {
                     CounterJoinSequencer.StopReason.PacerRefused -> appContext.getString(R.string.counterjoin_pacer_refused)
                     CounterJoinSequencer.StopReason.EngineRefused ->
-                        engineInitError.orEmpty()
+                        appContext.getString(R.string.msg_err_engine_refused, "").trim()
                     CounterJoinSequencer.StopReason.Unanswered -> appContext.getString(R.string.msg_status_not_confirmed)
                     CounterJoinSequencer.StopReason.PieceFailed -> progress.detail
                 }
