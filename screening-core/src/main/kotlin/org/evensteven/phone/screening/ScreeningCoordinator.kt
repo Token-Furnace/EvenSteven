@@ -125,9 +125,14 @@ data class CallToken(val callId: String, val generation: Long, val epoch: String
  *
  * Production note (issue #35): the Android screening service does not use
  * this dispatcher. It guarantees at-most-one response structurally instead -
- * a single respond site in `onScreenCall`, early returns that send nothing
- * (non-incoming direction guard; NoResponse outcomes), and a fail-open
- * catch that substitutes one ALLOW response. This class is exercised by
+ * a single respond site in `onScreenCall`, an early return that sends
+ * nothing for the non-incoming direction guard, and a fail-open catch that
+ * substitutes one ALLOW response. Ring-wait fix (cellular lane): at that
+ * service boundary an INCOMING NoResponse outcome is now converted to one
+ * prompt ALLOW (Telecom binds the default dialer regardless of the
+ * CALL_SCREENING role, and silence cost its 5s screening timeout); this
+ * dispatcher's own NoResponse-sends-nothing contract and the coordinator
+ * gates above are unchanged. This class is exercised by
  * the screening-core unit tests as evidence for the exactly-once contract;
  * do not read its test coverage as coverage of the production service path.
  */
