@@ -160,6 +160,10 @@ class BackupRestoreController internal constructor(
                     pass?.fill('\u0000')
                     stage = Stage.Failed(failureMessage(failure))
                 }
+                inspection.isFailure -> {
+                    pass?.fill('\u0000')
+                    stage = Stage.Failed(R.string.restore_damaged)
+                }
                 inspection.getOrThrow().tailscaleNodeState -> {
                     pendingRestorePassphrase = pass
                     stage = Stage.ConfirmNodeState(file)
@@ -197,6 +201,7 @@ class BackupRestoreController internal constructor(
         BackupFailure.NEWER_VERSION -> R.string.restore_newer
         BackupFailure.WRONG_PASSPHRASE, BackupFailure.PASSPHRASE_REQUIRED -> R.string.restore_wrong_passphrase
         BackupFailure.DAMAGED -> R.string.restore_damaged
+        BackupFailure.WRITE_FAILED -> R.string.restore_write_failed
     }
 
     @Composable
@@ -218,7 +223,7 @@ class BackupRestoreController internal constructor(
                 title = stringResource(R.string.backup_saved_title),
                 lines = buildList {
                     add(stringResource(if (s.withPasswords) R.string.backup_saved_with_passwords else R.string.backup_saved_without_passwords))
-                    if (!s.withPasswords) add(stringResource(R.string.restore_no_tailscale_signin))
+                    if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_tailscale))
                 },
                 onDone = { stage = Stage.Idle },
             )
@@ -227,29 +232,17 @@ class BackupRestoreController internal constructor(
                 onCancel = { stage = Stage.Idle },
                 onRestore = { pass -> doRestore(s.file, pass) },
             )
-            is Stage.ConfirmNodeState -> AlertDialog(
-                onDismissRequest = {
-                    pendingRestorePassphrase?.fill('\u0000'); pendingRestorePassphrase = null
+            is Stage.ConfirmNodeState -> RestoreClashDialog(
+                onCancel = {
+                    pendingRestorePassphrase?.fill('\u0000')
+                    pendingRestorePassphrase = null
                     stage = Stage.Idle
                 },
-                title = { Text(stringResource(R.string.restore_clash_title)) },
-                text = { Text(stringResource(R.string.backup_clash_warning)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val pass = pendingRestorePassphrase
-                            pendingRestorePassphrase = null
-                            stage = Stage.Idle
-                            applyRestore(s.file, pass)
-                        },
-                        modifier = Modifier.testTag(BackupTags.RESTORE_ANYWAY),
-                    ) { Text(stringResource(R.string.restore_clash_confirm)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        pendingRestorePassphrase?.fill('\u0000'); pendingRestorePassphrase = null
-                        stage = Stage.Idle
-                    }) { Text(stringResource(R.string.backup_cancel)) }
+                onConfirm = {
+                    val pass = pendingRestorePassphrase
+                    pendingRestorePassphrase = null
+                    stage = Stage.Idle
+                    applyRestore(s.file, pass)
                 },
             )
             is Stage.Restored -> MessageDialog(
@@ -269,14 +262,11 @@ class BackupRestoreController internal constructor(
     @Composable
     private fun restoredLines(s: RestoreSummary): List<String> = buildList {
         add(stringResource(R.string.restore_done_lines, s.lines))
-        if (s.tailscaleNodeStateIncluded) add(stringResource(R.string.restore_done_tailscale_signed_in_again))
+        if (s.tailscaleNodeStateIncluded) add(stringResource(R.string.restore_done_tailscale_same_device))
         else if (s.tailscaleSignIn) add(stringResource(R.string.restore_done_tailscale_signin))
         else if (s.tailscaleSettings) add(stringResource(R.string.restore_done_tailscale_settings))
         add(stringResource(R.string.restore_done_prefs, s.preferences))
-        if (!s.credentialsIncluded) {
-            add(stringResource(R.string.restore_done_no_passwords))
-            add(stringResource(R.string.restore_no_tailscale_signin))
-        }
+        if (!s.credentialsIncluded) add(stringResource(R.string.restore_done_no_passwords))
     }
 
     private fun suggestedName(): String =
@@ -367,8 +357,7 @@ private fun BackupPassphraseDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.backup_dialog_explain), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.backup_includes_tailscale_signin), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.backup_clash_warning), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.backup_tailscale_note), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = pass, onValueChange = { pass = it }, singleLine = true,
                     label = { Text(stringResource(R.string.backup_passphrase_label)) },
@@ -401,7 +390,7 @@ private fun BackupPassphraseDialog(
                 TextButton(onClick = onSaveWithoutPasswords, modifier = Modifier.testTag(BackupTags.SAVE_WITHOUT)) {
                     Text(stringResource(R.string.backup_without_passwords))
                 }
-                Text(stringResource(R.string.restore_no_tailscale_signin), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.backup_plain_no_tailscale), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
@@ -441,6 +430,20 @@ private fun RestorePassphraseDialog(wrong: Boolean, onCancel: () -> Unit, onRest
             TextButton(onClick = { onRestore(pass.toCharArray()) }, enabled = pass.isNotEmpty(), modifier = Modifier.testTag(BackupTags.RESTORE_GO)) {
                 Text(stringResource(R.string.restore_button))
             }
+        },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
+    )
+}
+
+/** Shown before anything is applied: two phones with one Tailscale identity disturb each other. */
+@Composable
+private fun RestoreClashDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.restore_clash_title)) },
+        text = { Text(stringResource(R.string.restore_clash_body)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(BackupTags.RESTORE_ANYWAY)) { Text(stringResource(R.string.restore_button)) }
         },
         dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
     )

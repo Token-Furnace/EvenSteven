@@ -621,6 +621,13 @@
     <string name="restore_offer_body">Jos tallensit asetuksistasi varmuuskopion, voit palauttaa puhelinlinjasi ja asetuksesi nyt.</string>
     <string name="restore_offer_yes">Valitse varmuuskopiotiedosto</string>
     <string name="restore_offer_no">Ei nyt</string>
+    <string name="backup_tailscale_note">Tiedosto sisältää myös tämän puhelimen Tailscale-kirjautumisen. Jos palautat sen toiseen puhelimeen, älä käytä molempia puhelimia yhtä aikaa: ne häiritsisivät toisiaan.</string>
+    <string name="backup_plain_no_tailscale">Ilman salalausetta Tailscale-kirjautuminen jätetään pois.</string>
+    <string name="restore_clash_title">Palautetaanko Tailscale-kirjautuminen?</string>
+    <string name="restore_clash_body">Tämä puhelin ottaa käyttöönsä varmuuskopion tehneen puhelimen Tailscale-kirjautumisen ja osoitteen. Jos kyseinen puhelin on vielä käytössä, poista siitä ensin sisäinen Tailscale käytöstä. Jos käytät molempia yhtä aikaa, ne häiritsevät toisiaan.</string>
+    <string name="restore_done_tailscale_same_device">Tailscale: asetukset ja kirjautuminen palautettu, sama laite kuin ennen</string>
+    <string name="restore_write_failed">Palautettuja asetuksia ei voitu tallentaa. Mitään ei muutettu. Vapauta tallennustilaa ja yritä uudelleen.</string>
+    <string name="ts_restored_signin_invalid">Varmuuskopion kirjautuminen ei ole enää voimassa. Kirjaudu uudelleen.</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>

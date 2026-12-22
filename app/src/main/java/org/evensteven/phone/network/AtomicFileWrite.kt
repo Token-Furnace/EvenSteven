@@ -15,13 +15,20 @@ internal object AtomicFileWrite {
         if (!dir.exists() && !dir.mkdirs()) return false
         val tmp = File(dir, target.name + ".tmp")
         return try {
+            // Owner-only before the first secret byte is in it.
+            tmp.delete()
+            if (!tmp.createNewFile()) return false
+            tmp.setReadable(false, false)
+            tmp.setWritable(false, false)
+            if (!tmp.setReadable(true, true) || !tmp.setWritable(true, true)) {
+                tmp.delete()
+                return false
+            }
             FileOutputStream(tmp).use { out ->
                 out.write(bytes)
                 out.flush()
                 out.fd.sync()
             }
-            tmp.setReadable(true, false)
-            tmp.setWritable(true, false)
             if (tmp.renameTo(target)) {
                 true
             } else {

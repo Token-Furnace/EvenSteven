@@ -633,6 +633,13 @@
     <string name="restore_offer_body">Jei išsaugojote nustatymų kopiją, dabar galite grąžinti telefono linijas ir nuostatas.</string>
     <string name="restore_offer_yes">Pasirinkti kopijos failą</string>
     <string name="restore_offer_no">Ne dabar</string>
+    <string name="backup_tailscale_note">Faile taip pat išsaugomas šio telefono Tailscale prisijungimas. Jei atkursite jį kitame telefone, nenaudokite abiejų telefonų vienu metu: jie konfliktuotų.</string>
+    <string name="backup_plain_no_tailscale">Be slaptafrazės Tailscale prisijungimas neįtraukiamas.</string>
+    <string name="restore_clash_title">Atkurti Tailscale prisijungimą?</string>
+    <string name="restore_clash_body">Šis telefonas perims telefono, kuriame sukurta ši kopija, Tailscale prisijungimą ir adresą. Jei tas telefonas vis dar naudojamas, pirmiausia jame išjunkite integruotą Tailscale. Naudojami vienu metu jie konfliktuoja.</string>
+    <string name="restore_done_tailscale_same_device">Tailscale: nustatymai ir prisijungimas atkurti, tas pats įrenginys kaip anksčiau</string>
+    <string name="restore_write_failed">Atkurtų nustatymų išsaugoti nepavyko. Niekas nebuvo pakeista. Atlaisvinkite vietos saugykloje ir bandykite dar kartą.</string>
+    <string name="ts_restored_signin_invalid">Prisijungimas iš jūsų kopijos nebegalioja. Prisijunkite dar kartą.</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>

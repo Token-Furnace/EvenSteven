@@ -633,6 +633,13 @@
     <string name="restore_offer_body">Калі вы захавалі копію наладак, цяпер можна вярнуць тэлефонныя лініі і перавагі.</string>
     <string name="restore_offer_yes">Выбраць файл копіі</string>
     <string name="restore_offer_no">Не зараз</string>
+    <string name="backup_tailscale_note">У файле таксама захоўваецца ўваход у Tailscale з гэтага тэлефона. Калі вы адновіце яго на іншым тэлефоне, не карыстайцеся абодвума тэлефонамі адначасова: яны будуць канфліктаваць.</string>
+    <string name="backup_plain_no_tailscale">Без парольнай фразы ўваход у Tailscale не ўключаецца.</string>
+    <string name="restore_clash_title">Аднавіць уваход у Tailscale?</string>
+    <string name="restore_clash_body">Гэты тэлефон пяройме ўваход у Tailscale і адрас тэлефона, на якім зроблена гэтая копія. Калі той тэлефон яшчэ выкарыстоўваецца, спачатку выключыце на ім убудаваны Tailscale. Пры адначасовым выкарыстанні яны будуць канфліктаваць.</string>
+    <string name="restore_done_tailscale_same_device">Tailscale: наладкі і ўваход адноўлены, тая ж прылада, што і раней</string>
+    <string name="restore_write_failed">Не ўдалося захаваць адноўленыя наладкі. Нічога не зменена. Вызваліце месца ў сховішчы і паспрабуйце зноў.</string>
+    <string name="ts_restored_signin_invalid">Уваход з вашай копіі больш не дзейнічае. Увайдзіце зноў.</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>

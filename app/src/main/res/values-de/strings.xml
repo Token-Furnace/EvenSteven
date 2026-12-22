@@ -621,6 +621,13 @@
     <string name="restore_offer_body">Wenn du eine Sicherung deiner Einstellungen gespeichert hast, kannst du deine Telefonleitungen und Einstellungen jetzt wiederherstellen.</string>
     <string name="restore_offer_yes">Sicherungsdatei wählen</string>
     <string name="restore_offer_no">Nicht jetzt</string>
+    <string name="backup_tailscale_note">Die Datei enthält auch die Tailscale-Anmeldung dieses Telefons. Wenn du sie auf einem anderen Telefon wiederherstellst, verwende nicht beide Telefone gleichzeitig: Sie würden sich gegenseitig stören.</string>
+    <string name="backup_plain_no_tailscale">Ohne Passphrase wird die Tailscale-Anmeldung ausgelassen.</string>
+    <string name="restore_clash_title">Tailscale-Anmeldung wiederherstellen?</string>
+    <string name="restore_clash_body">Dieses Telefon übernimmt die Tailscale-Anmeldung und die Adresse des Telefons, auf dem diese Sicherung erstellt wurde. Wenn jenes Telefon noch benutzt wird, schalte dort zuerst das integrierte Tailscale aus. Bei gleichzeitiger Verwendung stören sie sich gegenseitig.</string>
+    <string name="restore_done_tailscale_same_device">Tailscale: Einstellungen und Anmeldung wiederhergestellt, gleiches Gerät wie zuvor</string>
+    <string name="restore_write_failed">Die wiederhergestellten Einstellungen konnten nicht gespeichert werden. Es wurde nichts geändert. Gib etwas Speicherplatz frei und versuche es erneut.</string>
+    <string name="ts_restored_signin_invalid">Die Anmeldung aus deiner Sicherung ist nicht mehr gültig. Bitte melde dich erneut an.</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>

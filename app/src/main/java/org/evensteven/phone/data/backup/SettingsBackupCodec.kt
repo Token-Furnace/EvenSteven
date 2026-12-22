@@ -13,7 +13,7 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /** Why a backup file could not be read. The UI maps each to plain language. */
-enum class BackupFailure { NOT_A_BACKUP, DAMAGED, NEWER_VERSION, PASSPHRASE_REQUIRED, WRONG_PASSPHRASE }
+enum class BackupFailure { NOT_A_BACKUP, DAMAGED, NEWER_VERSION, PASSPHRASE_REQUIRED, WRONG_PASSPHRASE, WRITE_FAILED }
 
 class BackupException(val failure: BackupFailure) : Exception(failure.name)
 

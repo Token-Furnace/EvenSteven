@@ -621,6 +621,13 @@
     <string name="restore_offer_body">ئەگەر تەڭشەكلىرىڭىزنىڭ زاپاسىنى ساقلىغان بولسىڭىز، تېلېفون لىنىيەلىرىڭىز ۋە تەڭشەكلىرىڭىزنى ھازىر ئەسلىگە قايتۇرالايسىز.</string>
     <string name="restore_offer_yes">زاپاس ھۆججىتىنى تاللاش</string>
     <string name="restore_offer_no">ھازىر ئەمەس</string>
+    <string name="backup_tailscale_note">بۇ ھۆججەت مۇشۇ تېلېفوننىڭ Tailscale كىرىشىنىمۇ ساقلايدۇ. ئۇنى باشقا تېلېفوندا ئەسلىگە قايتۇرسىڭىز، ئىككى تېلېفوننى بىرلا ۋاقىتتا ئىشلەتمەڭ: ئۇلار توقۇنۇشۇپ قالىدۇ.</string>
+    <string name="backup_plain_no_tailscale">پارول ئىبارىسى بولمىسا، Tailscale كىرىشى كىرگۈزۈلمەيدۇ.</string>
+    <string name="restore_clash_title">Tailscale كىرىشىنى ئەسلىگە قايتۇرامسىز؟</string>
+    <string name="restore_clash_body">بۇ تېلېفون مۇشۇ زاپاسنى ھاسىل قىلغان تېلېفوننىڭ Tailscale كىرىشى ۋە ئادرېسىنى ئۆتكۈزۈۋالىدۇ. ئۇ تېلېفون يەنىلا ئىشلىتىلىۋاتقان بولسا، ئاۋۋال ئۇنىڭدا ئىچكى Tailscale نى تاقاڭ. ئىككىسىنى بىرلا ۋاقىتتا ئىشلەتسىڭىز توقۇنۇشۇپ قالىدۇ.</string>
+    <string name="restore_done_tailscale_same_device">Tailscale: تەڭشەكلەر ۋە كىرىش ئەسلىگە قايتۇرۇلدى، بۇرۇنقى ئۈسكۈنە بىلەن ئوخشاش</string>
+    <string name="restore_write_failed">ئەسلىگە قايتۇرۇلغان تەڭشەكلەرنى ساقلىغىلى بولمىدى. ھېچ نەرسە ئۆزگەرتىلمىدى. ساقلاش بوشلۇقىنى بىكارلاپ قايتا سىناپ بېقىڭ.</string>
+    <string name="ts_restored_signin_invalid">زاپاسىڭىزدىكى كىرىش ئەمدى ئىناۋەتلىك ئەمەس. قايتا كىرىڭ.</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>

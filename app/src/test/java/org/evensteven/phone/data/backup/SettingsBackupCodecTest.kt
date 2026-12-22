@@ -188,6 +188,11 @@ class SettingsBackupCodecTest {
         val fileText = String(file, UTF8)
         assertFalse("file must not leak the fake node state", fileText.contains(fakeState))
         assertFalse("file must not leak the base64 node state", fileText.contains(payload.getString(SettingsBackupCodec.NODE_STATE_FIELD)))
+        assertFalse("file must not even name the node state", fileText.contains(SettingsBackupCodec.NODE_STATE_FIELD))
+        val ciphertext = Base64.getDecoder().decode(envelopeOf(file).getString("ciphertext"))
+        for (needle in listOf(SettingsBackupCodec.NODE_STATE_FIELD, payload.getString(SettingsBackupCodec.NODE_STATE_FIELD))) {
+            assertFalse("ciphertext must not contain $needle", containsBytes(ciphertext, needle.toByteArray(UTF8)))
+        }
         val restored = SettingsBackupCodec.decrypt(file, PASSPHRASE.toCharArray())
         assertEquals(
             payload.getString(SettingsBackupCodec.NODE_STATE_FIELD),

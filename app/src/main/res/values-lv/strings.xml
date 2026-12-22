@@ -627,6 +627,13 @@
     <string name="restore_offer_body">Ja esat saglabājuši savu iestatījumu dublējumu, tagad varat atgriezt savas tālruņa līnijas un iestatījumus.</string>
     <string name="restore_offer_yes">Izvēlēties dublējuma failu</string>
     <string name="restore_offer_no">Ne tagad</string>
+    <string name="backup_tailscale_note">Failā tiek saglabāta arī šī tālruņa Tailscale pieteikšanās. Ja atjaunojat to citā tālrunī, nelietojiet abus tālruņus vienlaikus: tie konfliktētu.</string>
+    <string name="backup_plain_no_tailscale">Bez parolfrāzes Tailscale pieteikšanās netiek iekļauta.</string>
+    <string name="restore_clash_title">Vai atjaunot Tailscale pieteikšanos?</string>
+    <string name="restore_clash_body">Šis tālrunis pārņems tā tālruņa Tailscale pieteikšanos un adresi, kurā izveidots šis dublējums. Ja tas tālrunis joprojām tiek lietots, vispirms izslēdziet tajā iebūvēto Tailscale. Lietojot abus vienlaikus, tie konfliktē.</string>
+    <string name="restore_done_tailscale_same_device">Tailscale: iestatījumi un pieteikšanās atjaunota, tā pati ierīce kā iepriekš</string>
+    <string name="restore_write_failed">Atjaunotos iestatījumus nevarēja saglabāt. Nekas netika mainīts. Atbrīvojiet vietu krātuvē un mēģiniet vēlreiz.</string>
+    <string name="ts_restored_signin_invalid">Pieteikšanās no jūsu dublējuma vairs nav derīga. Lūdzu, piesakieties vēlreiz.</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>

@@ -7,6 +7,7 @@ import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
+import org.evensteven.phone.network.NodeStateWriteException
 import org.evensteven.phone.network.TailscaleNodeState
 import org.evensteven.phone.service.SipForegroundService
 import org.json.JSONObject
@@ -42,7 +43,7 @@ class SettingsBackupManager(
     private val sip: SipAccountRepository,
     private val ring: RingSettingsRepository,
     private val sims: SimRepository,
-    private val tailscale: EmbeddedTailscaleManager? = null,
+    private val tailscale: EmbeddedTailscaleManager,
 ) {
     /**
      * Builds the file bytes. A non-empty [passphrase] encrypts everything including credentials
@@ -60,7 +61,7 @@ class SettingsBackupManager(
         var nodeState: ByteArray? = null
         try {
             if (withCredentials) {
-                nodeState = tailscale?.readNodeStateForBackup()
+                nodeState = tailscale.readNodeStateForBackup()
                 nodeState?.let {
                     payload.put(SettingsBackupCodec.NODE_STATE_FIELD, Base64.getEncoder().encodeToString(it))
                 }
@@ -137,21 +138,27 @@ class SettingsBackupManager(
     /**
      * Decrypts and applies [file]. Everything is decrypted and validated before the first
      * write, so a wrong passphrase or damaged file changes nothing (throws [BackupException]).
-     * A carried Tailscale node state is applied last, through the embedded node's own
-     * ordered stop-write-start path, after the restored settings are in place.
+     * A carried Tailscale node state and the settings are applied together while the node is
+     * stopped; without one, the sign-in already on this phone stays as it is.
      */
     suspend fun restore(file: ByteArray, passphrase: CharArray?): RestoreSummary {
         val parts = decryptAndValidate(file, passphrase)
         try {
-            if (!sip.restoreSnapshot(parts.sipPart)) throw BackupException(BackupFailure.DAMAGED)
-            if (!settings.restorePrefs(parts.prefs)) throw BackupException(BackupFailure.DAMAGED)
-            parts.ringPart?.let(ring::restoreBackup)
-            parts.simNames?.let(sims::restoreCustomNames)
-            var nodeStateIncluded = false
-            if (parts.nodeState != null) {
-                val applied = tailscale?.replaceNodeStateAndRestart(parts.nodeState) ?: false
-                if (!applied) throw BackupException(BackupFailure.DAMAGED)
-                nodeStateIncluded = true
+            val applySettings = {
+                if (!sip.restoreSnapshot(parts.sipPart)) throw BackupException(BackupFailure.DAMAGED)
+                if (!settings.restorePrefs(parts.prefs)) throw BackupException(BackupFailure.DAMAGED)
+                parts.ringPart?.let(ring::restoreBackup)
+                parts.simNames?.let(sims::restoreCustomNames)
+                Unit
+            }
+            if (parts.nodeState == null) {
+                applySettings()
+            } else {
+                try {
+                    tailscale.replaceNodeState(parts.nodeState, applySettings)
+                } catch (_: NodeStateWriteException) {
+                    throw BackupException(BackupFailure.WRITE_FAILED)
+                }
             }
             val cred = parts.sipPart.optJSONObject("credentials")
             val s = settings.current
@@ -162,7 +169,7 @@ class SettingsBackupManager(
                 tailscaleSignIn = cred?.optString("tailscaleAuthKey").orEmpty().isNotEmpty(),
                 preferences = (parts.prefs.optJSONObject("settings")?.length() ?: 0) + (parts.prefs.optJSONObject("smsScreening")?.length() ?: 0),
                 credentialsIncluded = cred != null,
-                tailscaleNodeStateIncluded = nodeStateIncluded,
+                tailscaleNodeStateIncluded = parts.nodeState != null,
             )
         } finally {
             parts.nodeState?.fill(0)

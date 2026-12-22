@@ -615,6 +615,13 @@
     <string name="restore_offer_body">如果你保存了设置的备份，现在可以恢复电话线路和偏好设置。</string>
     <string name="restore_offer_yes">选择备份文件</string>
     <string name="restore_offer_no">暂不</string>
+    <string name="backup_tailscale_note">该文件还会保存此手机的 Tailscale 登录信息。如果你在另一部手机上恢复，请勿同时使用两部手机，否则会发生冲突。</string>
+    <string name="backup_plain_no_tailscale">如果没有密码短语，则不包含 Tailscale 登录信息。</string>
+    <string name="restore_clash_title">恢复 Tailscale 登录信息？</string>
+    <string name="restore_clash_body">此手机将接管创建此备份的手机的 Tailscale 登录信息和地址。如果那部手机仍在使用，请先在那部手机上关闭内置 Tailscale。同时使用两部手机会发生冲突。</string>
+    <string name="restore_done_tailscale_same_device">Tailscale：设置和登录信息已恢复，与之前是同一设备</string>
+    <string name="restore_write_failed">无法保存恢复的设置。未做任何更改。请释放一些存储空间，然后重试。</string>
+    <string name="ts_restored_signin_invalid">备份中的登录信息已失效。请重新登录。</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>

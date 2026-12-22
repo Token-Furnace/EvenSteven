@@ -645,6 +645,13 @@
     <string name="restore_offer_body">إذا حفظت نسخة احتياطية من إعداداتك، يمكنك استعادة خطوط هاتفك وتفضيلاتك الآن.</string>
     <string name="restore_offer_yes">اختيار ملف النسخة الاحتياطية</string>
     <string name="restore_offer_no">ليس الآن</string>
+    <string name="backup_tailscale_note">يحتفظ الملف أيضًا بتسجيل دخول هذا الهاتف إلى Tailscale. إذا استعدته على هاتف آخر، فلا تستخدم الهاتفين في الوقت نفسه، لأنهما سيتعارضان.</string>
+    <string name="backup_plain_no_tailscale">بدون عبارة مرور، لا يُضمَّن تسجيل الدخول إلى Tailscale.</string>
+    <string name="restore_clash_title">هل تريد استعادة تسجيل الدخول إلى Tailscale؟</string>
+    <string name="restore_clash_body">سيأخذ هذا الهاتف تسجيل الدخول إلى Tailscale والعنوان من الهاتف الذي أنشأ هذه النسخة الاحتياطية. إذا كان ذلك الهاتف لا يزال قيد الاستخدام، فأوقف Tailscale المدمج عليه أولًا. استخدام الهاتفين في الوقت نفسه يجعلهما يتعارضان.</string>
+    <string name="restore_done_tailscale_same_device">Tailscale: تمت استعادة الإعدادات وتسجيل الدخول، نفس الجهاز كما كان من قبل</string>
+    <string name="restore_write_failed">تعذّر حفظ الإعدادات المستعادة. لم يتم تغيير أي شيء. وفّر بعض مساحة التخزين وحاول مرة أخرى.</string>
+    <string name="ts_restored_signin_invalid">لم يعد تسجيل الدخول من نسختك الاحتياطية صالحًا. يُرجى تسجيل الدخول مرة أخرى.</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>

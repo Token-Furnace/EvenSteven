@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.evensteven.phone.BuildConfig
@@ -291,7 +293,8 @@ class EmbeddedTailscaleManager(
         }
     }
 
-    private fun stopBridge(logout: Boolean = false) {
+    /** Returns false when a started bridge could not be shut down. */
+    private fun stopBridge(logout: Boolean = false): Boolean {
         synchronized(this) {
             if (netCallbackRegistered && !socksTurnController.shouldKeepNetworkMonitor(embeddedTailscaleEnabled = false)) {
                 runCatching {
@@ -304,12 +307,12 @@ class EmbeddedTailscaleManager(
         // Absent bridge: nothing was ever started, so there is nothing to
         // shut down — return gracefully instead of touching the lazy bridge
         // (whose check() would throw and surface as a spurious shutdown failure).
-        if (!bridgeDelivered) return
-        runCatching {
+        if (!bridgeDelivered) return true
+        return runCatching {
             bridge.shutdown {
                 if (logout) nativeBridge.logout() else nativeBridge.stop()
             }
-        }.onFailure { mainHandler.post { logSink("[tsnet] shutdown failed") } }
+        }.onFailure { mainHandler.post { logSink("[tsnet] shutdown failed") } }.isSuccess
     }
 
     private fun pushInterfacesSnapshot() {
@@ -489,56 +492,38 @@ class EmbeddedTailscaleManager(
     private val nodeStateFile: File get() = File(stateDir, TailscaleNodeState.FILE_NAME)
 
     /**
-     * Issue #783 follow-up: the current node state for a passphrase-protected backup, or
-     * null when this install never signed in (no/invalid/too-small state file). Runs on the
-     * lifecycle dispatcher so it cannot interleave a bridge start/stop. Never logs content.
+     * The node state for a passphrase-protected backup, or null when this install is not signed
+     * in. Throws when the node is connected but its state cannot be read: a backup must not
+     * quietly lack the sign-in. Never logs content.
      */
-    suspend fun readNodeStateForBackup(): ByteArray? = kotlinx.coroutines.withContext(lifecycleDispatcher) {
-        val file = nodeStateFile
-        if (!file.isFile) return@withContext null
-        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null
-        if (TailscaleNodeState.isSignedInState(bytes)) {
-            bytes
-        } else {
-            bytes.fill(0)
-            null
-        }
+    suspend fun readNodeStateForBackup(): ByteArray? = withContext(lifecycleDispatcher) {
+        val bytes = runCatching { nodeStateFile.takeIf { it.isFile }?.readBytes() }.getOrNull()
+        if (bytes != null && TailscaleNodeState.isSignedInState(bytes)) return@withContext bytes
+        bytes?.fill(0)
+        check(!_status.value.isRunning) { "node state unreadable" }
+        null
     }
 
     /**
-     * Issue #783 follow-up: apply a restored node state as the single ordered path —
-     * cancel pending reconnects, stop the bridge, atomically write the state file, then
-     * start again from the (already restored) settings. All on the lifecycle dispatcher,
-     * so no start/reconnect can run between stop and write. On write failure the old
-     * state file is intact (atomic rename never happened), the bridge is restarted from
-     * it, and false is returned. The pending-sign-in flag is set only on success.
-     * Never logs content. Caller wipes [bytes] afterwards.
+     * Restores a saved node state together with the settings written by [applySettings], see
+     * [NodeStateReplacement] for the order and the failure rules. The caller wipes [bytes].
      */
-    suspend fun replaceNodeStateAndRestart(bytes: ByteArray): Boolean =
-        kotlinx.coroutines.withContext(lifecycleDispatcher) {
+    suspend fun <T> replaceNodeState(bytes: ByteArray, applySettings: () -> T): T =
+        withContext(lifecycleDispatcher + NonCancellable) {
             reconnectJob?.cancel()
             transientDropJob?.cancel()
             networkRefreshJob?.cancel()
             reconnectAttempt = 0
             relayPorts.clear()
-            stopBridge()
-            if (!AtomicFileWrite.writeAtomically(nodeStateFile, bytes)) {
-                startIfEnabledNow()
-                return@withContext false
-            }
-            settingsRepository.embeddedTsRestoredSignInPending = true
-            startIfEnabledNow()
-            true
+            NodeStateReplacement.run(
+                file = nodeStateFile,
+                bytes = bytes,
+                stop = { stopBridge() },
+                applySettings = applySettings,
+                onApplied = { settingsRepository.embeddedTsRestoredSignInPending = true },
+                start = { startInternal() },
+            )
         }
-
-    private fun startIfEnabledNow() {
-        val cfg = settingsRepository.current
-        if (!cfg.embeddedTailscaleEnabled) return
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
-        val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
-        val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
-        startBlocking(hostname, authKey, controlUrl)
-    }
 
     fun restartIfEnabled() {
         val cfg = settingsRepository.current

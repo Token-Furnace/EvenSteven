@@ -11,17 +11,23 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.R
+import org.evensteven.phone.data.backup.SettingsBackupCodec
+import org.evensteven.phone.data.backup.SettingsBackupManager
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.ring.AccountRingSettings
 import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingTone
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +36,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.util.Base64
 
 /**
  * Issue #22: the ordinary-user flows through the real settings backup UI, with only the system file
@@ -140,6 +147,9 @@ class SettingsBackupRestoreFlowTest {
         // attempt in the field, as a user would need to select-all or retype it themselves.)
         composeRule.onNodeWithTag(BackupTags.RESTORE_PASSPHRASE).performTextReplacement(phrase)
         composeRule.onNodeWithTag(BackupTags.RESTORE_GO).performClick()
+        // A test device that is really signed in to Built-in Tailscale gets the clash warning first.
+        composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) || nodeExists(BackupTags.RESTORE_ANYWAY) }
+        if (nodeExists(BackupTags.RESTORE_ANYWAY)) composeRule.onNodeWithTag(BackupTags.RESTORE_ANYWAY).performClick()
         composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) }
         val line = app.sipAccountRepository.getAccount("flow-line")
         assertEquals(fakePass, line?.password)
@@ -152,6 +162,66 @@ class SettingsBackupRestoreFlowTest {
         assertEquals("https://headscale.example.invalid", app.settingsRepository.current.embeddedTailscaleControlUrl)
         composeRule.onNodeWithTag(BackupTags.DONE).performClick()
     }
+
+    @Test
+    fun protectedFileWithoutNodeStateRestoresWithoutExtraDialog() {
+        writeProtectedBackup(nodeState = null)
+        wipe()
+        openProtectedBackup()
+        composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) || nodeExists(BackupTags.RESTORE_ANYWAY) }
+        assertFalse("no clash warning without a node state", nodeExists(BackupTags.RESTORE_ANYWAY))
+        assertEquals(fakePass, app.sipAccountRepository.getAccount("flow-line")?.password)
+        composeRule.onNodeWithTag(BackupTags.DONE).performClick()
+    }
+
+    /** Stops at the warning on purpose: going on would replace the test device's own Tailscale sign-in. */
+    @Test
+    fun protectedFileWithNodeStateWarnsFirstAndCancelChangesNothing() {
+        writeProtectedBackup(nodeState = fakeNodeState())
+        wipe()
+        openProtectedBackup()
+        composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) || nodeExists(BackupTags.RESTORE_ANYWAY) }
+        composeRule.onNodeWithTag(BackupTags.RESTORE_ANYWAY).assertIsEnabled()
+        assertFalse("nothing restored before the answer", nodeExists(BackupTags.RESULT))
+        composeRule.onNodeWithText(ctx.getString(R.string.backup_cancel)).performClick()
+        composeRule.waitUntil(5_000) { !nodeExists(BackupTags.RESTORE_ANYWAY) }
+        assertFalse(nodeExists(BackupTags.RESULT))
+        assertTrue(app.sipAccountRepository.getAccounts().none { it.id == "flow-line" })
+        assertEquals("", app.sipAccountRepository.getTailscaleAuthKey())
+        assertEquals(ThemeMode.LIGHT, app.settingsRepository.current.themeMode)
+    }
+
+    /** A real backup of the seeded app, with the node state replaced by [nodeState] or taken out. */
+    private fun writeProtectedBackup(nodeState: ByteArray?) {
+        val made = runBlocking { SettingsBackupManager.forApp(app).createBackup(phrase.toCharArray()) }
+        val payload = SettingsBackupCodec.decrypt(made, phrase.toCharArray())
+        payload.remove(SettingsBackupCodec.NODE_STATE_FIELD)
+        nodeState?.let { payload.put(SettingsBackupCodec.NODE_STATE_FIELD, b64(it)) }
+        target.writeBytes(SettingsBackupCodec.encrypt(payload, phrase.toCharArray()))
+    }
+
+    private fun openProtectedBackup() {
+        show(FakePicker(Uri.fromFile(target)))
+        composeRule.onNodeWithTag(BackupTags.RESTORE_ROW).performClick()
+        composeRule.waitUntil(15_000) { nodeExists(BackupTags.RESTORE_PASSPHRASE) }
+        composeRule.onNodeWithTag(BackupTags.RESTORE_PASSPHRASE).performTextInput(phrase)
+        composeRule.onNodeWithTag(BackupTags.RESTORE_GO).performClick()
+    }
+
+    /** Signed-in node state in the real file format, with invented keys. */
+    private fun fakeNodeState(): ByteArray {
+        val prefs = JSONObject()
+            .put("LoggedOut", false)
+            .put("Config", JSONObject().put("NodeID", "nFAKE123456789").put("PrivateNodeKey", "privkey:" + "4e5f6a7b".repeat(8)))
+        return JSONObject()
+            .put("_machinekey", b64(("privkey:" + "0a1b2c3d".repeat(8)).toByteArray()))
+            .put("_current-profile", b64("profile-0123".toByteArray()))
+            .put("_profiles", b64("{}".toByteArray()))
+            .put("profile-0123", b64(prefs.toString().toByteArray()))
+            .toString().toByteArray()
+    }
+
+    private fun b64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
 
     @Test
     fun damagedAndNewerFilesGetPlainMessagesAndChangeNothing() {

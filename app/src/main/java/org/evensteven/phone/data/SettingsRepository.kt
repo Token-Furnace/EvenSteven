@@ -186,7 +186,7 @@ class SettingsRepository(context: Context) {
      * Issue #783 follow-up: a backup restore brought back a Tailscale node sign-in.
      * Until the node next reaches RUNNING (or the user signs in/out), a NEEDS_LOGIN
      * means that saved sign-in is no longer valid and the UI must say so. Device-only:
-     * never exported, kept across restores (see [isDeviceOnlyKey]).
+     * never exported, kept across restores (see [DEVICE_ONLY_KEYS]).
      */
     var embeddedTsRestoredSignInPending: Boolean
         get() = prefs.getBoolean(KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING, false)

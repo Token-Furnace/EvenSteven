@@ -646,6 +646,13 @@
     <string name="restore_offer_body">Если вы сохранили копию своих настроек, вы можете сейчас вернуть телефонные линии и настройки.</string>
     <string name="restore_offer_yes">Выбрать файл копии</string>
     <string name="restore_offer_no">Не сейчас</string>
+    <string name="backup_tailscale_note">В файле также сохраняется вход в Tailscale с этого телефона. Если вы восстановите его на другом телефоне, не используйте оба телефона одновременно: они будут конфликтовать.</string>
+    <string name="backup_plain_no_tailscale">Без парольной фразы вход в Tailscale не включается.</string>
+    <string name="restore_clash_title">Восстановить вход в Tailscale?</string>
+    <string name="restore_clash_body">Этот телефон получит вход в Tailscale и адрес телефона, на котором создана эта копия. Если тот телефон ещё используется, сначала выключите на нём встроенный Tailscale. При одновременном использовании они будут конфликтовать.</string>
+    <string name="restore_done_tailscale_same_device">Tailscale: настройки и вход восстановлены, то же устройство, что и раньше</string>
+    <string name="restore_write_failed">Не удалось сохранить восстановленные настройки. Ничего не изменено. Освободите место в хранилище и попробуйте снова.</string>
+    <string name="ts_restored_signin_invalid">Вход из вашей копии больше не действителен. Войдите снова.</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>
