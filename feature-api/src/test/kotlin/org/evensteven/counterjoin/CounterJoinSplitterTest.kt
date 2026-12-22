@@ -1002,8 +1002,14 @@ class CounterJoinSplitterTest {
                 for (idx in 1 until r.pieces.size) {
                     val payload = r.pieces[idx].payload
                     if (payload.isNotEmpty() && isWhitespace(payload.codePointAt(0))) {
-                        // allowed only in degenerate all-whitespace remainder case; at minimum round-trip must hold
-                        // (the test above already asserts round-trip). Flagging is informational.
+                        // allowed only in degenerate all-whitespace remainder case; assert it now (was dead code)
+                        var startOffset = 0
+                        for (prev in 0 until idx) startOffset += r.pieces[prev].payload.length
+                        val remaining = text.substring(startOffset)
+                        assertTrue(
+                            "only all-whitespace remainder may start with whitespace",
+                            remaining.codePoints().toArray().all { isWhitespace(it) }
+                        )
                     }
                 }
             }
