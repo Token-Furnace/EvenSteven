@@ -99,7 +99,7 @@ data class SipCallStatsSnapshot(
     // ---- Issue #831 G1 uplink debug figure --------------------------------
     // Mic flags read directly from the pinned Linphone 5.4.129 SDK
     // (Core.isMicEnabled, Call.getMicrophoneMuted). Null means "this engine
-    // cannot report it" (baresip today), never a guessed value.
+    // cannot report it" (the other engine today), never a guessed value.
 
     /** `Core.isMicEnabled()`; null when the engine cannot report it. */
     val micEnabled: Boolean? = null,
