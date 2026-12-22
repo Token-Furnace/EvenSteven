@@ -13,7 +13,11 @@ package org.evensteven.remotecontrol
  *
  * Privacy contract: the schema has NO password, token, key or message-body
  * field. Free text is redacted by [EvenStevenEventSanitizer] before it is put
- * into an event, and DTMF presses never carry the dialed digit.
+ * into an event, and DTMF presses never carry the dialed digit. The one
+ * exception is [Caption.text]: it is the transcript itself, kept verbatim only
+ * for the authenticated transport - the logcat form drops it entirely
+ * ([EvenStevenEventSanitizer.redactForLog]) and [Caption.toString] never
+ * prints it.
  *
  * [tMono] is a monotonic clock in milliseconds (e.g. `SystemClock.elapsedRealtime`
  * on Android, a fake clock in tests); [tWall] is epoch milliseconds. Both are
@@ -205,6 +209,78 @@ sealed interface EvenStevenEvent {
 
         companion object {
             const val TYPE: String = "mic"
+        }
+    }
+
+    /**
+     * One live-call caption fact (#834): the JSON view of exactly what the
+     * caption store accepted (partial/final/gap) plus the engine-health
+     * signals (speech_no_text/engine_stalled). It is not a second
+     * transcription path - every event mirrors one store or detector
+     * emission, in emission order.
+     *
+     * Fields:
+     *  - [call] opaque call key, bounded token form (never a phone number);
+     *  - [side] "near" (this device's uplink) or "far" (peer downlink), null
+     *    for engine-wide facts that belong to neither leg;
+     *  - [kind] one of [KIND_PARTIAL], [KIND_FINAL], [KIND_GAP],
+     *    [KIND_SPEECH_NO_TEXT], [KIND_ENGINE_STALLED];
+     *  - [utteranceId] the store's local per-direction utterance id;
+     *  - [text] partial/final transcript text (present in the transport
+     *    payload only; the logcat sink redacts it);
+     *  - [startMs]/[endMs] call-relative milliseconds (store tMs origin);
+     *  - [engine] bound backend id token (MOONSHINE, MLKIT_BASIC, ...);
+     *    actual-mode honesty stays in the persisted transcript metadata;
+     *  - [rmsDbfs] measured audio level of the alarm window (16-bit FS);
+     *  - [droppedMs]/[gapCount] audio loss next to the event (not proof of
+     *    causality);
+     *  - [rtf] real-time factor when a backend reports one (null today);
+     *  - [reason] short category token for gap/stall events.
+     */
+    data class Caption(
+        override val tMono: Long,
+        override val tWall: Long,
+        override val screen: String?,
+        val call: String,
+        val kind: String,
+        val side: String? = null,
+        val utteranceId: Long? = null,
+        val text: String? = null,
+        val startMs: Long? = null,
+        val endMs: Long? = null,
+        val engine: String? = null,
+        val rmsDbfs: Float? = null,
+        val droppedMs: Long? = null,
+        val gapCount: Int? = null,
+        val rtf: Float? = null,
+        val reason: String? = null,
+    ) : EvenStevenEvent {
+        override val type: String get() = TYPE
+        override fun withTimestamps(tMono: Long, tWall: Long): EvenStevenEvent =
+            copy(tMono = tMono, tWall = tWall)
+
+        /**
+         * Never print transcript text: the data class toString would otherwise
+         * put a full caption into any crash breadcrumb or assertion message.
+         * Metadata stays for debugging.
+         */
+        override fun toString(): String =
+            "Caption(call=$call, side=$side, kind=$kind, utteranceId=$utteranceId, " +
+                "text=${if (text == null) "null" else "[redacted]"}, startMs=$startMs, endMs=$endMs, " +
+                "engine=$engine, rmsDbfs=$rmsDbfs, droppedMs=$droppedMs, gapCount=$gapCount, " +
+                "rtf=$rtf, reason=$reason)"
+
+        companion object {
+            const val TYPE: String = "caption"
+
+            const val KIND_PARTIAL: String = "partial"
+            const val KIND_FINAL: String = "final"
+            const val KIND_GAP: String = "gap"
+            const val KIND_SPEECH_NO_TEXT: String = "speech_no_text"
+            const val KIND_ENGINE_STALLED: String = "engine_stalled"
+
+            const val SIDE_NEAR: String = "near"
+            const val SIDE_FAR: String = "far"
         }
     }
 }

@@ -57,7 +57,12 @@ data class OutgoingSmsPartId(
  * exact part id is the carrier's own confirmation, so the part becomes
  * SENT/DELIVERED with [OutgoingSmsPart.lateReconciled] set. Reconciliation
  * changes bookkeeping only — the part was still dispatched exactly once
- * and is never resent.
+ * and is never resent. Failure reports settle a part the same late way
+ * without vanishing: a definitively refused SENT report settles an UNKNOWN
+ * part FAILED ([OutgoingSmsFailure.SEND_FAILED]), and a carrier
+ * delivery-failure report moves SENT/UNKNOWN to FAILED with
+ * [OutgoingSmsFailure.DELIVERY_FAILED] so message state stops reading
+ * SENT-awaiting-delivery-forever.
  */
 enum class OutgoingSmsPartState {
     QUEUED,
@@ -107,6 +112,13 @@ enum class OutgoingSmsFailure {
      * automatically.
      */
     SENDER_UNCERTAIN,
+
+    /**
+     * The carrier reported the delivery failed (a non-RESULT_OK DELIVERED
+     * report). Category only; the part reads FAILED instead of SENT
+     * awaiting a delivery report forever.
+     */
+    DELIVERY_FAILED,
 }
 
 /**
@@ -433,6 +445,73 @@ object OutgoingSmsDispatch {
     }
 
     /**
+     * Apply a carrier SENT report that definitively refused the part (a
+     * non-RESULT_OK sent broadcast; issue #41 late-report gate extension).
+     *
+     * Only an UNKNOWN part transitions: it becomes FAILED with
+     * [OutgoingSmsFailure.SEND_FAILED] — a late refusal supersedes the
+     * timeout/uncertain finalization exactly like the on-time path maps a
+     * non-OK sent code through [SmsSendResult.Failed], and the failure
+     * surfaces in part+message state instead of vanishing. The part is
+     * never resent (dispatch already happened exactly once). SENT and
+     * DELIVERED parts are unchanged (already accepted; a conflicting
+     * duplicate report no-ops idempotently, a SENT report after DELIVERED
+     * never downgrades). FAILED parts are unchanged (duplicate). QUEUED,
+     * SENDING and SUBSCRIPTION_LOST parts are unchanged: a report cannot
+     * invent or settle a refusal for a part that was never dispatched or
+     * is already lost. An unknown part id returns [state] unchanged.
+     */
+    fun onSentRefusedReport(
+        state: OutgoingSmsState,
+        partId: OutgoingSmsPartId,
+        failure: OutgoingSmsFailure = OutgoingSmsFailure.SEND_FAILED,
+    ): OutgoingSmsState {
+        val part = state.part(partId) ?: return state
+        if (part.state != OutgoingSmsPartState.UNKNOWN) return state
+        return replace(state, part.copy(
+            state = OutgoingSmsPartState.FAILED,
+            failure = failure,
+        ))
+    }
+
+    /**
+     * Apply a carrier delivery-failure report (a non-RESULT_OK DELIVERED
+     * broadcast; issue #41 late-report gate extension).
+     *
+     * - SENT -> FAILED with [OutgoingSmsFailure.DELIVERY_FAILED]: the part
+     *   stops reading SENT-awaiting-delivery-forever and the failure
+     *   surfaces in part+message state (category only).
+     * - UNKNOWN -> FAILED with the same category: a late delivery-failure
+     *   report settles the ambiguous part definitively not delivered;
+     *   the failure surfaces instead of vanishing.
+     * - DELIVERED -> unchanged: already delivered; a conflicting late
+     *   failure report cannot undeliver it (duplicate no-op).
+     * - FAILED -> unchanged (duplicate).
+     * - QUEUED, SENDING, SUBSCRIPTION_LOST -> unchanged: terminal
+     *   pre-dispatch states; a report cannot settle a part that was
+     *   never dispatched or is already lost.
+     * An unknown part id returns [state] unchanged.
+     */
+    fun onDeliveryFailedReport(
+        state: OutgoingSmsState,
+        partId: OutgoingSmsPartId,
+        failure: OutgoingSmsFailure = OutgoingSmsFailure.DELIVERY_FAILED,
+    ): OutgoingSmsState {
+        val part = state.part(partId) ?: return state
+        return when (part.state) {
+            OutgoingSmsPartState.SENT -> replace(state, part.copy(
+                state = OutgoingSmsPartState.FAILED,
+                failure = failure,
+            ))
+            OutgoingSmsPartState.UNKNOWN -> replace(state, part.copy(
+                state = OutgoingSmsPartState.FAILED,
+                failure = failure,
+            ))
+            else -> state
+        }
+    }
+
+    /**
      * Explicit loss signal from a platform adapter. Queued and in-flight parts
      * bound to [subscriptionId] are retained as SUBSCRIPTION_LOST; sent,
      * delivered and failed parts are untouched.
@@ -633,6 +712,34 @@ class OutgoingSmsDispatcher(
     @Synchronized
     fun onSentReport(partId: OutgoingSmsPartId): OutgoingSmsPart? {
         state = OutgoingSmsDispatch.onSentReport(state, partId)
+        return state.part(partId)
+    }
+
+    /**
+     * Apply a carrier SENT report that definitively refused the part; see
+     * [OutgoingSmsDispatch.onSentRefusedReport]. Returns the part after
+     * the transition, or null when [partId] is unknown (state unchanged).
+     */
+    @Synchronized
+    fun onSentRefusedReport(
+        partId: OutgoingSmsPartId,
+        failure: OutgoingSmsFailure = OutgoingSmsFailure.SEND_FAILED,
+    ): OutgoingSmsPart? {
+        state = OutgoingSmsDispatch.onSentRefusedReport(state, partId, failure)
+        return state.part(partId)
+    }
+
+    /**
+     * Apply a carrier delivery-failure report; see
+     * [OutgoingSmsDispatch.onDeliveryFailedReport]. Returns the part after
+     * the transition, or null when [partId] is unknown (state unchanged).
+     */
+    @Synchronized
+    fun onDeliveryFailedReport(
+        partId: OutgoingSmsPartId,
+        failure: OutgoingSmsFailure = OutgoingSmsFailure.DELIVERY_FAILED,
+    ): OutgoingSmsPart? {
+        state = OutgoingSmsDispatch.onDeliveryFailedReport(state, partId, failure)
         return state.part(partId)
     }
 

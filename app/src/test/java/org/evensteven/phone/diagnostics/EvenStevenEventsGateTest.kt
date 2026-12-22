@@ -77,4 +77,40 @@ class EvenStevenEventsGateTest {
         assertNull(EvenStevenEvents.text("toast", "hello"))
         assertEquals(1, recorded.size)
     }
+
+    private fun caption(text: String? = "hello") = EvenStevenEvent.Caption(
+        tMono = 0L,
+        tWall = 0L,
+        screen = "incall",
+        call = "call-1",
+        kind = EvenStevenEvent.Caption.KIND_PARTIAL,
+        side = EvenStevenEvent.Caption.SIDE_NEAR,
+        text = text,
+    )
+
+    @Test
+    fun caption_with_gate_off_emits_nothing() {
+        EvenStevenEvents.gateProvider = { false }
+        assertNull(EvenStevenEvents.caption(caption()))
+        assertEquals(0, recorded.size)
+    }
+
+    @Test
+    fun caption_with_gate_on_reaches_the_ring() {
+        EvenStevenEvents.gateProvider = { true }
+        assertNotNull(EvenStevenEvents.caption(caption()))
+        assertEquals(1, recorded.size)
+        val page = EvenStevenEvents.pollEvents(after = 0, max = 10, waitMs = 0)
+        assertEquals(1, page.events.size)
+    }
+
+    @Test
+    fun poll_serves_nothing_while_gate_off() {
+        EvenStevenEvents.gateProvider = { true }
+        EvenStevenEvents.caption(caption())
+        EvenStevenEvents.gateProvider = { false }
+        val page = EvenStevenEvents.pollEvents(after = 0, max = 10, waitMs = 0)
+        assertTrue(page.events.isEmpty())
+        assertEquals(0L, page.nextIndex)
+    }
 }

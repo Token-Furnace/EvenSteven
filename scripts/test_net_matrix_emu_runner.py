@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -137,12 +138,25 @@ class TestBackendTeardown(unittest.TestCase):
             port_file = h.run_dir / "backend.port"
             self.assertTrue(port_file.is_file(), "backend.port missing while backend runs")
             self.assertTrue(pid_file.is_file(), "backend.pid missing while backend runs")
-            pid = int(pid_file.read_text().split()[0])
+            record = mock_backend.read_backend_pid(h.run_dir)
+            self.assertIsNotNone(record)
+            pid, starttime = record
             self.assertTrue(mock_backend.backend_alive(h.run_dir))
             self.assertTrue(h.runner.stop_backend())
+            # Poll until the backend is confirmed gone (dead, zombie or reused
+            # pid); a one-shot liveness check races process exit and flakes.
+            deadline = time.time() + 10
+            while time.time() < deadline:
+                if mock_backend._backend_state(pid, starttime, h.run_dir) in ("dead", "reused"):
+                    break
+                time.sleep(0.05)
+            self.assertIn(
+                mock_backend._backend_state(pid, starttime, h.run_dir),
+                ("dead", "reused"),
+                "mock backend still running after teardown",
+            )
             self.assertFalse(port_file.exists(), "backend.port left after teardown")
             self.assertFalse(pid_file.exists(), "backend.pid left after teardown")
-            self.assertFalse(mock_backend._pid_alive(pid), "mock backend still running after teardown")
             # double stop is harmless
             self.assertFalse(h.runner.stop_backend())
             self.assertFalse(mock_backend.stop_backend(h.run_dir))
@@ -182,6 +196,21 @@ class TestBackendTeardown(unittest.TestCase):
         finally:
             foreign.terminate()
             foreign.wait()
+
+    def test_pid_alive_does_not_race_process_exit(self):
+        # If /proc/<pid>/stat disappears between kill(0) and the read, the pid
+        # must count as dead.  The old code returned True here, which is what
+        # made the one-shot teardown assert flake.
+        original = mock_backend._proc_stat_fields
+
+        def vanished(pid):
+            raise FileNotFoundError(pid)
+
+        mock_backend._proc_stat_fields = vanished
+        try:
+            self.assertFalse(mock_backend._pid_alive(os.getpid()))
+        finally:
+            mock_backend._proc_stat_fields = original
 
 
 class TestVerdictWiring(unittest.TestCase):

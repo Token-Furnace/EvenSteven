@@ -38,6 +38,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -405,6 +410,8 @@ private fun EvenStevenMainScreen(
     // Hoisted scroll states preserve smooth scroll position across tab switches
     val favoritesGridState = rememberLazyGridState()
     val recentsListState = rememberLazyListState()
+    // Lives as long as recentsListState, so a call that arrives on another tab is noticed (#837)
+    val recentsPreviousNewestKey = remember { mutableStateOf<String?>(null) }
     val contactsListState = rememberLazyListState()
     val messagesListState = rememberLazyListState()
 
@@ -836,6 +843,7 @@ private fun EvenStevenMainScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 // #489 W4: REMOTE CONTROL banner — first child so it is above
@@ -1249,6 +1257,7 @@ private fun EvenStevenMainScreen(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
                     listState = recentsListState,
+                    previousNewestKey = recentsPreviousNewestKey,
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
                     multiLine = availableLines.sims.size + availableLines.enabledSips.size > 1,
@@ -1348,6 +1357,21 @@ private fun EvenStevenMainScreen(
         )
     }
 
+    // Issue #22: a fresh install with no lines offers to restore from a backup, once.
+    val restoreController = org.evensteven.phone.ui.settings.rememberBackupRestoreController()
+    var showRestoreOffer by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(
+            org.evensteven.phone.ui.settings.RestoreOffer.shouldOffer(context, app.sipAccountRepository.getAccounts().isNotEmpty())
+        )
+    }
+    if (showRestoreOffer) {
+        org.evensteven.phone.ui.settings.RestoreOfferDialog(restoreController) {
+            org.evensteven.phone.ui.settings.RestoreOffer.markAnswered(context)
+            showRestoreOffer = false
+        }
+    }
+    restoreController.Dialogs()
+
     if (shellPlan.showSettingsSheet) {
         var recordingsList by androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf<List<org.evensteven.phone.data.RecordingFileEntry>>(emptyList())
@@ -1400,6 +1424,13 @@ private fun EvenStevenMainScreen(
             onOpenEmbeddedTailscaleLogin = { app.embeddedTailscaleManager.openLoginUrl(context) },
             onConfigureEmbeddedTailscale = { hostname, authKey, controlUrl ->
                 app.settingsRepository.setEmbeddedTailscaleConfig(hostname, controlUrl)
+                // A new key is the user's own choice of sign-in: it replaces a restored one (#783).
+                // So is saving the same key again once the restored one was refused.
+                if (authKey.trim() != app.sipAccountRepository.getTailscaleAuthKey().trim() ||
+                    app.embeddedTailscaleManager.status.value.restoredSignInInvalid
+                ) {
+                    app.settingsRepository.embeddedTsRestoredSignInPending = false
+                }
                 app.sipAccountRepository.setTailscaleAuthKey(authKey)
                 app.embeddedTailscaleManager.restartIfEnabled()
             },
@@ -1475,6 +1506,7 @@ private fun EvenStevenMainScreen(
                 } else {
                     if (acc.enabled) SipForegroundService.start(context)
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    app.providerMessages.invalidatePort(acc.id)
                 }
             },
             onDeleteSipAccount = { accId ->
@@ -1482,6 +1514,7 @@ private fun EvenStevenMainScreen(
                     Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
                 } else {
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    app.providerMessages.invalidatePort(accId)
                 }
             },
             onToggleSipAccount = { acc, enabled ->
@@ -1490,6 +1523,7 @@ private fun EvenStevenMainScreen(
                 } else {
                     if (enabled) SipForegroundService.start(context)
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    app.providerMessages.invalidatePort(acc.id)
                 }
             },
             onReconnectAllSip = {

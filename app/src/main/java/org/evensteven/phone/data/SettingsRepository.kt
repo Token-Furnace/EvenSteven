@@ -1,6 +1,8 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import org.evensteven.phone.data.backup.PrefsCheckpoint
+import org.evensteven.phone.data.backup.putAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +20,8 @@ import org.evensteven.phone.routing.RoutingPolicy
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.shell.settings.ShellPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
 
 
@@ -179,6 +183,18 @@ class SettingsRepository(context: Context) {
         prefs.edit().putBoolean(KEY_EMBEDDED_TS_ENABLED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(embeddedTailscaleEnabled = enabled)
     }
+
+    /**
+     * Issue #783 follow-up: a backup restore brought back a Tailscale node sign-in.
+     * Until the node next reaches RUNNING (or the user signs in/out), a NEEDS_LOGIN
+     * means that saved sign-in is no longer valid and the UI must say so. Device-only:
+     * never exported, kept across restores (see [DEVICE_ONLY_KEYS]).
+     */
+    var embeddedTsRestoredSignInPending: Boolean
+        get() = prefs.getBoolean(KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING, value).commit()
+        }
 
     fun setEmbeddedTailscaleConfig(hostname: String, controlUrl: String) {
         val cleanHost = SettingsValueEncoder.encodeEmbeddedTailscaleHostname(hostname)
@@ -435,6 +451,89 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    /**
+     * Settings backup (issue #783): every preference of the settings and SMS-screening files
+     * as typed entries, minus values that only make sense on this install (push token,
+     * custom ringback file). Secrets never live here (they are in SipAccountRepository).
+     */
+    fun exportPrefs(): JSONObject = JSONObject()
+        .put("settings", typedPrefs(prefs.all))
+        .put("smsScreening", typedPrefs(smsPrefs.all))
+
+    /** True when [backup] parses completely; used to validate before any write. */
+    fun canRestorePrefs(backup: JSONObject): Boolean = runCatching {
+        parseTyped(backup.getJSONObject("settings"))
+        parseTyped(backup.optJSONObject("smsScreening") ?: JSONObject())
+    }.isSuccess
+
+    /** Captures both preference files and the theme; the returned action puts them back after a failed restore. */
+    fun checkpoint(): () -> Unit {
+        val main = PrefsCheckpoint(prefs)
+        val sms = PrefsCheckpoint(smsPrefs)
+        val theme = shellPreferences.themeMode
+        return {
+            main.rollback()
+            sms.rollback()
+            shellPreferences.themeMode = theme
+            _settings.value = load()
+        }
+    }
+
+    /**
+     * Replaces both preference files with [backup] (from [exportPrefs]) and reloads state. False
+     * when it is unusable or a write failed; the caller then undoes it with [checkpoint].
+     */
+    fun restorePrefs(backup: JSONObject): Boolean {
+        val main = backup.optJSONObject("settings") ?: return false
+        val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
+        val mainOps = try { parseTyped(main) } catch (_: Exception) { return false }
+        val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
+        val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
+        if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false
+        if (!smsPrefs.edit().clear().putAll(smsOps).commit()) return false
+        shellPreferences.themeMode = runCatching {
+            ThemeMode.valueOf(mainOps["theme_mode"] as? String ?: "")
+        }.getOrDefault(ThemeMode.SYSTEM)
+        _settings.value = load()
+        return true
+    }
+
+    private fun typedPrefs(all: Map<String, *>): JSONObject {
+        val out = JSONObject()
+        for ((k, v) in all) {
+            if (isDeviceOnlyKey(k)) continue
+            val entry = when (v) {
+                is Boolean -> JSONObject().put("t", "b").put("v", v)
+                is String -> JSONObject().put("t", "s").put("v", v)
+                is Int -> JSONObject().put("t", "i").put("v", v)
+                is Long -> JSONObject().put("t", "l").put("v", v)
+                is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                is Set<*> -> JSONObject().put("t", "set").put("v", JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            out.put(k, entry)
+        }
+        return out
+    }
+
+    private fun parseTyped(obj: JSONObject): Map<String, Any> {
+        val out = HashMap<String, Any>()
+        for (k in obj.keys()) {
+            if (isDeviceOnlyKey(k)) continue
+            val e = obj.getJSONObject(k)
+            out[k] = when (e.getString("t")) {
+                "b" -> e.getBoolean("v")
+                "s" -> e.getString("v")
+                "i" -> e.getInt("v")
+                "l" -> e.getLong("v")
+                "f" -> e.getDouble("v").toFloat()
+                "set" -> e.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                else -> throw IllegalArgumentException("type")
+            }
+        }
+        return out
+    }
+
     fun getOrCreatePushToken(): String = getOrCreatePushToken(null)
 
     fun getOrCreatePushToken(distributorPackage: String?): String {
@@ -502,7 +601,20 @@ class SettingsRepository(context: Context) {
         private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
+        private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
+        /** Not exported and kept across a restore: they describe this install, not the user's choices. */
+        private val DEVICE_ONLY_KEYS = setOf(
+            KEY_PUSH_UP_TOKEN,
+            KEY_RINGBACK_ENABLED,
+            KEY_RINGBACK_PATH,
+            KEY_RINGBACK_NAME,
+            KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING,
+        )
 
-        private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "push_up_token:$pkg"
+        private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "$KEY_PUSH_UP_TOKEN:$pkg"
+
+        /** Push tokens exist once per distributor (`push_up_token:<package>`), so match the prefix too. */
+        private fun isDeviceOnlyKey(key: String): Boolean =
+            key in DEVICE_ONLY_KEYS || key.startsWith("$KEY_PUSH_UP_TOKEN:")
     }
 }
