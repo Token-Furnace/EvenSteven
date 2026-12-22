@@ -51,12 +51,35 @@ object TransportLivenessPolicy {
     const val KEEPALIVE_INTERVAL_MS = 30_000L
 
     /**
-     * No successful traffic for this long (two consecutive missed probe
-     * windows) means the transport is dead even without an explicit failure
-     * signal; still under the 120s expiry, so re-register fires before the
-     * registration can lapse.
+     * Stale-traffic window (two consecutive missed probe windows), still
+     * under the 120s expiry so a re-register fires before the registration
+     * can lapse.
+     *
+     * #866: reaching this age is NOT proof that the flow is broken - a
+     * healthy idle REGISTER sawtooth regularly reaches 55-58s, and a
+     * Handler tick deferred by CPU sleep can sample it even later. The
+     * Linphone keepalive tick therefore only probes at this age and needs
+     * [PROBE_TIMEOUT_MS] of unanswered probe (or a Failed registration
+     * callback) before publishing DEAD. The baresip chain still consumes
+     * the age branch of [liveness]; it has no probe-outcome signal wired
+     * yet.
      */
     const val DEAD_AFTER_MS = 2 * KEEPALIVE_INTERVAL_MS
+
+    /**
+     * How long an unanswered keepalive REGISTER probe may stay in flight
+     * (measured on a clock that the app can actually run on, i.e.
+     * SystemClock.uptimeMillis: CPU sleep must not age it) before it counts
+     * as an explicit failure (#866).
+     *
+     * RFC 3261 §17.1.2.2: a non-INVITE transaction times out after Timer F
+     * (64*T1 = 32s with T1 = 500ms). 35s keeps a 3s margin above the
+     * stack's own timeout so the app never races a final response that the
+     * transaction still considers possible. A REGISTER with no response
+     * past Timer F is a failed transaction - the explicit failure that
+     * [liveness]'s age branch alone can never prove.
+     */
+    const val PROBE_TIMEOUT_MS = 35_000L
 
     /**
      * Re-register ladder after the immediate first attempt — the historical
@@ -141,6 +164,11 @@ object TransportLivenessPolicy {
      * [DEAD_AFTER_MS] or more is DEAD (missed probe windows); a
      * never-registered/unknown timestamp is UNKNOWN (never claims alive);
      * fresh traffic is ALIVE.
+     *
+     * #866: the age branch is a legacy conservative signal, not proof - a
+     * caller that can observe probe outcomes (the Linphone keepalive tick)
+     * must gate DEAD on an explicit failure instead and
+     * treat age as a reason to probe only. See [PROBE_TIMEOUT_MS].
      */
     fun liveness(
         lastSuccessfulTrafficMs: Long,

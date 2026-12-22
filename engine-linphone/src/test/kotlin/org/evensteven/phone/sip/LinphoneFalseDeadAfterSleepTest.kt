@@ -35,9 +35,12 @@ import org.junit.Test
  *   the flow (failed keep-alive), not merely elapsed time; section 5 defines
  *   the double-CRLF keep-alive whose pong is that detection.
  *
- * FAILS on current main on purpose: test-first encoding of the measured
- * defect, pending the s20-coord measurement that will confirm the socket
- * never broke. No behavior fix in this commit.
+ * FAILED on main before the fix (test-first encoding of the measured
+ * defect: red on the desired-property assertion, not compilation). The fix
+ * keeps this pin and adds the surrounding ones below: a probe that really
+ * times out still publishes DEAD, CPU sleep never ages a probe, an
+ * establishing Ok clears the episode, and silence below the stale window is
+ * untouched.
  */
 class LinphoneFalseDeadAfterSleepTest {
 
@@ -70,5 +73,71 @@ class LinphoneFalseDeadAfterSleepTest {
             "no dead verdict without a failed probe: age grew during sleep, which is not proof of a broken flow",
             afterSleep.reportDead,
         )
+    }
+
+    @Test
+    fun probeOutstandingPastTimerFWhileCoreOkPublishesDead() {
+        // Explicit failure: a probe issued on the existing flow has had no
+        // answer for longer than SIP Timer F (32 s), and liblinphone still
+        // reports the account Ok. This is the one age-adjacent case that may
+        // publish DEAD - and it also retries.
+        val u0 = 40_000L
+        val failed = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 65_000L,
+            nowUptimeMs = u0 + TransportLivenessPolicy.PROBE_TIMEOUT_MS,
+            coreStateIsOk = true,
+            deadAlreadyReported = false,
+            probeInFlightUptimeMs = u0,
+        )
+        assertTrue("a failed probe must publish the honest dead state", failed.reportDead)
+        assertTrue("a failed probe is retried", failed.probe)
+    }
+
+    @Test
+    fun probeInFlightIsNotAgedByCpuSleep() {
+        // Same 65 s elapsed age as above, but the process has had almost no
+        // uptime since the probe: the CPU slept. The probe cannot have had
+        // its fair chance, so no dead verdict and no second probe yet.
+        val asleep = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 65_000L,
+            nowUptimeMs = 10_000L,
+            coreStateIsOk = true,
+            deadAlreadyReported = false,
+            probeInFlightUptimeMs = 5_000L,
+        )
+        assertFalse("sleep must not age a probe into a dead verdict", asleep.reportDead)
+        assertFalse("one probe at a time while it is still plausible", asleep.probe)
+    }
+
+    @Test
+    fun silenceBelowDeadAfterIsUntouched() {
+        val below = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + TransportLivenessPolicy.DEAD_AFTER_MS - 1,
+            coreStateIsOk = true,
+            deadAlreadyReported = false,
+        )
+        assertTrue(below.probe)
+        assertFalse(below.reportDead)
+    }
+
+    @Test
+    fun probeInFlightJustBelowTimerFNeitherReportsNorReprobes() {
+        // One millisecond short of the failure window: still plausible, so
+        // no dead verdict and no second REGISTER. Discriminates the 35 s
+        // timeout functionally (a 32 s or 30 s mutant would fire here).
+        val u0 = 40_000L
+        val almost = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 65_000L,
+            nowUptimeMs = u0 + TransportLivenessPolicy.PROBE_TIMEOUT_MS - 1,
+            coreStateIsOk = true,
+            deadAlreadyReported = false,
+            probeInFlightUptimeMs = u0,
+        )
+        assertFalse(almost.reportDead)
+        assertFalse(almost.probe)
     }
 }

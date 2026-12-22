@@ -148,8 +148,15 @@ class LinphoneEngine(
     // is dead. deadReported suppresses duplicate honest-state publishes for
     // one dead episode (only an establishing Ok clears it — E1 follow-up). keepaliveRunnable
     // is the scheduled tick (main handler, like the recovery runnables).
+    // #866: probeUptime is the in-flight keepalive probe, stamped on
+    // SystemClock.uptimeMillis() on purpose: the timeout must measure time
+    // the process could actually run and receive the answer, so CPU deep
+    // sleep (which freezes uptime but not elapsedRealtime) can never age a
+    // probe into a false dead verdict. Cleared by an establishing Ok or a
+    // Failed callback, both of which conclude the transaction.
     private val keepaliveLastTrafficMs = HashMap<String, Long>()
     private val keepaliveDeadReported = HashSet<String>()
+    private val keepaliveProbeUptimeMs = HashMap<String, Long>()
     private var keepaliveRunnable: Runnable? = null
     private val socksTurnBindings = HashMap<String, SocksTurnBinding>()
 
@@ -956,6 +963,10 @@ class LinphoneEngine(
                 // Issue #755: drop the scheduled keepalive tick with the engine.
                 keepaliveRunnable?.let { mainHandler.removeCallbacks(it) }
                 keepaliveRunnable = null
+                // #866: no liveness bookkeeping survives the engine.
+                keepaliveLastTrafficMs.clear()
+                keepaliveDeadReported.clear()
+                keepaliveProbeUptimeMs.clear()
             }
             runCatching { cancelBluetoothRetry() }
             runCatching {
@@ -1139,6 +1150,13 @@ class LinphoneEngine(
         relayedAccountIds.remove(id)
         registrationEvidence.remove(id)
         socksTurnBindings.remove(id)
+        // #866: the liveness episode ends with the account. Clear all three
+        // maps here instead of relying on the next tick's retainAll prune:
+        // a re-added account with the same id must never inherit a stale
+        // probe marker (instant false DEAD) or a stuck dead flag.
+        keepaliveLastTrafficMs.remove(id)
+        keepaliveDeadReported.remove(id)
+        keepaliveProbeUptimeMs.remove(id)
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
         registrationFields.remove(id)
@@ -1276,10 +1294,12 @@ class LinphoneEngine(
      * end-to-end liveness proof observable here (the SDK-native CRLF
      * keepalive enabled in init keeps the connection warm underneath but
      * surfaces no failure to the app on the embedded-relay loopback leg);
-     * and (b) the honest dead-transport state when the policy says DEAD
-     * while liblinphone still believes the account registered — the UI can
-     * then never show "Online • OK" for a transport known dead. Runs on the
-     * main handler, like the recovery runnables.
+     * and (b) the honest dead-transport state only when that probe is
+     * actually failed (#866: an unanswered probe past Timer F while
+     * liblinphone still says Ok) — the UI can then never show
+     * "Online • OK" for a transport known dead. Age alone only probes:
+     * see [linphoneKeepaliveTickAction]. Runs on the main handler, like
+     * the recovery runnables.
      */
     private fun scheduleKeepaliveTick() {
         if (closedFlag) return
@@ -1297,16 +1317,25 @@ class LinphoneEngine(
         // Prune bookkeeping for accounts removed since the last tick.
         keepaliveLastTrafficMs.keys.retainAll(accounts.keys)
         keepaliveDeadReported.retainAll(accounts.keys)
+        keepaliveProbeUptimeMs.keys.retainAll(accounts.keys)
+        // Two clocks, on purpose (#866): the age anchor is a monotonic
+        // wall-clock (elapsedRealtime counts CPU sleep), while the in-flight
+        // probe timeout is measured on uptimeMillis, which stops during deep
+        // sleep. A tick deferred by sleep may therefore see a stale age (it
+        // probes) but can never age a probe into a false dead verdict.
         val now = SystemClock.elapsedRealtime()
+        val nowUptime = SystemClock.uptimeMillis()
         for ((id, acc) in accounts.entries.toList()) {
             val action = linphoneKeepaliveTickAction(
                 lastSuccessfulTrafficMs = keepaliveLastTrafficMs[id] ?: 0L,
                 nowMs = now,
+                nowUptimeMs = nowUptime,
                 coreStateIsOk = acc.state == LinRegState.Ok,
                 deadAlreadyReported = id in keepaliveDeadReported,
                 // One retry owner: while a recovery rung is queued it sends
                 // the REGISTER; the tick only keeps the dead verdict.
                 recoveryPending = recoveryRunnables.containsKey(id),
+                probeInFlightUptimeMs = keepaliveProbeUptimeMs[id] ?: 0L,
             )
             if (action.reportDead) {
                 keepaliveDeadReported.add(id)
@@ -1320,7 +1349,15 @@ class LinphoneEngine(
                 log("keepalive: transport known dead; honest state published")
             }
             if (action.probe) {
-                runCatching { acc.refreshRegister() }
+                // The probe is the only end-to-end proof: a REGISTER on the
+                // existing flow. Record it in flight (uptime clock) so the
+                // next ticks can tell an unanswered probe from mere silence.
+                // Stamp BEFORE the send: a synchronous/re-entrant concluding
+                // callback (Ok/Failed clears the marker) must not be
+                // resurrected by a later stamp. Remove only when it throws.
+                keepaliveProbeUptimeMs[id] = nowUptime
+                val sent = runCatching { acc.refreshRegister() }.isSuccess
+                if (!sent) keepaliveProbeUptimeMs.remove(id)
             }
         }
     }
@@ -1359,6 +1396,9 @@ class LinphoneEngine(
                 keepaliveLastTrafficMs[id] = SystemClock.elapsedRealtime()
                 // E1 follow-up: establishing success ends the dead episode.
                 keepaliveDeadReported.remove(id)
+                // #866: the probe (if any) is answered; it is no longer a
+                // candidate failure.
+                keepaliveProbeUptimeMs.remove(id)
                 mapped = RegistrationState.REGISTERED
                 detail = "OK"
             }
@@ -1393,6 +1433,11 @@ class LinphoneEngine(
             }
             state == LinRegState.Failed -> {
                 mapped = RegistrationState.ERROR
+                // #866: the transaction concluded with a failure; the
+                // Failed path below owns the ERROR publish and the recovery
+                // ladder. Drop the in-flight probe so it can never later
+                // age into a second, duplicate dead verdict.
+                keepaliveProbeUptimeMs.remove(id)
                 // Issue #365: a direct account failing with io/503 while the
                 // embedded node is RUNNING gets the remedy in the detail. This is
                 // a hint only, never a route change: the relay-required refusal
@@ -3559,9 +3604,9 @@ internal fun refreshingRegistrationState(
  * Issue #755: what one keepalive tick must do for one account. Pure,
  * table-testable. [probe] = issue refreshRegister() on the existing
  * transport (REGISTER doubles as keepalive and as the end-to-end liveness
- * proof). [reportDead] = publish the honest dead-transport state; the
- * engine additionally gates on its already-reported flag and the core's
- * current registration state.
+ * proof). [reportDead] = publish the honest dead-transport state. The
+ * [deadAlreadyReported] and [coreStateIsOk] gates live in
+ * [linphoneKeepaliveTickAction] itself.
  */
 internal data class LinphoneKeepaliveTickAction(
     val probe: Boolean,
@@ -3569,32 +3614,64 @@ internal data class LinphoneKeepaliveTickAction(
 )
 
 /**
- * Issue #755: per-account keepalive-tick verdict for [LinphoneEngine], on
- * top of the shared [TransportLivenessPolicy]. Only established accounts (a
- * successful registration observed, [lastSuccessfulTrafficMs] > 0) are
+ * Issue #755/#866: per-account keepalive-tick verdict for [LinphoneEngine],
+ * on top of the shared [TransportLivenessPolicy]. Only established accounts
+ * (a successful registration observed, [lastSuccessfulTrafficMs] > 0) are
  * probed: the initial registration and its Failed-driven recovery stay owned
  * by the existing paths and are never doubled here. [coreStateIsOk] is the
  * account's current liblinphone registration state (Ok = the core still
  * believes it is registered). [deadAlreadyReported] suppresses duplicate
  * honest-state publishes within one dead episode (only an establishing Ok
  * clears it in the engine — checker E1 follow-up).
+ *
+ * #866 rule: AGE ALONE IS NEVER PROOF OF A BROKEN FLOW, so it only ever
+ * schedules a probe; DEAD is published only for an explicit failure, here an
+ * unanswered probe: [probeInFlightUptimeMs] older than
+ * [TransportLivenessPolicy.PROBE_TIMEOUT_MS] on the uptime clock
+ * ([nowUptimeMs]). The probe window deliberately uses uptimeMillis, not the
+ * elapsedRealtime age: the tick is Handler.postDelayed (uptime-based) and
+ * freezes in CPU deep sleep while elapsedRealtime keeps running, so an
+ * age-based verdict fired after sleep although nothing had failed (S20:
+ * 65-75 s ages, then a successful re-register 0.6-1.7 s later; healthy idle
+ * ages measured 55-58 s against the 60 s threshold, PBX source port
+ * constant). Uptime does not run during sleep, so sleep cannot age a probe.
+ *
+ * Standards, at the rule:
+ * - RFC 5626 §4.4: "Keep-alives are used for refreshing NAT/firewall
+ *   bindings and detecting flow failure" and "If a flow with a registration
+ *   has failed, the UA follows the procedures in Section 4.2 to form a new
+ *   flow to replace the failed one." Flow failure is a DETECTED failure.
+ * - RFC 5626 §5 defines the double-CRLF keep-alive and the single-CRLF pong
+ *   as that detection. The app cannot easily send raw CRLF through the
+ *   Linphone stack, so the end-to-end REGISTER transaction is the proof
+ *   available natively here (a REGISTER on the existing flow doubles as
+ *   keepalive, as [TransportLivenessPolicy] documents).
+ * - RFC 3261 §10.2.4: "Each UA is responsible for refreshing the bindings
+ *   that it has previously established" and "The UA then issues a REGISTER
+ *   request for each of its bindings before the expiration interval has
+ *   elapsed" - a stale age is a refresh obligation, not a dead verdict.
+ * - RFC 3261 §17.1.2.2: a non-INVITE transaction that has not completed
+ *   after Timer F (32 s) has failed; that is the timeout this rule waits out.
  */
 internal fun linphoneKeepaliveTickAction(
     lastSuccessfulTrafficMs: Long,
     nowMs: Long,
+    nowUptimeMs: Long = 0L,
     coreStateIsOk: Boolean,
     deadAlreadyReported: Boolean,
     recoveryPending: Boolean = false,
+    probeInFlightUptimeMs: Long = 0L,
 ): LinphoneKeepaliveTickAction {
     if (lastSuccessfulTrafficMs <= 0L) {
         return LinphoneKeepaliveTickAction(probe = false, reportDead = false)
     }
-    val liveness = TransportLivenessPolicy.liveness(lastSuccessfulTrafficMs, nowMs)
+    val probeDue = TransportLivenessPolicy.keepaliveDue(lastSuccessfulTrafficMs, nowMs)
+    val probeTimedOut = probeInFlightUptimeMs > 0L &&
+        nowUptimeMs - probeInFlightUptimeMs >= TransportLivenessPolicy.PROBE_TIMEOUT_MS
     return LinphoneKeepaliveTickAction(
-        probe = !recoveryPending && TransportLivenessPolicy.keepaliveDue(lastSuccessfulTrafficMs, nowMs),
-        reportDead = liveness == TransportLivenessPolicy.Liveness.DEAD &&
-            coreStateIsOk &&
-            !deadAlreadyReported,
+        // One probe at a time; after a timeout the next probe is due again.
+        probe = !recoveryPending && probeDue && (probeInFlightUptimeMs <= 0L || probeTimedOut),
+        reportDead = probeTimedOut && coreStateIsOk && !deadAlreadyReported,
     )
 }
 
