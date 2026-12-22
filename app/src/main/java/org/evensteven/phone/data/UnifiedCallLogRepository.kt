@@ -22,7 +22,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionKind
@@ -33,6 +35,8 @@ import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.R
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -100,7 +104,8 @@ class UnifiedCallLogRepository(
                 direction TEXT NOT NULL,
                 timestamp_ms INTEGER NOT NULL,
                 duration_sec INTEGER NOT NULL,
-                name_source TEXT NOT NULL DEFAULT 'UNKNOWN'
+                name_source TEXT NOT NULL DEFAULT 'UNKNOWN',
+                cause TEXT
             )
             """.trimIndent()
         )
@@ -126,6 +131,7 @@ class UnifiedCallLogRepository(
         // helper. The transcript deletes also run explicitly, so cascade is a
         // backstop, not the primary mechanism (DESIGN-C 3.3).
         db.execSQL("PRAGMA foreign_keys = ON")
+        db.execSQL(CALL_FAILURES_SCHEMA)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -228,7 +234,11 @@ class UnifiedCallLogRepository(
         // #834: optional finished transcript. The row, meta and segments
         // commit in ONE transaction after the bounded end-of-call drain
         // (DESIGN-C 3.3/5.3). Rejected/missed calls pass none.
-        transcript: ClosedTranscript? = null
+        transcript: ClosedTranscript? = null,
+        // #833 cause carry: failure-snapshot JSON for this SIP history row.
+        // Additive defaulted param LAST so all existing callers are unchanged
+        // compile-wise; null stores NULL (legacy decode exactly as before).
+        causeJson: String? = null
     ) {
         // Captured on the caller thread: a delete/clear scheduled after this
         // point bumps the epoch and rejects the transcript (the call row is
@@ -246,6 +256,7 @@ class UnifiedCallLogRepository(
                     put("timestamp_ms", timestampMs)
                     put("duration_sec", durationSec)
                     put("name_source", nameSource.name)
+                    put("cause", causeJson)
                 }
                 db.beginTransaction()
                 try {
@@ -254,150 +265,6 @@ class UnifiedCallLogRepository(
                     if (transcript != null && transcriptWriteGuard.mayWrite(rowId, capturedEpoch)) {
                         writeTranscriptRows(db, rowId, transcript)
                     }
-                    db.setTransactionSuccessful()
-                } finally {
-                    db.endTransaction()
-                }
-            }
-            refreshAll()
-        }
-    }
-
-    /**
-     * #834: idempotent lazy-create guard for a restored DB file that skipped
-     * onUpgrade (same pattern as assignMergedCallSeqs). No-op when the v5
-     * migration already created both tables.
-     */
-    private fun ensureTranscriptTables(db: SQLiteDatabase) {
-        db.execSQL(SIP_CALL_TRANSCRIPT_META_SCHEMA)
-        db.execSQL(SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
-    }
-
-    /**
-     * #834: meta + segments of one call. Caller owns the transaction.
-     */
-    private fun writeTranscriptRows(db: SQLiteDatabase, callId: Long, transcript: ClosedTranscript) {
-        ensureTranscriptTables(db)
-        val meta = transcript.meta.copy(segmentCount = transcript.segments.size)
-        val metaValues = ContentValues().apply {
-            put("call_id", callId)
-            put("requested", meta.requested)
-            put("actual", meta.actual)
-            put("fallback_reason", meta.fallbackReason)
-            put("evidence", meta.evidence)
-            put("rtf_summary", meta.rtfSummary)
-            put("gap_count", meta.gapCount)
-            put("segment_count", meta.segmentCount)
-            put("truncated", if (meta.truncated) 1 else 0)
-        }
-        db.insertWithOnConflict(
-            "sip_call_transcript_meta", null, metaValues, SQLiteDatabase.CONFLICT_REPLACE
-        )
-        for (segment in transcript.segments) {
-            val segmentValues = ContentValues().apply {
-                put("call_id", callId)
-                put("seq", segment.seq)
-                put("direction", segment.direction.name)
-                put("kind", segment.kind.name)
-                put("text", segment.text)
-                put("t_ms", segment.tMs)
-                put("end_ms", segment.endMs)
-            }
-            // insertOrThrow: a violating segment fails the whole transaction,
-            // including the call row (DESIGN-C 6.2 atomicity).
-            db.insertOrThrow("sip_call_transcript_segments", null, segmentValues)
-        }
-    }
-
-    /**
-     * #834: persisted transcript of one call, or null when it has none. A
-     * synchronous SQLite read: callers must stay off the main thread (same
-     * contract as [labelFor]).
-     */
-    fun transcriptForCall(callId: Long): ClosedTranscript? {
-        val meta = runCatching {
-            readableDatabase.rawQuery(
-                "SELECT requested, actual, fallback_reason, evidence, rtf_summary," +
-                    " gap_count, segment_count, truncated FROM sip_call_transcript_meta" +
-                    " WHERE call_id = ? LIMIT 1",
-                arrayOf(callId.toString())
-            ).use { cursor ->
-                if (!cursor.moveToFirst()) return@use null
-                TranscriptMeta(
-                    requested = cursor.getString(0),
-                    actual = cursor.getString(1),
-                    fallbackReason = cursor.getString(2),
-                    evidence = cursor.getString(3),
-                    rtfSummary = cursor.getString(4),
-                    gapCount = cursor.getInt(5),
-                    segmentCount = cursor.getInt(6),
-                    truncated = cursor.getInt(7) != 0,
-                )
-            }
-        }.getOrNull() ?: return null
-        val segments = mutableListOf<CaptionSegment>()
-        runCatching {
-            readableDatabase.rawQuery(
-                "SELECT seq, direction, kind, text, t_ms, end_ms" +
-                    " FROM sip_call_transcript_segments WHERE call_id = ?" +
-                    " ORDER BY t_ms, seq",
-                arrayOf(callId.toString())
-            ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val direction = runCatching { CaptionDirection.valueOf(cursor.getString(1)) }
-                        .getOrNull() ?: continue
-                    val kind = runCatching { CaptionKind.valueOf(cursor.getString(2)) }
-                        .getOrNull() ?: continue
-                    segments.add(
-                        CaptionSegment(
-                            seq = cursor.getLong(0),
-                            direction = direction,
-                            kind = kind,
-                            text = cursor.getString(3).orEmpty(),
-                            tMs = cursor.getLong(4),
-                            endMs = cursor.getLong(5),
-                        )
-                    )
-                }
-            }
-        }
-        return ClosedTranscript(segments = segments, meta = meta)
-    }
-
-    /** #834: call ids with a transcript header; null when the read failed. */
-    private fun readTranscriptCallIds(): Set<Long>? = runCatching {
-        val ids = mutableSetOf<Long>()
-        readableDatabase.rawQuery(
-            "SELECT DISTINCT call_id FROM sip_call_transcript_meta",
-            null
-        ).use { cursor ->
-            while (cursor.moveToNext()) ids.add(cursor.getLong(0))
-        }
-        ids
-    }.getOrNull()
-
-    fun clearSipCallLogs() {
-        // Synchronous epoch bump: a transcript write scheduled before this
-        // point is rejected inside its transaction (DESIGN-C 3.3).
-        transcriptWriteGuard.bumpEpoch()
-        ioScope.launch {
-            historyWriteMutex.withLock {
-                val db = writableDatabase
-                db.beginTransaction()
-                try {
-                    ensureTranscriptTables(db)
-                    // Explicit transcript deletes are primary; FK cascade is
-                    // the backstop (DESIGN-C 3.3).
-                    db.delete("sip_call_transcript_segments", null, null)
-                    db.delete("sip_call_transcript_meta", null, null)
-                    db.delete("sip_call_logs", null, null)
-                    // #609 merged seq: a history wipe drops its seq rows too, so a
-                    // repopulated history reseeds instead of inheriting stale seqs.
-                    db.delete(
-                        "merged_call_seq",
-                        "source = ?",
-                        arrayOf(MergedSeqOrdering.SOURCE_SIP_CALL),
-                    )
                     db.setTransactionSuccessful()
                 } finally {
                     db.endTransaction()
@@ -612,7 +479,7 @@ class UnifiedCallLogRepository(
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
-                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source " +
+                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source, cause " +
                     // #609 follow-up: id (AUTOINCREMENT, persisted at insert) is
                     // PRIMARY so the LIMIT-200 cap is arrival-newest: a backward
                     // clock jump must not let wall-newest-200 drop just-arrived
@@ -645,7 +512,11 @@ class UnifiedCallLogRepository(
                                 // than inventing provenance.
                                 nameSource = runCatching {
                                     CallerNameSource.valueOf(cursor.getString(8).orEmpty())
-                                }.getOrDefault(CallerNameSource.UNKNOWN)
+                                }.getOrDefault(CallerNameSource.UNKNOWN),
+                                // #833 cause carry: column added after
+                                // name_source (index 9); NULL legacy rows pass
+                                // null through and decode exactly as before.
+                                cause = cursor.getString(9)
                             ),
                             // The stored account_label is the call-time
                             // snapshot; only legacy blank rows fall back to
@@ -746,8 +617,74 @@ class UnifiedCallLogRepository(
                 }
             }
         }
-        return list
+        return annotateOutgoingFailureJoins(list)
     }
+
+    // ------------------------------------------------------------------
+    // #833 honest call-failure reporting: the FAILED join
+    // ------------------------------------------------------------------
+
+    /**
+     * Annotates outgoing CELLULAR rows whose call end matches a stored
+     * call_failures row inside the join window [rowDateMs - 120s, rowDateMs +
+     * 60s] (call end ~ system row DATE). Never-connected (durationSec == 0)
+     * outgoing rows claim failure rows first; each system row annotates at
+     * most the single nearest failure row, and a failure row claimed by an
+     * earlier (never-connected) row is not reused. INCOMING/MISSED/REJECTED
+     * and every other provider type are never annotated; legacy rows without
+     * a matching failure stay exactly today (no copy).
+     */
+    private fun annotateOutgoingFailureJoins(rows: List<UnifiedCallRecord>): List<UnifiedCallRecord> {
+        val failures = readCallFailures().filter { CallFailureJoin.decodeFailureSnapshot(it.chainJson) != null }
+        if (failures.isEmpty()) return rows
+        val outgoing = rows.indices.filter { joinableOutgoing(rows[it]) }
+        if (outgoing.isEmpty()) return rows
+        val offered = outgoing.map { CallFailureJoin.OutgoingRow(rows[it].timestampMs, rows[it].durationSec) }
+        val claims = CallFailureJoin.claimFailureJoins(offered, failures)
+        if (claims.isEmpty()) return rows
+        val byId = failures.associateBy { it.id }
+        val result = rows.toMutableList()
+        for ((pos, failureId) in claims) {
+            val rowIdx = outgoing[pos]
+            val stored = byId[failureId] ?: continue
+            val snapshot = checkNotNull(CallFailureJoin.decodeFailureSnapshot(stored.chainJson))
+            val row = rows[rowIdx]
+            result[rowIdx] = row.copy(
+                // FAILED replaces OUTGOING on the row UI (row shows FAILED state).
+                direction = CallDirection.FAILED,
+                outcome = CallOutcome.FAILED,
+                failureFields = snapshot.fields,
+                failureVerbatim = CallFailureDisplay.verbatimRowText(snapshot.fields, CallTransportType.CELLULAR)
+            )
+        }
+        return result
+    }
+
+    private fun joinableOutgoing(row: UnifiedCallRecord): Boolean =
+        row.transportType == CallTransportType.CELLULAR &&
+            row.systemCallLogId != null &&
+            row.direction == CallDirection.OUTGOING
+
+    /** Stored cellular failure captures, oldest id first; empty when unreadable. */
+    private fun readCallFailures(): List<CallFailureJoin.StoredCallFailure> = runCatching {
+        ensureCallFailuresTable()
+        readableDatabase.rawQuery(
+            "SELECT id, ended_at_ms, chain_json FROM call_failures WHERE transport = 'CELLULAR' ORDER BY id ASC",
+            null
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        CallFailureJoin.StoredCallFailure(
+                            id = cursor.getLong(0),
+                            endedAtMs = cursor.getLong(1),
+                            chainJson = cursor.getString(2).orEmpty()
+                        )
+                    )
+                }
+            }
+        }
+    }.getOrDefault(emptyList())
 
     /**
      * #609 merged-seq adapter (call-log DB): one AUTOINCREMENT seq per
@@ -878,6 +815,12 @@ class UnifiedCallLogRepository(
         private val SIP_NAME_SOURCE_ALTER =
             "ALTER TABLE sip_call_logs ADD COLUMN name_source TEXT NOT NULL DEFAULT 'UNKNOWN'"
 
+        // #833 cause carry: failure-snapshot JSON per SIP history row. Nullable
+        // with no default, so pre-v5 rows (and rows written without a cause)
+        // decode exactly as before.
+        private val SIP_CAUSE_ALTER =
+            "ALTER TABLE sip_call_logs ADD COLUMN cause TEXT"
+
         // #609 merged ordering: one persisted unified seq per
         // (source, source_id) call row. `seq` AUTOINCREMENT never reuses
         // a value, so assignment order alone defines the merged order and
@@ -924,6 +867,20 @@ class UnifiedCallLogRepository(
                 FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
             )
         """.trimIndent()
+        // #833 cellular failure persistence: cause codes/text only, stored as
+        // captured (the chain carries no phone numbers); never stores a
+        // number, name or account. Bounded to the newest rows by the trim.
+        internal val CALL_FAILURES_SCHEMA = """
+            CREATE TABLE IF NOT EXISTS call_failures (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ended_at_ms INTEGER NOT NULL,
+                chain_json TEXT NOT NULL,
+                transport TEXT NOT NULL DEFAULT 'CELLULAR'
+            )
+        """.trimIndent()
+
+        internal val CALL_FAILURES_TRIM =
+            "DELETE FROM call_failures WHERE id NOT IN (SELECT id FROM call_failures ORDER BY id DESC LIMIT ${CallFailureJoin.KEEP_LAST_ROWS})"
 
         /**
          * Each key upgrades that version to the next: 1 -> 2 creates the
@@ -933,12 +890,15 @@ class UnifiedCallLogRepository(
          * rows are seeded by the first refresh publication after upgrade),
          * and 4 -> 5 creates the #834 transcript tables (empty: rows arrive
          * with calls recorded after the upgrade).
+         * and 4 -> 5 adds sip_call_logs.cause (nullable, default NULL: legacy
+         * rows decode cause NULL and callers are unchanged).
          */
         internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
             1 to listOf(CALLER_LABELS_SCHEMA),
             2 to listOf(SIP_NAME_SOURCE_ALTER),
             3 to listOf(MERGED_CALL_SEQ_SCHEMA),
             4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
+            4 to listOf(SIP_CAUSE_ALTER)
         )
 
     }
