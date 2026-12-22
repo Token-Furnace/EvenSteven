@@ -51,6 +51,7 @@ class SipAccountRepositoryStoreSafetyTest {
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(AccountsKeyManager.KEY_ALIAS) }
         context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
         accountsDir().listFiles()?.forEach { it.delete() }
+        context.getSharedPreferences(LegacySipAccountImport.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     private fun synthetic(id: String) = SipAccount(

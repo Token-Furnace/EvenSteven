@@ -5,8 +5,10 @@ import android.util.Base64
 import org.evensteven.phone.eventlog.accounts.LegacyAccounts
 import org.evensteven.phone.eventlog.accounts.MessageRelayRecord
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.security.KeyStore
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -28,30 +30,54 @@ internal object LegacySipAccountImport {
         if (prefs.all.isEmpty()) return null
 
         fun value(name: String): String? = prefs.getString(name, null)?.let(::decrypt)
-        fun json(name: String): JSONObject = JSONObject(value(name) ?: "{}")
-        fun strings(name: String): Map<String, String> =
-            json(name).let { all -> all.keys().asSequence().associateWith { all.getString(it) } }
 
+        // The old app carried on when one of these no longer decrypted (its key was
+        // replaced), so that one item is skipped and counted, not the whole import.
+        // A Keystore error still throws, which leaves the import pending.
+        var lost = 0
+        fun <T> optional(item: () -> T?): T? = try {
+            item()
+        } catch (e: Exception) {
+            val permanent = e is BadPaddingException || e is JSONException ||
+                e is IllegalArgumentException || e is IndexOutOfBoundsException
+            if (!permanent) throw e
+            lost++
+            null
+        }
+        fun json(name: String): JSONObject? = optional { value(name)?.let(::JSONObject) }
+        fun strings(name: String): Map<String, String> = optional {
+            json(name)?.let { all -> all.keys().asSequence().associateWith { all.getString(it) } }
+        }.orEmpty()
+
+        // The lines themselves are not optional: unreadable means try again later.
         val records = SipAccountRecords.decode(value("accounts_enc") ?: "[]")
-        val storedBadRows = JSONArray(value("accounts_quarantine_enc") ?: "[]")
-        val badRows = (List(storedBadRows.length()) { storedBadRows.getString(it) } + records.quarantinedRowTexts)
-            .distinct()
-        val relays = json("message_relays_enc")
+        val storedBadRows = optional {
+            value("accounts_quarantine_enc")?.let(::JSONArray)?.let { rows -> List(rows.length()) { rows.getString(it) } }
+        }.orEmpty()
+        val badRows = (storedBadRows + records.quarantinedRowTexts).distinct()
+        val relays = optional {
+            json("message_relays_enc")?.let { all ->
+                all.keys().asSequence().associateWith { id ->
+                    all.getJSONObject(id).let {
+                        MessageRelayRecord(it.getString("url"), it.getString("token"), it.optString("cert"))
+                    }
+                }
+            }
+        }.orEmpty()
+        val tokens = strings("voipms_3cx_tokens_enc")
+        val dids = strings("voipms_3cx_dids_enc")
+        val values = listOf(
+            "ts_auth_key" to "ts_auth_key_enc",
+            "ntfy_auth_token" to "ntfy_auth_token_enc",
+            "webpush_keys" to "webpush_keys_enc",
+        ).mapNotNull { (name, old) -> optional { value(old) }?.let { name to it } }.toMap()
         return LegacyAccounts(
             accounts = records.accounts,
-            relays = relays.keys().asSequence().associateWith { id ->
-                relays.getJSONObject(id).let {
-                    MessageRelayRecord(it.getString("url"), it.getString("token"), it.optString("cert"))
-                }
-            },
-            voipMsTokens = strings("voipms_3cx_tokens_enc"),
-            voipMsDids = strings("voipms_3cx_dids_enc"),
-            values = listOfNotNull(
-                value("ts_auth_key_enc")?.let { "ts_auth_key" to it },
-                value("ntfy_auth_token_enc")?.let { "ntfy_auth_token" to it },
-                value("webpush_keys_enc")?.let { "webpush_keys" to it },
-            ).toMap(),
-            unreadableRows = badRows.size,
+            relays = relays,
+            voipMsTokens = tokens,
+            voipMsDids = dids,
+            values = values,
+            unreadableRows = badRows.size + lost,
         )
     }
 

@@ -110,15 +110,29 @@ class SipAccountUpgradeTest {
     }
 
     @Test
-    fun unreadableOldStoreRefusesWritesAndImportsLater() {
+    fun unreadableLinesRefuseWritesAndImportLater() {
         writeOldStore()
-        val good = oldPrefs.getString("ts_auth_key_enc", null)
-        oldPrefs.edit().putString("ts_auth_key_enc", "AAAA").commit()
+        val good = oldPrefs.getString("accounts_enc", null)
+        oldPrefs.edit().putString("accounts_enc", "AAAA").commit()
 
         val failed = SipAccountRepository(context)
 
         assertTrue(failed.isStoreUnreadable)
-        oldPrefs.edit().putString("ts_auth_key_enc", good).commit()
+        oldPrefs.edit().putString("accounts_enc", good).commit()
         assertEquals(listOf("a", "b"), SipAccountRepository(context).getAccounts().map { it.id })
+    }
+
+    @Test
+    fun oneDeadSecretDoesNotHideTheLines() {
+        writeOldStore()
+        val dead = Base64.encodeToString(byteArrayOf(12) + ByteArray(40), Base64.NO_WRAP)
+        oldPrefs.edit().putString("ts_auth_key_enc", dead).commit()
+
+        val repo = SipAccountRepository(context)
+
+        assertFalse(repo.isStoreUnreadable)
+        assertEquals(listOf("a", "b"), repo.getAccounts().map { it.id })
+        assertEquals("", repo.getTailscaleAuthKey())
+        assertEquals("ntfy-t", repo.getNtfyAuthToken())
     }
 }
