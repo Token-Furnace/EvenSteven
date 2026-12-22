@@ -266,6 +266,15 @@ class UiModuleBoundary(unittest.TestCase):
         )
         self.assertNotEqual(uimod.problems(self.root), [])
 
+    def test_removed_mapper_fun_call_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval sneaky = recentsDirectionWordRes(CallDirection.INCOMING)\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
 
 if __name__ == "__main__":
     unittest.main()

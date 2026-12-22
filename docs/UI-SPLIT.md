@@ -48,7 +48,7 @@ module; manifest declares no permissions/components; build shape: literal
 `project(":core-model")` only, no dynamic `project()`/`apply(from:)`, no engine
 artifact; wiring: settings include + app dependency; anti-resurrection of moved
 declarations in app's ui package java and kotlin roots, nested included; presence
-of every moved declaration in `:ui`), with 19 mutation-tested cases in
+of every moved declaration in `:ui`), with 27 mutation-tested cases in
 `scripts/test_check_ui_module.py` (run in CI next to
 `scripts/check_ui_screens.py`, which keeps the previously extracted screens out
 of `MainActivity`). Known residual (Gradle-blind, name-based): a renamed

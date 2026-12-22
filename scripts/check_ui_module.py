@@ -205,6 +205,8 @@ def problems(root):
                 out.append(f"{rel}:{n}: app-side labelRes/nameRes/wordRes reintroduction: {line.strip()[:120]}")
             if re.search(r"(?m)^[ \t]*(?:private |internal |public )?fun \w*(LabelRes|NameRes|WordRes)\w*\(", line):
                 out.append(f"{rel}:{n}: app-side *LabelRes/*NameRes/*WordRes resolver-function reintroduction: {line.strip()[:120]}")
+            if re.search(r"(?m)\b(callLogPresentationLabelRes|recentsDirectionWordRes|recentsResultWordRes)\s*\(", line):
+                out.append(f"{rel}:{n}: removed label-mapper function still called: {line.strip()[:120]}")
     return out
 
 
