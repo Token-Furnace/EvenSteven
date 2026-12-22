@@ -656,4 +656,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="msg_store_restart_hint">Jei bandymas iš naujo nepadeda, paleiskite telefoną iš naujo ir bandykite dar kartą.</string>
+    <string name="msg_store_fresh_warning">Programa pradės su tuščiu žinučių sąrašu. Senos žinutės liks šiame telefone atskirame faile, tačiau niekas negalės jų perskaityti, jei jų raktas tikrai prarastas.</string>
 </resources>

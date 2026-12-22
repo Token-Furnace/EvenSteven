@@ -638,4 +638,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="msg_store_restart_hint">再試行しても直らない場合は、スマートフォンを再起動してからもう一度お試しください。</string>
+    <string name="msg_store_fresh_warning">アプリは空のメッセージ一覧から始まります。古いメッセージは別のファイルとしてこのスマートフォンに残りますが、鍵が本当に失われている場合は誰も読めません。</string>
 </resources>

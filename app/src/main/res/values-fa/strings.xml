@@ -644,4 +644,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="msg_store_restart_hint">اگر تلاش دوباره کمکی نکرد، تلفن را راه‌اندازی مجدد کنید و دوباره امتحان کنید.</string>
+    <string name="msg_store_fresh_warning">برنامه با فهرست پیام خالی شروع می‌شود. پیام‌های قدیمی شما در یک فایل جداگانه روی این تلفن می‌مانند، اما اگر کلید آن‌ها واقعاً از بین رفته باشد، هیچ‌کس نمی‌تواند آن‌ها را بخواند.</string>
 </resources>

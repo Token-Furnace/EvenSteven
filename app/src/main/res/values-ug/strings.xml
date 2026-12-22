@@ -644,4 +644,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="msg_store_restart_hint">قايتا سىناش كار قىلمىسا، تېلېفوننى قايتا قوزغىتىپ يەنە سىناڭ.</string>
+    <string name="msg_store_fresh_warning">ئەپ قۇرۇق ئۇچۇر تىزىملىكى بىلەن باشلىنىدۇ. كونا ئۇچۇرلىرىڭىز بۇ تېلېفوندا ئايرىم ھۆججەتتە ساقلىنىدۇ، لېكىن ئاچقۇچى راستتىنلا يوقالغان بولسا، ھېچكىم ئوقۇيالمايدۇ.</string>
 </resources>

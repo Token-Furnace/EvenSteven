@@ -656,4 +656,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="msg_store_restart_hint">אם הניסיון החוזר לא עוזר, יש להפעיל מחדש את הטלפון ולנסות שוב.</string>
+    <string name="msg_store_fresh_warning">האפליקציה תתחיל עם רשימת הודעות ריקה. ההודעות הישנות שלך יישמרו בטלפון הזה בקובץ נפרד, אבל איש לא יוכל לקרוא אותן אם המפתח שלהן באמת אבד.</string>
 </resources>

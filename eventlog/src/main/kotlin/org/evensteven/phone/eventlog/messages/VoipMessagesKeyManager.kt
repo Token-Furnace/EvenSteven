@@ -9,6 +9,7 @@ import android.util.Base64
 import org.evensteven.phone.eventlog.EventLogKeyState
 import org.evensteven.phone.eventlog.KeyDecision
 import org.evensteven.phone.eventlog.KeyLoad
+import org.evensteven.phone.eventlog.LostKeyWatch
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.BadPaddingException
@@ -47,6 +48,12 @@ class VoipMessagesKeyManager(context: Context) {
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val keyStore: KeyStore =
         KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+
+    /** Tells a passing Keystore error from a key that is still missing after a phone restart. */
+    val lostKey = LostKeyWatch(appContext, prefs, PREF_KEY_MISSING)
+
+    /** A reset starts a new alias, so an old key that comes back can still open the kept files. */
+    private val keyAlias: String get() = prefs.getString(PREF_KEY_ALIAS, null) ?: KEY_ALIAS
 
     /** Loads the passphrase, creating fresh key material only on a true first run. */
     fun load(): KeyLoad {
@@ -105,15 +112,24 @@ class VoipMessagesKeyManager(context: Context) {
     /**
      * Explicit user reset: the next [load] starts with a new key and an empty
      * database. The set-aside files and their wrapped key are kept together under
-     * a new name, and the Keystore alias stays, so nothing readable is destroyed.
+     * a new name, the old Keystore alias stays, and the new key gets a new alias,
+     * so nothing that may become readable again is destroyed.
      */
     @Suppress("ApplySharedPref")
     fun reset() {
         val stamp = System.currentTimeMillis()
         val blob = prefs.getString(PREF_WRAPPED_KEY, null)
-        if (blob != null) check(prefs.edit().putString("$PREF_KEPT_KEY$stamp", blob).commit()) { "could not keep the old key" }
+        if (blob != null) {
+            check(
+                prefs.edit().putString("$PREF_KEPT_KEY$stamp", blob).putString("$PREF_KEPT_ALIAS$stamp", keyAlias).commit()
+            ) { "could not keep the old key" }
+        }
         VoipMessagesQuarantine.keepSetAside(appContext, stamp)
-        prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_QUARANTINED).remove(PREF_DB_OPENED).commit()
+        check(
+            prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_QUARANTINED).remove(PREF_DB_OPENED)
+                .putString(PREF_KEY_ALIAS, "${KEY_ALIAS}_$stamp").commit()
+        ) { "could not start a new key" }
+        lostKey.found()
     }
 
     @Suppress("ApplySharedPref") // deliberate commit(): the wrapped key must be durable before the DB is used
@@ -124,7 +140,7 @@ class VoipMessagesKeyManager(context: Context) {
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         } catch (e: KeyPermanentlyInvalidatedException) {
             // This key can never open anything again, so replacing it loses nothing.
-            keyStore.deleteEntry(KEY_ALIAS)
+            keyStore.deleteEntry(keyAlias)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         }
         val ciphertext = cipher.doFinal(databaseKey)
@@ -142,11 +158,11 @@ class VoipMessagesKeyManager(context: Context) {
     }
 
     private fun getOrCreateKey(): SecretKey {
-        (keyStore.getKey(KEY_ALIAS, null) as SecretKey?)?.let { return it }
+        (keyStore.getKey(keyAlias, null) as SecretKey?)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
         generator.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                keyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -169,11 +185,13 @@ class VoipMessagesKeyManager(context: Context) {
         // Keystore error. From API 31 getKey is null only for a missing key; older
         // releases also answer null on temporary errors, so there a null is
         // "unavailable", never a lost key.
-        val secretKey = keyStore.getKey(KEY_ALIAS, null) as SecretKey?
+        val secretKey = keyStore.getKey(keyAlias, null) as SecretKey?
         if (secretKey == null) {
+            lostKey.missing()
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { "Keystore returned no key" }
             return null
         }
+        lostKey.found()
         Cipher.getInstance(TRANSFORMATION).run {
             init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
             doFinal(ciphertext)
@@ -196,6 +214,9 @@ class VoipMessagesKeyManager(context: Context) {
         const val PREF_DB_OPENED = "db_opened_v1"
         const val PREF_LEGACY_SETTLED = "legacy_settled_v1"
         const val PREF_KEPT_KEY = "kept_wrapped_db_key_"
+        const val PREF_KEPT_ALIAS = "kept_key_alias_"
+        const val PREF_KEY_ALIAS = "key_alias_v1"
+        const val PREF_KEY_MISSING = "key_missing_boot_v1"
 
         const val DB_KEY_BYTES = 32
         const val KEY_BITS = 256

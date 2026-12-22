@@ -638,4 +638,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="msg_store_restart_hint">如果重试无效，请重启手机后再试。</string>
+    <string name="msg_store_fresh_warning">应用将从空的消息列表开始。您的旧消息会以单独的文件保留在此手机上，但如果其密钥确实已丢失，则任何人都无法读取。</string>
 </resources>

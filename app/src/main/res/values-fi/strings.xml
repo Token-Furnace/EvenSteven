@@ -644,4 +644,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="msg_store_restart_hint">Jos uudelleen yrittäminen ei auta, käynnistä puhelin uudelleen ja yritä sitten uudestaan.</string>
+    <string name="msg_store_fresh_warning">Sovellus alkaa tyhjällä viestiluettelolla. Vanhat viestisi säilyvät tässä puhelimessa erillisessä tiedostossa, mutta kukaan ei voi lukea niitä, jos niiden avain on todella kadonnut.</string>
 </resources>

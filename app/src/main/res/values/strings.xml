@@ -662,4 +662,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="msg_store_restart_hint">If Retry does not help, restart your phone and try again.</string>
+    <string name="msg_store_fresh_warning">The app starts with an empty message list. Your old texts are kept on this phone in a separate file, but nobody can read them if their key is really gone.</string>
 </resources>

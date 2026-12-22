@@ -650,4 +650,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="msg_store_restart_hint">Ja atkārtota mēģināšana nepalīdz, restartējiet tālruni un mēģiniet vēlreiz.</string>
+    <string name="msg_store_fresh_warning">Lietotne sāks ar tukšu ziņu sarakstu. Vecās ziņas paliks šajā tālrunī atsevišķā failā, bet neviens tās nevarēs izlasīt, ja to atslēga tiešām ir zudusi.</string>
 </resources>

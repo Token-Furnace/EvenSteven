@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,7 +64,13 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         opened.forEach { runCatching { it.close() } }
         opened.clear()
         prefs.edit().clear().apply {
-            savedPrefs.forEach { (name, value) -> if (value is Boolean) putBoolean(name, value) else putString(name, value as String) }
+            savedPrefs.forEach { (name, value) ->
+                when (value) {
+                    is Boolean -> putBoolean(name, value)
+                    is Int -> putInt(name, value)
+                    else -> putString(name, value as String)
+                }
+            }
         }.commit()
         root.deleteRecursively()
     }
@@ -271,6 +279,69 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertTrue(seqs.getValue(MergedSeqKey("voip", "m2")) < seqs.getValue(MergedSeqKey("voip", "new text")))
         assertFalse(second.legacyImportPending.value)
         assertFalse(oldFile.exists())
+    }
+
+    /** The Keystore then answers null for the key, as for a passing error or a lost key. */
+    private fun hideKey() = prefs.edit().putString(VoipMessagesKeyManager.PREF_KEY_ALIAS, "synthetic_missing_alias").commit()
+
+    private fun pretendPhoneRestart() {
+        val first = prefs.getInt(VoipMessagesKeyManager.PREF_KEY_MISSING, -1)
+        assertTrue("the first failure is recorded", first > 0)
+        prefs.edit().putInt(VoipMessagesKeyManager.PREF_KEY_MISSING, first - 1).commit()
+    }
+
+    @Test
+    fun aPassingKeystoreErrorIsRepairedByRetryAndNothingIsReset() {
+        assumeTrue("from API 31 a null key is certain", Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+        repository().run { storeRow(this, "kept text"); close() }
+        hideKey()
+        val repo = repository()
+        assertEquals(VoipMessageStoreState.UNAVAILABLE, repo.storeState.value)
+        assertFalse(repo.keyLost.value)
+        repo.resetQuarantined()
+        assertEquals("no reset before a restart", VoipMessageStoreState.UNAVAILABLE, repo.storeState.value)
+        pretendPhoneRestart()
+        repo.retry()
+        assertTrue(repo.keyLost.value)
+
+        prefs.edit().remove(VoipMessagesKeyManager.PREF_KEY_ALIAS).commit()
+        repo.resetQuarantined()
+
+        assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
+        assertFalse(repo.keyLost.value)
+        assertEquals("the key came back, so the texts stay", "kept text", repo.conversations.value.single().lastMessagePreview)
+        assertFalse(prefs.contains(VoipMessagesKeyManager.PREF_KEY_MISSING))
+    }
+
+    @Test
+    fun aLostKeyStartsFreshOnceAndTheOldStoreCanStillBeOpened() {
+        repository().run { storeRow(this, "old text"); close() }
+        hideKey()
+        val repo = repository()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            pretendPhoneRestart()
+            repo.retry()
+            assertTrue(repo.keyLost.value)
+        }
+
+        listOf(thread { repo.resetQuarantined() }, thread { repo.resetQuarantined() }).forEach { it.join() }
+
+        assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
+        assertTrue(repo.conversations.value.isEmpty())
+        storeRow(repo, "new text")
+        repo.close()
+        assertEquals("new text", repository().conversations.value.single().lastMessagePreview)
+        val kept = databaseFile().parentFile!!.listFiles()!!.filter { it.name.startsWith("kept-") }
+        val database = kept.single { !it.name.endsWith("-wal") && !it.name.endsWith("-shm") }
+        val blob = prefs.all.entries.single { it.key.startsWith(VoipMessagesKeyManager.PREF_KEPT_KEY) }.value as String
+        assertTrue(prefs.getString(VoipMessagesKeyManager.PREF_KEY_ALIAS, null)!!.startsWith(VoipMessagesKeyManager.KEY_ALIAS + "_"))
+
+        // The old key comes back: the kept file opens with the kept wrapped key and the first alias.
+        opened.forEach { it.close() }
+        databaseFile().parentFile!!.listFiles()!!.filter { it.name.startsWith(databaseFile().name) }.forEach { it.delete() }
+        listOf("", "-wal", "-shm").forEach { File(database.path + it).renameTo(File(databaseFile().path + it)) }
+        prefs.edit().putString(VoipMessagesKeyManager.PREF_WRAPPED_KEY, blob).remove(VoipMessagesKeyManager.PREF_KEY_ALIAS).commit()
+        assertEquals("old text", repository().conversations.value.single().lastMessagePreview)
     }
 
     /** Prints how long 20,000 texts take: the first start after the update imports before the first screen. */
