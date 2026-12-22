@@ -284,6 +284,12 @@
     <string name="msg_err_invalid_target">Introduce una URI SIP o número válido</string>
     <string name="msg_err_empty_body">El mensaje no puede estar vacío</string>
     <string name="msg_err_too_large">Demasiado largo o grande para enviarlo por esta línea</string>
+    <string name="msg_err_account_missing">Mensaje no enviado. La cuenta SIP ya no existe.\n%1$s</string>
+    <string name="msg_err_account_disabled">Mensaje no enviado. La cuenta SIP «%1$s» está desactivada.\n%2$s</string>
+    <string name="msg_err_account_offline">Mensaje no enviado. La cuenta SIP «%1$s» no está en línea.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Mensaje no enviado. El motor SIP no pudo iniciarse.\n%1$s</string>
+    <string name="msg_err_engine_refused">Mensaje no enviado. El motor SIP lo rechazó sin indicar el motivo.\n%1$s</string>
+    <string name="msg_account_offline">La cuenta SIP «%1$s» no está en línea. No se pueden enviar mensajes.\n%2$s</string>
     <string name="msgserver_title">Imágenes y textos largos</string>
     <string name="msgserver_off">Desactivado: esta línea solo recibe textos cortos</string>
     <string name="msgserver_on">Activado, a través de %1$s</string>

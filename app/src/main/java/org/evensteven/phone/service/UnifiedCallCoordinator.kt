@@ -273,6 +273,9 @@ class UnifiedCallCoordinator(
 
     private var engine: SipEngine? = null
     private var engineInitError: String? = null
+
+    /** Raw category of the last engine failure, shown under a text's error (#864). */
+    private var engineInitReason: String = "SIP_ENGINE_UNAVAILABLE"
     // Log token for the current engine instance (e.g. "linphone"); set on
     // successful construction, cleared on disposal. Used for category-only logs.
     private var engineLogToken: String? = null
@@ -1729,6 +1732,7 @@ class UnifiedCallCoordinator(
                     )
                 }
                 surfaceEngineUnavailable()
+                engineInitReason = created.reason.name
                 null
             }
             is SipEngineFactoryRegistry.CreateResult.Failed -> {
@@ -1738,6 +1742,7 @@ class UnifiedCallCoordinator(
                 // status. The sanitized category stays in the log line;
                 // no other factory is called and nothing falls back.
                 surfaceEngineUnavailable()
+                engineInitReason = created.errorCategory
                 onSipLog("Engine init error: ${created.errorCategory}")
                 null
             }
@@ -1858,22 +1863,20 @@ class UnifiedCallCoordinator(
         )) {
             SipCallGuards.MessageAccountGate.Ok -> Unit
             SipCallGuards.MessageAccountGate.Missing -> return VoipMessageSendResult.Failed(
-                appContext.getString(R.string.route_err_sip_missing)
+                appContext.getString(R.string.msg_err_account_missing, RAW_ACCOUNT_MISSING)
             )
             SipCallGuards.MessageAccountGate.Disabled -> return VoipMessageSendResult.Failed(
-                appContext.getString(R.string.route_err_sip_disabled, account!!.effectiveLabel)
+                appContext.getString(R.string.msg_err_account_disabled, account!!.effectiveLabel, RAW_ACCOUNT_DISABLED)
             )
             is SipCallGuards.MessageAccountGate.NotOnline -> {
-                val stateLabel = appContext.getString(registrationStateLabelRes(gate.state.labelKey))
-                val detailSuffix = if (gate.detail.isNotBlank()) {
-                    if (CertDateClockSkew.isClockSkewText(gate.detail)) {
-                        " — ${appContext.getString(R.string.cert_date_wrong)} (${gate.detail})"
-                    } else {
-                        " — ${gate.detail}"
-                    }
-                } else ""
+                val raw = SipCallGuards.rawAccountState(gate.state, gate.detail)
+                val reason = if (CertDateClockSkew.isClockSkewText(gate.detail)) {
+                    "${appContext.getString(R.string.cert_date_wrong)}\n$raw"
+                } else {
+                    raw
+                }
                 return VoipMessageSendResult.Failed(
-                    appContext.getString(R.string.route_err_sip_offline, account!!.effectiveLabel, "$stateLabel$detailSuffix")
+                    appContext.getString(R.string.msg_err_account_offline, account!!.effectiveLabel, reason)
                 )
             }
         }
@@ -1889,7 +1892,7 @@ class UnifiedCallCoordinator(
         }
 
         val eng = ensureEngine()
-            ?: return VoipMessageSendResult.Failed(engineInitError ?: appContext.getString(R.string.route_err_sip_engine))
+            ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_engine_unavailable, engineInitReason))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
         val canonicalThreadKey = VoipMessageRepository.threadKeyOf(accountId, canonicalRemote, usableAccount.domain)
         val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)
@@ -1907,8 +1910,11 @@ class UnifiedCallCoordinator(
             armSipMessageDeadline(msgId)
             VoipMessageSendResult.Dispatched(msgId, canonicalThreadKey)
         } else {
-            val stateLabel = appContext.getString(registrationStateLabelRes(registeredStatus.state.labelKey))
-            val err = appContext.getString(R.string.route_err_sip_offline, usableAccount.effectiveLabel, stateLabel)
+            // The account is registered here; the engine only answers null.
+            val err = appContext.getString(
+                R.string.msg_err_engine_refused,
+                SipCallGuards.rawAccountState(registeredStatus.state, registeredStatus.detail)
+            )
             voipMessageRepository?.recordOutgoing(
                 accountId = accountId,
                 remoteAddress = canonicalRemote,
@@ -1927,8 +1933,13 @@ class UnifiedCallCoordinator(
      * is no SIP form of this, so without the service nothing is sent.
      */
     fun sendPictures(accountId: String, target: String, body: String, displayName: String, pictures: List<ProviderMedia>): VoipMessageSendResult {
-        val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId && it.enabled }
-            ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.route_err_sip_missing))
+        val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }
+            ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_account_missing, RAW_ACCOUNT_MISSING))
+        if (!account.enabled) {
+            return VoipMessageSendResult.Failed(
+                appContext.getString(R.string.msg_err_account_disabled, account.effectiveLabel, RAW_ACCOUNT_DISABLED)
+            )
+        }
         val ready = providerMessages?.isReady(accountId) == true
         if (pictures.isEmpty() || ProviderSendPolicy.choose(target, body, pictures.map { it.bytes.size }, ready) != ProviderSendPolicy.Way.PROVIDER) {
             return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_too_large))
@@ -4375,6 +4386,10 @@ class UnifiedCallCoordinator(
 
     private companion object {
         const val TAG = "UnifiedCallCoordinator"
+
+        /** Raw lines under a text's error when there is no account state to quote (#864). */
+        const val RAW_ACCOUNT_MISSING = "SIP_ACCOUNT_MISSING"
+        const val RAW_ACCOUNT_DISABLED = "SIP_ACCOUNT_DISABLED"
 
         /** #844: owner-token prefix for the SIP incoming ring. */
         const val SIP_RING_OWNER_PREFIX = "sip:"

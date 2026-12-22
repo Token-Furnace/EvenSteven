@@ -292,6 +292,12 @@
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
     <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
+    <string name="msg_err_account_missing">Повідомлення не надіслано. SIP-акаунт більше не існує.\n%1$s</string>
+    <string name="msg_err_account_disabled">Повідомлення не надіслано. SIP-акаунт «%1$s» вимкнено.\n%2$s</string>
+    <string name="msg_err_account_offline">Повідомлення не надіслано. SIP-акаунт «%1$s» не в мережі.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Повідомлення не надіслано. Не вдалося запустити SIP-рушій.\n%1$s</string>
+    <string name="msg_err_engine_refused">Повідомлення не надіслано. SIP-рушій відхилив його без пояснення причини.\n%1$s</string>
+    <string name="msg_account_offline">SIP-акаунт «%1$s» не в мережі. Повідомлення не можна надіслати.\n%2$s</string>
     <string name="msgserver_title">Зображення та довгі повідомлення</string>
     <string name="msgserver_off">Вимк.: ця лінія отримує лише короткі повідомлення</string>
     <string name="msgserver_on">Увімк., через %1$s</string>

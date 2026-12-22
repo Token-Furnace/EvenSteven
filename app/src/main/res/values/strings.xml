@@ -306,6 +306,12 @@
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
     <string name="msg_err_too_large">Too long or too large to send on this line</string>
+    <string name="msg_err_account_missing">Text not sent. The SIP account no longer exists.\n%1$s</string>
+    <string name="msg_err_account_disabled">Text not sent. SIP account “%1$s” is disabled.\n%2$s</string>
+    <string name="msg_err_account_offline">Text not sent. SIP account “%1$s” is not online.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Text not sent. The SIP engine could not start.\n%1$s</string>
+    <string name="msg_err_engine_refused">Text not sent. The SIP engine refused it and gave no reason.\n%1$s</string>
+    <string name="msg_account_offline">SIP account “%1$s” is not online. Texts cannot be sent.\n%2$s</string>
     <string name="msgserver_title">Pictures and long texts</string>
     <string name="msgserver_off">Off: this line only gets short texts</string>
     <string name="msgserver_on">On, through %1$s</string>

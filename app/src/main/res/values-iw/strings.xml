@@ -292,6 +292,12 @@
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
     <string name="msg_err_too_large">ארוך או גדול מדי לשליחה בקו הזה</string>
+    <string name="msg_err_account_missing">ההודעה לא נשלחה. חשבון ה-SIP אינו קיים עוד.\n%1$s</string>
+    <string name="msg_err_account_disabled">ההודעה לא נשלחה. חשבון ה-SIP ”%1$s“ מושבת.\n%2$s</string>
+    <string name="msg_err_account_offline">ההודעה לא נשלחה. חשבון ה-SIP ”%1$s“ אינו מחובר.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">ההודעה לא נשלחה. מנוע ה-SIP לא הצליח לפעול.\n%1$s</string>
+    <string name="msg_err_engine_refused">ההודעה לא נשלחה. מנוע ה-SIP דחה אותה בלי לציין סיבה.\n%1$s</string>
+    <string name="msg_account_offline">חשבון ה-SIP ”%1$s“ אינו מחובר. לא ניתן לשלוח הודעות.\n%2$s</string>
     <string name="msgserver_title">תמונות והודעות ארוכות</string>
     <string name="msgserver_off">כבוי: הקו הזה מקבל רק הודעות קצרות</string>
     <string name="msgserver_on">פועל, דרך %1$s</string>
