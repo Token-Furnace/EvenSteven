@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Telephony
@@ -152,7 +153,17 @@ internal object MmsLive {
         if (o.outMimeType == "image/jpeg" && cap > 0) open().use { MmsWire.readBounded(it, cap) }?.let { return it }
         // Anything else is decoded from the stream at reduced size: the source
         // may be of any size, memory stays bounded by the decoded picture.
-        val bmp = open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = MmsRules.sampleSize(o.outWidth, o.outHeight) }) }!!
+        // ImageDecoder also turns the picture upright: the new JPEG has no EXIF
+        // orientation. Android 8 lacks it and keeps the stored orientation.
+        val bmp = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, u)) { d, info, _ ->
+                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                d.setTargetSampleSize(MmsRules.sampleSize(info.size.width, info.size.height))
+                d.setOnPartialImageListener { true }
+            }
+        } else {
+            open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = MmsRules.sampleSize(o.outWidth, o.outHeight) }) }!!
+        }
         val long = maxOf(bmp.width, bmp.height)
         MmsRules.fit(cap, long) { edge ->
             val at = if (long <= edge) bmp else Bitmap.createScaledBitmap(bmp, maxOf(1, bmp.width * edge / long), maxOf(1, bmp.height * edge / long), true)
@@ -167,7 +178,7 @@ internal object MmsLive {
         val n = try { MmsWire.notice(d) } catch (e: MmsWire.Bad) { return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}") }
         val row = synchronized(rowLock) {
             // Same transaction AND same place: a reused id with a new location is a new message.
-            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND (ct_l=? OR ct_l IS NULL)", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
+            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND ct_l=?", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
             log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
             if (known > 0) null else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from ?: MmsRules.UNKNOWN_SENDER, emptyList(), emptyList())
         }
@@ -202,15 +213,15 @@ internal object MmsLive {
         MmsRules.People(of(137).firstOrNull(), of(151), of(130))
     }
 
-    /** This SIM's own number; many SIMs do not know it, then stored messages tell ([MmsRules.inferOwn]). */
-    private fun ownNumber(c: Context, sub: Int): String? = runCatching {
+    /** What may be this SIM's own number: what the SIM says (often nothing, sometimes an old one), then what stored messages tell ([MmsRules.inferOwn]). */
+    private fun ownNumbers(c: Context, sub: Int): List<String> = listOfNotNull(runCatching {
         @Suppress("DEPRECATION", "MissingPermission", "HardwareIds")
         c.getSystemService(android.telephony.TelephonyManager::class.java).createForSubscriptionId(sub).line1Number
-    }.getOrNull()?.takeIf(String::isNotBlank) ?: runCatching {
+    }.getOrNull()?.takeIf(String::isNotBlank), runCatching {
         c.contentResolver.query(MMS, arrayOf("_id"), "m_type=132 AND msg_box=1 AND sub_id=$sub", null, "_id DESC LIMIT 40")?.use { q ->
             MmsRules.inferOwn(buildList { while (q.moveToNext()) add(people(c, q.getLong(0))) })
         }
-    }.getOrNull()
+    }.getOrNull())
 
     private fun shown(c: Context, address: String) = if (address == MmsRules.UNKNOWN_SENDER) c.getString(R.string.history_unknown) else address
 
@@ -333,19 +344,21 @@ internal object MmsLive {
                 val pdu = MmsWire.readBoundedFile(f, MmsWire.MAX_RECEIVED_BYTES)
                 val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); notifyDownloadFailed(c, row, sub); return }
                 val from = r.from ?: MmsRules.UNKNOWN_SENDER
-                val people = MmsRules.participants(from, r.to, r.cc, ownNumber(c, sub))
+                val people = MmsRules.participants(from, r.to, r.cc, if (r.to.size + r.cc.size > 1) MmsRules.ownAmong(r.to + r.cc, ownNumbers(c, sub)) else null)
                 val loc = i.getStringExtra("loc").orEmpty()
                 // A download can finish twice (retried after a process death while
-                // the platform was still busy with the first one). The content
-                // location names one message, so its second copy is not stored.
+                // the platform was still busy with the first one). The second
+                // copy is not stored; see MmsRules.isRepeat for what makes it one.
                 var waiting: String? = null; var repeated = false
                 val stored = synchronized(rowLock) {
                     waiting = c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("tr_id"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0).orEmpty() else null }
-                    val have = if (loc.isBlank()) emptyList() else c.contentResolver.query(MMS, arrayOf("tr_id"), "m_type=132 AND ct_l=?", arrayOf(loc), null)?.use { q -> buildList { while (q.moveToNext()) add(q.getString(0).orEmpty()) } }.orEmpty()
-                    repeated = MmsRules.isRepeat(have, waiting)
+                    // Per SIM: a message to both our numbers has one Message-ID and must show on both.
+                    val have = c.contentResolver.query(MMS, arrayOf("tr_id", "m_id"), "m_type=132 AND sub_id=$sub AND ((ct_l=? AND ct_l<>'') OR (m_id=? AND m_id<>'' AND ct_l NOT LIKE '${MmsRules.INCOMPLETE}%'))", arrayOf(loc, r.messageId.orEmpty()), null)
+                        ?.use { q -> buildList { while (q.moveToNext()) add(MmsRules.Stored(q.getString(0).orEmpty(), q.getString(1)?.takeIf(String::isNotBlank))) } }.orEmpty()
+                    repeated = MmsRules.isRepeat(have, waiting, r.messageId)
                     // What a killed process left half written is replaced now.
                     if (loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
-                    val made = if (repeated) 0L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, (waiting ?: r.transactionId).orEmpty(), loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people)
+                    val made = if (repeated) 0L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, (waiting ?: r.transactionId).orEmpty(), loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people, r.messageId)
                     // Same lock: a waiting row next to a complete message means the process died before the alert.
                     if (made >= 0) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
                     made
@@ -399,13 +412,13 @@ internal object MmsLive {
         }
     }
     private fun store(c: Context, sub: Int, box: Int, type: Int, tid: String, loc: String?, from: String?, to: List<String>, parts: List<MmsWire.Part>,
-        cc: List<String> = emptyList(), people: List<String> = if (from != null) listOf(from) else to): Long {
+        cc: List<String> = emptyList(), people: List<String> = if (from != null) listOf(from) else to, messageId: String? = null): Long {
       var made = -1L
       return runCatching {
         val peers = people.toSet()
         val id = ContentUris.parseId(c.contentResolver.insert(MMS, ContentValues().apply {
             put("thread_id", Telephony.Threads.getOrCreateThreadId(c, peers)); put("msg_box", box); put("m_type", type); put("v", 18); put("date", System.currentTimeMillis() / 1000)
-            put("sub_id", sub); put("tr_id", tid); put("ct_l", if (type == 132 && loc != null) MmsRules.INCOMPLETE + loc else loc); put("ct_t", "application/vnd.wap.multipart.related"); put("read", if (from == null) 1 else 0); put("seen", 1)
+            put("sub_id", sub); put("tr_id", tid); if (messageId != null) put("m_id", messageId); put("ct_l", if (type == 132 && loc != null) MmsRules.INCOMPLETE + loc else loc); put("ct_t", "application/vnd.wap.multipart.related"); put("read", if (from == null) 1 else 0); put("seen", 1)
         })!!)
         made = id
         if (type == 130 && id >= 0) firstSeenMono[id] = SystemClock.elapsedRealtime()
@@ -431,11 +444,11 @@ internal object MmsLive {
         // #609 follow-up: _id insert-order PRIMARY DESC keeps the newest
         // inserted rows inside the LIMIT-40 merge cap under clock jumps; wall
         // date stays display-only (rows carry dateMs for display).
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')", null, "_id DESC LIMIT 40")?.use { q -> val numbers = mutableMapOf<Int, String>(); buildList {
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')", null, "_id DESC LIMIT 40")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); buildList {
             while (q.moveToNext()) {
                 val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L
                 val who = people(c, id); val several = who.to.size + who.cc.size > 1
-                val own = if (several) numbers.getOrPut(sub) { ownNumber(c, sub).orEmpty() } else null
+                val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                 val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
                 val peers = if (from == null) MmsRules.sentTo(who.to, own) else MmsRules.participants(from, who.to, who.cc, own)
                 c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0) else if (t == "text/plain") text += p.getString(2).orEmpty() } }

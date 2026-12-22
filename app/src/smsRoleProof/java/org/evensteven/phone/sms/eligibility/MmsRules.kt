@@ -30,12 +30,28 @@ internal object MmsRules {
 
     /**
      * Our own number when the SIM does not tell it: a received message with
-     * exactly one recipient was addressed to us. Most frequent one wins, so a
-     * single blind copy does not mislead.
+     * exactly one recipient was addressed to us. A wrong answer would drop a
+     * real member from a group, so blind copies must not win: someone who
+     * writes to us is not us, a message addressed to its own sender says
+     * nothing, and one vote or a tie is no answer.
      */
-    fun inferOwn(received: List<People>): String? = received
-        .mapNotNull { (it.to + it.cc).singleOrNull() }
-        .groupingBy(::same).eachCount().maxByOrNull { it.value }?.key
+    fun inferOwn(received: List<People>): String? {
+        fun toSelf(p: People) = p.from != null && (p.to + p.cc).any { same(it) == same(p.from) }
+        val usable = received.filterNot(::toSelf)
+        val senders = usable.mapNotNull { it.from }.map(::same).toSet()
+        val votes = usable.mapNotNull { (it.to + it.cc).singleOrNull() }.map(::same)
+            .filter { it.isNotEmpty() && it !in senders }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+        val best = votes.firstOrNull() ?: return null
+        return best.key.takeIf { best.value >= 2 && best.value > (votes.getOrNull(1)?.value ?: 0) }
+    }
+
+    /**
+     * Which of [candidates] (SIM first, then learned) this message was
+     * addressed to. A SIM may still report an old number, so one that is not
+     * among the recipients does not end the search.
+     */
+    fun ownAmong(recipients: List<String>, candidates: List<String>): String? =
+        candidates.firstOrNull { own -> same(own).isNotEmpty() && recipients.any { same(it) == same(own) } }
 
     /**
      * Everyone else in the conversation: sender first, then To and Cc, without
@@ -56,14 +72,25 @@ internal object MmsRules {
         return to.filter { same(it) != mine }.ifEmpty { to }.distinctBy(::same)
     }
 
+    /** Ids of one complete received message. */
+    data class Stored(val tid: String, val messageId: String?)
+
     /**
-     * True when this finished download is a second copy. [storedTids] are the
-     * transaction ids of complete messages from the same content location,
-     * [tid] is the one of the waiting row, or null when that row is already
-     * gone because the first copy replaced it.
+     * True when this finished download is a second copy. [stored] are the
+     * complete messages with the same content location or the same Message-ID.
+     *
+     * OMA-TS-MMS_ENC-V1_3 table for M-Retrieve.conf, Message-ID: "This is an
+     * unique reference assigned to the MM", which "SHALL be present"; so it
+     * decides whenever both copies have one. X-Mms-Transaction-ID identifies
+     * "the transaction that has been started by M-Notification.ind PDU" "or a
+     * new transaction when deferred retrieval was requested": it is not the
+     * message. Without a Message-ID it counts only together with the same
+     * location. [tid] is null when the waiting row is already gone because the
+     * first copy replaced it.
      */
-    fun isRepeat(storedTids: List<String>, tid: String?): Boolean =
-        if (tid == null) storedTids.isNotEmpty() else tid in storedTids
+    fun isRepeat(stored: List<Stored>, tid: String?, messageId: String?): Boolean = stored.any {
+        if (messageId != null && it.messageId != null) it.messageId == messageId else tid == null || it.tid == tid
+    }
 
     /** Only a definite failure may be sent again; "not confirmed" may have gone out. */
     fun mayResend(box: Int, type: Int, respSt: Int?): Boolean =

@@ -38,6 +38,20 @@ class MmsRulesTest {
         val group = MmsRules.People(ann, listOf(bob, me), emptyList())
         assertEquals("2125550199", MmsRules.inferOwn(listOf(blindCopy, single, single, group)))
         assertNull(MmsRules.inferOwn(listOf(group)))
+        assertNull("one vote may be a blind copy", MmsRules.inferOwn(listOf(blindCopy, group)))
+        assertNull("a tie is no answer", MmsRules.inferOwn(listOf(blindCopy, blindCopy, single, single)))
+        val fromBob = MmsRules.People(bob, listOf(me), emptyList())
+        assertEquals("who writes to us is not us", "2125550199", MmsRules.inferOwn(listOf(blindCopy, blindCopy, blindCopy, single, fromBob)))
+        val toItself = MmsRules.People(bob, listOf(bob), emptyList())
+        assertNull("blind copies of a message its sender addressed to itself", MmsRules.inferOwn(listOf(toItself, toItself)))
+    }
+
+    @Test
+    fun anOldNumberOnTheSimDoesNotHideTheGroup() {
+        val to = listOf(me, bob)
+        assertEquals(me, MmsRules.ownAmong(to, listOf("2125550177", me)))
+        assertEquals("+12125550199", MmsRules.ownAmong(to, listOf("+12125550199", bob)))
+        assertNull(MmsRules.ownAmong(to, listOf("2125550177", "")))
     }
 
     @Test
@@ -65,11 +79,16 @@ class MmsRulesTest {
 
     @Test
     fun secondCopyOfADownloadIsRecognised() {
-        assertFalse(MmsRules.isRepeat(emptyList(), "t1"))
-        assertFalse(MmsRules.isRepeat(emptyList(), null))
-        assertTrue(MmsRules.isRepeat(listOf("t1"), "t1"))
-        assertTrue("the waiting row is gone: the first copy replaced it", MmsRules.isRepeat(listOf("t1"), null))
-        assertFalse("another transaction is another message", MmsRules.isRepeat(listOf("t1"), "t2"))
+        val plain = listOf(MmsRules.Stored("t1", null)); val named = listOf(MmsRules.Stored("t1", "m1"))
+        assertFalse(MmsRules.isRepeat(emptyList(), "t1", "m1"))
+        assertFalse(MmsRules.isRepeat(emptyList(), null, null))
+        assertTrue(MmsRules.isRepeat(plain, "t1", null))
+        assertTrue("the waiting row is gone: the first copy replaced it", MmsRules.isRepeat(plain, null, null))
+        assertFalse("another transaction is another message", MmsRules.isRepeat(plain, "t2", null))
+        assertTrue("stored before Message-IDs were kept", MmsRules.isRepeat(plain, "t1", "m1"))
+        assertTrue("same message announced again under a new transaction", MmsRules.isRepeat(named, "t2", "m1"))
+        assertFalse("reused transaction and location, other message", MmsRules.isRepeat(named, "t1", "m2"))
+        assertFalse(MmsRules.isRepeat(named, null, "m2"))
     }
 
     @Test

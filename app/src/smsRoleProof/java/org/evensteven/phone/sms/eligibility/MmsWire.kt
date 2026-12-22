@@ -10,7 +10,7 @@ import java.nio.charset.Charset
 internal object MmsWire {
     class Part(val type: String, val name: String?, val text: String?, val data: ByteArray)
     class Notice(val transactionId: String, val location: String, val from: String?)
-    class Received(val transactionId: String?, val from: String?, val to: List<String>, val cc: List<String>, val parts: List<Part>)
+    class Received(val transactionId: String?, val from: String?, val to: List<String>, val cc: List<String>, val parts: List<Part>, val messageId: String? = null)
     /** Safe to log: position and header code, never content. */
     class Bad(val at: Int, val code: Int) : Exception("at=$at code=$code")
 
@@ -52,7 +52,8 @@ internal object MmsWire {
         fun b(vararg v: Int) = v.forEach(o::write)
         fun s(v: String) { o.write(v.toByteArray()); o.write(0) }
         b(0x8C, 0x80, 0x98); s(tid); b(0x8D, 0x92, 0x89, 0x01, 0x81)
-        to.forEach { b(0x97); s("$it/TYPE=PLMN") }
+        // OMA-TS-MMS_ENC-V1_3 section 8: device-address = ( global-phone-number "/TYPE=PLMN" ), e-mail = mailbox.
+        to.forEach { b(0x97); s(if ('@' in it) it else "$it/TYPE=PLMN") }
         b(0x8A, 0x80, 0x8F, 0x81, 0x86, 0x81, 0x90, 0x81, 0x84)
         val ct = ByteArrayOutputStream().apply { write(0xB3); write(0x89); write("application/smil\u0000".toByteArray()); write(0x8A); write("<smil>\u0000".toByteArray()) }
         len(o, ct.size()); o.write(ct.toByteArray())
@@ -112,7 +113,7 @@ internal object MmsWire {
     }
     private fun charset(c: Int): Charset = when (c) { 4 -> Charsets.ISO_8859_1; 1000 -> Charsets.UTF_16BE; 1015 -> Charsets.UTF_16; else -> Charsets.UTF_8 }
 
-    private class Head { var tid: String? = null; var loc: String? = null; var from: String? = null; val to = mutableListOf<String>(); val cc = mutableListOf<String>() }
+    private class Head { var tid: String? = null; var messageId: String? = null; var loc: String? = null; var from: String? = null; val to = mutableListOf<String>(); val cc = mutableListOf<String>() }
     private fun head(i: In, type: Int): Head {
         val h = Head(); if (i.byte() != 0x8C) throw Bad(0, 0x8C); i.byte().let { if (it != type) throw Bad(1, it) }
         while (i.more()) {
@@ -121,7 +122,7 @@ internal object MmsWire {
             i.p++
             try { when (f) {
                 0x84 -> return h.also { i.p = at + 1 }
-                0x98 -> h.tid = i.text(); 0x83 -> h.loc = i.text()
+                0x98 -> h.tid = i.text(); 0x8B -> h.messageId = i.text(); 0x83 -> h.loc = i.text()
                 0x89 -> h.from = i.from(); 0x97 -> h.to += i.address(); 0x82 -> h.cc += i.address()
                 else -> i.skip()
             } } catch (e: Bad) { throw Bad(at, f) }
@@ -143,7 +144,7 @@ internal object MmsWire {
             val data = i.take(dl)
             Part(type, name, if (type == "text/plain") String(data, charset(cs)) else null, data)
         }
-        return Received(h.tid, h.from, h.to, h.cc, parts)
+        return Received(h.tid, h.from, h.to, h.cc, parts, h.messageId?.takeIf(String::isNotBlank))
     }
     /** Response status of M-Send.conf: 0x80 is accepted. -1 when absent. */
     fun sendStatus(d: ByteArray?): Int { if (d == null) return -1; val i = In(d); return try { i.byte(); i.byte(); while (i.more()) { val f = i.byte(); if (f == 0x92) return i.byte(); i.skip() }; -1 } catch (e: Bad) { -2 } }

@@ -93,6 +93,7 @@ class MmsWireTest {
         val b = B()
         b.b(0x8C, 0x84)                       // M-Retrieve.conf
         b.b(0x98); b.s("tx-rec-1")
+        b.b(0x8B); b.s("msg-1@mmsc.example")
         b.b(0x8D, 0x92)
         b.b(0xFF, 0x81)                       // unknown header must be skipped
         b.b(0x89); b.fromValue("+15550001111")
@@ -126,6 +127,7 @@ class MmsWireTest {
     fun received_decodesGeneralFormPartsAndStripsTypeSuffix() {
         val r = MmsWire.received(receivedPdu())
         assertEquals("tx-rec-1", r.transactionId)
+        assertEquals("msg-1@mmsc.example", r.messageId)
         assertEquals("+15550001111", r.from)
         assertEquals(listOf("+15552223333"), r.to)
         assertEquals(listOf("+15554445555"), r.cc)
@@ -136,6 +138,13 @@ class MmsWireTest {
         assertEquals("image/jpeg", r.parts[1].type)
         assertEquals("image.jpg", r.parts[1].name)
         assertArrayEquals(jpegBytes, r.parts[1].data)
+    }
+
+    @Test
+    fun sendReq_marksOnlyPhoneNumbersAsPlmn() {
+        val wire = String(MmsWire.sendReq("Taddr", listOf("+15555550101", "ann@example.com"), "Hi", null), Charsets.ISO_8859_1)
+        assertTrue(wire.contains("+15555550101/TYPE=PLMN\u0000"))
+        assertTrue(wire.contains("ann@example.com\u0000"))
     }
 
     @Test

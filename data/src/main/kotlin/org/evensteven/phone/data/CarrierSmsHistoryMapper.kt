@@ -81,13 +81,13 @@ object CarrierSmsHistoryMapper {
     fun canonicalAddress(address: String): String =
         if ('@' in address) address.trim().lowercase() else canonicalAddressDigits(address).ifEmpty { address.trim().lowercase() }
 
-    /** A group has one key whatever the order of its members (#42). */
+    /** A group has one key whatever the order of its members (#42); each name or e-mail sender has its own. */
     fun carrierThreadKey(subscriptionId: Int, address: String): String {
         val people = addressesOf(address)
         val who = if (people.size > 1) {
             people.map(::canonicalAddress).distinct().sorted().joinToString(";")
         } else {
-            canonicalAddressDigits(address)
+            canonicalAddress(people.firstOrNull().orEmpty())
         }
         return "${carrierAccountId(subscriptionId)}|$who"
     }

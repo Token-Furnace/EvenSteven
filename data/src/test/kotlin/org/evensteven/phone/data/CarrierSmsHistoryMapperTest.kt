@@ -228,8 +228,8 @@ class CarrierSmsHistoryMapperTest {
     }
 
     @Test
-    fun `single address keys are unchanged`() {
-        for ((address, key) in mapOf("+12125550101" to "2125550101", "72727" to "72727", "Bank" to "", "a1@example.com" to "1")) {
+    fun `single number keys are unchanged and every name or e-mail sender has its own`() {
+        for ((address, key) in mapOf("+12125550101" to "2125550101", "72727" to "72727", "" to "", "Bank" to "bank", "Shop" to "shop", "a1@example.com" to "a1@example.com")) {
             assertEquals("carrier:4|$key", CarrierSmsHistoryMapper.carrierThreadKey(4, address))
         }
     }
