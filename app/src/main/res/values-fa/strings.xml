@@ -281,15 +281,15 @@
     <string name="messages_to_hint">نشانی SIP URI یا شماره (مثلاً sip:100@pbx.local)</string>
     <string name="messages_input_hint">پیام</string>
     <string name="messages_send">ارسال</string>
-    <string name="messages_composer_characters">%1$d characters</string>
+    <string name="messages_composer_characters">نویسه‌ها: %1$d</string>
     <plurals name="messages_composer_multiple_texts">
-        <item quantity="one">%1$d character, sends as %2$d text</item>
-        <item quantity="other">%1$d characters, sends as %2$d texts</item>
+        <item quantity="one">نویسه‌ها: %1$d، پیامک‌ها: %2$d</item>
+        <item quantity="other">نویسه‌ها: %1$d، پیامک‌ها: %2$d</item>
     </plurals>
-    <string name="messages_composer_special_characters">Special characters: 70 per text</string>
-    <string name="messages_composer_bytes">%1$d of %2$d bytes</string>
-    <string name="messages_composer_too_long">Too long for this line</string>
-    <string name="messages_composer_picture">sent as one picture message</string>
+    <string name="messages_composer_special_characters">نویسه‌های ویژه: ۷۰ در هر پیامک</string>
+    <string name="messages_composer_bytes">%1$d از %2$d بایت</string>
+    <string name="messages_composer_too_long">برای این خط بیش از حد طولانی است</string>
+    <string name="messages_composer_picture">به‌صورت یک پیام تصویری ارسال می‌شود</string>
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
     <string name="msg_err_too_large">برای ارسال از این خط بیش از حد طولانی یا بزرگ است</string>

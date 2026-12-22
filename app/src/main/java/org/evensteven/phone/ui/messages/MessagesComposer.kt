@@ -58,7 +58,7 @@ fun MessageComposer(state: ThreadUiState, onDraftChanged: (String) -> Unit, onSe
             val composerHint = state.composerHint
             if (composerHint.show) {
                 val separator = stringResource(R.string.display_separator_bullet)
-                val lines = composerCounterLines(composerHint)
+                val lines = composerCounterLines(composerHint, state.hasPicture)
                 var counterText = ""
                 for (index in lines.indices) {
                     if (index > 0) counterText += separator

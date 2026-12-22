@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.messages
 
 import androidx.compose.runtime.Immutable
+import org.evensteven.phone.messaging.LineMessaging
 import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SmsLength
 import org.evensteven.phone.messaging.SmsLength.ComposerHint
@@ -167,7 +168,13 @@ data class ThreadUiState(
     val sendError: String? = null,
     val actionMessageId: String? = null,
     val actionMessageKey: String? = null,
-    val isOnline: Boolean = false
+    val isOnline: Boolean = false,
+    /** The thread's other side: only phone numbers can use the line's provider. */
+    val peer: String = "",
+    /** The line's provider sources, or null when it has none (also for carrier threads). */
+    val line: LineMessaging? = null,
+    /** A picture is being picked or sent together with [draft]. */
+    val hasPicture: Boolean = false
 ) {
     /** Original send-button enablement: `isOnline && draft.isNotBlank()`. */
     val canSend: Boolean get() = isOnline && draft.isNotBlank()
@@ -179,20 +186,31 @@ data class ThreadUiState(
     val trimmedDraft: String get() = draft.trim()
 
     /**
-     * Counter for the composer, derived from [draft] with [SmsLength.composerHint].
+     * Counter for the composer: what will happen to [trimmedDraft], the text
+     * that is really sent. It asks the same [ProviderSendPolicy.choose] as the
+     * send itself, so the hint and the send cannot disagree.
      *
-     * The open thread's line kind (token/relay) is not available to this pure
-     * state, so it is passed as null: the hint shows characters/parts and has
-     * no byte limit. Wiring the real line kind is documented in FINDINGS.md;
-     * the coordinator is deliberately not restructured.
+     * A line with only the direct token refuses a text over 160 characters
+     * without a picture (VoipMsDirectPort), so that is shown as too long. For
+     * its shorter texts no byte limit is claimed: characters and parts only.
      */
     val composerHint: ComposerHint
-        get() = SmsLength.composerHint(
-            text = draft,
-            hasPicture = false,
-            line = null,
-            way = ProviderSendPolicy.Way.SIP
-        )
+        get() {
+            val text = trimmedDraft
+            val directOnly = line?.token == true && !line.relay
+            val chosen = when {
+                line == null -> ProviderSendPolicy.Way.SIP // no provider, or a carrier thread
+                else -> ProviderSendPolicy.choose(peer, text, if (hasPicture) listOf(0) else emptyList(), providerReady = true)
+            }
+            val refusedByDirect = directOnly && !hasPicture &&
+                chosen == ProviderSendPolicy.Way.PROVIDER && text.length > SmsLength.SINGLE_GSM7
+            return SmsLength.composerHint(
+                text = text,
+                hasPicture = hasPicture,
+                line = line.takeUnless { directOnly && !hasPicture },
+                way = if (refusedByDirect) ProviderSendPolicy.Way.TOO_LARGE else chosen
+            )
+        }
 
     /** Non-blank-only view of [sendError], matching the original visibility check. */
     val visibleSendError: String? get() = sendError?.takeIf { it.isNotBlank() }
@@ -260,6 +278,9 @@ sealed interface ThreadUiEvent {
     /** External availability (account present + enabled + REGISTERED) changed. */
     data class IsOnlineChanged(val isOnline: Boolean) : ThreadUiEvent
 
+    /** The picture picker opened (true), or it was cancelled or its send ended (false). */
+    data class PictureChanged(val hasPicture: Boolean) : ThreadUiEvent
+
     /**
      * A send attempt finished. [clearDraftOnSuccess] is true for the composer
      * path (original cleared the draft) and false for message retry
@@ -292,6 +313,7 @@ fun reduceThreadUiState(state: ThreadUiState, event: ThreadUiEvent): ThreadUiSta
     when (event) {
         is ThreadUiEvent.DraftChanged -> state.copy(draft = event.text, sendError = null)
         is ThreadUiEvent.IsOnlineChanged -> state.copy(isOnline = event.isOnline)
+        is ThreadUiEvent.PictureChanged -> state.copy(hasPicture = event.hasPicture)
         is ThreadUiEvent.SendOutcomeReceived ->
             applyThreadSendOutcome(state, event.outcome, event.clearDraftOnSuccess)
         is ThreadUiEvent.SendFailed -> state.copy(sendError = event.reason)

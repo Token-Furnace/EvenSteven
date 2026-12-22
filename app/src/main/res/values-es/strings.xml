@@ -281,15 +281,15 @@
     <string name="messages_to_hint">URI SIP o número (ej. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Mensaje</string>
     <string name="messages_send">Enviar</string>
-    <string name="messages_composer_characters">%1$d characters</string>
+    <string name="messages_composer_characters">Caracteres: %1$d</string>
     <plurals name="messages_composer_multiple_texts">
-        <item quantity="one">%1$d character, sends as %2$d text</item>
-        <item quantity="other">%1$d characters, sends as %2$d texts</item>
+        <item quantity="one">Caracteres: %1$d, SMS: %2$d</item>
+        <item quantity="other">Caracteres: %1$d, SMS: %2$d</item>
     </plurals>
-    <string name="messages_composer_special_characters">Special characters: 70 per text</string>
-    <string name="messages_composer_bytes">%1$d of %2$d bytes</string>
-    <string name="messages_composer_too_long">Too long for this line</string>
-    <string name="messages_composer_picture">sent as one picture message</string>
+    <string name="messages_composer_special_characters">Caracteres especiales: 70 por SMS</string>
+    <string name="messages_composer_bytes">%1$d de %2$d bytes</string>
+    <string name="messages_composer_too_long">Demasiado largo para esta línea</string>
+    <string name="messages_composer_picture">se envía como un solo mensaje con imagen</string>
     <string name="msg_err_invalid_target">Introduce una URI SIP o número válido</string>
     <string name="msg_err_empty_body">El mensaje no puede estar vacío</string>
     <string name="msg_err_too_large">Demasiado largo o grande para enviarlo por esta línea</string>

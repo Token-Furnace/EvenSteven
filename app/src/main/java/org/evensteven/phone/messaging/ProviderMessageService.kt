@@ -55,6 +55,14 @@ class ProviderMessageService(
 
     fun isReady(accountId: String): Boolean = cachedPortOf(accountId) != null
 
+    /** What this line can send with, for the composer's length hint; null without a provider source. */
+    fun lineOf(accountId: String): LineMessaging? = when (cachedPortOf(accountId)) {
+        null -> null
+        is VoipMsDualPort -> LineMessaging(token = true, relay = true)
+        is VoipMsDirectPort -> LineMessaging(token = true, relay = false)
+        else -> LineMessaging(token = false, relay = true)
+    }
+
     /** The line has a new source, or none: forget what the old one was told. */
     fun sourceChanged(accountId: String) = worker.execute {
         toldWake.remove(accountId)

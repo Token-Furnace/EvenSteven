@@ -297,15 +297,19 @@
     <string name="messages_to_hint">عنوان SIP URI أو الرقم (مثل sip:100@pbx.local)</string>
     <string name="messages_input_hint">الرسالة</string>
     <string name="messages_send">إرسال</string>
-    <string name="messages_composer_characters">%1$d characters</string>
+    <string name="messages_composer_characters">عدد الأحرف: %1$d</string>
     <plurals name="messages_composer_multiple_texts">
-        <item quantity="one">%1$d character, sends as %2$d text</item>
-        <item quantity="other">%1$d characters, sends as %2$d texts</item>
+        <item quantity="zero">عدد الأحرف: %1$d، عدد الرسائل النصية: %2$d</item>
+        <item quantity="one">عدد الأحرف: %1$d، عدد الرسائل النصية: %2$d</item>
+        <item quantity="two">عدد الأحرف: %1$d، عدد الرسائل النصية: %2$d</item>
+        <item quantity="few">عدد الأحرف: %1$d، عدد الرسائل النصية: %2$d</item>
+        <item quantity="many">عدد الأحرف: %1$d، عدد الرسائل النصية: %2$d</item>
+        <item quantity="other">عدد الأحرف: %1$d، عدد الرسائل النصية: %2$d</item>
     </plurals>
-    <string name="messages_composer_special_characters">Special characters: 70 per text</string>
-    <string name="messages_composer_bytes">%1$d of %2$d bytes</string>
-    <string name="messages_composer_too_long">Too long for this line</string>
-    <string name="messages_composer_picture">sent as one picture message</string>
+    <string name="messages_composer_special_characters">أحرف خاصة: 70 لكل رسالة نصية</string>
+    <string name="messages_composer_bytes">%1$d من %2$d بايت</string>
+    <string name="messages_composer_too_long">أطول من المسموح به على هذا الخط</string>
+    <string name="messages_composer_picture">تُرسل كرسالة مصورة واحدة</string>
     <string name="msg_err_invalid_target">أدخل عنوان SIP URI أو رقماً صالحاً</string>
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
     <string name="msg_err_too_large">الرسالة أطول أو أكبر من أن تُرسل عبر هذا الخط</string>

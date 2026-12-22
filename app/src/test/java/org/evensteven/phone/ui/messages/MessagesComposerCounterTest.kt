@@ -167,4 +167,61 @@ class MessagesComposerCounterTest {
         assertFalse(state.composerHint.show)
         assertTrue(composerCounterLines(state.composerHint).isEmpty())
     }
+
+    // ── the open thread's real line, as MessagesTab passes it ──
+
+    private val both = LineMessaging(token = true, relay = true)
+    private val relayOnly = LineMessaging(token = false, relay = true)
+    private val tokenOnly = LineMessaging(token = true, relay = false)
+
+    private fun shown(draft: String, line: LineMessaging?, peer: String = "9025550100", hasPicture: Boolean = false) =
+        ThreadUiState(draft = draft, peer = peer, line = line, hasPicture = hasPicture)
+            .let { composerCounterLines(it.composerHint, it.hasPicture) }
+
+    private fun kinds(lines: List<ComposerCounterLine>) = lines.map { it.kind }
+
+    @Test
+    fun threadOnALineWithARelayShowsBytesAndTooLong() {
+        for (line in listOf(both, relayOnly)) {
+            assertEquals(
+                listOf(ComposerCounterLine(ComposerCounterKind.BYTES, bytes = 200, limitBytes = 2048)),
+                shown("a".repeat(200), line)
+            )
+            assertEquals(listOf(ComposerCounterKind.BYTES), kinds(shown("a".repeat(2048), line)))
+            assertEquals(listOf(ComposerCounterKind.TOO_LONG), kinds(shown("a".repeat(2049), line)))
+            // 80 Cyrillic letters: 2 SMS parts but 160 bytes, already the relay's 2048-byte limit.
+            assertEquals(
+                ComposerCounterLine(ComposerCounterKind.BYTES, bytes = 160, limitBytes = 2048),
+                shown("я".repeat(80), line).first()
+            )
+        }
+    }
+
+    @Test
+    fun tokenOnlyThreadIsTooLongFrom161Characters() {
+        assertEquals(listOf(ComposerCounterKind.CHARACTERS), kinds(shown("a".repeat(160), tokenOnly)))
+        assertEquals(listOf(ComposerCounterKind.TOO_LONG), kinds(shown("a".repeat(161), tokenOnly)))
+        // Not a phone number: goes by SIP, the token's limit does not apply.
+        assertEquals(listOf(ComposerCounterKind.MULTIPLE_TEXTS), kinds(shown("a".repeat(161), tokenOnly, peer = "alice@example.com")))
+    }
+
+    @Test
+    fun theHintCountsTheTrimmedTextThatIsSent() {
+        assertEquals(
+            listOf(ComposerCounterLine(ComposerCounterKind.CHARACTERS, chars = 160)),
+            shown("a".repeat(160) + "\n", tokenOnly)
+        )
+    }
+
+    @Test
+    fun aPictureBeingSentShowsThePictureLineUntilItEnds() {
+        val open = ThreadUiState(draft = "a".repeat(200), peer = "9025550100", line = tokenOnly)
+        val picking = reduceThreadUiState(open, ThreadUiEvent.PictureChanged(true))
+        assertEquals(listOf(ComposerCounterKind.PICTURE), kinds(composerCounterLines(picking.composerHint, picking.hasPicture)))
+        val ended = reduceThreadUiState(picking, ThreadUiEvent.PictureChanged(false))
+        assertEquals(open, ended)
+        assertEquals(listOf(ComposerCounterKind.TOO_LONG), kinds(shown("a".repeat(2049), both, hasPicture = true)))
+        // Carrier thread: no provider line, the picture leaves as MMS.
+        assertEquals(listOf(ComposerCounterKind.PICTURE), kinds(shown("a".repeat(200), line = null, hasPicture = true)))
+    }
 }
