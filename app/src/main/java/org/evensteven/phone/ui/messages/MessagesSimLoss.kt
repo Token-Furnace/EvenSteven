@@ -172,7 +172,7 @@ fun simLossBlock(
  * - `"sms_role_not_held"` — the SMS role gate was closed at send time: not
  *   sim-loss-specific (null here; infrastructure/role refusal, surfaced as
  *   the ordinary failure detail, never as a chosen-line block).
- * - `"no_sms_manager"` — no SmsManager resolved for the subscription: not
+ * - `"no_sms_manager"` — no SMS manager resolved for the subscription: not
  *   sim-loss-specific (null here; infrastructure failure detail).
  * - `"divide_failed"` — message division failed: not sim-loss-specific
  *   (null here; infrastructure failure detail).
