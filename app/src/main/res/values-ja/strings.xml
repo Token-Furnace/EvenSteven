@@ -288,6 +288,12 @@
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
     <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
+    <string name="msg_err_account_missing">メッセージは送信されませんでした。SIPアカウントが存在しません。\n%1$s</string>
+    <string name="msg_err_account_disabled">メッセージは送信されませんでした。SIPアカウント「%1$s」は無効です。\n%2$s</string>
+    <string name="msg_err_account_offline">メッセージは送信されませんでした。SIPアカウント「%1$s」はオフラインです。\n%2$s</string>
+    <string name="msg_err_engine_unavailable">メッセージは送信されませんでした。SIPエンジンを起動できませんでした。\n%1$s</string>
+    <string name="msg_err_engine_refused">メッセージは送信されませんでした。SIPエンジンが理由を示さずに拒否しました。\n%1$s</string>
+    <string name="msg_account_offline">SIPアカウント「%1$s」はオフラインです。メッセージを送信できません。\n%2$s</string>
     <string name="msgserver_title">画像と長文メッセージ</string>
     <string name="msgserver_off">オフ: この回線は短いメッセージのみ受信します</string>
     <string name="msgserver_on">オン（%1$s 経由）</string>

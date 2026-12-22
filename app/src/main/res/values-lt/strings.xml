@@ -303,6 +303,12 @@
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
     <string name="msg_err_too_large">Per ilga arba per didelė siųsti šia linija</string>
+    <string name="msg_err_account_missing">Žinutė neišsiųsta. SIP paskyra nebeegzistuoja.\n%1$s</string>
+    <string name="msg_err_account_disabled">Žinutė neišsiųsta. SIP paskyra „%1$s“ išjungta.\n%2$s</string>
+    <string name="msg_err_account_offline">Žinutė neišsiųsta. SIP paskyra „%1$s“ neprisijungusi.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Žinutė neišsiųsta. Nepavyko paleisti SIP variklio.\n%1$s</string>
+    <string name="msg_err_engine_refused">Žinutė neišsiųsta. SIP variklis ją atmetė nenurodęs priežasties.\n%1$s</string>
+    <string name="msg_account_offline">SIP paskyra „%1$s“ neprisijungusi. Žinučių siųsti negalima.\n%2$s</string>
     <string name="msgserver_title">Paveikslėliai ir ilgos žinutės</string>
     <string name="msgserver_off">Išjungta: ši linija gauna tik trumpas žinutes</string>
     <string name="msgserver_on">Įjungta, per %1$s</string>

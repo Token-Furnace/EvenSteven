@@ -293,6 +293,12 @@
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
+    <string name="msg_err_account_missing">Viestiä ei lähetetty. SIP-tiliä ei enää ole.\n%1$s</string>
+    <string name="msg_err_account_disabled">Viestiä ei lähetetty. SIP-tili ”%1$s” on poistettu käytöstä.\n%2$s</string>
+    <string name="msg_err_account_offline">Viestiä ei lähetetty. SIP-tili ”%1$s” ei ole verkossa.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Viestiä ei lähetetty. SIP-moottori ei käynnistynyt.\n%1$s</string>
+    <string name="msg_err_engine_refused">Viestiä ei lähetetty. SIP-moottori hylkäsi sen ilmoittamatta syytä.\n%1$s</string>
+    <string name="msg_account_offline">SIP-tili ”%1$s” ei ole verkossa. Viestejä ei voi lähettää.\n%2$s</string>
     <string name="msgserver_title">Kuvat ja pitkät viestit</string>
     <string name="msgserver_off">Pois: tämä linja saa vain lyhyitä viestejä</string>
     <string name="msgserver_on">Päällä, palvelin %1$s</string>
