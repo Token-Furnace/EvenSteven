@@ -43,6 +43,7 @@ internal fun VoipMsDidRow(account: SipAccount) {
         app.sipAccountRepository.setVoipMsDid(account.id, null)
         did = ""
         field = ""
+        app.providerMessages.invalidatePort(account.id)
         app.providerMessages.sourceChanged(account.id)
     }
 

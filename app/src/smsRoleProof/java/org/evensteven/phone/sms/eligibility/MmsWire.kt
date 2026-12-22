@@ -91,7 +91,21 @@ internal object MmsWire {
         fun int(): Int { val b = byte(); if (b >= 128) return b and 127; if (b > 4) throw Bad(p, b); return take(b).fold(0) { a, x -> (a shl 8) or (x.toInt() and 255) } }
         fun skip() { val b = peek(); when { b >= 128 -> p++; b >= 32 -> raw(); else -> take(length()) } }
         fun encoded(): String { if (peek() > 31) return text(); val n = length(); val e = p + n; if (e > d.size) throw Bad(p, -2); val cs = int(); if (p > e) throw Bad(p, -4); var r = d.copyOfRange(p, e); p = e
-            while (r.isNotEmpty() && r.last().toInt() == 0 && cs != 1000) r = r.copyOfRange(0, r.size - 1); return String(r, charset(cs)) }
+            var cut = r.size
+            if (cs == 1000 || cs == 1015) {
+                // UTF-16 family (1000 UTF_16BE, 1015 UTF_16): strip whole zero 16-bit units only,
+                // never half a unit — byte-wise trim corrupts multi-byte values (XX 00 -> X).
+                // A malformed odd-length value has no start-aligned unit pairing; leave it
+                // untrimmed instead of misaligning the pair scan (parity guard).
+                if (r.size % 2 == 0) {
+                    while (cut >= 2 && r[cut - 2].toInt() == 0 && r[cut - 1].toInt() == 0) cut -= 2
+                }
+            } else {
+                // Single-byte charsets (4 ISO_8859_1, default UTF_8): trailing NUL padding strip
+                // as before, but found in one O(n) pass with a single copyOfRange.
+                while (cut > 0 && r[cut - 1].toInt() == 0) cut -= 1
+            }
+            if (cut < r.size) r = r.copyOfRange(0, cut); return String(r, charset(cs)) }
         fun address() = encoded().substringBefore("/TYPE=")
         fun from(): String? { val n = length(); val e = p + n; if (e > d.size) throw Bad(p, -2); val r = if (byte() == 0x80) address() else null; p = e; return r }
         fun media(): String { val b = peek(); return if (b >= 128) { p++; KNOWN[b and 127] ?: "application/octet-stream" } else text().lowercase() }

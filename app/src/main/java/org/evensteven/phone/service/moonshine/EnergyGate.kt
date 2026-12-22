@@ -1,7 +1,6 @@
 package org.evensteven.phone.service.moonshine
 
-import kotlin.math.log10
-import kotlin.math.sqrt
+import org.evensteven.phone.service.AudioLevel
 
 /**
  * Drain-time energy / silence gate (DESIGN-B 7, belt and braces).
@@ -48,13 +47,10 @@ class EnergyGate(private val config: MoonshineConfig = MoonshineConfig()) {
         /**
          * RMS of 16-bit PCM in dBFS referenced to 32768. An all-zero chunk is
          * -inf (floored as a very negative number by the epsilon).
+         *
+         * Delegates to the shared [AudioLevel] implementation so the caption
+         * health detector and this gate can never drift apart (#834).
          */
-        fun rmsDbfs(pcm16: ShortArray): Double {
-            if (pcm16.isEmpty()) return Double.NEGATIVE_INFINITY
-            var sum = 0.0
-            for (s in pcm16) sum += s.toDouble() * s
-            val rms = sqrt(sum / pcm16.size)
-            return 20.0 * log10(rms / 32768.0 + 1e-12)
-        }
+        fun rmsDbfs(pcm16: ShortArray): Double = AudioLevel.rmsDbfs(pcm16)
     }
 }

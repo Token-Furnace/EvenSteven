@@ -6,6 +6,7 @@ import org.evensteven.remotecontrol.EvenStevenEvent
 import org.evensteven.remotecontrol.EvenStevenEventDispatcher
 import org.evensteven.remotecontrol.EvenStevenEventJson
 import org.evensteven.remotecontrol.EvenStevenEventRingBuffer
+import org.evensteven.remotecontrol.EvenStevenEventSanitizer
 import org.evensteven.remotecontrol.EvenStevenEventSink
 
 /**
@@ -27,6 +28,20 @@ import org.evensteven.remotecontrol.EvenStevenEventSink
  * existing policy is that SIP diagnostics stay in memory/logcat only
  * (docs/DATA-FLOW.md). Free text is sanitized by the feature-api sanitizer
  * before it enters an event; DTMF presses never carry the digit.
+ *
+ * Caption events (#834) follow the same master switch plus one more gate -
+ * captions must be enabled for the call:
+ *
+ * | condition                          | caption events                        |
+ * |------------------------------------|---------------------------------------|
+ * | captions OFF for the call          | none of any kind (store + pipeline)    |
+ * | captions ON, master switch OFF     | none (dispatcher drops at emission)    |
+ * | captions ON, master switch ON      | ring + metadata-only logcat line      |
+ * | + authenticated events.poll client | full text in the signed API response  |
+ * | authenticated session ends         | switch auto-offs; nothing new served  |
+ *
+ * The ring keeps caption events verbatim (it is memory only and feeds the
+ * authenticated transport); the logcat line is always redacted.
  */
 object EvenStevenEvents {
 
@@ -38,10 +53,17 @@ object EvenStevenEvents {
     internal var sinkOverride: EvenStevenEventSink? = null
 
     private val logcatSink = EvenStevenEventSink { event ->
+        // The ring keeps the event verbatim (the authenticated transport feed
+        // reads it); a logcat line must never become a second copy of
+        // personal content, so the logged form is redacted (#834 caption text).
         ring.record(event)
         // Gated by the dispatcher's enabled flag (runtime master switch).
         val override = sinkOverride
-        if (override != null) override.emit(event) else Log.i(TAG, EvenStevenEventJson.toJson(event))
+        if (override != null) {
+            override.emit(event)
+        } else {
+            Log.i(TAG, EvenStevenEventJson.toJson(EvenStevenEventSanitizer.redactForLog(event)))
+        }
     }
 
     /** Test seam: overrides the monotonic clock (JVM tests stub SystemClock). */
@@ -75,8 +97,12 @@ object EvenStevenEvents {
 
     fun isGateEnabled(): Boolean = gateProvider()
 
-    /** Canonical JSON of the retained ring, for a future debug export surface. */
-    fun recentEventsJson(): String = ring.toCanonicalJson()
+    /** Canonical JSON of the retained ring, for a future debug export surface.
+     *  Gated by the same master switch as the live feed: while the stream is
+     *  off it returns an empty ring instead of dumping retained history. */
+    fun recentEventsJson(): String =
+        if (isGateEnabled()) ring.toCanonicalJson()
+        else EvenStevenEventRingBuffer.emptyCanonicalJson(RING_CAPACITY)
 
     fun press(
         tag: String,
@@ -91,6 +117,33 @@ object EvenStevenEvents {
         text: String,
         screen: String = "app",
     ): EvenStevenEvent? = if (gateProvider()) dispatcher.text(kind, text, screen) else null
+
+    /**
+     * #834 caption event: the transport feed's entry point for the caption
+     * pipeline. Consults the same master-switch gate as every other app-side
+     * emission; the caller (CaptionPipeline) already enforces "captions on for
+     * this call". The ring keeps the full event; the logcat line is redacted.
+     */
+    fun caption(event: EvenStevenEvent.Caption): EvenStevenEvent? =
+        if (gateProvider()) dispatcher.emit(event) else null
+
+    /**
+     * One page of ring events for the authenticated `events.poll` remote
+     * action (#834). While the master switch is off nothing is served: an
+     * authenticated session auto-enables it, so a poller normally sees
+     * events, and a disabled stream can never hand out stale caption text to
+     * a later session.
+     */
+    fun pollEvents(
+        after: Long,
+        max: Int,
+        waitMs: Long,
+    ): EvenStevenEventRingBuffer.EventPage =
+        if (!isGateEnabled()) {
+            EvenStevenEventRingBuffer.EventPage(after, after, 0L, emptyList())
+        } else {
+            ring.poll(after, max, waitMs)
+        }
 
     fun clear() {
         ring.clear()

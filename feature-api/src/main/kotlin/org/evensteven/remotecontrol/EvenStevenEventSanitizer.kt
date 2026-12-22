@@ -106,5 +106,46 @@ object EvenStevenEventSanitizer {
     fun sanitizeTag(tag: String): String =
         tag.takeIf { TAG.matches(it) } ?: "unknown"
 
+    /**
+     * Call-key policy for the caption event stream (#834): the key is an
+     * opaque engine token, bounded and charset-limited. Anything that is not
+     * a plain token (whitespace, quotes, control characters, absurd length)
+     * is replaced by `unknown` rather than partially kept.
+     */
+    fun sanitizeCallId(raw: String): String {
+        val value = raw.trim()
+        return value.takeIf { CALL_ID.matches(it) } ?: "unknown"
+    }
+
+    /**
+     * Log-sink form of [event] (#834): the in-memory ring keeps caption text
+     * verbatim for the authenticated transport, but a logcat line must never
+     * become a second copy of personal content. Caption TEXT IS DROPPED
+     * ENTIRELY from the logged form - the sanitizer masks PII patterns but
+     * keeps ordinary prose (independent audit finding, 2026-12-22), so a
+     * pattern-masked transcript is still a transcript in logcat. The call key
+     * is bounded to a token and reasons collapse to category tokens. Every
+     * other event type is already sanitized at construction and returned
+     * unchanged.
+     */
+    fun redactForLog(event: EvenStevenEvent): EvenStevenEvent = when (event) {
+        is EvenStevenEvent.Caption -> event.copy(
+            call = sanitizeCallId(event.call),
+            text = null,
+            // Reasons are code-defined category tokens; anything else (raw
+            // backend text, paths) collapses instead of being logged.
+            reason = event.reason?.let { raw ->
+                raw.lowercase().takeIf { REASON_TOKEN.matches(it) } ?: "other"
+            },
+        )
+        else -> event
+    }
+
     private val TAG = Regex("[a-z][a-z0-9_]{0,63}")
+
+    /** Opaque call key: bounded token, no whitespace/quotes/control characters. */
+    private val CALL_ID = Regex("[A-Za-z0-9._:@+-]{1,64}")
+
+    /** Category token for logged reasons: lowercase word, never free text. */
+    private val REASON_TOKEN = Regex("[a-z0-9_]{1,48}")
 }

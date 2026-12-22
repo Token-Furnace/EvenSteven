@@ -71,6 +71,36 @@ class Pcm16kResampler(
     private var carry: ShortArray = ShortArray(0)
 
     /**
+     * Per-phase kernel coefficients (#834 emulator overflow fix). The kernel
+     * value for tap `i` depends only on the fractional output position
+     * `frac = relX - floor(relX)` and the integer tap offset `m = i - floor(relX)`:
+     * `d = (frac - m) * scale`. `frac` is `(posNumerator mod outputRateHz) /
+     * outputRateHz`, so there are at most `outputRateHz / gcd(in, out)` distinct
+     * phases (2 for 8 kHz -> 16 kHz, 3 for 48 kHz -> 16 kHz, 160 for 44.1 kHz ->
+     * 16 kHz) and each phase's coefficients are computed once instead of
+     * evaluating sin/cos for every tap of every output sample. The inner loop
+     * is then transcendental-free.
+     *
+     * Index of a phase table: `m + halfWidth + 1`, for `m` in
+     * `[-halfWidth - 1, halfWidth + 1]` (the clamp at the stream edges can
+     * reach one tap beyond the half-width).
+     */
+    private val phaseKernels = HashMap<Int, DoubleArray>()
+
+    private fun kernelFor(phase: Int): DoubleArray {
+        phaseKernels[phase]?.let { return it }
+        val frac = phase.toDouble() / outputRateHz.toDouble()
+        val table = DoubleArray(2 * halfWidth + 3)
+        for (m in -halfWidth - 1..halfWidth + 1) {
+            val d = (frac - m) * scale
+            table[m + halfWidth + 1] =
+                if (abs(d) >= ZERO_CROSSINGS) 0.0 else sinc(d) * blackman(d / ZERO_CROSSINGS)
+        }
+        phaseKernels[phase] = table
+        return table
+    }
+
+    /**
      * Resamples [count] samples of [input] starting at [offset] and returns a
      * newly allocated output array (never a view of [input]).
      *
@@ -108,17 +138,25 @@ class Pcm16kResampler(
             ((limitNumerator - 1L) / inputRateHz.toLong() + 1L).toInt()
         }
         val out = ShortArray(outputCount)
+        var lastPhase = -1
+        var lastKernel: DoubleArray? = null
         for (j in 0 until outputCount) {
             val posNumerator = nextOutputPosNumerator + j.toLong() * inputRateHz.toLong()
             val relX = posNumerator.toDouble() / outputRateHz.toDouble() - carryStartAbs.toDouble()
+            val phase = (posNumerator % outputRateHz.toLong()).toInt()
+            val kernel = if (phase == lastPhase) {
+                lastKernel!!
+            } else {
+                kernelFor(phase).also { lastPhase = phase; lastKernel = it }
+            }
+            val k = floor(relX).toInt()
             val iStart = maxOf(0, ceil(relX - halfWidth).toInt())
             val iEnd = minOf(combined.size - 1, floor(relX + halfWidth).toInt())
             var sum = 0.0
             var coeffSum = 0.0
             for (i in iStart..iEnd) {
-                val d = (relX - i) * scale
-                if (abs(d) >= ZERO_CROSSINGS) continue
-                val coeff = sinc(d) * blackman(d / ZERO_CROSSINGS)
+                val coeff = kernel[i - k + halfWidth + 1]
+                if (coeff == 0.0) continue
                 sum += combined[i] * coeff
                 coeffSum += coeff
             }

@@ -84,10 +84,69 @@ object EvenStevenEventJson {
                 sb.append(",\"muted\":").append(event.muted)
                 sb.append(",\"available\":").append(event.available)
             }
+
+            is EvenStevenEvent.Caption -> {
+                sb.append(",\"call\":").append(quoted(event.call))
+                sb.append(",\"side\":").append(nullableString(event.side))
+                sb.append(",\"kind\":").append(quoted(event.kind))
+                sb.append(",\"utterance_id\":").append(event.utteranceId)
+                sb.append(",\"text\":").append(nullableString(event.text))
+                sb.append(",\"start_ms\":").append(event.startMs)
+                sb.append(",\"end_ms\":").append(event.endMs)
+                sb.append(",\"engine\":").append(nullableString(event.engine))
+                sb.append(",\"rms_dbfs\":").append(float(event.rmsDbfs))
+                sb.append(",\"dropped_ms\":").append(event.droppedMs)
+                sb.append(",\"gap_count\":").append(event.gapCount)
+                sb.append(",\"rtf\":").append(float(event.rtf))
+                sb.append(",\"reason\":").append(nullableString(event.reason))
+            }
         }
         sb.append('}')
         return sb.toString()
     }
+
+    /**
+     * `{"v":1,"first":F,"next":N,"lost":L,"events":[<event>,...]}` - one
+     * page of ring events for the authenticated `events.poll` action.
+     * [EvenStevenEventRingBuffer.EventPage.firstIndex] is the absolute ring
+     * index of `events[0]`, `next` the cursor to send on the next poll and
+     * `lost` how many events the caller missed (evicted) since its cursor.
+     *
+     * The page is additionally capped by [maxBytes] of event JSON (the
+     * documented 16 KiB envelope: one event is always included so a poll can
+     * make progress). When the cap truncates, `next` points at the first
+     * omitted event, not at the end of the ring.
+     */
+    fun pageToJson(
+        page: EvenStevenEventRingBuffer.EventPage,
+        maxBytes: Int = DEFAULT_PAGE_MAX_BYTES,
+    ): String {
+        val rendered = ArrayList<String>(page.events.size)
+        var used = 0
+        for (event in page.events) {
+            val json = toJson(event)
+            if (rendered.isNotEmpty() && used + json.length > maxBytes) break
+            rendered.add(json)
+            used += json.length + 1
+        }
+        val next = if (rendered.size == page.events.size) page.nextIndex else page.firstIndex + rendered.size
+        val sb = StringBuilder(INITIAL_CAPACITY)
+        sb.append("{\"v\":1,\"first\":").append(page.firstIndex)
+        sb.append(",\"next\":").append(next)
+        sb.append(",\"lost\":").append(page.lost)
+        sb.append(",\"events\":[")
+        var first = true
+        for (json in rendered) {
+            if (!first) sb.append(',')
+            first = false
+            sb.append(json)
+        }
+        sb.append("]}")
+        return sb.toString()
+    }
+
+    /** Page byte budget under the documented 16 KiB envelope. */
+    const val DEFAULT_PAGE_MAX_BYTES: Int = 12_000
 
     private fun quoted(value: String): String = RemoteControlAuditRingBuffer.escapeJsonString(value)
 

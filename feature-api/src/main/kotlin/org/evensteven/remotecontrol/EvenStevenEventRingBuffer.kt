@@ -27,6 +27,20 @@ class EvenStevenEventRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
         require(capacity >= 1) { "capacity must be >= 1 (got $capacity)" }
     }
 
+    /**
+     * Immutable page of ring events for the `events.poll` remote action.
+     * [firstIndex] is the absolute index of `events[0]` (0-based, counted over
+     * the ring's whole life), [nextIndex] the cursor to send on the next poll
+     * (= [totalRecorded] at snapshot time) and [lost] how many events the
+     * caller's cursor missed because they were evicted.
+     */
+    data class EventPage(
+        val firstIndex: Long,
+        val nextIndex: Long,
+        val lost: Long,
+        val events: List<EvenStevenEvent>,
+    )
+
     private val lock = Any()
     private val ring = ArrayDeque<EvenStevenEvent>(capacity)
     private var totalRecordedCounter: Long = 0L
@@ -41,11 +55,65 @@ class EvenStevenEventRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
         if (ring.size == capacity) ring.removeFirst()
         ring.addLast(event)
         totalRecordedCounter++
+        // Wake events.poll long-pollers waiting for a newer cursor.
+        (lock as java.lang.Object).notifyAll()
         event
     }
 
     fun snapshot(): List<EvenStevenEvent> = synchronized(lock) {
         java.util.Collections.unmodifiableList(java.util.ArrayList(ring))
+    }
+
+    /**
+     * Events recorded after absolute index [after], oldest first, at most
+     * [max]. A cursor older than the oldest retained event yields the retained
+     * tail with [EventPage.lost] set; a cursor ahead of the ring yields an
+     * empty page with `nextIndex == after`.
+     */
+    fun page(after: Long, max: Int): EventPage = synchronized(lock) { pageLocked(after, max) }
+
+    /**
+     * [page] with an optional long-poll: when nothing newer than [after] is
+     * recorded yet, waits up to [waitMs] for a new event. This is the "live
+     * push" seam of the existing request/response remote API - the client
+     * re-polls with the returned [EventPage.nextIndex].
+     */
+    fun poll(after: Long, max: Int, waitMs: Long): EventPage = synchronized(lock) {
+        if (waitMs > 0L && totalRecordedCounter <= after) {
+            val deadline = System.currentTimeMillis() + waitMs
+            while (totalRecordedCounter <= after) {
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0L) break
+                try {
+                    (lock as java.lang.Object).wait(remaining)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+        }
+        pageLocked(after, max)
+    }
+
+    private fun pageLocked(after: Long, max: Int): EventPage {
+        val firstAvailable = totalRecordedCounter - ring.size
+        val lost = if (after < firstAvailable) firstAvailable - after else 0L
+        val start = maxOf(after, firstAvailable)
+        if (max <= 0 || start >= totalRecordedCounter) {
+            // Nothing to hand out: the cursor stays where it was (an empty
+            // page never advances the caller past unseen events).
+            return EventPage(after, after, lost, emptyList())
+        }
+        val skip = (start - firstAvailable).toInt()
+        val take = minOf(max.toLong(), totalRecordedCounter - start).toInt()
+        val events = ArrayList<EvenStevenEvent>(take)
+        var index = 0
+        for (event in ring) {
+            if (index >= skip + take) break
+            if (index >= skip) events.add(event)
+            index++
+        }
+        return EventPage(firstIndex = start, nextIndex = totalRecordedCounter, lost = lost, events = events)
     }
 
     fun clear() = synchronized(lock) {
@@ -79,6 +147,10 @@ class EvenStevenEventRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
         const val DEFAULT_CAPACITY: Int = 256
 
         private const val INITIAL_JSON_CAPACITY: Int = 512
+
+        /** Canonical JSON of an empty ring, for gated-off surfaces that must not dump history. */
+        fun emptyCanonicalJson(capacity: Int = DEFAULT_CAPACITY): String =
+            EvenStevenEventRingBuffer(capacity).toCanonicalJson()
     }
 }
 

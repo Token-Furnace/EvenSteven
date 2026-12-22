@@ -673,6 +673,8 @@ androidComponents.onVariants { variant ->
             val command = mutableListOf("python3", checkerScript.absolutePath)
             val shipped64 = shippedAbis.filter { it == "arm64-v8a" || it == "x86_64" }
             command += listOf("--abi", shipped64.joinToString(","), "--require-lib", "libgojni.so")
+            // libsqlcipher.so is BASE in every variant (check_base_modules.py) — require it like libgojni.
+            command += listOf("--require-lib", "libsqlcipher.so")
             if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
                 command += listOf("--require-lib", "arm64-v8a/libmsamr.so")
             }

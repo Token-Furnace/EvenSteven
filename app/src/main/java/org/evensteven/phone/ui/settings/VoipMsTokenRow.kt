@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -16,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
@@ -30,6 +37,7 @@ internal fun VoipMsTokenRow(account: SipAccount) {
         mutableStateOf(app.sipAccountRepository.getVoipMsTokens()[account.id])
     }
     var tokenInput by remember(account.id) { mutableStateOf("") }
+    var showToken by remember(account.id) { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -55,6 +63,18 @@ internal fun VoipMsTokenRow(account: SipAccount) {
             onValueChange = { tokenInput = it },
             label = { Text(stringResource(R.string.voipms_token_field)) },
             singleLine = true,
+            visualTransformation = voipMsTokenVisualTransformation(showToken),
+            trailingIcon = {
+                IconButton(
+                    onClick = { showToken = !showToken },
+                    modifier = Modifier.testTag("voipms_token_reveal"),
+                ) {
+                    Icon(
+                        imageVector = if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = stringResource(if (showToken) R.string.hide_password else R.string.show_password),
+                    )
+                }
+            },
             modifier = Modifier.fillMaxWidth().testTag("voipms_token_input"),
         )
         Row {
@@ -75,6 +95,7 @@ internal fun VoipMsTokenRow(account: SipAccount) {
                         app.sipAccountRepository.setVoipMsToken(account.id, null)
                         storedToken = null
                         tokenInput = ""
+                        app.providerMessages.invalidatePort(account.id)
                         app.providerMessages.sourceChanged(account.id)
                     },
                     modifier = Modifier.testTag("voipms_token_remove"),
@@ -83,6 +104,10 @@ internal fun VoipMsTokenRow(account: SipAccount) {
         }
     }
 }
+
+/** Masked by default, reveal toggle follows the password-field precedent (show/hide affordance). */
+internal fun voipMsTokenVisualTransformation(showToken: Boolean): VisualTransformation =
+    if (showToken) VisualTransformation.None else PasswordVisualTransformation()
 
 /** True when a non-blank token may be saved (whitespace-only is refused). */
 internal fun canSaveVoipMsToken(input: String): Boolean = input.trim().isNotEmpty()

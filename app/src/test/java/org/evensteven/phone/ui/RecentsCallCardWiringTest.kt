@@ -133,4 +133,25 @@ class RecentsCallCardWiringTest {
             hostSource.contains("!entry.contains('@')")
         )
     }
+
+    /**
+     * #837: the previous newest key must live next to the hoisted list state. Held
+     * inside RecentsTab it is lost on a tab switch, and a call that arrived on
+     * another tab stays hidden above the list. Behavior: RecentsListScrollTest.
+     */
+    @Test
+    fun previousNewestKeyOutlivesTabSwitch() {
+        assertFalse(
+            "RecentsTab must not own the previous newest key",
+            recentsSource.contains("val previousNewestKey = remember")
+        )
+        assertTrue(
+            "host keeps the key next to recentsListState",
+            hostSource.contains("val recentsPreviousNewestKey = remember")
+        )
+        assertTrue(
+            "host passes its key to RecentsTab",
+            hostSource.contains("previousNewestKey = recentsPreviousNewestKey")
+        )
+    }
 }
