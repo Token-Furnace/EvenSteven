@@ -412,6 +412,8 @@ private fun EvenStevenMainScreen(
     // Hoisted scroll states preserve smooth scroll position across tab switches
     val favoritesGridState = rememberLazyGridState()
     val recentsListState = rememberLazyListState()
+    // Lives as long as recentsListState, so a call that arrives on another tab is noticed (#837)
+    val recentsPreviousNewestKey = remember { mutableStateOf<String?>(null) }
     val contactsListState = rememberLazyListState()
     val messagesListState = rememberLazyListState()
 
@@ -1254,6 +1256,7 @@ private fun EvenStevenMainScreen(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
                     listState = recentsListState,
+                    previousNewestKey = recentsPreviousNewestKey,
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
                     multiLine = availableLines.sims.size + availableLines.enabledSips.size > 1,
@@ -1353,6 +1356,21 @@ private fun EvenStevenMainScreen(
         )
     }
 
+    // Issue #22: a fresh install with no lines offers to restore from a backup, once.
+    val restoreController = org.evensteven.phone.ui.settings.rememberBackupRestoreController()
+    var showRestoreOffer by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(
+            org.evensteven.phone.ui.settings.RestoreOffer.shouldOffer(context, app.sipAccountRepository.getAccounts().isNotEmpty())
+        )
+    }
+    if (showRestoreOffer) {
+        org.evensteven.phone.ui.settings.RestoreOfferDialog(restoreController) {
+            org.evensteven.phone.ui.settings.RestoreOffer.markAnswered(context)
+            showRestoreOffer = false
+        }
+    }
+    restoreController.Dialogs()
+
     if (shellPlan.showSettingsSheet) {
         var recordingsList by androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf<List<org.evensteven.phone.data.RecordingFileEntry>>(emptyList())
@@ -1405,6 +1423,13 @@ private fun EvenStevenMainScreen(
             onOpenEmbeddedTailscaleLogin = { app.embeddedTailscaleManager.openLoginUrl(context) },
             onConfigureEmbeddedTailscale = { hostname, authKey, controlUrl ->
                 app.settingsRepository.setEmbeddedTailscaleConfig(hostname, controlUrl)
+                // A new key is the user's own choice of sign-in: it replaces a restored one (#783).
+                // So is saving the same key again once the restored one was refused.
+                if (authKey.trim() != app.sipAccountRepository.getTailscaleAuthKey().trim() ||
+                    app.embeddedTailscaleManager.status.value.restoredSignInInvalid
+                ) {
+                    app.settingsRepository.embeddedTsRestoredSignInPending = false
+                }
                 app.sipAccountRepository.setTailscaleAuthKey(authKey)
                 app.embeddedTailscaleManager.restartIfEnabled()
             },
