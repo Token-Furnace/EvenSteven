@@ -53,7 +53,7 @@ internal object MmsWire {
         fun s(v: String) { o.write(v.toByteArray()); o.write(0) }
         b(0x8C, 0x80, 0x98); s(tid); b(0x8D, 0x92, 0x89, 0x01, 0x81)
         // OMA-TS-MMS_ENC-V1_3 section 8: device-address = ( global-phone-number "/TYPE=PLMN" ), e-mail = mailbox.
-        to.forEach { b(0x97); s(if ('@' in it) it else "$it/TYPE=PLMN") }
+        to.forEach { b(0x97); s("$it/TYPE=PLMN") }
         b(0x8A, 0x80, 0x8F, 0x81, 0x86, 0x81, 0x90, 0x81, 0x84)
         val ct = ByteArrayOutputStream().apply { write(0xB3); write(0x89); write("application/smil\u0000".toByteArray()); write(0x8A); write("<smil>\u0000".toByteArray()) }
         len(o, ct.size()); o.write(ct.toByteArray())
@@ -122,7 +122,7 @@ internal object MmsWire {
             i.p++
             try { when (f) {
                 0x84 -> return h.also { i.p = at + 1 }
-                0x98 -> h.tid = i.text(); 0x8B -> h.messageId = i.text(); 0x83 -> h.loc = i.text()
+                0x98 -> h.tid = i.text(); 0x83 -> h.loc = i.text()
                 0x89 -> h.from = i.from(); 0x97 -> h.to += i.address(); 0x82 -> h.cc += i.address()
                 else -> i.skip()
             } } catch (e: Bad) { throw Bad(at, f) }

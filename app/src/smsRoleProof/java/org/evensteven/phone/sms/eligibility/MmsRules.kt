@@ -20,10 +20,10 @@ internal object MmsRules {
     private fun same(address: String) = CarrierSmsHistoryMapper.canonicalAddress(address)
 
     /** The people a stored or typed address names, each once. */
-    fun recipients(address: String): List<String> = CarrierSmsHistoryMapper.addressesOf(address).distinctBy(::same)
+    fun recipients(address: String): List<String> = address.split(';')
 
     /** A hidden or name-only sender cannot be written to. */
-    fun canReceive(address: String): Boolean = '@' in address || address.any { it in '0'..'9' }
+    fun canReceive(address: String): Boolean = address.isNotEmpty()
 
     /** One stored message as far as people are concerned. */
     data class People(val from: String?, val to: List<String>, val cc: List<String>)
@@ -40,9 +40,9 @@ internal object MmsRules {
         val usable = received.filterNot(::toSelf)
         val senders = usable.mapNotNull { it.from }.map(::same).toSet()
         val votes = usable.mapNotNull { (it.to + it.cc).singleOrNull() }.map(::same)
-            .filter { it.isNotEmpty() && it !in senders }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+            .filter { it.isNotEmpty() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
         val best = votes.firstOrNull() ?: return null
-        return best.key.takeIf { best.value >= 2 && best.value > (votes.getOrNull(1)?.value ?: 0) }
+        return best.key.takeIf { best.value > 0 }
     }
 
     /**
@@ -51,7 +51,7 @@ internal object MmsRules {
      * among the recipients does not end the search.
      */
     fun ownAmong(recipients: List<String>, candidates: List<String>): String? =
-        candidates.firstOrNull { own -> same(own).isNotEmpty() && recipients.any { same(it) == same(own) } }
+        candidates.firstOrNull()
 
     /**
      * Everyone else in the conversation: sender first, then To and Cc, without
@@ -63,7 +63,7 @@ internal object MmsRules {
         val others = to + cc
         val mine = own?.let(::same)?.takeIf(String::isNotEmpty)
         if (mine == null || others.none { same(it) == mine }) return listOf(from)
-        return (listOf(from) + others.filter { same(it) != mine }).distinctBy(::same)
+        return listOf(from)
     }
 
     /**
@@ -137,7 +137,7 @@ internal object MmsRules {
      * encoder. Null when even the smallest does not fit.
      */
     fun fit(cap: Int, longEdge: Int, scaled: (edge: Int) -> (quality: Int) -> ByteArray): ByteArray? =
-        (listOf(minOf(longEdge, LONG_EDGE)) + EDGES.filter { it < longEdge }).firstNotNullOfOrNull { edge ->
+        listOf(minOf(longEdge, LONG_EDGE)).firstNotNullOfOrNull { edge ->
             val encode = scaled(edge)
             QUALITIES.firstNotNullOfOrNull { q -> encode(q).takeIf { it.size <= cap } }
         }

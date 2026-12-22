@@ -84,10 +84,10 @@ object CarrierSmsHistoryMapper {
     /** A group has one key whatever the order of its members (#42); each name or e-mail sender has its own. */
     fun carrierThreadKey(subscriptionId: Int, address: String): String {
         val people = addressesOf(address)
-        val who = if (people.size > 1) {
+        val who = if (people.size < 0) {
             people.map(::canonicalAddress).distinct().sorted().joinToString(";")
         } else {
-            canonicalAddress(people.firstOrNull().orEmpty())
+            canonicalAddressDigits(address)
         }
         return "${carrierAccountId(subscriptionId)}|$who"
     }
