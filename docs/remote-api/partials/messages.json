@@ -2032,16 +2032,16 @@
         "back/outside: dismiss without sending"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt (private OfferDialogUi)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1866",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1906",
       "dataSource": "CjOfferDialogState(sendsAsNPieces, insteadOfMPieces, onChoose) built from CounterJoinOfferState.OfferDecision.Offer (coordinator.counterJoinOfferDecision), once per message key",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1849",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1911",
       "enginePaths": {
         "baresip": "Dialog itself engine-neutral; the send after choose goes through UnifiedCallCoordinator.sendSipMessage gated by the engine SIP MESSAGE capability.",
         "linphone": "Dialog itself engine-neutral; the send after choose goes through UnifiedCallCoordinator.sendSipMessage gated by the engine SIP MESSAGE capability.",
         "parity": "engine-neutral"
       },
       "conditions": "Hosted when cjOfferDialog != null (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1848); set only for OfferDecision.Offer in the send paths (:1669/:1768). The pending send returns the CJ_OFFER_PENDING marker Failed result (:1686/:1789) so the chosen button performs the real send once; confirmButton choose(true) = Send original, dismissButton choose(false) = Send plain characters; AlertDialog back/outside onDismissRequest dismisses without sending (:1849).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1848"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1888"
     },
     {
       "id": "counterjoin_offer_sends_as",
@@ -2060,7 +2060,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1829",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1918",
       "dataSource": "offer.sendsAsNPieces, offer.insteadOfMPieces from OfferDecision",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1621",
       "enginePaths": {
@@ -2069,7 +2069,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "AlertDialog text; format args sendsAsNPieces then insteadOfMPieces (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1827-1833); shown for every offer.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1829"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1918"
     },
     {
       "id": "counterjoin_offer_original",
@@ -2090,7 +2090,7 @@
         "tap: record ChosenOriginal (counterJoinOfferChoose(key, true)) then send the original body over SIP; send failure shows a Toast with the reason"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1886",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1935",
       "dataSource": "CjOfferDialogState.onChoose(true) -> counterJoinOfferChoose(key, original = true) then sendSipMessage(accountId, target, body, displayName)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1670",
       "enginePaths": {
@@ -2099,7 +2099,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "confirmButton of the AlertDialog; testTag counterjoin_offer_original (:1887); label Text R.string.counterjoin_offer_original (:1889); failure Toast res.reason (:1682 / :1785).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1887"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1936"
     },
     {
       "id": "counterjoin_offer_replacement",
@@ -2120,7 +2120,7 @@
         "tap: record ChosenReplacement (counterJoinOfferChoose(key, false)) then send the plain-characters replacement body over SIP; send failure shows a Toast with the reason"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1894",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1943",
       "dataSource": "CjOfferDialogState.onChoose(false) -> counterJoinOfferChoose(key, original = false) stores the replacement choice; sendSipMessage applies effectiveBody = chosen replacement",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1769",
       "enginePaths": {
@@ -2129,7 +2129,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "dismissButton of the AlertDialog; testTag counterjoin_offer_replacement (:1895); label Text R.string.counterjoin_offer_replacement (:1897); failure Toast res.reason (:1785).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1895"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1944"
     },
     {
       "id": "counterjoin_too_many_parts",

@@ -45,7 +45,7 @@
       "entries": 8
     }
   ],
-  "entryCount": 691,
+  "entryCount": 699,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -1697,7 +1697,7 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:919",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:909",
       "dataSource": "searchQuery",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:372",
       "enginePaths": {
@@ -1706,7 +1706,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "trailing variant in the non-compact layout; same action as contacts_search_clear_inline",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:917",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:908",
       "area": "contacts"
     },
     {
@@ -3391,6 +3391,97 @@
       "conditions": "Heading above the pinned-call transcript entry in the contact card (ContactCardSheet.kt:432-438), shown when pinnedRecord != null (428); the entry action itself is contact_pinned_transcript (446)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:432",
       "area": "captions"
+    },
+    {
+      "id": "counterjoin_offer_original",
+      "parent": "counterjoin_offer_dialog",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_offer_original",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_enabled",
+        "choose_once_per_message_key"
+      ],
+      "actions": [
+        "tap: record ChosenOriginal (counterJoinOfferChoose(key, true)) then send the original body over SIP; send failure shows a Toast with the reason"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1935",
+      "dataSource": "CjOfferDialogState.onChoose(true) -> counterJoinOfferChoose(key, original = true) then sendSipMessage(accountId, target, body, displayName)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1670",
+      "enginePaths": {
+        "baresip": "Send after choose goes through UnifiedCallCoordinator.sendSipMessage; engine capability gates the send.",
+        "linphone": "Send after choose goes through UnifiedCallCoordinator.sendSipMessage; engine capability gates the send.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "confirmButton of the AlertDialog; testTag counterjoin_offer_original (:1887); label Text R.string.counterjoin_offer_original (:1889); failure Toast res.reason (:1682 / :1785).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1936",
+      "area": "messages"
+    },
+    {
+      "id": "counterjoin_offer_replacement",
+      "parent": "counterjoin_offer_dialog",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_offer_replacement",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_enabled",
+        "choose_once_per_message_key"
+      ],
+      "actions": [
+        "tap: record ChosenReplacement (counterJoinOfferChoose(key, false)) then send the plain-characters replacement body over SIP; send failure shows a Toast with the reason"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1943",
+      "dataSource": "CjOfferDialogState.onChoose(false) -> counterJoinOfferChoose(key, original = false) stores the replacement choice; sendSipMessage applies effectiveBody = chosen replacement",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1769",
+      "enginePaths": {
+        "baresip": "Send after choose goes through UnifiedCallCoordinator.sendSipMessage with the replacement body; engine capability gates the send.",
+        "linphone": "Send after choose goes through UnifiedCallCoordinator.sendSipMessage with the replacement body; engine capability gates the send.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "dismissButton of the AlertDialog; testTag counterjoin_offer_replacement (:1895); label Text R.string.counterjoin_offer_replacement (:1897); failure Toast res.reason (:1785).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1944",
+      "area": "messages"
+    },
+    {
+      "id": "counterjoin_offer_sends_as",
+      "parent": "counterjoin_offer_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_offer_sends_as",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_visible_in_offer",
+        "two_format_args_n_then_m"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1918",
+      "dataSource": "offer.sendsAsNPieces, offer.insteadOfMPieces from OfferDecision",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1621",
+      "enginePaths": {
+        "baresip": "Static text.",
+        "linphone": "Static text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "AlertDialog text; format args sendsAsNPieces then insteadOfMPieces (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1827-1833); shown for every offer.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1918",
+      "area": "messages"
     },
     {
       "id": "dialpad_line_menu_empty_item",
@@ -8888,16 +8979,16 @@
         "back/outside: dismiss without sending"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt (private OfferDialogUi)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1866",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1906",
       "dataSource": "CjOfferDialogState(sendsAsNPieces, insteadOfMPieces, onChoose) built from CounterJoinOfferState.OfferDecision.Offer (coordinator.counterJoinOfferDecision), once per message key",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1849",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1911",
       "enginePaths": {
         "baresip": "Dialog itself engine-neutral; the send after choose goes through UnifiedCallCoordinator.sendSipMessage gated by the engine SIP MESSAGE capability.",
         "linphone": "Dialog itself engine-neutral; the send after choose goes through UnifiedCallCoordinator.sendSipMessage gated by the engine SIP MESSAGE capability.",
         "parity": "engine-neutral"
       },
       "conditions": "Hosted when cjOfferDialog != null (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1848); set only for OfferDecision.Offer in the send paths (:1669/:1768). The pending send returns the CJ_OFFER_PENDING marker Failed result (:1686/:1789) so the chosen button performs the real send once; confirmButton choose(true) = Send original, dismissButton choose(false) = Send plain characters; AlertDialog back/outside onDismissRequest dismisses without sending (:1849).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1848",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1888",
       "area": "messages"
     },
     {
@@ -9081,10 +9172,10 @@
         "tap"
       ],
       "codePath": "IconButton onClick { dismissDefaultBanner = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1084",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1094",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1083",
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1130"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1093",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1141"
       ],
       "dataSource": "dismissDefaultBanner",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:403",
@@ -9093,8 +9184,8 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Inside main_default_dialer_banner (second instance at line 1131 in the wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1084",
+      "conditions": "Inside main_default_dialer_banner (second instance at line 1141 in the wide layout)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1094",
       "area": "dialer-shell"
     },
     {
@@ -9348,7 +9439,7 @@
       ],
       "actions": [],
       "codePath": "Badge { Text(totalUnreadMessages.coerceAtMost(99).toString()) } on the Messages tab icon",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1218",
       "dataSource": "totalUnreadMessages (voipMessageRepository.totalUnreadCount)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:262",
       "enginePaths": {
@@ -9541,7 +9632,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1205",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1215",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:285",
       "enginePaths": {
@@ -9550,7 +9641,8 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1205",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1213",
+      "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1158",
       "area": "dialer-shell"
     },
     {

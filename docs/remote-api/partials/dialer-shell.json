@@ -252,10 +252,10 @@
         "tap"
       ],
       "codePath": "IconButton onClick { dismissDefaultBanner = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1084",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1094",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1083",
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1130"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1093",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1141"
       ],
       "dataSource": "dismissDefaultBanner",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:403",
@@ -264,8 +264,8 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Inside main_default_dialer_banner (second instance at line 1131 in the wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1084"
+      "conditions": "Inside main_default_dialer_banner (second instance at line 1141 in the wide layout)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1094"
     },
     {
       "id": "main_fab_open_dialpad",
@@ -444,7 +444,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1205",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1215",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:285",
       "enginePaths": {
@@ -453,7 +453,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1213",
       "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1158"
     },
     {
@@ -473,7 +473,7 @@
       ],
       "actions": [],
       "codePath": "Badge { Text(totalUnreadMessages.coerceAtMost(99).toString()) } on the Messages tab icon",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1218",
       "dataSource": "totalUnreadMessages (voipMessageRepository.totalUnreadCount)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:262",
       "enginePaths": {
