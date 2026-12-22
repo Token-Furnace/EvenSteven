@@ -307,7 +307,9 @@ private fun MessageBubble(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        // Ellipsize before squeezing Retry off the row.
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
                                 IconButton(

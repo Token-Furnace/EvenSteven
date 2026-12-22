@@ -22,6 +22,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -109,8 +111,10 @@ fun MessageThreadSheet(
     val blockedKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
     val isBlockedThread = conversation.threadKey == blockedKey || conversation.accountId == blockedKey
     val online = isCarrier || isOnline(account, accountStatus)
+    // The typed reply must survive rotation and other activity recreation.
+    var savedDraft by rememberSaveable(conversation.threadKey) { mutableStateOf("") }
     var threadState by remember(conversation.threadKey) {
-        mutableStateOf(ThreadUiState(isOnline = online))
+        mutableStateOf(ThreadUiState(isOnline = online, draft = savedDraft))
     }
     LaunchedEffect(online) {
         threadState = reduceThreadUiState(threadState, ThreadUiEvent.IsOnlineChanged(online))
@@ -118,6 +122,7 @@ fun MessageThreadSheet(
     // Render with the freshly computed availability (same value the effect stores).
     val effectiveState = threadState.copy(isOnline = online)
 
+    SideEffect { savedDraft = threadState.draft }
     val messageItems = remember(messages) { messages.toMessageItems() }
 
     DisposableEffect(conversation.threadKey) {
@@ -351,17 +356,35 @@ fun NewSipMessageDialog(
 ) {
     val defaultId = remember(sipAccounts, sipStatuses) { defaultAccountId(sipAccounts, sipStatuses) }
 
+    // Recipient, text and chosen sender survive activity recreation.
+    var savedTarget by rememberSaveable { mutableStateOf(initialTarget) }
+    var savedBody by rememberSaveable { mutableStateOf("") }
+    var savedAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var appliedTarget by rememberSaveable { mutableStateOf(initialTarget) }
+    var appliedDefaultId by rememberSaveable { mutableStateOf(defaultId) }
     var uiState by remember {
-        mutableStateOf(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget))
+        val fresh = initialNewMessageUiState(sipAccounts, sipStatuses, savedTarget)
+        mutableStateOf(
+            fresh.copy(body = savedBody, selectedAccountId = savedAccountId ?: fresh.selectedAccountId)
+        )
+    }
+    SideEffect {
+        savedTarget = uiState.target
+        savedBody = uiState.body
+        savedAccountId = uiState.selectedAccountId
     }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     LaunchedEffect(initialTarget) {
-        uiState = uiState.copy(target = initialTarget)
+        if (initialTarget != appliedTarget) {
+            appliedTarget = initialTarget
+            uiState = uiState.copy(target = initialTarget)
+        }
     }
     // Original: selected account was remember(defaultAccountId) — reset when the
     // default changes, target/body/error kept.
     LaunchedEffect(defaultId) {
-        if (uiState.selectedAccountId != defaultId) {
+        if (defaultId != appliedDefaultId) {
+            appliedDefaultId = defaultId
             uiState = uiState.copy(
                 selectedAccountId = defaultId,
                 selectedRegistration = accountRegistrationKind(sipStatuses, defaultId)
