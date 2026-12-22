@@ -631,6 +631,7 @@
     <string name="backup_plain_no_tailscale">Bez parolfrāzes Tailscale pieteikšanās netiek iekļauta.</string>
     <string name="restore_clash_title">Vai atjaunot Tailscale pieteikšanos?</string>
     <string name="restore_clash_body">Šis tālrunis pārņems tā tālruņa Tailscale pieteikšanos un adresi, kurā izveidots šis dublējums. Ja tas tālrunis joprojām tiek lietots, vispirms izslēdziet tajā iebūvēto Tailscale. Lietojot abus vienlaikus, tie konfliktē.</string>
+    <string name="restore_replace_body">Šī tālruņa līnijas un iestatījumi tiks aizstāti ar dublējumā esošajiem.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: iestatījumi un pieteikšanās atjaunota, tā pati ierīce kā iepriekš</string>
     <string name="restore_write_failed">Atjaunotos iestatījumus nevarēja saglabāt. Nekas netika mainīts. Atbrīvojiet vietu krātuvē un mēģiniet vēlreiz.</string>
     <string name="ts_restored_signin_invalid">Pieteikšanās no jūsu dublējuma vairs nav derīga. Lūdzu, piesakieties vēlreiz.</string>

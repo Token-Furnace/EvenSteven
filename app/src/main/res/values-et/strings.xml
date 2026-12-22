@@ -625,6 +625,7 @@
     <string name="backup_plain_no_tailscale">Ilma paroolfraasita jäetakse Tailscale\'i sisselogimine välja.</string>
     <string name="restore_clash_title">Kas taastada Tailscale\'i sisselogimine?</string>
     <string name="restore_clash_body">See telefon võtab üle selle varukoopia teinud telefoni Tailscale\'i sisselogimise ja aadressi. Kui see teine telefon on veel kasutusel, lülita seal esmalt sisseehitatud Tailscale välja. Mõlema korraga kasutamisel lähevad need omavahel konflikti.</string>
+    <string name="restore_replace_body">Selle telefoni liinid ja seaded asendatakse varukoopias olevatega.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: seaded ja sisselogimine taastatud, sama seade mis varem</string>
     <string name="restore_write_failed">Taastatud seadeid ei saanud salvestada. Midagi ei muudetud. Vabasta salvestusruumi ja proovi uuesti.</string>
     <string name="ts_restored_signin_invalid">Sinu varukoopia sisselogimine ei kehti enam. Palun logi uuesti sisse.</string>

@@ -202,6 +202,27 @@ class SipAccountRepository(context: Context) {
         SipAccountRecords.decode(snapshot.getJSONArray("sipAccounts").toString()).quarantinedRowTexts.isEmpty()
     }.getOrDefault(false)
 
+    /**
+     * A file without credentials is not authenticated, so a stored secret stays only with the
+     * server and user it was entered for: an edited file must not send it somewhere else.
+     */
+    private fun keepSecrets(row: JSONObject, existing: SipAccount) {
+        val restored = SipAccountRecords.decode(JSONArray().put(row).toString()).accounts.singleOrNull() ?: return
+        fun keep(field: String, secret: String, target: (SipAccount) -> List<Any?>) {
+            if (row.optString(field).isEmpty() && target(restored) == target(existing)) row.put(field, secret)
+        }
+        keep("password", existing.password) {
+            listOf(it.username, it.authUsername, it.domain, it.port, it.outboundProxy, it.transport,
+                it.signalingProxyType, it.signalingProxyHost, it.signalingProxyPort)
+        }
+        keep("signalingProxyPassword", existing.signalingProxyPassword) {
+            listOf(it.signalingProxyType, it.signalingProxyHost, it.signalingProxyPort, it.signalingProxyUsername, it.signalingProxyTls)
+        }
+        keep("turnRelayPassword", existing.turnRelayPassword) {
+            listOf(it.turnRelayHost, it.turnRelayPort, it.turnRelayUsername, it.turnRelayTransport)
+        }
+    }
+
     /** Captures lines and credentials as stored; the returned action puts them back after a failed restore. */
     @Synchronized
     fun checkpoint(): () -> Unit {
@@ -224,8 +245,8 @@ class SipAccountRepository(context: Context) {
     /**
      * Replaces lines and (when present in [snapshot]) credentials, re-encrypting under THIS
      * install's Keystore key. Everything is parsed and validated before the first write.
-     * When the snapshot has no credentials, existing secrets of lines with the same id are
-     * kept. Returns false if the data is unusable, the store refuses writes or a write fails; the
+     * When the snapshot has no credentials, existing secrets of lines with the same id and
+     * the same server are kept. Returns false if the data is unusable, the store refuses writes or a write fails; the
      * caller then undoes it with [checkpoint].
      */
     @Synchronized
@@ -237,16 +258,7 @@ class SipAccountRepository(context: Context) {
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
                 val existing = records.accounts.firstOrNull { it.id == row.optString("id") } ?: continue
-                SECRET_ROW_FIELDS.forEach { f ->
-                    if (row.optString(f).isEmpty()) {
-                        val v = when (f) {
-                            "password" -> existing.password
-                            "signalingProxyPassword" -> existing.signalingProxyPassword
-                            else -> existing.turnRelayPassword
-                        }
-                        row.put(f, v)
-                    }
-                }
+                keepSecrets(row, existing)
             }
         }
         val decoded = try {

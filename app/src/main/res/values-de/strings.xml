@@ -625,6 +625,7 @@
     <string name="backup_plain_no_tailscale">Ohne Passphrase wird die Tailscale-Anmeldung ausgelassen.</string>
     <string name="restore_clash_title">Tailscale-Anmeldung wiederherstellen?</string>
     <string name="restore_clash_body">Dieses Telefon übernimmt die Tailscale-Anmeldung und die Adresse des Telefons, auf dem diese Sicherung erstellt wurde. Wenn jenes Telefon noch benutzt wird, schalte dort zuerst das integrierte Tailscale aus. Bei gleichzeitiger Verwendung stören sie sich gegenseitig.</string>
+    <string name="restore_replace_body">Die Telefonleitungen und Einstellungen auf diesem Telefon werden durch die aus der Sicherung ersetzt.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: Einstellungen und Anmeldung wiederhergestellt, gleiches Gerät wie zuvor</string>
     <string name="restore_write_failed">Die wiederhergestellten Einstellungen konnten nicht gespeichert werden. Es wurde nichts geändert. Gib etwas Speicherplatz frei und versuche es erneut.</string>
     <string name="ts_restored_signin_invalid">Die Anmeldung aus deiner Sicherung ist nicht mehr gültig. Bitte melde dich erneut an.</string>

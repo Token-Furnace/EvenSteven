@@ -625,6 +625,7 @@
     <string name="backup_plain_no_tailscale">Sin una frase de contraseña, el inicio de sesión de Tailscale no se incluye.</string>
     <string name="restore_clash_title">¿Restaurar el inicio de sesión de Tailscale?</string>
     <string name="restore_clash_body">Este teléfono asumirá el inicio de sesión y la dirección de Tailscale del teléfono que creó esta copia. Si ese teléfono sigue en uso, desactiva primero en él Tailscale integrado. Si usas los dos a la vez, entrarán en conflicto.</string>
+    <string name="restore_replace_body">Las líneas telefónicas y los ajustes de este teléfono se reemplazarán por los de la copia de seguridad.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: ajustes e inicio de sesión restaurados, mismo dispositivo que antes</string>
     <string name="restore_write_failed">No se pudieron guardar los ajustes restaurados. No se ha cambiado nada. Libera algo de almacenamiento e inténtalo de nuevo.</string>
     <string name="ts_restored_signin_invalid">El inicio de sesión de tu copia ya no es válido. Inicia sesión de nuevo.</string>

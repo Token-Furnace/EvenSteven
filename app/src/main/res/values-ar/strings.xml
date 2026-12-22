@@ -649,6 +649,7 @@
     <string name="backup_plain_no_tailscale">بدون عبارة مرور، لا يُضمَّن تسجيل الدخول إلى Tailscale.</string>
     <string name="restore_clash_title">هل تريد استعادة تسجيل الدخول إلى Tailscale؟</string>
     <string name="restore_clash_body">سيأخذ هذا الهاتف تسجيل الدخول إلى Tailscale والعنوان من الهاتف الذي أنشأ هذه النسخة الاحتياطية. إذا كان ذلك الهاتف لا يزال قيد الاستخدام، فأوقف Tailscale المدمج عليه أولًا. استخدام الهاتفين في الوقت نفسه يجعلهما يتعارضان.</string>
+    <string name="restore_replace_body">سيتم استبدال خطوط الهاتف والإعدادات على هذا الهاتف بتلك الموجودة في النسخة الاحتياطية.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: تمت استعادة الإعدادات وتسجيل الدخول، نفس الجهاز كما كان من قبل</string>
     <string name="restore_write_failed">تعذّر حفظ الإعدادات المستعادة. لم يتم تغيير أي شيء. وفّر بعض مساحة التخزين وحاول مرة أخرى.</string>
     <string name="ts_restored_signin_invalid">لم يعد تسجيل الدخول من نسختك الاحتياطية صالحًا. يُرجى تسجيل الدخول مرة أخرى.</string>

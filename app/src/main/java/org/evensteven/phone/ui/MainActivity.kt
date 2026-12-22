@@ -1416,7 +1416,10 @@ private fun EvenStevenMainScreen(
             onConfigureEmbeddedTailscale = { hostname, authKey, controlUrl ->
                 app.settingsRepository.setEmbeddedTailscaleConfig(hostname, controlUrl)
                 // A new key is the user's own choice of sign-in: it replaces a restored one (#783).
-                if (authKey.trim() != app.sipAccountRepository.getTailscaleAuthKey().trim()) {
+                // So is saving the same key again once the restored one was refused.
+                if (authKey.trim() != app.sipAccountRepository.getTailscaleAuthKey().trim() ||
+                    app.embeddedTailscaleManager.status.value.restoredSignInInvalid
+                ) {
                     app.settingsRepository.embeddedTsRestoredSignInPending = false
                 }
                 app.sipAccountRepository.setTailscaleAuthKey(authKey)

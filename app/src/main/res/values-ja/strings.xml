@@ -619,6 +619,7 @@
     <string name="backup_plain_no_tailscale">パスフレーズがない場合、Tailscale のサインインは含まれません。</string>
     <string name="restore_clash_title">Tailscale のサインインを復元しますか？</string>
     <string name="restore_clash_body">このスマートフォンは、このバックアップを作成したスマートフォンの Tailscale のサインインとアドレスを引き継ぎます。そのスマートフォンをまだ使っている場合は、先にそちらで内蔵 Tailscale をオフにしてください。2 台を同時に使うと競合します。</string>
+    <string name="restore_replace_body">このスマートフォンの電話回線と設定は、バックアップの内容に置き換えられます。</string>
     <string name="restore_done_tailscale_same_device">Tailscale: 設定とサインインを復元しました（以前と同じデバイス）</string>
     <string name="restore_write_failed">復元した設定を保存できませんでした。何も変更されていません。ストレージの空き容量を増やして、もう一度お試しください。</string>
     <string name="ts_restored_signin_invalid">バックアップのサインインは無効になっています。もう一度サインインしてください。</string>

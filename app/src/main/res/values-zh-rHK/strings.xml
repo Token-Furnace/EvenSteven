@@ -619,6 +619,7 @@
     <string name="backup_plain_no_tailscale">如果沒有密碼短語，則不會包含 Tailscale 登入資料。</string>
     <string name="restore_clash_title">恢復 Tailscale 登入資料？</string>
     <string name="restore_clash_body">這部手機將接管建立此備份的手機的 Tailscale 登入資料和地址。如果那部手機仍在使用，請先在該手機上關閉內置 Tailscale。同時使用兩部手機會發生衝突。</string>
+    <string name="restore_replace_body">此手機上的電話線路和設定將被備份中的內容取代。</string>
     <string name="restore_done_tailscale_same_device">Tailscale：設定和登入已恢復，與之前是同一裝置</string>
     <string name="restore_write_failed">無法儲存已恢復的設定。未有任何變更。請釋放一些儲存空間，然後再試一次。</string>
     <string name="ts_restored_signin_invalid">備份中的登入資料已失效。請重新登入。</string>

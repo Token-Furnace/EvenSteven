@@ -625,6 +625,7 @@
     <string name="backup_plain_no_tailscale">Ilman salalausetta Tailscale-kirjautuminen jätetään pois.</string>
     <string name="restore_clash_title">Palautetaanko Tailscale-kirjautuminen?</string>
     <string name="restore_clash_body">Tämä puhelin ottaa käyttöönsä varmuuskopion tehneen puhelimen Tailscale-kirjautumisen ja osoitteen. Jos kyseinen puhelin on vielä käytössä, poista siitä ensin sisäinen Tailscale käytöstä. Jos käytät molempia yhtä aikaa, ne häiritsevät toisiaan.</string>
+    <string name="restore_replace_body">Tämän puhelimen linjat ja asetukset korvataan varmuuskopion linjoilla ja asetuksilla.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: asetukset ja kirjautuminen palautettu, sama laite kuin ennen</string>
     <string name="restore_write_failed">Palautettuja asetuksia ei voitu tallentaa. Mitään ei muutettu. Vapauta tallennustilaa ja yritä uudelleen.</string>
     <string name="ts_restored_signin_invalid">Varmuuskopion kirjautuminen ei ole enää voimassa. Kirjaudu uudelleen.</string>

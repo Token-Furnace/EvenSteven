@@ -637,6 +637,7 @@
     <string name="backup_plain_no_tailscale">Be slaptafrazės Tailscale prisijungimas neįtraukiamas.</string>
     <string name="restore_clash_title">Atkurti Tailscale prisijungimą?</string>
     <string name="restore_clash_body">Šis telefonas perims telefono, kuriame sukurta ši kopija, Tailscale prisijungimą ir adresą. Jei tas telefonas vis dar naudojamas, pirmiausia jame išjunkite integruotą Tailscale. Naudojami vienu metu jie konfliktuoja.</string>
+    <string name="restore_replace_body">Šio telefono linijos ir nustatymai bus pakeisti esančiais atsarginėje kopijoje.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: nustatymai ir prisijungimas atkurti, tas pats įrenginys kaip anksčiau</string>
     <string name="restore_write_failed">Atkurtų nustatymų išsaugoti nepavyko. Niekas nebuvo pakeista. Atlaisvinkite vietos saugykloje ir bandykite dar kartą.</string>
     <string name="ts_restored_signin_invalid">Prisijungimas iš jūsų kopijos nebegalioja. Prisijunkite dar kartą.</string>

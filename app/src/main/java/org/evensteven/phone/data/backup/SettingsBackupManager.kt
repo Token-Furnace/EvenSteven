@@ -51,6 +51,8 @@ class SettingsBackupManager(
      * left out.
      */
     suspend fun createBackup(passphrase: CharArray?): ByteArray {
+        // A file without the lines that this phone cannot read right now would look like a good backup.
+        check(!sip.isStoreUnreadable) { "line store unreadable" }
         val withCredentials = passphrase != null && passphrase.isNotEmpty()
         val payload = JSONObject()
             .put("createdAt", System.currentTimeMillis())
@@ -149,7 +151,9 @@ class SettingsBackupManager(
                 RestoreTransaction.run(listOfNotNull(
                     RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(parts.sipPart) },
                     RestoreTransaction.Step(settings::checkpoint) { settings.restorePrefs(parts.prefs) },
-                    parts.ringPart?.let { RestoreTransaction.Step(ring::checkpoint) { ring.restoreBackup(it) } },
+                    parts.ringPart?.let { RestoreTransaction.Step(ring::checkpoint) {
+                        ring.restoreBackup(it, keepSimEntries = parts.sipPart.optJSONObject("credentials") == null)
+                    } },
                     parts.simNames?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
                 ))
             }

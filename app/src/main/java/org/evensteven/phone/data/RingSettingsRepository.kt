@@ -112,10 +112,12 @@ class RingSettingsRepository(context: Context) {
 
     /**
      * Replaces all ring settings with [backup]; a custom tone file still present on this install
-     * stays in use. False when the write failed; the caller then undoes it with [checkpoint].
+     * stays in use. A file without a passphrase carries no SIM entries ([exportBackup]), so with
+     * [keepSimEntries] the ones on this phone stay. False when the write failed; the caller then undoes it with [checkpoint].
      */
-    fun restoreBackup(backup: JSONObject): Boolean {
-        val restored = backup.keys().asSequence().associateWith { key ->
+    fun restoreBackup(backup: JSONObject, keepSimEntries: Boolean): Boolean {
+        val kept = if (keepSimEntries) _settings.value.filterKeys { it.startsWith(RingAccountKeys.SIM_HANDLE_PREFIX) } else emptyMap()
+        val restored = kept + backup.keys().asSequence().associateWith { key ->
             val entry = backup.getJSONObject(key)
             val value = RingSettingsCodec.decode(entry.getString("ring"))
             val present = get(key).tone as? RingTone.Custom

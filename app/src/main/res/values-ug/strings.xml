@@ -625,6 +625,7 @@
     <string name="backup_plain_no_tailscale">پارول ئىبارىسى بولمىسا، Tailscale كىرىشى كىرگۈزۈلمەيدۇ.</string>
     <string name="restore_clash_title">Tailscale كىرىشىنى ئەسلىگە قايتۇرامسىز؟</string>
     <string name="restore_clash_body">بۇ تېلېفون مۇشۇ زاپاسنى ھاسىل قىلغان تېلېفوننىڭ Tailscale كىرىشى ۋە ئادرېسىنى ئۆتكۈزۈۋالىدۇ. ئۇ تېلېفون يەنىلا ئىشلىتىلىۋاتقان بولسا، ئاۋۋال ئۇنىڭدا ئىچكى Tailscale نى تاقاڭ. ئىككىسىنى بىرلا ۋاقىتتا ئىشلەتسىڭىز توقۇنۇشۇپ قالىدۇ.</string>
+    <string name="restore_replace_body">بۇ تېلېفوندىكى تېلېفون لىنىيەلىرى ۋە تەڭشەكلەر زاپاستىكىلەرگە ئالماشتۇرۇلىدۇ.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: تەڭشەكلەر ۋە كىرىش ئەسلىگە قايتۇرۇلدى، بۇرۇنقى ئۈسكۈنە بىلەن ئوخشاش</string>
     <string name="restore_write_failed">ئەسلىگە قايتۇرۇلغان تەڭشەكلەرنى ساقلىغىلى بولمىدى. ھېچ نەرسە ئۆزگەرتىلمىدى. ساقلاش بوشلۇقىنى بىكارلاپ قايتا سىناپ بېقىڭ.</string>
     <string name="ts_restored_signin_invalid">زاپاسىڭىزدىكى كىرىش ئەمدى ئىناۋەتلىك ئەمەس. قايتا كىرىڭ.</string>

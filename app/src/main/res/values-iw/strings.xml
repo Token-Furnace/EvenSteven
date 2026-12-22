@@ -637,6 +637,7 @@
     <string name="backup_plain_no_tailscale">ללא ביטוי סיסמה, הכניסה ל-Tailscale לא נכללת.</string>
     <string name="restore_clash_title">לשחזר את הכניסה ל-Tailscale?</string>
     <string name="restore_clash_body">הטלפון הזה יקבל את הכניסה ל-Tailscale ואת הכתובת של הטלפון שיצר את הגיבוי הזה. אם הטלפון ההוא עדיין בשימוש, כבה בו קודם את Tailscale המובנה. שימוש בשניהם בו-זמנית גורם להם להתנגש.</string>
+    <string name="restore_replace_body">קווי הטלפון וההגדרות בטלפון הזה יוחלפו באלה שבגיבוי.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: ההגדרות והכניסה שוחזרו, אותו מכשיר כמו קודם</string>
     <string name="restore_write_failed">לא ניתן היה לשמור את ההגדרות ששוחזרו. שום דבר לא השתנה. פנה מעט שטח אחסון ונסה שוב.</string>
     <string name="ts_restored_signin_invalid">הכניסה מהגיבוי שלך כבר אינה תקפה. היכנס שוב.</string>

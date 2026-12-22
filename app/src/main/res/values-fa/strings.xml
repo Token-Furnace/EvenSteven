@@ -625,6 +625,7 @@
     <string name="backup_plain_no_tailscale">بدون عبارت عبور، ورود به Tailscale کنار گذاشته می‌شود.</string>
     <string name="restore_clash_title">ورود به Tailscale بازیابی شود؟</string>
     <string name="restore_clash_body">این تلفن، ورود به Tailscale و نشانی تلفنی را که این پشتیبان را ساخته است در اختیار می‌گیرد. اگر آن تلفن هنوز استفاده می‌شود، ابتدا Tailscale داخلی را در آن خاموش کنید. استفاده هم‌زمان از هر دو باعث تداخل آن‌ها می‌شود.</string>
+    <string name="restore_replace_body">خطوط تلفن و تنظیمات این گوشی با موارد موجود در نسخهٔ پشتیبان جایگزین می‌شوند.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: تنظیمات و ورود بازیابی شد، همان دستگاه قبلی</string>
     <string name="restore_write_failed">تنظیمات بازیابی‌شده ذخیره نشد. هیچ چیز تغییر نکرد. کمی فضای ذخیره‌سازی آزاد کنید و دوباره امتحان کنید.</string>
     <string name="ts_restored_signin_invalid">ورود موجود در پشتیبان شما دیگر معتبر نیست. لطفاً دوباره وارد شوید.</string>

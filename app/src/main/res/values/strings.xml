@@ -643,6 +643,7 @@
     <string name="backup_plain_no_tailscale">Without a passphrase, the Tailscale sign-in is left out.</string>
     <string name="restore_clash_title">Restore the Tailscale sign-in?</string>
     <string name="restore_clash_body">This phone will take over the Tailscale sign-in and address of the phone that made this backup. If that phone is still in use, turn off Built-in Tailscale there first. Using both at the same time makes them clash.</string>
+    <string name="restore_replace_body">The phone lines and settings on this phone will be replaced with those from the backup.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: settings and sign-in restored, same device as before</string>
     <string name="restore_write_failed">The restored settings could not be saved. Nothing was changed. Free some storage and try again.</string>
     <string name="ts_restored_signin_invalid">The sign-in from your backup is no longer valid. Please sign in again.</string>

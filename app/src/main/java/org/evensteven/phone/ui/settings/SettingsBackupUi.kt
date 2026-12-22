@@ -85,6 +85,8 @@ private sealed interface Stage {
     class AskRestorePassphrase(val file: ByteArray, val wrong: Boolean) : Stage
     /** The file carries a Tailscale sign-in: warn about the identity clash before applying. */
     class ConfirmNodeState(val file: ByteArray) : Stage
+    /** This phone already has lines: ask before they are replaced. */
+    class ConfirmReplace(val file: ByteArray) : Stage
     data class Restored(val summary: RestoreSummary) : Stage
     data class Failed(val messageRes: Int) : Stage
 }
@@ -141,14 +143,14 @@ class BackupRestoreController internal constructor(
             when {
                 failure != null -> stage = Stage.Failed(failureMessage(failure))
                 needs.getOrNull() == true -> stage = Stage.AskRestorePassphrase(bytes, wrong = false)
-                else -> applyRestore(bytes, null)
+                else -> doRestore(bytes, null)
             }
         }
     }
 
     /**
-     * Protected restore, step 1: check the passphrase and the file without applying
-     * anything. A file carrying a Tailscale sign-in stops at the clash warning first.
+     * Step 1: check the file (and passphrase) without applying anything. A file carrying a
+     * Tailscale sign-in stops at the clash warning; any other asks when lines would be replaced.
      */
     private fun doRestore(file: ByteArray, pass: CharArray?) {
         stage = Stage.Working
@@ -174,12 +176,16 @@ class BackupRestoreController internal constructor(
                     pendingRestorePassphrase = pass
                     stage = Stage.ConfirmNodeState(file)
                 }
+                EvenStevenApp.instance.sipAccountRepository.getAccounts().isNotEmpty() -> {
+                    pendingRestorePassphrase = pass
+                    stage = Stage.ConfirmReplace(file)
+                }
                 else -> applyRestore(file, pass)
             }
         }
     }
 
-    /** Protected restore, step 2 (and the plain path): apply the inspected file. */
+    /** Step 2: apply the inspected file. */
     private fun applyRestore(file: ByteArray, pass: CharArray?) {
         stage = Stage.Working
         workScope.launch {
@@ -240,17 +246,17 @@ class BackupRestoreController internal constructor(
                 onCancel = { stage = Stage.Idle },
                 onRestore = { pass -> doRestore(s.file, pass) },
             )
-            is Stage.ConfirmNodeState -> RestoreClashDialog(
-                onCancel = {
-                    pendingRestorePassphrase?.fill('\u0000')
-                    pendingRestorePassphrase = null
-                    stage = Stage.Idle
-                },
-                onConfirm = {
-                    val pass = pendingRestorePassphrase
-                    pendingRestorePassphrase = null
-                    applyRestore(s.file, pass)
-                },
+            is Stage.ConfirmNodeState -> RestoreConfirmDialog(
+                title = stringResource(R.string.restore_clash_title),
+                body = stringResource(R.string.restore_clash_body),
+                onCancel = ::cancelConfirm,
+                onConfirm = { confirmRestore(s.file) },
+            )
+            is Stage.ConfirmReplace -> RestoreConfirmDialog(
+                title = stringResource(R.string.restore_dialog_title),
+                body = stringResource(R.string.restore_replace_body),
+                onCancel = ::cancelConfirm,
+                onConfirm = { confirmRestore(s.file) },
             )
             is Stage.Restored -> MessageDialog(
                 title = stringResource(R.string.restore_done_title),
@@ -264,6 +270,18 @@ class BackupRestoreController internal constructor(
                 tag = BackupTags.ERROR,
             )
         }
+    }
+
+    private fun cancelConfirm() {
+        pendingRestorePassphrase?.fill('\u0000')
+        pendingRestorePassphrase = null
+        stage = Stage.Idle
+    }
+
+    private fun confirmRestore(file: ByteArray) {
+        val pass = pendingRestorePassphrase
+        pendingRestorePassphrase = null
+        applyRestore(file, pass)
     }
 
     @Composable
@@ -454,13 +472,13 @@ private fun WorkingDialog() {
     )
 }
 
-/** Shown before anything is applied: two phones with one Tailscale identity disturb each other. */
+/** Shown before anything is applied: lines get replaced, or two phones would share one Tailscale identity. */
 @Composable
-private fun RestoreClashDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+private fun RestoreConfirmDialog(title: String, body: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.restore_clash_title)) },
-        text = { Text(stringResource(R.string.restore_clash_body)) },
+        title = { Text(title) },
+        text = { Text(body) },
         confirmButton = {
             TextButton(onClick = onConfirm, modifier = Modifier.testTag(BackupTags.RESTORE_ANYWAY)) { Text(stringResource(R.string.restore_button)) }
         },

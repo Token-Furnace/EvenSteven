@@ -650,6 +650,7 @@
     <string name="backup_plain_no_tailscale">Без парольной фразы вход в Tailscale не включается.</string>
     <string name="restore_clash_title">Восстановить вход в Tailscale?</string>
     <string name="restore_clash_body">Этот телефон получит вход в Tailscale и адрес телефона, на котором создана эта копия. Если тот телефон ещё используется, сначала выключите на нём встроенный Tailscale. При одновременном использовании они будут конфликтовать.</string>
+    <string name="restore_replace_body">Телефонные линии и настройки на этом телефоне будут заменены данными из резервной копии.</string>
     <string name="restore_done_tailscale_same_device">Tailscale: настройки и вход восстановлены, то же устройство, что и раньше</string>
     <string name="restore_write_failed">Не удалось сохранить восстановленные настройки. Ничего не изменено. Освободите место в хранилище и попробуйте снова.</string>
     <string name="ts_restored_signin_invalid">Вход из вашей копии больше не действителен. Войдите снова.</string>
