@@ -65,12 +65,12 @@ down. Blocking edges (file:line at the extraction base `81a2417a`):
 
 | Slice | Blockers (file:line) |
 |---|---|
-| `ui/components/LinePickerDialog.kt` | `R.string.*` shared with app-side dialpad/settings files (e.g. `sip_uri_needs_sip_line` used by `ui/dialpad/DialpadLineSelector.kt`, `section_sim_cards` by `ui/settings/SettingsLinesSections.kt`); `import org.evensteven.phone.R:41`; `import org.evensteven.phone.diagnostics.EvenStevenEvents:42` (call `:283`); ~~`labelRes` app-side extension `RegistrationState.labelRes` (`app/src/main/java/org/evensteven/phone/model/SipAccount.kt:40`) used at `:224`~~ RESOLVED slice 2 commits 78937ca0..db3172aa (de-resourced `RegistrationState.labelKey` in :core-model, app resolver `registrationStateLabelRes`, same strings/locales); `internal fun isolateLtr` (`ui/BidiText.kt:23`) imported `:50` |
-| `ui/contacts/ContactCardSheet.kt` | `import org.evensteven.phone.R:72`; `EvenStevenEvents.text` calls `:264,:274`; ~~`RegistrationState.labelRes` app extension at `:352`~~ RESOLVED slice 2 commits 78937ca0..db3172aa (same de-resource as LinePickerDialog row); `ui.CallHistoryIndicator` (app-side, `R`-bound) `:74`; platform imports `:3-11`, inline effects `:194-204`, `:260` |
+| `ui/components/LinePickerDialog.kt` | `R.string.*` shared with app-side dialpad/settings files (e.g. `sip_uri_needs_sip_line` used by `ui/dialpad/DialpadLineSelector.kt`, `section_sim_cards` by `ui/settings/SettingsLinesSections.kt`); `import org.evensteven.phone.R:41`; `import org.evensteven.phone.diagnostics.EvenStevenEvents:42` (call `:283`); ~~`labelRes` app-side extension `RegistrationState.labelRes` (`app/src/main/java/org/evensteven/phone/model/SipAccount.kt:40`) used at `:224`~~ RESOLVED slice 2 commits 78937ca0..7b46bd4c (de-resourced `RegistrationState.labelKey` in :core-model, app resolver `registrationStateLabelRes`, same strings/locales); `internal fun isolateLtr` (`ui/BidiText.kt:23`) imported `:50` |
+| `ui/contacts/ContactCardSheet.kt` | `import org.evensteven.phone.R:72`; `EvenStevenEvents.text` calls `:264,:274`; ~~`RegistrationState.labelRes` app extension at `:352`~~ RESOLVED slice 2 commits 78937ca0..7b46bd4c (same de-resource as LinePickerDialog row); `ui.CallHistoryIndicator` (app-side, `R`-bound) `:74`; platform imports `:3-11`, inline effects `:194-204`, `:260` |
 | `ui/settings/LinesAndSettingsSheet.kt` + settings sections | `val app = remember { EvenStevenApp.instance }` `:182` with ~20 direct `app.*` calls (`:184,:186-187,:338,:371,:375,:379,:381,:387,:395,:423,:425-426,:429,:587-612,:697,:700`); `SipForegroundService.start(context)` `:377`; `RegisterRemoteControlHost(...)` `:242` (#489 app-side composable); app-only packages `ring.*` (`AccountRingSettings` `:79` etc.), `service.*` (`:82-85`), `remote.*` (`:55`), `sms.*` (`:88`), `diagnostics` `:87`; settings sections import `ring`/`service`/`network` app types (`SettingsLinesSections.kt:63-65,69`, `SettingsRingDialogs.kt:36-38`, `SettingsSectionLogic.kt:21-22`) |
 | `ui/MainActivity.kt` `EvenStevenMainScreen` chrome | app-repository collection `:258-279` via `EvenStevenApp.instance` (`:191,260`), 11 repositories (`settingsRepository` x32, `callCoordinator` x29, ...), `RegisterRemoteControlHost` `:440`, `SipForegroundService.start` `:586`, permission launchers `:476-532` (activity ownership stays app-side by acceptance) |
 
-Follow-up slices (in dependency order): ~~de-resource the shared `labelRes` extensions or move them with their enums~~ DONE slice 2 commits 78937ca0..db3172aa (every shared-enum labelRes/nameRes extension de-resourced to a home-module `labelKey` + app resolver in `model/LabelRes.kt`; app-owned enums and local composable when-mappings stay); extract `ring`/`service`/`remote`/
+Follow-up slices (in dependency order): ~~de-resource the shared `labelRes` extensions or move them with their enums~~ DONE slice 2 commits 78937ca0..7b46bd4c (every shared-enum labelRes/nameRes extension de-resourced to a home-module `labelKey` + app resolver in `model/LabelRes.kt`; app-owned enums and local composable when-mappings stay); extract `ring`/`service`/`remote`/
 `sms` app-only packages (or seam them behind provider interfaces) before the
 settings sheet can move; move `EvenStevenEvents` emission behind a sink seam;
 then move screens byte-identically into `:ui`.
@@ -97,7 +97,7 @@ package into `:ui`; `:app` keeps `namespace = org.evensteven.phone` and the
 same `applicationId`, and nothing reads or writes user data differently.
 Existing user data and the one-app upgrade path are preserved.
 
-## Slice 2 — de-resource the shared labelRes extensions (commits 78937ca0..db3172aa)
+## Slice 2 — de-resource the shared labelRes extensions (commits 78937ca0..7b46bd4c)
 
 Audit gate: option (i) (move the string resources into the owning module's
 res) is impossible for every class-(a) item — the enum homes are plain JVM
