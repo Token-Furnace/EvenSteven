@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">Llamadas entrantes</string>
     <string name="channel_ongoing_calls">Llamadas activas</string>
     <string name="channel_essential_missed">Perdidas y Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">Favoritos</string>
     <string name="tab_recents">Recientes</string>
@@ -270,6 +272,8 @@
     <string name="dialpad_skin_outline">Contorno OLED</string>
     <string name="tab_messages">Mensajes</string>
     <string name="channel_sip_messages">Mensajes SIP</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">Aún no hay mensajes SIP</string>
     <string name="messages_empty_subtitle">Envía un SIP MESSAGE a cualquier URI SIP o extensión de tu PBX</string>
     <string name="messages_no_sip_hint">Activa y registra una cuenta SIP en Ajustes para enviar o recibir mensajes SIP</string>

@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">Saapuvat puhelut</string>
     <string name="channel_ongoing_calls">Käynnissä olevat puhelut</string>
     <string name="channel_essential_missed">Vastaamattomat ja Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">Suosikit</string>
     <string name="tab_recents">Viimeisimmät</string>
@@ -270,6 +272,8 @@
     <string name="dialpad_skin_outline">OLED Ääriviiva</string>
     <string name="tab_messages">Viestit</string>
     <string name="channel_sip_messages">SIP-viestit</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">Ei vielä SIP-viestejä</string>
     <string name="messages_empty_subtitle">Lähetä SIP MESSAGE mihin tahansa SIP URI -osoitteeseen tai PBX-numeroon</string>
     <string name="messages_no_sip_hint">Ota käyttöön ja rekisteröi SIP-tili Asetuksissa viestejä varten</string>

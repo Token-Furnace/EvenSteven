@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">Ienākošie zvani</string>
     <string name="channel_ongoing_calls">Aktīvie zvani</string>
     <string name="channel_essential_missed">Neatbildētie un Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">Izlase</string>
     <string name="tab_recents">Nesenie</string>
@@ -274,6 +276,8 @@
     <string name="dialpad_skin_outline">OLED Kontūra</string>
     <string name="tab_messages">Ziņas</string>
     <string name="channel_sip_messages">SIP ziņas</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">Vēl nav SIP ziņu</string>
     <string name="messages_empty_subtitle">Nosūtiet SIP MESSAGE uz jebkuru SIP URI vai PBX numuru</string>
     <string name="messages_no_sip_hint">Iespējojiet un reģistrējiet SIP kontu Iestatījumos</string>

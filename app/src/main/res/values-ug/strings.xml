@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">كەلگەن تېلېفونلار</string>
     <string name="channel_ongoing_calls">ئاكتىپ سۆزلىشىشلەر</string>
     <string name="channel_essential_missed">قوبۇل قىلىنمىغان ۋە Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">ساقلانغانلار</string>
     <string name="tab_recents">يېقىنقىلار</string>
@@ -270,6 +272,8 @@
     <string name="dialpad_skin_outline">OLED رامكا</string>
     <string name="tab_messages">ئۇچۇرلار</string>
     <string name="channel_sip_messages">SIP ئۇچۇرلىرى</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">تېخى SIP ئۇچۇرى يوق</string>
     <string name="messages_empty_subtitle">خالىغان SIP URI ياكى نومۇرغا SIP MESSAGE ئەۋەتىڭ</string>
     <string name="messages_no_sip_hint">ئۇچۇر ئەۋەتىش ئۈچۈن تەڭشەكتىن SIP ھېساباتىنى قوزغىتىڭ</string>

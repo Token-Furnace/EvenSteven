@@ -190,4 +190,92 @@ class MmsWireTest {
             }
         }
     }
+
+    // ---- D1: honest M-Send.conf outcome (Refs #450 #42) ----
+
+    @Test
+    fun sendOutcome_onlyCarrierAccepted128WhenOkIsAccepted() {
+        assertEquals(MmsWire.SendOutcome.ACCEPTED, MmsWire.sendOutcome(true, 0x80))
+    }
+
+    @Test
+    fun sendOutcome_unreadableOrUnknownWhenOkIsUnconfirmedNeverAccepted() {
+        assertEquals(MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(true, -1))
+        assertEquals(MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(true, -2))
+    }
+
+    @Test
+    fun sendOutcome_definitiveRefusalAndNotOkStayFailed() {
+        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, 0))
+        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, 0x81))
+        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, 255))
+        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, 0x80))
+        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -1))
+        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -2))
+        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, 0x81))
+    }
+
+    @Test
+    fun sendStatus_codesFeedSendOutcomeHonestly() {
+        assertEquals(-1, MmsWire.sendStatus(null))
+        assertEquals(MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(true, MmsWire.sendStatus(null)))
+        assertEquals(-2, MmsWire.sendStatus(byteArrayOf(0x01)))
+        assertEquals(MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(true, MmsWire.sendStatus(byteArrayOf(0x01))))
+        val accepted = byteArrayOf(0x01, 0x02, 0x92.toByte(), 0x80.toByte())
+        assertEquals(0x80, MmsWire.sendStatus(accepted))
+        assertEquals(MmsWire.SendOutcome.ACCEPTED, MmsWire.sendOutcome(true, MmsWire.sendStatus(accepted)))
+        val refused = byteArrayOf(0x01, 0x02, 0x92.toByte(), 0x8C.toByte())
+        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, MmsWire.sendStatus(refused)))
+    }
+
+    @Test
+    fun isUnconfirmedRespStatus_negativeMarkerOnly() {
+        assertTrue(MmsWire.isUnconfirmedRespStatus(-1))
+        assertTrue(MmsWire.isUnconfirmedRespStatus(-2))
+        assertTrue(!MmsWire.isUnconfirmedRespStatus(0))
+        assertTrue(!MmsWire.isUnconfirmedRespStatus(0x80))
+        assertTrue(!MmsWire.isUnconfirmedRespStatus(null))
+    }
+
+    // ---- D3: bounded reads (Refs #42 #450) ----
+
+    private class CountingStream(private val byte: Int = 65) : java.io.InputStream() {
+        var totalRead = 0L
+        override fun read(): Int { totalRead++; return byte }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            totalRead += len
+            java.util.Arrays.fill(b, off, off + len, byte.toByte())
+            return len
+        }
+    }
+
+    @Test
+    fun readBounded_inCapReturnsExactBytes() {
+        val data = byteArrayOf(1, 2, 3, 4, 5)
+        assertArrayEquals(data, MmsWire.readBounded(java.io.ByteArrayInputStream(data), 5))
+        assertArrayEquals(data, MmsWire.readBounded(java.io.ByteArrayInputStream(data), 100))
+        assertArrayEquals(ByteArray(0), MmsWire.readBounded(java.io.ByteArrayInputStream(ByteArray(0)), 10))
+    }
+
+    @Test
+    fun readBounded_overCapReturnsNullWithoutUnboundedRead() {
+        val stream = CountingStream()
+        assertNull(MmsWire.readBounded(stream, 100))
+        assertEquals("must stop after cap+1 bytes, never drain the stream", 101L, stream.totalRead)
+        assertNull(MmsWire.readBounded(java.io.ByteArrayInputStream(ByteArray(11)), 10))
+    }
+
+    @Test
+    fun readBoundedFile_oversizeReturnsNullAndInCapExact() {
+        val inCap = java.io.File.createTempFile("mms-wire-incap", ".bin")
+        val overCap = java.io.File.createTempFile("mms-wire-overcap", ".bin")
+        try {
+            inCap.writeBytes(byteArrayOf(9, 8, 7))
+            overCap.writeBytes(ByteArray(64))
+            assertArrayEquals(byteArrayOf(9, 8, 7), MmsWire.readBoundedFile(inCap, 3))
+            assertNull(MmsWire.readBoundedFile(overCap, 3))
+        } finally {
+            inCap.delete(); overCap.delete()
+        }
+    }
 }

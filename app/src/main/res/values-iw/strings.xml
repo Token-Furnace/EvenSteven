@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">שיחות נכנסות</string>
     <string name="channel_ongoing_calls">שיחות פעילות</string>
     <string name="channel_essential_missed">שיחות שלא נענו ו-Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">מועדפים</string>
     <string name="tab_recents">אחרונים</string>
@@ -278,6 +280,8 @@
     <string name="dialpad_skin_outline">מסגרת OLED</string>
     <string name="tab_messages">הודעות</string>
     <string name="channel_sip_messages">הודעות SIP</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">אין עדיין הודעות SIP</string>
     <string name="messages_empty_subtitle">שלח SIP MESSAGE לכל כתובת SIP URI או שלוחה במרכזייה</string>
     <string name="messages_no_sip_hint">הפעל ורשום חשבון SIP בהגדרות כדי לשלוח ולקבל הודעות</string>

@@ -5,6 +5,8 @@ import org.evensteven.phone.model.*
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmTapDirection
+import org.evensteven.remotecontrol.EvenStevenEvent
+import org.evensteven.remotecontrol.EvenStevenEventSanitizer
 
 /**
  * Coordinator-owned caption state machine: engine events -> UI storage model.
@@ -17,6 +19,12 @@ import org.evensteven.phone.sip.PcmTapDirection
  * current call. [currentGeneration] is queried on every event and on [snapshot].
  * [onUpdate] is invoked after each accepted mutation; it is never called for
  * events that were dropped (stale generation or post-close).
+ *
+ * [onCaptionEvent] is the caption event stream (#834): exactly one event per
+ * ACCEPTED mutation (partial, final, gap, stalled state), in the same order
+ * the store accepted them - the single source for the remote API feed. It is
+ * invoked while the store lock is held to make that order canonical, so the
+ * callback must be fast and must never call back into this store.
  *
  * Threading (K1): every mutator and every read runs under one lock. Events
  * arrive from Moonshine decoder threads, ML Kit collector threads, both
@@ -33,6 +41,7 @@ class CaptionStore(
     connectElapsedMs: Long,
     private val currentGeneration: () -> Long,
     private val onUpdate: (LiveCaptions) -> Unit = {},
+    private val onCaptionEvent: (EvenStevenEvent.Caption) -> Unit = {},
 ) : CaptionSink {
 
     private val lock = Any()
@@ -123,6 +132,13 @@ class CaptionStore(
     }
 
     /**
+     * Call-relative milliseconds for a capture-clock timestamp (same
+     * [connectAnchorMs] origin as every segment): the caption event stream and
+     * the audio-health detector share one time base with the transcript.
+     */
+    fun callMs(capturedAtMs: Long): Long = synchronized(lock) { clampTMs(capturedAtMs) }
+
+    /**
      * Replace-in-place per (generation, direction, utteranceId).
      */
     override fun onPartial(key: CaptionKey, text: String) = mutate {
@@ -150,6 +166,15 @@ class CaptionStore(
             tMs = tMs,
         )
         lastTMs[dir] = tMs
+        emitCaptionLocked(
+            captionEvent(
+                kind = EvenStevenEvent.Caption.KIND_PARTIAL,
+                direction = dir,
+                utteranceId = localUtteranceId,
+                text = text,
+                startMs = tMs,
+            ),
+        )
         snapshotLocked()
     }
 
@@ -188,6 +213,16 @@ class CaptionStore(
         // Clear the live partial for this direction
         partials.remove(dir)
 
+        emitCaptionLocked(
+            captionEvent(
+                kind = EvenStevenEvent.Caption.KIND_FINAL,
+                direction = dir,
+                utteranceId = localUtteranceId,
+                text = text,
+                startMs = tMs,
+                endMs = segment.endMs,
+            ),
+        )
         snapshotLocked()
     }
 
@@ -227,6 +262,26 @@ class CaptionStore(
         lastTMs[dir] = tMs
         lastGapInfo[dir] = segment
 
+        // #834: the same accepted gap is one engine-health event. keep_up /
+        // engine_error are decoder stalls; seam gaps (overflow/pause/mute) are
+        // audio loss with a known dropped span.
+        val categoryToken = category.lowercase()
+        val stalled = categoryToken == REASON_KEEP_UP || categoryToken == REASON_ENGINE_ERROR
+        emitCaptionLocked(
+            captionEvent(
+                kind = if (stalled) {
+                    EvenStevenEvent.Caption.KIND_ENGINE_STALLED
+                } else {
+                    EvenStevenEvent.Caption.KIND_GAP
+                },
+                direction = dir,
+                startMs = tMs,
+                endMs = endMs,
+                reason = categoryToken,
+                droppedMs = maxOf(0L, spanMs),
+                gapCount = 1,
+            ),
+        )
         snapshotLocked()
     }
 
@@ -234,6 +289,14 @@ class CaptionStore(
         lastState = state
         if (state == CaptionsState.PAUSED_CANT_KEEP_UP) {
             partials.clear()
+            // Decoder pause is an engine-health fact on the same stream.
+            emitCaptionLocked(
+                captionEvent(
+                    kind = EvenStevenEvent.Caption.KIND_ENGINE_STALLED,
+                    direction = null,
+                    reason = REASON_KEEP_UP,
+                ),
+            )
         }
         snapshotLocked()
     }
@@ -292,6 +355,48 @@ class CaptionStore(
     private inline fun mutate(block: () -> LiveCaptions?) {
         val snapshot = synchronized(lock) { block() } ?: return
         onUpdate(snapshot)
+    }
+
+    // ---- event stream ------------------------------------------------------
+
+    /**
+     * Builds one caption event from an accepted store mutation. [call] is the
+     * opaque call key in bounded token form; [engine] is filled by the
+     * pipeline (the store has no backend binding).
+     */
+    private fun captionEvent(
+        kind: String,
+        direction: CaptionDirection?,
+        utteranceId: Long? = null,
+        text: String? = null,
+        startMs: Long? = null,
+        endMs: Long? = null,
+        reason: String? = null,
+        droppedMs: Long? = null,
+        gapCount: Int? = null,
+    ): EvenStevenEvent.Caption = EvenStevenEvent.Caption(
+        tMono = 0L,
+        tWall = 0L,
+        screen = SCREEN,
+        call = EvenStevenEventSanitizer.sanitizeCallId(callKey),
+        kind = kind,
+        side = when (direction) {
+            CaptionDirection.NEAR -> EvenStevenEvent.Caption.SIDE_NEAR
+            CaptionDirection.FAR -> EvenStevenEvent.Caption.SIDE_FAR
+            null -> null
+        },
+        utteranceId = utteranceId,
+        text = text,
+        startMs = startMs,
+        endMs = endMs,
+        reason = reason,
+        droppedMs = droppedMs,
+        gapCount = gapCount,
+    )
+
+    /** Runs the event callback under the lock: canonical order, no re-entry. */
+    private fun emitCaptionLocked(event: EvenStevenEvent.Caption) {
+        onCaptionEvent(event)
     }
 
     private fun snapshotLocked(): LiveCaptions = LiveCaptions(
@@ -394,5 +499,14 @@ class CaptionStore(
 
         /** A GAP carries no text; the UI renders the literal `[gap]` token. */
         const val GAP_TEXT = ""
+
+        /** Emitting surface for caption stream events. */
+        const val SCREEN = "incall"
+
+        /** Decoder keep-up pause category (LegDecoderCore / CaptionPipeline). */
+        const val REASON_KEEP_UP = "keep_up"
+
+        /** Decoder error category (Moonshine Error -> emitGap("engine_error")). */
+        const val REASON_ENGINE_ERROR = "engine_error"
     }
 }

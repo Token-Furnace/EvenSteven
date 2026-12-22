@@ -2933,7 +2933,7 @@ class LinphoneEngine(
         }
         val currentOutput = if (call != null) call.outputAudioDevice else core.outputAudioDevice
         var selection = selectAudioDevices(route, currentOutput?.id)
-        if (route == AudioRoute.BLUETOOTH && selection.output == null) {
+        if (BluetoothAudioRoutePolicy.shouldReloadForMissingOutput(selection.output != null)) {
             val now = android.os.SystemClock.elapsedRealtime()
             val previousRefresh = lastBluetoothDeviceRefresh
             if (BluetoothRetryPolicy.shouldRefresh(now, previousRefresh)) {
@@ -2942,7 +2942,7 @@ class LinphoneEngine(
                 selection = selectAudioDevices(route, currentOutput?.id)
                 if (debugBuild) {
                     val types = core.extendedAudioDevices.map { it.type.name }.distinct().sorted()
-                    log("Bluetooth audio device refresh: playback available=${selection.output != null}; types=$types")
+                    log("audio device refresh: route=${route.name} playback available=${selection.output != null}; types=$types")
                 }
             }
         }
@@ -3025,6 +3025,23 @@ class LinphoneEngine(
                 linkUnproven = linkUnproven
             )
             setBluetoothCycle(key, BluetoothAudioRoutePolicy.settledCycle(bluetoothCycle(key), appliedIsBluetooth, reassertAccepted))
+            // #831 (S20 repro: Speaker -> Phone lands on Bluetooth): a
+            // non-Bluetooth request whose selection missed fell back to
+            // a different route (typically the Bluetooth default output
+            // on a headset-connected call) — schedule ONE delayed
+            // re-apply of the REQUESTED route (list may have settled),
+            // or the user stays on the fallback behind an unavailable
+            // publish forever. mayRetry=false there bounds it to once.
+            if (BluetoothAudioRoutePolicy.shouldRetryRequestedRouteAfterFallback(
+                    requested = route, appliedFallback = appliedRoute,
+                    mayRetry = mayRetry, keyActive = keyActive
+                ) && key != null
+            ) {
+                scheduleRequestedRouteRetry(key, call, route)
+            }
+            armRequestedRouteRetryOnMismatch(
+                key ?: call?.let(::keyOf), route, mayRetry, appliedIsBluetooth, commDeviceIsBluetooth
+            )
             return
         }
         // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
@@ -3079,6 +3096,12 @@ class LinphoneEngine(
             linkUnproven = linkUnproven
         )
         setBluetoothCycle(key, BluetoothAudioRoutePolicy.settledCycle(bluetoothCycle(key), appliedIsBluetooth, reassertAccepted))
+        // #831: post-apply comm mismatch (comm device flipped/stayed
+        // Bluetooth after the entry release read NOT_NEEDED) — arm one
+        // requested-route retry instead of publishing unavailable forever.
+        armRequestedRouteRetryOnMismatch(
+            key ?: call?.let(::keyOf), route, mayRetry, appliedIsBluetooth, commDeviceIsBluetooth
+        )
     }
 
     /** True when Android's communication device is a Bluetooth SCO/BLE headset. */
@@ -3399,6 +3422,53 @@ class LinphoneEngine(
         }
         bluetoothReleaseRetryByKey[key] = task
         mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS)
+    }
+
+    /**
+     * #831: arm the single-shot requested-route retry when a
+     * non-Bluetooth apply left the comm device reading Bluetooth at
+     * publish time (the release check at apply entry read NOT_NEEDED,
+     * then the comm device flipped/stayed Bluetooth). The retry's
+     * apply re-runs the release check with the Bluetooth comm device
+     * visible at entry and clears it.
+     */
+    private fun armRequestedRouteRetryOnMismatch(
+        resolvedKey: String?,
+        route: AudioRoute,
+        mayRetry: Boolean,
+        appliedIsBluetooth: Boolean,
+        commDeviceIsBluetooth: Boolean
+    ) {
+        val k = resolvedKey ?: return
+        if (!BluetoothAudioRoutePolicy.shouldArmRouteRetryOnCommMismatch(
+                mayRetry, appliedIsBluetooth, commDeviceIsBluetooth
+            )
+        ) {
+            return
+        }
+        scheduleRequestedRouteRetry(k, calls[k], route)
+    }
+
+    /**
+     * #831: one delayed re-apply of the requested route (sound-device
+     * list reloaded first; mayRetry=false bounds every chain to one
+     * shot). Used when an apply landed on a fallback route or left the
+     * comm device mismatched — without it the requested route is
+     * published unavailable and never re-driven (S20 Speaker->Phone
+     * lands-on-Bluetooth repro).
+     */
+    private fun scheduleRequestedRouteRetry(key: String, call: Call?, route: AudioRoute) {
+        val scheduleNow = android.os.SystemClock.elapsedRealtime()
+        val delayMs = BluetoothRetryPolicy.retryDelayMs(scheduleNow, lastBluetoothDeviceRefresh)
+        val task = Runnable {
+            if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] === call &&
+                core.currentCall?.let(::keyOf) == key
+            ) {
+                runCatching { core.reloadSoundDevices() }
+                applyAudioRoute(key, route, mayRetry = false)
+            }
+        }
+        mainHandler.postDelayed(task, delayMs)
     }
 
     /**
@@ -3935,6 +4005,7 @@ class LinphoneEngine(
         -4 -> "slot"
         -5 -> "abi"
         -6 -> "not-running"
+        -7 -> "no-splice"
         else -> "unknown"
     }
 

@@ -9,10 +9,15 @@
  *      -I "$SDK/bctoolbox/include"
  *   /tmp/offsets
  *
- * Expected LP64 output (mediastreamer2 5.4.0 in linphone-sdk 5.4.129):
+ * Expected LP64 output (mediastreamer2 5.4.0 in linphone-sdk 5.4.129, measured
+ * 2026-12-22 against the pin):
  *   sizeof(AudioStream)=768
  *   offsetof(AudioStream, ec)=360
+ *   offsetof(AudioStream, volsend)=368
+ *   offsetof(AudioStream, volrecv)=376
+ *   offsetof(AudioStream, use_ec)=653
  *   offsetof(AudioStream, force_software_ec)=654
+ *   offsetof(AudioStream, sample_rate)=628
  *   offsetof(MediaStream, factory)=224
  *
  * These constants are additionally cross-checked against the AAR's own
@@ -20,7 +25,9 @@
  * audio_stream_start_from_io). If the Linphone pin in
  * gradle/libs.versions.toml changes, re-run this probe, compare with the
  * disassembly, and update TAP_AUDIO_STREAM_EC_OFFSET /
- * TAP_MEDIA_STREAM_FACTORY_OFFSET in tap_jni.c together.
+ * TAP_AUDIO_STREAM_VOLSEND_OFFSET / TAP_AUDIO_STREAM_VOLRECV_OFFSET /
+ * TAP_AUDIO_STREAM_SAMPLE_RATE_OFFSET / TAP_MEDIA_STREAM_FACTORY_OFFSET in
+ * tap_jni.c together.
  */
 
 #include <stddef.h>

@@ -486,4 +486,79 @@ class BluetoothAudioRoutePolicyTest {
             BluetoothAudioRoutePolicy.honestRouteClasses(bt, appliedIsBluetooth = true, commDeviceIsBluetooth = true, linkUnproven = false)
         )
     }
+
+    // ------------------------------------------------- #831 fallback retry
+
+    @Test
+    fun shouldReloadForMissingOutput_anyRoute() {
+        // #831: reload+reselect on missing playback for ANY route (was
+        // Bluetooth-only; a null EARPIECE selection from SPEAKER fell
+        // back to the Bluetooth default output and stuck there).
+        assertTrue(BluetoothAudioRoutePolicy.shouldReloadForMissingOutput(outputPresent = false))
+        assertFalse(BluetoothAudioRoutePolicy.shouldReloadForMissingOutput(outputPresent = true))
+    }
+
+    @Test
+    fun shouldRetryRequestedRouteAfterFallback_nonBtRequestsOnly() {
+        // #831 S20 Speaker->Phone: EARPIECE request fell back to the
+        // Bluetooth default output; one requested-route retry must arm.
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldRetryRequestedRouteAfterFallback(
+                AudioRoute.EARPIECE, AudioRoute.BLUETOOTH, mayRetry = true, keyActive = true
+            )
+        )
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldRetryRequestedRouteAfterFallback(
+                AudioRoute.SPEAKER, AudioRoute.EARPIECE, mayRetry = true, keyActive = true
+            )
+        )
+        // Fallback landed back on the requested route: nothing to retry.
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldRetryRequestedRouteAfterFallback(
+                AudioRoute.EARPIECE, AudioRoute.EARPIECE, mayRetry = true, keyActive = true
+            )
+        )
+        // Bluetooth requests keep the BluetoothRetryPolicy path.
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldRetryRequestedRouteAfterFallback(
+                AudioRoute.BLUETOOTH, AudioRoute.EARPIECE, mayRetry = true, keyActive = true
+            )
+        )
+        // Single-shot bound + call eligibility.
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldRetryRequestedRouteAfterFallback(
+                AudioRoute.EARPIECE, AudioRoute.BLUETOOTH, mayRetry = false, keyActive = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldRetryRequestedRouteAfterFallback(
+                AudioRoute.EARPIECE, AudioRoute.BLUETOOTH, mayRetry = true, keyActive = false
+            )
+        )
+    }
+
+    @Test
+    fun shouldArmRouteRetryOnCommMismatch_table() {
+        // #831: post-apply comm mismatch re-drive, bounded to first applies.
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldArmRouteRetryOnCommMismatch(
+                mayRetry = true, appliedIsBluetooth = false, commDeviceIsBluetooth = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldArmRouteRetryOnCommMismatch(
+                mayRetry = false, appliedIsBluetooth = false, commDeviceIsBluetooth = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldArmRouteRetryOnCommMismatch(
+                mayRetry = true, appliedIsBluetooth = true, commDeviceIsBluetooth = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldArmRouteRetryOnCommMismatch(
+                mayRetry = true, appliedIsBluetooth = false, commDeviceIsBluetooth = false
+            )
+        )
+    }
 }

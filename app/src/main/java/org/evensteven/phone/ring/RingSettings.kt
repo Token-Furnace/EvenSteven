@@ -97,6 +97,9 @@ data class RingDecision(
  *   not a total-silence filter; no vibration when the ringer is SILENT.
  * - `silent` removes the tone; `vibrateOnly` removes the tone and forces
  *   vibration (still bounded by the system).
+ * - A Default line follows the phone's ringer mode: VIBRATE yields
+ *   [RingMode.VIBRATE_ONLY] (no tone) instead of silence. An explicit
+ *   `silent` line stays silent, and a non-default tone keeps the old rule.
  */
 object RingPolicy {
 
@@ -131,7 +134,15 @@ object RingPolicy {
         }
 
         val wantsTone = !settings.silent && !settings.vibrateOnly
-        val wantsVibrate = settings.vibrateOnly || settings.vibrate
+        // #844 follow-phone: a Default line must never go silent in the
+        // phone's VIBRATE mode (the platform itself would vibrate). Only the
+        // Default line follows the phone; explicit silent/vibrate-only and a
+        // chosen tone keep the old rules.
+        val followsPhoneRinger = settings.tone == RingTone.SystemDefault &&
+            !settings.silent && !settings.vibrateOnly
+        val ringerWantsVibrate =
+            followsPhoneRinger && environment.ringerMode == RingerMode.VIBRATE
+        val wantsVibrate = settings.vibrateOnly || settings.vibrate || ringerWantsVibrate
         val tone = if (wantsTone && soundAllowed) resolvedTone else null
         val vibrate = wantsVibrate && vibrationAllowed
         val mode = when {
@@ -149,6 +160,40 @@ object RingPolicy {
      * untouched default is left to Telecom.
      */
     fun needsPlatformSilencing(settings: AccountRingSettings): Boolean = !settings.isSystemDefault
+}
+
+/**
+ * #878: how a missed-call/message notice may alert for one line. Channel
+ * sound and vibration are immutable after creation (API 26+), so the alert is
+ * chosen by picking a channel family, never by editing an existing channel.
+ */
+enum class NoticeAlert {
+    /** Today's channels: channel sound and vibration unchanged. */
+    LEGACY,
+
+    /** Notice is shown, with no sound and no vibration. */
+    SILENT,
+
+    /** Notice is shown, with no sound; the channel may vibrate. */
+    VIBRATE,
+}
+
+/**
+ * #878: per-line channel family for missed-call and message notices.
+ *
+ * Precedence: an explicit vibrate-only line gets the silent-vibrate family;
+ * a silent line is fully quiet (issue #878 acceptance: no sound AND no
+ * vibration, even when the separate vibrate switch is also on); anything
+ * else keeps the legacy channels exactly as before. An unknown/missing line
+ * ([settings] null, or the repository default) fails open to legacy.
+ */
+object NoticeChannelPolicy {
+    fun alertFor(settings: AccountRingSettings?): NoticeAlert = when {
+        settings == null -> NoticeAlert.LEGACY
+        settings.vibrateOnly -> NoticeAlert.VIBRATE
+        settings.silent -> NoticeAlert.SILENT
+        else -> NoticeAlert.LEGACY
+    }
 }
 
 /**
