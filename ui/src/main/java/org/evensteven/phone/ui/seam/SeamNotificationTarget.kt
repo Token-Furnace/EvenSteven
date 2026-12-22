@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.seam
 
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.telecom.cellularActionUri
 
 data class NotificationTarget(val id: String, val transport: CallTransportType)
 
@@ -12,7 +13,7 @@ fun notificationTarget(id: String?, transport: String?, data: String?): Notifica
     if (id.isNullOrBlank()) return null
     return when (transport) {
         CallTransportType.CELLULAR.name -> {
-            if (data != org.evensteven.phone.telecom.cellularActionUri(id)) return null
+            if (data != cellularActionUri(id)) return null
             NotificationTarget(id, CallTransportType.CELLULAR)
         }
         CallTransportType.SIP.name -> {
