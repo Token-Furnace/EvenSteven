@@ -303,6 +303,12 @@
     <string name="msg_err_invalid_target">Увядзіце карэктны SIP URI або нумар</string>
     <string name="msg_err_empty_body">Паведамленне не можа быць пустым</string>
     <string name="msg_err_too_large">Занадта доўгае або вялікае для адпраўкі па гэтай лініі</string>
+    <string name="msg_err_account_missing">Паведамленне не адпраўлена. SIP-акаўнт больш не існуе.\n%1$s</string>
+    <string name="msg_err_account_disabled">Паведамленне не адпраўлена. SIP-акаўнт «%1$s» адключаны.\n%2$s</string>
+    <string name="msg_err_account_offline">Паведамленне не адпраўлена. SIP-акаўнт «%1$s» не ў сетцы.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Паведамленне не адпраўлена. Не ўдалося запусціць SIP-рухавік.\n%1$s</string>
+    <string name="msg_err_engine_refused">Паведамленне не адпраўлена. SIP-рухавік адхіліў яго без тлумачэння прычыны.\n%1$s</string>
+    <string name="msg_account_offline">SIP-акаўнт «%1$s» не ў сетцы. Паведамленні нельга адправіць.\n%2$s</string>
     <string name="msgserver_title">Выявы і доўгія паведамленні</string>
     <string name="msgserver_off">Выкл.: гэта лінія атрымлівае толькі кароткія паведамленні</string>
     <string name="msgserver_on">Укл., праз %1$s</string>

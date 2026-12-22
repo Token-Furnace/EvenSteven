@@ -316,6 +316,12 @@
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
     <string name="msg_err_too_large">Слишком длинное или большое для отправки по этой линии</string>
+    <string name="msg_err_account_missing">Сообщение не отправлено. SIP-аккаунт больше не существует.\n%1$s</string>
+    <string name="msg_err_account_disabled">Сообщение не отправлено. SIP-аккаунт «%1$s» отключён.\n%2$s</string>
+    <string name="msg_err_account_offline">Сообщение не отправлено. SIP-аккаунт «%1$s» не в сети.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Сообщение не отправлено. Не удалось запустить SIP-движок.\n%1$s</string>
+    <string name="msg_err_engine_refused">Сообщение не отправлено. SIP-движок отклонил его без указания причины.\n%1$s</string>
+    <string name="msg_account_offline">SIP-аккаунт «%1$s» не в сети. Сообщения отправить нельзя.\n%2$s</string>
     <string name="msgserver_title">Изображения и длинные сообщения</string>
     <string name="msgserver_off">Выкл.: эта линия получает только короткие сообщения</string>
     <string name="msgserver_on">Вкл., через %1$s</string>
