@@ -234,11 +234,12 @@ class VoipMsDualPortTest {
     }
 
     @Test
+    @Suppress("USELESS_IS_CHECK")
     fun `the composite is not a VoipMsDirectPort so the deliver switch cannot reroute it`() {
         // ProviderMessageService.deliver tests `port is VoipMsDirectPort && body > 160 && pictures.isEmpty()`
         // before handing over to the relay. The composite must not match that type test: its own
         // send() already routes (and a refused direct answer must not be sent again over the relay).
-        @Suppress("USELESS_IS_CHECK") assertFalse(port is VoipMsDirectPort)
+        assertFalse(port is VoipMsDirectPort)
         assertTrue("a token-only line is still a direct port", directPort is VoipMsDirectPort)
     }
 
