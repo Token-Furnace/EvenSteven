@@ -1,0 +1,283 @@
+package org.evensteven.phone.messaging
+
+import java.io.File
+import java.sql.Connection
+import java.sql.DriverManager
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * #851 Store B SQL-seam mirror (sqlite-jdbc): the encrypted VoIP message store
+ * must keep the legacy SQLite semantics exactly, but the queries now live as
+ * Room `@Query` annotations which a host JVM cannot execute through Room.
+ *
+ * Following the repo pattern (CallLogOrdering609Test,
+ * CarrierOrderingSqlMirror609Test): the LIVE SQL is read from
+ * `VoipMessageDao`'s source and executed against a JDBC sqlite mirror of the
+ * committed Room schema (`eventlog/schemas/...VoipMessagesDatabase/1.json`).
+ * A changed ORDER BY, LIMIT placement, MAX(rowid) or predicate in the DAO is
+ * what runs here - no stale copy.
+ *
+ * Pinned semantics:
+ * - per-thread reads: newest first by (timestamp, rowid) with the LIMIT applied
+ *   BEFORE the caller's reverse (so a cap keeps the newest N, not the oldest);
+ * - conversation list: preview identity is the latest INSERTED row
+ *   (MAX(rowid)), list ordered by rowid DESC, unread = is_read = 0 count;
+ * - rowid is the tiebreak for equal timestamps and stays stable on a same-id
+ *   UPDATE (never DELETE+INSERT);
+ * - startup reconcile sees only SIP_SIMPLE QUEUED/SENDING rows;
+ * - merged-order seqs are AUTOINCREMENT (no reuse) and insert-if-absent.
+ */
+class VoipMessageDaoSqlMirrorTest {
+
+    private val daoSource: String = listOf(
+        File("../eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageDao.kt"),
+        File("eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageDao.kt"),
+    ).first { it.exists() }.readText()
+
+    private var connection: Connection? = null
+
+    @Before
+    fun setUp() {
+        Class.forName("org.sqlite.JDBC")
+        connection = DriverManager.getConnection("jdbc:sqlite::memory:")
+        connection!!.createStatement().use { st ->
+            // Mirror of eventlog/schemas/org.evensteven.phone.eventlog.messages.VoipMessagesDatabase/1.json
+            st.execute(
+                """
+                CREATE TABLE voip_messages (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    thread_key TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    remote_address TEXT NOT NULL,
+                    remote_display_name TEXT NOT NULL,
+                    body TEXT NOT NULL,
+                    direction TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    transport TEXT NOT NULL,
+                    timestamp_ms INTEGER NOT NULL,
+                    is_read INTEGER NOT NULL,
+                    error_detail TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            st.execute("CREATE INDEX idx_voip_msg_thread_ts ON voip_messages(thread_key, timestamp_ms)")
+            st.execute(
+                """
+                CREATE TABLE merged_conv_seq (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source TEXT NOT NULL,
+                    source_id TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            st.execute("CREATE UNIQUE INDEX index_merged_conv_seq_source_source_id ON merged_conv_seq(source, source_id)")
+        }
+    }
+
+    @After
+    fun tearDown() {
+        connection?.close()
+    }
+
+    private fun conn(): Connection = connection!!
+
+    /** The live SQL of one DAO method, read from the @Query annotation source. */
+    private fun sqlOf(funName: String): String {
+        val funIdx = daoSource.indexOf("fun $funName(")
+        assertTrue("DAO method $funName missing", funIdx >= 0)
+        val start = daoSource.lastIndexOf("@Query(", funIdx)
+        assertTrue("@Query for $funName missing", start >= 0)
+        var i = start + "@Query(".length
+        var depth = 1
+        val out = StringBuilder()
+        while (i < daoSource.length && depth > 0) {
+            when {
+                daoSource.startsWith("\"\"\"", i) -> {
+                    val end = daoSource.indexOf("\"\"\"", i + 3)
+                    out.append(daoSource.substring(i + 3, end))
+                    i = end + 3
+                }
+                daoSource[i] == '"' -> {
+                    var j = i + 1
+                    while (j < daoSource.length && daoSource[j] != '"') {
+                        if (daoSource[j] == '\\') j++ // our queries carry no escapes, but stay honest
+                        out.append(daoSource[j])
+                        j++
+                    }
+                    i = j + 1
+                }
+                daoSource[i] == '(' -> { depth++; i++ }
+                daoSource[i] == ')' -> { depth--; i++ }
+                else -> i++
+            }
+        }
+        val sql = out.toString().trim()
+        assertTrue("$funName SQL must not be empty", sql.isNotEmpty())
+        return sql
+    }
+
+    /** Binds the named Room parameters for the mirror (strings quoted, numbers raw). */
+    private fun bind(sql: String, params: Map<String, String>): String =
+        Regex(":([A-Za-z_]+)").replace(sql) { m ->
+            params[m.groupValues[1]] ?: error("no mirror binding for ${m.value}")
+        }
+
+    private fun execute(sql: String): List<List<Any?>> =
+        conn().createStatement().use { st ->
+            st.executeQuery(sql).use { rs ->
+                val out = mutableListOf<List<Any?>>()
+                while (rs.next()) out.add((1..rs.metaData.columnCount).map { rs.getObject(it) })
+                out
+            }
+        }
+
+    private fun update(sql: String): Int = conn().createStatement().use { it.executeUpdate(sql) }
+
+    private fun insert(
+        id: String,
+        thread: String,
+        timestampMs: Long,
+        status: String = "RECEIVED",
+        transport: String = "SIP_SIMPLE",
+        isRead: Int = 0,
+        body: String = "fixture $id",
+        account: String = "acc-1",
+    ) {
+        conn().createStatement().use { st ->
+            st.execute(
+                "INSERT INTO voip_messages VALUES ('$id','$thread','$account','100@pbx.example'," +
+                    "'Peer','$body','INCOMING','$status','$transport',$timestampMs,$isRead,'')"
+            )
+        }
+    }
+
+    private fun ids(rows: List<List<Any?>>): List<String> = rows.map { it[0] as String }
+
+    @Test
+    fun perThreadReadKeepsNewestLimitThenReverses() {
+        insert("a", "t1", 1000)
+        insert("b", "t1", 1000)
+        insert("c", "t1", 1000)
+        insert("other", "t2", 2000)
+
+        val sql = bind(sqlOf("forThread"), mapOf("threadKey" to "'t1'", "limit" to "2"))
+        // DESC first (newest inserted first), LIMIT 2, then the repository reverses.
+        assertEquals(listOf("b", "c"), ids(execute(sql)).reversed())
+    }
+
+    @Test
+    fun conversationPreviewIsLatestInsertedNotWallNewest() {
+        insert("m1", "t1", 2000, isRead = 1)
+        insert("m2", "t1", 1000, isRead = 0, body = "fixture second")
+        insert("m3", "t2", 500, isRead = 0)
+
+        val rows = execute(sqlOf("conversations"))
+        // rowid DESC: thread t2 first, then t1.
+        assertEquals(listOf("t2", "t1"), rows.map { it[0] as String })
+        val t1 = rows.first { it[0] == "t1" }
+        assertEquals("preview must be the latest inserted row, not the wall-newest", "m2", t1[8] as String)
+        assertEquals("fixture second", t1[4] as String)
+        assertEquals(1, (t1[7] as Number).toInt())
+        assertEquals(1, (rows.first { it[0] == "t2" }[7] as Number).toInt())
+    }
+
+    @Test
+    fun markThreadReadOnlyFlipsUnreadRows() {
+        insert("u1", "t1", 1000, isRead = 0)
+        insert("r1", "t1", 1001, isRead = 1)
+        insert("u2", "t2", 1002, isRead = 0)
+        update(bind(sqlOf("markThreadRead"), mapOf("threadKey" to "'t1'")))
+        val rows = execute("SELECT id, is_read FROM voip_messages ORDER BY id")
+        assertEquals(listOf<Any?>("r1", 1), rows[0])
+        assertEquals(listOf<Any?>("u1", 1), rows[1])
+        assertEquals(listOf<Any?>("u2", 0), rows[2])
+    }
+
+    @Test
+    fun reconcileSeesOnlySipSimplePendingRows() {
+        insert("sip-sending", "t", 1, status = "SENDING", transport = "SIP_SIMPLE")
+        insert("sip-queued", "t", 2, status = "QUEUED", transport = "SIP_SIMPLE")
+        insert("sip-sent", "t", 3, status = "SENT", transport = "SIP_SIMPLE")
+        insert("provider-sending", "t", 4, status = "SENDING", transport = "VOIP_SMS_GATEWAY")
+        val sql = bind(
+            sqlOf("rowsWithStatus"),
+            mapOf("transport" to "'SIP_SIMPLE'", "statuses" to "'QUEUED','SENDING'"),
+        )
+        assertEquals(setOf("sip-sending", "sip-queued"), execute(sql).map { it[0] as String }.toSet())
+    }
+
+    @Test
+    fun statusUpdateAndBoundedStatusReadKeepNewestFirst() {
+        insert("o1", "t", 1000, status = "SENDING", transport = "VOIP_SMS_GATEWAY")
+        insert("o2", "t", 2000, status = "SENDING", transport = "VOIP_SMS_GATEWAY")
+        insert("o3", "t", 3000, status = "SENDING", transport = "VOIP_SMS_GATEWAY")
+        update(bind(sqlOf("updateStatus"), mapOf("id" to "'o1'", "status" to "'FAILED'", "errorDetail" to "'SIP 500 fixture'")))
+        assertEquals(
+            listOf("o1", "FAILED", "SIP 500 fixture"),
+            execute("SELECT id, status, error_detail FROM voip_messages WHERE id = 'o1'").single(),
+        )
+        val sql = bind(
+            sqlOf("byStatus"),
+            mapOf("accountId" to "'acc-1'", "status" to "'SENDING'", "limit" to "2"),
+        )
+        // Newest first, bounded by 2, then the repository reverses.
+        assertEquals(listOf("o2", "o3"), ids(execute(sql)).reversed())
+    }
+
+    @Test
+    fun deleteThreadRemovesEveryRowOfThatThreadOnly() {
+        insert("x1", "t1", 1)
+        insert("x2", "t1", 2)
+        insert("y1", "t2", 3)
+        update(bind(sqlOf("deleteThread"), mapOf("threadKey" to "'t1'")))
+        assertEquals(listOf("y1"), ids(execute("SELECT id FROM voip_messages")))
+    }
+
+    @Test
+    fun sameIdUpdateKeepsRowid() {
+        insert("same", "t1", 1000)
+        insert("later", "t1", 1000)
+        conn().createStatement().use { st ->
+            st.execute("UPDATE voip_messages SET body = 'fixture changed' WHERE id = 'same'")
+        }
+        val rowids = execute("SELECT id, rowid FROM voip_messages ORDER BY rowid").map { it[0] as String }
+        assertEquals("UPDATE must not move the row to the newest tie", listOf("same", "later"), rowids)
+        assertEquals(
+            "preview of the thread stays the latest inserted row",
+            "later",
+            execute(bind(sqlOf("conversations"), emptyMap())).single()[8] as String,
+        )
+    }
+
+    @Test
+    fun upsertDeclarationIsTheRowidPreservingKind() {
+        // The JVM mirror cannot execute Room's generated adapter; pin the
+        // declaration so a switch to INSERT OR REPLACE (new rowid) is red.
+        assertTrue(daoSource.contains("@Upsert"))
+        assertFalse(daoSource.contains("OnConflictStrategy.REPLACE"))
+    }
+
+    @Test
+    fun mergedSeqsAreAutoincrementAndInsertIfAbsent() {
+        // @Insert has no @Query SQL; pin the declared conflict strategy and mirror it.
+        assertTrue(daoSource.contains("@Insert(onConflict = OnConflictStrategy.IGNORE)"))
+        val insertSql = "INSERT OR IGNORE INTO merged_conv_seq (source, source_id) VALUES ('voip','m1')"
+        update(insertSql)
+        update(insertSql)
+        update("INSERT OR IGNORE INTO merged_conv_seq (source, source_id) VALUES ('carrier','c1')")
+        val seqs = execute("SELECT seq FROM merged_conv_seq ORDER BY seq").map { (it[0] as Number).toLong() }
+        assertEquals("duplicate publication must not add a row", 2, seqs.size)
+        assertTrue("AUTOINCREMENT values must be distinct and increasing", seqs[0] < seqs[1])
+        update("DELETE FROM merged_conv_seq WHERE source = 'voip'")
+        update("INSERT OR IGNORE INTO merged_conv_seq (source, source_id) VALUES ('voip','m2')")
+        val after = execute("SELECT seq FROM merged_conv_seq ORDER BY seq").map { (it[0] as Number).toLong() }
+        assertEquals(2, after.size)
+        assertTrue("a pruned key's seq must never be reused", after.max() > seqs.max())
+        assertTrue("the surviving seq must not change", after.contains(seqs[1]))
+    }
+}

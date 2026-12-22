@@ -1,32 +1,65 @@
 package org.evensteven.phone.messaging
 
-import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
+import org.evensteven.phone.eventlog.KeyLoad
+import org.evensteven.phone.eventlog.messages.ConversationSeqRow
+import org.evensteven.phone.eventlog.messages.VoipMessageDao
+import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
+import org.evensteven.phone.eventlog.messages.VoipMessagesKeyManager
+import org.evensteven.phone.eventlog.messages.VoipMessagesQuarantine
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import java.util.UUID
 
+/** Lifecycle of the encrypted VoIP message store. */
+enum class VoipMessageStoreState {
+    OK,
+
+    /** Key material is unusable: reads are empty, writes are refused, files are set aside. */
+    QUARANTINED,
+}
+
 /**
- * :app adapter for [VoipMessageStore] (#18): SQLite persistence plus the
- * StateFlow surface the UI already consumes. Conversation policy (thread
- * keys, record construction, row mapping) lives transport-free in
- * :core-messaging; this class only stores rows and publishes snapshots.
- * Local-only, 100% offline, zero GMS, zero cloud sync.
+ * :app adapter for [VoipMessageStore] (#18), now backed by the encrypted
+ * Room/SQLCipher foundation in :eventlog (#851 Store B). SQLite persistence
+ * plus the StateFlow surface the UI already consumes. Conversation policy
+ * (thread keys, record construction, row mapping) lives transport-free in
+ * :core-messaging; this class stores rows, keeps the #842 status-honesty
+ * rules and publishes snapshots. Local-only, 100% offline.
+ *
+ * Storage: [VoipMessagesDatabase] - whole-database SQLCipher with a random
+ * key wrapped by the Android Keystore ([VoipMessagesKeyManager]). On key loss
+ * the database is set aside (quarantine), never silently reset: reads return
+ * empty, writes are refused with a category log, and [storeState] reports it.
+ *
+ * No backwards compatibility (Steve's #851 decision): the legacy plaintext
+ * database and its media files are deleted on the first successful open, never
+ * read or imported. Provider cursor preferences are kept (no content; they
+ * stop the provider from re-importing old history into the empty store).
  */
 class VoipMessageRepository(context: Context) : VoipMessageStore {
 
-    private val dbHelper = MessageDbHelper(context.applicationContext)
-    private val providerPrefs = context.applicationContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val providerPrefs = appContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
+    private val keyManager = VoipMessagesKeyManager(appContext)
+
+    /** Null while quarantined (or after [close]); every accessor below handles it. */
+    @Volatile
+    private var database: VoipMessagesDatabase? = null
+
+    @Volatile
+    private var dao: VoipMessageDao? = null
+
+    private val _storeState = MutableStateFlow(VoipMessageStoreState.OK)
+    val storeState: StateFlow<VoipMessageStoreState> = _storeState.asStateFlow()
 
     private val _conversations = MutableStateFlow<List<VoipConversation>>(emptyList())
     val conversations: StateFlow<List<VoipConversation>> = _conversations.asStateFlow()
@@ -49,8 +82,85 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val pendingStatusUpdates = HashMap<String, Pair<VoipMessageStatus, String>>()
 
     init {
+        openStore()
         reconcileInterruptedSipSends()
         refreshConversations()
+        if (dao != null) LegacyVoipStoreCleanup.wipeIfPresent(appContext)
+    }
+
+    /**
+     * Loads the Keystore-wrapped key and opens the encrypted database.
+     * Any unusable key (or an unreadable file) quarantines: the files are set
+     * aside and kept, never deleted or re-created here.
+     */
+    private fun openStore() {
+        when (val key = keyManager.load()) {
+            is KeyLoad.Ready -> {
+                try {
+                    val db = VoipMessagesDatabase.open(appContext, key.passphrase)
+                    database = db
+                    dao = db.voipMessageDao()
+                } catch (e: Exception) {
+                    quarantine("open_failed type=${e.javaClass.simpleName}")
+                }
+            }
+            is KeyLoad.Quarantined -> quarantine("key_unavailable reason=${key.reason}")
+        }
+    }
+
+    private fun quarantine(reason: String) {
+        // The marker is written FIRST: even if the files cannot be renamed, the
+        // next launch must not treat the still-valid key as a fresh start.
+        keyManager.markQuarantined()
+        val moved = VoipMessagesQuarantine.setAside(appContext, System.currentTimeMillis())
+        database = null
+        dao = null
+        _storeState.value = VoipMessageStoreState.QUARANTINED
+        Log.w(TAG, "message store quarantined category=$reason moved=${moved.size}")
+    }
+
+    /**
+     * The DAO for a mutating operation, or null with a category-only refusal log
+     * while the store is quarantined/closed. Never logs content.
+     */
+    private fun writableDao(op: String): VoipMessageDao? {
+        val current = dao
+        if (current == null) Log.w(TAG, "message store write refused category=quarantined op=$op")
+        return current
+    }
+
+    /**
+     * Explicit destructive reset of a quarantined store: drops the set-aside
+     * copies and the old key, starts a fresh empty database. Only an explicit
+     * user action may call this (not wired to UI in this PR).
+     */
+    fun resetQuarantined() {
+        if (_storeState.value != VoipMessageStoreState.QUARANTINED) {
+            Log.w(TAG, "message store reset ignored category=not_quarantined")
+            return
+        }
+        synchronized(statusLock) {
+            database?.close()
+            database = null
+            dao = null
+            pendingStatusUpdates.clear()
+            keyManager.reset()
+            _storeState.value = VoipMessageStoreState.OK
+            openStore()
+            reconcileInterruptedSipSends()
+            refreshConversations()
+        }
+        Log.i(TAG, "message store reset category=explicit state=${_storeState.value}")
+    }
+
+    /** Closes the database (tests and process teardown); a later call reopens nothing. */
+    fun close() {
+        synchronized(statusLock) {
+            database?.close()
+            database = null
+            dao = null
+            pendingStatusUpdates.clear()
+        }
     }
 
     override fun recordIncoming(
@@ -108,6 +218,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) {
+        // Quarantined store: refuse with the right category instead of
+        // misdiagnosing the unreadable row as "not inserted yet".
+        if (dao == null) {
+            Log.w(TAG, "message status refused category=quarantined")
+            return
+        }
         // read -> decide -> write stays inside one lock: two concurrent
         // terminal callbacks for the same id must not both act on the same
         // pre-write row and let the last write win (first terminal wins).
@@ -175,16 +291,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     /** Row write; the caller holds [statusLock]. */
     private fun writeStatusLocked(messageId: String, status: VoipMessageStatus, errorDetail: String) {
-        val values = ContentValues().apply {
-            put("status", status.name)
-            put("error_detail", errorDetail)
-        }
-        dbHelper.writableDatabase.update(
-            TABLE_MESSAGES,
-            values,
-            "id = ?",
-            arrayOf(messageId)
-        )
+        writableDao("status")?.updateStatus(messageId, status.name, errorDetail)
     }
 
     /**
@@ -196,32 +303,21 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * transports own their own reconciliation and are untouched.
      */
     private fun reconcileInterruptedSipSends() {
-        val db = dbHelper.writableDatabase
+        val dao = dao ?: return
         val interrupted = mutableListOf<Pair<String, VoipMessageStatus>>()
-        db.rawQuery(
-            "SELECT id, status FROM $TABLE_MESSAGES WHERE transport = ? AND status IN (?, ?)",
-            arrayOf(
-                VoipMessageTransport.SIP_SIMPLE.name,
-                VoipMessageStatus.QUEUED.name,
-                VoipMessageStatus.SENDING.name
-            )
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                val status = runCatching { VoipMessageStatus.valueOf(cursor.getString(1)) }
-                    .getOrNull()
-                if (status != null) interrupted += cursor.getString(0) to status
-            }
+        dao.rowsWithStatus(
+            VoipMessageTransport.SIP_SIMPLE.name,
+            listOf(VoipMessageStatus.QUEUED.name, VoipMessageStatus.SENDING.name)
+        ).forEach { row ->
+            val status = runCatching { VoipMessageStatus.valueOf(row.status) }.getOrNull()
+            if (status != null) interrupted += row.id to status
         }
         for ((id, status) in interrupted) {
             val update = SipMessageOutcomePolicy.decide(
                 status,
                 SipMessageOutcomePolicy.Outcome.NotConfirmed
             ) ?: continue
-            val values = ContentValues().apply {
-                put("status", update.status.name)
-                put("error_detail", update.errorDetail)
-            }
-            db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(id))
+            dao.updateStatus(id, update.status.name, update.errorDetail)
         }
         if (interrupted.isNotEmpty()) {
             Log.w(TAG, "reconciled interrupted SIP sends count=${interrupted.size} to ${VoipMessageStatus.UNKNOWN.name}")
@@ -229,28 +325,29 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     override fun markThreadRead(threadKey: String) {
-        val values = ContentValues().apply { put("is_read", 1) }
-        dbHelper.writableDatabase.update(
-            TABLE_MESSAGES,
-            values,
-            "thread_key = ? AND is_read = 0",
-            arrayOf(threadKey)
-        )
+        writableDao("mark_thread_read")?.markThreadRead(threadKey)
         refreshConversations()
     }
 
     override fun getMessagesForThread(threadKey: String, limit: Int): List<VoipMessage> =
-        queryMessages("thread_key = ?", arrayOf(threadKey), limit).asReversed()
+        dao?.forThread(threadKey, limit)
+            ?.mapNotNull(VoipMessageRowMapper::fromRow)
+            ?.asReversed()
+            ?: emptyList()
 
     override fun conversationList(): List<VoipConversation> = _conversations.value
 
     override fun unreadTotal(): Int = _totalUnreadCount.value
 
-    fun getMessage(messageId: String): VoipMessage? = queryMessages("id = ?", arrayOf(messageId), 1).firstOrNull()
+    fun getMessage(messageId: String): VoipMessage? =
+        dao?.byId(messageId)?.let(VoipMessageRowMapper::fromRow)
 
     /** Oldest first. */
     fun getMessagesByStatus(accountId: String, status: VoipMessageStatus): List<VoipMessage> =
-        queryMessages("account_id = ? AND status = ?", arrayOf(accountId, status.name), 200).asReversed()
+        dao?.byStatus(accountId, status.name, 200)
+            ?.mapNotNull(VoipMessageRowMapper::fromRow)
+            ?.asReversed()
+            ?: emptyList()
 
     /** Addresses already used on this line, latest first. */
     fun remoteAddresses(accountId: String): List<String> =
@@ -267,48 +364,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     fun markProviderHistoryDone(accountId: String) = providerPrefs.edit().putBoolean("history:$accountId", true).apply()
 
-    /** Newest first. */
-    private fun queryMessages(where: String, args: Array<String>, limit: Int): List<VoipMessage> {
-        val out = mutableListOf<VoipMessage>()
-        val db = dbHelper.readableDatabase
-        db.query(
-            TABLE_MESSAGES,
-            null,
-            where,
-            args,
-            null,
-            null,
-            // #609: wall ties and cap boundaries need an explicit insert-order
-            // tiebreak; rowid is persisted at insert and stable per id (a
-            // same-id redelivery updates the row in place, see insertOrReplace),
-            // so DESC display keeps newest inserted first among equal timestamps.
-            "timestamp_ms DESC, rowid DESC",
-            limit.toString()
-        ).use { c ->
-            val names = c.columnNames
-            while (c.moveToNext()) {
-                val row = HashMap<String, Any?>(names.size)
-                for (name in names) {
-                    val idx = c.getColumnIndexOrThrow(name)
-                    row[name] = when (name) {
-                        VoipMessageRecordMapper.COL_TIMESTAMP_MS -> c.getLong(idx)
-                        VoipMessageRecordMapper.COL_IS_READ -> c.getInt(idx)
-                        else -> if (c.isNull(idx)) null else c.getString(idx)
-                    }
-                }
-                VoipMessageRecordMapper.fromRecord(row)?.let { out.add(it) }
-            }
-        }
-        return out
-    }
-
     override fun deleteMessage(messageId: String) {
-        dbHelper.writableDatabase.delete(TABLE_MESSAGES, "id = ?", arrayOf(messageId))
+        writableDao("delete_message")?.deleteById(messageId)
         refreshConversations()
     }
 
     override fun deleteThread(threadKey: String) {
-        dbHelper.writableDatabase.delete(TABLE_MESSAGES, "thread_key = ?", arrayOf(threadKey))
+        writableDao("delete_thread")?.deleteThread(threadKey)
         refreshConversations()
     }
 
@@ -319,86 +381,42 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     override fun migrateThreadsForAccountDomain(accountId: String, accountDomain: String) {
         val cleanDomain = VoipMessageThreading.domainWithoutPort(accountDomain.trim().lowercase())
         if (accountId.isBlank() || cleanDomain.isEmpty()) return
-        val db = dbHelper.writableDatabase
+        val dao = writableDao("thread_migration") ?: return
         val updates = mutableListOf<Triple<String, String, String>>()
-        db.query(
-            TABLE_MESSAGES,
-            arrayOf("id", "remote_address", "thread_key"),
-            "account_id = ?",
-            arrayOf(accountId),
-            null,
-            null,
-            null
-        ).use { c ->
-            while (c.moveToNext()) {
-                val id = c.getString(0)
-                val addr = c.getString(1)
-                val oldKey = c.getString(2)
-                val canonical = canonicalizeRemoteAddress(addr, cleanDomain)
-                val newKey = threadKeyOf(accountId, canonical, cleanDomain)
-                if (newKey != oldKey || canonical != addr) {
-                    updates.add(Triple(id, canonical, newKey))
-                }
+        dao.threadAddresses(accountId).forEach { row ->
+            val canonical = VoipMessageThreading.canonicalizeRemoteAddress(row.remoteAddress, cleanDomain)
+            val newKey = VoipMessageThreading.threadKeyOf(accountId, canonical, cleanDomain)
+            if (newKey != row.threadKey || canonical != row.remoteAddress) {
+                updates.add(Triple(row.id, canonical, newKey))
             }
         }
         if (updates.isEmpty()) return
-        db.beginTransaction()
-        try {
-            for ((id, canonical, newKey) in updates) {
-                val values = ContentValues().apply {
-                    put("remote_address", canonical)
-                    put("thread_key", newKey)
-                }
-                db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(id))
+        database?.runInTransaction {
+            updates.forEach { (id, canonical, newKey) ->
+                dao.updateThreadIdentity(id, canonical, newKey)
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
         refreshConversations()
     }
 
     fun refreshConversations() {
-        val db = dbHelper.readableDatabase
-        val list = mutableListOf<VoipConversation>()
+        val rows = dao?.conversations().orEmpty()
         var unreadTotal = 0
-
-        // #609: preview/last row = latest INSERTED row (MAX(rowid)), not
-        // wall-newest; list is rowid DESC, timestamp_ms display-only.
-        val sql = """
-            SELECT m.thread_key, m.account_id, m.remote_address, m.remote_display_name,
-                   m.body, m.timestamp_ms, m.transport,
-                   (SELECT COUNT(*) FROM $TABLE_MESSAGES u WHERE u.thread_key = m.thread_key AND u.is_read = 0) AS unread_cnt,
-                   m.id
-            FROM $TABLE_MESSAGES m
-            INNER JOIN (
-                SELECT thread_key, MAX(rowid) AS max_rowid
-                FROM $TABLE_MESSAGES
-                GROUP BY thread_key
-            ) latest ON m.rowid = latest.max_rowid
-            ORDER BY m.rowid DESC
-        """.trimIndent()
-
-        db.rawQuery(sql, null).use { c ->
-            while (c.moveToNext()) {
-                val unread = c.getInt(7)
-                unreadTotal += unread
-                list.add(
-                    VoipConversation(
-                        threadKey = c.getString(0),
-                        accountId = c.getString(1),
-                        remoteAddress = c.getString(2),
-                        remoteDisplayName = c.getString(3),
-                        lastMessagePreview = c.getString(4),
-                        lastTimestampMs = c.getLong(5),
-                        unreadCount = unread,
-                        transport = runCatching {
-                            VoipMessageTransport.valueOf(c.getString(6))
-                        }.getOrDefault(VoipMessageTransport.SIP_SIMPLE),
-                        lastMessageId = c.getString(8)
-                    )
-                )
-            }
+        val list = rows.map { row ->
+            unreadTotal += row.unreadCount
+            VoipConversation(
+                threadKey = row.threadKey,
+                accountId = row.accountId,
+                remoteAddress = row.remoteAddress,
+                remoteDisplayName = row.remoteDisplayName,
+                lastMessagePreview = row.body,
+                lastTimestampMs = row.timestampMs,
+                unreadCount = row.unreadCount,
+                transport = runCatching {
+                    VoipMessageTransport.valueOf(row.transport)
+                }.getOrDefault(VoipMessageTransport.SIP_SIMPLE),
+                lastMessageId = row.id
+            )
         }
         _conversations.value = list
         _totalUnreadCount.value = unreadTotal
@@ -415,50 +433,25 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun assignMergedConversationSeqs(
         encounterOrder: List<MergedSeqKey>,
     ): Map<MergedSeqKey, Long> {
-        val db = dbHelper.writableDatabase
-        // Lazy-create guard: DB_VERSION is pinned (see companion), so
-        // pre-existing installs never run an upgrade that could add
-        // merged_conv_seq. CREATE TABLE IF NOT EXISTS at this write-path
-        // entry (before any seq read below) creates it on first use and
-        // is a no-op when it already exists, so repeating it is safe.
-        db.execSQL(CONVERSATION_SEQ_SCHEMA)
-        val existing = readMergedConversationSeqs()
-        val newKeys = MergedSeqOrdering.newKeysInAssignOrder(existing.keys, encounterOrder)
+        val dao = writableDao("merged_seq") ?: return emptyMap()
+        var seqs = readMergedConversationSeqs(dao)
+        val newKeys = MergedSeqOrdering.newKeysInAssignOrder(seqs.keys, encounterOrder)
         if (newKeys.isNotEmpty()) {
-            db.beginTransaction()
-            try {
+            database?.runInTransaction {
                 for (key in newKeys) {
-                    val values = ContentValues().apply {
-                        put("source", key.source)
-                        put("source_id", key.sourceId)
-                    }
-                    db.insertWithOnConflict(
-                        TABLE_CONVERSATION_SEQ, null, values,
-                        SQLiteDatabase.CONFLICT_IGNORE,
-                    )
+                    dao.insertConversationSeq(ConversationSeqRow(source = key.source, sourceId = key.sourceId))
                 }
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
             }
         }
-        var seqs = readMergedConversationSeqs()
+        seqs = readMergedConversationSeqs(dao)
         if (MergedSeqOrdering.shouldPrune(seqs.size)) {
             val visible = encounterOrder.toSet()
             val stale = seqs.keys - visible
             if (stale.isNotEmpty()) {
-                db.beginTransaction()
-                try {
+                database?.runInTransaction {
                     for (key in stale) {
-                        db.delete(
-                            TABLE_CONVERSATION_SEQ,
-                            "source = ? AND source_id = ?",
-                            arrayOf(key.source, key.sourceId),
-                        )
+                        dao.deleteConversationSeq(key.source, key.sourceId)
                     }
-                    db.setTransactionSuccessful()
-                } finally {
-                    db.endTransaction()
                 }
                 seqs = seqs.filterKeys { it in visible }
             }
@@ -466,134 +459,35 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         return seqs
     }
 
-    private fun readMergedConversationSeqs(): Map<MergedSeqKey, Long> {
+    private fun readMergedConversationSeqs(dao: VoipMessageDao): Map<MergedSeqKey, Long> {
         val seqs = LinkedHashMap<MergedSeqKey, Long>()
-        dbHelper.readableDatabase.rawQuery(
-            "SELECT source, source_id, seq FROM $TABLE_CONVERSATION_SEQ",
-            null,
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                seqs[MergedSeqKey(cursor.getString(0), cursor.getString(1))] =
-                    cursor.getLong(2)
-            }
+        dao.conversationSeqs().forEach { row ->
+            seqs[MergedSeqKey(row.source, row.sourceId)] = row.seq
         }
         return seqs
     }
 
     private fun insertOrReplace(msg: VoipMessage) {
-        val values = toContentValues(VoipMessageRecordMapper.toRecord(msg))
+        val row = VoipMessageRowMapper.toRow(msg)
         // NETLOSS-5: consume a status held before the row existed, in the
         // same lock that updateStatus uses for "query then hold", so a
         // terminal engine event can never be stranded between the two.
         val held = synchronized(statusLock) {
-            val db = dbHelper.writableDatabase
             // #609: the insert-order tiebreak sorts by rowid, so a same-id
-            // redelivery must keep the row's original rowid. REPLACE deletes and
-            // re-inserts (fresh rowid, message jumps to the newest tie), so update
-            // the existing row in place first and insert only when absent.
-            if (db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(msg.id)) == 0) {
-                db.insertWithOnConflict(
-                    TABLE_MESSAGES,
-                    null,
-                    values,
-                    SQLiteDatabase.CONFLICT_REPLACE
-                )
-            }
+            // redelivery must keep the row's original rowid. Room @Upsert
+            // updates the existing row in place (ON CONFLICT DO UPDATE) and
+            // only inserts when the id is absent.
+            writableDao("insert")?.upsert(row)
             pendingStatusUpdates.remove(msg.id)
         }
         if (held != null) updateStatus(msg.id, held.first, held.second)
     }
 
-    private fun toContentValues(record: Map<String, Any?>): ContentValues {
-        val values = ContentValues()
-        for ((key, value) in record) {
-            when (value) {
-                null -> values.putNull(key)
-                is String -> values.put(key, value)
-                is Int -> values.put(key, value)
-                is Long -> values.put(key, value)
-                is Boolean -> values.put(key, if (value) 1 else 0)
-                is Float -> values.put(key, value)
-                is Double -> values.put(key, value)
-                is Short -> values.put(key, value)
-                is Byte -> values.put(key, value)
-                else -> values.put(key, value.toString())
-            }
-        }
-        return values
-    }
-
-    private class MessageDbHelper(context: Context) :
-        SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
-        override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL(
-                """
-                CREATE TABLE $TABLE_MESSAGES (
-                    id TEXT PRIMARY KEY,
-                    thread_key TEXT NOT NULL,
-                    account_id TEXT NOT NULL,
-                    remote_address TEXT NOT NULL,
-                    remote_display_name TEXT NOT NULL,
-                    body TEXT NOT NULL,
-                    direction TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    transport TEXT NOT NULL,
-                    timestamp_ms INTEGER NOT NULL,
-                    is_read INTEGER NOT NULL DEFAULT 0,
-                    error_detail TEXT NOT NULL DEFAULT ''
-                )
-                """.trimIndent()
-            )
-            db.execSQL("CREATE INDEX idx_voip_msg_thread_ts ON $TABLE_MESSAGES(thread_key, timestamp_ms)")
-            // Fresh installs: create the additive seq table up front.
-            // Existing installs get it lazily on the write path instead
-            // of via a version bump (see assignMergedConversationSeqs).
-            db.execSQL(CONVERSATION_SEQ_SCHEMA)
-        }
-
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // Version-stable safety net only: DB_VERSION stays pinned, so
-            // no upgrade step is tied to a version bump. The additive
-            // merged_conv_seq table is created lazily/idempotently on the
-            // write path (see assignMergedConversationSeqs); this harmless
-            // IF NOT EXISTS keeps any framework-driven upgrade callback
-            // from ever leaving the table missing.
-            db.execSQL(CONVERSATION_SEQ_SCHEMA)
-        }
-
-        override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // Short-lived builds briefly shipped a higher DB_VERSION for
-            // this same additive table. Reopening such a file at the
-            // pinned version must not throw or drop anything: the only
-            // schema difference is merged_conv_seq, which the pinned
-            // code creates/uses identically (lazily, IF NOT EXISTS).
-            db.execSQL(CONVERSATION_SEQ_SCHEMA)
-        }
-    }
-
     companion object {
         private const val TAG = "EvenStevenMessages"
-        private const val DB_NAME = "evensteven_voip_messages.db"
-        private const val DB_VERSION = 1
-        private const val TABLE_MESSAGES = "voip_messages"
-        private const val TABLE_CONVERSATION_SEQ = "merged_conv_seq"
 
         /** Early engine callbacks held for a row insert; bounded on purpose. */
         private const val MAX_PENDING_STATUS_UPDATES = 64
-
-        // #609 merged ordering (conversations): one persisted unified seq
-        // per (source, source_id) last-message identity. `seq`
-        // AUTOINCREMENT never reuses a value, so assignment order alone
-        // defines the merged order and pruning cannot resurrect an old
-        // seq for a different conversation.
-        private val CONVERSATION_SEQ_SCHEMA = """
-            CREATE TABLE IF NOT EXISTS $TABLE_CONVERSATION_SEQ (
-                source TEXT NOT NULL,
-                source_id TEXT NOT NULL,
-                seq INTEGER PRIMARY KEY AUTOINCREMENT,
-                UNIQUE(source, source_id)
-            )
-        """.trimIndent()
 
         // Threading policy lives in :core-messaging (#18); these wrappers keep
         // existing callers and the stored thread-key format unchanged.

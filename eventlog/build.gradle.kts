@@ -32,7 +32,9 @@ ksp {
 }
 
 dependencies {
-    implementation(libs.androidx.room.runtime)
+    // api: the app adapter uses the generated DAO/database types directly
+    // (one storage layer, no second facade to maintain).
+    api(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.sqlcipher.android)
     implementation(libs.kotlinx.coroutines.android)
