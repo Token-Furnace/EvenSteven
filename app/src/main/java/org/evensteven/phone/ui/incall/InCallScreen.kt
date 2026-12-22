@@ -1210,6 +1210,11 @@ internal fun PixelInCallScreen(
                                             stringResource(R.string.audio_route_pending)
                                         else -> null
                                     },
+                                    warningText = if (routeDisplay.switchFailed) {
+                                        stringResource(R.string.audio_route_switch_failed)
+                                    } else {
+                                        null
+                                    },
                                     testTag = "incall_audio_route",
                                     onClick = {
                                         noteControlsInteraction()

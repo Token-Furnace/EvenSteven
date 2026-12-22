@@ -2575,26 +2575,37 @@ class LinphoneEngine(
      */
     private fun preselectBluetoothDevices(key: String, call: Call) {
         if (closedFlag || shutdownInProgress) return
-        if (!bluetoothConnectGrantedForReassert()) return
         var selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
         if (selection.output == null) {
             runCatching { core.reloadSoundDevices() }
             selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
         }
-        if (selection.output == null && bluetoothScoDeviceAvailable()) {
-            // #831 defect 3: SCO may simply not be started yet (headset
-            // connected, link down) — no SCO device is listed until the
-            // link opens, so the gate above skips every instantly
-            // answered call and the SDK opens the earpiece first.
-            // Assert the comm device so SCO starts, then look once more;
-            // the Connected-branch retry covers the listing landing
-            // between dialling and stream open.
-            reassertBluetoothCommunicationDevice()
-            runCatching { core.reloadSoundDevices() }
-            selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
+        // #831 defect 3: SCO may simply not be started yet (headset
+        // connected, link down) — no SCO device is listed until the
+        // link opens, so a listed-device-only gate skips every
+        // instantly answered call and the SDK opens the earpiece
+        // first. The pure preselectAction decision asserts SCO on
+        // that miss, then looks once more; the Connected-branch retry
+        // covers the listing landing between dialling and stream open.
+        when (
+            BluetoothAudioRoutePolicy.preselectAction(
+                permissionGranted = bluetoothConnectGrantedForReassert(),
+                bluetoothOutputListed = selection.output != null,
+                scoDeviceAvailable = bluetoothScoDeviceAvailable()
+            )
+        ) {
+            BluetoothAudioRoutePolicy.PreselectAction.APPLY ->
+                applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
+            BluetoothAudioRoutePolicy.PreselectAction.ASSERT_THEN_RESELECT -> {
+                reassertBluetoothCommunicationDevice()
+                runCatching { core.reloadSoundDevices() }
+                selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
+                if (selection.output != null) {
+                    applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
+                }
+            }
+            BluetoothAudioRoutePolicy.PreselectAction.SKIP -> return
         }
-        if (selection.output == null) return
-        applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
     }
 
     /**
@@ -3054,34 +3065,23 @@ class LinphoneEngine(
         val nowMs = SystemClock.elapsedRealtime()
         val lastAttemptAt = key?.let { bluetoothReleaseAttemptedAtByKey[it] }
         val attemptsInEpisode = key?.let { bluetoothReleaseAttemptsByKey[it] } ?: 0
-        val suppressedByWindow =
-            BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(lastAttemptAt, nowMs)
-        val budgetExhausted =
-            BluetoothAudioRoutePolicy.releaseClearBudgetExhausted(attemptsInEpisode)
-        if (suppressedByWindow || budgetExhausted) {
+        val action = BluetoothAudioRoutePolicy.decideReleaseClear(
+            attemptsInEpisode = attemptsInEpisode,
+            lastAttemptAtMs = lastAttemptAt,
+            nowMs = nowMs
+        )
+        if (action != BluetoothAudioRoutePolicy.ReleaseClearAction.CLEAR) {
             log("bluetooth comm device release skipped: recent attempt still settling")
             if (key != null) {
                 setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
-                // #831 acceptance 1.2: the retry is timer-triggered, not
-                // left to chance echoes — one delayed re-run of this
-                // release after the backoff window (budget-capped, so a
-                // wedged comm device still terminating in honest STUCK
-                // publishes instead of retrying forever).
-                if (BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
-                        suppressedByWindow = suppressedByWindow,
-                        budgetExhausted = budgetExhausted,
-                        retryAlreadyScheduled = bluetoothReleaseRetryByKey.containsKey(key)
-                    )
-                ) {
-                    val task = Runnable {
-                        bluetoothReleaseRetryByKey.remove(key)
-                        if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] != null) {
-                            releaseBluetoothCommDeviceIfNeeded(route, key)
-                        }
-                    }
-                    bluetoothReleaseRetryByKey[key] = task
-                    mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS)
-                }
+                // #831 acceptance 1.2: timer-triggered retry, not chance
+                // echoes — armed on window suppression here, and after a
+                // real clear that comes back STUCK below.
+                scheduleBluetoothReleaseRetry(
+                    key, route,
+                    triggered = action == BluetoothAudioRoutePolicy.ReleaseClearAction.SUPPRESS_WINDOW,
+                    attemptsInEpisode = attemptsInEpisode
+                )
             }
             return BluetoothAudioRoutePolicy.releaseOutcome(route, wasBluetooth, commDeviceStillBluetooth = true)
         }
@@ -3113,7 +3113,41 @@ class LinphoneEngine(
         if (release.attempted) {
             setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
         }
+        // #831 acceptance 1.2: a real clear that comes back STUCK arms its
+        // own timer retry too (re-publishes via applyAudioRoute), instead
+        // of waiting for a chance echo that may never come.
+        if (release == BluetoothAudioRoutePolicy.Release.STUCK && key != null) {
+            scheduleBluetoothReleaseRetry(
+                key, route, triggered = true,
+                attemptsInEpisode = (bluetoothReleaseAttemptsByKey[key] ?: (attemptsInEpisode + 1))
+            )
+        }
         return release
+    }
+
+    /**
+     * Arms the single delayed release retry for [key] when the pure
+     * policy allows it. The retry re-runs the whole apply for [route]
+     * (mayRetry=false) so its result is published like any dispatch;
+     * the episode budget bounds the chain (each real clear spends one).
+     */
+    private fun scheduleBluetoothReleaseRetry(key: String, route: AudioRoute, triggered: Boolean, attemptsInEpisode: Int) {
+        if (!BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
+                triggered = triggered,
+                budgetExhausted = BluetoothAudioRoutePolicy.releaseClearBudgetExhausted(attemptsInEpisode),
+                retryAlreadyScheduled = bluetoothReleaseRetryByKey.containsKey(key)
+            )
+        ) {
+            return
+        }
+        val task = Runnable {
+            bluetoothReleaseRetryByKey.remove(key)
+            if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] != null) {
+                applyAudioRoute(key, route, mayRetry = false)
+            }
+        }
+        bluetoothReleaseRetryByKey[key] = task
+        mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS)
     }
 
     /**

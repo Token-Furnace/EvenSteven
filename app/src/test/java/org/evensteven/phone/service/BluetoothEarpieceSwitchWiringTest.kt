@@ -96,9 +96,14 @@ class BluetoothEarpieceSwitchWiringTest {
         )
         assertBefore(
             releaseFn,
-            "shouldSuppressReleaseClear(lastAttemptAt, nowMs)",
+            "decideReleaseClear(",
             "clearCommunicationDevice()",
             "a settling release must suppress the repeat clear before any platform call"
+        )
+        assertTrue(
+            "a STUCK real clear must arm the timer retry (acceptance 1.2)",
+            releaseFn.contains("Release.STUCK") &&
+                releaseFn.contains("scheduleBluetoothReleaseRetry(")
         )
         assertTrue(
             "a suppressed repeat must log its skip (one category line)",

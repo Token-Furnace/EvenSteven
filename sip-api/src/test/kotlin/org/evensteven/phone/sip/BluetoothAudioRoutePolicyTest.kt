@@ -225,22 +225,22 @@ class BluetoothAudioRoutePolicyTest {
         // episode budget is already spent, never twice for one call.
         assertTrue(
             BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
-                suppressedByWindow = true, budgetExhausted = false, retryAlreadyScheduled = false
+                triggered = true, budgetExhausted = false, retryAlreadyScheduled = false
             )
         )
         assertFalse(
             BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
-                suppressedByWindow = true, budgetExhausted = true, retryAlreadyScheduled = false
+                triggered = true, budgetExhausted = true, retryAlreadyScheduled = false
             )
         )
         assertFalse(
             BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
-                suppressedByWindow = true, budgetExhausted = false, retryAlreadyScheduled = true
+                triggered = true, budgetExhausted = false, retryAlreadyScheduled = true
             )
         )
         assertFalse(
             BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
-                suppressedByWindow = false, budgetExhausted = false, retryAlreadyScheduled = false
+                triggered = false, budgetExhausted = false, retryAlreadyScheduled = false
             )
         )
     }
@@ -267,6 +267,90 @@ class BluetoothAudioRoutePolicyTest {
         assertFalse(
             BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
                 permissionGranted = true, commDeviceIsBluetooth = false, scoDeviceAvailable = false
+            )
+        )
+    }
+
+    @Test
+    fun decideReleaseClear_neverFollows_exhaustsBudgetAndStaysSuppressed() {
+        // Fake-device timeline, Android never leaves Bluetooth: every
+        // real clear comes back STUCK (attempt recorded), repeats inside
+        // the window suppress, retries after the window spend the next
+        // attempts, and the episode ends budget-spent — no storm.
+        val w = BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS
+        var attempts = 0
+        var last: Long? = null
+        fun act(now: Long) = BluetoothAudioRoutePolicy.decideReleaseClear(attempts, last, now)
+        fun cleared(now: Long) { attempts++; last = now }
+        assertEquals(BluetoothAudioRoutePolicy.ReleaseClearAction.CLEAR, act(0L))
+        cleared(0L)
+        assertEquals(BluetoothAudioRoutePolicy.ReleaseClearAction.SUPPRESS_WINDOW, act(800L))
+        assertEquals(BluetoothAudioRoutePolicy.ReleaseClearAction.CLEAR, act(w))
+        cleared(w)
+        assertEquals(BluetoothAudioRoutePolicy.ReleaseClearAction.SUPPRESS_WINDOW, act(w + 800))
+        assertEquals(BluetoothAudioRoutePolicy.ReleaseClearAction.CLEAR, act(2 * w))
+        cleared(2 * w)
+        // Budget spent (initial + 2 retries): suppressed forever after,
+        // however much time passes — until an episode reset (engine-side).
+        assertEquals(BluetoothAudioRoutePolicy.ReleaseClearAction.SUPPRESS_BUDGET, act(3 * w))
+        assertEquals(BluetoothAudioRoutePolicy.ReleaseClearAction.SUPPRESS_BUDGET, act(60_000L))
+    }
+
+    @Test
+    fun decideReleaseClear_followsLate_clearsOnRetry() {
+        // Fake-device timeline: first clear STUCK, device follows during
+        // the window — the timer retry at the window edge clears for real
+        // (attempt 2), and a released outcome resets episode state in the
+        // engine (attempts/last cleared there, pinned by wiring tests).
+        val w = BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS
+        assertEquals(
+            BluetoothAudioRoutePolicy.ReleaseClearAction.CLEAR,
+            BluetoothAudioRoutePolicy.decideReleaseClear(0, null, 0L)
+        )
+        assertEquals(
+            BluetoothAudioRoutePolicy.ReleaseClearAction.CLEAR,
+            BluetoothAudioRoutePolicy.decideReleaseClear(1, 0L, w)
+        )
+        // Immediate repeat after the retry attempt is window-suppressed.
+        assertEquals(
+            BluetoothAudioRoutePolicy.ReleaseClearAction.SUPPRESS_WINDOW,
+            BluetoothAudioRoutePolicy.decideReleaseClear(2, w, w + 100)
+        )
+    }
+
+    @Test
+    fun preselectAction_answerBeforeLinkUp_sequence() {
+        // #831 defect 3, driven as a fake-device sequence: answer arrives
+        // before the Bluetooth link is up (nothing listed, SCO available
+        // to assert) -> ASSERT_THEN_RESELECT; once listed -> APPLY.
+        assertEquals(
+            BluetoothAudioRoutePolicy.PreselectAction.ASSERT_THEN_RESELECT,
+            BluetoothAudioRoutePolicy.preselectAction(
+                permissionGranted = true, bluetoothOutputListed = false, scoDeviceAvailable = true
+            )
+        )
+        assertEquals(
+            BluetoothAudioRoutePolicy.PreselectAction.APPLY,
+            BluetoothAudioRoutePolicy.preselectAction(
+                permissionGranted = true, bluetoothOutputListed = true, scoDeviceAvailable = true
+            )
+        )
+        assertEquals(
+            BluetoothAudioRoutePolicy.PreselectAction.SKIP,
+            BluetoothAudioRoutePolicy.preselectAction(
+                permissionGranted = true, bluetoothOutputListed = false, scoDeviceAvailable = false
+            )
+        )
+        assertEquals(
+            BluetoothAudioRoutePolicy.PreselectAction.SKIP,
+            BluetoothAudioRoutePolicy.preselectAction(
+                permissionGranted = false, bluetoothOutputListed = true, scoDeviceAvailable = true
+            )
+        )
+        assertEquals(
+            BluetoothAudioRoutePolicy.PreselectAction.APPLY,
+            BluetoothAudioRoutePolicy.preselectAction(
+                permissionGranted = true, bluetoothOutputListed = true, scoDeviceAvailable = false
             )
         )
     }

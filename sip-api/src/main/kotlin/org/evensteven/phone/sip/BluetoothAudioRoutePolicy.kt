@@ -193,10 +193,66 @@ object BluetoothAudioRoutePolicy {
      * left to chance echoes.
      */
     fun shouldScheduleReleaseRetry(
-        suppressedByWindow: Boolean,
+        triggered: Boolean,
         budgetExhausted: Boolean,
         retryAlreadyScheduled: Boolean
-    ): Boolean = suppressedByWindow && !budgetExhausted && !retryAlreadyScheduled
+    ): Boolean = triggered && !budgetExhausted && !retryAlreadyScheduled
+
+    /** What the engine should do with a non-Bluetooth release request. */
+    enum class ReleaseClearAction {
+        /** Issue the clear now (spends one episode attempt). */
+        CLEAR,
+
+        /** Previous clear still settling: suppress, arm the timer retry. */
+        SUPPRESS_WINDOW,
+
+        /** Episode budget spent: suppress until the episode resets. */
+        SUPPRESS_BUDGET
+    }
+
+    /**
+     * Pure release-clear decision for one episode instant (#831): budget
+     * exhaustion dominates, then the settling window. The engine feeds
+     * its per-call attempt stamp/count and applies the result; behavior
+     * tests drive this with a fake comm-device timeline (never follows,
+     * follows late, follows after a retry) without Android.
+     */
+    fun decideReleaseClear(attemptsInEpisode: Int, lastAttemptAtMs: Long?, nowMs: Long): ReleaseClearAction =
+        when {
+            releaseClearBudgetExhausted(attemptsInEpisode) -> ReleaseClearAction.SUPPRESS_BUDGET
+            shouldSuppressReleaseClear(lastAttemptAtMs, nowMs) -> ReleaseClearAction.SUPPRESS_WINDOW
+            else -> ReleaseClearAction.CLEAR
+        }
+
+    /** What preselect should do first for a Bluetooth route request. */
+    enum class PreselectAction {
+        /** Bluetooth device already listed: apply it now. */
+        APPLY,
+
+        /** No Bluetooth device listed yet: assert SCO, then look again. */
+        ASSERT_THEN_RESELECT,
+
+        /** No permission or no SCO device to assert: leave the default path. */
+        SKIP
+    }
+
+    /**
+     * Pure preselect decision (#831 defect 3): with permission, a listed
+     * Bluetooth device applies immediately; without one but with an
+     * assertable SCO device, assert first (the listing lands once SCO
+     * opens); otherwise skip and keep today's default path. Behavior
+     * tests drive answer-before-link-up sequences through this table.
+     */
+    fun preselectAction(
+        permissionGranted: Boolean,
+        bluetoothOutputListed: Boolean,
+        scoDeviceAvailable: Boolean
+    ): PreselectAction = when {
+        !permissionGranted -> PreselectAction.SKIP
+        bluetoothOutputListed -> PreselectAction.APPLY
+        scoDeviceAvailable -> PreselectAction.ASSERT_THEN_RESELECT
+        else -> PreselectAction.SKIP
+    }
 
     /**
      * #831 defect 3: whether the pre-INVITE dial assert should run:
