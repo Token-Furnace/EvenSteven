@@ -9,6 +9,8 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.app.NotificationManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -24,6 +26,7 @@ import org.evensteven.phone.ring.RingPolicy
 import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.ring.RingerMode
+import org.evensteven.phone.ring.VibrationReassert
 import java.io.File
 
 /**
@@ -51,6 +54,13 @@ class IncomingRingController(
     private var vibrator: Vibrator? = null
     private var owner: String? = null
     private var accountKey: String? = null
+
+    // #844 vibration re-assert (see armVibration): scheduled ticks and the
+    // state they must re-check before touching the vibrator again.
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val vibrationTasks = ArrayList<Runnable>()
+    private var vibrationToken: String? = null
+    private var vibrationWanted = false
 
     // #844: the last owner silenced by the user/platform. Latched so a later
     // snapshot emission for the same still-ringing call cannot re-arm the tone.
@@ -134,7 +144,7 @@ class IncomingRingController(
         val wantsTone = decision.tone != null &&
             (transport == RingTransport.SIP || platformSilenced)
         val toneStarted = if (wantsTone) startTone(decision.tone!!) else false
-        if (decision.vibrate) startVibration()
+        if (decision.vibrate) armVibration(callOwner)
 
         Log.i(
             TAG,
@@ -199,6 +209,7 @@ class IncomingRingController(
     private fun stopLocked() {
         val stoppedOwner = owner
         val stoppedAccount = accountKey
+        cancelVibrationTasks()
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
@@ -252,6 +263,51 @@ class IncomingRingController(
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
         false
+    }
+
+    /**
+     * #844: arms the vibrate waveform for [callOwner] and keeps it alive.
+     *
+     * The SIP stack cancels the app's vibration while processing the same
+     * INVITE (S20 evidence: start before our decision, `Canceling vibration`
+     * ~10 ms later - not our stopLocked, which only logs at call end). The
+     * first start therefore waits out that window, and ticks at +1.2 s/+2.5 s
+     * restart the (repeating) waveform if something cancelled it. Each tick
+     * re-checks the owner token, the silence latch, the lab WAV hook and the
+     * policy, so a silenced call can never re-vibrate.
+     */
+    private fun armVibration(callOwner: String) {
+        cancelVibrationTasks()
+        vibrationToken = callOwner
+        vibrationWanted = true
+        VibrationReassert.DELAYS_MS.forEachIndexed { index, delay ->
+            val task = Runnable { onVibrationTick(callOwner, first = index == 0) }
+            vibrationTasks += task
+            mainHandler.postDelayed(task, delay)
+        }
+    }
+
+    private fun onVibrationTick(callOwner: String, first: Boolean) {
+        if (!VibrationReassert.canVibrate(
+                scheduledOwner = callOwner,
+                owner = owner,
+                silencedOwner = silencedOwner,
+                labWavRingEngineActive = labWavRingEngineActive,
+                policyWantsVibration = vibrationWanted,
+            )
+        ) return
+        startVibration()
+        Log.i(
+            TAG,
+            (if (first) "ring_vibrate_start" else "ring_vibrate_reassert") + " owner=$callOwner"
+        )
+    }
+
+    private fun cancelVibrationTasks() {
+        vibrationTasks.forEach(mainHandler::removeCallbacks)
+        vibrationTasks.clear()
+        vibrationToken = null
+        vibrationWanted = false
     }
 
     private fun startVibration() {
