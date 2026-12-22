@@ -49,10 +49,6 @@ class ProviderMessageSyncJ4bTest {
         val ops = mutableListOf<String>()
         val setStatusCalls = mutableListOf<Pair<String, VoipMessageStatus>>()
         val reasons = mutableListOf<String>()
-        override fun setStatus(clientRef: String, status: VoipMessageStatus, reason: String) {
-            reasons += reason
-            setStatus(clientRef, status)
-        }
         private var history = saved.isNotEmpty()
 
         override fun cursor() = saved
@@ -75,7 +71,8 @@ class ProviderMessageSyncJ4bTest {
         }
 
         override fun status(clientRef: String) = statuses[clientRef]
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) {
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) {
+            if (errorDetail.isNotEmpty()) reasons += errorDetail
             setStatusCalls += clientRef to status
             statuses[clientRef] = status
         }

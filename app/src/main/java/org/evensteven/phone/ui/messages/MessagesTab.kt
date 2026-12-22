@@ -89,7 +89,11 @@ fun MessageThreadSheet(
     messages: List<VoipMessage>,
     account: SipAccount?,
     accountStatus: AccountStatus?,
-    onSend: (accountId: String, target: String, body: String, displayName: String) -> VoipMessageSendResult,
+    /** The outcome may come later; `onResult` answers false when this thread is no longer shown. */
+    onSend: (
+        accountId: String, target: String, body: String, displayName: String,
+        onResult: (VoipMessageSendResult) -> Boolean,
+    ) -> Unit,
     onCallPeer: (accountId: String, target: String, displayName: String) -> Unit,
     onDeleteMessage: (messageId: String) -> Unit,
     onDeleteThread: () -> Unit,
@@ -116,13 +120,21 @@ fun MessageThreadSheet(
         threadState = reduceThreadUiState(threadState, ThreadUiEvent.IsOnlineChanged(online))
     }
     // Render with the freshly computed availability (same value the effect stores).
-    val effectiveState = threadState.copy(isOnline = online)
+    val effectiveState = threadState.copy(
+        isOnline = online,
+        peer = conversation.remoteAddress,
+        line = if (isCarrier) null else app.providerMessages.lineOf(conversation.accountId)
+    )
 
     val messageItems = remember(messages) { messages.toMessageItems() }
 
+    val shown = remember(conversation.threadKey) { java.util.concurrent.atomic.AtomicBoolean(true) }
     DisposableEffect(conversation.threadKey) {
         onActiveThreadChanged(conversation.threadKey)
-        onDispose { onActiveThreadChanged(null) }
+        onDispose {
+            shown.set(false)
+            onActiveThreadChanged(null)
+        }
     }
 
     LaunchedEffect(messageItems.size) {
@@ -202,19 +214,19 @@ fun MessageThreadSheet(
                     } else {
                         onDeleteMessage(item.id)
                     }
-                    val res = onSend(
+                    onSend(
                         conversation.accountId,
                         conversation.remoteAddress,
                         item.body,
                         conversation.remoteDisplayName
-                    )
-                    threadState = reduceThreadUiState(
-                        threadState,
-                        ThreadUiEvent.SendOutcomeReceived(
-                            outcome = res.toSendOutcome(),
-                            clearDraftOnSuccess = false
+                    ) { res ->
+                        threadState = reduceThreadUiState(
+                            threadState,
+                            // The failed row is gone: without a new row the text must come back.
+                            ThreadUiEvent.SendSettled(item.body, res.toSendOutcome())
                         )
-                    )
+                        shown.get()
+                    }
                 }
             )
 
@@ -232,6 +244,7 @@ fun MessageThreadSheet(
                                 context, sub, conversation.remoteAddress, picked, words,
                             )
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                                 if (sent) {
                                     threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
                                 } else {
@@ -241,10 +254,13 @@ fun MessageThreadSheet(
                                 }
                             }
                         }.start()
+                    } else {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                     }
                 }
                 androidx.compose.material3.TextButton(
                     onClick = {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(true))
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
                                 androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
@@ -274,11 +290,15 @@ fun MessageThreadSheet(
                                 threadState,
                                 ThreadUiEvent.SendOutcomeReceived(outcome = res.toSendOutcome(), clearDraftOnSuccess = true),
                             )
+                            threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                         }
+                    } else {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                     }
                 }
                 androidx.compose.material3.TextButton(
                     onClick = {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(true))
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
                                 androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
@@ -297,19 +317,19 @@ fun MessageThreadSheet(
                 onSend = {
                     val text = effectiveState.draftForSendOrNull()
                     if (text != null) {
-                        val res = onSend(
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendStarted)
+                        onSend(
                             conversation.accountId,
                             conversation.remoteAddress,
                             text,
                             conversation.remoteDisplayName
-                        )
-                        threadState = reduceThreadUiState(
-                            threadState,
-                            ThreadUiEvent.SendOutcomeReceived(
-                                outcome = res.toSendOutcome(),
-                                clearDraftOnSuccess = true
+                        ) { res ->
+                            threadState = reduceThreadUiState(
+                                threadState,
+                                ThreadUiEvent.SendSettled(text, res.toSendOutcome())
                             )
-                        )
+                            shown.get()
+                        }
                     }
                 }
             )
@@ -346,7 +366,9 @@ fun NewSipMessageDialog(
     sipStatuses: Map<String, AccountStatus>,
     initialTarget: String = "",
     carrierOptions: List<AccountOptionUi> = emptyList(),
-    onSend: (accountId: String, target: String, body: String) -> VoipMessageSendResult,
+    /** The outcome may come later; `onResult` answers false when this dialog is no longer shown. */
+    onSend: (accountId: String, target: String, body: String, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
+    onOpenThread: (accountId: String, target: String, threadKey: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val defaultId = remember(sipAccounts, sipStatuses) { defaultAccountId(sipAccounts, sipStatuses) }
@@ -354,6 +376,8 @@ fun NewSipMessageDialog(
     var uiState by remember {
         mutableStateOf(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget))
     }
+    val shown = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
+    DisposableEffect(Unit) { onDispose { shown.set(false) } }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     LaunchedEffect(initialTarget) {
         uiState = uiState.copy(target = initialTarget)
@@ -404,10 +428,25 @@ fun NewSipMessageDialog(
         onSendClick = {
             val payload = effectiveState.sendPayloadOrNull()
             if (payload != null) {
-                when (val res = onSend(payload.accountId, payload.target, payload.body)) {
-                    is VoipMessageSendResult.Dispatched -> onDismiss()
-                    is VoipMessageSendResult.Failed ->
-                        uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
+                onSend(payload.accountId, payload.target, payload.body) { res ->
+                    if (!shown.get()) return@onSend false
+                    when (res) {
+                        is VoipMessageSendResult.Dispatched -> {
+                            onOpenThread(payload.accountId, payload.target, res.threadKey)
+                            onDismiss()
+                            true
+                        }
+                        is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
+                            // Staying open would invite a second copy; the thread shows the text as not confirmed.
+                            if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
+                            onDismiss()
+                            false
+                        } else {
+                            uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
+                            true
+                        }
+                    }
                 }
             }
         },

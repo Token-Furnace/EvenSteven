@@ -30,9 +30,8 @@ class RelayStatusDisplayTest {
         override fun markHistoryDone() = Unit
         override fun addIncoming(message: ProviderIncoming, firstSync: Boolean) = false
         override fun status(clientRef: String) = row.status
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) = setStatus(clientRef, status, "")
-        override fun setStatus(clientRef: String, status: VoipMessageStatus, reason: String) {
-            row = row.copy(status = status, errorDetail = reason)
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) {
+            row = row.copy(status = status, errorDetail = errorDetail)
         }
         override fun unanswered() = emptyList<ProviderOutgoing>()
         override fun missingMedia() = emptyList<ProviderMediaRef>()

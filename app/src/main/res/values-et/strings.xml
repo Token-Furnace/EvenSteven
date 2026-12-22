@@ -281,6 +281,15 @@
     <string name="messages_to_hint">SIP URI või number (nt sip:100@pbx.local)</string>
     <string name="messages_input_hint">Sõnum</string>
     <string name="messages_send">Saada</string>
+    <string name="messages_composer_characters">Tähemärke: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Tähemärke: %1$d, SMS-e: %2$d</item>
+        <item quantity="other">Tähemärke: %1$d, SMS-e: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Erimärgid: 70 SMS-i kohta</string>
+    <string name="messages_composer_bytes">%1$d/%2$d baiti</string>
+    <string name="messages_composer_too_long">Selle liini jaoks liiga pikk</string>
+    <string name="messages_composer_picture">saadetakse ühe pildisõnumina</string>
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
     <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>

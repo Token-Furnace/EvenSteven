@@ -34,12 +34,12 @@ class ProviderSendHonestStatusSourcePinTest {
     fun deliverWithNoSourceFailsExplicitlyInsteadOfDroppingSilently() {
         val source = readSource("ProviderMessageService.kt")
         val deliver = source
-            .substringAfter("private fun deliver(message: VoipMessage)")
+            .substringAfter("private fun deliver(message: VoipMessage, handOver: () -> Unit)")
             .substringBefore("private fun outgoing(message: VoipMessage)")
 
         assertTrue(
             "deliver must not silently return when the line has no source",
-            !deliver.contains("portOf(message.accountId) ?: return"),
+            !deliver.contains("portOf(message.accountId) ?: return", ignoreCase = true),
         )
         assertTrue(
             "deliver must surface an explicit FAILED status when no source remains",
@@ -49,6 +49,16 @@ class ProviderSendHonestStatusSourcePinTest {
             "the no-source failure must be logged by category, without content",
             deliver.contains("category=no_source"),
         )
+    }
+
+    /** UNKNOWN may have reached the peer: a double tap whose first try ends UNKNOWN must not send again. */
+    @Test
+    fun retryIsForFailedMessagesOnly() {
+        val retry = readSource("ProviderMessageService.kt")
+            .substringAfter("fun retry(messageId: String)")
+            .substringBefore("fun forget(")
+        assertTrue(retry.contains("message.status != VoipMessageStatus.FAILED) return@execute"))
+        assertFalse(retry.contains("VoipMessageStatus.UNKNOWN"))
     }
 
     @Test
