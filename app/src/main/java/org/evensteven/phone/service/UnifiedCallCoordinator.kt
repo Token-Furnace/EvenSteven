@@ -2351,8 +2351,12 @@ class UnifiedCallCoordinator(
             mediaHealth.resume(nowMs)
             mediaWatchdogPaused = false
         }
-        val sample = engine?.getCallStats(callKey)?.toMediaActivitySample()
+        val snapshot = engine?.getCallStats(callKey)
+        val sample = snapshot?.toMediaActivitySample()
         val state = mediaHealth.onSample(nowMs, sample)
+        // #831 G1: one sampler line per tick through the existing MediaHealthMonitor
+        // log surface (onSipLog, same gating as the sip_media_* state lines).
+        onSipLog(mediaHealth.onDebugSnapshot(snapshot).render())
         if (state != mediaLastState) {
             when (state) {
                 MediaHealthState.MEDIA_INTERRUPTED -> onSipLog("sip_media_interrupted")

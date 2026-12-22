@@ -1892,6 +1892,11 @@ class LinphoneEngine(
             } else {
                 null
             }
+            // #831 G1 uplink debug figure: javap-verified 5.4.129 APIs
+            // (Core.isMicEnabled, Call.getMicrophoneMuted). Each read is
+            // isolated so an SDK throw leaves that flag null, not the snapshot.
+            val micEnabled = runCatching { core.isMicEnabled }.getOrNull()
+            val microphoneMuted = runCatching { call.microphoneMuted }.getOrNull()
             val enc = fromLinphoneEncryption(params?.mediaEncryption)
             val srtpSuite = audio?.srtpSuite?.name.orEmpty()
             val encText = when {
@@ -1943,7 +1948,10 @@ class LinphoneEngine(
                 ),
                 cameraFacing = LinphoneStatsMapping.cameraFacing(cameraDevice),
                 cameraWidth = previewSize?.first,
-                cameraHeight = previewSize?.second
+                cameraHeight = previewSize?.second,
+                // #831 G1 mic flags (pinned 5.4.129; null on SDK throw).
+                micEnabled = micEnabled,
+                microphoneMuted = microphoneMuted
             )
         }.getOrNull()
     }
