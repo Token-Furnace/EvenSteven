@@ -88,8 +88,14 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     init {
         openStore()
-        reconcileInterruptedSipSends()
-        refreshConversations()
+        try {
+            reconcileInterruptedSipSends()
+            refreshConversations()
+        } catch (e: Exception) {
+            // Opening reads no message page, so damage can surface here. This runs in
+            // Application.onCreate: refuse the store instead of crashing every launch.
+            disable(e)
+        }
         if (dao != null) LegacyVoipStoreCleanup.wipeIfPresent(appContext)
     }
 
@@ -109,11 +115,17 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 dao = result.database.voipMessageDao()
             }
             is MessagesOpenResult.Quarantined -> quarantine(result.reason)
-            is MessagesOpenResult.Unavailable -> {
-                _storeState.value = VoipMessageStoreState.UNAVAILABLE
-                Log.w(TAG, "message store unavailable type=${result.cause.javaClass.simpleName}")
-            }
+            is MessagesOpenResult.Unavailable -> disable(result.cause)
         }
+    }
+
+    /** Closes the store for this process; files stay where they are. */
+    private fun disable(cause: Throwable) {
+        runCatching { database?.close() }
+        database = null
+        dao = null
+        _storeState.value = VoipMessageStoreState.UNAVAILABLE
+        Log.w(TAG, "message store unavailable type=${cause.javaClass.simpleName}")
     }
 
     private fun quarantine(reason: String) {

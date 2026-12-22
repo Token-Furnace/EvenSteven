@@ -280,6 +280,7 @@
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
     <string name="msg_err_too_large">內容過長或過大，無法透過此線路傳送</string>
+    <string name="msg_err_store_unavailable">訊息未傳送：無法使用訊息儲存空間</string>
     <string name="msgserver_title">圖片和長短訊</string>
     <string name="msgserver_off">關閉：此線路只能接收短訊息</string>
     <string name="msgserver_on">已開啟，經 %1$s</string>

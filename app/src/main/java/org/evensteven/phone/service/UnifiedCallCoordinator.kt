@@ -1880,6 +1880,11 @@ class UnifiedCallCoordinator(
         val usableAccount = account!!
         val registeredStatus = status!!
 
+        // A text that cannot be saved would leave with no row and no visible outcome.
+        if (voipMessageRepository?.isWritable == false) {
+            return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
+        }
+
         // Issue #42: what does not fit one SMS leaves through the line's
         // provider service (if it has one), the same for every SIP engine.
         when (ProviderSendPolicy.choose(cleanTarget, cleanBody, emptyList(), providerMessages?.isReady(accountId) == true)) {
@@ -1943,6 +1948,10 @@ class UnifiedCallCoordinator(
         displayName: String,
         pictures: List<ProviderMedia>
     ): VoipMessageSendResult {
+        // A text that cannot be saved would leave with no row and no visible outcome.
+        if (voipMessageRepository?.isWritable == false) {
+            return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
+        }
         val remote = NanpNumber.sameContact(
             VoipMessageRepository.canonicalizeRemoteAddress(target, account.domain),
             voipMessageRepository?.remoteAddresses(account.id).orEmpty()
