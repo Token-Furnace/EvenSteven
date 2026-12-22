@@ -186,8 +186,20 @@ internal object MmsLive {
         val http = i.getIntExtra("android.telephony.extra.MMS_HTTP_STATUS", 0); val ok = code == Activity.RESULT_OK
         try { when (i.action) {
             "org.evensteven.phone.MMS_SENT" -> {
-                val st = MmsWire.sendStatus(i.getByteArrayExtra(SmsManager.EXTRA_MMS_DATA)); val good = ok && (st == 0x80 || st < 0)
-                log("SEND category=${if (good) "sent" else "failed"} code=$code http=$http status=$st"); box(c, row, if (good) Telephony.Mms.MESSAGE_BOX_SENT else Telephony.Mms.MESSAGE_BOX_FAILED)
+                val st = MmsWire.sendStatus(i.getByteArrayExtra(SmsManager.EXTRA_MMS_DATA))
+                val outcome = MmsWire.sendOutcome(ok, st)
+                val category = when (outcome) {
+                    MmsWire.SendOutcome.ACCEPTED -> "sent"
+                    MmsWire.SendOutcome.UNCONFIRMED -> "unconfirmed"
+                    MmsWire.SendOutcome.FAILED -> "failed"
+                }
+                log("SEND category=$category code=$code http=$http status=$st")
+                when (outcome) {
+                    MmsWire.SendOutcome.ACCEPTED -> box(c, row, Telephony.Mms.MESSAGE_BOX_SENT, respSt = st)
+                    // Negative resp_st is written only here, so ok=false negatives never reach the column.
+                    MmsWire.SendOutcome.UNCONFIRMED -> box(c, row, Telephony.Mms.MESSAGE_BOX_FAILED, respSt = st)
+                    MmsWire.SendOutcome.FAILED -> box(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+                }
             }
             "org.evensteven.phone.MMS_FETCHED" -> {
                 fetching.remove(row)
@@ -209,7 +221,22 @@ internal object MmsLive {
         } } finally { f.delete(); quiet.remove(row) }
     }
 
-    private fun box(c: Context, row: Long, b: Int) { if (row >= 0) c.contentResolver.update(ContentUris.withAppendedId(MMS, row), ContentValues().apply { put("msg_box", b) }, null, null) }
+    private fun box(c: Context, row: Long, b: Int, respSt: Int? = null) {
+        if (row < 0) return
+        val values = ContentValues().apply {
+            put("msg_box", b)
+            if (respSt != null) put(Telephony.BaseMmsColumns.RESPONSE_STATUS, respSt)
+        }
+        try {
+            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), values, null, null)
+        } catch (e: Exception) {
+            if (respSt == null) throw e
+            // A provider without the resp_st column must degrade to the plain
+            // msg_box write instead of crashing MmsResultReceiver.
+            log("SEND category=resp_st_write_failed ${e.javaClass.simpleName}")
+            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), ContentValues().apply { put("msg_box", b) }, null, null)
+        }
+    }
     private fun store(c: Context, sub: Int, box: Int, type: Int, tid: String, loc: String?, from: String?, to: List<String>, parts: List<MmsWire.Part>): Long = runCatching {
         val peers = (if (from != null) listOf(from) else to).toSet()
         val id = ContentUris.parseId(c.contentResolver.insert(MMS, ContentValues().apply {
@@ -231,14 +258,15 @@ internal object MmsLive {
         // #609 follow-up: _id insert-order PRIMARY DESC keeps the newest
         // inserted rows inside the LIMIT-40 merge cap under clock jumps; wall
         // date stays display-only (rows carry dateMs for display).
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read"), "m_type IN (128,130,132)", null, "_id DESC LIMIT 40")?.use { q -> buildList {
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), "m_type IN (128,130,132)", null, "_id DESC LIMIT 40")?.use { q -> buildList {
             while (q.moveToNext()) {
                 val id = q.getLong(0); val box = q.getInt(3); val want = if (box == 1) 137 else 151; var text = ""; var pic = 0L
                 val peers = c.contentResolver.query(Uri.parse("content://mms/$id/addr"), arrayOf("address", "type"), "type=$want", null, null)?.use { a -> buildList { while (a.moveToNext()) add(a.getString(0)) } }.orEmpty()
                 c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0) else if (t == "text/plain") text += p.getString(2).orEmpty() } }
                 if (q.getInt(4) == 130) text = c.getString(R.string.messages_mms_picture_not_downloaded)
                 val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:$pic"
-                if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, q.getInt(1), peers.joinToString(";"), text, q.getLong(2) * 1000, box, q.getInt(5) != 0, externalId = extId))
+                val respSt: Int? = if (q.isNull(6)) null else q.getInt(6)
+                if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, q.getInt(1), peers.joinToString(";"), text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
             }
         } }.orEmpty()
     }.getOrElse { log("ROWS category=${it.javaClass.simpleName}"); emptyList() }

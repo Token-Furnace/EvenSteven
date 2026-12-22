@@ -59,6 +59,18 @@ class AndroidSmsSender(
     override val subscriptionId: Int,
     private val destinationAddress: String,
     private val onDelivered: (OutgoingSmsPartId) -> Unit = {},
+    /** Carrier SENT broadcast accepted the part (issue #41 late-report gate wiring). */
+    private val onSentReport: (OutgoingSmsPartId) -> Unit = {},
+    /** Carrier SENT broadcast definitively refused the part. */
+    private val onSentRefusedReport: (OutgoingSmsPartId) -> Unit = {},
+    /** Carrier DELIVERED broadcast reported delivery failed. */
+    private val onDeliveryFailedReport: (OutgoingSmsPartId) -> Unit = {},
+    /**
+     * Carrier DELIVERED broadcast accepted the part after its pending entry
+     * was already gone (close() cleared it, or an earlier DELIVERED removed
+     * it): state reconciliation without the [onDelivered] side effects.
+     */
+    private val onLateDeliveredReport: (OutgoingSmsPartId) -> Unit = {},
     private val sentTimeoutMs: Long = DEFAULT_SENT_TIMEOUT_MS,
     /** All parts of the one message this sender carries; more than one = one concatenated SMS. */
     private val multipartBodies: List<String> = emptyList(),
@@ -92,27 +104,58 @@ class AndroidSmsSender(
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(receivedContext: Context?, intent: Intent?) {
             val key = intent?.getStringExtra(EXTRA_PART_ID) ?: return
-            val pendingPart = pending[key] ?: return
-            when (intent.action) {
+            val action = intent.action ?: return
+            // The report routes to the carrier-SMS state machine by part id
+            // even when its pending entry is gone (late after close(), or
+            // after an earlier DELIVERED removed it): #474 unknown-part
+            // semantics decide truthfully instead of dropping the report.
+            val partId = parsePartKey(key) ?: return
+            val pendingPart = pending[key]
+            // A DELIVERED report removes the pending entry before the part's
+            // SENT report may arrive (reordered callbacks), so the latch and
+            // result live on until close() through [multipartEntries].
+            val latchPart = pendingPart ?: multipartEntries[key]
+            when (action) {
                 SENT_ACTION -> {
-                    pendingPart.result.set(smsSentResultForCode(resultCode))
-                    pendingPart.latch.countDown()
+                    latchPart?.let {
+                        it.result.set(smsSentResultForCode(resultCode))
+                        it.latch.countDown()
+                    }
+                    val callback =
+                        if (resultCode == Activity.RESULT_OK) onSentReport else onSentRefusedReport
+                    submitDeliveredCallback(deliveryExecutor, partId, callback)
                 }
                 DELIVERED_ACTION -> {
                     if (resultCode == Activity.RESULT_OK) {
-                        submitDeliveredCallback(
-                            deliveryExecutor,
-                            pendingPart.partId,
-                            onDelivered,
-                        )
+                        if (pendingPart != null) {
+                            submitDeliveredCallback(
+                                deliveryExecutor,
+                                pendingPart.partId,
+                                onDelivered,
+                            )
+                        } else {
+                            // Pending entry gone: reconcile state truthfully
+                            // without re-running the [onDelivered] side effects
+                            // (an already-delivered duplicate must not double-count).
+                            submitDeliveredCallback(
+                                deliveryExecutor,
+                                partId,
+                                onLateDeliveredReport,
+                            )
+                        }
                     } else {
                         // The carrier reports delivery failed: record the
                         // category instead of silently dropping it — the
                         // part otherwise reads as SENT awaiting delivery
                         // forever with no trace of the failure.
                         runCatching {
-                            log("SMS_DELIVERED category=delivery_failed part=${pendingPart.partId.partIndex}")
+                            log("SMS_DELIVERED category=delivery_failed part=${partId.partIndex}")
                         }
+                        submitDeliveredCallback(
+                            deliveryExecutor,
+                            partId,
+                            onDeliveryFailedReport,
+                        )
                     }
                     pending.remove(key)
                 }
@@ -129,6 +172,10 @@ class AndroidSmsSender(
         if (multipartBodies.size > 1) return sendAsMultipart(manager, part, key)
         val entry = PendingPart(part.id, CountDownLatch(1), AtomicReference(SmsSendResult.Uncertain))
         pending[key] = entry
+        // Kept beside [pending] so a DELIVERED report that removes the pending
+        // entry before this part's SENT report arrives (reordered callbacks)
+        // still releases the sent latch instead of timing out.
+        multipartEntries[key] = entry
         val sentIntent = Intent(SENT_ACTION).apply {
             setPackage(appContext.packageName)
             putExtra(EXTRA_PART_ID, key)
@@ -209,9 +256,14 @@ class AndroidSmsSender(
         if (registered.getAndSet(false)) {
             runCatching { appContext.unregisterReceiver(receiver) }
         }
+        // No new broadcasts after the unregister above, but reports already
+        // queued on the delivery executor must surface before close()
+        // returns: a late report inside the delivery window is the bug this
+        // sender exists to keep, so drain (never drop) what was accepted.
+        deliveryExecutor.shutdown()
+        runCatching { deliveryExecutor.awaitTermination(2, TimeUnit.SECONDS) }
         pending.clear()
         multipartEntries.clear()
-        deliveryExecutor.shutdown()
     }
 
     private fun ensureReceiverRegistered() {
