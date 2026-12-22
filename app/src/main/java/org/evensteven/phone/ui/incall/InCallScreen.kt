@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.incall
 
+import org.evensteven.phone.ui.CappedFontScale
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
@@ -1099,14 +1100,16 @@ internal fun PixelInCallScreen(
                         ) {
                             Icon(Icons.Rounded.CallEnd, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.decline),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            CappedFontScale {
+                                Text(
+                                    stringResource(R.string.decline),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         Button(
@@ -1127,14 +1130,16 @@ internal fun PixelInCallScreen(
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.answer),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            CappedFontScale {
+                                Text(
+                                    stringResource(R.string.answer),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

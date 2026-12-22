@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.dialpad
 
+import org.evensteven.phone.ui.CappedFontScale
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.view.HapticFeedbackConstants
@@ -318,158 +319,160 @@ fun DialpadSheet(
 
             // Number display & 3x4 T9 Keypad forced LTR so phone digits and 1-2-3 never reverse in RTL locales
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Balancing spacer keeps dialed digits centered
-                    if (number.isNotEmpty()) {
-                        Spacer(Modifier.width(44.dp))
-                    }
-                    if (keyboardMode) {
-                        BasicTextField(
-                            value = number,
-                            onValueChange = { number = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.displaySmall.copy(
-                                fontSize = if (number.length > 12) 22.sp else 28.sp,
-                                fontWeight = FontWeight.Normal,
-                                textDirection = TextDirection.Ltr,
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Go,
-                                autoCorrectEnabled = false,
-                                capitalization = KeyboardCapitalization.None
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onGo = { execute(decideKeyboardGoCall(currentActionInput())) }
-                            ),
-                            decorationBox = { innerTextField ->
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (number.isEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.enter_number_or_sip),
-                                            style = MaterialTheme.typography.displaySmall.copy(
-                                                fontSize = 20.sp,
-                                                fontWeight = FontWeight.Normal,
-                                                // Localized hint text itself: follow its own
-                                                // first-strong direction, unlike the digits (#9).
-                                                textDirection = TextDirection.Content
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                CappedFontScale {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(60.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Balancing spacer keeps dialed digits centered
+                        if (number.isNotEmpty()) {
+                            Spacer(Modifier.width(44.dp))
+                        }
+                        if (keyboardMode) {
+                            BasicTextField(
+                                value = number,
+                                onValueChange = { number = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = if (number.length > 12) 22.sp else 28.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    textDirection = TextDirection.Ltr,
+                                    textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Go,
+                                    autoCorrectEnabled = false,
+                                    capitalization = KeyboardCapitalization.None
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onGo = { execute(decideKeyboardGoCall(currentActionInput())) }
+                                ),
+                                decorationBox = { innerTextField ->
                                     Box(
                                         modifier = Modifier.fillMaxWidth(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        innerTextField()
+                                        if (number.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.enter_number_or_sip),
+                                                style = MaterialTheme.typography.displaySmall.copy(
+                                                    fontSize = 20.sp,
+                                                    fontWeight = FontWeight.Normal,
+                                                    // Localized hint text itself: follow its own
+                                                    // first-strong direction, unlike the digits (#9).
+                                                    textDirection = TextDirection.Content
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            innerTextField()
+                                        }
                                     }
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(focusRequester)
-                                .testTag(TAG_DIALPAD_NUMBER_FIELD)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(numberScrollState),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = number.ifEmpty { stringResource(R.string.enter_number_or_sip) },
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontSize = when {
-                                        number.isEmpty() -> 20.sp
-                                        number.length > 16 -> 24.sp
-                                        number.length > 12 -> 28.sp
-                                        else -> 32.sp
-                                    },
-                                    fontWeight = FontWeight.Normal,
-                                    // Typed digits stay LTR-pinned; the empty
-                                    // localized hint follows its own direction.
-                                    textDirection = if (number.isEmpty()) {
-                                        TextDirection.Content
-                                    } else {
-                                        TextDirection.Ltr
-                                    }
-                                ),
-                                color = if (number.isEmpty()) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
                                 },
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
-                                // T9 display is a Text, not the editable field:
-                                // catalog id dialpad_number_display (#505 defect 3).
-                                modifier = Modifier.testTag(TAG_DIALPAD_NUMBER_DISPLAY)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(focusRequester)
+                                    .testTag(TAG_DIALPAD_NUMBER_FIELD)
                             )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(numberScrollState),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = number.ifEmpty { stringResource(R.string.enter_number_or_sip) },
+                                    style = MaterialTheme.typography.displaySmall.copy(
+                                        fontSize = when {
+                                            number.isEmpty() -> 20.sp
+                                            number.length > 16 -> 24.sp
+                                            number.length > 12 -> 28.sp
+                                            else -> 32.sp
+                                        },
+                                        fontWeight = FontWeight.Normal,
+                                        // Typed digits stay LTR-pinned; the empty
+                                        // localized hint follows its own direction.
+                                        textDirection = if (number.isEmpty()) {
+                                            TextDirection.Content
+                                        } else {
+                                            TextDirection.Ltr
+                                        }
+                                    ),
+                                    color = if (number.isEmpty()) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    // T9 display is a Text, not the editable field:
+                                    // catalog id dialpad_number_display (#505 defect 3).
+                                    modifier = Modifier.testTag(TAG_DIALPAD_NUMBER_DISPLAY)
+                                )
+                            }
                         }
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable { keyboardMode = DialpadInput.toggleKeyboardMode(keyboardMode) }
-                            .testTag("dialpad_keyboard_mode_toggle")
-                            // After clickable: merges the Icon's contentDescription
-                            // into this clickable node instead of leaving it unlabeled (#8).
-                            .semantics(mergeDescendants = true) {}
-                    ) {
-                        Icon(
-                            imageVector = if (keyboardMode) Icons.Rounded.Dialpad else Icons.Rounded.Keyboard,
-                            contentDescription = stringResource(
-                                if (keyboardMode) R.string.dialpad_keypad_open
-                                else R.string.dialpad_keyboard_open
-                            ),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    if (number.isNotEmpty()) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
-                                .combinedClickable(
-                                    onClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        number = DialpadInput.backspace(number)
-                                    },
-                                    onLongClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                        number = ""
-                                    }
-                                )
-                                .testTag("dialpad_backspace")
-                                // Same merge fix as the toggle above (#8): the
-                                // backspace Icon CD must label this clickable node.
+                                .clickable { keyboardMode = DialpadInput.toggleKeyboardMode(keyboardMode) }
+                                .testTag("dialpad_keyboard_mode_toggle")
+                                // After clickable: merges the Icon's contentDescription
+                                // into this clickable node instead of leaving it unlabeled (#8).
                                 .semantics(mergeDescendants = true) {}
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Rounded.Backspace,
-                                contentDescription = stringResource(R.string.backspace),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                imageVector = if (keyboardMode) Icons.Rounded.Dialpad else Icons.Rounded.Keyboard,
+                                contentDescription = stringResource(
+                                    if (keyboardMode) R.string.dialpad_keypad_open
+                                    else R.string.dialpad_keyboard_open
+                                ),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
                             )
+                        }
+                        if (number.isNotEmpty()) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            number = DialpadInput.backspace(number)
+                                        },
+                                        onLongClick = {
+                                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                            number = ""
+                                        }
+                                    )
+                                    .testTag("dialpad_backspace")
+                                    // Same merge fix as the toggle above (#8): the
+                                    // backspace Icon CD must label this clickable node.
+                                    .semantics(mergeDescendants = true) {}
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Backspace,
+                                    contentDescription = stringResource(R.string.backspace),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
