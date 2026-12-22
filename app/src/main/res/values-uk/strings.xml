@@ -289,6 +289,17 @@
     <string name="messages_to_hint">SIP URI або номер (напр. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Повідомлення</string>
     <string name="messages_send">Надіслати</string>
+    <string name="messages_composer_characters">Символів: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Символів: %1$d, SMS: %2$d</item>
+        <item quantity="few">Символів: %1$d, SMS: %2$d</item>
+        <item quantity="many">Символів: %1$d, SMS: %2$d</item>
+        <item quantity="other">Символів: %1$d, SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Особливі символи: 70 на SMS</string>
+    <string name="messages_composer_bytes">Байтів: %1$d з %2$d</string>
+    <string name="messages_composer_too_long">Задовге для цієї лінії</string>
+    <string name="messages_composer_picture">надсилається одним повідомленням із зображенням</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
     <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>

@@ -277,6 +277,14 @@
     <string name="messages_to_hint">SIP URI 或号码（如 sip:100@pbx.local）</string>
     <string name="messages_input_hint">消息</string>
     <string name="messages_send">发送</string>
+    <string name="messages_composer_characters">%1$d 个字符</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="other">%1$d 个字符，将作为 %2$d 条短信发送</item>
+    </plurals>
+    <string name="messages_composer_special_characters">特殊字符：每条短信 70 个字符</string>
+    <string name="messages_composer_bytes">%1$d / %2$d 字节</string>
+    <string name="messages_composer_too_long">对此线路来说太长</string>
+    <string name="messages_composer_picture">作为一条图片消息发送</string>
     <string name="msg_err_invalid_target">请输入有效的 SIP URI 或号码</string>
     <string name="msg_err_empty_body">消息不能为空</string>
     <string name="msg_err_too_large">内容过长或过大，无法通过此线路发送</string>

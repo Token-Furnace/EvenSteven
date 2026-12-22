@@ -37,6 +37,8 @@ class ProviderMessageService(
 ) {
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "provider-messages").apply { isDaemon = true } }
 
+    private val sendAttemptLog = VoipMessageSendAttemptLog(repository)
+
     private val toldWake = HashMap<String, String>() // worker thread only
 
     private val portCache = HashMap<String, ProviderMessagePort?>()
@@ -52,6 +54,14 @@ class ProviderMessageService(
     }
 
     fun isReady(accountId: String): Boolean = cachedPortOf(accountId) != null
+
+    /** What this line can send with, for the composer's length hint; null without a provider source. */
+    fun lineOf(accountId: String): LineMessaging? = when (cachedPortOf(accountId)) {
+        null -> null
+        is VoipMsDualPort -> LineMessaging(token = true, relay = true)
+        is VoipMsDirectPort -> LineMessaging(token = true, relay = false)
+        else -> LineMessaging(token = false, relay = true)
+    }
 
     /** The line has a new source, or none: forget what the old one was told. */
     fun sourceChanged(accountId: String) = worker.execute {
@@ -110,6 +120,8 @@ class ProviderMessageService(
         worker.execute {
             val message = repository.getMessage(messageId) ?: return@execute
             if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@execute
+            // A user resend is a fresh attempt: drop any durable mark first.
+            sendAttemptLog.finished(messageId)
             // A cached port answers a repeat clientRef from its outcomes cache
             // without a second request, which would suppress this fresh attempt;
             // rebuild so the re-send actually leaves (ES738 F1).
@@ -157,7 +169,7 @@ class ProviderMessageService(
         if (port is VoipMsDirectPort && message.body.length > 160 && pictures.isEmpty()) {
             cachedRelayOf(message.accountId)?.let { port = it }
         }
-        ProviderMessageSync(port, Store(message.accountId)).deliver(outgoing(message))
+        ProviderMessageSync(port, Store(message.accountId), sendAttemptLog).deliver(outgoing(message))
     }
 
     private fun outgoing(message: VoipMessage) = ProviderOutgoing(
@@ -174,7 +186,7 @@ class ProviderMessageService(
                 val port = cachedPortOf(accountId) ?: return@runCatching
                 val endpoint = wakeEndpoint()
                 if (toldWake[accountId] != endpoint && port.wakeAt(endpoint)) toldWake[accountId] = endpoint
-                val result = ProviderMessageSync(port, Store(accountId)).run()
+                val result = ProviderMessageSync(port, Store(accountId), sendAttemptLog).run()
                 result.unavailable?.let { log("provider messages unavailable: $it") }
                 result.added.forEach { added -> repository.getMessage(incomingId(accountId, added.providerId))?.let(onIncoming) }
             }.onFailure { log("provider messages sync failed: ${it.javaClass.simpleName}") }
@@ -209,7 +221,8 @@ class ProviderMessageService(
         override fun status(clientRef: String) =
             repository.getMessage(clientRef)?.takeIf { it.accountId == accountId && isOutgoing(it.id) }?.status
 
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) = repository.updateStatus(clientRef, status)
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) =
+            repository.updateStatus(clientRef, status, errorDetail)
 
         override fun unanswered() =
             repository.getMessagesByStatus(accountId, VoipMessageStatus.SENDING).filter { isOutgoing(it.id) }.map(::outgoing)

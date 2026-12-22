@@ -117,7 +117,11 @@ fun MessageThreadSheet(
         threadState = reduceThreadUiState(threadState, ThreadUiEvent.IsOnlineChanged(online))
     }
     // Render with the freshly computed availability (same value the effect stores).
-    val effectiveState = threadState.copy(isOnline = online)
+    val effectiveState = threadState.copy(
+        isOnline = online,
+        peer = conversation.remoteAddress,
+        line = if (isCarrier) null else app.providerMessages.lineOf(conversation.accountId)
+    )
 
     // Counter-join receive presentation (#747): SIP threads render the joiner
     // presentation of the stored rows (joined set -> one bubble at piece 1,
@@ -247,6 +251,7 @@ fun MessageThreadSheet(
                                 context, sub, conversation.remoteAddress, picked, words,
                             )
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                                 if (sent) {
                                     threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
                                 } else {
@@ -256,10 +261,13 @@ fun MessageThreadSheet(
                                 }
                             }
                         }.start()
+                    } else {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                     }
                 }
                 androidx.compose.material3.TextButton(
                     onClick = {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(true))
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
                                 androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
@@ -289,11 +297,15 @@ fun MessageThreadSheet(
                                 threadState,
                                 ThreadUiEvent.SendOutcomeReceived(outcome = res.toSendOutcome(), clearDraftOnSuccess = true),
                             )
+                            threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                         }
+                    } else {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                     }
                 }
                 androidx.compose.material3.TextButton(
                     onClick = {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(true))
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
                                 androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
