@@ -19,21 +19,19 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * #833 slice b job D (adapted to the landed contract + Steve+Shri layout):
- * Compose UI tests for [CallFailureDialog]. Agreed layout: main line = reason
- * text EXACTLY as reported; small line under = the code; Retry neutral copy
- * where retryAdvice retryNow/retry-later, close otherwise; b-fix3 s20 retest
- * defect 3: the message STAYS until the user closes it - every auto-dismiss
- * path killed, no timer (Close/back invoke onDismiss only, never onRetry);
- * tappable while shown; NEVER auto-redial (Close/back invoke onDismiss only,
- * never onRetry).
+ * #833 slice b-fix3: Compose UI tests for [CallFailureDialog] per the Shri
+ * recorded dispositions (board a0f3468f): main line = reason text EXACTLY as
+ * reported; small line under = the code; Close only - NO Retry button on the
+ * first fix ("Call again" is a later step, pending Shri ruling); b-fix3 s20
+ * retest defect 3: the message STAYS until the user closes it - every
+ * auto-dismiss path killed, no timer (Close/back invoke onDismiss only,
+ * never auto-redial); tappable while shown.
  *
  * Control-evidence spot-check expectations folded (stay validation-only, no
- * live calls): busy-class verdict (retry-later far-end) gets the dialog same
- * treatment incl. Retry; decline 603 / unavailable 480 remote class neutral
- * title never local strict-routing wording and never duplicating the main line
- * (#816 b-fix3) with Close tappable; local-hangup LOCAL stays silent at the
- * wiring side (verdict routing, not this composable).
+ * live calls): decline 603 / unavailable 480 remote class neutral title never
+ * local strict-routing wording and never duplicating the main line (#816
+ * b-fix3) with Close tappable; local-hangup LOCAL stays silent at the wiring
+ * side (verdict routing, not this composable).
  */
 @RunWith(AndroidJUnit4::class)
 class CallFailureDialogTest {
@@ -48,7 +46,6 @@ class CallFailureDialogTest {
 
     private fun setDialog(
         verdict: FailureVerdict,
-        onRetry: () -> Unit = {},
         onDismiss: () -> Unit = {},
     ) {
         composeRule.setContent {
@@ -56,7 +53,6 @@ class CallFailureDialogTest {
                 Surface {
                     CallFailureDialog(
                         verdict = verdict,
-                        onRetry = onRetry,
                         onDismiss = onDismiss,
                     )
                 }
@@ -67,12 +63,11 @@ class CallFailureDialogTest {
     private fun failure(
         message: String = "Call could not be completed.",
         code: String = "",
-        retry: RetryAdvice = RetryAdvice.doNotRetry,
         blame: FailureBlame = FailureBlame.none,
     ) = FailureVerdict(
         plainMessage = message,
         exactCode = code,
-        retryAdvice = retry,
+        retryAdvice = RetryAdvice.doNotRetry,
         blame = blame,
         rawChainEcho = "",
     )
@@ -87,9 +82,7 @@ class CallFailureDialogTest {
         val msg = "603 Decline"
         setDialog(failure(message = msg, blame = FailureBlame.farEnd))
         composeRule.onNodeWithText(msg).assertIsDisplayed()
-        // remote class must never show the local strict-routing wording as headline
         assertEquals(0, nodeCount(str(R.string.route_error_title)))
-        // b-fix3 s20 retest defect 1: blame-driven title must NOT duplicate main
         assertEquals("title must not duplicate the main line", 1, nodeCount(msg))
         composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
@@ -144,116 +137,64 @@ class CallFailureDialogTest {
 
     @Test
     fun closeButton_existsAlways() {
-        setDialog(failure(retry = RetryAdvice.doNotRetry))
-        composeRule.onNodeWithText(str(R.string.close)).assertIsDisplayed()
-    }
-
-    // ---- Retry gating (canRetry pattern: definitive retryable advice only) ----
-
-    @Test
-    fun retryPresent_whenRetryNow() {
-        setDialog(failure(retry = RetryAdvice.retryNow))
-        composeRule.onNodeWithText(str(R.string.retry_button)).assertIsDisplayed()
-    }
-
-    @Test
-    fun retryPresent_whenRetryLater_busyClassSameTreatment() {
-        // #815 control fold: busy-class verdict (retry-later) gets the dialog
-        // same treatment as every failure, Retry offered where advice allows.
-        setDialog(failure(retry = RetryAdvice.retryLater, blame = FailureBlame.farEnd))
-        composeRule.onNodeWithText(str(R.string.retry_button)).assertIsDisplayed()
-    }
-
-    @Test
-    fun retryAbsent_whenDoNotRetry_declineClassCloseOnly() {
-        setDialog(failure(retry = RetryAdvice.doNotRetry, blame = FailureBlame.farEnd))
-        assertEquals("Retry must be absent for doNotRetry", 0, nodeCount(str(R.string.retry_button)))
+        setDialog(failure())
         composeRule.onNodeWithText(str(R.string.close)).assertIsDisplayed()
     }
 
     @Test
-    fun retryAbsent_whenUnknown_neverExposesUncertainRetry() {
-        setDialog(failure(retry = RetryAdvice.unknown))
-        assertEquals("Retry must be absent for unknown", 0, nodeCount(str(R.string.retry_button)))
+    fun retryButton_absent_ShriNoRetryFirstFix() {
+        setDialog(failure())
+        assertEquals("NO Retry button on the first fix (Shri recorded)", 0, nodeCount(str(R.string.retry_button)))
     }
 
-    // ---- Retry-where-allowed: user-initiated exactly once, dismisses ----
+    // ---- b-fix3 red-on-old-code behavioural pins ----
 
     @Test
-    fun retryNow_click_invokesOnRetryOnceAndDismisses() {
-        var retries = 0
+    fun redOnOldCode_486busy_reasonMainCodeOnceTitleNoDuplicate() {
+        val msg = "Busy Here"
+        val code = "SIP 486"
+        setDialog(failure(message = msg, code = code, blame = FailureBlame.farEnd))
+        composeRule.onNodeWithText(msg).assertIsDisplayed()
+        assertEquals("code must appear exactly once", 1, nodeCount(code))
+        assertEquals("reason must not duplicate into title", 1, nodeCount(msg))
+        assertEquals("remote class never local strict-routing wording", 0, nodeCount(str(R.string.route_error_title)))
+        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
+    }
+
+    @Test
+    fun redOnOldCode_noAutoClose_staysUntilUserCloses() {
         var dismisses = 0
         setDialog(
-            verdict = failure(retry = RetryAdvice.retryNow),
-            onRetry = { retries++ },
+            verdict = failure(),
             onDismiss = { dismisses++ },
         )
-        composeRule.onNodeWithText(str(R.string.retry_button)).performClick()
         composeRule.waitForIdle()
-        assertEquals("onRetry must fire exactly once", 1, retries)
-        assertEquals("dialog must dismiss on retry", 1, dismisses)
+        composeRule.onNodeWithText(str(R.string.close)).assertIsDisplayed()
+        assertEquals("must stay until user closes (no auto-dismiss)", 0, dismisses)
+        composeRule.onNodeWithText(str(R.string.close)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("close dismisses once", 1, dismisses)
     }
 
-    @Test
-    fun retryLater_click_invokesOnRetryOnceAndDismisses() {
-        var retries = 0
-        var dismisses = 0
-        setDialog(
-            verdict = failure(retry = RetryAdvice.retryLater),
-            onRetry = { retries++ },
-            onDismiss = { dismisses++ },
-        )
-        composeRule.onNodeWithText(str(R.string.retry_button)).performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, retries)
-        assertEquals(1, dismisses)
-    }
+    // ---- dismiss semantics ----
 
     @Test
-    fun doNotRetry_closeOnly_onRetryNeverInvoked() {
-        var retries = 0
+    fun close_click_invokesOnDismissOnce_noAutoRedial() {
         var dismisses = 0
         setDialog(
-            verdict = failure(retry = RetryAdvice.doNotRetry),
-            onRetry = { retries++ },
+            verdict = failure(),
             onDismiss = { dismisses++ },
         )
         composeRule.onNodeWithText(str(R.string.close)).performClick()
         composeRule.waitForIdle()
-        assertEquals("onRetry must never fire for doNotRetry", 0, retries)
         assertEquals("close must dismiss once", 1, dismisses)
     }
 
-    // ---- b-fix3 s20 retest defect 3: stays until close, every auto-dismiss path killed ----
-
     @Test
-    fun staysUntilClose_noAutoDismiss_onDismissOnce_noRetry() {
-        var retries = 0
+    fun backDismiss_onDismissRequest_only_noAutoRedial() {
         var dismisses = 0
         setDialog(
-            verdict = failure(retry = RetryAdvice.retryNow),
-            onRetry = { retries++ },
-            onDismiss = { dismisses++ },
-        )
-        composeRule.waitForIdle()
-        // message stays until the user closes it: still displayed after idle
-        composeRule.onNodeWithText(str(R.string.close)).assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.retry_button)).assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.close)).performClick()
-        composeRule.waitForIdle()
-        assertEquals("close must invoke onDismiss once", 1, dismisses)
-        assertEquals("close must NEVER invoke onRetry", 0, retries)
-    }
-
-    // ---- no-auto-redial on dismiss/close ----
-
-    @Test
-    fun backDismiss_onDismissRequest_only_noRetry() {
-        var retries = 0
-        var dismisses = 0
-        setDialog(
-            verdict = failure(retry = RetryAdvice.retryNow),
-            onRetry = { retries++ },
+            verdict = failure(),
             onDismiss = { dismisses++ },
         )
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
@@ -261,41 +202,18 @@ class CallFailureDialogTest {
         composeRule.waitForIdle()
         composeRule.waitForIdle()
         assertEquals("back must dismiss once", 1, dismisses)
-        assertEquals("back must NEVER retry", 0, retries)
-    }
-
-    // ---- tappable while shown ----
-
-    @Test
-    fun earlyRetryClick_beforeAutoDismissStillInvokesOnRetry() {
-        var retries = 0
-        var dismisses = 0
-        setDialog(
-            verdict = failure(retry = RetryAdvice.retryNow),
-            autoDismissMillis = 250L,
-            onRetry = { retries++ },
-            onDismiss = { dismisses++ },
-        )
-        composeRule.onNodeWithText(str(R.string.retry_button)).performClick()
-        composeRule.waitForIdle()
-        assertEquals("early Retry must invoke onRetry once", 1, retries)
-        assertEquals("early Retry must dismiss", 1, dismisses)
     }
 
     @Test
-    fun retryAndClose_bothTappableWhileShown_whenRetryAllowed() {
-        var retries = 0
+    fun closeTappableWhileShown() {
         var dismisses = 0
         setDialog(
-            verdict = failure(retry = RetryAdvice.retryNow),
-            onRetry = { retries++ },
+            verdict = failure(),
             onDismiss = { dismisses++ },
         )
-        composeRule.onNodeWithText(str(R.string.retry_button)).assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.close)).assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.close)).performClick()
         composeRule.waitForIdle()
-        assertEquals("close must not retry", 0, retries)
         assertEquals("close must dismiss", 1, dismisses)
     }
 }

@@ -71,19 +71,16 @@ class CallFailureSurfaceWiringTest {
         assertTrue("exact signature",
             stub.contains("fun CallFailureDialog(") &&
                 stub.contains("verdict: FailureVerdict") &&
-                stub.contains("onRetry: () -> Unit") &&
                 stub.contains("onDismiss: () -> Unit"))
         assertTrue("main line plainMessage", stub.contains("verdict.plainMessage"))
         assertTrue("code small line exactCode when notBlank", stub.contains("verdict.exactCode.isNotBlank()"))
         assertTrue("close always present", stub.contains("R.string.close"))
-        assertTrue("retry gated retryNow retryLater only",
-            stub.contains("RetryAdvice.retryNow") && stub.contains("RetryAdvice.retryLater"))
+        assertTrue("Shri NO Retry first fix: Retry affordance absent",
+            !stub.contains("retry_button"))
         assertTrue("b-fix3: every auto-dismiss path killed (no delay in the dialog)",
             !stub.contains("delay("))
-        assertTrue("retry click onRetry then onDismiss",
-            Regex("""onRetry\(\)\s*\n?\s*onDismiss\(\)""").containsMatchIn(stub))
-        assertTrue("dismiss guard once-only shape kept",
-            Regex("""if \(!dismissed\) \{\s*\n\s*dismissed = true\s*\n\s*onDismiss\(\)""").containsMatchIn(stub))
+        assertTrue("blame-driven title branches kept",
+            stub.contains("FailureBlame.phone, FailureBlame.app"))
     }
 
     @Test
@@ -101,7 +98,7 @@ class CallFailureSurfaceWiringTest {
 
     @Test
     fun shellPlan_hasShowCallFailure_field_and_plan_wiring() {
-        val plan = read("app/src/main/java/org/evensteven/phone/ui/MainShellFeatureBoundaries.kt")
+        val plan = read("ui/src/main/java/org/evensteven/phone/ui/MainShellFeatureBoundaries.kt")
         assertTrue("MainShellPlan.showCallFailure field",
             Regex("""val showCallFailure: Boolean""").containsMatchIn(plan))
         assertTrue("plan() takes failurePresent",
@@ -126,8 +123,6 @@ class CallFailureSurfaceWiringTest {
             main.contains("chainToFailureVerdict(chain)"))
         assertTrue("dismiss consumes svc-e slot once",
             main.contains("consumeLastCallFailure()"))
-        assertTrue("retry user-initiated only wiring",
-            main.contains("onRetry = { retryFailedCall() }"))
     }
 
     @Test
@@ -140,13 +135,45 @@ class CallFailureSurfaceWiringTest {
     }
 
     @Test
-    fun incallActivity_neverWiresFailureSlot_teardownCannotConsumeC4() {
+    fun bfix3_uccSuppressesOldStrictDialogForOutgoingSipFinalRejections() {
+        val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+        val start = ucc.indexOf("shouldSurfaceOutgoingRejection(info, reason, locallyEnded)")
+        assertTrue("shouldSurfaceOutgoingRejection branch present", start >= 0)
+        val window = ucc.substring(start, start + 1600)
+        assertTrue("rejection still logged codes-only",
+            window.contains("onSipLog(\"sip_invite_rejected code="))
+        assertTrue("old strict-routing dialog must NOT be set for outgoing SIP final rejections",
+            !window.contains("_lastStrictError.value = StrictErrorState("))
+    }
+
+    @Test
+    fun incallActivity_wiresFailureSlotMirroringStrictDialogOutsideGuard() {
         val incall = read("app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt")
-        assertTrue("InCallActivity must not consume the failure slot",
-            !incall.contains("consumeLastCallFailure"))
-        assertTrue("InCallActivity must not collect the failure slot",
-            !incall.contains("lastCallFailure.collectAsState"))
-        assertTrue("InCallActivity must not render the failure dialog",
-            !incall.contains("CallFailureDialog("))
+        val setContent = incall.substringAfter("setContent {").substringBefore("override fun onNewIntent")
+        assertTrue(
+            "InCallActivity must collect lastCallFailure inside setContent",
+            setContent.contains("app.callCoordinator.lastCallFailure.collectAsState()")
+        )
+        assertTrue(
+            "InCallActivity must render CallFailureDialog",
+            incall.contains("CallFailureDialog(")
+        )
+        assertTrue(
+            "dialog dismiss must consume the failure slot mirroring strict",
+            incall.contains("onDismiss = { app.callCoordinator.consumeLastCallFailure() }")
+        )
+        assertTrue(
+            "failure dialog gated failure-class only",
+            incall.contains("isFailureClass(callFailure)")
+        )
+        assertTrue(
+            "verdict composition reused",
+            incall.contains("chainToFailureVerdict(chain)")
+        )
+        val afterStrict = incall.substringAfter("StrictRouteErrorDialog(")
+        assertTrue(
+            "failure dialog block sits after the strict dialog block",
+            afterStrict.contains("CallFailureDialog(")
+        )
     }
 }

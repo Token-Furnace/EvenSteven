@@ -37,7 +37,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -230,10 +232,12 @@ private fun RecentRowItem(
     isSelected: Boolean,
     inSelectionMode: Boolean,
     multiLine: Boolean,
+    compact: Boolean = false,
     onToggleSelect: () -> Unit,
     onOpenCard: () -> Unit
 ) {
     val view = LocalView.current
+    val dateFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     var showLabelDialog by remember(rec.uniqueKey) { mutableStateOf(false) }
     val labelEligible = personalLabelEligible(rec)
     val personalLabel = recentPersonalLabel(rec)
@@ -334,6 +338,30 @@ private fun RecentRowItem(
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // #833 b-fix3 defect 4: Recents FAILED row shows the verbatim
+                    // reason (main line exactly as reported) plus the small code
+                    // line, same layout as the dialog; stays until the user acts
+                    // (rows persist; no auto-dismiss). Non-failed rows keep null.
+                    if (reasonMain != null) {
+                        Text(
+                            text = reasonMain,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (reasonCode != null) {
+                        Text(
+                            text = reasonCode,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Text(
                         text = timeWord,
                         style = MaterialTheme.typography.bodySmall,

@@ -2633,7 +2633,9 @@ class SipCallTransitionsTest {
     @Test
     fun shouldRedialAudioAfterVideoReject_onlyNeverConnectedOutgoingVideo488() {
         val video = sipCall(isVideoCall = true, connectedAtMs = 0L)
-        assertTrue(
+        // b-fix3 Shri disposition: NO automatic audio call after refused video
+        // (488 audio redial included), pending Steve OK - gate disabled false.
+        assertFalse(
             SipCallTransitions.shouldRedialAudioAfterVideoReject(
                 video, "SIP 488 Not Acceptable Here"
             )

@@ -274,6 +274,144 @@ class UnifiedCallLogRepository(
         }
     }
 
+    /**
+     * #834: persisted transcript of one call, or null when it has none. A
+     * synchronous SQLite read: callers must stay off the main thread (same
+     * contract as [labelFor]).
+     */
+    fun transcriptForCall(callId: Long): ClosedTranscript? {
+        val meta = runCatching {
+            readableDatabase.rawQuery(
+                "SELECT requested, actual, fallback_reason, evidence, rtf_summary," +
+                    " gap_count, segment_count, truncated FROM sip_call_transcript_meta" +
+                    " WHERE call_id = ? LIMIT 1",
+                arrayOf(callId.toString())
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                TranscriptMeta(
+                    requested = cursor.getString(0),
+                    actual = cursor.getString(1),
+                    fallbackReason = cursor.getString(2),
+                    evidence = cursor.getString(3),
+                    rtfSummary = cursor.getString(4),
+                    gapCount = cursor.getInt(5),
+                    segmentCount = cursor.getInt(6),
+                    truncated = cursor.getInt(7) != 0,
+                )
+            }
+        }.getOrNull() ?: return null
+        val segments = mutableListOf<CaptionSegment>()
+        runCatching {
+            readableDatabase.rawQuery(
+                "SELECT seq, direction, kind, text, t_ms, end_ms" +
+                    " FROM sip_call_transcript_segments WHERE call_id = ?" +
+                    " ORDER BY t_ms, seq",
+                arrayOf(callId.toString())
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val direction = runCatching { CaptionDirection.valueOf(cursor.getString(1)) }
+                        .getOrNull() ?: continue
+                    val kind = runCatching { CaptionKind.valueOf(cursor.getString(2)) }
+                        .getOrNull() ?: continue
+                    segments.add(
+                        CaptionSegment(
+                            seq = cursor.getLong(0),
+                            direction = direction,
+                            kind = kind,
+                            text = cursor.getString(3).orEmpty(),
+                            tMs = cursor.getLong(4),
+                            endMs = cursor.getLong(5),
+                        )
+                    )
+                }
+            }
+        }
+        return ClosedTranscript(segments = segments, meta = meta)
+    }
+
+    /**
+     * #834: idempotent lazy-create guard for a restored DB file that skipped
+     * onUpgrade (same pattern as assignMergedCallSeqs). No-op when the v5
+     * migration already created both tables.
+     */
+    private fun ensureTranscriptTables(db: SQLiteDatabase) {
+        db.execSQL(SIP_CALL_TRANSCRIPT_META_SCHEMA)
+        db.execSQL(SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
+    }
+
+    /**
+     * #834: meta + segments of one call. Caller owns the transaction.
+     */
+    private fun writeTranscriptRows(db: SQLiteDatabase, callId: Long, transcript: ClosedTranscript) {
+        ensureTranscriptTables(db)
+        val meta = transcript.meta.copy(segmentCount = transcript.segments.size)
+        val metaValues = ContentValues().apply {
+            put("call_id", callId)
+            put("requested", meta.requested)
+            put("actual", meta.actual)
+            put("fallback_reason", meta.fallbackReason)
+            put("evidence", meta.evidence)
+            put("rtf_summary", meta.rtfSummary)
+            put("gap_count", meta.gapCount)
+            put("segment_count", meta.segmentCount)
+            put("truncated", if (meta.truncated) 1 else 0)
+        }
+        db.insertWithOnConflict(
+            "sip_call_transcript_meta", null, metaValues, SQLiteDatabase.CONFLICT_REPLACE
+        )
+        for (segment in transcript.segments) {
+            val segmentValues = ContentValues().apply {
+                put("call_id", callId)
+                put("seq", segment.seq)
+                put("direction", segment.direction.name)
+                put("kind", segment.kind.name)
+                put("text", segment.text)
+                put("t_ms", segment.tMs)
+                put("end_ms", segment.endMs)
+            }
+            db.insertOrThrow("sip_call_transcript_segments", null, segmentValues)
+        }
+    }
+
+    /** #834: call ids with a transcript header; null when the read failed. */
+    private fun readTranscriptCallIds(): Set<Long>? = runCatching {
+        val ids = mutableSetOf<Long>()
+        readableDatabase.rawQuery(
+            "SELECT DISTINCT call_id FROM sip_call_transcript_meta",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) ids.add(cursor.getLong(0))
+        }
+        ids
+    }.getOrNull()
+
+    fun clearSipCallLogs() {
+        // Synchronous epoch bump: a transcript write scheduled before this
+        // point is rejected inside its transaction (DESIGN-C 3.3).
+        transcriptWriteGuard.bumpEpoch()
+        ioScope.launch {
+            historyWriteMutex.withLock {
+                val db = writableDatabase
+                db.beginTransaction()
+                try {
+                    ensureTranscriptTables(db)
+                    db.delete("sip_call_transcript_segments", null, null)
+                    db.delete("sip_call_transcript_meta", null, null)
+                    db.delete("sip_call_logs", null, null)
+                    db.delete(
+                        "merged_call_seq",
+                        "source = ?",
+                        arrayOf(MergedSeqOrdering.SOURCE_SIP_CALL),
+                    )
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            }
+            refreshAll()
+        }
+    }
+
     fun deleteCallRecord(record: UnifiedCallRecord) {
         deleteCallRecords(listOf(record))
     }
@@ -625,6 +763,63 @@ class UnifiedCallLogRepository(
     // ------------------------------------------------------------------
 
     /**
+     * #833 cellular failure persistence (b-fix3 defect 4 carry): stores the
+     * captured cause chain as captured so readSystemCellularLogs can annotate
+     * the matching outgoing system row. Annotation only: no refreshAll here
+     * (a refresh would re-read and re-annotate; the join is read-side only).
+     */
+    fun noteCallFailure(chain: org.evensteven.phone.sip.CauseChain) {
+        ioScope.launch {
+            ensureCallFailuresTable()
+            writableDatabase.insert(
+                "call_failures",
+                null,
+                ContentValues().apply {
+                    put("ended_at_ms", chain.endedAtMs)
+                    put("chain_json", chainJson(chain))
+                    // transport keeps its CELLULAR default.
+                }
+            )
+            writableDatabase.execSQL(CALL_FAILURES_TRIM)
+        }
+    }
+
+    private fun ensureCallFailuresTable() {
+        // Lazy-create guard for any database that reached this build without
+        // the table (e.g. a restored pre-#833 file); onCreate is the primary
+        // path for fresh databases, this is a no-op when the table exists.
+        writableDatabase.execSQL(CALL_FAILURES_SCHEMA)
+    }
+
+    /** Encodes the captured chain as compact JSON, nulls omitted, v=1. */
+    private fun chainJson(chain: org.evensteven.phone.sip.CauseChain): String = org.json.JSONObject().apply {
+        put("v", 1)
+        put("telecomCode", chain.telecomCode)
+        chain.telecomLabel?.let { put("telecomLabel", it) }
+        chain.telecomDescription?.let { put("telecomDescription", it) }
+        chain.telecomReason?.let { put("telecomReason", it) }
+        chain.telephonyCause?.let { put("telephonyCause", it) }
+        put("telephonyCauseDefaulted", chain.telephonyCauseDefaulted)
+        chain.preciseCause?.let { put("preciseCause", it) }
+        put("preciseCauseDefaulted", chain.preciseCauseDefaulted)
+        chain.imsCode?.let { put("imsCode", it) }
+        chain.imsExtra?.let { put("imsExtra", it) }
+        chain.imsExtraText?.let { put("imsExtraText", it) }
+        put("imsAbsent", chain.imsAbsent)
+        chain.sipStatus?.let { put("sipStatus", it) }
+        chain.sipReasonProtocol?.let { put("sipReasonProtocol", it) }
+        chain.sipReasonCause?.let { put("sipReasonCause", it) }
+        chain.sipReasonText?.let { put("sipReasonText", it) }
+        put("provisionalOnly", chain.provisionalOnly)
+        chain.classKey?.let { put("classKey", it) }
+        put("endedAtMs", chain.endedAtMs)
+        chain.lastProvisionalCodes?.let { put("lastProvisionalCodes", org.json.JSONArray(it)) }
+        put("waitDurationMs", chain.waitDurationMs)
+        chain.retryAdvice?.let { put("retryAdvice", it) }
+        chain.blame?.let { put("blame", it) }
+    }.toString()
+
+    /**
      * Annotates outgoing CELLULAR rows whose call end matches a stored
      * call_failures row inside the join window [rowDateMs - 120s, rowDateMs +
      * 60s] (call end ~ system row DATE). Never-connected (durationSec == 0)
@@ -889,16 +1084,19 @@ class UnifiedCallLogRepository(
          * 3 -> 4 creates the #609 merged_call_seq table (empty: existing
          * rows are seeded by the first refresh publication after upgrade),
          * and 4 -> 5 creates the #834 transcript tables (empty: rows arrive
-         * with calls recorded after the upgrade).
-         * and 4 -> 5 adds sip_call_logs.cause (nullable, default NULL: legacy
-         * rows decode cause NULL and callers are unchanged).
+         * with calls recorded after the upgrade) and adds sip_call_logs.cause
+         * (nullable, default NULL: legacy rows decode cause NULL and callers
+         * are unchanged).
          */
         internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
             1 to listOf(CALLER_LABELS_SCHEMA),
             2 to listOf(SIP_NAME_SOURCE_ALTER),
             3 to listOf(MERGED_CALL_SEQ_SCHEMA),
-            4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
-            4 to listOf(SIP_CAUSE_ALTER)
+            4 to listOf(
+                SIP_CALL_TRANSCRIPT_META_SCHEMA,
+                SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA,
+                SIP_CAUSE_ALTER
+            )
         )
 
     }

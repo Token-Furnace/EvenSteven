@@ -126,6 +126,7 @@ import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.phone.sip.VoipEngineListener
+import org.evensteven.phone.sip.isFailureClass
 import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
@@ -232,6 +233,10 @@ class UnifiedCallCoordinator(
             // One slot, process-lifetime most-recent; never cleared on new
             // call. Consumers order by endedAtMs.
             _lastCallFailure.value = chain
+            // #833 b-fix3 defect 4 carry one-liner: persist the captured chain
+            // so the read-side FAILED join annotates the outgoing system row
+            // (Recents FAILED row reason + code). Annotation only.
+            callLogRepository.noteCallFailure(chain)
         }
     )
 
@@ -3485,6 +3490,55 @@ class UnifiedCallCoordinator(
      * end (paths are exclusive; [gate] holds endSummaryTarget's gating
      * pattern captured before cleanup). Identity stays out of the chain.
      */
+    /** #833 carry: INVITE-start to now elapsed ms for the no-final class, 0L when untracked. */
+    private fun sipWaitMs(callKey: String): Long {
+        val tracking = sipProvisional[callKey] ?: return 0L
+        val inviteStart = tracking.inviteStartAtMs
+        if (inviteStart <= 0L) return 0L
+        val endedElapsed = SystemClock.elapsedRealtime()
+        return if (endedElapsed >= inviteStart) endedElapsed - inviteStart else 0L
+    }
+
+    /**
+     * #833 carry (b-fix3 defect 4): serializes the classification's failure
+     * snapshot (v=1, nulls omitted) into the SIP history row's cause column so
+     * the read-side decode ([CallFailureJoin.decodeFailureSnapshot]) restores
+     * [UnifiedCallRecord.failureFields]/[failureVerbatim] for the Recents
+     * FAILED row (reason main + code small, same layout as the dialog).
+     * Null when the call did not fail: legacy NULL cause rows decode exactly
+     * as before.
+     */
+    private fun failureSnapshotJson(
+        fields: org.evensteven.phone.model.CallFailureFields?,
+        verbatim: String?
+    ): String? {
+        val f = fields ?: return null
+        return org.json.JSONObject().apply {
+            put("v", 1)
+            put("telecomCode", f.telecomCode)
+            f.telecomLabel?.let { put("telecomLabel", it) }
+            f.telecomDescription?.let { put("telecomDescription", it) }
+            f.telecomReason?.let { put("telecomReason", it) }
+            f.telephonyCause?.let { put("telephonyCause", it) }
+            put("telephonyCauseDefaulted", f.telephonyCauseDefaulted)
+            f.preciseCause?.let { put("preciseCause", it) }
+            put("preciseCauseDefaulted", f.preciseCauseDefaulted)
+            f.imsCode?.let { put("imsCode", it) }
+            f.imsExtra?.let { put("imsExtra", it) }
+            f.imsExtraText?.let { put("imsExtraText", it) }
+            put("imsAbsent", f.imsAbsent)
+            f.sipStatus?.let { put("sipStatus", it) }
+            f.sipPhrase?.let { put("sipPhrase", it) }
+            f.sipReasonProtocol?.let { put("sipReasonProtocol", it) }
+            f.sipReasonCause?.let { put("sipReasonCause", it) }
+            f.sipReasonText?.let { put("sipReasonText", it) }
+            put("provisionalOnly", f.provisionalOnly)
+            f.classKey?.let { put("classKey", it) }
+            put("endedAtMs", f.endedAtMs)
+            if (verbatim != null) put("failureVerbatim", verbatim)
+        }.toString()
+    }
+
     private fun publishNoFinalResponseClass(
         callKey: String,
         info: UnifiedCallInfo?,
@@ -3629,7 +3683,13 @@ class UnifiedCallCoordinator(
                 secondaryInfo,
                 nowMs,
                 endedCause,
-                elapsedEndMs = SystemClock.elapsedRealtime()
+                elapsedEndMs = SystemClock.elapsedRealtime(),
+                endReason = SipEndReason.parse(reason),
+                locallyEnded = locallyEnded,
+                disconnectCause = cause,
+                mediaLost = mediaLostEnd,
+                provisionalCodes = sipProvisional[callKey]?.provisionalCodes,
+                waitMs = sipWaitMs(callKey)
             )
             val accountId = (secondaryInfo.lineId as? CallLineId.Sip)?.accountId.orEmpty()
             val primaryInfo = _sipActiveCall.value
@@ -3658,7 +3718,8 @@ class UnifiedCallCoordinator(
                     timestampMs = nowMs,
                     durationSec = ended.durationSec,
                     nameSource = secondaryInfo.nameSource,
-                    transcript = transcript
+                    transcript = transcript,
+                    causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
                 )
             }
             clearSipActiveCall(callKey)
@@ -3707,7 +3768,13 @@ class UnifiedCallCoordinator(
             info,
             nowMs,
             endedCause,
-            elapsedEndMs = SystemClock.elapsedRealtime()
+            elapsedEndMs = SystemClock.elapsedRealtime(),
+            endReason = SipEndReason.parse(reason),
+            locallyEnded = locallyEnded,
+            disconnectCause = cause,
+            mediaLost = mediaLostEnd,
+            provisionalCodes = sipProvisional[callKey]?.provisionalCodes,
+            waitMs = sipWaitMs(callKey)
         )
 
         if (ended.isMissed) {
@@ -3739,7 +3806,8 @@ class UnifiedCallCoordinator(
                 timestampMs = nowMs,
                 durationSec = ended.durationSec,
                 nameSource = info.nameSource,
-                transcript = transcript
+                transcript = transcript,
+                causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
             )
         }
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
@@ -3766,7 +3834,17 @@ class UnifiedCallCoordinator(
             val msg = withSipReason(
                 appContext.getString(R.string.sip_video_not_supported_line), endReason
             )
-            _lastStrictError.value = StrictErrorState(message = msg)
+            // b-fix3 read-gap 4 disposition (Shri recorded, board a0f3468f;
+            // pending Shri ruling, not silently absent): the #532 video->audio
+            // redial is DISABLED pending Steve OK - Shri decided NO automatic
+            // audio call after a refused video (488 audio redial included), so
+            // this branch is dead until re-enabled. Retry button: NO Retry on
+            // the first fix - "Call again" is a later step, pending Shri
+            // ruling; Close only, never auto-redial.
+            val failureCovers = isFailureClass(_lastCallFailure.value)
+            if (!failureCovers) {
+                _lastStrictError.value = StrictErrorState(message = msg)
+            }
             onSipLog("sip_video_488_audio_redial")
             placeCall(
                 rawNumber = info.remoteNumber,

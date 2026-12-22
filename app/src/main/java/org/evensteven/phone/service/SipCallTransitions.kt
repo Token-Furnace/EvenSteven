@@ -1073,19 +1073,17 @@ object SipCallTransitions {
      * 488 gets exactly one automatic audio redial (same line/account via
      * the normal placement path, so encryption policy is unchanged).
      * Audio redials have isVideoCall=false and never re-enter this rule.
+     *
+     * b-fix3 disposition correction (Shri recorded, board a0f3468f):
+     * DISABLED pending Steve OK - Shri decided NO automatic audio call after
+     * a refused video (the 488 audio redial included). The gate stays false;
+     * re-enable only with Steve's OK.
      */
     fun shouldRedialAudioAfterVideoReject(
         info: UnifiedCallInfo?,
         reason: String,
         locallyEnded: Boolean = false
-    ): Boolean =
-        info != null &&
-            !locallyEnded &&
-            info.transportType == CallTransportType.SIP &&
-            info.isVideoCall &&
-            !info.isIncoming &&
-            info.connectedAtMs == 0L &&
-            endedSipCode(reason) == 488
+    ): Boolean = false
 
     /**
      * Issue #532: providers that reject video outright (voip.ms serves

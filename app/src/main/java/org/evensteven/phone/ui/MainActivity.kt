@@ -1864,7 +1864,6 @@ private fun EvenStevenMainScreen(
         android.util.Log.i("EvenStevenCallFailure", "dialog codes-only echo=${verdict.rawChainEcho}")
         CallFailureDialog(
             verdict = verdict,
-            onRetry = { retryFailedCall() },
             onDismiss = { app.callCoordinator.consumeLastCallFailure() }
         )
     }
@@ -1891,7 +1890,7 @@ private fun hasPermission(context: Context, permission: String): Boolean =
  * Never-empty fallback unchanged: unknown -> "Call failed (code N)" + raw echo
  * (codes only; label/description free text never logged here per capture rule).
  */
-private fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
+internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
     val main = if (chain.sipStatus != null) {
         // SIP end: reason phrase exactly as received; the code-line label
         // (label == description code-only fallback) is never the main line.
@@ -1899,7 +1898,6 @@ private fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
         val phrase = chain.telecomDescription?.takeIf { it.isNotBlank() }
             ?.takeIf { desc -> label == null || desc != label }
         phrase?.takeIf { it.isNotBlank() }
-            ?: chain.sipStatus.toString()
             ?: "Call failed (code ${chain.telecomCode})"
     } else {
         // Cellular/Android end: OS-localized label/description/reason as supplied.
@@ -1911,8 +1909,7 @@ private fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
     val codeLine = buildString {
         chain.sipStatus?.let { append("SIP $it") }
         chain.sipReasonCause?.let { cause ->
-            if (isNotEmpty()) append(" / ")
-            append("Q.850 cause $cause")
+            if (isNotEmpty()) append(" Q.850 cause=$cause")
         }
         if (isEmpty()) append("code ${chain.telecomCode}")
     }

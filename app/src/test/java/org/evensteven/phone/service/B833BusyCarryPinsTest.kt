@@ -65,9 +65,9 @@ class B833BusyCarryPinsTest {
         assertTrue("ownership gate precedes publish in markDisconnected", gateIdx >= 0 && publishIdx > gateIdx)
         assertTrue("publish refused guard logged",
             vcs.contains("voip_disconnect_cause publish refused"))
-        assertTrue("SIP_STATUS_PATTERN code-only shape declared",
+        assertTrue("SIP_STATUS_PATTERN code-only shape declared robust suffix",
             vcs.contains("SIP_STATUS_PATTERN = Regex(\"^SIP[ ]([1-6]") &&
-                vcs.contains("d{2})$\")"))
+                vcs.contains("d{2})(?:[ ].*)?$\")"))
         assertTrue("sipStatus extracted from label via pattern",
             vcs.contains("SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(1)?.toIntOrNull()"))
     }
@@ -95,6 +95,6 @@ class B833BusyCarryPinsTest {
     fun telecomDisconnectText_busy486LabelCodeOnlyShape() {
         val sct = read("app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt")
         assertTrue("final response code-only SIP <code> label shape",
-            sct.contains("?.let { \"SIP \$it\" }"))
+            sct.contains("SIP " + '$' + "code"))
     }
 }

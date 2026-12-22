@@ -341,9 +341,8 @@ class CallLogOrdering609Test {
         assertTrue(source.contains("merged_call_seq"))
         assertTrue(source.contains("3 to listOf(MERGED_CALL_SEQ_SCHEMA)"))
         assertTrue(
-            source.contains(
-                "4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)"
-            )
+            Regex("4 to listOf\\([\\s\\S]*SIP_CALL_TRANSCRIPT_META_SCHEMA[\\s\\S]*SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA[\\s\\S]*SIP_CAUSE_ALTER[\\s\\S]*\\)")
+                .containsMatchIn(source)
         )
     }
 

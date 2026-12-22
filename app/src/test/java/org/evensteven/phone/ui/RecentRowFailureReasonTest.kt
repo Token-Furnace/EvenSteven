@@ -182,7 +182,7 @@ class RecentRowFailureReasonTest {
             fields = CallFailureFields(sipStatus = 503, sipPhrase = "Service Unavailable")
         )
         val subtitle = subtitleFor(rec)
-        val description = recentRowContentDescription("Remote", subtitle, null)
+        val description = recentRowContentDescription("Remote", subtitle, null, "10:00")
         assertTrue(description.contains("Service Unavailable"))
         assertTrue(description.contains("SIP 503"))
         assertTrue(description.contains("10:00"))

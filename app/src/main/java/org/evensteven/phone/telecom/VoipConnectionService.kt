@@ -17,8 +17,14 @@ import org.evensteven.phone.sip.CauseChain
 
 private const val TAG = "VoipConnection"
 
-/** #532/#595 R4 code-only Telecom label shape: "SIP <3-digit>". */
-private val SIP_STATUS_PATTERN = Regex("^SIP[ ]([1-6]\\d{2})$")
+/**
+ * #532/#595 R4 code-only Telecom label shape: "SIP <3-digit>", optionally
+ * followed by the Q.850/cause suffix the failure surface emits (b-fix3
+ * read-gap 1: "SIP 603 Q.850 21"-family formats must parse robustly so the
+ * failure never stays silent). The status code is group 1; any suffix is
+ * accepted and ignored.
+ */
+private val SIP_STATUS_PATTERN = Regex("^SIP[ ]([1-6]\\d{2})(?:[ ].*)?$")
 
 /** Values read from the hidden API 34+ getters of the built DisconnectCause. */
 private data class HiddenCauseDetails(
