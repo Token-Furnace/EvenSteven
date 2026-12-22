@@ -3777,11 +3777,16 @@ class UnifiedCallCoordinator(
         } else if (SipCallTransitions.shouldSurfaceOutgoingRejection(info, reason, locallyEnded)) {
             // #532: any other final 4xx/5xx/6xx to the initial INVITE is
             // shown with its code/phrase instead of a silent generic end.
-            _lastStrictError.value = StrictErrorState(
-                message = appContext.getString(
-                    R.string.sip_call_rejected, endReason.display
-                )
-            )
+            // #833 b-fix3 s20 retest defect 2 coexistence (CONFIRMED retest):
+            // the old Strict-routing dialog must NOT appear for remote
+            // rejections (#816) - failure-class remote declines surface ONLY
+            // the new CallFailureDialog (verbatim reason main + code small,
+            // blame-driven title never local strict-routing wording); the old
+            // strict-routing dialog stays reserved for actual local
+            // strict-routing blocks (#784 coordination note wording kept,
+            // phone/app blame keeps route_error_title). The #532 rejection
+            // surface is replaced by the new dialog for these outgoing SIP
+            // finals; nothing else in this branch changes.
             onSipLog("sip_invite_rejected code=${endReason.code}")
         }
         // #833 item 5: primary end (incl. rejection/redial region) publishes

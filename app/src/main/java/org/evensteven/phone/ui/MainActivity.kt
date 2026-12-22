@@ -1874,21 +1874,40 @@ private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
 /**
- * #833 slice b INTERIM verdict composition (PENDING-SHRI-RULING wording/format;
+ * #833 slice b-fix3 INTERIM verdict composition (PENDING-SHRI-RULING wording/format;
  * replace by the engine slice's verdict when it lands). Maps the svc-e verbatim
- * capture chain to the agreed Steve+Shri dialog layout: main line = reason text
- * EXACTLY as reported (Android DisconnectCause label/description OS-localized
- * for SIM; SIP status + reason phrase exactly as received where captured);
- * small line under it = the code (SIP <code> plus Q.850 cause from the Reason
- * header RFC 3326 when present; SIM Telecom/Telephony code family interim).
+ * capture chain to the agreed Steve+Shri dialog layout, verbatim-first (s20
+ * retest defect 1: the old label-first binding showed the code line as main and
+ * duplicated it into title/text/small while the received reason text was
+ * missing):
+ *   main line = reason text EXACTLY as reported - SIP reason phrase exactly as
+ *   received (falling back to the bare status code when no phrase was
+ *   received, mirroring slice c CallFailureDisplay.reasonMain), Android
+ *   DisconnectCause label/description/reason OS-localized as supplied;
+ *   small line under it = the code (SIP <code> plus Q.850 cause from the Reason
+ *   header RFC 3326 when present; SIM Telecom/Telephony code family interim).
+ * The SIP code-line label (telecomLabel "SIP <code>" [+ Q.850 suffix]) is
+ * never the main line: it is the small code line's shape.
  * Never-empty fallback unchanged: unknown -> "Call failed (code N)" + raw echo
  * (codes only; label/description free text never logged here per capture rule).
  */
 private fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
-    val main = chain.telecomLabel?.takeIf { it.isNotBlank() }
-        ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
-        ?: chain.sipStatus?.let { "SIP $it" }
-        ?: "Call failed (code ${chain.telecomCode})"
+    val main = if (chain.sipStatus != null) {
+        // SIP end: reason phrase exactly as received; the code-line label
+        // (label == description code-only fallback) is never the main line.
+        val label = chain.telecomLabel?.takeIf { it.isNotBlank() }
+        val phrase = chain.telecomDescription?.takeIf { it.isNotBlank() }
+            ?.takeIf { desc -> label == null || desc != label }
+        phrase?.takeIf { it.isNotBlank() }
+            ?: chain.sipStatus.toString()
+            ?: "Call failed (code ${chain.telecomCode})"
+    } else {
+        // Cellular/Android end: OS-localized label/description/reason as supplied.
+        chain.telecomLabel?.takeIf { it.isNotBlank() }
+            ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
+            ?: chain.telecomReason?.takeIf { it.isNotBlank() }
+            ?: "Call failed (code ${chain.telecomCode})"
+    }
     val codeLine = buildString {
         chain.sipStatus?.let { append("SIP $it") }
         chain.sipReasonCause?.let { cause ->

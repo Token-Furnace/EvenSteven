@@ -22,15 +22,17 @@ import org.junit.runner.RunWith
  * #833 slice b job D (adapted to the landed contract + Steve+Shri layout):
  * Compose UI tests for [CallFailureDialog]. Agreed layout: main line = reason
  * text EXACTLY as reported; small line under = the code; Retry neutral copy
- * where retryAdvice retryNow/retry-later, close otherwise; auto-dismiss few
- * seconds configurable for tests; tappable while shown; NEVER auto-redial
- * (auto-dismiss/Close/back invoke onDismiss only, never onRetry).
+ * where retryAdvice retryNow/retry-later, close otherwise; b-fix3 s20 retest
+ * defect 3: the message STAYS until the user closes it - every auto-dismiss
+ * path killed, no timer (Close/back invoke onDismiss only, never onRetry);
+ * tappable while shown; NEVER auto-redial (Close/back invoke onDismiss only,
+ * never onRetry).
  *
  * Control-evidence spot-check expectations folded (stay validation-only, no
  * live calls): busy-class verdict (retry-later far-end) gets the dialog same
- * treatment incl. Retry; decline 603 / unavailable 480 remote class title shows
- * received phrase verbatim (never local strict-routing wording) with Close
- * tappable and auto-dismiss applying; local-hangup LOCAL stays silent at the
+ * treatment incl. Retry; decline 603 / unavailable 480 remote class neutral
+ * title never local strict-routing wording and never duplicating the main line
+ * (#816 b-fix3) with Close tappable; local-hangup LOCAL stays silent at the
  * wiring side (verdict routing, not this composable).
  */
 @RunWith(AndroidJUnit4::class)
@@ -46,7 +48,6 @@ class CallFailureDialogTest {
 
     private fun setDialog(
         verdict: FailureVerdict,
-        autoDismissMillis: Long = 5000L,
         onRetry: () -> Unit = {},
         onDismiss: () -> Unit = {},
     ) {
@@ -57,7 +58,6 @@ class CallFailureDialogTest {
                         verdict = verdict,
                         onRetry = onRetry,
                         onDismiss = onDismiss,
-                        autoDismissMillis = autoDismissMillis,
                     )
                 }
             }
@@ -83,20 +83,25 @@ class CallFailureDialogTest {
     // ---- dialog strings: title per blame, body main line, code small line, close always ----
 
     @Test
-    fun title_farEnd_showsReceivedPhraseVerbatim_notLocalBlockWording() {
+    fun title_farEnd_neutralTitle_neverLocalWording_noMainDuplicate() {
         val msg = "603 Decline"
         setDialog(failure(message = msg, blame = FailureBlame.farEnd))
         composeRule.onNodeWithText(msg).assertIsDisplayed()
         // remote class must never show the local strict-routing wording as headline
         assertEquals(0, nodeCount(str(R.string.route_error_title)))
+        // b-fix3 s20 retest defect 1: blame-driven title must NOT duplicate main
+        assertEquals("title must not duplicate the main line", 1, nodeCount(msg))
+        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 
     @Test
-    fun title_network_showsReceivedPhraseVerbatim() {
+    fun title_network_neutralTitle_neverLocalWording_noMainDuplicate() {
         val msg = "Service Unavailable"
         setDialog(failure(message = msg, blame = FailureBlame.network))
         composeRule.onNodeWithText(msg).assertIsDisplayed()
         assertEquals(0, nodeCount(str(R.string.route_error_title)))
+        assertEquals("title must not duplicate the main line", 1, nodeCount(msg))
+        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 
     @Test
@@ -219,24 +224,25 @@ class CallFailureDialogTest {
         assertEquals("close must dismiss once", 1, dismisses)
     }
 
-    // ---- auto-dismiss: disappears, onDismiss once, onRetry NEVER ----
+    // ---- b-fix3 s20 retest defect 3: stays until close, every auto-dismiss path killed ----
 
     @Test
-    fun autoDismiss_disappears_andInvokesOnDismissOnce_noRetry() {
+    fun staysUntilClose_noAutoDismiss_onDismissOnce_noRetry() {
         var retries = 0
         var dismisses = 0
         setDialog(
             verdict = failure(retry = RetryAdvice.retryNow),
-            autoDismissMillis = 250L,
             onRetry = { retries++ },
             onDismiss = { dismisses++ },
         )
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(str(R.string.close)).fetchSemanticsNodes().isEmpty()
-        }
         composeRule.waitForIdle()
-        assertEquals("auto-dismiss must invoke onDismiss once", 1, dismisses)
-        assertEquals("auto-dismiss must NEVER invoke onRetry", 0, retries)
+        // message stays until the user closes it: still displayed after idle
+        composeRule.onNodeWithText(str(R.string.close)).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.retry_button)).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.close)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("close must invoke onDismiss once", 1, dismisses)
+        assertEquals("close must NEVER invoke onRetry", 0, retries)
     }
 
     // ---- no-auto-redial on dismiss/close ----

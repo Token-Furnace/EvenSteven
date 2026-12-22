@@ -72,17 +72,17 @@ class CallFailureSurfaceWiringTest {
             stub.contains("fun CallFailureDialog(") &&
                 stub.contains("verdict: FailureVerdict") &&
                 stub.contains("onRetry: () -> Unit") &&
-                stub.contains("onDismiss: () -> Unit") &&
-                stub.contains("autoDismissMillis: Long = CALL_FAILURE_AUTO_DISMISS_MILLIS"))
+                stub.contains("onDismiss: () -> Unit"))
         assertTrue("main line plainMessage", stub.contains("verdict.plainMessage"))
         assertTrue("code small line exactCode when notBlank", stub.contains("verdict.exactCode.isNotBlank()"))
         assertTrue("close always present", stub.contains("R.string.close"))
         assertTrue("retry gated retryNow retryLater only",
             stub.contains("RetryAdvice.retryNow") && stub.contains("RetryAdvice.retryLater"))
-        assertTrue("auto-dismiss via delay", stub.contains("delay(autoDismissMillis)"))
+        assertTrue("b-fix3: every auto-dismiss path killed (no delay in the dialog)",
+            !stub.contains("delay("))
         assertTrue("retry click onRetry then onDismiss",
             Regex("""onRetry\(\)\s*\n?\s*onDismiss\(\)""").containsMatchIn(stub))
-        assertTrue("never auto-retry: auto-dismiss calls onDismiss only",
+        assertTrue("dismiss guard once-only shape kept",
             Regex("""if \(!dismissed\) \{\s*\n\s*dismissed = true\s*\n\s*onDismiss\(\)""").containsMatchIn(stub))
     }
 
