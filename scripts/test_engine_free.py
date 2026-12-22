@@ -218,7 +218,7 @@ class EngineFreeBoundary(unittest.TestCase):
             "app/build.gradle.kts",
             '\nexternalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }\n',
         )
-        self.assert_problem("native CMake path is not guarded by engineFree")
+        self.assert_problem("native CMake path is not guarded by !engineFree")
 
     def test_guarded_native_cmake_path_passes(self):
         self.append(
@@ -228,9 +228,50 @@ class EngineFreeBoundary(unittest.TestCase):
             '}\n',
         )
         self.assertNotIn(
-            "native CMake path is not guarded by engineFree",
+            "native CMake path is not guarded by !engineFree",
             "\n".join(eng.problems(self.root)),
         )
+
+    def test_polarity_flipped_native_cmake_guard_fails(self):
+        # K11 mutation: the token is still present, but the polarity is wrong.
+        self.append(
+            "app/build.gradle.kts",
+            '\nif (engineFree) {\n'
+            '    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }\n'
+            '}\n',
+        )
+        self.assert_problem("native CMake path is not guarded by !engineFree")
+
+    def test_moonshine_aar_outside_its_guard_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\nimplementation("ai.moonshine:moonshine-voice:0.1.6")\n',
+        )
+        self.assert_problem("ai.moonshine:moonshine-voice is not guarded by if (moonshineEngine)")
+
+    def test_moonshine_import_in_main_fails(self):
+        self.append(
+            APP_MAIN_APP,
+            "\nimport ai.moonshine.voice.Transcriber\n",
+        )
+        self.assert_problem("ai.moonshine import outside moonshineFull")
+
+    def test_moonshine_compile_only_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\nif (moonshineEngine) { compileOnly(libs.moonshine.voice) }\n',
+        )
+        self.assert_problem("smuggles Moonshine through compileOnly")
+
+    def test_flipped_moonshine_combo_guard_fails(self):
+        text = (self.root / "app/build.gradle.kts").read_text(encoding="utf-8")
+        flipped = text.replace(
+            "if (moonshineEngine && fdroidWithoutAmr) {",
+            "if (!moonshineEngine && fdroidWithoutAmr) {",
+        )
+        assert flipped != text
+        (self.root / "app/build.gradle.kts").write_text(flipped, encoding="utf-8")
+        self.assert_problem("does not reject -PmoonshineEngine with -PfdroidWithoutAmr=true")
 
     def test_pickfirst_libbaresip_fails(self):
         self.append("app/build.gradle.kts", '\npickFirsts += listOf("lib/arm64-v8a/libbaresip.so")\n')

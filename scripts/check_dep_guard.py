@@ -1144,6 +1144,50 @@ def check_tree(root, bases):
                     "builds must not bundle Google ML Kit"
                 )
 
+    # #834 K11: Moonshine confinement combo guards. The review showed no
+    # guard script mentioned Moonshine at all, so moving the AAR out of its
+    # guard stayed green everywhere. Mirror the ML Kit block: the exact
+    # condition text plus a throw inside its braces, so a flipped or weakened
+    # condition is a VIOLATION. (Both guards live in app/build.gradle.kts.)
+    if "moonshine" in settings_text.lower() or "moonshine" in app_build_trigger.lower():
+        moonshine_pairs = (
+            (
+                r'if\s*\(\s*moonshineEngine\s*&&\s*engineFree\s*\)',
+                "-PmoonshineEngine is incompatible with -PengineFree",
+            ),
+            (
+                r'if\s*\(\s*moonshineEngine\s*&&\s*fdroidWithoutAmr\s*\)',
+                "-PmoonshineEngine is incompatible with -PfdroidWithoutAmr=true",
+            ),
+        )
+        for pattern, needle in moonshine_pairs:
+            combo_ok = False
+            m = re.search(pattern, app_build_trigger)
+            if m:
+                i = app_build_trigger.find("{", m.end())
+                if i >= 0:
+                    depth, j = 0, i
+                    while j < len(app_build_trigger):
+                        if app_build_trigger[j] == "{":
+                            depth += 1
+                        elif app_build_trigger[j] == "}":
+                            depth -= 1
+                            if depth == 0:
+                                break
+                        j += 1
+                    body = app_build_trigger[i:j]
+                    combo_ok = (
+                        re.search(r"throw\s+org\.gradle\.api\.GradleException\s*\(", body)
+                        is not None
+                        and needle in body
+                    )
+            if not combo_ok:
+                result["violations"].append(
+                    f"VIOLATION app/build.gradle.kts: Moonshine combo guard ({needle}) "
+                    "missing, weakened or not throwing (#834): F-Droid builds must "
+                    "not bundle the Moonshine AAR"
+                )
+
     # Root subprojects{}/allprojects{} declarations apply to every
     # module, the base included: shipping ones with engine/unknown
     # payloads are violations, not root-only notes.

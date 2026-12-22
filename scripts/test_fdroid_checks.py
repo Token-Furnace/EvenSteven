@@ -117,6 +117,15 @@ class MutationTests(Case):
         )
         self.fails("current_version_matches_gradle")
 
+    def test_recipe_enabling_moonshine_fails(self):
+        # K11: the F-Droid recipe must never turn the Moonshine AAR on.
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "fdroidWithoutAmr=true",
+            "fdroidWithoutAmr=true -PmoonshineEngine",
+        )
+        self.fails("recipe_never_enables_moonshine")
+
     def test_amr_removal_missing(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",

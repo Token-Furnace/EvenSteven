@@ -909,6 +909,37 @@ subprojects {
         self.assert_fail(self.run_guard(self.make_tree(mutate)),
                          "ML Kit combo guard")
 
+    # -- Moonshine (#834 K11): same confinement pinning --------------------
+
+    def test_moonshine_fdroid_combo_guard_missing_fails(self):
+        def mutate(t):
+            p = Path(t) / "app/build.gradle.kts"
+            text = p.read_text()
+            new = text.replace(
+                "if (moonshineEngine && fdroidWithoutAmr)",
+                "if (false)",
+                1,
+            )
+            self.assertNotEqual(new, text)
+            p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "Moonshine combo guard")
+
+    def test_moonshine_enginefree_combo_guard_flipped_fails(self):
+        # K11 mutation: the token is still present, only the polarity flips.
+        def mutate(t):
+            p = Path(t) / "app/build.gradle.kts"
+            text = p.read_text()
+            new = text.replace(
+                "if (moonshineEngine && engineFree)",
+                "if (!moonshineEngine && engineFree)",
+                1,
+            )
+            self.assertNotEqual(new, text)
+            p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "Moonshine combo guard")
+
 
 if __name__ == "__main__":
     unittest.main()

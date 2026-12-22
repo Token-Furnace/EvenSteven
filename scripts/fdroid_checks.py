@@ -147,6 +147,11 @@ def validate(root):
         "F-Droid builds must never pass -PmlkitEngine (Google ML Kit, #834)",
     )
     ok(
+        "recipe_never_enables_moonshine",
+        "moonshineEngine" not in recipe,
+        "F-Droid builds must never pass -PmoonshineEngine (Moonshine AAR, #834)",
+    )
+    ok(
         "gradle_skips_amr_requirement_when_fdroid",
         "!fdroidWithoutAmr" in gradle
         and "--require-lib" in gradle

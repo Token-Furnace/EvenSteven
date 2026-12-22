@@ -77,6 +77,24 @@ if (moonshineEngine && engineFree) {
         "-PmoonshineEngine is incompatible with -PengineFree (no SIP engine, no captions engine)"
     )
 }
+if (moonshineEngine && fdroidWithoutAmr) {
+    throw org.gradle.api.GradleException(
+        "-PmoonshineEngine is incompatible with -PfdroidWithoutAmr=true: " +
+            "F-Droid builds must not bundle the Moonshine AAR"
+    )
+}
+// #834 K23: the tap payloads belong to an engine build; fail fast instead of
+// silently dropping the property (mirrors the ML Kit/Moonshine pairs).
+if (engineFree && linphoneTapNative) {
+    throw org.gradle.api.GradleException(
+        "-PlinphoneTapNative is incompatible with -PengineFree: an engine-free build has no tap seam"
+    )
+}
+if (engineFree && baresipNative) {
+    throw org.gradle.api.GradleException(
+        "-PbaresipNative is incompatible with -PengineFree: an engine-free build has no baresip"
+    )
+}
 if (moonshineModelsDir != null && !moonshineEngine) {
     throw org.gradle.api.GradleException(
         "-PmoonshineModelsDir requires -PmoonshineEngine"
@@ -87,15 +105,6 @@ if (moonshineEmulatorAbi && !moonshineEngine) {
         "-PmoonshineEmulatorAbi requires -PmoonshineEngine"
     )
 }
-if (moonshineEngine && moonshineModelsDir != null) {
-    if (!File(moonshineModelsDir, "streaming_config.json").isFile) {
-        throw org.gradle.api.GradleException(
-            "-PmoonshineModelsDir '$moonshineModelsDir' has no streaming_config.json " +
-                "(the 8-file Medium Streaming EN model set)"
-        )
-    }
-}
-
 // Issue #834: the pinned model set is staged as assets/moonshine/medium-streaming-en/
 // (DESIGN-B 4 asset layout) by a Sync task; only the 8 canonical files are copied,
 // so an extra SHA256SUMS or unrelated file in the source dir can never leak into the APK.
@@ -104,6 +113,17 @@ val moonshineAssetFiles = listOf(
     "adapter.ort", "cross_kv.ort", "decoder_kv.ort", "encoder.ort",
     "frontend.model.ort", "frontend.weights.ort", "streaming_config.json", "tokenizer.bin",
 )
+// K28: gate the whole pinned set, not just streaming_config.json - a missing
+// model file must fail here, not as a runtime engine failure.
+if (moonshineEngine && moonshineModelsDir != null) {
+    val missing = moonshineAssetFiles.filterNot { File(moonshineModelsDir, it).isFile }
+    if (missing.isNotEmpty()) {
+        throw org.gradle.api.GradleException(
+            "-PmoonshineModelsDir '$moonshineModelsDir' is missing ${missing.joinToString()} " +
+                "(the 8-file Medium Streaming EN model set)"
+        )
+    }
+}
 
 // Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
 // enables the smsRoleProof *release* variant for GitHub/F-Droid-style distribution.

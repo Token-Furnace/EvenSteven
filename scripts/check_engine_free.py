@@ -48,6 +48,9 @@ BARESIP_IMPORT = re.compile(r"(?m)^\s*import\s+org\.evensteven\.phone\.sip\.bare
 # #834: ML Kit is a Google artifact; it may only be imported from the
 # opt-in mlkitFull source tree, never from app/src/main or the stub.
 MLKIT_IMPORT = re.compile(r"(?m)^\s*import\s+com\.google\.mlkit\.")
+# #834 K11: the Moonshine AAR may only be imported from the opt-in moonshineFull
+# source tree, never from app/src/main, the stub or a shared test tree.
+MOONSHINE_IMPORT = re.compile(r"(?m)^\s*import\s+ai\.moonshine\.")
 SYSTEM_LOAD_CALL = "System.load("
 ENGINE_KIND_TOKENS = (
     "SipEngineKind.BARESIP",
@@ -83,12 +86,25 @@ def _guard_window(text, needle, before=400):
     return False
 
 
-def _inside_if_guard(text, index, token):
-    """True when index sits inside an `if (.. token ..) {` block."""
-    guard = re.compile(r"if\s*\([^)]*\b" + re.escape(token) + r"\b[^)]*\)\s*\{")
+def _inside_if_guard(text, index, token, negated=False):
+    """True when index sits inside an `if (.. token ..) {` block whose
+    condition uses [token] with the required polarity.
+
+    K11: matching the token regardless of polarity let a flipped condition
+    (`if (engineFree && ...)` instead of `if (!engineFree && ...)`) pass.
+    """
+    def polarity_ok(cond):
+        if not re.search(r"\b" + re.escape(token) + r"\b", cond):
+            return False
+        is_negated = re.search(r"!\s*" + re.escape(token) + r"\b", cond) is not None
+        return is_negated == negated
+
+    guard = re.compile(r"if\s*\(([^)]*)\)\s*\{")
     saw_guard = False
     for m in guard.finditer(text):
         if m.start() >= index:
+            continue
+        if not polarity_ok(m.group(1)):
             continue
         saw_guard = True
         depth = 1
@@ -103,9 +119,11 @@ def _inside_if_guard(text, index, token):
                     break
         if not closed and depth >= 1:
             return True
-    single = re.compile(r"if\s*\([^)]*\b" + re.escape(token) + r"\b[^)]*\)\s*(?!\{)")
+    single = re.compile(r"if\s*\(([^)]*)\)\s*(?!\{)")
     for m in single.finditer(text):
         if m.start() >= index:
+            continue
+        if not polarity_ok(m.group(1)):
             continue
         semi = text.find(";", m.end())
         if semi == -1 or index < semi:
@@ -124,9 +142,13 @@ def _inside_if_guard(text, index, token):
 
 
 def _token_lines(text, token, import_re):
-    """Line numbers (1-based) whose text contains token, skipping import lines."""
+    """Line numbers (1-based) whose text contains token, skipping import lines
+    and comment-only lines (a KDoc mention is not a code reference)."""
     hits = []
     for n, line in enumerate(text.splitlines(), 1):
+        stripped = line.lstrip()
+        if stripped.startswith(("*", "//", "/*")):
+            continue
         if token in line and not import_re.match(line):
             hits.append(n)
     return hits
@@ -194,8 +216,10 @@ def problems(root):
         # #834: the app's only native CMake module (Linphone PCM tap) must
         # never be configured for an engine-free build.
         for m in re.finditer(r"src/main/cpp/CMakeLists\.txt", app_build):
-            if not _inside_if_guard(app_build, m.start(), "engineFree"):
-                out.append("app/build.gradle.kts: native CMake path is not guarded by engineFree")
+            if not _inside_if_guard(app_build, m.start(), "engineFree", negated=True):
+                out.append(
+                    "app/build.gradle.kts: native CMake path is not guarded by !engineFree"
+                )
         build_lines = app_build.splitlines()
         for n, line in enumerate(build_lines, 1):
             if "pickFirst" in line:
@@ -207,11 +231,16 @@ def problems(root):
         # #834 ML Kit gating: the Google artifact only behind -PmlkitEngine,
         # exactly one of the full/stub catalogs on the source path, and an
         # engineFree combination rejected.
-        mlkit_index = app_build.find("libs.mlkit.genai.speech.recognition")
-        if mlkit_index < 0:
+        # Every declaration, not just the first: a second unguarded line must
+        # fail (mutation-resistant, K11).
+        mlkit_indexes = [
+            m.start()
+            for m in re.finditer(re.escape("libs.mlkit.genai.speech.recognition"), app_build)
+        ]
+        if not mlkit_indexes:
             out.append("app/build.gradle.kts no longer declares libs.mlkit.genai.speech.recognition")
-        else:
-            window = app_build[max(0, mlkit_index - 800):mlkit_index]
+        for idx in mlkit_indexes:
+            window = app_build[max(0, idx - 800):idx]
             if "if (mlkitEngine)" not in window:
                 out.append("libs.mlkit.genai.speech.recognition is not guarded by if (mlkitEngine)")
         for needle, guard in (
@@ -231,6 +260,54 @@ def problems(root):
             out.append("app/build.gradle.kts does not reject -PmlkitEngine with -PfdroidWithoutAmr")
         if re.search(r"compileOnly\s*\(\s*libs\.mlkit", app_build):
             out.append("app/build.gradle.kts smuggles ML Kit through compileOnly")
+        # #834 K11: same confinement for Moonshine (the review showed no guard
+        # script mentioned it, so moving the AAR out of its guard stayed green).
+        moonshine_indexes = [
+            m.start()
+            for m in re.finditer(re.escape("ai.moonshine:moonshine-voice"), app_build)
+        ]
+        if not moonshine_indexes:
+            out.append("app/build.gradle.kts no longer declares the Moonshine AAR")
+        for idx in moonshine_indexes:
+            window = app_build[max(0, idx - 800):idx]
+            if "if (moonshineEngine)" not in window:
+                out.append("ai.moonshine:moonshine-voice is not guarded by if (moonshineEngine)")
+        for needle, guard in (
+            ('"src/moonshineFull/java"', "if (moonshineEngine)"),
+            ('"src/moonshineStub/java"', "else"),
+        ):
+            idx = app_build.find(needle)
+            if idx < 0:
+                out.append(f"app/build.gradle.kts does not add {needle}")
+            else:
+                window = app_build[max(0, idx - 300):idx]
+                if guard not in window:
+                    out.append(f"{needle} is not behind the {guard} source-set split")
+        # Exact positive condition text + a throw in the body: a flipped
+        # `!moonshineEngine && engineFree` must not satisfy the pin (K11/K23).
+        for pattern, label in (
+            (
+                r"if\s*\(\s*moonshineEngine\s*&&\s*engineFree\s*\)",
+                "-PmoonshineEngine with -PengineFree",
+            ),
+            (
+                r"if\s*\(\s*moonshineEngine\s*&&\s*fdroidWithoutAmr\s*\)",
+                "-PmoonshineEngine with -PfdroidWithoutAmr=true",
+            ),
+            (
+                r"if\s*\(\s*engineFree\s*&&\s*linphoneTapNative\s*\)",
+                "-PlinphoneTapNative with -PengineFree",
+            ),
+            (
+                r"if\s*\(\s*engineFree\s*&&\s*baresipNative\s*\)",
+                "-PbaresipNative with -PengineFree",
+            ),
+        ):
+            m = re.search(pattern, app_build)
+            if m is None or "GradleException" not in app_build[m.end():m.end() + 400]:
+                out.append(f"app/build.gradle.kts does not reject {label}")
+        if re.search(r"compileOnly\s*\(\s*(libs\.moonshine|\"ai\.moonshine)", app_build):
+            out.append("app/build.gradle.kts smuggles Moonshine through compileOnly")
 
     main_dir = root / APP_MAIN
     if not main_dir.is_dir():
@@ -251,6 +328,10 @@ def problems(root):
                 out.append(f"{rel}:{n}: :engine-baresip reference outside engineFull")
             for n in _token_lines(text, "com.google.mlkit.", MLKIT_IMPORT):
                 out.append(f"{rel}:{n}: com.google.mlkit reference outside mlkitFull")
+            if MOONSHINE_IMPORT.search(text):
+                out.append(f"{rel}: ai.moonshine import outside moonshineFull")
+            for n in _token_lines(text, "ai.moonshine.", MOONSHINE_IMPORT):
+                out.append(f"{rel}:{n}: ai.moonshine reference outside moonshineFull")
             if SYSTEM_LOAD_CALL in text:
                 for n, line in enumerate(text.splitlines(), 1):
                     if SYSTEM_LOAD_CALL in line:
@@ -281,7 +362,14 @@ def problems(root):
     # #834: ML Kit is Android-only and opt-in. The shared test and
     # instrumented trees compile in BOTH variants, so a Google import there
     # breaks the default build - only src/mlkitFull may name it.
-    for extra in (root / "app/src/test", root / "app/src/androidTest"):
+    # K24: the variant trees that still compile in every build are scanned too.
+    for extra in (
+        root / "app/src/test",
+        root / "app/src/androidTest",
+        root / "app/src/engineFullTest",
+        root / "app/src/testDebug",
+        root / "app/src/androidTestDebug",
+    ):
         if not extra.is_dir():
             continue
         for path in sorted(extra.rglob("*.kt")):
@@ -291,6 +379,23 @@ def problems(root):
                 out.append(f"{rel}: com.google.mlkit import in always-compiled test source")
             for n in _token_lines(text, "com.google.mlkit.", MLKIT_IMPORT):
                 out.append(f"{rel}:{n}: com.google.mlkit reference in always-compiled test source")
+            if SYSTEM_LOAD_CALL in text:
+                for n, line in enumerate(text.splitlines(), 1):
+                    if SYSTEM_LOAD_CALL in line:
+                        out.append(f"{rel}:{n}: System.load( native loading in always-compiled test source")
+
+    # K24: testDebug/androidTestDebug also compile in every variant: no engine
+    # imports there (engineFullTest is engine-only by design and exempt).
+    for extra in (root / "app/src/testDebug", root / "app/src/androidTestDebug"):
+        if not extra.is_dir():
+            continue
+        for path in sorted(extra.rglob("*.kt")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            rel = path.relative_to(root)
+            if LANGUAGE_IMPORT.search(text):
+                out.append(f"{rel}: org.linphone import in always-compiled test source")
+            if BARESIP_IMPORT.search(text):
+                out.append(f"{rel}: :engine-baresip import in always-compiled test source")
 
     engine_full = root / ENGINE_FULL
     linphone_engine = engine_full / "java/org/evensteven/phone/sip/LinphoneEngine.kt"

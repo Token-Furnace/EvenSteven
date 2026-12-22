@@ -579,12 +579,10 @@
     <string name="captions_jump_to_live">Jump to live</string>
     <string name="captions_empty">No captions yet</string>
     <string name="captions_active">Captions</string>
-    <string name="captions_title_with_marker">%1$s • Captions</string>
     <string name="call_notification_title_with_markers">%1$s • %2$s</string>
     <string name="transcript_sheet_title">Call transcript</string>
     <string name="transcript_empty">No transcript</string>
     <string name="transcript_engine_line">Engine: %1$s</string>
-    <string name="transcript_meta_line">%1$s • %2$d segments • %3$d gaps</string>
     <string name="transcript_view_action">View transcript</string>
     <string name="transcript_this_call">This call</string>
     <string name="transcript_engine_fallback_line">Engine: %1$s (requested %2$s unavailable)</string>
