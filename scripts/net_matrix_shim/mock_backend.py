@@ -756,17 +756,152 @@ def backend_alive(run_dir: Path) -> bool:
         return False
 
 
+def read_backend_pid(run_dir: Path) -> tuple[int, str | None] | None:
+    """Recorded (pid, starttime) of the backend for run_dir, if any."""
+    pid_file = Path(run_dir) / "backend.pid"
+    try:
+        parts = pid_file.read_text(encoding="ascii").split()
+        pid = int(parts[0])
+    except (OSError, ValueError, IndexError):
+        return None
+    starttime = parts[1] if len(parts) > 1 and parts[1] != "-" else None
+    return pid, starttime
+
+
+def _proc_stat_fields(pid: int) -> list[str]:
+    stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii", errors="replace")
+    # "pid (comm) state ..." - comm may contain spaces/parens, so split after the last ")".
+    return stat.rsplit(") ", 1)[1].split()
+
+
+def _proc_starttime(pid: int) -> str | None:
+    try:
+        return _proc_stat_fields(pid)[19]  # field 22 of /proc/pid/stat
+    except (OSError, IndexError):
+        return None
+
+
+def _pid_alive(pid: int) -> bool:
+    """True if pid names a live, non-zombie process."""
+    if pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    # A zombie has already exited.  /proc is Linux-only; elsewhere assume alive.
+    try:
+        if _proc_stat_fields(pid)[0] in ("Z", "X"):
+            return False
+    except (OSError, IndexError):
+        pass
+    return True
+
+
+def _proc_cmdline(pid: int) -> list[str] | None:
+    """Argv of pid; None when it cannot be read at all."""
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except FileNotFoundError:
+        if Path("/proc").is_dir():
+            return []  # Linux, process already gone
+    except OSError:
+        return []
+    else:
+        return [p.decode("utf-8", "replace") for p in raw.split(b"\0") if p]
+    # No /proc (non-Linux): ask ps instead.
+    try:
+        proc = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "args="], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return []
+    return proc.stdout.split()
+
+
+def _is_own_backend(pid: int, starttime: str | None, run_dir: Path) -> bool:
+    """Guard against pid reuse: the recorded pid must still be OUR mock backend."""
+    if pid <= 1 or pid == os.getpid() or not _pid_alive(pid):
+        return False
+    if starttime:
+        now = _proc_starttime(pid)
+        if now is not None and now != starttime:
+            return False
+    cmd = _proc_cmdline(pid)
+    if cmd is None:
+        # No /proc (non-Linux): the recorded pid is the best identity available.
+        return True
+    if not cmd or "mock_backend.py" not in " ".join(cmd) or "--serve" not in cmd:
+        return False
+    want = str(run_dir)
+    want_resolved = str(Path(run_dir).resolve())
+    for arg in cmd:
+        if arg == want:
+            return True
+        try:
+            if str(Path(arg).resolve()) == want_resolved:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def stop_backend(run_dir: Path, timeout: float = 5.0) -> bool:
+    """Stop the mock backend serving run_dir, by its own recorded pid only.
+
+    Idempotent and safe when nothing is running.  The recorded pid is verified
+    to still be our backend (starttime + argv) before every signal, so a reused
+    pid is never killed.  Returns True when a live backend was signalled.
+    """
+    run_dir = Path(run_dir)
+    record = read_backend_pid(run_dir)
+    stopped = False
+    if record is not None:
+        pid, starttime = record
+        if _is_own_backend(pid, starttime, run_dir):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+            else:
+                stopped = True
+                deadline = time.time() + timeout
+                while time.time() < deadline and _is_own_backend(pid, starttime, run_dir):
+                    time.sleep(0.05)
+                if _is_own_backend(pid, starttime, run_dir):
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+                    deadline = time.time() + 2.0
+                    while time.time() < deadline and _is_own_backend(pid, starttime, run_dir):
+                        time.sleep(0.05)
+    # Drop the records only when they no longer point at a live backend
+    # (never hide a survivor we could not signal).
+    current = read_backend_pid(run_dir)
+    if record is None or current is None or current[0] == record[0]:
+        if record is None or not _is_own_backend(*record, run_dir):
+            for name in ("backend.port", "backend.pid"):
+                try:
+                    (run_dir / name).unlink()
+                except OSError:
+                    pass
+    return stopped
+
+
 def ensure_backend(run_dir: Path, serial: str = DEFAULT_SERIAL) -> int:
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     if backend_alive(run_dir):
         return read_backend_port(run_dir)
-    # Fresh run directory: reset state so reruns are deterministic.
-    for stale in run_dir.glob("backend.port"):
-        try:
-            stale.unlink()
-        except OSError:
-            pass
+    # Fresh run directory: stop any stale server and reset state so reruns are deterministic.
+    stop_backend(run_dir)
     here = Path(__file__).resolve().parent
     proc = subprocess.Popen(
         [sys.executable, str(here / "mock_backend.py"), "--serve", str(run_dir), serial],
@@ -796,6 +931,10 @@ def serve(run_dir: Path, serial: str) -> int:
     srv.bind(("127.0.0.1", 0))
     srv.listen(64)
     port = srv.getsockname()[1]
+    # pid first: a visible port file then always implies a visible pid file.
+    # The starttime lets stop_backend() detect a reused pid.
+    starttime = _proc_starttime(os.getpid()) or "-"
+    (run_dir / "backend.pid").write_text(f"{os.getpid()} {starttime}", encoding="ascii")
     (run_dir / "backend.port").write_text(str(port), encoding="ascii")
     backend = Backend(run_dir, serial)
     stop = threading.Event()
