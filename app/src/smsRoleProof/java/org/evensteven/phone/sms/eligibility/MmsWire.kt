@@ -1,6 +1,9 @@
 package org.evensteven.phone.sms.eligibility
 
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import java.nio.charset.Charset
 
 /** MMS wire format as real carriers send it. Unknown headers are skipped by the WSP value rule. */
@@ -10,6 +13,36 @@ internal object MmsWire {
     class Received(val transactionId: String?, val from: String?, val to: List<String>, val cc: List<String>, val parts: List<Part>)
     /** Safe to log: position and header code, never content. */
     class Bad(val at: Int, val code: Int) : Exception("at=$at code=$code")
+
+    /** Carrier answer cap for a received PDU: the 2 MiB absolute parse ceiling used by the feature-api codec. */
+    const val MAX_RECEIVED_BYTES = 2 * 1024 * 1024
+
+    /** Hard ceiling for a provider picture read before downscaling; the send output cap still governs the result. */
+    const val MAX_SOURCE_IMAGE_BYTES = 8_000_000
+
+    /**
+     * Read at most [maxBytes] bytes, or null when the stream holds more.
+     * Never reads beyond maxBytes+1, so an oversize stream cannot become an
+     * unbounded read/allocation (D3, Refs #42 #450).
+     */
+    fun readBounded(input: InputStream, maxBytes: Int): ByteArray? {
+        require(maxBytes >= 0) { "maxBytes=$maxBytes" }
+        val out = ByteArrayOutputStream(minOf(maxBytes, 8192))
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val want = minOf(buffer.size.toLong(), maxBytes + 1L - total).toInt()
+            if (want <= 0) return null
+            val n = input.read(buffer, 0, want)
+            if (n < 0) return out.toByteArray()
+            if (n == 0) continue
+            total += n
+            if (total > maxBytes) return null
+            out.write(buffer, 0, n)
+        }
+    }
+
+    fun readBoundedFile(file: File, maxBytes: Int): ByteArray? = FileInputStream(file).use { readBounded(it, maxBytes) }
 
     private val KNOWN = mapOf(0x02 to "text/html", 0x03 to "text/plain", 0x1D to "image/gif", 0x1E to "image/jpeg", 0x1F to "image/tiff",
         0x20 to "image/png", 0x21 to "image/vnd.wap.wbmp", 0x23 to "application/vnd.wap.multipart.mixed", 0x26 to "application/vnd.wap.multipart.alternative", 0x33 to "application/vnd.wap.multipart.related")
