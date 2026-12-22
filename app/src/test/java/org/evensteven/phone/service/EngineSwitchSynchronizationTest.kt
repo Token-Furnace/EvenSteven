@@ -160,6 +160,10 @@ class EngineSwitchSynchronizationTest {
             "helper must feed the settings-sheet state",
             helperWindow.contains("_sipEngineError.value = msg"),
         )
+        assertTrue(
+            "Failed branch must install no engine instance (no fallback replacement)",
+            !window.contains("engine = instance"),
+        )
     }
 
     @Test
@@ -231,5 +235,38 @@ class EngineSwitchSynchronizationTest {
         assertTrue(main.contains("sipEngineSettingsFlow = app.callCoordinator.sipEngineSettings"))
         assertTrue(sheet.contains("SipEngineSection("))
         assertTrue(sheet.contains("sipEngineSettingsFlow.collectAsState()"))
+    }
+
+    // Issue #47/#46D: each constructed engine receives a binding whose
+    // current-check is identity against THAT instance (`engine === c`), so a
+    // disposed engine's callbacks can never reach a replacement. Pinned as
+    // source tokens because the coordinator needs an Android runtime.
+    @Test
+    fun bindingCurrentCheckIsIdentityAgainstTheCreatedInstance() {
+        assertTrue(source.contains("val c = createdInstance"))
+        assertTrue(source.contains("engine === c"))
+        assertTrue(source.contains("listener = binding"))
+    }
+
+    // Issue #46 residual self-guard: disposeEngine itself refuses while a call
+    // is active or an outgoing request is pending, so no decided switch can
+    // dispose (and later install a replacement) under a live call even if a
+    // future caller skips ensureEngine's gate. Source-pinned tokens.
+    @Test
+    fun disposeEngineSelfGuardRefusesWhileCallActiveOrPending() {
+        val start = declarationIndex("fun disposeEngine(category: String): Boolean")
+        val window = source.substring(start, minOf(source.length, start + 3000))
+        assertTrue(
+            "disposeEngine must refuse while a call is active or pending",
+            window.contains("_sipActiveCall.value != null"),
+        )
+        assertTrue(
+            "refusal must be logged category-only",
+            window.contains("engine shutdown refused: call active or pending"),
+        )
+        assertTrue(
+            "pending outgoing must be cleared before shutdown",
+            window.contains("pendingSipOutgoing.clear()"),
+        )
     }
 }
