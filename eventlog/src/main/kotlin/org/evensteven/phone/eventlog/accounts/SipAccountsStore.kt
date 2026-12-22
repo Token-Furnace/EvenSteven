@@ -2,6 +2,7 @@ package org.evensteven.phone.eventlog.accounts
 
 import android.content.Context
 import android.util.Log
+import org.evensteven.phone.eventlog.SetAsideFiles
 import org.evensteven.phone.model.SipAccount
 import java.util.concurrent.Callable
 
@@ -280,6 +281,17 @@ class SipAccountsStore private constructor(
     val isKeyLost: Boolean get() = state == State.UNAVAILABLE && keyManager?.lostKey?.isLost == true
 
     /**
+     * Puts set-aside files back when their key works again, so that the next [open] finds the
+     * lines. A file that is really damaged is only set aside again.
+     */
+    @Synchronized
+    fun restoreSetAside() {
+        if (state == State.QUARANTINED && keyManager?.isKeyUsable() == true) {
+            SetAsideFiles.restore(SipAccountsDatabase.databaseFile(context))
+        }
+    }
+
+    /**
      * Explicit user action for a store whose key or file is lost: the next [open] starts
      * empty with a new key. The old files, wrapped key and alias are kept. False when this
      * store is not lost, or when the old files could not be set aside.
@@ -289,9 +301,9 @@ class SipAccountsStore private constructor(
         if (state != State.QUARANTINED && !isKeyLost) return false
         val keys = keyManager ?: return false
         return try {
-            keys.startFresh {
-                AccountsQuarantine.setAside(context, System.currentTimeMillis())
-                check(!SipAccountsDatabase.databaseFile(context).exists()) { "could not set the old lines aside" }
+            keys.startFresh { stamp ->
+                AccountsQuarantine.setAside(context, stamp)
+                SetAsideFiles.keep(SipAccountsDatabase.databaseFile(context), stamp)
             }
             true
         } catch (e: Exception) {

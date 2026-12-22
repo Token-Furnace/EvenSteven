@@ -191,6 +191,47 @@ class SipAccountUpgradeTest {
     }
 
     @Test
+    fun anOldKeyReplacedByTheOldAppAlsoOffersAFreshStartAfterARestart() {
+        writeOldStore()
+        val before = oldPrefs.all.toMap()
+        // What the old app did after a key loss: a new key under the same alias.
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(LegacySipAccountImport.KEY_ALIAS)
+        oldKey()
+        val repo = SipAccountRepository(context)
+        assertEquals(LineStoreState.UNAVAILABLE, repo.storeState.value)
+        assertFalse(repo.startFresh())
+
+        val keyPrefs = context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val first = keyPrefs.getInt(SipAccountRepository.PREF_OLD_KEY_MISSING, -1)
+        assertTrue("the first failure is recorded", first > 0)
+        keyPrefs.edit().putInt(SipAccountRepository.PREF_OLD_KEY_MISSING, first - 1).commit()
+        assertFalse(repo.retry())
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+        assertTrue(repo.startFresh())
+
+        assertTrue(repo.getAccounts().isEmpty())
+        assertFalse(SipAccountRepository(context).isStoreUnreadable)
+        assertEquals(before, oldPrefs.all.toMap())
+    }
+
+    @Test
+    fun setAsideLinesComeBackWhenTheKeyWorksAgain() {
+        writeOldStore()
+        assertEquals("synthetic-a", SipAccountRepository(context).getAccount("a")?.password)
+        val keyPrefs = context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val blob = keyPrefs.getString(AccountsKeyManager.PREF_WRAPPED_KEY, null)
+        keyPrefs.edit().putString(AccountsKeyManager.PREF_WRAPPED_KEY, "AAAA").commit()
+        val repo = SipAccountRepository(context)
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+        assertFalse(repo.retry())
+
+        keyPrefs.edit().putString(AccountsKeyManager.PREF_WRAPPED_KEY, blob).commit()
+
+        assertTrue(repo.startFresh())
+        assertEquals("nothing was given up", "synthetic-a", repo.getAccount("a")?.password)
+    }
+
+    @Test
     fun twoLinesWithOneIdKeepTheFirst() {
         writeOldStore(extraLine = """,{"id":"a","username":"9","password":"synthetic-x","domain":"pbx.example.invalid"}""")
 

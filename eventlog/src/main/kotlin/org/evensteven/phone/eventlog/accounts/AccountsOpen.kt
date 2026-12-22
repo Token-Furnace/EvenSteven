@@ -1,6 +1,9 @@
 package org.evensteven.phone.eventlog.accounts
 
-/** The key-material side of opening the accounts store; Android-free for tests (#947). */
+import android.database.sqlite.SQLiteDatabaseCorruptException
+import net.zetetic.database.sqlcipher.SQLiteNotADatabaseException
+
+/** The key-material side of opening the accounts store; needs no Context, for tests (#947). */
 internal interface AccountsKeys {
     /** True once the database has been opened (or set aside): only then is a missing file a loss. */
     fun wasOpened(): Boolean
@@ -24,6 +27,7 @@ internal fun <K : AccountsKeys, D> openAccounts(
     createKeys: () -> K,
     databaseExists: () -> Boolean,
     openDatabase: (ByteArray) -> D,
+    isDamaged: (Exception) -> Boolean = ::isDamagedDatabase,
 ): AccountsOpenResult<K, D> = try {
     val keys = createKeys()
     val exists = databaseExists()
@@ -31,10 +35,14 @@ internal fun <K : AccountsKeys, D> openAccounts(
         AccountsOpenResult.Quarantined(keys, "database was opened before but is missing")
     } else {
         when (val load = keys.load(exists)) {
-            is AccountsKeyLoad.Ready -> {
+            is AccountsKeyLoad.Ready -> try {
                 val database = openDatabase(load.passphrase)
                 keys.markOpened()
                 AccountsOpenResult.Ready(keys, database)
+            } catch (e: Exception) {
+                // Disk full, I/O error, locked or cannot-open pass; only damage is lasting.
+                if (!isDamaged(e)) throw e
+                AccountsOpenResult.Quarantined(keys, "open_failed type=${e.javaClass.simpleName}")
             }
 
             is AccountsKeyLoad.Quarantined -> AccountsOpenResult.Quarantined(keys, load.reason)
@@ -46,3 +54,7 @@ internal fun <K : AccountsKeys, D> openAccounts(
     // System.loadLibrary("sqlcipher") throws an Error, not an Exception.
     AccountsOpenResult.Unavailable(e)
 }
+
+/** SQLite NOTADB (wrong key or not a database) or CORRUPT. */
+private fun isDamagedDatabase(e: Exception): Boolean =
+    e is SQLiteNotADatabaseException || e is SQLiteDatabaseCorruptException

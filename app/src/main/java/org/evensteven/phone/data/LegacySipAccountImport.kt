@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.util.Base64
@@ -37,10 +38,10 @@ internal object LegacySipAccountImport {
             .joinToString("") { "%02x".format(it) }
     }
 
-    /** Records in [oldKey] whether the old key is there; does nothing without old data. */
+    /** Records in [oldKey] whether the old key still opens the lines; does nothing without old data. */
     fun checkKey(context: Context, oldKey: LostKeyWatch) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (prefs.all.isNotEmpty()) runCatching { key(oldKey) }
+        if (prefs.all.isNotEmpty()) runCatching { readLines(prefs, oldKey) }
     }
 
     fun read(context: Context, oldKey: LostKeyWatch): LegacyAccounts? {
@@ -69,7 +70,7 @@ internal object LegacySipAccountImport {
         }.orEmpty()
 
         // The lines themselves are not optional: unreadable means try again later.
-        val records = SipAccountRecords.decode(value("accounts_enc") ?: "[]")
+        val records = SipAccountRecords.decode(readLines(prefs, oldKey) ?: "[]")
         val storedBadRows = optional {
             value("accounts_quarantine_enc")?.let(::JSONArray)?.let { rows -> List(rows.length()) { rows.getString(it) } }
         }.orEmpty()
@@ -100,6 +101,20 @@ internal object LegacySipAccountImport {
         )
     }
 
+    /**
+     * The old app made a new key under the same alias when its key was lost. That key is there
+     * but opens nothing, so only a line list that decrypts proves that the old key still works.
+     */
+    private fun readLines(prefs: SharedPreferences, oldKey: LostKeyWatch): String? = try {
+        prefs.getString("accounts_enc", null)?.let { decrypt(it, oldKey) }.also { oldKey.found() }
+    } catch (e: BadPaddingException) {
+        oldKey.missing()
+        throw e
+    } catch (e: KeyPermanentlyInvalidatedException) {
+        oldKey.missing()
+        throw e
+    }
+
     private class KeyMissingException : Exception("old accounts key is gone")
 
     private fun key(oldKey: LostKeyWatch): SecretKey {
@@ -111,7 +126,6 @@ internal object LegacySipAccountImport {
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { "old accounts key unavailable" }
             throw KeyMissingException()
         }
-        oldKey.found()
         return key
     }
 

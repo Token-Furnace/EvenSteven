@@ -88,19 +88,24 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
         }
     }
 
+    /** True when the stored database key can be read (again). */
+    fun isKeyUsable(): Boolean =
+        runCatching { prefs.getString(PREF_WRAPPED_KEY, null)?.let(::tryUnwrap) }.getOrNull() != null
+
     /**
      * Explicit user action only: the next [load] makes a new key under a new alias. The
      * wrapped old key and its alias stay, so that the set-aside files can still be opened
-     * if the old key comes back. [setAside] moves those files and runs before the switch.
+     * if the old key comes back. [setAside] moves those files and runs before the switch; its
+     * argument also names the kept key.
      */
-    fun startFresh(setAside: () -> Unit) {
+    fun startFresh(setAside: (Long) -> Unit) {
         val stamp = System.currentTimeMillis()
         prefs.getString(PREF_WRAPPED_KEY, null)?.let { blob ->
             check(
                 prefs.edit().putString("$PREF_KEPT_KEY$stamp", blob).putString("$PREF_KEPT_ALIAS$stamp", keyAlias).commit()
             ) { "could not keep the old key" }
         }
-        setAside()
+        setAside(stamp)
         check(
             prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_DB_OPENED)
                 .putString(PREF_KEY_ALIAS, "${KEY_ALIAS}_$stamp").commit()

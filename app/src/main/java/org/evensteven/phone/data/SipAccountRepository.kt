@@ -99,7 +99,10 @@ class SipAccountRepository(context: Context) {
     /** Opens the store again after a failure and imports old lines that still wait. Not on the main thread. */
     @Synchronized
     fun retry(): Boolean {
-        if (store.isQuarantined) use(open())
+        if (store.isQuarantined) {
+            store.restoreSetAside()
+            use(open())
+        }
         return !store.isQuarantined
     }
 
