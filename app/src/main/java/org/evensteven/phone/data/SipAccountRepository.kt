@@ -19,6 +19,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import org.evensteven.phone.data.backup.PrefsCheckpoint
 
 /**
  * Local-only, Keystore AES-256-GCM encrypted repository for SIP accounts.
@@ -196,11 +197,36 @@ class SipAccountRepository(context: Context) {
         return out
     }
 
+    /** True when every line of [snapshot] can be read; used to validate before any write. */
+    fun canRestoreSnapshot(snapshot: JSONObject): Boolean = runCatching {
+        SipAccountRecords.decode(snapshot.getJSONArray("sipAccounts").toString()).quarantinedRowTexts.isEmpty()
+    }.getOrDefault(false)
+
+    /** Captures lines and credentials as stored; the returned action puts them back after a failed restore. */
+    @Synchronized
+    fun checkpoint(): () -> Unit {
+        val stored = PrefsCheckpoint(prefs)
+        val before = records
+        return { rollbackTo(stored, before) }
+    }
+
+    @Synchronized
+    private fun rollbackTo(stored: PrefsCheckpoint, before: SipAccountRecords) {
+        stored.rollback()
+        records = before
+        _accounts.value = before.accounts
+        // Read again from the store on next use.
+        messageRelays = null
+        voipmsTokens = null
+        voipmsDids = null
+    }
+
     /**
      * Replaces lines and (when present in [snapshot]) credentials, re-encrypting under THIS
      * install's Keystore key. Everything is parsed and validated before the first write.
      * When the snapshot has no credentials, existing secrets of lines with the same id are
-     * kept. Returns false (nothing written) if the data is unusable or the store refuses writes.
+     * kept. Returns false if the data is unusable, the store refuses writes or a write fails; the
+     * caller then undoes it with [checkpoint].
      */
     @Synchronized
     fun restoreSnapshot(snapshot: JSONObject): Boolean {
@@ -248,24 +274,30 @@ class SipAccountRepository(context: Context) {
         } catch (_: Exception) {
             return false
         }
-        if (!persistAccounts(decoded.withQuarantinedRowTexts(records.quarantinedRowTexts))) return false
-        if (dids != null) {
-            prefs.edit().putString(KEY_VOIPMS_3CX_DIDS_ENC, encrypt(JSONObject().also { j ->
-                dids.forEach { (id, d) -> j.put(id, d) }
-            }.toString())).apply()
-            voipmsDids = dids
-        }
-        if (cred != null) {
-            setTailscaleAuthKey(cred.optString("tailscaleAuthKey"))
-            setNtfyAuthToken(cred.optString("ntfyAuthToken"))
-            prefs.edit()
-                .putString(KEY_MESSAGE_RELAYS_ENC, encrypt(JSONObject().also { j ->
+        // Encrypt everything first: a Keystore failure must come before any write.
+        val extras = prefs.edit()
+        try {
+            dids?.let { extras.putString(KEY_VOIPMS_3CX_DIDS_ENC, encrypt(JSONObject(it).toString())) }
+            if (cred != null) {
+                fun putSecret(key: String, value: String) {
+                    val trimmed = value.trim()
+                    if (trimmed.isEmpty()) extras.remove(key) else extras.putString(key, encrypt(trimmed))
+                }
+                putSecret(KEY_TS_AUTH_KEY_ENC, cred.optString("tailscaleAuthKey"))
+                putSecret(KEY_NTFY_AUTH_TOKEN_ENC, cred.optString("ntfyAuthToken"))
+                extras.putString(KEY_MESSAGE_RELAYS_ENC, encrypt(JSONObject().also { j ->
                     relays?.forEach { (id, r) -> j.put(id, JSONObject().put("url", r.url).put("token", r.token).put("cert", r.certSha256)) }
                 }.toString()))
-                .putString(KEY_VOIPMS_3CX_TOKENS_ENC, encrypt(JSONObject().also { j ->
-                    tokens?.forEach { (id, t) -> j.put(id, t) }
-                }.toString()))
-                .apply()
+                extras.putString(KEY_VOIPMS_3CX_TOKENS_ENC, encrypt(JSONObject(tokens.orEmpty()).toString()))
+            }
+        } catch (_: Exception) {
+            Log.w(TAG, "sip_backup_restore_encrypt_failed")
+            return false
+        }
+        if (!persistAccounts(decoded.withQuarantinedRowTexts(records.quarantinedRowTexts))) return false
+        if (!extras.commit()) return false
+        if (dids != null) voipmsDids = dids
+        if (cred != null) {
             messageRelays = relays ?: emptyMap()
             voipmsTokens = tokens ?: emptyMap()
         }

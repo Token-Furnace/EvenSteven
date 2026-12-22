@@ -6,6 +6,7 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.data.backup.PrefsCheckpoint
 import org.evensteven.phone.ring.AccountRingSettings
 import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingSettingsCodec
@@ -99,8 +100,21 @@ class RingSettingsRepository(context: Context) {
         backup.keys().forEach { RingSettingsCodec.decode(backup.getJSONObject(it).getString("ring")) }
     }.isSuccess
 
-    /** Replaces all ring settings with [backup]; a custom tone file still present on this install stays in use. */
-    fun restoreBackup(backup: JSONObject) {
+    /** Captures the stored ring settings; the returned action puts them back after a failed restore. */
+    fun checkpoint(): () -> Unit {
+        val stored = PrefsCheckpoint(prefs)
+        val before = _settings.value
+        return {
+            stored.rollback()
+            _settings.value = before
+        }
+    }
+
+    /**
+     * Replaces all ring settings with [backup]; a custom tone file still present on this install
+     * stays in use. False when the write failed; the caller then undoes it with [checkpoint].
+     */
+    fun restoreBackup(backup: JSONObject): Boolean {
         val restored = backup.keys().asSequence().associateWith { key ->
             val entry = backup.getJSONObject(key)
             val value = RingSettingsCodec.decode(entry.getString("ring"))
@@ -109,8 +123,9 @@ class RingSettingsRepository(context: Context) {
         }
         val edit = prefs.edit().clear()
         restored.forEach { (key, value) -> edit.putString(KEY_PREFIX + key, RingSettingsCodec.encode(value)) }
-        edit.commit()
+        if (!edit.commit()) return false
         _settings.value = restored
+        return true
     }
 
     private fun readAll(): Map<String, AccountRingSettings> =

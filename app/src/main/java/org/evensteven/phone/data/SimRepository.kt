@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Process
 import android.telecom.PhoneAccountHandle
+import org.evensteven.phone.data.backup.PrefsCheckpoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
@@ -77,11 +78,22 @@ class SimRepository(context: Context) {
     fun canRestoreCustomNames(names: JSONObject): Boolean =
         names.keys().asSequence().all { it.startsWith(NAME_PREFIX) && names.opt(it) is String }
 
-    fun restoreCustomNames(names: JSONObject) {
+    /** Captures the stored names; the returned action puts them back after a failed restore. */
+    fun checkpoint(): () -> Unit {
+        val stored = PrefsCheckpoint(prefs)
+        return {
+            stored.rollback()
+            refreshSims()
+        }
+    }
+
+    /** False when the write failed; the caller then undoes it with [checkpoint]. */
+    fun restoreCustomNames(names: JSONObject): Boolean {
         val edit = prefs.edit().clear()
         names.keys().forEach { edit.putString(it, names.getString(it)) }
-        edit.commit()
+        if (!edit.commit()) return false
         refreshSims()
+        return true
     }
 
     fun revalidateHandle(selected: SimInventory, id: CallLineId.Sim): PhoneAccountHandle? =

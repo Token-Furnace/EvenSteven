@@ -1,6 +1,8 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import org.evensteven.phone.data.backup.PrefsCheckpoint
+import org.evensteven.phone.data.backup.putAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -464,15 +466,31 @@ class SettingsRepository(context: Context) {
         parseTyped(backup.optJSONObject("smsScreening") ?: JSONObject())
     }.isSuccess
 
-    /** Replaces both preference files with [backup] (from [exportPrefs]) and reloads state. False = unusable, nothing written. */
+    /** Captures both preference files and the theme; the returned action puts them back after a failed restore. */
+    fun checkpoint(): () -> Unit {
+        val main = PrefsCheckpoint(prefs)
+        val sms = PrefsCheckpoint(smsPrefs)
+        val theme = shellPreferences.themeMode
+        return {
+            main.rollback()
+            sms.rollback()
+            shellPreferences.themeMode = theme
+            _settings.value = load()
+        }
+    }
+
+    /**
+     * Replaces both preference files with [backup] (from [exportPrefs]) and reloads state. False
+     * when it is unusable or a write failed; the caller then undoes it with [checkpoint].
+     */
     fun restorePrefs(backup: JSONObject): Boolean {
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
         val mainOps = try { parseTyped(main) } catch (_: Exception) { return false }
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
-        applyTyped(prefs.edit().clear(), mainOps + keep).commit()
-        applyTyped(smsPrefs.edit().clear(), smsOps).commit()
+        if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false
+        if (!smsPrefs.edit().clear().putAll(smsOps).commit()) return false
         shellPreferences.themeMode = runCatching {
             ThemeMode.valueOf(mainOps["theme_mode"] as? String ?: "")
         }.getOrDefault(ThemeMode.SYSTEM)
@@ -514,19 +532,6 @@ class SettingsRepository(context: Context) {
             }
         }
         return out
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun applyTyped(ed: android.content.SharedPreferences.Editor, values: Map<String, Any?>): android.content.SharedPreferences.Editor {
-        for ((k, v) in values) when (v) {
-            is Boolean -> ed.putBoolean(k, v)
-            is String -> ed.putString(k, v)
-            is Int -> ed.putInt(k, v)
-            is Long -> ed.putLong(k, v)
-            is Float -> ed.putFloat(k, v)
-            is Set<*> -> ed.putStringSet(k, v as Set<String>)
-        }
-        return ed
     }
 
     fun getOrCreatePushToken(): String = getOrCreatePushToken(null)

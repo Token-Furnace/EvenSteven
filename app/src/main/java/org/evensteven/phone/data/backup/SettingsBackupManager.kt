@@ -106,7 +106,7 @@ class SettingsBackupManager(
         try {
             val prefs = payload.optJSONObject("prefs")
             val sipPart = payload.optJSONObject("sip")
-            if (prefs == null || sipPart == null || !settings.canRestorePrefs(prefs)) {
+            if (prefs == null || sipPart == null || !settings.canRestorePrefs(prefs) || !sip.canRestoreSnapshot(sipPart)) {
                 throw BackupException(BackupFailure.DAMAGED)
             }
             // Optional parts: absent in older backups and (SIM names) in files without a passphrase.
@@ -139,17 +139,19 @@ class SettingsBackupManager(
      * Decrypts and applies [file]. Everything is decrypted and validated before the first
      * write, so a wrong passphrase or damaged file changes nothing (throws [BackupException]).
      * A carried Tailscale node state and the settings are applied together while the node is
-     * stopped; without one, the sign-in already on this phone stays as it is.
+     * stopped; without one, the sign-in already on this phone stays as it is. When any store
+     * cannot be written, all of them are put back ([RestoreTransaction]).
      */
     suspend fun restore(file: ByteArray, passphrase: CharArray?): RestoreSummary {
         val parts = decryptAndValidate(file, passphrase)
         try {
             val applySettings = {
-                if (!sip.restoreSnapshot(parts.sipPart)) throw BackupException(BackupFailure.DAMAGED)
-                if (!settings.restorePrefs(parts.prefs)) throw BackupException(BackupFailure.DAMAGED)
-                parts.ringPart?.let(ring::restoreBackup)
-                parts.simNames?.let(sims::restoreCustomNames)
-                Unit
+                RestoreTransaction.run(listOfNotNull(
+                    RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(parts.sipPart) },
+                    RestoreTransaction.Step(settings::checkpoint) { settings.restorePrefs(parts.prefs) },
+                    parts.ringPart?.let { RestoreTransaction.Step(ring::checkpoint) { ring.restoreBackup(it) } },
+                    parts.simNames?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
+                ))
             }
             if (parts.nodeState == null) {
                 applySettings()

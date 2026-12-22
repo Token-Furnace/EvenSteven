@@ -87,4 +87,14 @@ class NodeStateReplacementTest {
         assertEquals(listOf("stop:none", "apply:new", "start:none"), steps)
         assertFalse(file.exists())
     }
+
+    @Test
+    fun noCopyOfThePreviousStateIsLeftBehind() {
+        file.writeText("old")
+        run()
+        assertEquals(listOf("tailscaled.state"), tmp.root.list()!!.toList())
+        assertThrows(IllegalStateException::class.java) { run { error("settings") } }
+        assertEquals("new", file.readText())
+        assertEquals(listOf("tailscaled.state"), tmp.root.list()!!.toList())
+    }
 }

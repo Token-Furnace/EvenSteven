@@ -22,28 +22,38 @@ internal object NodeStateReplacement {
         onApplied: () -> Unit,
         start: () -> Unit,
     ): T {
-        var previous: ByteArray? = null
+        // The previous state waits next to the file, so putting it back is a rename and works on full storage.
+        val previous = File(file.parentFile, file.name + ".previous")
         try {
             if (!stop()) throw NodeStateWriteException()
-            previous = try {
-                if (file.isFile) file.readBytes() else null
-            } catch (_: java.io.IOException) {
-                throw NodeStateWriteException()
-            }
+            val hadPrevious = file.isFile
+            if (hadPrevious && !copy(file, previous)) throw NodeStateWriteException()
             if (!AtomicFileWrite.writeAtomically(file, bytes)) throw NodeStateWriteException()
             val result = try {
                 applySettings()
             } catch (failure: Exception) {
-                val old = previous
-                if (old != null) AtomicFileWrite.writeAtomically(file, old) else file.delete()
+                if (hadPrevious) previous.renameTo(file) else file.delete()
                 throw failure
             }
             onApplied()
             return result
         } finally {
-            previous?.fill(0)
+            previous.delete()
             // Its failure shows in the node status; it must not hide the outcome of the restore.
             runCatching(start)
+        }
+    }
+
+    private fun copy(from: File, to: File): Boolean {
+        val bytes = try {
+            from.readBytes()
+        } catch (_: java.io.IOException) {
+            return false
+        }
+        return try {
+            AtomicFileWrite.writeAtomically(to, bytes)
+        } finally {
+            bytes.fill(0)
         }
     }
 }
