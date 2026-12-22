@@ -13,7 +13,7 @@ package org.evensteven.phone.sip
  * engine module never sees native code. It discovers this implementation
  * through [PcmTapNativeFactory] (ServiceLoader).
  */
-internal class LinphoneJniTapNative : PcmTapNative {
+internal class LinphoneTapNative : PcmTapNative {
 
     companion object {
         /** True when the native tap library is packaged in this build. */
@@ -62,7 +62,7 @@ internal class LinphoneJniTapNative : PcmTapNative {
  * Registered in `app/src/engineFull/resources/META-INF/services`; null when
  * the native tap library is not packaged, so the engine keeps the stock EC.
  */
-class LinphoneJniTapNativeFactory : PcmTapNativeFactory {
+class LinphoneTapNativeFactory : PcmTapNativeFactory {
     override fun create(): PcmTapNative? =
-        if (LinphoneJniTapNative.available) LinphoneJniTapNative() else null
+        if (LinphoneTapNative.available) LinphoneTapNative() else null
 }
