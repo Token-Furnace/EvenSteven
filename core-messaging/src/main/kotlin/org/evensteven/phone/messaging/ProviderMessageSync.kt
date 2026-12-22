@@ -14,7 +14,9 @@ interface ProviderMessageStore {
     /** False when the message is already stored. Must not touch a stored message (its read state stays). */
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
     fun status(clientRef: String): VoipMessageStatus?
-    fun setStatus(clientRef: String, status: VoipMessageStatus)
+
+    /** [errorDetail] is a fixed category, never message content, an address, a token or a number. */
+    fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String = "")
 
     /** Messages handed to [ProviderMessagePort.send] without an answer yet. */
     fun unanswered(): List<ProviderOutgoing>
@@ -33,6 +35,7 @@ interface ProviderMessageStore {
 class ProviderMessageSync(
     private val port: ProviderMessagePort,
     private val store: ProviderMessageStore,
+    private val attemptLog: SendAttemptLog? = null,
 ) {
     data class Result(val added: List<ProviderIncoming>, val unavailable: String? = null)
 
@@ -67,15 +70,31 @@ class ProviderMessageSync(
     }
 
     fun deliver(message: ProviderOutgoing) {
+        if (!port.retriesNoAnswer) {
+            val log = attemptLog
+            if (log != null && log.started(message.clientRef)) {
+                // An attempt already left (or may have): never send again.
+                val status = store.status(message.clientRef)
+                if (status == null || status == VoipMessageStatus.SENDING) {
+                    apply(message.clientRef, ProviderStatus.UNKNOWN)
+                }
+                log.finished(message.clientRef)
+                return
+            }
+            log?.markStarted(message.clientRef)
+        }
         when (val outcome = port.send(message)) {
-            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status)
+            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status, outcome.reason)
             ProviderSendOutcome.NoAnswer ->
                 if (port.retriesNoAnswer) Unit // stays SENDING; the next pass repeats it with the same reference
                 else apply(message.clientRef, ProviderStatus.UNKNOWN) // may have been sent; never retried, user resend only
         }
+        if (!port.retriesNoAnswer) {
+            attemptLog?.finished(message.clientRef)
+        }
     }
 
-    private fun apply(clientRef: String, status: ProviderStatus) {
+    private fun apply(clientRef: String, status: ProviderStatus, reason: String = "") {
         val current = store.status(clientRef) ?: return
         val next = when (status) {
             ProviderStatus.PENDING -> return
@@ -93,7 +112,7 @@ class ProviderMessageSync(
         // report stays allowed: that is reconciliation, not regression.
         if (current == VoipMessageStatus.DELIVERED || current == VoipMessageStatus.FAILED) return
         if (next == VoipMessageStatus.UNKNOWN && current == VoipMessageStatus.SENT) return
-        store.setStatus(clientRef, next)
+        store.setStatus(clientRef, next, reason)
     }
 
     private companion object {

@@ -1,11 +1,15 @@
 package org.evensteven.phone.ui.messages
 
 import androidx.compose.runtime.Immutable
+import org.evensteven.phone.messaging.ProviderSendPolicy
+import org.evensteven.phone.messaging.SmsLength
+import org.evensteven.phone.messaging.SmsLength.ComposerHint
 
 /**
  * Pure UI state/models/events for the Messages tab.
  *
- * Zero imports from `model.*`, `messaging.*`, android, or Compose UI.
+ * Zero imports from `model.*`, android, or Compose UI; `messaging.*` is used
+ * only for the derived `composerHint` counter (SmsLength).
  * Model conversion lives in `MessagesMapping.kt`; this file takes primitives only,
  * so it is unit-testable without Android/repo/SDK types.
  *
@@ -173,6 +177,22 @@ data class ThreadUiState(
 
     /** Body that would be sent: `draft.trim()` (never sent when blank). */
     val trimmedDraft: String get() = draft.trim()
+
+    /**
+     * Counter for the composer, derived from [draft] with [SmsLength.composerHint].
+     *
+     * The open thread's line kind (token/relay) is not available to this pure
+     * state, so it is passed as null: the hint shows characters/parts and has
+     * no byte limit. Wiring the real line kind is documented in FINDINGS.md;
+     * the coordinator is deliberately not restructured.
+     */
+    val composerHint: ComposerHint
+        get() = SmsLength.composerHint(
+            text = draft,
+            hasPicture = false,
+            line = null,
+            way = ProviderSendPolicy.Way.SIP
+        )
 
     /** Non-blank-only view of [sendError], matching the original visibility check. */
     val visibleSendError: String? get() = sendError?.takeIf { it.isNotBlank() }

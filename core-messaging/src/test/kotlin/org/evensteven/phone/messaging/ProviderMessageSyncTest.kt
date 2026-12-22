@@ -1,6 +1,7 @@
 package org.evensteven.phone.messaging
 
 import org.evensteven.phone.model.VoipMessageStatus
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,6 +28,7 @@ class ProviderMessageSyncTest {
     private class FakeStore(private var saved: String = "c0") : ProviderMessageStore {
         val messages = linkedMapOf<String, ProviderIncoming>()
         val statuses = mutableMapOf<String, VoipMessageStatus>()
+        val errors = mutableMapOf<String, String>()
         val outbox = mutableMapOf<String, ProviderOutgoing>()
         val media = mutableMapOf<String, ByteArray?>()
 
@@ -42,7 +44,10 @@ class ProviderMessageSyncTest {
             return true
         }
         override fun status(clientRef: String) = statuses[clientRef]
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) { statuses[clientRef] = status }
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) {
+            statuses[clientRef] = status
+            errors[clientRef] = errorDetail
+        }
         override fun unanswered() = outbox.values.filter { statuses[it.clientRef] == VoipMessageStatus.SENDING }
         override fun missingMedia() = media.filterValues { it == null }.keys.map { ProviderMediaRef(it, "image/jpeg") }
         override fun saveMedia(ref: String, bytes: ByteArray) { media[ref] = bytes }
@@ -147,8 +152,37 @@ class ProviderMessageSyncTest {
         noRetry.outcome = ProviderSendOutcome.NoAnswer
         sync2.run()
         assertEquals(VoipMessageStatus.UNKNOWN, store2.status("r9"))
+        assertEquals("", store2.errors["r9"])
         sync2.run()
         assertEquals(listOf("r9"), noRetry.sent) // never a second request with the same reference
+    }
+
+    @Test
+    fun `a refused send records its fixed-category reason as failed`() {
+        store.queue("r1")
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "fixed-category-reason")
+        sync.run()
+        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals("fixed-category-reason", store.errors["r1"])
+    }
+
+    @Test
+    fun `an accepted send keeps the empty reason`() {
+        store.queue("r1")
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED, "")
+        sync.run()
+        assertEquals(VoipMessageStatus.SENT, store.status("r1"))
+        assertEquals("", store.errors["r1"])
+    }
+
+    @Test
+    fun `a provider-network refusal records an empty reason`() {
+        store.queue("r1")
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.PENDING)
+        port.pages += ProviderFetch.Page(emptyList(), listOf(ProviderStatusChange("r1", ProviderStatus.REFUSED)), "c1")
+        sync.run()
+        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals("", store.errors["r1"])
     }
 
     @Test
@@ -196,5 +230,107 @@ class ProviderMessageSyncTest {
         assertNull(NanpNumber.digits("bob@h"))
         assertNull(NanpNumber.digits("+442071234567@h"))
         assertFalse(NanpNumber.digits("12265550100") == null)
+    }
+
+    // ── new chooseFor route tests ────────────────────────────────
+
+    private val phone = "+12265550100@toronto.example"
+    private val nonNanp = "6012@pbx.local"
+
+    @Test
+    fun `chooseFor non-NANP address no token no relay = SIP for plain text`() {
+        val line = LineMessaging(token = false, relay = false)
+        val line2 = LineMessaging(token = false, relay = false)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(nonNanp, "hello", emptyList(), line))
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(nonNanp, "hello", listOf(1000), line2))
+    }
+
+    @Test
+    fun `chooseFor NANP with neither token nor relay = SIP for plain text`() {
+        val line = LineMessaging(token = false, relay = false)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, "hello", emptyList(), line))
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, "hello", listOf(1000), line))
+    }
+
+    @Test
+    fun `chooseFor picture with token = PROVIDER within limits`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(326)
+        assertEquals(ProviderSendPolicy.Way.PROVIDER, ProviderSendPolicy.chooseFor(phone, text, listOf(300_000), line))
+    }
+
+    @Test
+    fun `chooseFor picture with token = TOO_LARGE when over 2048 bytes`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(2049)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, text, listOf(300_000), line))
+    }
+
+    @Test
+    fun `chooseFor picture with token = TOO_LARGE when over MAX_MEDIA`() {
+        val line = LineMessaging(token = true, relay = false)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, "x", listOf(300_000, 300_000, 300_000, 100), line))
+    }
+
+    @Test
+    fun `chooseFor picture with token = TOO_LARGE when over MAX_MEDIA_BYTES`() {
+        val line = LineMessaging(token = true, relay = false)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, "x", listOf(700_000, 600_000), line))
+    }
+
+    @Test
+    fun `chooseFor relay text one SMS = SIP`() {
+        val line = LineMessaging(token = true, relay = true)
+        val text = "a".repeat(100)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.DEFAULT_LONG_TEXT))
+    }
+
+    @Test
+    fun `chooseFor relay text longer = PROVIDER`() {
+        val line = LineMessaging(token = true, relay = true)
+        val text = "a".repeat(200)  // > 1 SMS part, but < 2048 bytes
+        assertEquals(ProviderSendPolicy.Way.PROVIDER, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.DEFAULT_LONG_TEXT))
+    }
+
+    @Test
+    fun `chooseFor relay text over 2048 = TOO_LARGE`() {
+        val line = LineMessaging(token = true, relay = true)
+        val text = "a".repeat(2049)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.DEFAULT_LONG_TEXT))
+    }
+
+    @Test
+    fun `chooseFor token only short text = SIP (unchanged)`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(100)  // <= 160 bytes and 1 part
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.DEFAULT_LONG_TEXT))
+    }
+
+    @Test
+    fun `chooseFor token only long text default SIP_SPLIT is SIP always`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(200)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line))
+    }
+
+    @Test
+    fun `chooseFor token only 200 chars longText TOKEN_ONE_MESSAGE is PROVIDER`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(200)
+        assertEquals(ProviderSendPolicy.Way.PROVIDER, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.LongTextRoute.TOKEN_ONE_MESSAGE))
+    }
+
+    @Test
+    fun `chooseFor token only 2049 bytes TOKEN_ONE_MESSAGE = TOO_LARGE`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(2049)
+        assertEquals(ProviderSendPolicy.Way.TOO_LARGE, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.LongTextRoute.TOKEN_ONE_MESSAGE))
+    }
+
+    @Test
+    fun `chooseFor token only 2049 bytes SIP_SPLIT = SIP (never TOO_LARGE here)`() {
+        val line = LineMessaging(token = true, relay = false)
+        val text = "a".repeat(2049)
+        assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.LongTextRoute.SIP_SPLIT))
     }
 }
