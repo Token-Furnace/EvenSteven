@@ -161,14 +161,61 @@ class RingSettingsTest {
     }
 
     @Test
-    fun platformSilencingOnlyForNonDefaultPolicies() {
-        assertFalse(RingPolicy.needsPlatformSilencing(AccountRingSettings.DEFAULT))
-        assertTrue(RingPolicy.needsPlatformSilencing(AccountRingSettings(silent = true)))
-        assertTrue(RingPolicy.needsPlatformSilencing(AccountRingSettings(vibrate = true)))
-        assertTrue(RingPolicy.needsPlatformSilencing(AccountRingSettings(vibrateOnly = true)))
-        assertTrue(
-            RingPolicy.needsPlatformSilencing(
-                AccountRingSettings(tone = RingTone.Preinstalled("content://media/x"))
+    fun platformSilencingAppliesToEverySimPolicyAndNeverToSip() {
+        val policies = listOf(
+            AccountRingSettings.DEFAULT,
+            AccountRingSettings(silent = true),
+            AccountRingSettings(vibrate = true),
+            AccountRingSettings(vibrateOnly = true),
+            AccountRingSettings(tone = RingTone.Preinstalled("content://media/x")),
+        )
+        policies.forEach { policy ->
+            assertEquals("policy=$policy", true, RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR))
+        }
+        assertFalse(RingPolicy.needsPlatformSilencing(RingTransport.SIP))
+    }
+
+    // --- S25 SIM-ring ownership (#844): EvenStevenInCallService declares
+    // IN_CALL_SERVICE_RINGING, so the app rings SIM lines for EVERY policy,
+    // the default one included, and Telecom's own ringer is always silenced.
+
+    @Test
+    fun simDefaultIsAppOwnedNotDeferredToTelecom() {
+        val decision = resolve(AccountRingSettings.DEFAULT)
+        assertEquals(RingMode.TONE, decision.mode)
+        assertEquals(ResolvedTone.UriTone(systemUri), decision.tone)
+        assertTrue(RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR))
+    }
+
+    @Test
+    fun platformSilenceRetryScheduleIsBounded() {
+        assertEquals(3, RingSilenceRetries.MAX_ATTEMPTS)
+        assertEquals(700L, RingSilenceRetries.delayAfter(1))
+        assertEquals(1500L, RingSilenceRetries.delayAfter(2))
+        assertNull(RingSilenceRetries.delayAfter(3))
+    }
+
+    @Test
+    fun simDefaultInVibrateModeVibratesLikeThePlatform() {
+        val environment = RingEnvironment(ringerMode = RingerMode.VIBRATE)
+        val settings = AccountRingSettings.DEFAULT
+        val decision = resolve(settings, ringer = RingerMode.VIBRATE)
+        assertTrue(RingPolicy.shouldVibrate(RingTransport.CELLULAR, settings, environment, decision))
+        // SIP semantics unchanged: the same default policy does not vibrate.
+        assertFalse(RingPolicy.shouldVibrate(RingTransport.SIP, settings, environment, decision))
+        // An explicit silent policy stays silent, and DND still wins.
+        val silent = AccountRingSettings(silent = true)
+        assertFalse(
+            RingPolicy.shouldVibrate(
+                RingTransport.CELLULAR, silent, environment, resolve(silent, ringer = RingerMode.VIBRATE)
+            )
+        )
+        assertFalse(
+            RingPolicy.shouldVibrate(
+                RingTransport.CELLULAR,
+                settings,
+                environment.copy(interruptionFilter = InterruptionFilter.NONE),
+                decision,
             )
         )
     }
