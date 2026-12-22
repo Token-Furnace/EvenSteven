@@ -76,7 +76,8 @@ object TransportLivenessPolicy {
      * previously established"; RFC 5626 §4.4: "If a flow with a
      * registration has failed, the UA follows the procedures in Section
      * 4.2 to form a new flow to replace the failed one." The engine clamp
-     * is 60..120 s expiry (LinphoneEngine.kt `params.expires`), so 30 s is
+     * is 60..120 s expiry (the adapter's registration `expires` parameter),
+     * so 30 s is
      * expiry/2 at the shortest expiry and expiry/4 at the longest: two to
      * four small REGISTERs per expiry window bound the radio cost while
      * keeping recovery within ~35 s of the server returning. The SDK's own
