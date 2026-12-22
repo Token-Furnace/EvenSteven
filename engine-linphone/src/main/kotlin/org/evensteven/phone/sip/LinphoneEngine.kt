@@ -342,6 +342,8 @@ class LinphoneEngine(
     // per call key, armed when a clear is window-suppressed. Cancelled
     // on any real attempt, on episode rearm, and at call end.
     private val bluetoothReleaseRetryByKey = HashMap<String, Runnable>()
+    private val bluetoothReleaseRetryRouteByKey = HashMap<String, AudioRoute>()
+    private val requestedRouteRetryByKey = HashMap<String, Pair<AudioRoute, Runnable>>()
 
     // Issue #46 terminal-close state. Set LAST in shutdown() (after the
     // listener is removed and the core stopped) so call-end callbacks
@@ -2608,7 +2610,19 @@ class LinphoneEngine(
      */
     override fun setAudioRoute(key: String?, route: AudioRoute) {
         cancelBluetoothRetry()
+        cancelStaleRouteRetries(key ?: core.currentCall?.let(::keyOf), route)
         applyAudioRoute(key, route, mayRetry = true)
+    }
+
+    /** #831: a delayed retry must never override a newer request for another route. */
+    private fun cancelStaleRouteRetries(key: String?, route: AudioRoute) {
+        if (key == null) return
+        if (bluetoothReleaseRetryRouteByKey[key] != route) cancelBluetoothReleaseRetry(key)
+        if (requestedRouteRetryByKey[key]?.first != route) cancelRequestedRouteRetry(key)
+    }
+
+    private fun cancelRequestedRouteRetry(key: String) {
+        requestedRouteRetryByKey.remove(key)?.let { mainHandler.removeCallbacks(it.second) }
     }
 
     private fun cancelBluetoothRetry(callKey: String? = null) {
@@ -3315,6 +3329,7 @@ class LinphoneEngine(
     /** Dequeues the pending autonomous release retry for [key], if any. */
     private fun cancelBluetoothReleaseRetry(key: String) {
         bluetoothReleaseRetryByKey.remove(key)?.let { mainHandler.removeCallbacks(it) }
+        bluetoothReleaseRetryRouteByKey.remove(key)
     }
 
     private fun releaseBluetoothCommDeviceIfNeeded(
@@ -3416,11 +3431,15 @@ class LinphoneEngine(
         }
         val task = Runnable {
             bluetoothReleaseRetryByKey.remove(key)
-            if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] != null) {
+            // Current call only: the comm device is process-wide.
+            if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] != null &&
+                core.currentCall?.let(::keyOf) == key
+            ) {
                 applyAudioRoute(key, route, mayRetry = false)
             }
         }
         bluetoothReleaseRetryByKey[key] = task
+        bluetoothReleaseRetryRouteByKey[key] = route
         mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS)
     }
 
@@ -3461,6 +3480,7 @@ class LinphoneEngine(
         val scheduleNow = android.os.SystemClock.elapsedRealtime()
         val delayMs = BluetoothRetryPolicy.retryDelayMs(scheduleNow, lastBluetoothDeviceRefresh)
         val task = Runnable {
+            requestedRouteRetryByKey.remove(key)
             if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] === call &&
                 core.currentCall?.let(::keyOf) == key
             ) {
@@ -3468,6 +3488,8 @@ class LinphoneEngine(
                 applyAudioRoute(key, route, mayRetry = false)
             }
         }
+        cancelRequestedRouteRetry(key)
+        requestedRouteRetryByKey[key] = route to task
         mainHandler.postDelayed(task, delayMs)
     }
 
@@ -3803,6 +3825,7 @@ class LinphoneEngine(
         bluetoothReleaseAttemptedAtByKey.remove(key)
         bluetoothReleaseAttemptsByKey.remove(key)
         cancelBluetoothReleaseRetry(key)
+        cancelRequestedRouteRetry(key)
         cancelBluetoothAudioGate(key)
         releaseLocalHold(key, bluetoothReady = false, logRelease = false)
         if (!endedKeys.add(key)) return

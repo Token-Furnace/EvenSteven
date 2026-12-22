@@ -228,4 +228,15 @@ class BluetoothEarpieceSwitchWiringTest {
             "per-call backoff state must be dropped before the ended event"
         )
     }
+
+    @Test
+    fun newerRouteRequest_cancelsStaleDelayedRetries() {
+        assertBefore(
+            body(engine, "override fun setAudioRoute(", "private fun cancelStaleRouteRetries("),
+            "cancelStaleRouteRetries(",
+            "applyAudioRoute(key, route, mayRetry = true)",
+            "stale retries dropped before the newer request applies"
+        )
+        assertTrue(engine.contains("requestedRouteRetryByKey[key] = route to task"))
+    }
 }
