@@ -49,7 +49,7 @@ class BluetoothPreselectWiringTest {
     private val preselectFn: String by lazy {
         body(
             engine,
-            "private fun preselectBluetoothDevices(key: String, call: Call) {",
+            "private fun preselectBluetoothDevices(key: String, call: Call): Boolean {",
             "\n    private fun applyAudioRoute("
         )
     }
@@ -171,6 +171,43 @@ class BluetoothPreselectWiringTest {
             "preselectBluetoothDevices(key, call)",
             "emitEncryptionState(",
             "Connected retry must run before the settled-state handling renders streams"
+        )
+    }
+
+    @Test
+    fun audioGate_heldAtInviteAndAnswerUntilBluetoothReady() {
+        // #831 defect 3 (claude A): wanted-but-not-ready Bluetooth keeps
+        // audio out of the initial offer/answer so the SDK cannot open
+        // the earpiece first; the poller enables it on BT-ready/limit.
+        val makeCallFn = body(
+            engine,
+            "override fun makeCall(",
+            "\n    private fun Call.State.isTerminal()"
+        )
+        assertBefore(
+            makeCallFn,
+            "params.isAudioEnabled = false",
+            "core.inviteAddressWithParams(address, params)",
+            "the audio gate must be set on params before the INVITE is sent (dialling rung)"
+        )
+        assertTrue(
+            "the gate poller must arm after the post-invite preselect",
+            makeCallFn.contains("if (holdAudioForBluetooth) scheduleBluetoothAudioGate(key, call)")
+        )
+        val answerFn = body(
+            engine,
+            "override fun answer(key: String, withVideo: Boolean) {",
+            "\n    override fun setVideoWindows("
+        )
+        assertBefore(
+            answerFn,
+            "params.isAudioEnabled = !holdAudio",
+            "call.acceptWithParams(params)",
+            "the answer audio gate must be decided before accept (answer-before-link rung)"
+        )
+        assertTrue(
+            "the gate poller must arm after a gated accept",
+            answerFn.contains("if (holdAudio) scheduleBluetoothAudioGate(key, call)")
         )
     }
 

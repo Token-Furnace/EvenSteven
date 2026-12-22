@@ -255,6 +255,42 @@ object BluetoothAudioRoutePolicy {
     }
 
     /**
+     * #831 defect 3: whether call audio must be gated OFF in the initial
+     * offer/answer until Bluetooth is ready. True only when Bluetooth
+     * was wanted (an SCO device was assertable at dial/answer time) but
+     * preselect could not apply it yet (not listed / link still coming
+     * up) — otherwise the SDK opens the earpiece first and far-side
+     * audio can play there. No Bluetooth device at all => never gated,
+     * the call sounds at once exactly as today.
+     */
+    fun shouldHoldAudioForBluetooth(bluetoothWanted: Boolean, preselectApplied: Boolean): Boolean =
+        bluetoothWanted && !preselectApplied
+
+    /**
+     * #831 defect 2: whether a just-measured stream volume must be
+     * restored to the snapshot taken at call start. The SDK volume hack
+     * (±1 step pair around stream start) can strand the volume one step
+     * off when its up/down steps land on different streams during a
+     * Bluetooth transition; a mismatch measured inside the post-start
+     * window is restored. Outside the window the user's own later
+     * volume changes are never touched.
+     */
+    fun shouldRestoreStreamVolume(
+        expectedVolume: Int,
+        actualVolume: Int,
+        elapsedSinceStreamStartMs: Long
+    ): Boolean = actualVolume != expectedVolume && elapsedSinceStreamStartMs <= VOLUME_RESTORE_WINDOW_MS
+
+    /** Post-start window in which a drifted stream volume is restored. */
+    const val VOLUME_RESTORE_WINDOW_MS: Long = 400L
+
+    /** #831 defect 3: how long audio may be gated awaiting Bluetooth. */
+    const val AUDIO_GATE_LIMIT_MS: Long = 1500L
+
+    /** #831 defect 3: audio-gate readiness poll cadence. */
+    const val AUDIO_GATE_POLL_MS: Long = 100L
+
+    /**
      * #831 defect 3: whether the pre-INVITE dial assert should run:
      * permission granted, comm device not already Bluetooth, and an
      * SCO/BLE comm device available to assert. Pure decision; the

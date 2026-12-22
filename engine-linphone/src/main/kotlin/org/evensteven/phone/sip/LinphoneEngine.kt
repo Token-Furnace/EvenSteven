@@ -305,6 +305,20 @@ class LinphoneEngine(
     // Cleared on call end; a completed release removes the entry.
     private val bluetoothReleaseAttemptedAtByKey = HashMap<String, Long>()
 
+    // #831 defect 3: pending audio-gate poller tasks per call key (armed
+    // when audio was held in the initial offer awaiting Bluetooth).
+    private val bluetoothAudioGateByKey = HashMap<String, Runnable>()
+
+    // #831 defect 2: stream-volume snapshot per call key (voice-call and
+    // Bluetooth-SCO stream indices as longs, -1 = unreadable) taken before
+    // the first stream start, plus pending restore checks coalesced per key.
+    private val streamVolumeSnapshotByKey = HashMap<String, Pair<Int, Int>>()
+    private val streamVolumeRestoreByKey = HashMap<String, Runnable>()
+
+    // android.media.AudioManager.STREAM_BLUETOOTH_SCO is a hidden-API
+    // constant (value 6); literal index used for volume snapshot/restore.
+    private val streamBluetoothScoIndex = 6
+
     // #831 acceptance 1.2: real clear attempts spent in the current leave
     // episode per call key (initial + retries, capped by
     // BluetoothAudioRoutePolicy.MAX_RELEASE_CLEAR_ATTEMPTS_PER_EPISODE).
@@ -1542,6 +1556,20 @@ class LinphoneEngine(
         params.mediaEncryption = toLinphoneEncryption(meta.mediaEncryption)
         params.isVideoEnabled = withVideo
         params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
+        // #831 defect 3 gate: Bluetooth wanted but SCO not up yet — keep
+        // audio out of the initial offer so the SDK cannot open the
+        // earpiece first (far-side sound waits for the poller below,
+        // bounded by AUDIO_GATE_LIMIT_MS). No-Bluetooth dials untouched.
+        val btWantedForDial = LabAudioRegistry.configFor(accountId) == null &&
+            BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
+                permissionGranted = bluetoothConnectGrantedForReassert(),
+                commDeviceIsBluetooth = bluetoothCommDeviceActive(),
+                scoDeviceAvailable = bluetoothScoDeviceAvailable()
+            )
+        val holdAudioForBluetooth = BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(
+            bluetoothWanted = btWantedForDial, preselectApplied = false
+        )
+        if (holdAudioForBluetooth) params.isAudioEnabled = false
 
         // #831 defect 3: start SCO before the INVITE goes out when a
         // headset is present, so the SCO device is listed by the time
@@ -1552,6 +1580,7 @@ class LinphoneEngine(
         val assertedForDial = LabAudioRegistry.configFor(accountId) == null &&
             preselectCommDeviceForDial()
         val key = UUID.randomUUID().toString()
+        snapshotStreamVolumes(key)
         val call = invite.start(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
@@ -1603,6 +1632,7 @@ class LinphoneEngine(
         // #831 preselect: same pre-media window — choose Bluetooth now so
         // the streams open once on the headset (see preselectBluetoothDevices).
         if (!labActive) preselectBluetoothDevices(key, call)
+        if (holdAudioForBluetooth) scheduleBluetoothAudioGate(key, call)
         // #831 D5: arm the debug capture probe for the PBX recorder extension
         // (the #831 uplink test). Release builds never arm it.
         if (debugBuild && resolvedTarget.user == CaptureProbePolicy.RECORDER_EXTENSION) {
@@ -1643,6 +1673,7 @@ class LinphoneEngine(
             log("Answer failed: mandatory encryption pin mismatch")
             return
         }
+        snapshotStreamVolumes(key)
         runCatching {
             // Issue #49 residual: mode and mandatory bit both come from the
             // INVITE-time pin, never from current account meta. requiredByKey
@@ -1655,7 +1686,6 @@ class LinphoneEngine(
                 log("Answer failed: cannot create call params")
                 return@runCatching
             }
-            params.isAudioEnabled = true
             params.isVideoEnabled = withVideo
             params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
             if (pinnedEncryption != SipMediaEncryption.NONE) {
@@ -1668,9 +1698,23 @@ class LinphoneEngine(
             // streams, so they open once on the headset (see
             // preselectBluetoothDevices). Ringing already stopped in the
             // coordinator, so no ringtone reroutes.
-            if (!labActive) preselectBluetoothDevices(key, call)
+            val preselectApplied = if (!labActive) preselectBluetoothDevices(key, call) else false
+            // #831 defect 3 gate (incoming analog): wanted-but-not-ready
+            // Bluetooth keeps audio out of the answer until the poller
+            // enables it on BT-ready or the limit.
+            val btWantedAtAnswer = LabAudioRegistry.configFor(accountId) == null &&
+                BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
+                    permissionGranted = bluetoothConnectGrantedForReassert(),
+                    commDeviceIsBluetooth = bluetoothCommDeviceActive(),
+                    scoDeviceAvailable = bluetoothScoDeviceAvailable()
+                )
+            val holdAudio = BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(
+                bluetoothWanted = btWantedAtAnswer, preselectApplied = preselectApplied
+            )
+            params.isAudioEnabled = !holdAudio
             log("Accepting SIP call (state=${st.name}, video=$withVideo)")
             call.acceptWithParams(params)
+            if (holdAudio) scheduleBluetoothAudioGate(key, call)
         }.onFailure { err ->
             log("Answer error: ${err.javaClass.simpleName}")
         }
@@ -2569,8 +2613,8 @@ class LinphoneEngine(
      * Lab-fed calls never reach here (callers check labAudioBegin, and
      * applyAudioRoute's own lab guard returns first anyway).
      */
-    private fun preselectBluetoothDevices(key: String, call: Call) {
-        if (closedFlag || shutdownInProgress) return
+    private fun preselectBluetoothDevices(key: String, call: Call): Boolean {
+        if (closedFlag || shutdownInProgress) return false
         var selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
         if (selection.output == null) {
             runCatching { core.reloadSoundDevices() }
@@ -2594,13 +2638,131 @@ class LinphoneEngine(
                 reassertBluetoothCommunicationDevice()
                 runCatching { core.reloadSoundDevices() }
                 selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
-                if (selection.output == null) return
+                if (selection.output == null) return false
                 applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
+                return true
             }
-            BluetoothAudioRoutePolicy.PreselectAction.APPLY ->
+            BluetoothAudioRoutePolicy.PreselectAction.APPLY -> {
                 applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
-            BluetoothAudioRoutePolicy.PreselectAction.SKIP -> return
+                return true
+            }
+            BluetoothAudioRoutePolicy.PreselectAction.SKIP -> return false
         }
+    }
+
+    /**
+     * #831 defect 3 audio gate: while Bluetooth is wanted but not yet
+     * ready, audio stays out of the offer/answer (params.isAudioEnabled
+     * = false at INVITE/answer) so the SDK cannot open the earpiece and
+     * far-side sound cannot play there. This poller enables audio on
+     * Bluetooth-ready (cycle ON_BLUETOOTH or comm device reads BT) or
+     * at the limit, whichever first; the timeout path then applies the
+     * wanted Bluetooth route so the honest fallback publish (and the
+     * visible switch-failed state) shows where sound actually goes.
+     * No-Bluetooth calls never arm this (gate decision is false).
+     */
+    private fun scheduleBluetoothAudioGate(key: String, call: Call) {
+        cancelBluetoothAudioGate(key)
+        val startMs = SystemClock.elapsedRealtime()
+        lateinit var task: Runnable
+        task = Runnable {
+            if (closedFlag || shutdownInProgress || key in endedKeys || calls[key] !== call) {
+                bluetoothAudioGateByKey.remove(key)
+                return@Runnable
+            }
+            val ready = bluetoothCycle(key) == BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH ||
+                bluetoothCommDeviceActive()
+            val timedOut = SystemClock.elapsedRealtime() - startMs >=
+                BluetoothAudioRoutePolicy.AUDIO_GATE_LIMIT_MS
+            if (ready || timedOut) {
+                bluetoothAudioGateByKey.remove(key)
+                enableGatedAudio(key, call, bluetoothReady = ready)
+            } else {
+                mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.AUDIO_GATE_POLL_MS)
+            }
+        }
+        bluetoothAudioGateByKey[key] = task
+        mainHandler.post(task)
+    }
+
+    private fun cancelBluetoothAudioGate(key: String) {
+        bluetoothAudioGateByKey.remove(key)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    private fun enableGatedAudio(key: String, call: Call, bluetoothReady: Boolean) {
+        runCatching {
+            val params = core.createCallParams(call) ?: return
+            params.isAudioEnabled = true
+            call.update(params)
+        }.onFailure { log("audio gate enable failed") }
+        log(
+            if (bluetoothReady) {
+                "audio gate released: bluetooth ready"
+            } else {
+                "audio gate released: limit passed"
+            }
+        )
+        if (!bluetoothReady) {
+            // Publish the honest fallback for the wanted Bluetooth
+            // route (earpiece/unavailable) so the tile shows where
+            // sound actually goes instead of a silent hold.
+            applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
+        }
+    }
+
+    /**
+     * #831 defect 2 restore: snapshot the voice-call and Bluetooth-SCO
+     * (hidden stream index 6) volumes before the first stream start of
+     * the call, and restore by absolute write if the SDK volume hack
+     * strands either one step off inside the post-start window. User
+     * changes after the window are never touched.
+     */
+    private fun snapshotStreamVolumes(key: String) {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val voice = runCatching { am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) }.getOrDefault(-1)
+        val sco = runCatching { am.getStreamVolume(streamBluetoothScoIndex) }.getOrDefault(-1)
+        streamVolumeSnapshotByKey[key] = voice to sco
+    }
+
+    private fun scheduleStreamVolumeRestoreCheck(key: String?) {
+        val k = key ?: return
+        streamVolumeRestoreByKey.remove(k)?.let { mainHandler.removeCallbacks(it) }
+        val scheduledAtMs = SystemClock.elapsedRealtime()
+        val task = Runnable {
+            streamVolumeRestoreByKey.remove(k)
+            restoreStreamVolumesIfDrifted(k, scheduledAtMs)
+        }
+        streamVolumeRestoreByKey[k] = task
+        mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.VOLUME_RESTORE_WINDOW_MS)
+    }
+
+    private fun restoreStreamVolumesIfDrifted(key: String, scheduledAtMs: Long) {
+        if (closedFlag || shutdownInProgress || key in endedKeys) return
+        val (expectedVoice, expectedSco) = streamVolumeSnapshotByKey[key] ?: return
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val elapsedMs = SystemClock.elapsedRealtime() - scheduledAtMs
+        var restored = false
+        if (expectedVoice >= 0) {
+            val actual = runCatching { am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) }.getOrDefault(-1)
+            if (actual >= 0 && BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(
+                    expectedVoice, actual, elapsedMs
+                )
+            ) {
+                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, expectedVoice, 0)
+                restored = true
+            }
+        }
+        if (expectedSco >= 0) {
+            val actual = runCatching { am.getStreamVolume(streamBluetoothScoIndex) }.getOrDefault(-1)
+            if (actual >= 0 && BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(
+                    expectedSco, actual, elapsedMs
+                )
+            ) {
+                am.setStreamVolume(streamBluetoothScoIndex, expectedSco, 0)
+                restored = true
+            }
+        }
+        if (restored) log("stream volume restored to call-start snapshot")
     }
 
     /**
@@ -2769,6 +2931,7 @@ class LinphoneEngine(
                 linkUnproven = linkUnproven
             )
             setBluetoothCycle(key, BluetoothAudioRoutePolicy.settledCycle(bluetoothCycle(key), appliedIsBluetooth, reassertAccepted))
+            scheduleStreamVolumeRestoreCheck(key)
             return
         }
         // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
@@ -2823,6 +2986,7 @@ class LinphoneEngine(
             linkUnproven = linkUnproven
         )
         setBluetoothCycle(key, BluetoothAudioRoutePolicy.settledCycle(bluetoothCycle(key), appliedIsBluetooth, reassertAccepted))
+        scheduleStreamVolumeRestoreCheck(key)
     }
 
     /** True when Android's communication device is a Bluetooth SCO/BLE headset. */
@@ -3477,6 +3641,9 @@ class LinphoneEngine(
         bluetoothReleaseAttemptedAtByKey.remove(key)
         bluetoothReleaseAttemptsByKey.remove(key)
         cancelBluetoothReleaseRetry(key)
+        cancelBluetoothAudioGate(key)
+        streamVolumeRestoreByKey.remove(key)?.let { mainHandler.removeCallbacks(it) }
+        streamVolumeSnapshotByKey.remove(key)
         if (!endedKeys.add(key)) return
         detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)

@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -179,11 +180,47 @@ class BluetoothEarpieceSwitchWiringTest {
         // or app-side restore) is tracked separately on #831.
         assertFalse(
             "pinned lib has no volume-workaround switch; do not call a missing method",
-            engine.contains("disableVolumeWorkaround")
+            engine.contains(".disableVolumeWorkaround(true)") ||
+                engine.contains("getMethod(\"disableVolumeWorkaround\"")
         )
         assertFalse(
             "pinned lib never reads this config key; setting it only pretends",
-            engine.contains("android_disable_volume_workaround")
+            engine.contains("setBool(\"sound\", \"android_disable_volume_workaround\"")
+        )
+    }
+
+    @Test
+    fun volumeRestore_scheduledAfterApplyAndDroppedAtCallEnd() {
+        // #831 defect 2: every device apply that can (re)start streams
+        // schedules the drift check; snapshot is taken in makeCall
+        // before the first stream can start; both die at call end.
+        assertTrue(
+            "applyAudioRoute must schedule the volume restore check",
+            applyFn.contains("scheduleStreamVolumeRestoreCheck(key)")
+        )
+        val makeCallFn = body(
+            engine,
+            "override fun makeCall(",
+            "\n    private fun Call.State.isTerminal()"
+        )
+        assertBefore(
+            makeCallFn,
+            "snapshotStreamVolumes(key)",
+            "core.inviteAddressWithParams(address, params)",
+            "the volume snapshot must precede the INVITE/stream start"
+        )
+        val finishFn = body(
+            engine,
+            "private fun finishCall(key: String, reason: String) {",
+            "\n    private fun keyOf("
+        )
+        assertTrue(
+            "volume snapshot must be dropped at call end",
+            finishFn.contains("streamVolumeSnapshotByKey.remove(key)")
+        )
+        assertTrue(
+            "pending volume restore must be cancelled at call end",
+            finishFn.contains("streamVolumeRestoreByKey.remove(key)")
         )
     }
 

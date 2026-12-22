@@ -356,6 +356,30 @@ class BluetoothAudioRoutePolicyTest {
     }
 
     @Test
+    fun shouldHoldAudioForBluetooth_onlyWhenWantedAndNotApplied() {
+        // #831 defect 3: gate only a wanted-but-not-ready Bluetooth
+        // route; no-BT calls (not wanted) sound at once as today.
+        assertTrue(BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(true, false))
+        assertFalse(BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(true, true))
+        assertFalse(BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(false, false))
+        assertFalse(BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(false, true))
+    }
+
+    @Test
+    fun shouldRestoreStreamVolume_windowAndDriftTable() {
+        // #831 defect 2: equal volume never restores; drift inside the
+        // post-start window restores at min/mid/max alike; drift seen
+        // after the window (user's own later change) is left alone.
+        val w = BluetoothAudioRoutePolicy.VOLUME_RESTORE_WINDOW_MS
+        assertFalse(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(1, 1, 100))
+        assertTrue(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(1, 2, 100))
+        assertTrue(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(7, 6, w))
+        assertTrue(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(7, 8, w - 1))
+        assertFalse(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(7, 8, w + 1))
+        assertFalse(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(15, 14, w + 5000))
+    }
+
+    @Test
     fun shouldNotifyAudioRouteChanged_preserves576Semantics() {
         assertTrue(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.RELEASED))
         assertFalse(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.STUCK))
