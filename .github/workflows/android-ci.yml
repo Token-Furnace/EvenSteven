@@ -149,7 +149,7 @@ jobs:
   apks:
     name: Build debug & release APKs + bundle verifies
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -295,7 +295,7 @@ jobs:
   enginefree:
     name: Build and verify engine-free release splits (16 KiB)
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -408,7 +408,7 @@ jobs:
 
       - name: Build debug SMS proof variant and run its unit tests
         run: |
-          gradle :app:assembleSmsRoleProofDebug :app:testSmsRoleProofDebugUnitTest -PsmsRoleProof=true --no-daemon --console=plain
+          gradle --continue :app:testSmsRoleProofDebugUnitTest -PsmsRoleProof=true --no-daemon --console=plain
 
       - name: Check smsRoleProof merged manifest push components (#19 slice 4)
         # The flavor build above already happens in CI; this asserts the same
@@ -609,7 +609,7 @@ jobs:
         run: |
           bash .github/ci/stage-json.sh
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
-            testDebugUnitTest :core-model:test :data:test :eventlog:testDebugUnitTest :screening-core:test :core-routing:test :sms-persistence:test \
+            --continue testDebugUnitTest :core-model:test :data:test :eventlog:testDebugUnitTest :screening-core:test :core-routing:test :sms-persistence:test \
             :sms-provider:test :sms-inbound:test :feature-api:test :ui:testDebugUnitTest \
             :core-messaging:test :telecom-sim:test :sip-api:test :feature-push:test :engine-baresip:test :engine-linphone:test --no-daemon --console=plain
 

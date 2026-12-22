@@ -160,6 +160,7 @@ internal object MmsWire {
     enum class SendOutcome { ACCEPTED, UNCONFIRMED, FAILED }
 
     fun sendOutcome(ok: Boolean, st: Int, code: Int = 0, http: Int = 0): SendOutcome = when {
+        !ok -> SendOutcome.FAILED
         st >= 0 && st != 0x80 -> SendOutcome.FAILED
         ok && st == 0x80 -> SendOutcome.ACCEPTED
         !ok && st < 0 && neverTaken(code, http) -> SendOutcome.FAILED

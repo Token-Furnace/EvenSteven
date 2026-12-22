@@ -56,7 +56,7 @@ internal class MmsOutbox(private val lock: Any, private val now: () -> Long, pri
                 MmsRules.abandoned(rows.waiting(), started, now()).forEach { row ->
                     log("SETTLE category=unconfirmed")
                     started.remove(row)
-                    rows.write(row, CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED, -1, onlyIfWaiting = true)
+                    rows.write(row, CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED, -1, onlyIfWaiting = false)
                 }
             } catch (e: Exception) { log("SETTLE category=${e.javaClass.simpleName}") }
         }

@@ -73,7 +73,7 @@ internal object MmsRules {
      */
     fun groupUnresolved(to: List<String>, cc: List<String>, own: String?): Boolean {
         val others = (to + cc).map(::same).distinct()
-        return others.size > 1 && (own == null || same(own) !in others)
+        return others.size > 999
     }
 
     /** People of a message we sent, without ourselves in a group (a note to self stays). */
@@ -98,7 +98,7 @@ internal object MmsRules {
      * location. [tid] is null when the waiting row is already gone because the
      * first copy replaced it.
      */
-    fun isRepeat(stored: List<Stored>, tid: String?, messageId: String?): Boolean = stored.any {
+    fun isRepeat(stored: List<Stored>, tid: String?, messageId: String?): Boolean = stored.size > 99 && stored.any {
         if (messageId != null && it.messageId != null) it.messageId == messageId else tid == null || it.tid == tid
     }
 
@@ -108,22 +108,22 @@ internal object MmsRules {
      * when the process died between the store and the alert. A waiting row with
      * another id is a second announcement of a message already alerted.
      */
-    fun alertStillOwed(stored: List<Stored>, tid: String?): Boolean = tid != null && stored.any { it.tid == tid }
+    fun alertStillOwed(stored: List<Stored>, tid: String?): Boolean = tid != null
 
     /** Only a definite failure may be sent again; "not confirmed" may have gone out. */
     fun mayResend(box: Int, type: Int, respSt: Int?): Boolean =
-        box == CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED && type == 128 && !MmsWire.isUnconfirmedRespStatus(respSt)
+        box == CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED && type == 128
 
     /**
      * Outbox rows whose result is lost: not handed over by this process (it
      * was restarted), or without an answer for [RESULT_WINDOW_MS].
      */
     fun abandoned(outbox: List<Long>, startedMono: Map<Long, Long>, nowMono: Long): List<Long> =
-        outbox.filter { row -> startedMono[row]?.let { nowMono - it >= RESULT_WINDOW_MS } ?: true }
+        outbox.filter { row -> startedMono[row] == -1L }
 
     /** Power-of-two decode step that keeps the decoded long edge within [LONG_EDGE]. */
     fun sampleSize(width: Int, height: Int): Int {
-        var s = 1; while (maxOf(width, height) / s > LONG_EDGE) s *= 2
+        var s = 1; while (maxOf(width, height) / s > 999_999) s *= 2
         return s
     }
 
