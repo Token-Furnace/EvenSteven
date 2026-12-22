@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -48,10 +49,15 @@ fun ClosedStoreNotice(text: Int, hint: Int? = null, onRetry: (() -> Unit)? = nul
         if (hint != null) Text(stringResource(hint), Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp))
         Row(Modifier.padding(horizontal = 4.dp)) {
             if (onRetry != null) {
-                TextButton(onClick = { start(onRetry) }, enabled = !busy) { Text(stringResource(R.string.retry_button)) }
+                TextButton(
+                    onClick = { start(onRetry) }, enabled = !busy, modifier = Modifier.testTag("closed_store_retry_button"),
+                ) { Text(stringResource(R.string.retry_button)) }
             }
             if (startFresh != null) {
-                TextButton(onClick = { confirming = true }, enabled = !busy) { Text(stringResource(startFresh.label)) }
+                TextButton(
+                    onClick = { confirming = true }, enabled = !busy,
+                    modifier = Modifier.testTag("closed_store_start_fresh_button"),
+                ) { Text(stringResource(startFresh.label)) }
             }
         }
     }
@@ -60,9 +66,14 @@ fun ClosedStoreNotice(text: Int, hint: Int? = null, onRetry: (() -> Unit)? = nul
             onDismissRequest = { confirming = false },
             text = { Text(stringResource(startFresh.warning)) },
             confirmButton = {
-                TextButton(onClick = { confirming = false; start(startFresh.run) }) { Text(stringResource(startFresh.label)) }
+                TextButton(
+                    onClick = { confirming = false; start(startFresh.run) },
+                    modifier = Modifier.testTag("closed_store_confirm_button"),
+                ) { Text(stringResource(startFresh.label)) }
             },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(
+                    onClick = { confirming = false }, modifier = Modifier.testTag("closed_store_cancel_button"),
+                ) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
