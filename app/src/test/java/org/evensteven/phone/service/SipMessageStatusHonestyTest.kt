@@ -98,9 +98,11 @@ class SipMessageStatusHonestyTest {
             repository.contains("pendingStatusUpdates"),
         )
         val initBlock = repository.substringAfter("init {").substringBefore("\n    }")
+        assertTrue("launch must go through start()", initBlock.contains("start("))
+        val startBlock = repository.substringAfter("private fun start(").substringBefore("\n    }")
         assertTrue(
             "startup must reconcile interrupted SIP sends",
-            initBlock.contains("reconcileInterruptedSipSends()"),
+            startBlock.contains("reconcileInterruptedSipSends()"),
         )
         val reconcile = repository.substringAfter("private fun reconcileInterruptedSipSends(")
         assertTrue(
