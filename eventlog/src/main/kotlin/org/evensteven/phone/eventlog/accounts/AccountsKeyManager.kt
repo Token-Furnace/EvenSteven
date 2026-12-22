@@ -99,6 +99,8 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
      * argument also names the kept key.
      */
     fun startFresh(setAside: (Long) -> Unit) {
+        // If the process dies after the files moved, their absence must count as a loss.
+        markOpened()
         val stamp = System.currentTimeMillis()
         prefs.getString(PREF_WRAPPED_KEY, null)?.let { blob ->
             check(

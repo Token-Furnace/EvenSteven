@@ -100,8 +100,10 @@ class SipAccountRepository(context: Context) {
     @Synchronized
     fun retry(): Boolean {
         if (store.isQuarantined) {
-            store.restoreSetAside()
+            val restored = store.restoreSetAside()
             use(open())
+            // Files that an interrupted Start fresh had set aside only show up with this open.
+            if (!restored && store.restoreSetAside()) use(open())
         }
         return !store.isQuarantined
     }

@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -11,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -212,6 +214,20 @@ class SipAccountUpgradeTest {
         assertTrue(repo.getAccounts().isEmpty())
         assertFalse(SipAccountRepository(context).isStoreUnreadable)
         assertEquals(before, oldPrefs.all.toMap())
+    }
+
+    @Test
+    fun aLostKeyWithOnlyAnotherSecretKeepsItsRestartMark() {
+        assumeTrue("from API 31 a null key is certain", Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+        writeOldStore()
+        oldPrefs.edit().remove("accounts_enc").commit()
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(LegacySipAccountImport.KEY_ALIAS)
+        assertEquals(LineStoreState.UNAVAILABLE, SipAccountRepository(context).storeState.value)
+        val keyPrefs = context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val first = keyPrefs.getInt(SipAccountRepository.PREF_OLD_KEY_MISSING, -1)
+        keyPrefs.edit().putInt(SipAccountRepository.PREF_OLD_KEY_MISSING, first - 1).commit()
+
+        assertEquals(LineStoreState.LOST, SipAccountRepository(context).storeState.value)
     }
 
     @Test

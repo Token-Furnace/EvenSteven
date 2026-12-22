@@ -282,14 +282,12 @@ class SipAccountsStore private constructor(
 
     /**
      * Puts set-aside files back when their key works again, so that the next [open] finds the
-     * lines. A file that is really damaged is only set aside again.
+     * lines. A file that is really damaged is only set aside again. False when nothing was put back.
      */
     @Synchronized
-    fun restoreSetAside() {
-        if (state == State.QUARANTINED && keyManager?.isKeyUsable() == true) {
+    fun restoreSetAside(): Boolean =
+        state == State.QUARANTINED && keyManager?.isKeyUsable() == true &&
             SetAsideFiles.restore(SipAccountsDatabase.databaseFile(context))
-        }
-    }
 
     /**
      * Explicit user action for a store whose key or file is lost: the next [open] starts

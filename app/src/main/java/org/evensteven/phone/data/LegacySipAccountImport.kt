@@ -91,6 +91,8 @@ internal object LegacySipAccountImport {
             "ntfy_auth_token" to "ntfy_auth_token_enc",
             "webpush_keys" to "webpush_keys_enc",
         ).mapNotNull { (name, old) -> optional { value(old) }?.let { name to it } }.toMap()
+        // Everything that matters was read; without lines this is the only proof.
+        oldKey.found()
         return LegacyAccounts(
             accounts = records.accounts,
             relays = relays,
@@ -106,7 +108,7 @@ internal object LegacySipAccountImport {
      * but opens nothing, so only a line list that decrypts proves that the old key still works.
      */
     private fun readLines(prefs: SharedPreferences, oldKey: LostKeyWatch): String? = try {
-        prefs.getString("accounts_enc", null)?.let { decrypt(it, oldKey) }.also { oldKey.found() }
+        prefs.getString("accounts_enc", null)?.let { lines -> decrypt(lines, oldKey).also { oldKey.found() } }
     } catch (e: BadPaddingException) {
         oldKey.missing()
         throw e
