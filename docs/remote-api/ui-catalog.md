@@ -506,6 +506,7 @@ Entries: 691
 
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
+| `counterjoin_offer_dialog` | dialog/Dialog | R.string.counterjoin_offer_title | confirm original: send original body over SIP, dismiss replacement: send plain-characters replacement over SIP, back/outside: dismiss without sending | engine-neutral |
 | `messages_tab` | screen/Container | Messages |  | engine-neutral |
 
 ## main_shell
@@ -563,6 +564,8 @@ Entries: 691
 
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
+| `counterjoin_pacer_refused` | text/Text | R.string.counterjoin_pacer_refused |  | engine-neutral |
+| `counterjoin_too_many_parts` | text/Text | R.string.counterjoin_too_many_parts |  | engine-neutral |
 | `messages_composer_error` | text/Text | send error |  | identical |
 | `messages_composer_input` | text_field/TextField | R.string.messages_input_hint | text_input: update draft | engine-neutral |
 | `messages_composer_send_button` | icon_button/Button |  | tap: trim draft, send over SIP, clear draft on dispatched, keep draft on failure | linphone-only |
@@ -584,6 +587,12 @@ Entries: 691
 | `messages_message_retry_button` | icon_button/Button |  | tap: resend the original body verbatim over SIP | linphone-only |
 | `messages_message_sending_indicator` | status_indicator/Image |  |  | identical |
 | `messages_message_sent_indicator` | status_indicator/Image |  |  | identical |
+
+## messages_message_error_detail
+
+| id (testTag) | kind/role | label | actions | engine parity |
+|---|---|---|---|---|
+| `counterjoin_sent_k_of_m` | text/Text | R.string.counterjoin_sent_k_of_m |  | engine-neutral |
 
 ## messages_message_list
 
@@ -674,6 +683,7 @@ Entries: 691
 
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
+| `line_messages_add_picture` | button/Button | R.string.messages_mms_add_picture | tap: system photo picker (PickVisualMedia ImageOnly); send picture(s) with draft words over SIP via callCoordinator.sendPictures | engine-neutral |
 | `messages_action_dialog` | dialog/Dialog | message body (max 3 lines) | dismiss: back/outside tap or cancel | engine-neutral |
 | `messages_composer` | composer/Container |  |  | identical |
 | `messages_message_list` | list/List |  | scroll, auto_scroll_to_last_item_on_size_change | identical |

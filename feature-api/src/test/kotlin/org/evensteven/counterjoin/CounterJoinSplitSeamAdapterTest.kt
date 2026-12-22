@@ -364,12 +364,13 @@ class CounterJoinSplitSeamAdapterTest {
         val forward = forwardMirror(text, a.candidates)
         assertUtf8Equals(forward, an.replacement!!, "forward mirror")
 
-        // reverse candidate order application, scratch only (contract review proved
-        // order-independence for this table): assert adapter == forward mirror.
+        // reverse candidate order application: order-independence pinned - the
+        // scratch result must equal the forward mirror byte-for-byte.
         var scratch = text
         for (c in a.candidates.reversed()) {
             scratch = scratch.replace(c.from, c.to)
         }
+        assertEquals(forward, scratch, "reverse-order application must equal forward mirror")
         assertEquals(forward, an.replacement)
         assertUtf8Equals(forward, an.replacement!!, "adapter equals forward mirror")
     }
