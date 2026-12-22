@@ -116,6 +116,62 @@ class BluetoothEarpieceSwitchWiringTest {
                 "if (release == BluetoothAudioRoutePolicy.Release.RELEASED && key != null) {\n            bluetoothReleaseAttemptedAtByKey.remove(key)"
             )
         )
+        assertBefore(
+            releaseFn,
+            "releaseClearBudgetExhausted(attemptsInEpisode)",
+            "clearCommunicationDevice()",
+            "an exhausted per-episode clear budget must suppress before any platform call"
+        )
+        assertTrue(
+            "every real clear must spend one episode attempt",
+            releaseFn.contains("bluetoothReleaseAttemptsByKey[key] = attemptsInEpisode + 1")
+        )
+    }
+
+    @Test
+    fun releaseBudget_rearmedOnBluetoothCycleAndDroppedAtCallEnd() {
+        val setCycleFn = body(
+            engine,
+            "private fun setBluetoothCycle(key: String?, cycle: BluetoothAudioRoutePolicy.Cycle) {",
+            "\n    /**\n     * Fresh BLUETOOTH_CONNECT"
+        )
+        assertTrue(
+            "re-entering Bluetooth must reset the release budget and backoff",
+            setCycleFn.contains(
+                "if (cycle == BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH && key != null) {\n            bluetoothReleaseAttemptedAtByKey.remove(key)\n            bluetoothReleaseAttemptsByKey.remove(key)"
+            )
+        )
+        val finishFn = body(
+            engine,
+            "private fun finishCall(key: String, reason: String) {",
+            "\n    private fun keyOf("
+        )
+        assertBefore(
+            finishFn,
+            "bluetoothReleaseAttemptsByKey.remove(key)",
+            "listener.onCallEnded(key, reason)",
+            "per-call release attempts must be dropped before the ended event"
+        )
+    }
+
+    @Test
+    fun volumeWorkaround_disabledInEngineInit() {
+        // #831 defect 2: hackVolumeOnStream's +-1 step race is SDK-internal
+        // (synchronized, but adjust/get lag inside one call can strand the
+        // volume one step off, logged but never restored). Acceptance 2.1:
+        // the steps are off — pinned at both the config gate and the
+        // direct runtime gate in engine init.
+        assertTrue(
+            "volume workaround must be disabled by config at engine init",
+            engine.contains("core.config.setBool(\"sound\", \"android_disable_volume_workaround\", true)")
+        )
+        assertTrue(
+            "volume workaround must be disabled directly (config read timing must not matter)",
+            engine.contains(
+                "Class.forName(\"org.linphone.mediastream.MediastreamerAndroidContext\")"
+            ) &&
+                engine.contains(".getMethod(\"disableVolumeWorkaround\", Boolean::class.javaPrimitiveType)")
+        )
     }
 
     @Test

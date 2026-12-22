@@ -171,6 +171,21 @@ object BluetoothAudioRoutePolicy {
         lastAttemptAtMs != null && nowMs - lastAttemptAtMs < RELEASE_CLEAR_BACKOFF_MS
 
     /**
+     * Maximum real `clearCommunicationDevice` attempts per leave episode
+     * (#831 acceptance 1.2: initial clear + at most 2 retries). Once the
+     * budget is spent the engine stops clearing for this episode and
+     * keeps publishing the honest unavailable/actual route instead of
+     * restarting Android's switch on every echo; the budget resets when
+     * the comm device is observed non-Bluetooth, on Bluetooth apply, or
+     * at call end — a later genuine leave gets a fresh budget.
+     */
+    const val MAX_RELEASE_CLEAR_ATTEMPTS_PER_EPISODE: Int = 3
+
+    /** Whether this leave episode already spent its clear budget. */
+    fun releaseClearBudgetExhausted(attemptsInEpisode: Int): Boolean =
+        attemptsInEpisode >= MAX_RELEASE_CLEAR_ATTEMPTS_PER_EPISODE
+
+    /**
      * Honest confirmation: a Bluetooth request is matched only while Android's
      * communication device is Bluetooth, a non-Bluetooth request only while it
      * is not. This is the observable half of "no matched log unless the route

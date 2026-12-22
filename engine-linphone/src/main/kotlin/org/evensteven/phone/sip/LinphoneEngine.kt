@@ -305,6 +305,13 @@ class LinphoneEngine(
     // Cleared on call end; a completed release removes the entry.
     private val bluetoothReleaseAttemptedAtByKey = HashMap<String, Long>()
 
+    // #831 acceptance 1.2: real clear attempts spent in the current leave
+    // episode per call key (initial + retries, capped by
+    // BluetoothAudioRoutePolicy.MAX_RELEASE_CLEAR_ATTEMPTS_PER_EPISODE).
+    // Reset when the comm device reads non-Bluetooth, on Bluetooth
+    // apply (in setBluetoothCycle), on a completed release, at call end.
+    private val bluetoothReleaseAttemptsByKey = HashMap<String, Int>()
+
     // Issue #46 terminal-close state. Set LAST in shutdown() (after the
     // listener is removed and the core stopped) so call-end callbacks
     // emitted synchronously by terminateAllCalls still flow through
@@ -430,6 +437,28 @@ class LinphoneEngine(
         core.config.setInt("sip", "keepalive_period", 15000)
         core.config.setInt("sip", "reg_retry_interval", 15000)
         core.config.setBool("audio", "android_disable_audio_focus_requests", false)
+        // #831 defect 2: the SDK's hackVolumeOnStream workaround raises then
+        // lowers the stream volume by one step on every player (re)start.
+        // Its adjust/read sequence races framework lag (a down-step issued
+        // while the up is still pending clamps at the minimum, the late up
+        // then lands +1) and a wrong non-zero final volume is logged but
+        // never restored — measured: earpiece left at 2 instead of 1. The
+        // method is internally synchronized, so app-side serialization
+        // cannot fix the intra-call lag race; the steps are switched off
+        // (acceptance 2.1 best). Tradeoff: this also disables the SDK's
+        // no-sound workaround — device proof (audio still flows, volumes
+        // unchanged over 15 switches each way) gates merge.
+        core.config.setBool("sound", "android_disable_volume_workaround", true)
+        // The config key above is read during platform-helper init inside
+        // createCore (before this block), so also flip the runtime gate
+        // directly. Reflection because the mediastreamer Java class is not
+        // on this module's compile classpath in the pinned SDK AAR; the
+        // class/method exist at runtime (hackVolumeOnStream stack traces).
+        runCatching {
+            Class.forName("org.linphone.mediastream.MediastreamerAndroidContext")
+                .getMethod("disableVolumeWorkaround", Boolean::class.javaPrimitiveType)
+                .invoke(null, true)
+        }.onFailure { log("volume workaround disable unavailable") }
 
         core.transports?.let { transports ->
             transports.udpPort = -1
@@ -2746,6 +2775,12 @@ class LinphoneEngine(
         if (cycle != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH && key != null) {
             bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
         }
+        // Re-entering Bluetooth ends any leave-release episode: the next
+        // leave gets a fresh clear budget and backoff window.
+        if (cycle == BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH && key != null) {
+            bluetoothReleaseAttemptedAtByKey.remove(key)
+            bluetoothReleaseAttemptsByKey.remove(key)
+        }
     }
 
     /**
@@ -2932,6 +2967,11 @@ class LinphoneEngine(
     ): BluetoothAudioRoutePolicy.Release {
         val wasBluetooth = bluetoothCommDeviceActive()
         if (!SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(route, wasBluetooth)) {
+            // Episode over (comm device already non-Bluetooth): rearm budget.
+            if (key != null) {
+                bluetoothReleaseAttemptedAtByKey.remove(key)
+                bluetoothReleaseAttemptsByKey.remove(key)
+            }
             return BluetoothAudioRoutePolicy.Release.NOT_NEEDED
         }
         // #831 switch storm: a clear issued <RELEASE_CLEAR_BACKOFF_MS ago
@@ -2941,14 +2981,20 @@ class LinphoneEngine(
         // next dispatch after the window retry — bounded, never wedged.
         val nowMs = SystemClock.elapsedRealtime()
         val lastAttemptAt = key?.let { bluetoothReleaseAttemptedAtByKey[it] }
-        if (BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(lastAttemptAt, nowMs)) {
+        val attemptsInEpisode = key?.let { bluetoothReleaseAttemptsByKey[it] } ?: 0
+        if (BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(lastAttemptAt, nowMs) ||
+            BluetoothAudioRoutePolicy.releaseClearBudgetExhausted(attemptsInEpisode)
+        ) {
             log("bluetooth comm device release skipped: recent attempt still settling")
             if (key != null) {
                 setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
             }
             return BluetoothAudioRoutePolicy.releaseOutcome(route, wasBluetooth, commDeviceStillBluetooth = true)
         }
-        if (key != null) bluetoothReleaseAttemptedAtByKey[key] = nowMs
+        if (key != null) {
+            bluetoothReleaseAttemptedAtByKey[key] = nowMs
+            bluetoothReleaseAttemptsByKey[key] = attemptsInEpisode + 1
+        }
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val accepted = am != null && runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -2962,6 +3008,7 @@ class LinphoneEngine(
         val release = BluetoothAudioRoutePolicy.releaseOutcome(route, wasBluetooth, stillBluetooth)
         if (release == BluetoothAudioRoutePolicy.Release.RELEASED && key != null) {
             bluetoothReleaseAttemptedAtByKey.remove(key)
+            bluetoothReleaseAttemptsByKey.remove(key)
         }
         log("bluetooth comm device release requested: released=$accepted")
         // Record the leave even when the platform read raced to non-Bluetooth:
@@ -3292,6 +3339,7 @@ class LinphoneEngine(
         captureProbeRanKeys.remove(key)
         bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
         bluetoothReleaseAttemptedAtByKey.remove(key)
+        bluetoothReleaseAttemptsByKey.remove(key)
         if (!endedKeys.add(key)) return
         detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)

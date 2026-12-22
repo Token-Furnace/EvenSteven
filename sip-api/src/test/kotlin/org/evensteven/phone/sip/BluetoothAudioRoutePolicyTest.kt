@@ -205,6 +205,20 @@ class BluetoothAudioRoutePolicyTest {
     }
 
     @Test
+    fun releaseClearBudgetExhausted_afterInitialPlusTwoRetries() {
+        // #831 acceptance 1.2: initial clear + at most 2 retries per
+        // leave episode; the budget then stays spent until reset
+        // (comm device observed non-Bluetooth, Bluetooth re-apply, or
+        // call end — engine-side rearm pins live in the wiring test).
+        assertFalse(BluetoothAudioRoutePolicy.releaseClearBudgetExhausted(0))
+        assertFalse(BluetoothAudioRoutePolicy.releaseClearBudgetExhausted(1))
+        assertFalse(BluetoothAudioRoutePolicy.releaseClearBudgetExhausted(2))
+        assertTrue(BluetoothAudioRoutePolicy.releaseClearBudgetExhausted(3))
+        assertTrue(BluetoothAudioRoutePolicy.releaseClearBudgetExhausted(4))
+        assertEquals(3, BluetoothAudioRoutePolicy.MAX_RELEASE_CLEAR_ATTEMPTS_PER_EPISODE)
+    }
+
+    @Test
     fun shouldNotifyAudioRouteChanged_preserves576Semantics() {
         assertTrue(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.RELEASED))
         assertFalse(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.STUCK))
