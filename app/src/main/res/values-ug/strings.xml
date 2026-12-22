@@ -286,6 +286,9 @@
     <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
     <string name="msg_err_store_unavailable">ئۇچۇر يوللانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
     <string name="msg_not_saved">ساقلانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
+    <string name="msg_store_closed">ئۇچۇرلىرىڭىزنى ئاچقىلى بولمىدى. ئۇلار يەنىلا بۇ تېلېفوندا. يېڭى ئۇچۇرلار ساقلانمايدۇ.</string>
+    <string name="msg_store_old_pending">كونا ئۇچۇرلارنى تېخى يۈكلىگىلى بولمىدى. ئۇلار يەنىلا بۇ تېلېفوندا.</string>
+    <string name="msg_store_start_fresh">يېڭىدىن باشلاش، كونا ھۆججەتنى ساقلاش</string>
     <string name="msgserver_title">رەسىم ۋە ئۇزۇن ئۇچۇرلار</string>
     <string name="msgserver_off">تاقاق: بۇ لىنىيە پەقەت قىسقا ئۇچۇر تاپشۇرۇۋالىدۇ</string>
     <string name="msgserver_on">ئوچۇق، %1$s ئارقىلىق</string>

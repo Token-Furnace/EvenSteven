@@ -286,6 +286,9 @@
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
     <string name="msg_err_store_unavailable">Viestiä ei lähetetty: viestivarasto ei ole käytettävissä</string>
     <string name="msg_not_saved">Ei tallennettu: viestivarasto ei ole käytettävissä</string>
+    <string name="msg_store_closed">Viestejäsi ei voi avata. Ne ovat yhä tässä puhelimessa. Uusia viestejä ei tallenneta.</string>
+    <string name="msg_store_old_pending">Vanhempia viestejä ei voitu vielä ladata. Ne ovat yhä tässä puhelimessa.</string>
+    <string name="msg_store_start_fresh">Aloita alusta, säilytä vanha tiedosto</string>
     <string name="msgserver_title">Kuvat ja pitkät viestit</string>
     <string name="msgserver_off">Pois: tämä linja saa vain lyhyitä viestejä</string>
     <string name="msgserver_on">Päällä, palvelin %1$s</string>

@@ -286,6 +286,9 @@
     <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
     <string name="msg_err_store_unavailable">Sõnumit ei saadetud: sõnumite hoidla pole saadaval</string>
     <string name="msg_not_saved">Salvestamata: sõnumite hoidla pole saadaval</string>
+    <string name="msg_store_closed">Sinu sõnumeid ei saa avada. Need on endiselt selles telefonis. Uusi sõnumeid ei salvestata.</string>
+    <string name="msg_store_old_pending">Vanemaid sõnumeid ei saanud veel laadida. Need on endiselt selles telefonis.</string>
+    <string name="msg_store_start_fresh">Alusta uuesti, säilita vana fail</string>
     <string name="msgserver_title">Pildid ja pikad sõnumid</string>
     <string name="msgserver_off">Väljas: see liin saab ainult lühikesi sõnumeid</string>
     <string name="msgserver_on">Sees, serveri %1$s kaudu</string>

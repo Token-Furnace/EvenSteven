@@ -308,6 +308,9 @@
     <string name="msg_err_too_large">Too long or too large to send on this line</string>
     <string name="msg_err_store_unavailable">Message not sent: message storage is unavailable</string>
     <string name="msg_not_saved">Not saved: message storage is unavailable</string>
+    <string name="msg_store_closed">Your texts cannot be opened. They are still on this phone. New texts are not saved.</string>
+    <string name="msg_store_old_pending">Older texts could not be loaded yet. They are still on this phone.</string>
+    <string name="msg_store_start_fresh">Start fresh, keep the old file</string>
     <string name="msgserver_title">Pictures and long texts</string>
     <string name="msgserver_off">Off: this line only gets short texts</string>
     <string name="msgserver_on">On, through %1$s</string>

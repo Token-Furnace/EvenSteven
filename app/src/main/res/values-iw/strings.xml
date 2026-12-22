@@ -294,6 +294,9 @@
     <string name="msg_err_too_large">ארוך או גדול מדי לשליחה בקו הזה</string>
     <string name="msg_err_store_unavailable">ההודעה לא נשלחה: אחסון ההודעות אינו זמין</string>
     <string name="msg_not_saved">לא נשמרה: אחסון ההודעות אינו זמין</string>
+    <string name="msg_store_closed">לא ניתן לפתוח את ההודעות שלך. הן עדיין בטלפון הזה. הודעות חדשות לא נשמרות.</string>
+    <string name="msg_store_old_pending">עדיין לא ניתן היה לטעון הודעות ישנות. הן עדיין בטלפון הזה.</string>
+    <string name="msg_store_start_fresh">התחלה מחדש ושמירת הקובץ הישן</string>
     <string name="msgserver_title">תמונות והודעות ארוכות</string>
     <string name="msgserver_off">כבוי: הקו הזה מקבל רק הודעות קצרות</string>
     <string name="msgserver_on">פועל, דרך %1$s</string>

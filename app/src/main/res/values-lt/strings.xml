@@ -294,6 +294,9 @@
     <string name="msg_err_too_large">Per ilga arba per didelė siųsti šia linija</string>
     <string name="msg_err_store_unavailable">Žinutė neišsiųsta: žinučių saugykla nepasiekiama</string>
     <string name="msg_not_saved">Neišsaugota: žinučių saugykla nepasiekiama</string>
+    <string name="msg_store_closed">Jūsų žinučių nepavyksta atidaryti. Jos vis dar yra šiame telefone. Naujos žinutės neišsaugomos.</string>
+    <string name="msg_store_old_pending">Senesnių žinučių dar nepavyko įkelti. Jos vis dar yra šiame telefone.</string>
+    <string name="msg_store_start_fresh">Pradėti iš naujo, palikti seną failą</string>
     <string name="msgserver_title">Paveikslėliai ir ilgos žinutės</string>
     <string name="msgserver_off">Išjungta: ši linija gauna tik trumpas žinutes</string>
     <string name="msgserver_on">Įjungta, per %1$s</string>

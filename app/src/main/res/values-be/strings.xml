@@ -294,6 +294,9 @@
     <string name="msg_err_too_large">Занадта доўгае або вялікае для адпраўкі па гэтай лініі</string>
     <string name="msg_err_store_unavailable">Паведамленне не адпраўлена: сховішча паведамленняў недаступнае</string>
     <string name="msg_not_saved">Не захавана: сховішча паведамленняў недаступнае</string>
+    <string name="msg_store_closed">Не ўдаецца адкрыць вашы паведамленні. Яны ўсё яшчэ на гэтым тэлефоне. Новыя паведамленні не захоўваюцца.</string>
+    <string name="msg_store_old_pending">Старыя паведамленні пакуль не ўдалося загрузіць. Яны ўсё яшчэ на гэтым тэлефоне.</string>
+    <string name="msg_store_start_fresh">Пачаць нанова, захаваць стары файл</string>
     <string name="msgserver_title">Выявы і доўгія паведамленні</string>
     <string name="msgserver_off">Выкл.: гэта лінія атрымлівае толькі кароткія паведамленні</string>
     <string name="msgserver_on">Укл., праз %1$s</string>

@@ -282,6 +282,9 @@
     <string name="msg_err_too_large">內容過長或過大，無法透過此線路傳送</string>
     <string name="msg_err_store_unavailable">訊息未傳送：無法使用訊息儲存空間</string>
     <string name="msg_not_saved">未儲存：無法使用訊息儲存空間</string>
+    <string name="msg_store_closed">無法開啟您的訊息。它們仍在此手機上。新訊息不會儲存。</string>
+    <string name="msg_store_old_pending">較舊的訊息尚未能載入。它們仍在此手機上。</string>
+    <string name="msg_store_start_fresh">重新開始並保留舊檔案</string>
     <string name="msgserver_title">圖片和長簡訊</string>
     <string name="msgserver_off">關閉：此線路只能接收短訊息</string>
     <string name="msgserver_on">已開啟，透過 %1$s</string>

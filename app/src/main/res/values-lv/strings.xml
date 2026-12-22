@@ -290,6 +290,9 @@
     <string name="msg_err_too_large">Pārāk gara vai pārāk liela sūtīšanai šajā līnijā</string>
     <string name="msg_err_store_unavailable">Ziņojums netika nosūtīts: ziņojumu krātuve nav pieejama</string>
     <string name="msg_not_saved">Nav saglabāts: ziņojumu krātuve nav pieejama</string>
+    <string name="msg_store_closed">Jūsu ziņojumus nevar atvērt. Tie joprojām ir šajā tālrunī. Jauni ziņojumi netiek saglabāti.</string>
+    <string name="msg_store_old_pending">Vecākus ziņojumus vēl neizdevās ielādēt. Tie joprojām ir šajā tālrunī.</string>
+    <string name="msg_store_start_fresh">Sākt no jauna, paturēt veco failu</string>
     <string name="msgserver_title">Attēli un garas īsziņas</string>
     <string name="msgserver_off">Izslēgts: šī līnija saņem tikai īsus tekstus</string>
     <string name="msgserver_on">Ieslēgts, caur %1$s</string>

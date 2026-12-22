@@ -286,6 +286,9 @@
     <string name="msg_err_too_large">برای ارسال از این خط بیش از حد طولانی یا بزرگ است</string>
     <string name="msg_err_store_unavailable">پیام ارسال نشد: حافظه پیام‌ها در دسترس نیست</string>
     <string name="msg_not_saved">ذخیره نشد: حافظه پیام‌ها در دسترس نیست</string>
+    <string name="msg_store_closed">پیام‌های شما باز نمی‌شوند. هنوز در این تلفن هستند. پیام‌های جدید ذخیره نمی‌شوند.</string>
+    <string name="msg_store_old_pending">پیام‌های قدیمی‌تر هنوز بارگیری نشده‌اند. هنوز در این تلفن هستند.</string>
+    <string name="msg_store_start_fresh">شروع تازه با نگه‌داشتن فایل قدیمی</string>
     <string name="msgserver_title">تصویرها و پیام‌های بلند</string>
     <string name="msgserver_off">خاموش: این خط فقط پیام‌های کوتاه می‌گیرد</string>
     <string name="msgserver_on">روشن، از طریق %1$s</string>

@@ -16,7 +16,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,10 +25,8 @@ import java.io.File
 /**
  * #851 Store B instrumented proofs for the encrypted VoIP message store.
  *
- * OWED RUN: this lane has no device or emulator, so the class is written and
- * compiled but not executed here. Everything that can be tested on the host
- * JVM is covered by plain unit tests; this covers what needs a real Android
- * runtime (SQLCipher native library + Android Keystore).
+ * Covers what needs a real Android runtime (SQLCipher native library and
+ * Android Keystore); everything else is in plain unit tests.
  *
  * Isolation: the repository is bound to a redirected [ContextWrapper]
  * (noBackupFilesDir / filesDir / database dir), so no test touches the real
@@ -122,7 +119,7 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertFalse("remote address must not appear in plaintext", containsAscii(raw, address))
 
         val second = repository()
-        assertEquals(2, second.conversations.value.size)
+        assertEquals(1, second.conversations.value.size)
         val thread = second.getMessagesForThread(incoming.threadKey)
         assertEquals(listOf("fixture-in-1", "fixture-out-1"), thread.map { it.id })
         assertEquals(body, thread.first().body)
@@ -207,7 +204,8 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     @Test
     fun oldTextsAndPicturesSurviveTheUpdateAndTheOldFileGoes() {
         writeOldStore("m1", "m2", "m3", wal = true)
-        val picture = File(context.filesDir, "provider_media/m2/0.data").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        val media = ProviderMediaStore(File(context.filesDir, "provider_media"))
+        media.addOutgoing("m2", "acc", listOf(ProviderMedia("image/png", byteArrayOf(1, 2, 3))))
 
         repeat(3) {
             val repo = repository()
@@ -220,7 +218,7 @@ class VoipMessageEncryptedStoreInstrumentedTest {
             assertEquals(1, repo.assignMergedConversationSeqs(emptyList()).size)
             repo.close()
             assertEquals(emptyList<String>(), oldFile.parentFile!!.list().orEmpty().filter { it.startsWith(oldFile.name) })
-            assertTrue(picture.isFile)
+            assertTrue(byteArrayOf(1, 2, 3).contentEquals(media.outgoing("m2").single().bytes))
         }
     }
 
@@ -252,7 +250,10 @@ class VoipMessageEncryptedStoreInstrumentedTest {
 
         val first = repository()
         assertTrue(first.isWritable)
+        assertTrue(first.legacyImportPending.value)
         val newThread = storeRow(first, "new text")
+        // Order numbers handed out while the old ones are missing.
+        first.assignMergedConversationSeqs(listOf(MergedSeqKey("voip", "new text"), MergedSeqKey("voip", "m2")))
         first.close()
         assertTrue("a damaged file must not be changed", bad.contentEquals(oldFile.readBytes()))
 
@@ -260,6 +261,9 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         val second = repository()
         assertEquals(listOf("m1", "m2"), idsIn(second))
         assertEquals("old texts go before newer ones", listOf(newThread, "t"), second.conversations.value.map { it.threadKey })
+        val seqs = second.assignMergedConversationSeqs(emptyList())
+        assertTrue(seqs.getValue(MergedSeqKey("voip", "m2")) < seqs.getValue(MergedSeqKey("voip", "new text")))
+        assertFalse(second.legacyImportPending.value)
         assertFalse(oldFile.exists())
     }
 
@@ -383,14 +387,13 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     }
 
     @Test
-    fun mergedConversationSeqsAreStableAndPruned() {
+    fun mergedConversationSeqsAreStable() {
         val repo = repository()
         val keys = listOf(MergedSeqKey("voip", "m1"), MergedSeqKey("carrier", "c1"))
         val first = repo.assignMergedConversationSeqs(keys)
         assertEquals(keys.toSet(), first.keys)
         assertEquals(first, repo.assignMergedConversationSeqs(keys))
         assertNotNull(repo.assignMergedConversationSeqs(keys + MergedSeqKey("voip", "m2"))[MergedSeqKey("voip", "m2")])
-        assertNull(repo.assignMergedConversationSeqs(keys)[MergedSeqKey("voip", "m2")])
     }
 
     /** Binds the repository to a scratch directory instead of the app's real data. */

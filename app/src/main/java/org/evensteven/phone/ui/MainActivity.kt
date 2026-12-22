@@ -176,6 +176,7 @@ import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
+import org.evensteven.phone.ui.messages.WithMessageStoreNotice
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.theme.EvenStevenTheme
@@ -1299,7 +1300,7 @@ private fun EvenStevenMainScreen(
                     }
                 )
 
-                MainTab.MESSAGES -> MessagesTab(
+                MainTab.MESSAGES -> WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
                     sipAccounts = sipAccounts,
@@ -1327,7 +1328,7 @@ private fun EvenStevenMainScreen(
                         }
                     },
                     onComposeNew = { showNewMessageDialog = true }
-                )
+                ) }
             }
         }
     }

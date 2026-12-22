@@ -86,7 +86,16 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val statusLock = Any()
     private val pendingStatusUpdates = HashMap<String, Pair<VoipMessageStatus, String>>()
 
+    private val _legacyImportPending = MutableStateFlow(false)
+
+    /** True while old texts wait in the old database because their import failed. */
+    val legacyImportPending: StateFlow<Boolean> = _legacyImportPending.asStateFlow()
+
     init {
+        start()
+    }
+
+    private fun start() {
         openStore()
         importLegacyStore()
         try {
@@ -100,32 +109,60 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /**
+     * Opens the store again after a temporary Keystore or disk failure, so that one
+     * bad moment at launch does not cost every text until the next launch.
+     */
+    fun retryOpen(): Boolean = synchronized(statusLock) {
+        if (dao == null && _storeState.value == VoipMessageStoreState.UNAVAILABLE) start()
+        dao != null
+    }
+
+    /** User action: tries once more to bring the old texts over. */
+    fun retryLegacyImport() {
+        synchronized(statusLock) {
+            if (dao == null) return
+            importLegacyStore()
+            refreshConversations()
+        }
+    }
+
+    /**
      * Brings the texts of the old plaintext database over, then removes that file.
      * It is removed only after the encrypted store was closed, opened again with the
      * stored key and compared. After any failure the old file stays, this store works
-     * without the old texts, and the next start tries again.
+     * without the old texts, and the next start or the user tries again.
      */
     private fun importLegacyStore() {
         val store = database ?: return
         val old = LegacyMessagesImport.oldFile(appContext)
+        var copied = false
         try {
             LegacyMessagesImport.removeRetired(old)
             if (!old.exists()) {
                 keyManager.markLegacySettled()
+                _legacyImportPending.value = false
                 return
             }
-            LegacyMessagesImport.copy(old, store, append = keyManager.isLegacySettled)
+            _legacyImportPending.value = true
+            val added = LegacyMessagesImport.copy(old, store, append = keyManager.isLegacySettled)
+            copied = true
+            LegacyMessagesImport.flush(store)
             store.close()
             database = null
             dao = null
             openStore()
             val reopened = checkNotNull(database) { "store did not reopen" }
-            LegacyMessagesImport.verify(old, reopened)
+            LegacyMessagesImport.verify(old, reopened, added)
+            copied = false
             keyManager.markLegacySettled()
             check(LegacyMessagesImport.retire(old)) { "old database could not be renamed" }
+            _legacyImportPending.value = false
             Log.i(TAG, "old message store imported")
         } catch (e: Exception) {
-            Log.w(TAG, "old message store kept, import retries at next start type=${e.javaClass.simpleName}")
+            Log.w(TAG, "old message store kept, import retries later type=${e.javaClass.simpleName}")
+            // Copied but not checked: a text deleted now would come back with the next
+            // import, so the store stays closed until a retry gets through.
+            if (copied && _storeState.value == VoipMessageStoreState.OK) disable(e)
         }
     }
 
@@ -144,6 +181,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 keyManager.markOpened()
                 database = result.database
                 dao = result.database.voipMessageDao()
+                _storeState.value = VoipMessageStoreState.OK
             }
             is MessagesOpenResult.Quarantined -> quarantine(result.reason)
             is MessagesOpenResult.Unavailable -> disable(result.cause)
@@ -171,13 +209,14 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /** False while the store is quarantined, unavailable or closed: nothing new can be kept. */
-    val isWritable: Boolean get() = dao != null
+    val isWritable: Boolean get() = dao != null || retryOpen()
 
     /**
      * The DAO for a mutating operation, or null with a category-only refusal log
      * while the store is quarantined/closed. Never logs content.
      */
     private fun writableDao(op: String): VoipMessageDao? {
+        if (dao == null) retryOpen()
         val current = dao
         if (current == null) Log.w(TAG, "message store write refused category=quarantined op=$op")
         return current
@@ -186,7 +225,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /**
      * Explicit reset of a quarantined store: starts a fresh empty database and
      * keeps the set-aside copies with their key under a new name. Only an explicit
-     * user action may call this (not wired to UI in this PR).
+     * user action may call this (the notice on the Messages tab).
      */
     fun resetQuarantined() {
         if (_storeState.value != VoipMessageStoreState.QUARANTINED) {
@@ -209,9 +248,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 providerPrefs.all.keys.filter { it.startsWith("cursor:") || it.startsWith("history:") }.forEach(::remove)
             }.apply()
             _storeState.value = VoipMessageStoreState.OK
-            openStore()
-            reconcileInterruptedSipSends()
-            refreshConversations()
+            start()
         }
         Log.i(TAG, "message store reset category=explicit state=${_storeState.value}")
     }

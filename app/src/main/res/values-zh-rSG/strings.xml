@@ -282,6 +282,9 @@
     <string name="msg_err_too_large">内容过长或过大，无法通过此线路发送</string>
     <string name="msg_err_store_unavailable">消息未发送：消息存储不可用</string>
     <string name="msg_not_saved">未保存：消息存储不可用</string>
+    <string name="msg_store_closed">无法打开您的消息。它们仍在此手机上。新消息不会保存。</string>
+    <string name="msg_store_old_pending">旧消息尚未能加载。它们仍在此手机上。</string>
+    <string name="msg_store_start_fresh">重新开始并保留旧文件</string>
     <string name="msgserver_title">图片和长短信</string>
     <string name="msgserver_off">关闭：此线路只能接收短消息</string>
     <string name="msgserver_on">已开启，通过 %1$s</string>

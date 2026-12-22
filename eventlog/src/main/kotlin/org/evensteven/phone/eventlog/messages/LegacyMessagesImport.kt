@@ -9,7 +9,7 @@ import java.util.concurrent.Callable
  * Carries the old plaintext message database over into the encrypted store
  * (#851; Steve, 22 December 2026: "carryover is fine").
  *
- * The caller runs [copy], closes and reopens the encrypted store, runs [verify]
+ * The caller runs [copy] and [flush], closes and reopens the encrypted store, runs [verify]
  * and only then [retire]. Until [retire] the old file is only read, so a crash,
  * a full disk or a Keystore failure at any point leaves it for the next start.
  * A repeated [copy] adds nothing twice, because message ids are primary keys.
@@ -29,10 +29,11 @@ object LegacyMessagesImport {
      * before the commit. Order is the rowid (#609). Old rows go before the rows
      * already here, or after them when [append] is set: a file that appears after
      * an earlier import was written by an older app version after a rollback.
-     * A row whose id is already here is not changed.
+     * A row whose id is already here is not changed. Returns the ids it added.
      */
-    fun copy(old: File, store: VoipMessagesDatabase, append: Boolean) = withOld(old) { source ->
+    fun copy(old: File, store: VoipMessagesDatabase, append: Boolean): Set<String> = withOld(old) { source ->
         store.runInTransaction(Callable {
+            val added = HashSet<String>()
             val target = store.openHelper.writableDatabase
             fun range(sql: String): LongRange? = target.query(sql).use {
                 if (it.moveToFirst() && !it.isNull(0)) it.getLong(0)..it.getLong(1) else null
@@ -57,6 +58,7 @@ object LegacyMessagesImport {
                         ),
                     )
                     check(dao.byId(row.id) == row) { "an imported message does not read back" }
+                    added += row.id
                 }
             }
 
@@ -68,29 +70,32 @@ object LegacyMessagesImport {
                 )
                 source.rawQuery("SELECT seq, source, source_id FROM merged_conv_seq ORDER BY seq", null).use {
                     while (it.moveToNext()) {
-                        dao.insertConversationSeq(
-                            ConversationSeqRow(it.getLong(0) + seqShift, it.getString(1), it.getString(2)),
+                        // Not the DAO: Room gives a zero seq a new number. The old number
+                        // replaces one that was handed out while the import was pending.
+                        target.execSQL(
+                            "INSERT OR REPLACE INTO merged_conv_seq (seq, source, source_id) VALUES (?,?,?)",
+                            arrayOf<Any>(it.getLong(0) + seqShift, it.getString(1), it.getString(2)),
                         )
                     }
                 }
             }
-            Unit
+            added
         })
-        // Out of the write-ahead log and onto the disk before anything old may go.
+    }
+
+    /** Moves the copy out of the write-ahead log and onto the disk, before anything old may go. */
+    fun flush(store: VoipMessagesDatabase) {
         store.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use {
             check(it.moveToFirst() && it.getInt(0) == 0) { "checkpoint did not finish" }
         }
     }
 
-    /** Throws unless every old message is in [store], which was reopened after [copy]. */
-    fun verify(old: File, store: VoipMessagesDatabase) = withOld(old) { source ->
+    /** Throws unless every old message is in the reopened [store], and those in [added] are identical. */
+    fun verify(old: File, store: VoipMessagesDatabase, added: Set<String>) = withOld(old) { source ->
         val dao = store.voipMessageDao()
         source.messages { _, row ->
-            // Status and read flag may have moved on when an earlier start already copied the row.
             val stored = checkNotNull(dao.byId(row.id)) { "an old message is missing" }
-            check(stored.body == row.body && stored.timestampMs == row.timestampMs && stored.accountId == row.accountId) {
-                "an old message differs"
-            }
+            check(row.id !in added || stored == row) { "an old message differs" }
         }
     }
 
