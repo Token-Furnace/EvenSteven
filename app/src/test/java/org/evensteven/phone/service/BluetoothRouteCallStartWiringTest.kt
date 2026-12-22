@@ -15,11 +15,16 @@ import org.junit.Test
  *    and feeding it (with the D1 cycle rule) into the single shared
  *    re-assert call site;
  *  - re-triggering a dead-comm Bluetooth apply from onAudioDeviceChanged
- *    only through the guarded, posted, one-shot schedule helper (live
- *    owned current call, applied-Bluetooth cycle, no pending BT retry,
- *    comm device still not Bluetooth, BLUETOOTH_CONNECT granted, no
- *    shutdown) — never a bare in-callback re-apply that could storm or
- *    bypass the #56 slice-7 permission gate.
+ *    only through the guarded, posted, bounded-attempt schedule helper
+ *    (live owned current call, applied-Bluetooth cycle, no pending BT
+ *    retry, comm device re-read inside the posted block, BLUETOOTH_CONNECT
+ *    granted, no shutdown) — never a bare in-callback re-apply that could
+ *    storm or bypass the #56 slice-7 permission gate;
+ *  - #831-followup P1/P2: the claim is taken before the post and released
+ *    in `finally` (episode count retained as the bound, not a stale
+ *    one-shot entry), no comm-device decision is made at callback time,
+ *    and the API 31+ comm-device listener is registered in init,
+ *    unregistered in shutdown, and only forwards to the same guarded seam.
  */
 class BluetoothRouteCallStartWiringTest {
 
@@ -145,9 +150,9 @@ class BluetoothRouteCallStartWiringTest {
     fun d4_scheduleHelperGuardsPrecedePostedReapply() {
         assertBefore(
             scheduleFn,
-            "bluetoothAutoReapplyAttemptedKeys.add(key)",
+            "bluetoothDeadCommReapplyBookkeeping.tryClaim(key)",
             "mainHandler.post",
-            "the one-shot attempt must be claimed before posting"
+            "the attempt must be claimed before posting"
         )
         assertBefore(
             scheduleFn,
@@ -193,14 +198,14 @@ class BluetoothRouteCallStartWiringTest {
         )
         // Event-time (pre-post) copies of the same guards: pinned in the
         // substring before mainHandler.post so deleting either half of
-        // the double-check fails here.
+        // the double-check fails here. The comm-device read is the one
+        // deliberate exception (P2 below): it must NOT decide pre-post.
         val prePost = scheduleFn.substringBefore("mainHandler.post")
         for (guard in listOf(
             "key in endedKeys",
             "calls[key] !== call",
             "Cycle.ON_BLUETOOTH",
             "pendingBluetoothRetry?.first == key",
-            "bluetoothCommDeviceActive()",
             "bluetoothConnectGrantedForReassert()"
         )) {
             assertTrue(
@@ -215,15 +220,69 @@ class BluetoothRouteCallStartWiringTest {
     }
 
     @Test
-    fun d4_oneShotRearmAndCallEndCleanup() {
+    fun p2_noCommDecisionAtCallbackTime_commReadOnlyInsidePostedBlock() {
+        // Proven race: a callback reading comm=Bluetooth before the clear
+        // lands used to rearm-and-return, and no later callback re-drove
+        // the re-apply. The callback must now only claim+post; the comm
+        // read and the episode reset on a Bluetooth observation happen
+        // exclusively inside the posted block, before any re-apply.
+        val prePost = scheduleFn.substringBefore("mainHandler.post")
+        assertFalse(
+            "no comm-device read may decide (or rearm-and-return) at callback time",
+            prePost.contains("bluetoothCommDeviceActive()")
+        )
+        val posted = scheduleFn.substringAfter("mainHandler.post")
+        assertBefore(
+            posted,
+            "bluetoothCommDeviceActive()",
+            "applyAudioRoute(",
+            "in-post comm re-read must precede the re-apply"
+        )
+        assertBefore(
+            posted,
+            "bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)",
+            "applyAudioRoute(",
+            "a Bluetooth observation inside the posted block ends the episode before any re-apply"
+        )
+    }
+
+    @Test
+    fun p1_finishedAttemptReleasesClaimAfterApply_countRetainedAsBound() {
+        // Proven hole: the old set entry survived a finished posted
+        // re-apply that ended comm-non-Bluetooth + cycle-ON, silently
+        // skipping the next distinct callback. The claim must now be
+        // released in `finally` AFTER the apply (episode count retained
+        // by recordAttempt as the storm bound — sequence-proven in
+        // BluetoothDeadCommReapplyBookkeepingTest, sip-api).
+        val posted = scheduleFn.substringAfter("mainHandler.post")
+        assertBefore(
+            posted,
+            "bluetoothDeadCommReapplyBookkeeping.recordAttempt(key)",
+            "applyAudioRoute(",
+            "an applied attempt must be counted before it runs"
+        )
+        assertBefore(
+            posted,
+            "applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)",
+            "bluetoothDeadCommReapplyBookkeeping.finishClaim(key)",
+            "the in-flight claim must be released when the posted attempt finishes"
+        )
+        assertTrue(
+            "claim release must run in finally so guard skips also release it",
+            posted.contains("finally")
+        )
+    }
+
+    @Test
+    fun d4_episodeResetOnLeaveBluetoothAndCallEndCleanup() {
         val setCycleFn = body(
             engine,
             "private fun setBluetoothCycle(key: String?, cycle: BluetoothAudioRoutePolicy.Cycle) {",
             "\n    /**\n     * Fresh BLUETOOTH_CONNECT"
         )
         assertTrue(
-            "leaving the applied-Bluetooth state must rearm the one-shot",
-            setCycleFn.contains("bluetoothAutoReapplyAttemptedKeys.remove(key)")
+            "leaving the applied-Bluetooth state must end the episode (fresh budget)",
+            setCycleFn.contains("bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)")
         )
         val finishFn = body(
             engine,
@@ -232,9 +291,92 @@ class BluetoothRouteCallStartWiringTest {
         )
         assertBefore(
             finishFn,
-            "bluetoothAutoReapplyAttemptedKeys.remove(key)",
+            "bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)",
             "listener.onCallEnded(key, reason)",
             "per-call D4 state must be dropped before the ended event so a stale event cannot resurrect the route"
+        )
+    }
+
+    @Test
+    fun p2_commListenerRegisteredInInitAndUnregisteredInShutdownFailClosed() {
+        // API 31+ listener (verified in the API 35 android.jar): registered
+        // from init, removed in shutdown before the core is torn down, both
+        // runCatching fail-closed, and guarded to API 31+. The body only
+        // forwards to the guarded schedule seam: no direct apply, no
+        // setCommunicationDevice, no audio side effect of its own.
+        val registerFn = body(
+            engine,
+            "private fun registerBluetoothCommDeviceListener() {",
+            "\n    private fun unregisterBluetoothCommDeviceListener() {"
+        )
+        assertBefore(
+            registerFn,
+            "Build.VERSION_CODES.S",
+            "addOnCommunicationDeviceChangedListener(",
+            "registration must be API 31+ gated before touching the listener API"
+        )
+        assertBefore(
+            registerFn,
+            "runCatching",
+            "addOnCommunicationDeviceChangedListener(",
+            "registration must fail closed (runCatching) rather than break engine start"
+        )
+        assertTrue(
+            "registration must use the guarded main-thread executor seam",
+            registerFn.contains("mainExecutorCompat, listener")
+        )
+        assertTrue(
+            "the listener must forward to the guarded dead-comm schedule seam",
+            registerFn.contains("scheduleBluetoothDeadCommReapply(it)")
+        )
+        assertFalse(
+            "the listener must never apply a route directly (no audio side effects)",
+            registerFn.contains("applyAudioRoute(") || registerFn.contains("setCommunicationDevice(")
+        )
+        assertTrue(
+            "the executor seam must post onto the main handler",
+            engine.contains("Executor { command -> mainHandler.post(command) }")
+        )
+
+        val unregisterFn = body(
+            engine,
+            "private fun unregisterBluetoothCommDeviceListener() {",
+            "\n    // Issue #46 terminal-close state."
+        )
+        assertBefore(
+            unregisterFn,
+            "Build.VERSION_CODES.S",
+            "removeOnCommunicationDeviceChangedListener(",
+            "teardown must be API 31+ gated before touching the listener API"
+        )
+        assertBefore(
+            unregisterFn,
+            "runCatching",
+            "removeOnCommunicationDeviceChangedListener(",
+            "teardown must fail closed (runCatching) rather than break shutdown"
+        )
+
+        assertTrue(
+            "init must register the comm-device listener before core.start()",
+            engine.contains("registerBluetoothCommDeviceListener()\n        core.start()")
+        )
+
+        val shutdownFn = body(
+            engine,
+            "override fun shutdown(): Boolean {",
+            "\n    private fun addAccount("
+        )
+        assertBefore(
+            shutdownFn,
+            "unregisterBluetoothCommDeviceListener()",
+            "core.terminateAllCalls()",
+            "the comm-device listener must be removed before call termination can fire it"
+        )
+        assertBefore(
+            shutdownFn,
+            "unregisterBluetoothCommDeviceListener()",
+            "closedFlag = true",
+            "the comm-device listener must be removed before the terminal flag is set"
         )
     }
 
