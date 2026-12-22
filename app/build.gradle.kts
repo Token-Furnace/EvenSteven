@@ -696,6 +696,8 @@ if (moonshineEngine && moonshineModelsDir != null) {
     tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
         .configureEach { dependsOn(stageMoonshineModels) }
     tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(stageMoonshineModels) }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
