@@ -1,6 +1,7 @@
 package org.evensteven.phone.sms.eligibility
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -103,5 +104,15 @@ class MmsWireP3Test {
         val value = "hello".toByteArray() + ByteArray(100_000)
         val r = MmsWire.received(receivedPdu(listOf(1066 to value)))
         assertEquals(listOf("hello"), r.to)
+    }
+
+    // ---- parity guard: malformed odd-length UTF-16 left untrimmed ----
+
+    @Test
+    fun p3_encoded_utf16_oddLength_leftUntrimmed() {
+        // cs=1015, odd byte count 01 00 00: no start-aligned unit pairing; parity guard
+        // leaves the value untrimmed instead of misaligning the pair scan.
+        val r = MmsWire.received(receivedPdu(listOf(1015 to byteArrayOf(1, 0, 0))))
+        assertTrue(r.to.single().isNotEmpty())
     }
 }
