@@ -307,10 +307,17 @@ fun MessageThreadSheet(
                             conversation.accountId, conversation.remoteAddress, words,
                             conversation.remoteDisplayName, listOfNotNull(picture),
                         )
+                        val outcome = res.toSendOutcome()
                         threadState = reduceThreadUiState(
                             threadState,
-                            ThreadUiEvent.PictureSendSettled(words, res.toSendOutcome()),
+                            ThreadUiEvent.PictureSendSettled(words, outcome),
                         )
+                        // With the sheet gone nothing else would say the picture was not sent.
+                        if (outcome is SendOutcome.Failed && !shown.get()) {
+                            val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                            Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
+                            EvenStevenEvents.text(kind = "toast", text = notSent)
+                        }
                     }
                 }
             }
