@@ -1,0 +1,209 @@
+package org.evensteven.phone.ring
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * #844 pure policy: the resolver is the single decision point for every
+ * account, so its fallback and "never louder than the system" rules are
+ * pinned here without Android.
+ */
+class RingSettingsTest {
+
+    private val systemUri = "content://settings/system/ringtone"
+
+    private fun resolve(
+        settings: AccountRingSettings,
+        ringer: RingerMode = RingerMode.NORMAL,
+        dnd: InterruptionFilter = InterruptionFilter.ALL,
+        vibrator: Boolean = true,
+        systemDefault: String? = systemUri,
+        customExists: Boolean = true,
+    ): RingDecision = RingPolicy.resolve(
+        settings = settings,
+        environment = RingEnvironment(ringer, dnd, vibrator),
+        systemDefaultUri = systemDefault,
+        customFileExists = customExists,
+    )
+
+    @Test
+    fun defaultAccountRingsSystemDefaultTone() {
+        val decision = resolve(AccountRingSettings.DEFAULT)
+        assertEquals(RingMode.TONE, decision.mode)
+        assertEquals(ResolvedTone.UriTone(systemUri), decision.tone)
+        assertFalse(decision.vibrate)
+        assertFalse(decision.fallbackToDefault)
+    }
+
+    @Test
+    fun preinstalledTonePlaysItsUri() {
+        val tone = RingTone.Preinstalled("content://media/internal/audio/media/42")
+        val decision = resolve(AccountRingSettings(tone = tone))
+        assertEquals(RingMode.TONE, decision.mode)
+        assertEquals(ResolvedTone.UriTone(tone.uri), decision.tone)
+    }
+
+    @Test
+    fun existingCustomFilePlaysTheFile() {
+        val decision = resolve(
+            AccountRingSettings(tone = RingTone.Custom("/data/user/0/app/files/ringtones/a.mp3"))
+        )
+        assertEquals(RingMode.TONE, decision.mode)
+        assertEquals(ResolvedTone.FileTone("/data/user/0/app/files/ringtones/a.mp3"), decision.tone)
+        assertFalse(decision.fallbackToDefault)
+    }
+
+    @Test
+    fun missingCustomFileFallsBackToSystemDefaultNeverSilence() {
+        val decision = resolve(
+            AccountRingSettings(tone = RingTone.Custom("/gone.mp3")),
+            customExists = false
+        )
+        assertTrue(decision.fallbackToDefault)
+        assertEquals(ResolvedTone.UriTone(systemUri), decision.tone)
+        assertEquals(RingMode.TONE, decision.mode)
+    }
+
+    @Test
+    fun missingCustomFileWithNoSystemDefaultHasNoToneButStillReportsFallback() {
+        val decision = resolve(
+            AccountRingSettings(tone = RingTone.Custom("/gone.mp3")),
+            systemDefault = null,
+            customExists = false
+        )
+        assertTrue(decision.fallbackToDefault)
+        assertNull(decision.tone)
+        assertEquals(RingMode.SILENT, decision.mode)
+    }
+
+    @Test
+    fun silentRemovesTone() {
+        val decision = resolve(AccountRingSettings(silent = true))
+        assertEquals(RingMode.SILENT, decision.mode)
+        assertNull(decision.tone)
+        assertFalse(decision.vibrate)
+    }
+
+    @Test
+    fun silentWithVibrateOnlyVibrates() {
+        val decision = resolve(AccountRingSettings(silent = true, vibrate = true))
+        assertEquals(RingMode.VIBRATE_ONLY, decision.mode)
+        assertNull(decision.tone)
+        assertTrue(decision.vibrate)
+    }
+
+    @Test
+    fun vibrateOnlyForcesVibrationAndNoTone() {
+        val decision = resolve(AccountRingSettings(vibrateOnly = true))
+        assertEquals(RingMode.VIBRATE_ONLY, decision.mode)
+        assertNull(decision.tone)
+        assertTrue(decision.vibrate)
+    }
+
+    @Test
+    fun vibrateAddsToTone() {
+        val decision = resolve(AccountRingSettings(vibrate = true))
+        assertEquals(RingMode.TONE_VIBRATE, decision.mode)
+        assertEquals(ResolvedTone.UriTone(systemUri), decision.tone)
+        assertTrue(decision.vibrate)
+    }
+
+    @Test
+    fun ringerVibrateSuppressesToneButKeepsPolicyVibration() {
+        val plain = resolve(AccountRingSettings.DEFAULT, ringer = RingerMode.VIBRATE)
+        assertEquals(RingMode.SILENT, plain.mode)
+        assertNull(plain.tone)
+
+        val vibrateOnly = resolve(AccountRingSettings(vibrateOnly = true), ringer = RingerMode.VIBRATE)
+        assertEquals(RingMode.VIBRATE_ONLY, vibrateOnly.mode)
+        assertTrue(vibrateOnly.vibrate)
+    }
+
+    @Test
+    fun ringerSilentSuppressesToneAndVibration() {
+        val decision = resolve(AccountRingSettings(vibrateOnly = true), ringer = RingerMode.SILENT)
+        assertEquals(RingMode.SILENT, decision.mode)
+        assertNull(decision.tone)
+        assertFalse(decision.vibrate)
+    }
+
+    @Test
+    fun dndNoneSuppressesEverything() {
+        val decision = resolve(
+            AccountRingSettings(tone = RingTone.Custom("/a.mp3"), vibrate = true),
+            dnd = InterruptionFilter.NONE
+        )
+        assertEquals(RingMode.SILENT, decision.mode)
+        assertNull(decision.tone)
+        assertFalse(decision.vibrate)
+    }
+
+    @Test
+    fun dndAlarmsSuppressesCallAlert() {
+        val decision = resolve(AccountRingSettings(vibrateOnly = true), dnd = InterruptionFilter.ALARMS)
+        assertEquals(RingMode.SILENT, decision.mode)
+    }
+
+    @Test
+    fun dndPriorityStillAllowsCallAlert() {
+        val decision = resolve(AccountRingSettings.DEFAULT, dnd = InterruptionFilter.PRIORITY)
+        assertEquals(RingMode.TONE, decision.mode)
+    }
+
+    @Test
+    fun noVibratorSuppressesVibration() {
+        val decision = resolve(AccountRingSettings(vibrateOnly = true), vibrator = false)
+        assertEquals(RingMode.SILENT, decision.mode)
+        assertFalse(decision.vibrate)
+    }
+
+    @Test
+    fun platformSilencingOnlyForNonDefaultPolicies() {
+        assertFalse(RingPolicy.needsPlatformSilencing(AccountRingSettings.DEFAULT))
+        assertTrue(RingPolicy.needsPlatformSilencing(AccountRingSettings(silent = true)))
+        assertTrue(RingPolicy.needsPlatformSilencing(AccountRingSettings(vibrate = true)))
+        assertTrue(RingPolicy.needsPlatformSilencing(AccountRingSettings(vibrateOnly = true)))
+        assertTrue(
+            RingPolicy.needsPlatformSilencing(
+                AccountRingSettings(tone = RingTone.Preinstalled("content://media/x"))
+            )
+        )
+    }
+
+    @Test
+    fun codecRoundTripsEveryToneKind() {
+        val cases = listOf(
+            AccountRingSettings.DEFAULT,
+            AccountRingSettings(tone = RingTone.Preinstalled("content://media/internal/audio/media/7"), vibrate = true),
+            AccountRingSettings(tone = RingTone.Custom("/data/user/0/x/files/ringtones/a;b=c.mp3")),
+            AccountRingSettings(silent = true),
+            AccountRingSettings(vibrateOnly = true),
+        )
+        cases.forEach { expected ->
+            assertEquals(expected, RingSettingsCodec.decode(RingSettingsCodec.encode(expected)))
+        }
+    }
+
+    @Test
+    fun codecFailsOpenToDefault() {
+        assertEquals(AccountRingSettings.DEFAULT, RingSettingsCodec.decode(null))
+        assertEquals(AccountRingSettings.DEFAULT, RingSettingsCodec.decode("garbage"))
+        assertEquals(AccountRingSettings.DEFAULT, RingSettingsCodec.decode("v9;tone=system;silent=1"))
+    }
+
+    @Test
+    fun accountKeysAreStableAndPrefixed() {
+        assertEquals("sip:abc", RingAccountKeys.sip("abc"))
+        assertEquals("sim:17", RingAccountKeys.sim(17, 0, "1"))
+        assertEquals("sim-slot:1", RingAccountKeys.sim(null, 1, "1"))
+        assertEquals("sim-handle:2", RingAccountKeys.sim(null, -1, "2"))
+        assertEquals("sim:unknown", RingAccountKeys.sim(null, -1, null))
+        assertTrue(RingAccountKeys.isSip("sip:abc"))
+        assertTrue(RingAccountKeys.isSim("sim:17"))
+        assertTrue(RingAccountKeys.isSim("sim-slot:1"))
+        assertFalse(RingAccountKeys.isSim("sip:abc"))
+    }
+}

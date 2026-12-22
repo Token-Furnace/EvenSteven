@@ -12,8 +12,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.Network
@@ -301,11 +299,9 @@ class SipForegroundService : Service() {
                 setShowBadge(false)
             }
         )
-        val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        val ringtoneAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        // #843/#844: the app owns incoming-call ringing now (IncomingRingController
+        // resolves the per-account tone). This channel must never ring or vibrate:
+        // channel sound is immutable after creation, hence the _v2 id below.
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_INCOMING_CALL,
@@ -313,10 +309,13 @@ class SipForegroundService : Service() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                setSound(ringtoneUri, ringtoneAttrs)
-                enableVibration(true)
+                setSound(null, null)
+                enableVibration(false)
             }
         )
+        // #843: delete the old ringing channel (sound was baked into it; it can
+        // never be silenced in place). Users' old channel settings are dropped.
+        nm.deleteNotificationChannel(LEGACY_CHANNEL_INCOMING_CALL)
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ONGOING_CALL,
@@ -354,7 +353,10 @@ class SipForegroundService : Service() {
 
         private const val TAG = "SipForegroundService"
         private const val CHANNEL_SIP_STATUS = "evensteven_sip_status"
-        private const val CHANNEL_INCOMING_CALL = "evensteven_sip_incoming"
+        // #843: v2 - the old "evensteven_sip_incoming" channel had the ringtone
+        // baked in (channel sound is immutable), so it is deleted and replaced.
+        private const val CHANNEL_INCOMING_CALL = "evensteven_sip_incoming_v2"
+        private const val LEGACY_CHANNEL_INCOMING_CALL = "evensteven_sip_incoming"
         private const val CHANNEL_ONGOING_CALL = "evensteven_sip_ongoing"
         private const val CHANNEL_ESSENTIAL_MISSED = "evensteven_essential_missed"
         private const val CHANNEL_SIP_MESSAGES = "evensteven_sip_messages"

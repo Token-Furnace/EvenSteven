@@ -19,6 +19,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // #845 lab: LinphoneEngine checks BuildConfig.DEBUG (defense in depth;
+    // the adb receiver exists only in the app's debug manifest).
+    buildFeatures {
+        buildConfig = true
+    }
 }
 
 dependencies {
@@ -26,6 +32,9 @@ dependencies {
     implementation(project(":core-model"))
     implementation(project(":core-routing"))
     implementation(project(":feature-api"))
+    // #845 lab: LabAudioRegistry publishes the engine-confirmed session as
+    // a StateFlow consumed by the in-call UI and ring hook.
+    implementation(libs.kotlinx.coroutines.android)
     if (!providers.gradleProperty("engineFree").isPresent) {
         // api (not implementation): the app manifest's tools:node="remove"
         // FirebaseMessaging entry needs the SDK classes on the app lint

@@ -146,6 +146,14 @@ class VoipConnection(
 
     override fun onReject() = withOwner { declineSipCall(it) }
 
+    /**
+     * #844: Telecom asks the self-managed connection to silence its ringer
+     * (volume-down or the system call UI). Our ring is app-owned, so stop it.
+     */
+    override fun onSilence() {
+        sipCallId?.let { EvenStevenApp.instance.callCoordinator.onSipRingSilenced(it) }
+    }
+
     override fun onDisconnect() = withOwner { hangupSipCall(it) }
 
     override fun onHold() = withOwner { setSipHold(it, true, this@VoipConnection) }

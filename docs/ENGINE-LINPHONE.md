@@ -160,6 +160,8 @@ No native DSL: the module has no `jniLibs.srcDir`/`externalNativeBuild`/
 | [#478](https://github.com/Token-Furnace/EvenSteven/pull/478) | docs(sip-api): define callback ordering and ownership contract (#16) | 2026-12-18T20:25:55Z |
 | [#469](https://github.com/Token-Furnace/EvenSteven/pull/469) | test+docs: close #16 BaresipSipEngine boundary token gap and docs links | 2026-12-18T18:39:53Z |
 | [#758](https://github.com/Token-Furnace/EvenSteven/pull/758) | diag(sip): #755 instrumentation to discriminate the open Defect C cause (both engines) | 2026-12-21T02:05:07Z |
+| [#250](https://github.com/Token-Furnace/EvenSteven/pull/250) | feat(sip): nullable engine provider factory, fail-closed (#22) | 2026-12-17T21:28:41Z |
+| [#393](https://github.com/Token-Furnace/EvenSteven/pull/393) | refactor(sip): #22 move AudioDeviceKind into :sip-api | 2026-12-18T06:27:39Z |
 
 Verified merged via `gh pr view --json title,state,mergedAt` (repo
 Token-Furnace/EvenSteven); only merged PRs are linked. [#549](https://github.com/Token-Furnace/EvenSteven/pull/549)
