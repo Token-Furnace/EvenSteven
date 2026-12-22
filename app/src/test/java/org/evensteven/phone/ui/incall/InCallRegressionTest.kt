@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
  *    button icon (R.string.hangup — that button carries no text, so this
  *    is its spoken name), and PixelControlTile, which passes its label as
  *    the icon contentDescription. Tile labels: R.string.keypad / mute /
- *    audio-route labelRes / merge / hold|resume / video / switch_camera.
+ *    audio-route labelKey->resolver / merge / hold|resume / video / switch_camera.
  *  - Direct R.string labels: answer, decline, answer_with_video, swap,
  *    hangup, keypad, mute, merge, hold, resume, video, switch_camera,
  *    phase_on_hold, call_stats_title, call_stats_unavailable,
@@ -67,8 +67,8 @@ import kotlin.math.roundToInt
  *    media_encryption_label, close, audio_route_title, zrtp_sas_banner,
  *    zrtp_verify_action, zrtp_dialog_title, zrtp_dialog_body,
  *    zrtp_verify_confirm, zrtp_verify_reject, video_upgrade_request.
- *    Dynamic: phase.labelRes (secondary banner + timer fallback),
- *    audioRoute.labelRes, route.labelRes (audio dialog rows).
+ *    Dynamic: phase.labelKey resolver (secondary banner + timer fallback),
+ *    audioRoute.labelKey resolver, route.labelKey resolver (audio dialog rows).
  *  - Hardcoded text (not resources): "SIM"/"SIP" transport prefix and the
  *    stats row labels "Call-ID", "RX", "TX", "RTT".
  *

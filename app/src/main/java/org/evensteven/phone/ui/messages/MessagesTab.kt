@@ -40,6 +40,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
+import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 
 /**
