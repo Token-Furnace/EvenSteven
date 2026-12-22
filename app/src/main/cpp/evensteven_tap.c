@@ -590,6 +590,23 @@ TAP_FORWARD_METHOD(tap_set_tail_length, MS_ECHO_CANCELLER_SET_TAIL_LENGTH)
 TAP_FORWARD_METHOD(tap_set_bypass_mode, MS_ECHO_CANCELLER_SET_BYPASS_MODE)
 TAP_FORWARD_METHOD(tap_set_state_string, MS_ECHO_CANCELLER_SET_STATE_STRING)
 
+/*
+ * Graph-surgery mode (see MS_TAP_SET_SURGERY_MODE in tap_internal.h): drop the
+ * chained software AEC. Runs on the creating thread before the filter is
+ * linked, so the inner filter is not part of any graph yet.
+ */
+static int tap_set_surgery_mode(MSFilter *f, void *arg) {
+	(void)arg;
+	TapFilterState *state = (TapFilterState *)f->data;
+	if (state == NULL) return -1;
+	if (state->inner_aec != NULL) {
+		tap_inner_unlink(state);
+		if (g_tap_destroy_filter != NULL) g_tap_destroy_filter(state->inner_aec);
+		state->inner_aec = NULL;
+	}
+	return 0;
+}
+
 static int tap_get_bypass_mode(MSFilter *f, void *arg) {
 	TapFilterState *state = (TapFilterState *)f->data;
 	if (arg == NULL) return -1;
@@ -620,6 +637,7 @@ static MSFilterMethod tap_methods[] = {
 	{MS_ECHO_CANCELLER_GET_BYPASS_MODE, tap_get_bypass_mode},
 	{MS_ECHO_CANCELLER_GET_STATE_STRING, tap_get_state_string},
 	{MS_ECHO_CANCELLER_SET_STATE_STRING, tap_set_state_string},
+	{MS_TAP_SET_SURGERY_MODE, tap_set_surgery_mode},
 	{0, NULL},
 };
 

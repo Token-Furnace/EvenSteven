@@ -26,6 +26,17 @@
 #define TAP_FILTER_NAME "EvenStevenTap"
 #define TAP_STOCK_EC_NAME "MSWebRTCAEC"
 
+/*
+ * Our own filter method: put the instance in graph-surgery mode. On a device
+ * whose sound card runs a hardware AEC the SDK destroys the software EC slot,
+ * so the tap is spliced directly into the live graph instead (tap_jni.c) and
+ * must stay a pure pass-through: the chained software AEC is dropped, because
+ * the hardware AEC is already cancelling echo and the SDK only disables the
+ * hardware AEC when a software EC is present (audiostream.c 5.4.129:1569-1576),
+ * which is not our case. Called once, right after creation, before any link.
+ */
+#define MS_TAP_SET_SURGERY_MODE MS_FILTER_METHOD_ID(MS_FILTER_PLUGIN_ID, 1, 0)
+
 /* Bounded registries: no allocation on the audio thread, ever. */
 #define TAP_MAX_FILTERS 8
 #define TAP_MAX_SLOTS 32

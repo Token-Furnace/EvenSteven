@@ -77,8 +77,10 @@ internal class LinphoneTapBridge(
 
     /**
      * Tags the tap filter of [callPtr] with [callKey]. Returns the native slot
-     * (>= 0) or a negative reason: -1 no stream, -2 no EC slot (hardware AEC),
-     * -3 EC slot is not the tap, -4 slot unavailable, -5 ABI unsupported.
+     * (>= 0) or a negative reason: -1 no stream, -2 no EC slot (hardware AEC,
+     * no splice possible), -3 EC slot is not the tap, -4 slot unavailable,
+     * -5 ABI unsupported, -6 stream not running, -7 no splice (graph shape not
+     * usable for the hardware-AEC fallback).
      *
      * Always goes to the native side: the SDK recreates the AudioStream (and
      * with it the EvenStevenTap filter instance) on stream stop/recreate, so
