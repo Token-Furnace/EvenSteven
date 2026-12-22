@@ -294,16 +294,20 @@ object BluetoothAudioRoutePolicy {
 
     /**
      * #831 defect 3: whether held local media may be released onto
-     * Bluetooth. Ready means SCO is actually CONNECTED (an SCO/BLE
-     * output device present) and has been for at least
-     * AUDIO_RELEASE_MARGIN_MS, with the cycle latched ON_BLUETOOTH and
-     * the comm device reading Bluetooth. Device proof (S20): the comm
-     * device and SDK stream events report Bluetooth up to ~2s BEFORE
-     * the hardware moves (earpiece closed 205-288ms after SCO
-     * connected in 5/5 logs; instant-answer calls released on those
-     * signals played far-side on the earpiece), so neither event is
-     * proof. A Bluetooth stream event without SCO connected must NOT
-     * release the hold.
+     * Bluetooth. Ready means the headset profile's audio is actually
+     * CONNECTED (BluetoothHeadset STATE_AUDIO_CONNECTED == framework
+     * AUDIO_STATE 12; sampled by the engine via isAudioConnected) and
+     * has been for at least AUDIO_RELEASE_MARGIN_MS, with the cycle
+     * latched ON_BLUETOOTH and the comm device reading Bluetooth.
+     * Device proof (S20): comm device, SDK stream events AND output
+     * device listings all report Bluetooth while the headset state
+     * machine is still CONNECTING, up to ~2s before audio connects
+     * (earpiece closed 205-288ms after AUDIO_STATE 12 in 5/5 logs;
+     * instant-answer calls released on the early signals played
+     * far-side on the earpiece). A listed/streaming Bluetooth device
+     * without audio CONNECTED must NOT release the hold. LE Audio
+     * headsets have no such state: never ready here, so the hold
+     * releases at the limit with the fallback published honestly.
      */
     fun isBluetoothAudioReady(
         cycleOnBluetooth: Boolean,

@@ -1,6 +1,9 @@
 package org.evensteven.phone.sip
 
 import android.Manifest
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
@@ -317,6 +320,15 @@ class LinphoneEngine(
     // hold must never snapshot the first call's muted state).
     private var heldCoreMedia: HeldMedia? = null
     private val heldCoreMediaOwners = HashSet<String>()
+
+    // #831 defect 3: cached BluetoothHeadset profile proxy backing the
+    // audio-connected hold signal (isAudioConnected == framework
+    // AUDIO_STATE 12). Requested lazily on first use; while the proxy
+    // is not ready the signal reads not-connected (hold arms — the
+    // safe direction). Volatile: the service listener fires off-main.
+    @Volatile
+    private var bluetoothHeadsetProxy: BluetoothHeadset? = null
+    private var bluetoothHeadsetProxyRequested = false
 
     // #831 acceptance 1.2: real clear attempts spent in the current leave
     // episode per call key (initial + retries, capped by
@@ -1629,7 +1641,7 @@ class LinphoneEngine(
         // the streams open once on the headset (see preselectBluetoothDevices).
         val preselectApplied = if (!labActive) preselectBluetoothDevices(key, call) else false
         if (BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(
-                btWantedForDial, bluetoothScoConnectedNow()
+                btWantedForDial, bluetoothAudioConnectedNow()
             )
         ) {
             holdLocalMedia(key)
@@ -1715,7 +1727,7 @@ class LinphoneEngine(
             // releases it on SCO-connected-plus-margin or the limit.
             val holdAudio = BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(
                 bluetoothWanted = btWantedAtAnswer,
-                bluetoothReady = bluetoothScoConnectedNow()
+                bluetoothReady = bluetoothAudioConnectedNow()
             )
             params.isAudioEnabled = true
             if (holdAudio) holdLocalMedia(key)
@@ -2694,23 +2706,27 @@ class LinphoneEngine(
             // events reporting Bluetooth 445-2292ms before SCO
             // connected, releasing onto the still-open earpiece.
             val nowMs = SystemClock.elapsedRealtime()
-            val scoConnected = bluetoothScoConnectedNow()
+            val scoConnected = bluetoothAudioConnectedNow()
             if (scoConnected) {
                 if (scoConnectedSinceMs < 0L) scoConnectedSinceMs = nowMs
             } else {
                 scoConnectedSinceMs = -1L
             }
+            val scoConnectedForMs = if (scoConnectedSinceMs < 0L) 0L else nowMs - scoConnectedSinceMs
             val ready = BluetoothAudioRoutePolicy.isBluetoothAudioReady(
                 cycleOnBluetooth = bluetoothCycle(key) == BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH,
                 commDeviceIsBluetooth = bluetoothCommDeviceActive(),
                 scoConnected = scoConnected,
-                scoConnectedForMs = if (scoConnectedSinceMs < 0L) 0L else nowMs - scoConnectedSinceMs
+                scoConnectedForMs = scoConnectedForMs
             )
             val timedOut = nowMs - startMs >=
                 BluetoothAudioRoutePolicy.AUDIO_GATE_LIMIT_MS
             if (ready || timedOut) {
                 bluetoothAudioGateByKey.remove(key)
-                enableGatedAudio(key, call, bluetoothReady = ready)
+                enableGatedAudio(
+                    key, call, bluetoothReady = ready,
+                    scoConnectedForMs = if (scoConnectedSinceMs < 0L) -1L else scoConnectedForMs
+                )
             } else {
                 mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.AUDIO_GATE_POLL_MS)
             }
@@ -2735,7 +2751,9 @@ class LinphoneEngine(
     private class HeldMedia(var wasMicEnabled: Boolean, val previousGainDb: Float)
 
     private fun holdLocalMedia(key: String) {
-        heldCoreMediaOwners.add(key)
+        // One log line per armed hold (s20-coord device-log reading:
+        // tell "no hold" apart from "hold not needed" from the log).
+        if (heldCoreMediaOwners.add(key)) log("audio hold started: key=$key")
         if (heldCoreMedia != null) return
         val wasMicEnabled = runCatching { core.isMicEnabled }.getOrDefault(true)
         val previousGainDb = runCatching { core.getPlaybackGainDb() }.getOrDefault(0f)
@@ -2744,7 +2762,12 @@ class LinphoneEngine(
         runCatching { core.setPlaybackGainDb(-80f) }
     }
 
-    private fun releaseLocalHold(key: String, bluetoothReady: Boolean, logRelease: Boolean = true) {
+    private fun releaseLocalHold(
+        key: String,
+        bluetoothReady: Boolean,
+        logRelease: Boolean = true,
+        scoConnectedForMs: Long = -1L
+    ) {
         heldCoreMediaOwners.remove(key)
         if (heldCoreMediaOwners.isNotEmpty()) return
         val held = heldCoreMedia ?: return
@@ -2754,18 +2777,25 @@ class LinphoneEngine(
         }
         runCatching { core.setPlaybackGainDb(held.previousGainDb) }
         if (logRelease) {
+            // One line per release with reason + SCO-connected time so
+            // device logs can be read against AUDIO_STATE (s20-coord).
+            val scoPart = if (scoConnectedForMs >= 0L) {
+                "SCO connected for $scoConnectedForMs ms"
+            } else {
+                "SCO never connected"
+            }
             log(
                 if (bluetoothReady) {
-                    "audio hold released: bluetooth ready"
+                    "audio hold released: bluetooth ready ($scoPart)"
                 } else {
-                    "audio hold released: limit passed"
+                    "audio hold released: limit passed ($scoPart)"
                 }
             )
         }
     }
 
-    private fun enableGatedAudio(key: String, call: Call, bluetoothReady: Boolean) {
-        releaseLocalHold(key, bluetoothReady = bluetoothReady)
+    private fun enableGatedAudio(key: String, call: Call, bluetoothReady: Boolean, scoConnectedForMs: Long) {
+        releaseLocalHold(key, bluetoothReady = bluetoothReady, scoConnectedForMs = scoConnectedForMs)
         if (!bluetoothReady) {
             // Publish the honest fallback for the wanted Bluetooth
             // route (earpiece/unavailable) so the tile shows where
@@ -2808,19 +2838,42 @@ class LinphoneEngine(
     }.getOrDefault(false)
 
     /**
-     * #831 defect 3: true when an SCO/BLE output device is currently
-     * present — the SCO link itself is up, not merely assertable. This
-     * is the in-process proxy for the framework's SCO-connected state
-     * used by the hold-release ready signal (comm-device and SDK
-     * stream events fire before the hardware moves; device-proven).
-     * Release timestamps vs AUDIO_STATE on device will validate it.
+     * #831 defect 3: true when the headset profile reports its audio
+     * link CONNECTED (BluetoothHeadset.isAudioConnected — the same
+     * state the framework logs as AUDIO_STATE 12). Device proof on S20
+     * killed the earlier proxies: getDevices/output listing and the
+     * comm device report Bluetooth while the HeadsetStateMachine is
+     * still CONNECTING (10->11), up to ~2 s before audio connects;
+     * using the listing as "connected" made wanted and ready true
+     * together and the hold never started. Needs BLUETOOTH_CONNECT
+     * (already gated). Proxy not ready yet => false (hold arms; the
+     * poller samples again every tick). LE Audio (BLE) headsets have
+     * no such state: this stays false and the hold releases at the
+     * limit with the honest fallback published.
      */
-    private fun bluetoothScoConnectedNow(): Boolean = runCatching {
-        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            ?: return false
-        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { device ->
-            device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+    private fun bluetoothAudioConnectedNow(): Boolean = runCatching {
+        if (!bluetoothConnectGrantedForReassert()) return false
+        val adapter = (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
+            ?.adapter ?: return false
+        if (bluetoothHeadsetProxy == null && !bluetoothHeadsetProxyRequested) {
+            bluetoothHeadsetProxyRequested = true
+            adapter.getProfileProxy(
+                appContext,
+                object : BluetoothProfile.ServiceListener {
+                    override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+                        if (proxy is BluetoothHeadset) bluetoothHeadsetProxy = proxy
+                    }
+
+                    override fun onServiceDisconnected(profile: Int) {
+                        if (profile == BluetoothProfile.HEADSET) bluetoothHeadsetProxy = null
+                    }
+                },
+                BluetoothProfile.HEADSET
+            )
+        }
+        val proxy = bluetoothHeadsetProxy ?: return false
+        proxy.connectedDevices.any { device ->
+            runCatching { proxy.isAudioConnected(device) }.getOrDefault(false)
         }
     }.getOrDefault(false)
 

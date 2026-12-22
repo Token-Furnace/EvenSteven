@@ -192,7 +192,7 @@ class BluetoothPreselectWiringTest {
         assertTrue(
             "local media must be held after the post-invite preselect miss",
             makeCallFn.contains(
-                "if (BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(\n                btWantedForDial, bluetoothScoConnectedNow()\n            )\n        ) {\n            holdLocalMedia(key)\n            scheduleBluetoothAudioGate(key, call)"
+                "if (BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(\n                btWantedForDial, bluetoothAudioConnectedNow()\n            )\n        ) {\n            holdLocalMedia(key)\n            scheduleBluetoothAudioGate(key, call)"
             )
         )
         val answerFn = body(
@@ -235,7 +235,23 @@ class BluetoothPreselectWiringTest {
         )
         assertTrue(
             "the poller must sample SCO-connected state",
-            gateFn.contains("bluetoothScoConnectedNow()")
+            gateFn.contains("bluetoothAudioConnectedNow()")
+        )
+        assertTrue(
+            "the connected signal must come from the headset profile (STATE_AUDIO_CONNECTED)",
+            engine.contains("isAudioConnected")
+        )
+        assertFalse(
+            "device listings must not be the connected proof (they list while CONNECTING, S20-proven)",
+            engine.contains("GET_DEVICES_OUTPUTS")
+        )
+        assertTrue(
+            "every armed hold must log its start",
+            engine.contains("audio hold started")
+        )
+        assertTrue(
+            "every release must log reason + SCO-connected time",
+            engine.contains("audio hold released")
         )
         assertTrue(
             "ready must require the comm device reading Bluetooth",
