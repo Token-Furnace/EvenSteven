@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">Eingehende Anrufe</string>
     <string name="channel_ongoing_calls">Aktive Anrufe</string>
     <string name="channel_essential_missed">Verpasste &amp; Essential-Anrufe</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">Favoriten</string>
     <string name="tab_recents">Anrufliste</string>
@@ -269,6 +271,8 @@
     <string name="dialpad_skin_outline">OLED Kontur</string>
     <string name="tab_messages">Nachrichten</string>
     <string name="channel_sip_messages">SIP-Nachrichten</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">Noch keine SIP-Nachrichten</string>
     <string name="messages_empty_subtitle">Sende eine SIP MESSAGE an eine SIP-URI oder Nebenstelle</string>
     <string name="messages_no_sip_hint">Aktiviere und registriere ein SIP-Konto in den Einstellungen für SIP-Nachrichten</string>

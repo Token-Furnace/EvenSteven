@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">المكالمات الواردة</string>
     <string name="channel_ongoing_calls">المكالمات النشطة</string>
     <string name="channel_essential_missed">الفائتة و Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">المفضلة</string>
     <string name="tab_recents">الأخيرة</string>
@@ -285,6 +287,8 @@
     <string name="dialpad_skin_outline">إطار OLED</string>
     <string name="tab_messages">الرسائل</string>
     <string name="channel_sip_messages">رسائل SIP</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">لا توجد رسائل SIP بعد</string>
     <string name="messages_empty_subtitle">أرسل رسالة SIP MESSAGE إلى أي عنوان SIP URI أو رقم داخلي</string>
     <string name="messages_no_sip_hint">قم بتفعيل وتسجيل حساب SIP في الإعدادات لإرسال واستقبال الرسائل</string>
