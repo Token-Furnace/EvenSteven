@@ -259,8 +259,40 @@ class SettingsRepository(context: Context) {
 
     fun setPushUnifiedEndpoint(endpoint: String) {
         val clean = SettingsValueEncoder.encodePushUnifiedEndpoint(endpoint)
-        prefs.edit().putString(KEY_PUSH_UNIFIED_ENDPOINT, clean).apply()
+        val pkg = _settings.value.pushDistributorPackage
+        val editor = prefs.edit()
+        editor.putString(KEY_PUSH_UNIFIED_ENDPOINT, clean) // legacy mirror for current distributor
+        if (pkg.isNotBlank()) editor.putString("push_unified_endpoint:$pkg", clean)
+        editor.apply()
         _settings.value = _settings.value.copy(pushUnifiedEndpoint = clean)
+    }
+
+    fun setPushUnifiedEndpoint(distributorPackage: String, endpoint: String) {
+        val clean = SettingsValueEncoder.encodePushUnifiedEndpoint(endpoint)
+        val editor = prefs.edit()
+        editor.putString("push_unified_endpoint:$distributorPackage", clean)
+        if (distributorPackage.isNotBlank() &&
+            distributorPackage == _settings.value.pushDistributorPackage
+        ) {
+            // Current distributor: keep the legacy mirror and the live snapshot
+            // in sync so leaving/retiring cannot resurrect a stale endpoint.
+            editor.putString(KEY_PUSH_UNIFIED_ENDPOINT, clean)
+            _settings.value = _settings.value.copy(pushUnifiedEndpoint = clean)
+        }
+        editor.apply()
+    }
+
+    fun getPushUnifiedEndpoint(distributorPackage: String): String {
+        val perPkg = prefs.getString("push_unified_endpoint:$distributorPackage", null)
+        if (!perPkg.isNullOrBlank()) return perPkg
+        // Legacy fallback only for the current distributor's slot.
+        return if (distributorPackage.isNotBlank() &&
+            distributorPackage == _settings.value.pushDistributorPackage
+        ) prefs.getString(KEY_PUSH_UNIFIED_ENDPOINT, null).orEmpty() else ""
+    }
+
+    fun removePushToken(distributorPackage: String) {
+        prefs.edit().remove("push_up_token:$distributorPackage").apply()
     }
 
     fun setPushNtfyConfig(serverUrl: String, topic: String) {
@@ -403,11 +435,32 @@ class SettingsRepository(context: Context) {
         )
     }
 
-    fun getOrCreatePushToken(): String {
-        val existing = prefs.getString(KEY_PUSH_UP_TOKEN, null)
+    fun getOrCreatePushToken(): String = getOrCreatePushToken(null)
+
+    fun getOrCreatePushToken(distributorPackage: String?): String {
+        val pkg = distributorPackage?.takeIf { it.isNotBlank() }
+            ?: _settings.value.pushDistributorPackage.takeIf { it.isNotBlank() }
+        if (pkg == null) {
+            val legacyExisting = prefs.getString(KEY_PUSH_UP_TOKEN, null)
+            if (!legacyExisting.isNullOrBlank()) return legacyExisting
+            val legacyCreated = UUID.randomUUID().toString()
+            prefs.edit().putString(KEY_PUSH_UP_TOKEN, legacyCreated).apply()
+            return legacyCreated
+        }
+        val key = KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg)
+        val existing = prefs.getString(key, null)
         if (!existing.isNullOrBlank()) return existing
+        val legacy = prefs.getString(KEY_PUSH_UP_TOKEN, null)
+        if (!legacy.isNullOrBlank()) {
+            // Migration-safe: adopt the legacy single token once - the legacy key
+            // is consumed so the NEXT distributor mints its own fresh token
+            // (per-registration tokens, spec: "the token is different for each
+            // registration"); the first-touch distributor keeps working.
+            prefs.edit().putString(key, legacy).remove(KEY_PUSH_UP_TOKEN).apply()
+            return legacy
+        }
         val created = UUID.randomUUID().toString()
-        prefs.edit().putString(KEY_PUSH_UP_TOKEN, created).apply()
+        prefs.edit().putString(key, created).apply()
         return created
     }
 
@@ -449,5 +502,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
+
+        private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "push_up_token:$pkg"
     }
 }
