@@ -211,6 +211,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                     }.start()
                 }
             },
+            onSentReport = { partId -> dispatcherRef.get()?.onSentReport(partId) },
+            onSentRefusedReport = { partId -> dispatcherRef.get()?.onSentRefusedReport(partId) },
+            onDeliveryFailedReport = { partId -> dispatcherRef.get()?.onDeliveryFailedReport(partId) },
+            onLateDeliveredReport = { partId -> dispatcherRef.get()?.onDeliveryReport(partId) },
             multipartBodies = parts,
             log = org.evensteven.phone.sms.eligibility.smsRoleLogger,
         )
