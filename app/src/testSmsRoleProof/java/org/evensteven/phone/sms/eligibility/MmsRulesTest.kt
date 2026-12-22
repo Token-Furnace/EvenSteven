@@ -144,8 +144,10 @@ class MmsRulesTest {
         }
         assertEquals("quality first at full size", 1600 * 50, fit(1600 * 50, 1600)!!.size)
         tried.clear()
-        assertEquals(800 * 50, fit(800 * 50, 1500)!!.size)
+        assertEquals("next size down that fits, at its best quality", 1200 * 30, fit(800 * 50, 1500)!!.size)
         assertEquals("starts at the real size", 1500 to 85, tried.first())
+        tried.clear()
+        assertEquals("then smaller again", 800 * 30, fit(1200 * 30 - 1, 1500)!!.size)
         tried.clear()
         assertEquals(400 * 30, fit(400 * 30, 400)!!.size)
         assertTrue("never enlarged", tried.all { it.first <= 400 })
