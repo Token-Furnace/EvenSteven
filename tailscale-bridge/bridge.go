@@ -62,6 +62,7 @@ func redactSocksUsername(key string) string {
 	}
 	return prefix + left[:userColon+1] + "<redacted>" + right
 }
+
 // StatusCallback is implemented on the Android/Kotlin side to receive live Tailscale state updates.
 type StatusCallback interface {
 	OnStateChanged(state string, ip string, loginURL string, detail string)
@@ -92,9 +93,11 @@ var (
 	cachedIfacesJSON   string
 	registerNetmonOnce sync.Once
 
-	server       *tsnet.Server
-	runCancel    context.CancelFunc
-	runGen       uint64
+	server *tsnet.Server
+	// Closed when the current server's Start has returned.
+	serverStarted chan struct{}
+	runCancel     context.CancelFunc
+	runGen        uint64
 	// relayStopGen increments on every StopAllRelays; Ensure*
 	// creations capturing it before probing abort insertion when it
 	// changes mid-creation (full teardown raced the probe).
@@ -274,24 +277,28 @@ func Start(stateDir, hostname, authKey, controlURL string, cb StatusCallback) er
 
 	ctx, cancel := context.WithCancel(context.Background())
 	server = srv
+	started := make(chan struct{})
+	serverStarted = started
 	runCancel = cancel
 	mu.Unlock()
 
 	emitState()
 	emitLog("Starting embedded userspace Tailscale (tsnet)...")
 
-	go runServerLoop(ctx, srv, myGen)
+	go runServerLoop(ctx, srv, myGen, started)
 	return nil
 }
 
-func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64) {
+func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64, started chan struct{}) {
 	defer func() {
 		if r := recover(); r != nil {
 			failServer(srv, myGen, fmt.Sprintf("internal panic: %v", r))
 		}
 	}()
 
-	if err := srv.Start(); err != nil {
+	err := srv.Start()
+	close(started)
+	if err != nil {
 		failServer(srv, myGen, err.Error())
 		return
 	}
@@ -365,6 +372,11 @@ func runServerLoop(ctx context.Context, srv *tsnet.Server, myGen uint64) {
 							if st, err := lc.Status(ctx); err == nil && st != nil && st.AuthURL != "" {
 								loginURL = st.AuthURL
 							}
+						}
+						if loginURL == "" && srv.AuthKey == "" {
+							// A node removed from the tailnet lands here without a URL;
+							// ask for one, it arrives as BrowseToURL (#783).
+							_ = lc.StartLoginInteractive(ctx)
 						}
 						setStateIfGen(myGen, "NEEDS_LOGIN", "", loginURL, "Sign in required")
 					case ipn.Starting:
@@ -465,6 +477,7 @@ func Stop() {
 	runGen++
 	cancel := runCancel
 	srv := server
+	started := serverStarted
 	runCancel = nil
 	server = nil
 	for k, r := range relays {
@@ -489,6 +502,13 @@ func Stop() {
 		cancel()
 	}
 	if srv != nil {
+		// A node closed while it is still starting would live on and could write its
+		// state file later, over a state restored from a backup (#783).
+		select {
+		case <-started:
+		case <-time.After(15 * time.Second):
+			emitLog("Embedded Tailscale was still starting when stopped")
+		}
 		_ = srv.Close()
 	}
 	emitState()
