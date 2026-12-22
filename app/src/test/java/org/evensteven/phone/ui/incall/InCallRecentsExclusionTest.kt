@@ -1,0 +1,100 @@
+package org.evensteven.phone.ui.incall
+
+import java.io.File
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * #834 D3: the call UI must never appear in the Android Recents overview.
+ *
+ * `excludeFromRecents` only excludes the task an activity belongs to. With the
+ * app's default taskAffinity, InCallActivity was launched into MainActivity's
+ * task, so the whole task (call card + captions) showed up in Recents. The fix:
+ * a distinct taskAffinity so InCallActivity is the root of its own excluded
+ * task, a screenshot backstop, and FLAG_ACTIVITY_NEW_TASK on every launch site.
+ *
+ * JVM source/manifest pin (precedent: InCallRotationLockTest) - the runtime
+ * behaviour is verified on an emulator with `dumpsys activity recents`.
+ */
+class InCallRecentsExclusionTest {
+
+    private val manifest: String = listOf(
+        File("src/main/AndroidManifest.xml"),
+        File("app/src/main/AndroidManifest.xml")
+    ).first { it.exists() }.readText()
+
+    private val incallSrc: String = listOf(
+        File("src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt"),
+        File("app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt")
+    ).first { it.exists() }.readText()
+
+    private val incallActivityBlock: String =
+        manifest.substringAfter("android:name=\".ui.incall.InCallActivity\"")
+            .substringBefore("<!-- Default Phone App InCallService")
+
+    @Test
+    fun incallActivity_isRootOfItsOwnExcludedTask() {
+        assertTrue(
+            "InCallActivity must stay excluded from Recents",
+            incallActivityBlock.contains("android:excludeFromRecents=\"true\"")
+        )
+        val affinity = Regex("android:taskAffinity=\"([^\"]+)\"")
+            .find(incallActivityBlock)?.groupValues?.get(1)
+        assertNotNull(
+            "InCallActivity needs its own taskAffinity, else it joins MainActivity's task " +
+                "and Recents shows the call UI",
+            affinity
+        )
+        assertTrue(
+            "taskAffinity must differ from the app package: $affinity",
+            affinity != "org.evensteven.phone"
+        )
+        assertTrue(
+            "singleTask keeps exactly one in-call task",
+            incallActivityBlock.contains("android:launchMode=\"singleTask\"")
+        )
+    }
+
+    @Test
+    fun incallActivity_blanksTheRecentsScreenshotAsBackstop() {
+        val line = incallSrc.lines().firstOrNull { it.contains("setRecentsScreenshotEnabled(false)") }
+        assertNotNull("InCallActivity must blank the Recents thumbnail", line)
+        assertTrue(
+            "setRecentsScreenshotEnabled is API 33+ and minSdk is 26: the call must be guarded",
+            line!!.contains("SDK_INT") && line.contains("33")
+        )
+        assertTrue(
+            "FLAG_SECURE is the backstop for the live card the screenshot switch misses",
+            incallSrc.contains("FLAG_SECURE")
+        )
+    }
+
+    @Test
+    fun everyLaunchSite_requestsItsOwnTask() {
+        val sources = listOf(
+            File("src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt"),
+            File("src/main/java/org/evensteven/phone/ui/MainActivity.kt"),
+            File("src/main/java/org/evensteven/phone/service/SipForegroundService.kt"),
+            File("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+        ).map { app: File ->
+            if (app.exists()) app else File("app/${app.path}")
+        }.filter { it.exists() }
+        var seen = 0
+        for (src in sources) {
+            val text = src.readText()
+            var idx = text.indexOf("InCallActivity::class.java")
+            while (idx >= 0) {
+                val window = text.substring(idx, minOf(text.length, idx + 320))
+                assertTrue(
+                    "${src.path}: InCallActivity launch at $idx must use FLAG_ACTIVITY_NEW_TASK " +
+                        "so it routes to its own task",
+                    window.contains("FLAG_ACTIVITY_NEW_TASK")
+                )
+                seen++
+                idx = text.indexOf("InCallActivity::class.java", idx + 1)
+            }
+        }
+        assertTrue("expected every launch site in the tree, saw $seen", seen >= 7)
+    }
+}
