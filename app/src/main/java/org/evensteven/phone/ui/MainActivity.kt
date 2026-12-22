@@ -168,6 +168,7 @@ import org.evensteven.phone.calls.FailureBlame
 import org.evensteven.phone.calls.FailureVerdict
 import org.evensteven.phone.calls.RetryAdvice
 import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.isFailureClass
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.components.StrictRouteErrorDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
@@ -278,6 +279,12 @@ private fun EvenStevenMainScreen(
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val strictError by app.callCoordinator.lastStrictError.collectAsState()
     val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
+    // #833 slice b: failure-class-only trigger (not any-chain). Mirrors slice c
+    // classifyEnded's failed computation over the CauseChain fields; the chain
+    // has no direction/isIncoming field, so the gate is direction-agnostic and
+    // incoming failure-class chains can qualify (svc-e capture-publish open
+    // item; see CauseChainFailureGate KDoc).
+    val failurePresent = isFailureClass(callFailure)
     // #489 W4: REMOTE CONTROL banner state (visible only during a session).
     val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
@@ -465,7 +472,7 @@ private fun EvenStevenMainScreen(
                 if (showNewMessageDialog) add("new_message_dialog")
                 if (pendingLinePick != null) add("line_picker")
                 if (strictError != null) add("strict_route_error")
-                if (callFailure != null) add("call_failure_dialog")
+                if (failurePresent) add("call_failure_dialog")
             }
         },
     )
@@ -856,7 +863,7 @@ private fun EvenStevenMainScreen(
         showAddFavoriteDialog = showAddFavoriteDialog,
         hasEditingFavorite = editingFavorite != null,
         strictErrorPresent = strictError != null,
-        failurePresent = callFailure != null
+        failurePresent = failurePresent
     )
 
     Scaffold(

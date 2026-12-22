@@ -3508,6 +3508,11 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
+        // #833 G2c repair E4: capture whether this key was already ended BEFORE
+        // the tombstone add below, so a late/duplicate onCallEnded for an
+        // already-cleared call stays silent (base :3117 null-safe skip). The
+        // additive tombstone add itself is unchanged.
+        val alreadyEnded = endedSipCallKeys.contains(callKey)
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
         // #834: stop this call's captions pipeline (bounded drain runs on its
         // drain threads, never here); the finished transcript goes with the
@@ -3573,12 +3578,49 @@ class UnifiedCallCoordinator(
         val telecomText = SipCallTransitions.telecomDisconnectText(
             endReason, localReasonText, locallyEnded
         )
-        sipConnections.remove(callKey)?.markDisconnected(
-            cause = cause,
-            label = telecomText.label,
-            description = telecomText.description,
-            reason = telecomText.reason
-        )
+        // #833 G2c repair: carry seam. For outgoing calls whose connection was
+        // never registered in sipConnections (conn==null paths:
+        // bypassTelecomForEmergency initiateSipOutgoing(conn=null),
+        // Telecom-rejected strict dial startPendingSipCall(pending,null),
+        // onSipTelecomOutgoingRejected startPendingSipCall(pending,null) —
+        // the makeCall callback guard `if (conn != null)` never inserts the key,
+        // so sipConnections.remove(callKey) is null forever on base and
+        // markDisconnected never runs), publish the busy chain here so the
+        // failure surface is not silent. This is NOT an onCreated race: both
+        // engines invoke onCreated synchronously inside makeCall (Linphone
+        // OutgoingInvite.start publishes at :43 before return :45 inside
+        // eng.makeCall before it returns the key :1292; Baresip returns
+        // key?.also(onCreated) :1128), so sipConnections[id]=conn always precedes
+        // any later onCallEnded for a makeCall-created outgoing call. The real
+        // trigger is the deterministic conn==null never-registered paths above.
+        val conn = sipConnections.remove(callKey)
+        if (conn != null) {
+            conn.markDisconnected(
+                cause = cause,
+                label = telecomText.label,
+                description = telecomText.description,
+                reason = telecomText.reason
+            )
+        } else if (pendingEnd == null && !alreadyEnded) {
+            // #833 G2c repair E3: mirror capture's null-for-non-final rule —
+            // telecomDisconnectText label is null for non-final codes (100-299,
+            // requires isFinalResponse 300..699), so sipStatus must be null there;
+            // carry sipStatus = endReason.code.takeIf { endReason.isFinalResponse }.
+            // #833 G2c repair E4: gated by alreadyEnded (captured before the
+            // tombstone add above); late/duplicate ends for an already-cleared
+            // key stay silent. Adapter at-most-once contract (SipEngine.kt
+            // :67-70) remains the primary guarantee.
+            reportCallFailure(
+                CauseChain(
+                    telecomCode = cause,
+                    telecomLabel = telecomText.label,
+                    telecomDescription = telecomText.description,
+                    telecomReason = telecomText.reason,
+                    sipStatus = endReason.code.takeIf { endReason.isFinalResponse },
+                    endedAtMs = System.currentTimeMillis()
+                )
+            )
+        }
         val secondaryInfo = _sipSecondaryLeg.value
         if (secondaryInfo?.callId == callKey) {
             // #59 fix-4: secondary leg ended; clear only leg2, never touch primary.

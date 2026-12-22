@@ -19,7 +19,7 @@ import java.io.File
  *  - UnifiedCallCoordinator exposes lastCallFailure StateFlow<CauseChain?>
  *    and consumeLastCallFailure() nulls _lastCallFailure.value = null;
  *  - MainShellPlan.showCallFailure wired from failurePresent;
- *  - MainActivity openDialogs adds call_failure_dialog when callFailure != null;
+ *  - MainActivity openDialogs adds call_failure_dialog when failurePresent (failure-class only, never any-chain);
  *  - InCallActivity is NOT wired to lastCallFailure/consumeLastCallFailure
  *    (teardown cannot eat the failure slot before MainActivity shows it).
  *
@@ -131,10 +131,12 @@ class CallFailureSurfaceWiringTest {
     }
 
     @Test
-    fun openDialogs_registersCallFailureDialog() {
+    fun openDialogs_registersCallFailureDialogOnlyWhenFailureClass() {
         val main = read("app/src/main/java/org/evensteven/phone/ui/MainActivity.kt")
-        assertTrue("openDialogs adds call_failure_dialog when callFailure != null",
-            Regex("""if \(callFailure != null\) add\("call_failure_dialog"\)""").containsMatchIn(main))
+        assertTrue("openDialogs adds call_failure_dialog when failurePresent (failure-class)",
+            Regex("""if \(failurePresent\) add\("call_failure_dialog"\)""").containsMatchIn(main))
+        assertTrue("openDialogs no longer registers on any non-null callFailure",
+            !Regex("""if \(callFailure != null\) add\("call_failure_dialog"\)""").containsMatchIn(main))
     }
 
     @Test
