@@ -74,7 +74,10 @@ def launch(watch, start_timeout=90):
                       f"-c android.intent.category.LAUNCHER {PACKAGE}").splitlines()[-1]
     if not component.startswith(PACKAGE + "/"):
         raise SmokeError(f"no launcher activity: {component}")
-    out = shell(f"am start -n {component}")
+    # NEW_TASK | CLEAR_TASK: a permission dialog left from the previous launch
+    # outlives force-stop, and a plain start would only bring that dialog back
+    # without ever starting the app.
+    out = shell(f"am start -f 0x10008000 -n {component}")
     if "Error" in out:
         raise SmokeError(f"am start: {out}")
 
@@ -93,7 +96,7 @@ def launch(watch, start_timeout=90):
             # question can cover the screen before that; asking it also proves
             # that Application and Activity onCreate ran.
             log = adb("logcat", "-d", "-s", "ActivityTaskManager:I")
-            if f"Displayed {PACKAGE}/" in log or "action.REQUEST_PERMISSIONS" in log:
+            if pid and (f"Displayed {PACKAGE}/" in log or "action.REQUEST_PERMISSIONS" in log):
                 shown_at = now
             elif now - start > start_timeout:
                 raise SmokeError(f"no first frame within {start_timeout}s (pid {pid})\n{screen_state()}")

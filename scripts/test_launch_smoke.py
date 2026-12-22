@@ -80,6 +80,9 @@ class LaunchSmokeTest(unittest.TestCase):
         asked = "START u0 {act=android.content.pm.action.REQUEST_PERMISSIONS} from uid 10190"
         self.assertEqual(0, self.run_smoke(FakeAdb(shown=asked))[0])
 
+    def test_app_process_never_started_fails(self):
+        self.assertEqual(1, self.run_smoke(FakeAdb(pids=[""]))[0])
+
     def test_refuses_real_device(self):
         fake = FakeAdb(qemu="")
         self.assertEqual(1, self.run_smoke(fake)[0])
