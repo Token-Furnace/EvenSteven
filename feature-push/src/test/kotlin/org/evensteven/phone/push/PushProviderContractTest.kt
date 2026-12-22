@@ -230,9 +230,11 @@ abstract class PushProviderContractTest {
         h.session.startOrUpdate()
         h.settings.mode = if (mode == PushMode.UNIFIED_PUSH) PushMode.DIRECT_NTFY else PushMode.UNIFIED_PUSH
         h.session.startOrUpdate()
-        // Direct clients from the old shape are stopped when leaving direct;
-        // no distributor unregister happens on a plain mode switch.
-        assertEquals(0, h.unifiedPush.unregisters.size)
+        // Direct clients from the old shape are stopped when leaving direct.
+        // Leaving UnifiedPush unregisters the current distributor once (fault
+        // F3 fix); entering UnifiedPush from direct does not unregister.
+        val expectedUnregisters = if (mode == PushMode.UNIFIED_PUSH) 1 else 0
+        assertEquals(expectedUnregisters, h.unifiedPush.unregisters.size)
         if (h.settings.mode == PushMode.UNIFIED_PUSH) {
             assertTrue(h.factory.created.all { it.stops == 1 })
         } else {
@@ -250,11 +252,12 @@ abstract class PushProviderContractTest {
         h.session.startOrUpdate()
         val before = transportStarts(h)
         val registersBefore = h.unifiedPush.registers.size
+        val unregistersBefore = h.unifiedPush.unregisters.size // switch-away unregister already counted (F3 fix)
         h.provider.start()
         h.provider.stop()
         assertEquals(before, transportStarts(h))
         assertEquals(registersBefore, h.unifiedPush.registers.size)
-        assertEquals(0, h.unifiedPush.unregisters.size)
+        assertEquals(unregistersBefore, h.unifiedPush.unregisters.size)
     }
 }
 
