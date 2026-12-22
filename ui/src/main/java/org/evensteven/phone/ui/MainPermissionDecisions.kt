@@ -2,7 +2,7 @@ package org.evensteven.phone.ui
 
 import android.Manifest
 
-internal object MainPermissionDecisions {
+object MainPermissionDecisions {
     fun startupPermissions(sdkInt: Int): List<String> = buildList {
         add(Manifest.permission.RECORD_AUDIO)
         add(Manifest.permission.READ_CONTACTS)

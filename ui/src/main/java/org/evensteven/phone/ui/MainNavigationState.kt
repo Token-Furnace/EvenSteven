@@ -2,7 +2,7 @@ package org.evensteven.phone.ui
 
 import org.evensteven.phone.model.LineTransportKind
 
-internal enum class MainTab(val index: Int) {
+enum class MainTab(val index: Int) {
     FAVORITES(0),
     RECENTS(1),
     CONTACTS(2),
@@ -14,23 +14,23 @@ internal enum class MainTab(val index: Int) {
     }
 }
 
-internal enum class RecentsFilter {
+enum class RecentsFilter {
     ALL, SIM, SIP
 }
 
-internal data class PendingLinePick(
+data class PendingLinePick(
     val number: String,
     val displayName: String,
     val filterKind: LineTransportKind? = null,
     val withVideo: Boolean = false
 )
 
-internal enum class MainFabAction {
+enum class MainFabAction {
     OPEN_DIALPAD,
     COMPOSE_NEW_MESSAGE
 }
 
-internal data class MainNavigationState(
+data class MainNavigationState(
     val tab: MainTab = MainTab.RECENTS,
     val showDialpad: Boolean = false,
     val dialpadNumber: String = "",
@@ -109,7 +109,7 @@ internal data class MainNavigationState(
         }
 }
 
-internal object MainNavigationDefaults {
+object MainNavigationDefaults {
     val DEFAULT_TAB: MainTab = MainTab.RECENTS
 
     fun initialShowDialpad(

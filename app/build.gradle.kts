@@ -379,6 +379,7 @@ dependencies {
         implementation(project(":engine-linphone"))
     }
     implementation(project(":shell-ui"))
+    implementation(project(":ui"))
     if (smsRoleProof) {
         add("smsRoleProofImplementation", project(":sms-inbound"))
         add("smsRoleProofImplementation", project(":sms-persistence"))

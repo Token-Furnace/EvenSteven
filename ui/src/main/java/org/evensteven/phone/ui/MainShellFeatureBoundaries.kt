@@ -1,6 +1,6 @@
 package org.evensteven.phone.ui
 
-internal data class MainShellPlan(
+data class MainShellPlan(
     val tab: MainTab,
     val fabAction: MainFabAction,
     val showDialpadSheet: Boolean,
@@ -13,7 +13,7 @@ internal data class MainShellPlan(
     val showStrictError: Boolean
 )
 
-internal object MainShellFeatureBoundaries {
+object MainShellFeatureBoundaries {
     fun plan(
         state: MainNavigationState,
         showSettingsSheet: Boolean,
