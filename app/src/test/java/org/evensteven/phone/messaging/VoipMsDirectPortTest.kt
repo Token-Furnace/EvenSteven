@@ -137,7 +137,7 @@ class VoipMsDirectPortTest {
             readTimeoutMs = 500,
         )
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, SETUP),
             cleared.send(message(text = "again").copy(clientRef = "token-gone")),
         )
         assertEquals(1, requests.size)

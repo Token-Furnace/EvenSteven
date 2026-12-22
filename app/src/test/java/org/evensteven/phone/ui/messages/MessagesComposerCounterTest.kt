@@ -72,16 +72,17 @@ class MessagesComposerCounterTest {
     }
 
     @Test
-    fun tokenLineWith150CharsAndEmojiShows160ByteLimit() {
+    fun tokenLineWith150CharsAndEmojiIsMultiPartAndUsesTheLongTokenLimit() {
+        // 153 bytes, but UCS-2 and so more than one SMS part (3GPP TS 23.040, 9.2.3.24.1).
         val draft = "a".repeat(149) + "😀"
         val hint = tokenHint(draft)
         assertEquals(150, hint.chars)
         assertEquals(153, hint.bytes)
-        assertEquals(160, hint.limitBytes)
+        assertEquals(2048, hint.limitBytes)
         assertFalse(hint.overLimit)
         assertEquals(
             listOf(
-                ComposerCounterLine(ComposerCounterKind.BYTES, bytes = 153, limitBytes = 160),
+                ComposerCounterLine(ComposerCounterKind.BYTES, bytes = 153, limitBytes = 2048),
                 ComposerCounterLine(ComposerCounterKind.SPECIAL_CHARACTERS)
             ),
             composerCounterLines(hint)
