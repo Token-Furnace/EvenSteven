@@ -93,7 +93,8 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.resolveLegacy
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingTransport
@@ -1040,7 +1041,7 @@ class UnifiedCallCoordinator(
         is RouteError.SipAccountDisabled ->
             appContext.getString(R.string.route_err_sip_disabled, error.accountLabel)
         is RouteError.SipAccountNotOnline -> {
-            val stateLabel = appContext.getString(error.state.labelRes)
+            val stateLabel = appContext.getString(registrationStateLabelRes(error.state.labelKey))
             // Issue #625: a date-shaped registration failure detail renders the
             // localized clock-skew hint with the underlying short error instead
             // of the bare TLS error; verification stays fully on.
@@ -1824,7 +1825,7 @@ class UnifiedCallCoordinator(
                 appContext.getString(R.string.route_err_sip_disabled, account!!.effectiveLabel)
             )
             is SipCallGuards.MessageAccountGate.NotOnline -> {
-                val stateLabel = appContext.getString(gate.state.labelRes)
+                val stateLabel = appContext.getString(registrationStateLabelRes(gate.state.labelKey))
                 val detailSuffix = if (gate.detail.isNotBlank()) {
                     if (CertDateClockSkew.isClockSkewText(gate.detail)) {
                         " — ${appContext.getString(R.string.cert_date_wrong)} (${gate.detail})"
@@ -1867,7 +1868,7 @@ class UnifiedCallCoordinator(
             armSipMessageDeadline(msgId)
             VoipMessageSendResult.Dispatched(msgId, canonicalThreadKey)
         } else {
-            val stateLabel = appContext.getString((registeredStatus.state).labelRes)
+            val stateLabel = appContext.getString(registrationStateLabelRes(registeredStatus.state.labelKey))
             val err = appContext.getString(R.string.route_err_sip_offline, usableAccount.effectiveLabel, stateLabel)
             voipMessageRepository?.recordOutgoing(
                 accountId = accountId,
