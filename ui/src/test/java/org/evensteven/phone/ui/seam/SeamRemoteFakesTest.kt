@@ -67,7 +67,7 @@ class SeamRemoteFakesTest {
     @Test
     fun killSwitch_fakeRecordsOptInContextAndOptOut() {
         val killSwitch = FakeRemoteControlKillSwitch()
-        killSwitch.optIn(null)
+        killSwitch.optIn(null as Context)
         killSwitch.optOut()
         assertEquals(1, killSwitch.optInContexts.size)
         assertEquals(1, killSwitch.optOutCalls)
@@ -76,7 +76,7 @@ class SeamRemoteFakesTest {
     @Test
     fun killSwitch_failureBranchOptInThrowsPlainCall() {
         val killSwitch = FakeRemoteControlKillSwitch(failOptIn = true)
-        val outcome = runCatching { killSwitch.optIn(null) }
+        val outcome = runCatching { killSwitch.optIn(null as Context) }
         assertTrue(outcome.isFailure)
         assertEquals(1, killSwitch.optInContexts.size)
     }
