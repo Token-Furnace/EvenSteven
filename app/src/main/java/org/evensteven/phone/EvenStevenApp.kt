@@ -116,6 +116,7 @@ class EvenStevenApp : Application() {
         private set
     lateinit var screeningCoordinator: ScreeningCoordinator
         private set
+    internal val spamLists by lazy { org.evensteven.phone.spamlist.SpamListStore(java.io.File(filesDir, "spam-lists")) }
     lateinit var featureManager: FeatureManager
         private set
 
@@ -427,6 +428,10 @@ class EvenStevenApp : Application() {
             configProvider = { settingsRepository.current.screeningConfig },
             clockMs = { SystemClock.elapsedRealtime() },
         )
+        kotlin.concurrent.thread(name = "spam-list-load") {
+            spamLists.load()
+            org.evensteven.phone.spamlist.SpamListRefreshJob.schedule(this, spamLists.lists.value.isNotEmpty())
+        }
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)

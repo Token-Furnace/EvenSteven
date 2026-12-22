@@ -1,0 +1,93 @@
+package org.evensteven.phone.spamlist
+
+import java.io.IOException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class SpamListStoreTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val number = "+12025550143"
+    private val offer = SpamListOffer("Mine", "https://example.org/a.txt", "https://example.org/", countryCode = "1")
+    private var asked: SubscribedSpamList? = null
+    private var answer: () -> SpamListResponse = { ok("$number\n+12025550144\n+12025550145\n") }
+    private fun ok(text: String) = SpamListResponse(200, text.toByteArray(), "\"v1\"", null)
+    private fun open() = SpamListStore(folder.root, { asked = it; answer() }, { 1_000L }).apply { load() }
+
+    @Test fun nothingIsDownloadedUntilAListIsAddedAndAcceptanceIsKept() {
+        val store = open()
+        store.refreshAll()
+        assertNull(asked)
+        store.add(offer)
+        val saved = open().lists.value.single()
+        assertEquals(1_000L, saved.termsAcceptedMs)
+        assertEquals("https://example.org/", saved.offer.termsUrl)
+    }
+
+    @Test fun warnsByDefaultBlocksOnlyWhenAskedAndSurvivesARestart() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        assertEquals(SpamListHit("Mine", block = false), store.find("2025550143", "1"))
+        store.setBlock(id, true)
+        assertEquals(SpamListHit("Mine", block = true), open().find(number, null))
+        assertNull(store.find("+12025550199", "1"))
+    }
+
+    @Test fun badDownloadsKeepTheLastGoodCopy() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        val bad = mapOf<SpamListError, () -> SpamListResponse>(
+            SpamListError.NETWORK to { throw IOException() },
+            SpamListError.TOO_LARGE to { throw TooLargeException() },
+            SpamListError.SERVER to { SpamListResponse(404, null, null, null) },
+            SpamListError.NOT_A_LIST to { ok("<html>sign in</html>") },
+            SpamListError.INCOMPLETE to { ok("[\"$number\",") },
+            SpamListError.SHRANK to { ok("+12025550199\n") },
+        )
+        for ((error, response) in bad) {
+            answer = response
+            store.refresh(id)
+            assertEquals(error, store.lists.value.single().error)
+            assertEquals("Mine", store.find(number, null)?.listName)
+        }
+        store.refresh(id, acceptSmaller = true)
+        assertNull(store.find(number, null))
+        assertNull(store.lists.value.single().error)
+    }
+
+    @Test fun unchangedListIsAskedForByTagAndKept() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        answer = { SpamListResponse(304, null, null, null) }
+        store.refresh(id)
+        assertEquals("\"v1\"", asked?.etag)
+        assertEquals("\"v1\"", store.lists.value.single().etag)
+        assertEquals("Mine", store.find(number, null)?.listName)
+    }
+
+    @Test fun removingDeletesTheCopy() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        store.remove(id)
+        assertNull(store.find(number, null))
+        assertEquals(listOf("lists.json"), folder.root.list()!!.toList())
+    }
+
+    @Test fun addressesAreCheckedAndGitHubPagesBecomeFiles() {
+        val page = SpamListCatalog.fromAddress("https://github.com/o/r/blob/main/d/l.txt", "1")!!
+        assertEquals("https://raw.githubusercontent.com/o/r/main/d/l.txt", page.url)
+        assertEquals("https://github.com/o/r", page.termsUrl)
+        for (bad in listOf("http://example.org/a", "https://u:p@example.org/a", "file:///a", "hello", "")) {
+            assertNull(bad, SpamListCatalog.fromAddress(bad, "1"))
+        }
+        assertTrue(SpamListCatalog.offers.all { it.url.startsWith("https://") && it.termsUrl.startsWith("https://") })
+    }
+}
