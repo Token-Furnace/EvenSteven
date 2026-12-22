@@ -186,6 +186,50 @@ class SipAccountsStore private constructor(
         }
     }
 
+    // ---- upgrade -------------------------------------------------------
+
+    /**
+     * Copies the old store into this one, once, in one transaction. Each line is
+     * read back before the done marker is written; rows already here are kept.
+     * If [read] or any write fails, nothing is kept and the store refuses writes
+     * for this process, so the next launch tries again over an untouched old file.
+     */
+    fun importOnce(read: () -> LegacyAccounts?) {
+        val db = database ?: return
+        try {
+            val dao = db.accountsDao()
+            if (dao.kv(KEY_IMPORTED) != null) return
+            val old = read()
+            db.runInTransaction(Callable {
+                if (old != null) copy(dao, old)
+                dao.putKv(AccountKvRow(KEY_IMPORTED, "1"))
+                Unit
+            })
+        } catch (e: Exception) {
+            Log.w(TAG, "sip_accounts_import_failed (${e.javaClass.simpleName}); writes refused")
+            close()
+            state = State.UNAVAILABLE
+        }
+    }
+
+    private fun copy(dao: SipAccountsDao, old: LegacyAccounts) {
+        val present = dao.accounts().map { it.id }.toSet()
+        val rows = old.accounts.filterNot { it.id in present }.map { it.toImportRow() }
+        rows.forEach(dao::upsertAccount)
+        val relays = dao.relays().map { it.accountId }.toSet()
+        old.relays.filterKeys { it !in relays }.forEach { (id, r) ->
+            dao.upsertRelay(MessageRelayRow(id, r.url, r.token, r.certSha256))
+        }
+        val tokens = dao.voipMsTokens().map { it.accountId }.toSet()
+        old.voipMsTokens.filterKeys { it !in tokens }.forEach { (id, t) -> dao.upsertVoipMsToken(VoipMsTokenRow(id, t)) }
+        val dids = dao.voipMsDids().map { it.accountId }.toSet()
+        old.voipMsDids.filterKeys { it !in dids }.forEach { (id, d) -> dao.upsertVoipMsDid(VoipMsDidRow(id, d)) }
+        old.values.forEach { (key, value) -> if (dao.kv(key) == null) dao.putKv(AccountKvRow(key, value)) }
+        repeat(old.unreadableRows) { dao.putQuarantined(QuarantinedRow("old-$it", "unreadable_before_update")) }
+        val stored = dao.accounts().associateBy { it.id }
+        check(rows.all { stored[it.id] == it }) { "imported lines do not read back" }
+    }
+
     // ---- quarantine ----------------------------------------------------
 
     /**
@@ -251,6 +295,7 @@ class SipAccountsStore private constructor(
 
     companion object {
         private const val TAG = "EvenStevenSipAccounts"
+        private const val KEY_IMPORTED = "legacy_import_done"
 
         /** Opens the store, quarantining (never deleting) on unusable key material. */
         fun open(context: Context): SipAccountsStore {

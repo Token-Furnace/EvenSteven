@@ -21,8 +21,7 @@ import org.evensteven.phone.model.sanitizeCallerIdName
  * cleartext signaling/media, so it disables the line for review.
  *
  * Column names are snake_case per the `:eventlog` foundation convention.
- * There is no legacy-row compatibility: Steve's #851 decision is an empty
- * start, so a row is only ever written by [toRow] and read by [toAccount].
+ * A row is written by [toRow] (or [toImportRow] on update) and read by [toAccount].
  */
 @Entity(tableName = "sip_accounts")
 data class SipAccountRow(
@@ -138,7 +137,7 @@ fun SipAccount.toRow(): SipAccountRow = SipAccountRow(
  * Row -> [SipAccount], preserving the old reader's fail-closed policy:
  * a stored enum text that no longer names a known value maps to the safe
  * default and sets [SipAccount.requiresPolicyReview], which disables the
- * line. Missing/legacy keys no longer exist (fresh schema, no import).
+ * line. Missing keys cannot occur (the schema has every column).
  */
 fun SipAccountRow.toAccount(): SipAccount {
     val transportValue = SipTransport.entries.singleOrNull { it.name == transport }

@@ -20,9 +20,8 @@ import org.evensteven.phone.push.WebPushCrypto
  * synchronous public API the engine sync, settings editors and push adapters
  * already use, and adds no second storage.
  *
- * There is NO backwards compatibility (Steve's #851 decision): the new store
- * starts empty, old blobs are not read, and the old prefs file/alias are left
- * untouched on disk. A user re-enters their lines after the upgrade.
+ * An update imports the old encrypted preferences once
+ * ([LegacySipAccountImport]); the old file and alias are never changed.
  *
  * Store safety (issue #591, preserved): one bad row never drops the good ones;
  * if the store cannot be decrypted at all, [isStoreUnreadable] is set and every
@@ -32,7 +31,9 @@ import org.evensteven.phone.push.WebPushCrypto
  */
 class SipAccountRepository(context: Context) {
 
-    private val store = SipAccountsStore.open(context)
+    private val store = SipAccountsStore.open(context).also { store ->
+        store.importOnce { LegacySipAccountImport.read(context.applicationContext) }
+    }
     private val _accounts = MutableStateFlow(store.getAccounts())
     val accounts: StateFlow<List<SipAccount>> = _accounts.asStateFlow()
 
