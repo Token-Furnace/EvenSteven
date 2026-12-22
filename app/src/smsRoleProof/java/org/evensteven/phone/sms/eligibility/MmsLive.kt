@@ -20,12 +20,20 @@ import java.util.UUID
 import org.evensteven.phone.R
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.model.VoipMessageDirection
+import org.evensteven.phone.sms.AndroidContactLookup
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.phone.sms.AndroidSmsSender
+import org.evensteven.smsinbound.decideInboundAlert
+import org.evensteven.smsinbound.toSenderContactOutcome
+import org.evensteven.smsprovider.ContactResult
 
 /** Real picture messages over the SIM through SmsManager and the system MMS store. Logs categories only, never content. */
 internal object MmsLive {
     val MMS: Uri = Uri.parse("content://mms")
+    /** One arrival, one stored row, one alert: check-and-store is atomic. */
+    private val rowLock = Any()
+    /** Rows this process handed to the platform and when (elapsedRealtime); guarded by [rowLock]. */
+    private val sending = mutableMapOf<Long, Long>()
     private val fetching = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
     // Monotonic (elapsedRealtime) stamps: wall clock jumps must not affect the
     // retry interval or corroborate the 7-day window. In-memory only: the
@@ -44,45 +52,126 @@ internal object MmsLive {
         Intent(c, MmsResultReceiver::class.java).setAction("org.evensteven.phone.MMS_$kind").putExtra("file", f.name).putExtra("row", row).putExtra("sub", sub).putExtra("loc", loc),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
 
+    /**
+     * Send one picture and/or text to everyone in [to]. A text that cannot
+     * start is still stored, as FAILED, so it never disappears; a picture that
+     * cannot start is reported by the caller.
+     */
     fun send(c: Context, sub: Int, to: List<String>, image: Uri?, text: String?): Boolean {
         if (!AndroidSmsRoleGate(c).isSmsRoleHeld() || sub < 0 || to.isEmpty()) return false
-        val manager = AndroidSmsSender.smsManagerFor(c, sub) ?: return false
-        val cap = manager.carrierConfigValues?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 300_000)?.coerceIn(50_000, 1_000_000) ?: 300_000
-        val jpeg = image?.let { shrink(c, it, cap - 20_000) ?: run { log("SEND category=unreadable_picture"); return false } }
-        val tid = "T" + System.currentTimeMillis().toString(16)
-        val row = store(c, sub, Telephony.Mms.MESSAGE_BOX_OUTBOX, 128, tid, null, null, to,
-            listOfNotNull(jpeg?.let { MmsWire.Part("image/jpeg", "image.jpg", null, it) }, text?.takeIf(String::isNotBlank)?.let { MmsWire.Part("text/plain", "text.txt", it, it.toByteArray()) }))
-        val f = file(c)
-        try {
-            f.writeBytes(MmsWire.sendReq(tid, to, text?.takeIf(String::isNotBlank), jpeg))
-            log("SEND category=start bytes=${f.length()} cap=$cap to=${to.size} stored=${row >= 0}")
-        } catch (e: Exception) {
-            f.delete(); throw e
+        val words = text?.takeIf(String::isNotBlank)
+        val wordsPart = words?.let { MmsWire.Part("text/plain", "text.txt", it, it.toByteArray()) }
+        if (image == null && wordsPart == null) return false
+        val tid = newTid()
+        val manager = AndroidSmsSender.smsManagerFor(c, sub)
+        if (manager == null || !to.all(MmsRules::canReceive)) {
+            log("SEND category=not_possible manager=${manager != null}")
+            if (image == null) store(c, sub, Telephony.Mms.MESSAGE_BOX_FAILED, 128, tid, null, null, to, listOfNotNull(wordsPart))
+            return false
         }
-        return runCatching { manager.sendMultimediaMessage(c, uri(c, f), null, null, pending(c, "SENT", f, row, sub)); true }
-            .getOrElse { log("SEND category=${it.javaClass.simpleName}"); box(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); f.delete(); false }
+        val cap = manager.carrierConfigValues?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 300_000)?.coerceIn(50_000, 1_000_000) ?: 300_000
+        // Text and headers share the limit with the picture.
+        val room = cap - 20_000 - (wordsPart?.data?.size ?: 0)
+        val jpeg = image?.let { shrink(c, it, room) ?: run { log("SEND category=unreadable_picture"); return false } }
+        val row = synchronized(rowLock) {
+            store(c, sub, Telephony.Mms.MESSAGE_BOX_OUTBOX, 128, tid, null, null, to,
+                listOfNotNull(jpeg?.let { MmsWire.Part("image/jpeg", "image.jpg", null, it) }, wordsPart))
+                .also { if (it >= 0) sending[it] = SystemClock.elapsedRealtime() }
+        }
+        // Without a row a later failure would have nowhere to show.
+        if (row < 0) return false
+        return transmit(c, manager, sub, row, tid, to, words, jpeg)
+    }
+
+    private fun newTid() = "T" + System.currentTimeMillis().toString(16) + UUID.randomUUID().toString().take(4)
+
+    /** Hand one stored row to the platform; every failure leaves the row FAILED. */
+    private fun transmit(c: Context, manager: SmsManager, sub: Int, row: Long, tid: String, to: List<String>, text: String?, jpeg: ByteArray?): Boolean {
+        val f = file(c)
+        return runCatching {
+            f.writeBytes(MmsWire.sendReq(tid, to, text, jpeg))
+            log("SEND category=start bytes=${f.length()} to=${to.size}")
+            manager.sendMultimediaMessage(c, uri(c, f), null, null, pending(c, "SENT", f, row, sub)); true
+        }.getOrElse { log("SEND category=${it.javaClass.simpleName}"); f.delete(); settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); false }
+    }
+
+    /**
+     * Send a FAILED row again on explicit user request, in the same row. The
+     * claim (FAILED -> OUTBOX under the lock) stops a double press; a row the
+     * carrier may have accepted (unconfirmed) is refused.
+     */
+    fun resend(c: Context, row: Long): Boolean {
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return false
+        val tid = newTid()
+        val sub = synchronized(rowLock) {
+            val found = c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("sub_id", "msg_box", "m_type", Telephony.BaseMmsColumns.RESPONSE_STATUS), null, null, null)?.use { q ->
+                if (q.moveToFirst() && MmsRules.mayResend(q.getInt(1), q.getInt(2), if (q.isNull(3)) null else q.getInt(3))) q.getInt(0) else null
+            } ?: return false
+            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), ContentValues().apply { put("msg_box", Telephony.Mms.MESSAGE_BOX_OUTBOX); put("tr_id", tid) }, null, null)
+            sending[row] = SystemClock.elapsedRealtime()
+            found
+        }
+        val manager = AndroidSmsSender.smsManagerFor(c, sub)
+        val to = addresses(c, row).filter { it.second == 151 }.map { it.first }
+        var words: String? = null; var picture: ByteArray? = null
+        val readable = runCatching {
+            c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$row", null, "seq")!!.use { p ->
+                while (p.moveToNext()) when (p.getString(1)) {
+                    "text/plain" -> words = p.getString(2)
+                    "image/jpeg" -> picture = c.contentResolver.openInputStream(Uri.parse("content://mms/part/${p.getLong(0)}"))!!.use { MmsWire.readBounded(it, MmsWire.MAX_RECEIVED_BYTES) }!!
+                }
+            }
+        }.onFailure { log("RESEND category=${it.javaClass.simpleName}") }.isSuccess
+        if (manager == null || to.isEmpty() || !to.all(MmsRules::canReceive) || !readable || (words == null && picture == null)) {
+            log("RESEND category=not_possible"); settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); return false
+        }
+        return transmit(c, manager, sub, row, tid, to, words, picture)
+    }
+
+    /**
+     * Rows still "sending" whose result is lost (see [MmsRules.abandoned]): the
+     * carrier may have them, so they become "not confirmed" and are never sent
+     * again by us. A result that does arrive later still corrects the row.
+     */
+    fun settleAbandoned(c: Context) {
+        runCatching {
+            synchronized(rowLock) {
+                val outbox = c.contentResolver.query(MMS, arrayOf("_id"), "msg_box=${Telephony.Mms.MESSAGE_BOX_OUTBOX} AND m_type=128", null, null)?.use { q -> buildList { while (q.moveToNext()) add(q.getLong(0)) } }.orEmpty()
+                MmsRules.abandoned(outbox, sending, SystemClock.elapsedRealtime()).forEach { row ->
+                    log("SETTLE category=unconfirmed")
+                    settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED, respSt = -1)
+                }
+            }
+        }.onFailure { log("SETTLE category=${it.javaClass.simpleName}") }
     }
 
     private fun shrink(c: Context, u: Uri, cap: Int): ByteArray? = runCatching {
-        // Bounded source read; the passed cap still governs the in-cap fast
-        // path (byte-identical) and the downscaled output size below.
-        val raw = c.contentResolver.openInputStream(u)!!.use { MmsWire.readBounded(it, MmsWire.MAX_SOURCE_IMAGE_BYTES) ?: return null }
-        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(raw, 0, raw.size, o)
-        if (raw.size <= cap && o.outMimeType == "image/jpeg") return raw
-        var s = 1; while (maxOf(o.outWidth, o.outHeight) / s > 1600) s *= 2
-        val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = s })!!
-        listOf(85, 70, 50, 30).firstNotNullOfOrNull { q -> ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray().takeIf { it.size <= cap } }
-    }.getOrNull()
+        fun open() = c.contentResolver.openInputStream(u)!!
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; open().use { BitmapFactory.decodeStream(it, null, o) }
+        // A small enough JPEG goes out byte-identical; the read stops at the cap.
+        if (o.outMimeType == "image/jpeg" && cap > 0) open().use { MmsWire.readBounded(it, cap) }?.let { return it }
+        // Anything else is decoded from the stream at reduced size: the source
+        // may be of any size, memory stays bounded by the decoded picture.
+        val bmp = open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = MmsRules.sampleSize(o.outWidth, o.outHeight) }) }!!
+        val long = maxOf(bmp.width, bmp.height)
+        MmsRules.fit(cap, long) { edge ->
+            val at = if (long <= edge) bmp else Bitmap.createScaledBitmap(bmp, maxOf(1, bmp.width * edge / long), maxOf(1, bmp.height * edge / long), true)
+            ({ q -> ByteArrayOutputStream().also { at.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray() })
+        }
+    }.onFailure { log("SHRINK category=${it.javaClass.simpleName}") }.getOrNull()
 
     fun arrived(c: Context, i: Intent) {
         if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return log("PUSH category=no_role")
         val d = i.getByteArrayExtra("data") ?: return log("PUSH category=no_data")
         val sub = i.getIntExtra("subscription", i.getIntExtra("android.telephony.extra.SUBSCRIPTION_INDEX", -1))
         val n = try { MmsWire.notice(d) } catch (e: MmsWire.Bad) { return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}") }
-        val known = c.contentResolver.query(MMS, arrayOf("_id"), "tr_id=?", arrayOf(n.transactionId), null)?.use { it.count } ?: 0
-        log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
-        if (known > 0) { retryKnown(c, n.transactionId); return }
-        val row = store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from, emptyList(), emptyList())
+        val row = synchronized(rowLock) {
+            // Same transaction AND same place: a reused id with a new location is a new message.
+            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND (ct_l=? OR ct_l IS NULL)", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
+            log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
+            if (known > 0) null else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from ?: MmsRules.UNKNOWN_SENDER, emptyList(), emptyList())
+        }
+        if (row == null) { retryKnown(c, n.transactionId); return }
         fetch(c, sub, n.location, row)
     }
     // Rows tried again on our own initiative: a failure there is not news for the owner.
@@ -103,15 +192,43 @@ internal object MmsLive {
             .getOrElse { f.delete(); log("FETCH category=${it.javaClass.simpleName}"); fetching.remove(row); notifyDownloadFailed(c, row, sub); false }
     }
 
-    private fun addrOf(c: Context, row: Long): String? = runCatching {
-        c.contentResolver.query(Uri.parse("content://mms/$row/addr"), arrayOf("address"), "type=137", null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    /** All (address, type) pairs of one row; types are the OMA-TS-MMS_ENC header codes (137 From, 151 To, 130 Cc). */
+    private fun addresses(c: Context, row: Long): List<Pair<String, Int>> = runCatching {
+        c.contentResolver.query(Uri.parse("content://mms/$row/addr"), arrayOf("address", "type"), null, null, null)?.use { a -> buildList { while (a.moveToNext()) add(a.getString(0).orEmpty() to a.getInt(1)) } }
+    }.getOrNull().orEmpty().filter { it.first.isNotBlank() }
+
+    private fun people(c: Context, row: Long): MmsRules.People = addresses(c, row).let { all ->
+        fun of(type: Int) = all.filter { it.second == type }.map { it.first }
+        MmsRules.People(of(137).firstOrNull(), of(151), of(130))
+    }
+
+    /** This SIM's own number; many SIMs do not know it, then stored messages tell ([MmsRules.inferOwn]). */
+    private fun ownNumber(c: Context, sub: Int): String? = runCatching {
+        @Suppress("DEPRECATION", "MissingPermission", "HardwareIds")
+        c.getSystemService(android.telephony.TelephonyManager::class.java).createForSubscriptionId(sub).line1Number
+    }.getOrNull()?.takeIf(String::isNotBlank) ?: runCatching {
+        c.contentResolver.query(MMS, arrayOf("_id"), "m_type=132 AND msg_box=1 AND sub_id=$sub", null, "_id DESC LIMIT 40")?.use { q ->
+            MmsRules.inferOwn(buildList { while (q.moveToNext()) add(people(c, q.getLong(0))) })
+        }
     }.getOrNull()
+
+    private fun shown(c: Context, address: String) = if (address == MmsRules.UNKNOWN_SENDER) c.getString(R.string.history_unknown) else address
+
+    private val contactWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+
+    /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
+    private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String) {
+        val contact = if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
+            else AndroidContactLookup(c.contentResolver, contactWorker).lookup(from)
+        if (!decideInboundAlert(smsAlertModeFor(c), contact.toSenderContactOutcome())) return log("ALERT category=suppressed")
+        postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body)
+    }
 
     /** Owner-visible failure alert for a pending (m_type=130) download row. */
     private fun notifyDownloadFailed(c: Context, row: Long, sub: Int) {
         if (row in quiet) return
-        val from = addrOf(c, row) ?: return
-        postCarrierAlert(c, sub, from, null, c.getString(R.string.messages_mms_download_failed))
+        val from = people(c, row).from ?: MmsRules.UNKNOWN_SENDER
+        alert(c, sub, from, listOf(from), c.getString(R.string.messages_mms_download_failed))
     }
 
     private fun retryKnown(c: Context, tid: String) {
@@ -204,10 +321,10 @@ internal object MmsLive {
                 }
                 log("SEND category=$category code=$code http=$http status=$st")
                 when (outcome) {
-                    MmsWire.SendOutcome.ACCEPTED -> box(c, row, Telephony.Mms.MESSAGE_BOX_SENT, respSt = st)
+                    MmsWire.SendOutcome.ACCEPTED -> settle(c, row, Telephony.Mms.MESSAGE_BOX_SENT, respSt = st)
                     // Negative resp_st is written only here, so ok=false negatives never reach the column.
-                    MmsWire.SendOutcome.UNCONFIRMED -> box(c, row, Telephony.Mms.MESSAGE_BOX_FAILED, respSt = st)
-                    MmsWire.SendOutcome.FAILED -> box(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+                    MmsWire.SendOutcome.UNCONFIRMED -> settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED, respSt = st)
+                    MmsWire.SendOutcome.FAILED -> settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
                 }
             }
             "org.evensteven.phone.MMS_FETCHED" -> {
@@ -215,16 +332,31 @@ internal object MmsLive {
                 if (!ok) { log("FETCH category=failed code=$code http=$http"); notifyDownloadFailed(c, row, sub); return }
                 val pdu = MmsWire.readBoundedFile(f, MmsWire.MAX_RECEIVED_BYTES)
                 val r = try { MmsWire.received(pdu ?: throw MmsWire.Bad(0, -5)) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); notifyDownloadFailed(c, row, sub); return }
-                val tid = c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("tr_id"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: r.transactionId
-                val from = r.from ?: run { log("FETCH category=no_sender"); notifyDownloadFailed(c, row, sub); return }
-                val stored = store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, tid.orEmpty(), null, from, r.to, r.parts.filter { it.type != "application/smil" })
-                log("FETCH category=received parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
+                val from = r.from ?: MmsRules.UNKNOWN_SENDER
+                val people = MmsRules.participants(from, r.to, r.cc, ownNumber(c, sub))
+                val loc = i.getStringExtra("loc").orEmpty()
+                // A download can finish twice (retried after a process death while
+                // the platform was still busy with the first one). The content
+                // location names one message, so its second copy is not stored.
+                var waiting: String? = null; var repeated = false
+                val stored = synchronized(rowLock) {
+                    waiting = c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("tr_id"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0).orEmpty() else null }
+                    val have = if (loc.isBlank()) emptyList() else c.contentResolver.query(MMS, arrayOf("tr_id"), "m_type=132 AND ct_l=?", arrayOf(loc), null)?.use { q -> buildList { while (q.moveToNext()) add(q.getString(0).orEmpty()) } }.orEmpty()
+                    repeated = MmsRules.isRepeat(have, waiting)
+                    // What a killed process left half written is replaced now.
+                    if (loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
+                    val made = if (repeated) 0L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, (waiting ?: r.transactionId).orEmpty(), loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people)
+                    // Same lock: a waiting row next to a complete message means the process died before the alert.
+                    if (made >= 0) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
+                    made
+                }
+                val tid = waiting ?: r.transactionId
+                log("FETCH category=${if (repeated) "repeated" else "received"} parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
                 // Only ack + alert once stored: a retrieved ack tells the MMSC the
                 // content location is consumed, so acking a failed store loses the message.
                 if (stored < 0) { log("FETCH category=store_failed"); notifyDownloadFailed(c, row, sub); return }
-                c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
                 val words = r.parts.mapNotNull { it.text }.joinToString("\n")
-                postCarrierAlert(c, sub, from, null, words.ifBlank { c.getString(R.string.messages_mms_picture_message) })
+                if (!repeated || waiting != null) alert(c, sub, from, people, words.ifBlank { c.getString(R.string.messages_mms_picture_message) })
                 if (tid != null) {
                     val a = file(c)
                     try {
@@ -245,52 +377,74 @@ internal object MmsLive {
         } } finally { f.delete(); quiet.remove(row) }
     }
 
+    /** Final state of one sent row; [respSt] null = a definite failure, which also clears an earlier "not confirmed". */
+    private fun settle(c: Context, row: Long, b: Int, respSt: Int? = null) {
+        synchronized(rowLock) { sending.remove(row) }
+        box(c, row, b, respSt)
+    }
+
     private fun box(c: Context, row: Long, b: Int, respSt: Int? = null) {
         if (row < 0) return
         val values = ContentValues().apply {
             put("msg_box", b)
-            if (respSt != null) put(Telephony.BaseMmsColumns.RESPONSE_STATUS, respSt)
+            put(Telephony.BaseMmsColumns.RESPONSE_STATUS, respSt)
         }
         try {
             c.contentResolver.update(ContentUris.withAppendedId(MMS, row), values, null, null)
         } catch (e: Exception) {
-            if (respSt == null) throw e
             // A provider without the resp_st column must degrade to the plain
             // msg_box write instead of crashing MmsResultReceiver.
             log("SEND category=resp_st_write_failed ${e.javaClass.simpleName}")
             c.contentResolver.update(ContentUris.withAppendedId(MMS, row), ContentValues().apply { put("msg_box", b) }, null, null)
         }
     }
-    private fun store(c: Context, sub: Int, box: Int, type: Int, tid: String, loc: String?, from: String?, to: List<String>, parts: List<MmsWire.Part>): Long = runCatching {
-        val peers = (if (from != null) listOf(from) else to).toSet()
+    private fun store(c: Context, sub: Int, box: Int, type: Int, tid: String, loc: String?, from: String?, to: List<String>, parts: List<MmsWire.Part>,
+        cc: List<String> = emptyList(), people: List<String> = if (from != null) listOf(from) else to): Long {
+      var made = -1L
+      return runCatching {
+        val peers = people.toSet()
         val id = ContentUris.parseId(c.contentResolver.insert(MMS, ContentValues().apply {
             put("thread_id", Telephony.Threads.getOrCreateThreadId(c, peers)); put("msg_box", box); put("m_type", type); put("v", 18); put("date", System.currentTimeMillis() / 1000)
-            put("sub_id", sub); put("tr_id", tid); put("ct_l", loc); put("ct_t", "application/vnd.wap.multipart.related"); put("read", if (from == null) 1 else 0); put("seen", 1)
+            put("sub_id", sub); put("tr_id", tid); put("ct_l", if (type == 132 && loc != null) MmsRules.INCOMPLETE + loc else loc); put("ct_t", "application/vnd.wap.multipart.related"); put("read", if (from == null) 1 else 0); put("seen", 1)
         })!!)
+        made = id
         if (type == 130 && id >= 0) firstSeenMono[id] = SystemClock.elapsedRealtime()
         fun addr(a: String, t: Int) = c.contentResolver.insert(Uri.parse("content://mms/$id/addr"), ContentValues().apply { put("address", a); put("type", t); put("charset", 106) })
-        if (from != null) addr(from, 137); to.forEach { addr(it, 151) }
+        if (from != null) addr(from, 137); to.forEach { addr(it, 151) }; cc.forEach { addr(it, 130) }
         parts.forEachIndexed { n, p ->
             val u = c.contentResolver.insert(Uri.parse("content://mms/$id/part"), ContentValues().apply { put("mid", id); put("seq", n); put("ct", p.type); put("name", p.name); put("cl", p.name); if (p.text != null) { put("text", p.text); put("chset", 106) } })!!
             if (p.text == null) c.contentResolver.openOutputStream(u)!!.use { it.write(p.data) }
         }
+        // Last write: from here on the row counts as the complete message.
+        if (type == 132 && loc != null) c.contentResolver.update(ContentUris.withAppendedId(MMS, id), ContentValues().apply { put("ct_l", loc) }, null, null)
         id
-    }.getOrElse { log("STORE category=${it.javaClass.simpleName}"); -1 }
+      }.getOrElse {
+        log("STORE category=${it.javaClass.simpleName}")
+        // Half a message must not pass for a stored one, nor block its retry.
+        if (made >= 0) runCatching { c.contentResolver.delete(ContentUris.withAppendedId(MMS, made), null, null) }
+        -1
+      }
+    }
 
     /** Rows for Messages; id is mms:<row>:<picture part or 0>. */
     fun rows(c: Context): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
         // #609 follow-up: _id insert-order PRIMARY DESC keeps the newest
         // inserted rows inside the LIMIT-40 merge cap under clock jumps; wall
         // date stays display-only (rows carry dateMs for display).
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), "m_type IN (128,130,132)", null, "_id DESC LIMIT 40")?.use { q -> buildList {
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')", null, "_id DESC LIMIT 40")?.use { q -> val numbers = mutableMapOf<Int, String>(); buildList {
             while (q.moveToNext()) {
-                val id = q.getLong(0); val box = q.getInt(3); val want = if (box == 1) 137 else 151; var text = ""; var pic = 0L
-                val peers = c.contentResolver.query(Uri.parse("content://mms/$id/addr"), arrayOf("address", "type"), "type=$want", null, null)?.use { a -> buildList { while (a.moveToNext()) add(a.getString(0)) } }.orEmpty()
+                val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L
+                val who = people(c, id); val several = who.to.size + who.cc.size > 1
+                val own = if (several) numbers.getOrPut(sub) { ownNumber(c, sub).orEmpty() } else null
+                val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
+                val peers = if (from == null) MmsRules.sentTo(who.to, own) else MmsRules.participants(from, who.to, who.cc, own)
                 c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0) else if (t == "text/plain") text += p.getString(2).orEmpty() } }
+                // In a group the bubble must say who wrote it.
+                if (from != null && peers.size > 1) text = "${shown(c, from)}: $text"
                 if (q.getInt(4) == 130) text = c.getString(R.string.messages_mms_picture_not_downloaded)
                 val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:$pic"
                 val respSt: Int? = if (q.isNull(6)) null else q.getInt(6)
-                if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, q.getInt(1), peers.joinToString(";"), text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
+                if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
             }
         } }.orEmpty()
     }.getOrElse { log("ROWS category=${it.javaClass.simpleName}"); emptyList() }

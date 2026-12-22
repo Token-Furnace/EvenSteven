@@ -1,0 +1,99 @@
+package org.evensteven.phone.sms.eligibility
+
+import org.evensteven.phone.data.CarrierSmsHistoryMapper
+
+/** Pure decisions for live picture and group messages (#42, #450); no Android, no content in logs. */
+internal object MmsRules {
+    /**
+     * Stored for a message without a readable From. OMA-TS-MMS_ENC section
+     * 7.2 lets the originator be hidden, so this is not a broken message.
+     * Same token as the AOSP Messaging app.
+     */
+    const val UNKNOWN_SENDER = "\u02BCUNKNOWN_SENDER!\u02BC"
+
+    /** `ct_l` prefix of a received row whose parts are still being written. */
+    const val INCOMPLETE = "incomplete:"
+
+    /** A result older than this is not coming any more (the platform gives up after minutes). */
+    const val RESULT_WINDOW_MS = 3_600_000L
+
+    private fun same(address: String) = CarrierSmsHistoryMapper.canonicalAddress(address)
+
+    /** The people a stored or typed address names, each once. */
+    fun recipients(address: String): List<String> = CarrierSmsHistoryMapper.addressesOf(address).distinctBy(::same)
+
+    /** A hidden or name-only sender cannot be written to. */
+    fun canReceive(address: String): Boolean = '@' in address || address.any { it in '0'..'9' }
+
+    /** One stored message as far as people are concerned. */
+    data class People(val from: String?, val to: List<String>, val cc: List<String>)
+
+    /**
+     * Our own number when the SIM does not tell it: a received message with
+     * exactly one recipient was addressed to us. Most frequent one wins, so a
+     * single blind copy does not mislead.
+     */
+    fun inferOwn(received: List<People>): String? = received
+        .mapNotNull { (it.to + it.cc).singleOrNull() }
+        .groupingBy(::same).eachCount().maxByOrNull { it.value }?.key
+
+    /**
+     * Everyone else in the conversation: sender first, then To and Cc, without
+     * [own] and without repeats. A received group message lists us too; when
+     * we cannot tell which one we are, only the sender is returned, so our own
+     * number never becomes a participant and a reply never goes to ourselves.
+     */
+    fun participants(from: String, to: List<String>, cc: List<String>, own: String?): List<String> {
+        val others = to + cc
+        val mine = own?.let(::same)?.takeIf(String::isNotEmpty)
+        if (mine == null || others.none { same(it) == mine }) return listOf(from)
+        return (listOf(from) + others.filter { same(it) != mine }).distinctBy(::same)
+    }
+
+    /** People of a message we sent, without ourselves in a group (a note to self stays). */
+    fun sentTo(to: List<String>, own: String?): List<String> {
+        val mine = own?.let(::same)?.takeIf(String::isNotEmpty)
+        return to.filter { same(it) != mine }.ifEmpty { to }.distinctBy(::same)
+    }
+
+    /**
+     * True when this finished download is a second copy. [storedTids] are the
+     * transaction ids of complete messages from the same content location,
+     * [tid] is the one of the waiting row, or null when that row is already
+     * gone because the first copy replaced it.
+     */
+    fun isRepeat(storedTids: List<String>, tid: String?): Boolean =
+        if (tid == null) storedTids.isNotEmpty() else tid in storedTids
+
+    /** Only a definite failure may be sent again; "not confirmed" may have gone out. */
+    fun mayResend(box: Int, type: Int, respSt: Int?): Boolean =
+        box == CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED && type == 128 && !MmsWire.isUnconfirmedRespStatus(respSt)
+
+    /**
+     * Outbox rows whose result is lost: not handed over by this process (it
+     * was restarted), or without an answer for [RESULT_WINDOW_MS].
+     */
+    fun abandoned(outbox: List<Long>, startedMono: Map<Long, Long>, nowMono: Long): List<Long> =
+        outbox.filter { row -> startedMono[row]?.let { nowMono - it >= RESULT_WINDOW_MS } ?: true }
+
+    /** Power-of-two decode step that keeps the decoded long edge within [LONG_EDGE]. */
+    fun sampleSize(width: Int, height: Int): Int {
+        var s = 1; while (maxOf(width, height) / s > LONG_EDGE) s *= 2
+        return s
+    }
+
+    private const val LONG_EDGE = 1600
+    private val EDGES = listOf(1200, 800, 480, 320)
+    private val QUALITIES = listOf(85, 70, 50, 30)
+
+    /**
+     * Best picture within [cap] bytes: quality goes down first, then size.
+     * [scaled] makes the picture with that long edge once and returns its
+     * encoder. Null when even the smallest does not fit.
+     */
+    fun fit(cap: Int, longEdge: Int, scaled: (edge: Int) -> (quality: Int) -> ByteArray): ByteArray? =
+        (listOf(minOf(longEdge, LONG_EDGE)) + EDGES.filter { it < longEdge }).firstNotNullOfOrNull { edge ->
+            val encode = scaled(edge)
+            QUALITIES.firstNotNullOfOrNull { q -> encode(q).takeIf { it.size <= cap } }
+        }
+}

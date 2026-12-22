@@ -73,8 +73,24 @@ object CarrierSmsHistoryMapper {
         }
     }
 
-    fun carrierThreadKey(subscriptionId: Int, address: String): String =
-        "${carrierAccountId(subscriptionId)}|${canonicalAddressDigits(address)}"
+    /** The people in one stored address; several = a group ("a;b"). */
+    fun addressesOf(address: String): List<String> =
+        address.split(';', ',').map(String::trim).filter(String::isNotEmpty)
+
+    /** Identity of one person: digits, or the text itself for e-mail and name senders. */
+    fun canonicalAddress(address: String): String =
+        if ('@' in address) address.trim().lowercase() else canonicalAddressDigits(address).ifEmpty { address.trim().lowercase() }
+
+    /** A group has one key whatever the order of its members (#42). */
+    fun carrierThreadKey(subscriptionId: Int, address: String): String {
+        val people = addressesOf(address)
+        val who = if (people.size > 1) {
+            people.map(::canonicalAddress).distinct().sorted().joinToString(";")
+        } else {
+            canonicalAddressDigits(address)
+        }
+        return "${carrierAccountId(subscriptionId)}|$who"
+    }
 
     fun carrierMessageId(providerId: Long): String = "carrier:$providerId"
 
