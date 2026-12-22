@@ -38,14 +38,14 @@
     },
     {
       "area": "settings-main",
-      "entries": 222
+      "entries": 223
     },
     {
       "area": "settings-ring",
       "entries": 8
     }
   ],
-  "entryCount": 748,
+  "entryCount": 749,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -9016,16 +9016,16 @@
         "tap"
       ],
       "codePath": "Surface clickable → context.startActivity(InCallActivity, FLAG_ACTIVITY_SINGLE_TOP)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:979",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:990",
       "dataSource": "callState.primaryCall (remoteName, remoteNumber)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:970",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:981",
       "enginePaths": {
         "baresip": "call state via UnifiedCallCoordinator",
         "linphone": "call state via UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callState.primaryCall != null",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:978",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:989",
       "area": "dialer-shell"
     },
     {
@@ -20281,9 +20281,9 @@
       ],
       "actions": [],
       "codePath": "VoipMsTokenRow Column(testTag = \"voipms_token_row\") for voip.ms accounts",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:38",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:46",
       "dataSource": "sipAccountRepository.getVoipMsTokens()[account.id]",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:30",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:37",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -23730,9 +23730,9 @@
       ],
       "actions": [],
       "codePath": "OutlinedTextField(value = tokenInput, onValueChange) testTag voipms_token_input",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:58",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:61",
       "dataSource": "tokenInput compose state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:32",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:39",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -23758,16 +23758,49 @@
         "tap -> setVoipMsToken(account.id, null); storedToken = null"
       ],
       "codePath": "TextButton(onClick = { remove }) testTag voipms_token_remove",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:73",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:93",
       "dataSource": "storedToken; sipAccountRepository",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:30",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:37",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "token set",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:73",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:93",
+      "area": "settings-main"
+    },
+    {
+      "id": "voipms_token_reveal_button",
+      "parent": "voipms_token_row",
+      "kind": "icon_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "stringResourceShow": "R.string.show_password",
+        "stringResourceHide": "R.string.hide_password",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "masked_default",
+        "revealed_on_toggle"
+      ],
+      "actions": [
+        "tap -> showToken = !showToken (reveal toggle per password-field precedent; default masked)"
+      ],
+      "codePath": "IconButton(onClick = { showToken = !showToken }) testTag voipms_token_reveal",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:68",
+      "dataSource": "showToken compose state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:40",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "always shown on the token row",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:68",
       "area": "settings-main"
     },
     {
@@ -23789,16 +23822,16 @@
         "tap -> setVoipMsToken(account.id, trimmed); providerMessages.sourceChanged(account.id)"
       ],
       "codePath": "TextButton(enabled = canSaveVoipMsToken(tokenInput), onClick = { save }) testTag voipms_token_save",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:61",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:81",
       "dataSource": "tokenInput.trim(); sipAccountRepository",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:30",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:37",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "always shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:61",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt:81",
       "area": "settings-main"
     }
   ]
