@@ -30,7 +30,9 @@ import java.io.File
  */
 class RealFlightPlatform(private val context: Context) : FlightPlatform {
 
-    override val filesDir: File = File(context.filesDir, "flightrecorder")
+    // Holds full texts and numbers: the platform never puts this folder in a backup
+    // or device transfer, so no backup rules are needed (scripts/check_play_manifest.py).
+    override val filesDir: File = File(context.noBackupFilesDir, "flightrecorder")
     override val packageName: String = context.packageName
 
     private val connectivity: ConnectivityManager? =
