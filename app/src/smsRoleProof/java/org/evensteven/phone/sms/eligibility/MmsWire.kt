@@ -95,7 +95,11 @@ internal object MmsWire {
             if (cs == 1000 || cs == 1015) {
                 // UTF-16 family (1000 UTF_16BE, 1015 UTF_16): strip whole zero 16-bit units only,
                 // never half a unit — byte-wise trim corrupts multi-byte values (XX 00 -> X).
-                while (cut >= 2 && r[cut - 2].toInt() == 0 && r[cut - 1].toInt() == 0) cut -= 2
+                // A malformed odd-length value has no start-aligned unit pairing; leave it
+                // untrimmed instead of misaligning the pair scan (parity guard).
+                if (r.size % 2 == 0) {
+                    while (cut >= 2 && r[cut - 2].toInt() == 0 && r[cut - 1].toInt() == 0) cut -= 2
+                }
             } else {
                 // Single-byte charsets (4 ISO_8859_1, default UTF_8): trailing NUL padding strip
                 // as before, but found in one O(n) pass with a single copyOfRange.
