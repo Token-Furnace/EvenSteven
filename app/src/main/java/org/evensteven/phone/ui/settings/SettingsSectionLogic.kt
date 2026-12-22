@@ -18,8 +18,8 @@ import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VideoCapability
 import org.evensteven.phone.sip.VideoCapabilityPolicy
 import org.evensteven.phone.model.SignalingProxyType
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingTone
 
 /**
  * Pure, Compose-free derivations extracted from `LinesAndSettingsSheet.kt`.
@@ -577,7 +577,7 @@ data class RingSummaryState(val kind: RingSummaryKind, val extraVibrate: Boolean
  * reported as [RingSummaryKind.CUSTOM_MISSING]: the ring resolver falls back to
  * the system default at call time, so the card must not claim a working custom
  * tone. Silent/vibrate-only win over the tone choice exactly like
- * [org.evensteven.phone.ring.RingPolicy] does (silent + vibrate is vibration
+ * [org.evensteven.phone.ui.ring.RingPolicy] does (silent + vibrate is vibration
  * alone, same as vibrate-only).
  */
 fun ringSummaryState(settings: AccountRingSettings, customFileExists: Boolean): RingSummaryState {

@@ -1,4 +1,4 @@
-package org.evensteven.phone.ring
+package org.evensteven.phone.ui.ring
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

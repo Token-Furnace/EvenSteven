@@ -1,4 +1,4 @@
-package org.evensteven.phone.ring
+package org.evensteven.phone.ui.ring
 
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -7,8 +7,8 @@ import java.net.URLEncoder
  * Per-account ring settings (#844): one independent policy for every calling
  * lane - each SIP account and each SIM - keyed by [RingAccountKeys].
  *
- * Pure JVM model: no Android types. The Android side ([RingSettingsRepository],
- * [org.evensteven.phone.service.IncomingRingController]) only reads/writes it
+ * Pure JVM model: no Android types. The Android side (RingSettingsRepository,
+ * IncomingRingController) only reads/writes it
  * and resolves the environment.
  */
 data class AccountRingSettings(

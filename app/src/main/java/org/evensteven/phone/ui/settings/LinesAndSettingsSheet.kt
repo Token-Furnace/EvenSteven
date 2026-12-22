@@ -77,9 +77,9 @@ import org.evensteven.phone.push.PushRuntimeState
 import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingAccountKeys
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat

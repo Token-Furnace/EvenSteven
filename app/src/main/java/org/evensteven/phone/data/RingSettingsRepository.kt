@@ -6,9 +6,9 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingSettingsCodec
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingSettingsCodec
+import org.evensteven.phone.ui.ring.RingTone
 import java.io.File
 
 /**

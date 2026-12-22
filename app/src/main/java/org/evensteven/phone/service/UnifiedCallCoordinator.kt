@@ -97,8 +97,8 @@ import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
-import org.evensteven.phone.ring.RingAccountKeys
-import org.evensteven.phone.ring.RingTransport
+import org.evensteven.phone.ui.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
