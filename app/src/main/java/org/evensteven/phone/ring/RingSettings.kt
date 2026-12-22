@@ -152,6 +152,40 @@ object RingPolicy {
 }
 
 /**
+ * #878: how a missed-call/message notice may alert for one line. Channel
+ * sound and vibration are immutable after creation (API 26+), so the alert is
+ * chosen by picking a channel family, never by editing an existing channel.
+ */
+enum class NoticeAlert {
+    /** Today's channels: channel sound and vibration unchanged. */
+    LEGACY,
+
+    /** Notice is shown, with no sound and no vibration. */
+    SILENT,
+
+    /** Notice is shown, with no sound; the channel may vibrate. */
+    VIBRATE,
+}
+
+/**
+ * #878: per-line channel family for missed-call and message notices.
+ *
+ * Precedence: an explicit vibrate-only line gets the silent-vibrate family;
+ * a silent line is fully quiet (issue #878 acceptance: no sound AND no
+ * vibration, even when the separate vibrate switch is also on); anything
+ * else keeps the legacy channels exactly as before. An unknown/missing line
+ * ([settings] null, or the repository default) fails open to legacy.
+ */
+object NoticeChannelPolicy {
+    fun alertFor(settings: AccountRingSettings?): NoticeAlert = when {
+        settings == null -> NoticeAlert.LEGACY
+        settings.vibrateOnly -> NoticeAlert.VIBRATE
+        settings.silent -> NoticeAlert.SILENT
+        else -> NoticeAlert.LEGACY
+    }
+}
+
+/**
  * Stable account keys for ring settings: SIP accounts by their persisted id,
  * SIMs by subscription id (falling back to slot index, then handle id, when
  * the subscription id is unavailable).

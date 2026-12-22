@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">تماس‌های ورودی</string>
     <string name="channel_ongoing_calls">تماس‌های فعال</string>
     <string name="channel_essential_missed">تماس‌های ازدست‌رفته و Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">موردعلاقه‌ها</string>
     <string name="tab_recents">اخیر</string>
@@ -269,6 +271,8 @@
     <string name="dialpad_skin_outline">حاشیه‌دار OLED</string>
     <string name="tab_messages">پیام‌ها</string>
     <string name="channel_sip_messages">پیام‌های SIP</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">هنوز پیام SIP وجود ندارد</string>
     <string name="messages_empty_subtitle">پیام SIP MESSAGE را به هر نشانی SIP URI یا داخلی ارسال کنید</string>
     <string name="messages_no_sip_hint">برای ارسال یا دریافت پیام، یک حساب SIP را در تنظیمات فعال و ثبت کنید</string>

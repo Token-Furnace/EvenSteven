@@ -206,4 +206,58 @@ class RingSettingsTest {
         assertTrue(RingAccountKeys.isSim("sim-slot:1"))
         assertFalse(RingAccountKeys.isSim("sip:abc"))
     }
+
+    // #878: missed/message notice channel family per line ring setting.
+
+    @Test
+    fun noticeDefaultLineKeepsLegacyChannel() {
+        assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(AccountRingSettings.DEFAULT))
+        assertEquals(
+            NoticeAlert.LEGACY,
+            NoticeChannelPolicy.alertFor(AccountRingSettings(tone = RingTone.Preinstalled("content://media/x")))
+        )
+    }
+
+    @Test
+    fun noticeSilentLineUsesSilentChannel() {
+        assertEquals(NoticeAlert.SILENT, NoticeChannelPolicy.alertFor(AccountRingSettings(silent = true)))
+    }
+
+    @Test
+    fun noticeSilentWinsOverVibrateSwitch() {
+        // Acceptance of #878: a silent line's notice is shown with neither
+        // sound nor vibration, even when the separate vibrate switch is on.
+        assertEquals(
+            NoticeAlert.SILENT,
+            NoticeChannelPolicy.alertFor(AccountRingSettings(silent = true, vibrate = true))
+        )
+    }
+
+    @Test
+    fun noticeVibrateOnlyLineUsesNoSoundVibrateChannel() {
+        assertEquals(
+            NoticeAlert.VIBRATE,
+            NoticeChannelPolicy.alertFor(AccountRingSettings(vibrateOnly = true))
+        )
+        // The editor keeps silent and vibrate-only exclusive; if both were
+        // stored, vibrate-only has the same precedence as in RingPolicy.
+        assertEquals(
+            NoticeAlert.VIBRATE,
+            NoticeChannelPolicy.alertFor(AccountRingSettings(silent = true, vibrateOnly = true))
+        )
+    }
+
+    @Test
+    fun noticePlainVibrateKeepsLegacyChannel() {
+        // Legacy channels already vibrate; a vibrate switch alone changes
+        // nothing about the notice (personal lines stay exactly as today).
+        assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(AccountRingSettings(vibrate = true)))
+    }
+
+    @Test
+    fun noticeMissingSettingFailsOpenToLegacy() {
+        assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(null))
+        // An unknown account resolves to the repository default.
+        assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(AccountRingSettings.DEFAULT))
+    }
 }
