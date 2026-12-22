@@ -57,6 +57,15 @@ def install(apk, update=False):
     adb("install", *(["-r"] if update else []), apk)
 
 
+def screen_state():
+    """What is on screen instead of the app, for the failure report."""
+    return "\n".join([
+        shell("dumpsys activity activities | grep -E 'ResumedActivity|mCurrentFocus'", check=False),
+        shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", check=False),
+        adb("logcat", "-d", "-t", "60", "-s", "ActivityTaskManager", "ActivityManager",
+            "AndroidRuntime", check=False)])
+
+
 def launch(watch, start_timeout=90):
     """Open the app from its launcher icon and watch it for `watch` seconds."""
     shell(f"am force-stop {PACKAGE}")
@@ -84,7 +93,7 @@ def launch(watch, start_timeout=90):
             if f"Displayed {PACKAGE}/" in adb("logcat", "-d", "-s", "ActivityTaskManager:I"):
                 shown_at = now
             elif now - start > start_timeout:
-                raise SmokeError(f"no first frame within {start_timeout}s")
+                raise SmokeError(f"no first frame within {start_timeout}s (pid {pid})\n{screen_state()}")
         elif now - shown_at >= watch:
             return
         time.sleep(1)
