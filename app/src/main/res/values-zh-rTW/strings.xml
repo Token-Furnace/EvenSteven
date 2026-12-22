@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">來電</string>
     <string name="channel_ongoing_calls">通話中</string>
     <string name="channel_essential_missed">未接來電與 Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">最愛</string>
     <string name="tab_recents">最近通話</string>
@@ -71,6 +73,8 @@
     <string name="route_err_sim_unavailable">所選 SIM「%1$s」無法使用或已移除。已取消通話，不切換線路。</string>
     <string name="route_err_sim_permission">缺少 SIM 通話所需的 CALL_PHONE 權限。</string>
     <string name="route_err_bluetooth_permission">藍牙音訊路線被拒絕：缺少 BLUETOOTH_CONNECT 權限。</string>
+    <string name="route_error_title_bluetooth">藍牙音訊未連線</string>
+    <string name="route_err_bluetooth_not_connected">藍牙音訊路由未套用（%1$s）。通話將繼續進行，不使用藍牙。</string>
     <string name="route_err_sip_missing">所選 SIP 帳號已不存在。已取消通話，不改用 SIM。</string>
     <string name="route_err_sip_disabled">SIP 帳號「%1$s」已停用。已取消通話，不改用 SIM。</string>
     <string name="route_err_sip_offline">SIP 帳號「%1$s」未上線（%2$s）。已取消通話，絕不改用 SIM。</string>
@@ -267,6 +271,8 @@
     <string name="dialpad_skin_outline">OLED 線框</string>
     <string name="tab_messages">訊息</string>
     <string name="channel_sip_messages">SIP 訊息</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">尚無 SIP 訊息</string>
     <string name="messages_empty_subtitle">向任意 SIP URI 或 PBX 分機號碼傳送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">請在設定中啟用並註冊 SIP 帳號以收發 SIP 訊息</string>
@@ -360,6 +366,22 @@
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">編輯聯絡人</string>
     <string name="contact_action_add">新增至聯絡人</string>
+    <string name="recents_time_just_now">Just now</string>
+    <string name="recents_time_minutes">%dm</string>
+    <string name="recents_time_hours">%dh</string>
+    <string name="recents_time_days">%dd</string>
+    <string name="recents_time_weeks">%dw</string>
+    <string name="recents_result_answered">Answered</string>
+    <string name="recents_result_missed">Missed</string>
+    <string name="call_back">Call back</string>
+    <string name="contact_action_view_edit">View/Edit contact</string>
+    <string name="contact_handoff_no_app">No contacts app found to add or edit this contact.</string>
+    <string name="recents_call_card_contact_name">Contact: %1$s</string>
+    <string name="recents_call_card_line">Line</string>
+    <string name="recents_call_card_direction">Direction</string>
+    <string name="recents_call_card_result">Result</string>
+    <string name="recents_call_card_time">Time</string>
+    <string name="recents_call_card_duration">Duration</string>
     <string name="edit_favorite_title">編輯最愛</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -491,7 +513,7 @@
     <string name="recording_consent_confirm">開始錄音</string>
     <string name="recording_consent_cancel">暫不</string>
     <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
-    <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
+    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -557,4 +579,62 @@
     <string name="remote_control_settings_title">遠端控制 (#489)</string>
     <string name="remote_control_settings_subtitle">開啟後，已配對的控制器可以讀取並操作此應用程式。工作階段在閒置 5 分鐘後逾時。關閉將結束任何作用中的工作階段。</string>
     <string name="remote_control_paired_keys">已配對的控制器金鑰: %1$d</string>
+    <string name="transcript_tap_title">Transcript tap</string>
+    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_active">Transcript tap on</string>
+    <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
+    <string name="captions_title">Live captions</string>
+    <string name="captions_subtitle">Show live captions during calls and keep the transcript with the call</string>
+    <string name="captions_engine_title">Caption engine</string>
+    <string name="captions_engine_subtitle">On-device engine used to transcribe call audio</string>
+    <string name="captions_engine_auto">Automatic</string>
+    <string name="captions_engine_unavailable">Not available in this build</string>
+    <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
+    <string name="captions_locked_placeholder">Captions hidden while locked</string>
+    <string name="captions_speaker_near">Speaker 1</string>
+    <string name="captions_speaker_far">Speaker 2</string>
+    <string name="captions_gap">[gap]</string>
+    <string name="captions_gap_description">Gap in captions, audio dropped</string>
+    <string name="captions_speaker_line">%1$s: %2$s</string>
+    <string name="captions_jump_to_live">Jump to live</string>
+    <string name="captions_empty">No captions yet</string>
+    <string name="captions_active">Captions</string>
+    <string name="call_notification_title_with_markers">%1$s • %2$s</string>
+    <string name="transcript_sheet_title">Call transcript</string>
+    <string name="transcript_empty">No transcript</string>
+    <string name="transcript_engine_line">Engine: %1$s</string>
+    <string name="transcript_view_action">View transcript</string>
+    <string name="transcript_this_call">This call</string>
+    <string name="transcript_engine_fallback_line">Engine: %1$s (requested %2$s unavailable)</string>
+    <string name="transcript_speaker_stamp">%1$s • %2$s</string>
+    <string name="captions_engine_moonshine">Moonshine</string>
+    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
+    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
+    <string name="captions_engine_mlkit_unavailable">ML Kit not available in this build</string>
+    <string name="captions_engine_none_available">No caption engine available in this build</string>
+    <string name="captions_engine_auto_resolved">Automatic: %1$s</string>
+    <string name="captions_engine_download_model">Download model</string>
+    <string name="captions_engine_download_needed">One-time on-device model download</string>
+    <string name="transcript_rtf_line">RTF %1$s</string>
+    <!-- #844 per-account ring settings (SIM + SIP) -->
+    <string name="ring_dialog_title">Ring settings: %1$s</string>
+    <string name="ring_section_title">Ringtone</string>
+    <string name="ring_tone_system_default">System default</string>
+    <string name="ring_tone_custom">Custom audio file</string>
+    <string name="ring_tone_custom_none">No file chosen</string>
+    <string name="ring_tone_pick">Choose audio file</string>
+    <string name="ring_silent">Silent</string>
+    <string name="ring_vibrate">Vibrate</string>
+    <string name="ring_vibrate_only">Vibrate only</string>
+    <string name="ring_button">Ring: %1$s</string>
+    <string name="ring_summary_default">Default</string>
+    <string name="ring_summary_tone">Preinstalled tone</string>
+    <string name="ring_summary_custom">Custom tone</string>
+    <string name="ring_summary_silent">Silent</string>
+    <string name="ring_summary_vibrate_only">Vibrate only</string>
+    <string name="ring_summary_vibrate_suffix">%1$s + vibrate</string>
+    <string name="ring_summary_custom_missing">Custom tone (file missing)</string>
+    <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
+    <string name="ring_tone_pick_failed">Could not import that audio file</string>
+    <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
 </resources>

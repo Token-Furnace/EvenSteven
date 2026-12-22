@@ -1067,4 +1067,179 @@ class ReportedRouteDisplayTest {
             assertEquals(case.name, expiryAbsent(case), expiryExplicitDefaults(case))
         }
     }
+
+    // ------------------------------------------- #831-followup Q1 + Q2
+
+    @Test
+    fun `q1 explicit bluetooth tap unavailable with pre-tap earpiece actual shows bluetooth pending`() {
+        // S12: honest UNAVAILABLE (nothing confirmed, confirmedAtMs=null so
+        // rule B cannot fire), explicit BLUETOOTH request stamped after the
+        // fresh EARPIECE sample. Before the fix this rendered EARPIECE
+        // ("Phone") as pending; the pre-switch sample must not win.
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            actualAgeMs = 500L,
+            confirmedAtMs = null,
+            requestedAtMs = 10_000L,
+            engineReportUnavailable = true,
+            actualAtMs = 9_000L
+        )
+        assertEquals(AudioRoute.BLUETOOTH, display.primary)
+        assertNull(display.capture)
+        assertFalse(display.mismatch)
+        assertTrue(display.pending)
+    }
+
+    @Test
+    fun `q1 derived unavailable without explicit flag behaves the same`() {
+        // reportUnavailable also derives from both-confirmed-null + request.
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            actualAgeMs = 0L,
+            confirmedAtMs = null,
+            requestedAtMs = 10_000L,
+            engineReportUnavailable = false,
+            actualAtMs = 9_500L
+        )
+        assertEquals(AudioRoute.BLUETOOTH, display.primary)
+        assertFalse(display.mismatch)
+        assertTrue(display.pending)
+    }
+
+    @Test
+    fun `q1 earpiece sample newer than the request still wins`() {
+        // Genuine post-tap sample: actual-wins behaviour unchanged.
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            actualAgeMs = 500L,
+            confirmedAtMs = null,
+            requestedAtMs = 9_000L,
+            engineReportUnavailable = true,
+            actualAtMs = 10_000L
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
+        assertTrue(display.mismatch)
+        assertTrue(display.pending)
+    }
+
+    @Test
+    fun `q1 earpiece sample past the confirm grace still wins`() {
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            actualAgeMs = ACTUAL_ROUTE_CONFIRM_GRACE_MS + 1L,
+            confirmedAtMs = null,
+            requestedAtMs = 10_000L,
+            engineReportUnavailable = true,
+            actualAtMs = 9_000L
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
+        assertTrue(display.mismatch)
+        assertTrue(display.pending)
+    }
+
+    @Test
+    fun `q1 no request stamp keeps legacy actual-wins byte-identical`() {
+        // Unstamped callers cannot prove the sample predates the tap.
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            actualAgeMs = 500L,
+            confirmedAtMs = null,
+            requestedAtMs = null,
+            engineReportUnavailable = true,
+            actualAtMs = 9_000L
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
+        assertTrue(display.mismatch)
+        assertTrue(display.pending)
+    }
+
+    @Test
+    fun `q2 expired stuck bluetooth actual still shows request pending not settled`() {
+        // S13: req=EARPIECE, unavailable, actual=BLUETOOTH older than the
+        // settle window. Before the fix, expiry nulled the actual before
+        // rule-A detection, so the display was EARPIECE pending=false —
+        // silently settled, unbounded. Both age directions must be pending.
+        for (ageMs in listOf(0L, ACTUAL_ROUTE_SETTLE_WINDOW_MS, ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L, 60_000L)) {
+            val display = reportedRouteDisplay(
+                requested = AudioRoute.EARPIECE,
+                confirmedPlayback = null,
+                confirmedCapture = null,
+                legacyFallback = AudioRoute.SPEAKER,
+                actualPlayback = AudioRoute.BLUETOOTH,
+                actualCapture = null,
+                actualAgeMs = ageMs,
+                engineReportUnavailable = true,
+                actualAtMs = 9_000L
+            )
+            assertEquals("ageMs=$ageMs primary", AudioRoute.EARPIECE, display.primary)
+            assertNull("ageMs=$ageMs capture", display.capture)
+            assertFalse("ageMs=$ageMs mismatch", display.mismatch)
+            assertTrue("ageMs=$ageMs pending", display.pending)
+        }
+    }
+
+    @Test
+    fun `q2 expired stuck bluetooth actual without explicit unavailable flag stays pending`() {
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = null,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L,
+            engineReportUnavailable = false,
+            actualAtMs = 9_000L
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
+        assertTrue(display.pending)
+    }
+
+    @Test
+    fun `q2 expired non-bluetooth actual keeps existing expiry behaviour`() {
+        // Direction guard: Q2 changes only the blocked-Bluetooth pending
+        // signal. An expired EARPIECE actual against a Bluetooth request
+        // still expires to the confirmed/request chain exactly as before.
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L,
+            confirmedAtMs = null,
+            requestedAtMs = 10_000L,
+            engineReportUnavailable = true,
+            actualAtMs = 9_000L
+        )
+        assertEquals(AudioRoute.BLUETOOTH, display.primary)
+        assertFalse(display.mismatch)
+        assertFalse(display.pending)
+    }
 }

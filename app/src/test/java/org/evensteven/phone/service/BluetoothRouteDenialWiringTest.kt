@@ -78,13 +78,13 @@ class BluetoothRouteDenialWiringTest {
         )
         assertBefore(
             fn,
-            "refuseBluetoothRoute()",
+            "refuseBluetoothRoute(BluetoothRouteRefusal.PERMISSION_DENIED)",
             "SipCallTransitions.audioRouteRequested(fresh, route)",
             "refusal must return before the request-state transition is recorded"
         )
         assertBefore(
             fn,
-            "refuseBluetoothRoute()",
+            "refuseBluetoothRoute(BluetoothRouteRefusal.PERMISSION_DENIED)",
             "eng?.setAudioRoute(info.callId, route)",
             "refusal must return before any engine dispatch"
         )
@@ -111,6 +111,10 @@ class BluetoothRouteDenialWiringTest {
             "Telecom failure must take the refusal path",
             fn.contains("if (route == AudioRoute.BLUETOOTH && !telecomApplied)")
         )
+        assertTrue(
+            "Telecom failure must pass its own cause, not the permission claim",
+            fn.contains("refuseBluetoothRoute(BluetoothRouteRefusal.TELECOM_NOT_APPLIED)")
+        )
     }
 
     @Test
@@ -133,8 +137,9 @@ class BluetoothRouteDenialWiringTest {
             fn.contains("\n            eng?.setAudioRoute(info.callId, route)\n        }")
         )
         assertTrue(
-            "wrap failure must take the refusal path",
-            fn.substringAfter("runCatching { eng?.setAudioRoute").contains("refuseBluetoothRoute()")
+            "wrap failure must take the refusal path with the exception category",
+            fn.substringAfter("runCatching { eng?.setAudioRoute")
+                .contains("refuseBluetoothRoute(BluetoothRouteRefusal.ENGINE_FAILED, e.javaClass.simpleName)")
         )
     }
 
@@ -170,19 +175,31 @@ class BluetoothRouteDenialWiringTest {
     }
 
     @Test
-    fun refusal_surfacesStrictErrorChannelAndSipLogWithoutExceptionText() {
+    fun refusal_perCauseReasonsNeutralTitleCategoryOnlyLog() {
         val fn = body(
             coordinator,
-            "private fun refuseBluetoothRoute() {",
+            "private fun refuseBluetoothRoute(refusal: BluetoothRouteRefusal,",
             "\n    /**"
         )
         assertTrue(
-            "refusal must surface through the existing strict-error channel",
-            fn.contains("_lastCallError.value = appContext.getString(R.string.route_err_bluetooth_permission)")
+            "refusal must surface through the shared notice channel under the neutral Bluetooth title",
+            fn.contains("_lastCallError.value = StrictErrorState(") &&
+                fn.contains("titleRes = R.string.route_error_title_bluetooth")
         )
         assertTrue(
-            "refusal must log through the SIP log UI",
-            fn.contains("onSipLog(\"audio_route_bluetooth_refused\")")
+            "only the permission path may claim permission denied",
+            fn.contains("R.string.route_err_bluetooth_permission") &&
+                fn.contains("BluetoothRouteRefusal.PERMISSION_DENIED")
+        )
+        assertTrue(
+            "other failures must use the not-connected message with the raw value",
+            fn.contains("R.string.route_err_bluetooth_not_connected") &&
+                fn.contains("BluetoothRouteRefusal.TELECOM_NOT_APPLIED") &&
+                fn.contains("BluetoothRouteRefusal.ENGINE_FAILED")
+        )
+        assertTrue(
+            "refusal must log its per-cause reason through the SIP log UI",
+            fn.contains("onSipLog(") && fn.contains("audio_route_bluetooth_refused reason=")
         )
         assertTrue(
             "refusal log must stay category only (no exception text)",

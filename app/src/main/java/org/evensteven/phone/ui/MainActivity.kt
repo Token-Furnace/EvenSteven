@@ -359,6 +359,12 @@ private fun EvenStevenMainScreen(
     ) { mutableStateOf(RecentsFilter.ALL) }
     var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
+    // #834: the exact Recents row that opened the contact card (kept even when
+    // a contact matched) and the row whose transcript sheet is open.
+    var detailsRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    var transcriptRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    val transcriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
+    var selectedCallForCard by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
     // (activity recreation) must not silently drop the typed query (#9).
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -445,6 +451,7 @@ private fun EvenStevenMainScreen(
                 if (showDialpad) add("dialpad_sheet")
                 if (showAddFavoriteDialog || editingFavorite != null) add("favorite_editor")
                 if (selectedContactForCard != null) add("contact_card_sheet")
+                if (selectedCallForCard != null) add("recents_call_card_sheet")
                 if (activeMessageThreadKey != null &&
                     conversations.any { it.threadKey == activeMessageThreadKey }) {
                     add("message_thread_sheet")
@@ -466,6 +473,9 @@ private fun EvenStevenMainScreen(
 
     fun selectContact(contact: DeviceContact?) {
         if (contact != null) refreshContactsPermission()
+        // #834: any card opened through this path starts without a pinned
+        // "this call" record; the Recents details path sets it right after.
+        detailsRecord = null
         contactDirectoryState.onContactSelected(contact)
         selectedContactForCard = contactDirectoryState.selectedContact
     }
@@ -639,6 +649,40 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #846 sync back: a contacts change (system hand-off edit/add/delete) must
+    // refresh Recents names and the open card's name without a restart. Reuse
+    // the existing reload plumbing: bump contactsRefreshTick (LaunchedEffect
+    // reloads deviceContacts and re-pins a provider-backed selected contact)
+    // and refreshAll() re-resolves contact names into every Recents row
+    // (HistoryPublication.visible resolveName). Coalesced like CellularCallManager's
+    // contacts observer (180 ms handler-delay precedent).
+    DisposableEffect(context) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val refresh = Runnable {
+            contactsRefreshTick++
+            app.callLogRepository.refreshAll()
+        }
+        val observer = object : android.database.ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean, uri: android.net.Uri?) {
+                handler.removeCallbacks(refresh)
+                handler.postDelayed(refresh, 180L)
+            }
+        }
+        val registered = runCatching {
+            context.contentResolver.registerContentObserver(
+                android.provider.ContactsContract.Contacts.CONTENT_URI,
+                true,
+                observer
+            )
+        }.isSuccess
+        onDispose {
+            if (registered) {
+                handler.removeCallbacks(refresh)
+                runCatching { context.contentResolver.unregisterContentObserver(observer) }
+            }
+        }
+    }
+
     LaunchedEffect(hasContactsPermission, contactsRefreshTick) {
         if (MainPermissionDecisions.shouldLoadDeviceContacts(hasContactsPermission)) {
             val generation = contactDirectoryState.onPermissionGranted()
@@ -657,6 +701,9 @@ private fun EvenStevenMainScreen(
     // Exit Recents multi-select mode cleanly on back press or tab switch
     BackHandler(enabled = selectedRecentKeys.isNotEmpty()) {
         selectedRecentKeys = emptySet()
+    }
+    BackHandler(enabled = selectedCallForCard != null) {
+        selectedCallForCard = null
     }
     LaunchedEffect(selectedTab) {
         applyNav(snapshotNav().selectTab(MainTab.fromIndex(selectedTab)))
@@ -956,7 +1003,11 @@ private fun EvenStevenMainScreen(
                             .clickable {
                                 context.startActivity(
                                     Intent(context, InCallActivity::class.java).apply {
-                                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                        // #834 D3: InCallActivity lives in its own
+                                        // (excluded-from-Recents) task; NEW_TASK is
+                                        // what routes it there.
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            Intent.FLAG_ACTIVITY_SINGLE_TOP
                                     }
                                 )
                             }
@@ -1219,6 +1270,7 @@ private fun EvenStevenMainScreen(
                     listState = recentsListState,
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
+                    multiLine = availableLines.sims.size + availableLines.enabledSips.size > 1,
                     onFilterChange = {
                         applyNav(snapshotNav().changeRecentsFilter(it))
                     },
@@ -1238,47 +1290,7 @@ private fun EvenStevenMainScreen(
                         app.callLogRepository.deleteCallRecords(toDelete)
                         applyNav(snapshotNav().clearRecentSelection())
                     },
-                    onCall = { rec ->
-                        handleListTap(
-                            TapSource.Recent(
-                                number = rec.remoteNumber,
-                                displayName = rec.remoteName,
-                                lastLineId = rec.lineId
-                            )
-                        )
-                    },
-                    onOpenDetails = { rec ->
-                        // One transport-aware matcher for both entry points. Only a
-                        // unique identity is attached; an ambiguous recent entry
-                        // opens as itself instead of borrowing another contact.
-                        val matched = (CallIdentityMatcher.contactFor(rec, deviceContacts)
-                            as? ContactMatch.Unique)?.contact
-                        selectContact(matched)
-                        if (selectedContactForCard == null) selectedContactForCard = DeviceContact(
-                            id = "recent_${rec.uniqueKey}",
-                            name = rec.remoteName.ifBlank { rec.remoteNumber },
-                            number = rec.remoteNumber,
-                            sourceCall = rec
-                        )
-                    },
-                    onAddFavorite = { rec ->
-                        app.callLogRepository.addFavorite(
-                            FavoriteContact(
-                                name = rec.remoteName.ifBlank { rec.remoteNumber },
-                                number = rec.remoteNumber,
-                                pinnedLineKey = rec.lineId?.storageKey.orEmpty()
-                            )
-                        )
-                    },
-                    // Personal labels are local-only annotations (#37): these
-                    // callbacks key off the row's visible number and never
-                    // touch screening, blocking, or any network path.
-                    onSetLabel = { rec, label ->
-                        app.callLogRepository.setLabel(rec.remoteNumber, label)
-                    },
-                    onClearLabel = { rec ->
-                        app.callLogRepository.clearLabel(rec.remoteNumber)
-                    },
+                    onOpenCard = { rec -> selectedCallForCard = rec },
                     onClearSip = { app.callLogRepository.clearSipCallLogs() }
                 )
 
@@ -1528,6 +1540,9 @@ private fun EvenStevenMainScreen(
             onSetAutoStartSip = { app.settingsRepository.setAutoStartSipOnBoot(it) },
             onSetGlyphEnabled = { app.settingsRepository.setNothingGlyphEnabled(it) },
             onSetRecordingConsentEnabled = { app.settingsRepository.setRecordingConsentEnabled(it) }, // #60
+            onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
+            onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
+            onSetTranscriptTapEnabled = { app.settingsRepository.setTranscriptTapEnabled(it) }, // spike toggle
             featureReadModelFlow = app.featureReadModel,
             onFeatureAction = { feature, action ->
                 // Issue #13: manager ops return via its serial executor; the
@@ -1570,7 +1585,80 @@ private fun EvenStevenMainScreen(
                     FavoriteContact(name = contact.name, number = contact.number)
                 )
             },
-            onDismiss = { selectContact(null) }
+            onDismiss = { selectContact(null) },
+            detailsRecord = detailsRecord,
+            transcriptCallIds = transcriptCallIds,
+            onViewTranscript = { rec ->
+                // One sheet at a time: close the contact card, then open the
+                // transcript viewer for the exact record.
+                selectContact(null)
+                transcriptRecord = rec
+            }
+        )
+    }
+
+    // #834: transcript viewer for one call (DESIGN-C 3.4); the repository read
+    // runs on Dispatchers.IO inside the sheet.
+    transcriptRecord?.let { rec ->
+        CallTranscriptSheet(
+            record = rec,
+            onDismiss = { transcriptRecord = null },
+            loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) }
+        )
+    }
+
+    // Recents call card (#846): one press on a row opens everything behind it.
+    selectedCallForCard?.let { rec ->
+        RecentsCallCardSheet(
+            record = rec,
+            contacts = deviceContacts,
+            onCallBack = {
+                selectedCallForCard = null
+                handleListTap(
+                    TapSource.Recent(
+                        number = rec.remoteNumber,
+                        displayName = rec.remoteName.ifBlank { rec.remoteNumber },
+                        lastLineId = rec.lineId
+                    )
+                )
+            },
+            onStar = {
+                app.callLogRepository.addFavorite(
+                    FavoriteContact(
+                        name = rec.remoteName.ifBlank { rec.remoteNumber },
+                        number = rec.remoteNumber,
+                        pinnedLineKey = rec.lineId?.storageKey.orEmpty()
+                    )
+                )
+            },
+            onBlock = { number ->
+                // Same entry rule as the settings editor: SIP-shaped text is
+                // ignored (never collapse a URI to digits), blank stays out.
+                val entry = number.trim().replace(",", "")
+                val key = org.evensteven.phone.ui.settings.screeningNumberKey(entry)
+                if (key.isNotEmpty() && !entry.contains('@')) {
+                    val cur = app.settingsRepository.current
+                    app.settingsRepository.setScreeningConfig(
+                        cur.screeningConfig.copy(
+                            explicitDeny = cur.screeningConfig.explicitDeny + entry,
+                            explicitAllow = cur.screeningConfig.explicitAllow
+                                .filterNot { org.evensteven.phone.ui.settings.screeningNumberKey(it) == key }
+                                .toSet()
+                        )
+                    )
+                }
+            },
+            onDelete = {
+                app.callLogRepository.deleteCallRecord(rec)
+                selectedCallForCard = null
+            },
+            onViewTranscript = if (rec.localDbId?.let { it in transcriptCallIds } == true) {
+                {
+                    selectedCallForCard = null
+                    transcriptRecord = rec
+                }
+            } else null,
+            onDismiss = { selectedCallForCard = null }
         )
     }
 

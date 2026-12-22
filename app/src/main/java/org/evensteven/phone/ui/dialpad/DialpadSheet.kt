@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.R
+import org.evensteven.phone.lab.LabAudioPolicy
+import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.DeviceContact
@@ -542,7 +544,11 @@ fun DialpadSheet(
                         skin = skin,
                         onKeyTap = { key ->
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            runCatching { toneGen?.startTone(dialToneConstant(key.tone), 90) }
+                            // #845 lab: no local tone may open a playback
+                            // device while a lab-fed call is active.
+                            if (LabAudioPolicy.localPlaybackAllowed(LabAudioRegistry.active.value != null)) {
+                                runCatching { toneGen?.startTone(dialToneConstant(key.tone), 90) }
+                            }
                             number = DialpadInput.appendDigit(number, key.digit)
                         },
                         onKeyLongPress = { key ->

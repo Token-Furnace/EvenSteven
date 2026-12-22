@@ -317,7 +317,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * thread per (accountId, user@domain) so sent and received messages always stay together.
      */
     override fun migrateThreadsForAccountDomain(accountId: String, accountDomain: String) {
-        val cleanDomain = accountDomain.trim().lowercase().substringBefore(':')
+        val cleanDomain = VoipMessageThreading.domainWithoutPort(accountDomain.trim().lowercase())
         if (accountId.isBlank() || cleanDomain.isEmpty()) return
         val db = dbHelper.writableDatabase
         val updates = mutableListOf<Triple<String, String, String>>()

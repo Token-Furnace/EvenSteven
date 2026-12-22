@@ -43,7 +43,8 @@ import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipLineDescriptor
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.ui.isolateLtr
 
 /**
@@ -218,7 +219,7 @@ fun LinePickerDialog(
                                         text = stringResource(
                                             R.string.line_status_format,
                                             isolateLtr("${sip.username}@${sip.domain}"),
-                                            stringResource(sip.registrationState.labelRes)
+                                            stringResource(registrationStateLabelRes(sip.registrationState.labelKey))
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

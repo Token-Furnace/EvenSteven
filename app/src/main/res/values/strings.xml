@@ -7,6 +7,8 @@
     <string name="channel_incoming_calls">Incoming Calls</string>
     <string name="channel_ongoing_calls">Active Calls</string>
     <string name="channel_essential_missed">Missed &amp; Essential Calls</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <!-- Tabs & Search -->
     <string name="tab_favorites">Favorites</string>
@@ -36,6 +38,14 @@
     <string name="remove">Remove</string>
     <string name="favorites_empty">Add frequent numbers or PBX extensions\nfor one-tap calling</string>
     <string name="recents_empty">Call history is empty</string>
+    <string name="recents_time_just_now">Just now</string>
+    <string name="recents_time_minutes">%dm</string>
+    <string name="recents_time_hours">%dh</string>
+    <string name="recents_time_days">%dd</string>
+    <string name="recents_time_weeks">%dw</string>
+    <string name="recents_result_answered">Answered</string>
+    <string name="recents_result_missed">Missed</string>
+    <string name="call_back">Call back</string>
     <string name="clear_sip_logs">Clear SIP</string>
     <string name="add_to_favorites">Add to favorites</string>
     <string name="call">Call</string>
@@ -77,6 +87,8 @@
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>
     <string name="route_err_sim_permission">Missing CALL_PHONE permission for SIM calls.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio route refused: BLUETOOTH_CONNECT permission denied.</string>
+    <string name="route_error_title_bluetooth">Bluetooth audio not connected</string>
+    <string name="route_err_bluetooth_not_connected">Bluetooth audio route was not applied (%1$s). The call continues without Bluetooth.</string>
     <string name="route_err_sip_missing">Selected SIP account no longer exists. Call was cancelled instead of falling back to SIM.</string>
     <string name="route_err_sip_disabled">SIP account “%1$s” is disabled. Call was cancelled instead of falling back to SIM.</string>
     <string name="route_err_sip_offline">SIP account “%1$s” is not online (%2$s). Call was cancelled and will NOT fall back to SIM.</string>
@@ -263,7 +275,7 @@
     <string name="sip_use_embedded_ts_subtitle_active">Built-in Tailscale is on: route this account through the Tailnet when the PBX is only reachable there</string>
     <string name="sip_use_embedded_ts_hint">Recommended while built-in Tailscale is on. Dialing a tailnet-only PBX directly fails with an opaque SIP 503.</string>
     <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
-    <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
+    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -285,6 +297,8 @@
     <string name="dialpad_skin_outline">OLED Outline</string>
     <string name="tab_messages">Messages</string>
     <string name="channel_sip_messages">SIP Messages</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">No SIP messages yet</string>
     <string name="messages_empty_subtitle">Send a SIP MESSAGE to any SIP URI or extension on your PBX</string>
     <string name="messages_no_sip_hint">Enable and register a SIP account in Settings to send or receive SIP messages</string>
@@ -383,6 +397,8 @@
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">Edit contact</string>
     <string name="contact_action_add">Add to contacts</string>
+    <string name="contact_action_view_edit">View/Edit contact</string>
+    <string name="contact_handoff_no_app">No contacts app found to add or edit this contact.</string>
     <string name="edit_favorite_title">Edit favorite</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -447,6 +463,12 @@
     <string name="push_wake_configure">Set up</string>
     <string name="history_name_source_contact">Contact</string>
     <string name="history_name_source_cached">Cached name</string>
+    <string name="recents_call_card_contact_name">Contact: %1$s</string>
+    <string name="recents_call_card_line">Line</string>
+    <string name="recents_call_card_direction">Direction</string>
+    <string name="recents_call_card_result">Result</string>
+    <string name="recents_call_card_time">Time</string>
+    <string name="recents_call_card_duration">Duration</string>
     <string name="caller_label_add_title">Add label</string>
     <string name="caller_label_edit_title">Edit label</string>
     <string name="caller_label_hint">Personal label</string>
@@ -581,4 +603,62 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="transcript_tap_title">Transcript tap</string>
+    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_active">Transcript tap on</string>
+    <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
+    <string name="captions_title">Live captions</string>
+    <string name="captions_subtitle">Show live captions during calls and keep the transcript with the call</string>
+    <string name="captions_engine_title">Caption engine</string>
+    <string name="captions_engine_subtitle">On-device engine used to transcribe call audio</string>
+    <string name="captions_engine_auto">Automatic</string>
+    <string name="captions_engine_unavailable">Not available in this build</string>
+    <string name="captions_paused_cant_keep_up" translatable="false">Live captions paused: this phone can\'t keep up</string>
+    <string name="captions_locked_placeholder">Captions hidden while locked</string>
+    <string name="captions_speaker_near">Speaker 1</string>
+    <string name="captions_speaker_far">Speaker 2</string>
+    <string name="captions_gap" translatable="false">[gap]</string>
+    <string name="captions_gap_description">Gap in captions, audio dropped</string>
+    <string name="captions_speaker_line">%1$s: %2$s</string>
+    <string name="captions_jump_to_live">Jump to live</string>
+    <string name="captions_empty">No captions yet</string>
+    <string name="captions_active">Captions</string>
+    <string name="call_notification_title_with_markers">%1$s • %2$s</string>
+    <string name="transcript_sheet_title">Call transcript</string>
+    <string name="transcript_empty">No transcript</string>
+    <string name="transcript_engine_line">Engine: %1$s</string>
+    <string name="transcript_view_action">View transcript</string>
+    <string name="transcript_this_call">This call</string>
+    <string name="transcript_engine_fallback_line">Engine: %1$s (requested %2$s unavailable)</string>
+    <string name="transcript_speaker_stamp">%1$s • %2$s</string>
+    <string name="captions_engine_moonshine">Moonshine</string>
+    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
+    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
+    <string name="captions_engine_mlkit_unavailable">ML Kit not available in this build</string>
+    <string name="captions_engine_none_available">No caption engine available in this build</string>
+    <string name="captions_engine_auto_resolved">Automatic: %1$s</string>
+    <string name="captions_engine_download_model">Download model</string>
+    <string name="captions_engine_download_needed">One-time on-device model download</string>
+    <string name="transcript_rtf_line">RTF %1$s</string>
+    <!-- #844 per-account ring settings (SIM + SIP) -->
+    <string name="ring_dialog_title">Ring settings: %1$s</string>
+    <string name="ring_section_title">Ringtone</string>
+    <string name="ring_tone_system_default">System default</string>
+    <string name="ring_tone_custom">Custom audio file</string>
+    <string name="ring_tone_custom_none">No file chosen</string>
+    <string name="ring_tone_pick">Choose audio file</string>
+    <string name="ring_silent">Silent</string>
+    <string name="ring_vibrate">Vibrate</string>
+    <string name="ring_vibrate_only">Vibrate only</string>
+    <string name="ring_button">Ring: %1$s</string>
+    <string name="ring_summary_default">Default</string>
+    <string name="ring_summary_tone">Preinstalled tone</string>
+    <string name="ring_summary_custom">Custom tone</string>
+    <string name="ring_summary_silent">Silent</string>
+    <string name="ring_summary_vibrate_only">Vibrate only</string>
+    <string name="ring_summary_vibrate_suffix">%1$s + vibrate</string>
+    <string name="ring_summary_custom_missing">Custom tone (file missing)</string>
+    <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
+    <string name="ring_tone_pick_failed">Could not import that audio file</string>
+    <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
 </resources>
