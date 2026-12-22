@@ -20,7 +20,10 @@ class LinphoneTapBridgeTest {
         var resetCalls = 0
         var forceCalls = mutableListOf<Long>()
         var forceResult = 1
-        val frames = mutableMapOf<Pair<Int, Int>, ArrayDeque<ShortArray>>()
+        // Models the native ring: pre-gap frames are served until the boundary,
+        // then only the gap is reported, then post-gap frames.
+        val preFrames = mutableMapOf<Pair<Int, Int>, ArrayDeque<ShortArray>>()
+        val postFrames = mutableMapOf<Pair<Int, Int>, ArrayDeque<ShortArray>>()
         val drops = mutableMapOf<Pair<Int, Int>, Long>()
         val rates = mutableMapOf<Int, Int>()
 
@@ -31,14 +34,27 @@ class LinphoneTapBridgeTest {
         }
 
         override fun echoCancellerName(): String? = currentName
-        override fun bind(callPtr: Long, callKey: String): Int = nextSlot++
+        val slots = mutableMapOf<String, Int>()
+        var bindCalls = 0
+
+        override fun bind(callPtr: Long, callKey: String): Int {
+            bindCalls++
+            return slots.getOrPut(callKey) { nextSlot++ }
+        }
+
         override fun unbind(callKey: String) {
             unbindCalls.add(callKey)
+            slots.remove(callKey)
         }
 
         override fun drain(slot: Int, generation: Int, direction: Int, out: ShortArray): Int {
-            val frames = frames[slot to direction] ?: return 0
-            val frame = frames.removeFirstOrNull() ?: return 0
+            val key = slot to direction
+            val pre = preFrames[key]
+            val frame = when {
+                pre != null && pre.isNotEmpty() -> pre.removeFirst()
+                (drops[key] ?: 0L) > 0L -> return 0 // gap boundary reached
+                else -> postFrames[key]?.removeFirstOrNull() ?: return 0
+            }
             frame.copyInto(out, 0)
             return frame.size
         }
@@ -66,6 +82,7 @@ class LinphoneTapBridgeTest {
 
         val frames = mutableListOf<Frame>()
         val drops = mutableListOf<Triple<String, PcmTapDirection, Long>>()
+        val events = mutableListOf<String>()
 
         override fun tapStarted(callKey: String) = Unit
         override fun onPcmFrames(
@@ -75,6 +92,7 @@ class LinphoneTapBridgeTest {
             sampleRateHz: Int,
         ) {
             frames.add(Frame(callKey, direction, samples.toList(), sampleRateHz))
+            events.add("F:${samples.joinToString(",")}")
         }
 
         override fun tapStopped(callKey: String) = Unit
@@ -85,6 +103,7 @@ class LinphoneTapBridgeTest {
             sampleRateHz: Int,
         ) {
             drops.add(Triple(callKey, direction, droppedSamples))
+            events.add("D:$droppedSamples")
         }
     }
 
@@ -97,11 +116,14 @@ class LinphoneTapBridgeTest {
 
         val slot = bridge.bind(callPtr = 42L, callKey = "callA")
         assertEquals(0, slot)
-        // Second bind for the same call returns the same slot, no native call.
+        // K6: a second bind ALWAYS goes to the native side - the SDK recreates
+        // the EC filter instance on stream recreation and the native bind is
+        // idempotent for the same live filter. Never skip on a cached callKey.
         assertEquals(0, bridge.bind(callPtr = 42L, callKey = "callA"))
+        assertEquals(2, native.bindCalls)
 
-        native.frames[0 to 0] = ArrayDeque(listOf(shortArrayOf(1, 2, 3)))
-        native.frames[0 to 1] = ArrayDeque(listOf(shortArrayOf(4, 5)))
+        native.postFrames[0 to 0] = ArrayDeque(listOf(shortArrayOf(1, 2, 3)))
+        native.postFrames[0 to 1] = ArrayDeque(listOf(shortArrayOf(4, 5)))
         val delivered = bridge.drainOnce(ShortArray(16))
 
         assertEquals(2, delivered)
@@ -131,6 +153,42 @@ class LinphoneTapBridgeTest {
 
         assertEquals(1, sink.drops.size)
         assertEquals(Triple("callA", PcmTapDirection.NEAR, 480L), sink.drops[0])
+    }
+
+    @Test
+    fun preGapBacklogIsDeliveredBeforeTheGapAndPostGapAfterIt() {
+        val native = FakeTapNative()
+        val bridge = LinphoneTapBridge(native, autoStartDrain = false)
+        val sink = RecordingSink()
+        bridge.attachSink("callA", sink)
+        bridge.bind(1L, "callA")
+        native.preFrames[0 to 0] = ArrayDeque(
+            listOf(shortArrayOf(10), shortArrayOf(11)),
+        )
+        native.drops[0 to 0] = 200L
+        native.postFrames[0 to 0] = ArrayDeque(listOf(shortArrayOf(12)))
+
+        bridge.drainOnce(ShortArray(16))
+
+        // K2: never [A, GAP, B] - the surviving pre-gap backlog precedes the gap.
+        assertEquals(listOf("F:10", "F:11", "D:200", "F:12"), sink.events)
+    }
+
+    @Test
+    fun unbindDeliversTheStagedTailAndGapBeforeReleasingTheSlot() {
+        val native = FakeTapNative()
+        val bridge = LinphoneTapBridge(native, autoStartDrain = false)
+        val sink = RecordingSink()
+        bridge.attachSink("callA", sink)
+        bridge.bind(1L, "callA")
+        native.preFrames[0 to 0] = ArrayDeque(listOf(shortArrayOf(7, 8)))
+        native.drops[0 to 0] = 100L
+
+        bridge.unbind("callA")
+
+        // K10: no tail loss and no silently dropped staged overflow.
+        assertEquals(listOf("F:7,8", "D:100"), sink.events)
+        assertEquals(listOf("callA"), native.unbindCalls)
     }
 
     @Test

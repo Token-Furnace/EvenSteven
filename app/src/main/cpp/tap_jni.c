@@ -66,16 +66,6 @@ static void (*p_set_ec_name)(MSFactory *, const char *);
 static const char *(*p_get_ec_name)(MSFactory *);
 static void (*p_force_software_ec)(void *, int);
 
-/* Registry of live tap filter instances (filled in tap_init). */
-#if TAP_AUDIO_STREAM_EC_OFFSET_AVAILABLE
-static MSFilter *registered_filter(MSFilter *candidate) {
-	if (candidate == NULL) return NULL;
-	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
-		if (atomic_load_explicit(&g_tap_filters[i], memory_order_acquire) == candidate) return candidate;
-	}
-	return NULL;
-}
-#endif
 
 static int load_symbols(void) {
 	static int state; /* 0 = not tried, 1 = ok, -1 = failed */
@@ -220,18 +210,21 @@ JNIEXPORT jint JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeBin
 		MSFilter *ec = *(MSFilter **)((char *)stream + TAP_AUDIO_STREAM_EC_OFFSET);
 		if (ec == NULL) {
 			result = -2; /* EC slot absent (hardware AEC / EC disabled) */
-		} else if (registered_filter(ec) == NULL) {
+		} else if (!tap_ec_known(ec)) {
 			result = -3; /* EC slot is not our filter (name not installed) */
 		} else if (p_ms_filter_get_ticker != NULL && p_ms_filter_get_ticker(ec) == NULL) {
 			result = -6; /* filter exists but is not attached in the ticker */
 		} else {
-			TapFilterState *state = (TapFilterState *)registered_filter(ec)->data;
+			int rate = tap_ec_sample_rate(ec);
+			if (rate <= 0) rate = 8000;
 			uint32_t generation = 0;
-			int slot = tap_slot_acquire(key, state->sample_rate, &generation);
+			int slot = tap_slot_acquire(key, rate, &generation);
 			if (slot < 0) {
 				result = -4;
+			} else if (tap_bind_ec(ec, slot, generation) != 0) {
+				tap_slot_release(slot);
+				result = -4;
 			} else {
-				tap_bind_filter_slot(registered_filter(ec), slot, generation);
 				result = slot;
 			}
 		}
@@ -249,13 +242,7 @@ JNIEXPORT void JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeUnb
 	if (key == NULL) return;
 	int slot = tap_slot_find(key);
 	if (slot >= 0) {
-		for (int i = 0; i < TAP_MAX_FILTERS; i++) {
-			MSFilter *f = atomic_load_explicit(&g_tap_filters[i], memory_order_acquire);
-			if (f != NULL && f->data != NULL &&
-			    atomic_load_explicit(&((TapFilterState *)f->data)->slot, memory_order_acquire) == slot) {
-				tap_unbind_filter_slot(f);
-			}
-		}
+		tap_unbind_slot(slot);
 		tap_slot_release(slot);
 	}
 	(*env)->ReleaseStringUTFChars(env, call_key, key);
@@ -269,13 +256,22 @@ JNIEXPORT jint JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeDra
 	if (slot < 0 || slot >= TAP_MAX_SLOTS || out == NULL) return 0;
 	TapSlot *s = &g_tap_slots[slot];
 	if ((jint)atomic_load_explicit(&s->generation, memory_order_acquire) != generation) return 0;
+	/* Quiesce protocol (K9): slot reuse resets the rings only after this
+	 * counter drops, and the generation is rechecked inside the window. */
+	atomic_fetch_add_explicit(&s->draining, 1, memory_order_seq_cst);
 	struct pcm_tap_ring *ring = direction == 0 ? &s->near_ring : &s->far_ring;
-	jsize length = (*env)->GetArrayLength(env, out);
-	jshort *elements = (*env)->GetShortArrayElements(env, out, NULL);
-	if (elements == NULL) return 0;
-	uint32_t read = pcm_tap_ring_pop(ring, (int16_t *)elements, (uint32_t)length);
-	(*env)->ReleaseShortArrayElements(env, out, elements, 0);
-	return (jint)read;
+	jint read = 0;
+	if ((jint)atomic_load_explicit(&s->generation, memory_order_acquire) == generation) {
+		jsize length = (*env)->GetArrayLength(env, out);
+		jshort *elements = (*env)->GetShortArrayElements(env, out, NULL);
+		if (elements != NULL) {
+			uint32_t n = pcm_tap_ring_pop_gap_clamped(ring, (int16_t *)elements, (uint32_t)length);
+			(*env)->ReleaseShortArrayElements(env, out, elements, 0);
+			read = (jint)n;
+		}
+	}
+	atomic_fetch_sub_explicit(&s->draining, 1, memory_order_seq_cst);
+	return read;
 }
 
 JNIEXPORT jlong JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeTakeDropped(JNIEnv *env, jobject thiz,
@@ -298,7 +294,7 @@ JNIEXPORT jint JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeRat
 	if (slot < 0 || slot >= TAP_MAX_SLOTS) return 0;
 	TapSlot *s = &g_tap_slots[slot];
 	if ((jint)atomic_load_explicit(&s->generation, memory_order_acquire) != generation) return 0;
-	return s->rate;
+	return atomic_load_explicit(&s->rate, memory_order_acquire);
 }
 
 JNIEXPORT jint JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeGeneration(JNIEnv *env, jobject thiz,
@@ -345,7 +341,7 @@ JNIEXPORT void JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeSta
 	values[3] = (jlong)atomic_load_explicit(&s->far_ring.enqueued, memory_order_relaxed);
 	values[4] = (jlong)atomic_load_explicit(&s->far_ring.delivered, memory_order_relaxed);
 	values[5] = (jlong)pcm_tap_ring_filled(&s->far_ring);
-	values[6] = (jlong)s->rate;
+	values[6] = (jlong)atomic_load_explicit(&s->rate, memory_order_acquire);
 	values[7] = (jlong)atomic_load_explicit(&s->active, memory_order_acquire);
 	values[8] = (jlong)atomic_load_explicit(&s->generation, memory_order_acquire);
 	(*env)->SetLongArrayRegion(env, out, 0, 9, values);
@@ -376,8 +372,6 @@ JNIEXPORT void JNICALL Java_org_evensteven_phone_sip_LinphoneTapNative_nativeRes
 	for (int i = 0; i < TAP_MAX_SLOTS; i++) {
 		if (atomic_load_explicit(&g_tap_slots[i].active, memory_order_acquire)) tap_slot_release(i);
 	}
-	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
-		MSFilter *f = atomic_load_explicit(&g_tap_filters[i], memory_order_acquire);
-		if (f != NULL) tap_unbind_filter_slot(f);
-	}
+	for (int i = 0; i < TAP_MAX_FILTERS; i++)
+		atomic_store_explicit(&g_tap_states[i].slot, -1, memory_order_release);
 }

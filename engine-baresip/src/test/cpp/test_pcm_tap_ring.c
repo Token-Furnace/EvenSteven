@@ -106,6 +106,80 @@ static void test_overflow(void)
     printf("overflow: PASS\n");
 }
 
+static void test_gap_boundary(void)
+{
+    struct pcm_tap_ring r;
+    memset(&r, 0, sizeof(r));
+    assert(pcm_tap_ring_alloc(&r, 8000, 1000) == 0); /* cap 8192 */
+
+    int16_t pre[8192];
+    int16_t post[64];
+    int16_t out[8192];
+    for (int i = 0; i < 8192; i++)
+        pre[i] = (int16_t)(1000 + i);
+    for (int i = 0; i < 64; i++)
+        post[i] = (int16_t)(-1 - i);
+
+    assert(pcm_tap_ring_push(&r, pre, 8192) == 8192);
+    assert(pcm_tap_ring_gap_boundary(&r) == UINT32_MAX); /* no gap yet */
+    /* Full: the frame is dropped, the boundary is the tail at the drop. */
+    assert(pcm_tap_ring_push(&r, post, 64) == 0);
+    uint32_t boundary = pcm_tap_ring_gap_boundary(&r);
+    assert(boundary == 8192u);
+    /* Clamped pop delivers ONLY the pre-gap backlog, never past the gap. */
+    uint32_t n = pcm_tap_ring_pop_gap_clamped(&r, out, 8192);
+    assert(n == 8192u);
+    for (uint32_t i = 0; i < n; i++)
+        assert(out[i] == (int16_t)(1000 + i));
+    assert(pcm_tap_ring_pop_gap_clamped(&r, out, 8192) == 0);
+    /* The gap is due now; taking it clears the pending state. */
+    assert(pcm_tap_ring_take_gap(&r) == 64u);
+    assert(pcm_tap_ring_gap_boundary(&r) == UINT32_MAX);
+    /* Post-gap audio is pushed at the same tail and delivered after. */
+    assert(pcm_tap_ring_push(&r, post, 64) == 64);
+    n = pcm_tap_ring_pop_gap_clamped(&r, out, 8192);
+    assert(n == 64u);
+    for (uint32_t i = 0; i < n; i++)
+        assert(out[i] == (int16_t)(-1 - (int)i));
+
+    /* Second episode: boundary moves with the producer tail. */
+    assert(pcm_tap_ring_push(&r, pre, 8192) == 8192);
+    assert(pcm_tap_ring_push(&r, post, 64) == 0);
+    assert(pcm_tap_ring_gap_boundary(&r) == 8192u + 64u + 8192u);
+    pcm_tap_ring_free(&r);
+    printf("gap-boundary: PASS\n");
+}
+
+static void test_filled_clamp(void)
+{
+    struct pcm_tap_ring r;
+    memset(&r, 0, sizeof(r));
+    assert(pcm_tap_ring_alloc(&r, 8000, 1000) == 0);
+    /* White-box: the old tail-then-head read underflowed when head passed
+     * the stale tail. Head-first loading (and the capacity clamp) keeps
+     * telemetry sane even with impossible indices. */
+    atomic_store(&r.tail, 0u);
+    atomic_store(&r.head, 10u);
+    assert(pcm_tap_ring_filled(&r) <= atomic_load(&r.capacity));
+    atomic_store(&r.head, 0u);
+    atomic_store(&r.tail, 0u);
+    pcm_tap_ring_free(&r);
+    printf("filled-clamp: PASS\n");
+}
+
+static void test_pow2_guard(void)
+{
+    /* Old code looped forever once p wrapped to 0. */
+    assert(pcm_tap_next_pow2(0x80000001u) == 0);
+    assert(pcm_tap_next_pow2(0x80000000u) == 0x80000000u);
+    struct pcm_tap_ring r;
+    memset(&r, 0, sizeof(r));
+    assert(pcm_tap_ring_alloc_samples(&r, 0xFFFFFFFFu) == 0);
+    assert(atomic_load(&r.capacity) == (1u << 20));
+    pcm_tap_ring_free(&r);
+    printf("pow2-guard: PASS\n");
+}
+
 /* Two-thread SPSC stress: producer pushes consecutive values, consumer
  * verifies that every delivered run is consecutive and that a jump is
  * explained by the gap counter. */
@@ -213,6 +287,9 @@ int main(void)
     test_basic();
     test_wrap();
     test_overflow();
+    test_gap_boundary();
+    test_filled_clamp();
+    test_pow2_guard();
     test_overload_helpers();
     test_stress();
     printf("test_pcm_tap_ring: PASS\n");

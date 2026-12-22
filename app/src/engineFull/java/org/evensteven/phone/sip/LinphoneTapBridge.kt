@@ -2,6 +2,8 @@ package org.evensteven.phone.sip
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import java.util.concurrent.TimeUnit
 
 /**
  * #834 Linphone engine PCM tap: routes the native tap rings of a call to the
@@ -33,6 +35,15 @@ internal class LinphoneTapBridge(
     private val running = AtomicBoolean(false)
     private var drainThread: Thread? = null
     private var previousEchoCancellerName: String? = null
+
+    /** Serializes drain passes: the drain thread and a final drain share it. */
+    private val drainLock = ReentrantLock()
+
+    @Volatile
+    private var nearMuted = false
+
+    /** Set on mute; cleared only by a clean drain pass after unmute (K3). */
+    private val discardUntilClean = AtomicBoolean(false)
 
     /** Installs the tap filter name; remember the previous name for restore. */
     fun enable(): Boolean {
@@ -67,19 +78,28 @@ internal class LinphoneTapBridge(
      * Tags the tap filter of [callPtr] with [callKey]. Returns the native slot
      * (>= 0) or a negative reason: -1 no stream, -2 no EC slot (hardware AEC),
      * -3 EC slot is not the tap, -4 slot unavailable, -5 ABI unsupported.
+     *
+     * Always goes to the native side: the SDK recreates the AudioStream (and
+     * with it the EvenStevenTap filter instance) on stream stop/recreate, so
+     * a cached binding for the callKey would silently keep a dead filter
+     * (K6). The native bind is idempotent per call and rebinds the CURRENT
+     * EC instance.
      */
     fun bind(callPtr: Long, callKey: String): Int {
-        bindings[callKey]?.let { return it.slot }
         val slot = tap.bind(callPtr, callKey)
         if (slot >= 0) {
             bindings[callKey] = Binding(slot, tap.generation(slot))
             maybeStartDrain()
+        } else {
+            // Fail closed: never report stats/gaps for a filter we no longer own.
+            bindings.remove(callKey)
         }
         return slot
     }
 
     fun unbind(callKey: String) {
-        bindings.remove(callKey)
+        val binding = bindings.remove(callKey) ?: return
+        finalDrain(callKey, binding)
         tap.unbind(callKey)
         maybeStopDrain()
     }
@@ -91,8 +111,14 @@ internal class LinphoneTapBridge(
         tap.setPaused(binding.slot, binding.generation, paused)
     }
 
-    /** Mic mute is global in the SDK (`core.setMicEnabled`), so gate every leg. */
+    /**
+     * Mic mute is global in the SDK (`core.setMicEnabled`), so gate every leg.
+     * K3: on mute the drain also discards until a clean pass, so audio staged
+     * before the native gate closed can never be forwarded after unmute.
+     */
     fun setNearMuted(muted: Boolean) {
+        nearMuted = muted
+        if (muted) discardUntilClean.set(true)
         for (binding in bindings.values) tap.setNearMuted(binding.slot, binding.generation, muted)
     }
 
@@ -114,7 +140,9 @@ internal class LinphoneTapBridge(
         if (!autoStartDrain) return
         if (bindings.isEmpty() || sinks.isEmpty()) return
         synchronized(running) {
-            if (drainThread != null) return
+            val existing = drainThread
+            if (existing != null && existing.isAlive) return
+            drainThread = null
             running.set(true)
             drainThread = Thread({ drainLoop() }, "linphone-tap-drain").apply {
                 isDaemon = true
@@ -127,10 +155,19 @@ internal class LinphoneTapBridge(
         synchronized(running) {
             if (!bindings.isEmpty() && !sinks.isEmpty()) return
             running.set(false)
-            // Join briefly so a new attach can never run two consumers on the
-            // same rings: the native side tolerates it, the sink routing does not.
-            drainThread?.interrupt()
-            drainThread?.join(JOIN_TIMEOUT_MS)
+            val t = drainThread ?: return
+            t.interrupt()
+            try {
+                t.join(JOIN_TIMEOUT_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            if (t.isAlive) {
+                // A stuck sink callback still owns the rings: never start a
+                // second consumer. A later attach retries once it died (K8).
+                logger("tap drain stop timed out category=fence")
+                return
+            }
             drainThread = null
         }
     }
@@ -139,7 +176,14 @@ internal class LinphoneTapBridge(
         val buffer = ShortArray(DRAIN_BUFFER_SAMPLES)
         var lastStatsAt = 0L
         while (running.get()) {
-            val delivered = drainOnce(buffer)
+            var delivered = 0
+            if (drainLock.tryLock()) {
+                try {
+                    if (running.get()) delivered = drainOnce(buffer)
+                } finally {
+                    drainLock.unlock()
+                }
+            }
             val now = System.nanoTime() / 1_000_000L
             if (now - lastStatsAt >= STATS_INTERVAL_MS) {
                 lastStatsAt = now
@@ -175,34 +219,83 @@ internal class LinphoneTapBridge(
         var delivered = 0
         for ((callKey, binding) in bindings) {
             val sink = sinks[callKey] ?: continue
-            val rate = tap.rate(binding.slot, binding.generation)
             for (direction in PcmTapDirection.entries) {
-                val dir = nativeDirection(direction)
-                // Report a seam drop BEFORE the surviving frames: the ring
-                // dropped the oldest samples, so this is the gap boundary and
-                // the decoder must reset before decoding post-gap audio.
-                val dropped = tap.takeDropped(binding.slot, binding.generation, dir)
-                if (dropped > 0) {
-                    sink.tapDropped(
-                        callKey,
-                        direction,
-                        dropped,
-                        if (rate > 0) rate else FALLBACK_RATE_HZ,
-                    )
-                }
-                val count = tap.drain(binding.slot, binding.generation, dir, buffer)
-                if (count > 0) {
-                    sink.onPcmFrames(
-                        callKey,
-                        direction,
-                        buffer.copyOf(count),
-                        if (rate > 0) rate else FALLBACK_RATE_HZ,
-                    )
-                    delivered++
-                }
+                delivered += drainLeg(callKey, binding, direction, buffer, sink)
             }
         }
         return delivered
+    }
+
+    /**
+     * Drains one leg in stream order: [pre-gap backlog -> GAP -> post-gap].
+     * The native drain is gap-clamped, so a post-gap frame can never be
+     * delivered before its gap (K2).
+     */
+    private fun drainLeg(
+        callKey: String,
+        binding: Binding,
+        direction: PcmTapDirection,
+        buffer: ShortArray,
+        sink: PcmTapSink,
+    ): Int {
+        var delivered = 0
+        val dir = nativeDirection(direction)
+        val rate = tap.rate(binding.slot, binding.generation)
+        val rateHz = if (rate > 0) rate else FALLBACK_RATE_HZ
+        var rounds = 0
+        while (rounds++ < MAX_DRAIN_ROUNDS) {
+            val discarding = discardUntilClean.get()
+            val count = tap.drain(binding.slot, binding.generation, dir, buffer)
+            if (count > 0) {
+                if (!discarding) {
+                    sink.onPcmFrames(callKey, direction, buffer.copyOf(count), rateHz)
+                    delivered++
+                }
+                continue
+            }
+            val dropped = tap.takeDropped(binding.slot, binding.generation, dir)
+            if (dropped > 0) {
+                if (!discarding) sink.tapDropped(callKey, direction, dropped, rateHz)
+                // Post-gap audio may follow; keep draining.
+                continue
+            }
+            if (discarding && !nearMuted) {
+                // Clean pass after unmute: nothing captured before the native
+                // gate closed is left in the ring. Resume forwarding.
+                discardUntilClean.set(false)
+            }
+            break
+        }
+        return delivered
+    }
+
+    /**
+     * Bounded final pull at unbind: delivers the staged tail and turns a
+     * staged overflow into a gap instead of letting a reset discard it (K10).
+     * Runs under [drainLock] so it can never be a second consumer.
+     */
+    private fun finalDrain(callKey: String, binding: Binding) {
+        val buffer = ShortArray(DRAIN_BUFFER_SAMPLES)
+        val locked = try {
+            drainLock.tryLock(JOIN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!locked) {
+            // A stuck consumer still owns the rings: skip the final drain
+            // rather than run two consumers (K8/K10 residual, logged).
+            logger("tap final drain fenced category=stop-timeout")
+            return
+        }
+        try {
+            val sink = sinks[callKey] ?: return
+            for (direction in PcmTapDirection.entries) {
+                drainLeg(callKey, binding, direction, buffer, sink)
+            }
+        } finally {
+            drainLock.unlock()
+        }
     }
 
     /** The narrow native surface; the real one is [LinphoneTapNative], tests fake it. */
@@ -231,6 +324,7 @@ internal class LinphoneTapBridge(
         internal const val POLL_INTERVAL_MS = 10L
         internal const val STATS_INTERVAL_MS = 5000L
         internal const val JOIN_TIMEOUT_MS = 200L
+        internal const val MAX_DRAIN_ROUNDS = 64
 
         /**
          * The sample rate the SDK last set on the EC filter. The filter only

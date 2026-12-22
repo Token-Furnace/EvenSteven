@@ -49,11 +49,23 @@ struct pcm_tap_ring {
     _Atomic uint32_t dropped;   /* samples dropped on overflow */
     _Atomic uint32_t overflows;
     _Atomic uint32_t pending_gap; /* dropped samples not yet consumed */
+    /*
+     * Producer tail at the FIRST overflow of the pending-gap episode. The
+     * ring drops the newest whole frame, so the staged audio is split
+     * exactly here: [head, gap_boundary) was captured BEFORE the loss and
+     * [gap_boundary, tail) after it. Only the producer advances it (when it
+     * starts a new episode); the consumer never clears it - a stale value is
+     * ignored while pending_gap == 0, and a new episode overwrites it
+     * before adding to pending_gap (release ordering).
+     */
+    _Atomic uint32_t gap_boundary;
     _Atomic uint32_t rejected;  /* frames refused (format/channels) */
 };
 
 static inline uint32_t pcm_tap_next_pow2(uint32_t v)
 {
+    if (v > (1u << 31))
+        return 0; /* not representable in uint32_t: caller must treat 0 as failure */
     uint32_t p = 1;
     while (p < v)
         p <<= 1;
@@ -78,9 +90,11 @@ static inline int pcm_tap_ring_alloc_samples(struct pcm_tap_ring *r,
         return 0;
     if (min_samples == 0)
         return -1;
+    if (min_samples > (1u << 20))
+        min_samples = 1u << 20; /* sanity ceiling: 1M samples = 2 MiB */
     uint32_t cap = pcm_tap_next_pow2(min_samples);
-    if (cap > (1u << 20))
-        cap = 1u << 20; /* sanity ceiling: 1M samples = 2 MiB */
+    if (cap == 0 || cap > (1u << 20))
+        cap = 1u << 20;
     int16_t *buf = malloc((size_t)cap * sizeof(int16_t));
     if (!buf)
         return -1;
@@ -133,6 +147,11 @@ static inline void pcm_tap_ring_free(struct pcm_tap_ring *r)
  * drop policy that is safe in a pure SPSC ring, where the producer must
  * not write the consumer-owned head.
  *
+ * Ordering contract (the bridges rely on it): a consumer that respects
+ * `pcm_tap_ring_gap_boundary` always delivers
+ *   [pre-gap backlog -> GAP -> post-gap audio]
+ * and never a post-gap frame before its gap.
+ *
  * Returns the number of samples accepted (0 when full or not allocated).
  */
 static inline uint32_t pcm_tap_ring_push(struct pcm_tap_ring *r,
@@ -145,8 +164,30 @@ static inline uint32_t pcm_tap_ring_push(struct pcm_tap_ring *r,
     uint32_t head = atomic_load_explicit(&r->head, memory_order_acquire);
     uint32_t free_samples = cap - (tail - head);
     if (n > free_samples) {
+        /*
+         * Start of a new episode: snapshot the boundary before publishing
+         * the pending count. The consumer only reads the boundary after it
+         * sees pending_gap != 0 (acquire), so the release CAS publishes
+         * both. The CAS loop closes the race with a concurrent take_gap:
+         * if the consumer just cleared the counter, this drop starts a new
+         * episode with a fresh boundary instead of merging into a stale one.
+         */
+        uint32_t pg = atomic_load_explicit(&r->pending_gap, memory_order_relaxed);
+        for (;;) {
+            if (pg != 0) {
+                if (atomic_compare_exchange_strong_explicit(
+                        &r->pending_gap, &pg, pg + n,
+                        memory_order_release, memory_order_relaxed))
+                    break;
+            } else {
+                atomic_store_explicit(&r->gap_boundary, tail, memory_order_release);
+                if (atomic_compare_exchange_strong_explicit(
+                        &r->pending_gap, &pg, n,
+                        memory_order_release, memory_order_relaxed))
+                    break;
+            }
+        }
         atomic_fetch_add_explicit(&r->dropped, n, memory_order_relaxed);
-        atomic_fetch_add_explicit(&r->pending_gap, n, memory_order_relaxed);
         atomic_fetch_add_explicit(&r->overflows, 1, memory_order_relaxed);
         return 0;
     }
@@ -192,36 +233,83 @@ static inline uint32_t pcm_tap_ring_pop(struct pcm_tap_ring *r, int16_t *dst,
     return n;
 }
 
-/* Takes and clears the overflow count staged for the next gap. */
+/* Takes and clears the overflow count staged for the next gap. The gap
+ * boundary is deliberately NOT cleared: it is a producer-owned high-water
+ * mark that a new episode overwrites before publishing its own pending
+ * count (see pcm_tap_ring_gap_boundary). */
 static inline uint32_t pcm_tap_ring_take_gap(struct pcm_tap_ring *r)
 {
     return atomic_exchange_explicit(&r->pending_gap, 0, memory_order_acq_rel);
 }
 
 /*
+ * Consumer side: the tail position at the first overflow of the pending
+ * episode, or UINT32_MAX when no gap is pending. Call it BEFORE popping:
+ * while it returns a value, pop at most (boundary - head) samples, then
+ * take the gap with pcm_tap_ring_take_gap and continue with post-gap audio.
+ * The value is stable for the whole episode (the producer only advances it
+ * when pending_gap is 0).
+ */
+static inline uint32_t pcm_tap_ring_gap_boundary(struct pcm_tap_ring *r)
+{
+    uint32_t pending = atomic_load_explicit(&r->pending_gap, memory_order_acquire);
+    if (pending == 0)
+        return UINT32_MAX;
+    return atomic_load_explicit(&r->gap_boundary, memory_order_acquire);
+}
+
+/*
+ * Convenience for both bridge consumers: pop at most [max] samples, never
+ * crossing a pending gap boundary, so a post-gap frame can never be
+ * delivered before its gap. Returns the number of samples copied.
+ */
+static inline uint32_t pcm_tap_ring_pop_gap_clamped(struct pcm_tap_ring *r,
+                                                   int16_t *dst, uint32_t max)
+{
+    uint32_t boundary = pcm_tap_ring_gap_boundary(r);
+    if (boundary != UINT32_MAX) {
+        uint32_t head = atomic_load_explicit(&r->head, memory_order_acquire);
+        uint32_t room = boundary - head;
+        if (room < max)
+            max = room;
+        if (max == 0)
+            return 0;
+    }
+    return pcm_tap_ring_pop(r, dst, max);
+}
+
+/*
  * Discards staged audio and clears the diagnostic counters, keeping the
- * buffer. The control thread calls it while rebinding a slot whose stale
- * consumer pass is dropped by its own generation check; the buffer is never
+ * buffer. The control thread calls it only while the ring is quiesced (no
+ * producer push and no consumer pass can touch it, enforced externally by
+ * the owning registry's generation/active protocol); the buffer is never
  * freed here, so there is no use-after-free window.
  */
 static inline void pcm_tap_ring_reset(struct pcm_tap_ring *r)
 {
     uint32_t tail = atomic_load_explicit(&r->tail, memory_order_acquire);
+    atomic_store_explicit(&r->pending_gap, 0, memory_order_relaxed);
+    atomic_store_explicit(&r->gap_boundary, tail, memory_order_relaxed);
     atomic_store_explicit(&r->head, tail, memory_order_release);
     atomic_store_explicit(&r->enqueued, 0, memory_order_relaxed);
     atomic_store_explicit(&r->delivered, 0, memory_order_relaxed);
     atomic_store_explicit(&r->dropped, 0, memory_order_relaxed);
     atomic_store_explicit(&r->overflows, 0, memory_order_relaxed);
-    atomic_store_explicit(&r->pending_gap, 0, memory_order_relaxed);
     atomic_store_explicit(&r->rejected, 0, memory_order_relaxed);
 }
 
-/* Samples staged and not yet consumed (racy snapshot, for telemetry). */
+/* Samples staged and not yet consumed (racy snapshot, for telemetry).
+ * Head is read FIRST: it is consumer-owned and monotonic, tail is
+ * producer-owned and never behind a previously observed head, so the
+ * subtraction cannot underflow (~2^32 before the fix). Clamped to capacity
+ * against a concurrent allocation change. */
 static inline uint32_t pcm_tap_ring_filled(struct pcm_tap_ring *r)
 {
-    uint32_t tail = atomic_load_explicit(&r->tail, memory_order_acquire);
+    uint32_t cap = atomic_load_explicit(&r->capacity, memory_order_acquire);
     uint32_t head = atomic_load_explicit(&r->head, memory_order_acquire);
-    return tail - head;
+    uint32_t tail = atomic_load_explicit(&r->tail, memory_order_acquire);
+    uint32_t filled = tail - head;
+    return filled > cap ? cap : filled;
 }
 
 #endif /* EVENSTEVEN_PCM_TAP_RING_H */

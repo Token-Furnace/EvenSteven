@@ -8,6 +8,11 @@
  * through Call.getNativePointer() -> linphone_call_get_stream() ->
  * AudioStream.ec (see tap_jni.c). The filter's process() then copies pin 1
  * (NEAR) and pin 0 (FAR) into the slot's rings.
+ *
+ * Lifetime (K9 fix): filter states live in a static, process-lifetime pool
+ * (g_tap_states) guarded by g_tap_registry_lock. They are never freed, so a
+ * JNI thread that resolved a filter can never dereference freed memory; the
+ * lock serializes claim/release/bind/unbind against the SDK's init/uninit.
  */
 
 #ifndef EVENSTEVEN_TAP_INTERNAL_H
@@ -30,22 +35,32 @@
 #define TAP_RING_SAMPLES 48000
 
 typedef struct {
-	char call_key[TAP_CALL_KEY_MAX];
-	_Atomic uint32_t generation;
-	_Atomic int active;
-	_Atomic int near_muted;
-	_Atomic int paused;
-	int rate;
-	struct pcm_tap_ring near_ring;
-	struct pcm_tap_ring far_ring;
+    char call_key[TAP_CALL_KEY_MAX];
+    _Atomic uint32_t key_epoch;   /* seqlock: odd while call_key is rewritten */
+    _Atomic uint32_t generation;
+    _Atomic int active;
+    _Atomic int near_muted;
+    _Atomic int paused;
+    _Atomic int rate;            /* last sample rate set on the EC filter */
+    /*
+     * Quiesce counters (K9): the audio thread wraps its copy in pushing,
+     * the drain thread wraps its pop in draining. Slot reuse resets the
+     * rings only after both are zero, so reset can never clobber an
+     * in-flight producer or consumer.
+     */
+    _Atomic int pushing;
+    _Atomic int draining;
+    struct pcm_tap_ring near_ring;
+    struct pcm_tap_ring far_ring;
 } TapSlot;
 
 typedef struct {
-	MSFilter *self;
-	MSFilter *inner_aec; /* stock MSWebRTCAEC chained inside the tap */
-	_Atomic int slot;    /* index into g_tap_slots, -1 when unbound */
-	int sample_rate;
-	int nchannels;
+    _Atomic(MSFilter *) self; /* owning filter; NULL while the entry is dead */
+    MSFilter *inner_aec;      /* stock MSWebRTCAEC chained inside the tap */
+    _Atomic int slot;         /* index into g_tap_slots, -1 when unbound */
+    _Atomic int sample_rate;
+    _Atomic int nchannels;
+    _Atomic int in_use;
 } TapFilterState;
 
 /*
@@ -70,18 +85,25 @@ extern TapPutqFn g_tap_putq;
 extern TapAddNotifyFn g_tap_add_notify;
 extern TapNotifyFn g_tap_notify;
 
-extern _Atomic(MSFilter *) g_tap_filters[TAP_MAX_FILTERS];
+extern TapFilterState g_tap_states[TAP_MAX_FILTERS];
 extern TapSlot g_tap_slots[TAP_MAX_SLOTS];
 extern MSFactory *g_tap_factory;
 extern MSFilterDesc g_tap_desc;
 extern _Atomic int g_tap_registered;
 
-/* Registry helpers (evensteven_tap.c). Safe from any thread. */
-void tap_bind_filter_slot(MSFilter *f, int slot, uint32_t generation);
-void tap_unbind_filter_slot(MSFilter *f);
+/* Registry helpers (evensteven_tap.c). Safe from any thread (internal lock). */
 int tap_slot_acquire(const char *call_key, int rate, uint32_t *generation_out);
 void tap_slot_release(int slot);
 int tap_filter_count(void);
 int tap_slot_find(const char *call_key);
+/* Binds [slot] to the filter that currently owns [ec], or -1 when [ec] is not
+ * a live EvenSteven filter. Crash-safe: [ec] is only compared, never deref'd. */
+int tap_bind_ec(MSFilter *ec, int slot, uint32_t generation);
+/* True while [ec] is a live EvenSteven filter (compared, never deref'd). */
+int tap_ec_known(MSFilter *ec);
+/* Clears the binding of every filter that points at [slot] (native unbind). */
+void tap_unbind_slot(int slot);
+/* Sample rate the EC filter last reported (0 when unknown). */
+int tap_ec_sample_rate(MSFilter *ec);
 
 #endif /* EVENSTEVEN_TAP_INTERNAL_H */

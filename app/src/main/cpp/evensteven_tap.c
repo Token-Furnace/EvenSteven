@@ -7,21 +7,37 @@
  * 2-in/2-out filter: pin 1 is NEAR (mic -> encoder), pin 0 is FAR (playback).
  * The stock MSWebRTCAEC is chained inside so echo cancellation is preserved:
  *
- *   graph -> [ tap: copy pins -> rings, then run inner AEC ] -> graph
+ *   graph -> [ tap: run inner AEC, copy its NEAR output and the FAR reference ] -> graph
  *
  * The outputs carry the inner AEC's output (plain pass-through only when the
  * inner AEC could not be created), so echo cancellation is preserved.
  *
+ * NEAR is copied AFTER the inner AEC ran (K7): what the peer hears is the
+ * echo-cancelled uplink, so speaker echo is not captioned as Speaker 1.
+ * FAR stays on pin 0 pre-AEC: it is the decoder reference.
+ *
  * The audio thread only does memcpy + atomics: no JNI, no allocation, no
- * locks, no logging per frame.
+ * locks, no logging per frame. Filter state lives in a static pool that is
+ * never freed (K9): JNI threads cannot hit a use-after-free, and ring resets
+ * wait until both the producer and the consumer are quiesced.
  */
 
 #include "tap_internal.h"
 
+#include <pthread.h>
+#include <sched.h>
 #include <stdlib.h>
 #include <string.h>
 
-_Atomic(MSFilter *) g_tap_filters[TAP_MAX_FILTERS];
+/* Static pool of filter states: process-lifetime, never freed (K9). */
+TapFilterState g_tap_states[TAP_MAX_FILTERS];
+TapSlot g_tap_slots[TAP_MAX_SLOTS];
+MSFactory *g_tap_factory;
+_Atomic int g_tap_registered;
+
+static pthread_mutex_t g_registry_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_slots_lock = PTHREAD_MUTEX_INITIALIZER;
+
 TapCallMethodFn g_tap_call_method;
 TapLookupDescFn g_tap_lookup_desc;
 TapCreateFromDescFn g_tap_create_from_desc;
@@ -30,53 +46,109 @@ TapGetqFn g_tap_getq;
 TapPutqFn g_tap_putq;
 TapAddNotifyFn g_tap_add_notify;
 TapNotifyFn g_tap_notify;
-TapSlot g_tap_slots[TAP_MAX_SLOTS];
-MSFactory *g_tap_factory;
-_Atomic int g_tap_registered;
 
 /* ---------------------------------------------------------------------- */
 /* Registry                                                                */
 /* ---------------------------------------------------------------------- */
 
+/* Bounded wait for an in-flight audio copy / drain pop. The critical
+ * sections are one memcpy, so this returns immediately in practice. */
+static int slot_wait_quiesced(TapSlot *slot) {
+	int spins = 1 << 20;
+	while (spins-- > 0) {
+		if (atomic_load_explicit(&slot->pushing, memory_order_seq_cst) == 0 &&
+		    atomic_load_explicit(&slot->draining, memory_order_seq_cst) == 0)
+			return 1;
+		sched_yield();
+	}
+	return 0;
+}
+
+/* Seqlock write of the call key: readers never see a torn key. */
+static void slot_set_key(TapSlot *slot, const char *key) {
+	uint32_t e = atomic_load_explicit(&slot->key_epoch, memory_order_relaxed);
+	atomic_store_explicit(&slot->key_epoch, e + 1, memory_order_release);
+	if (key == NULL) {
+		memset(slot->call_key, 0, sizeof(slot->call_key));
+	} else {
+		strncpy(slot->call_key, key, TAP_CALL_KEY_MAX - 1);
+		slot->call_key[TAP_CALL_KEY_MAX - 1] = '\0';
+	}
+	atomic_store_explicit(&slot->key_epoch, e + 2, memory_order_release);
+}
+
+/* Seqlock read of the call key. Caller must hold g_slots_lock or accept a
+ * concurrent rewrite (retried). Returns 1 when it matches [key]. */
+static int slot_key_matches(TapSlot *slot, const char *key) {
+	for (int tries = 0; tries < 64; tries++) {
+		uint32_t e1 = atomic_load_explicit(&slot->key_epoch, memory_order_acquire);
+		if (e1 & 1u) continue;
+		char local[TAP_CALL_KEY_MAX];
+		memcpy(local, slot->call_key, sizeof(local));
+		atomic_thread_fence(memory_order_acquire);
+		uint32_t e2 = atomic_load_explicit(&slot->key_epoch, memory_order_acquire);
+		if (e1 != e2) continue;
+		return key != NULL && strncmp(local, key, TAP_CALL_KEY_MAX - 1) == 0;
+	}
+	return 0;
+}
+
+/* Resets a slot for reuse: only after the producer and consumer quiesced. */
 static void slot_clear(TapSlot *slot) {
-	memset(slot->call_key, 0, sizeof(slot->call_key));
-	atomic_store_explicit(&slot->active, 0, memory_order_release);
+	/* seq_cst pairs with the audio thread's seq_cst pushing counter: either
+	 * the producer sees active == 0, or the reset sees pushing > 0 and waits
+	 * (Dekker-style mutual exclusion, never reset under a live copy). */
+	atomic_store_explicit(&slot->active, 0, memory_order_seq_cst);
+	slot_set_key(slot, NULL);
 	atomic_store_explicit(&slot->near_muted, 0, memory_order_relaxed);
 	atomic_store_explicit(&slot->paused, 0, memory_order_relaxed);
 	atomic_fetch_add_explicit(&slot->generation, 1, memory_order_acq_rel);
-	slot->rate = 0;
-	/* Keep the ring buffers allocated for the life of the process: a stale
-	 * drain pass may still hold the old indices, and resetting (never
-	 * freeing) them removes any use-after-free window. The generation
-	 * check makes that pass return 0 without reading new data. */
-	pcm_tap_ring_reset(&slot->near_ring);
-	pcm_tap_ring_reset(&slot->far_ring);
+	atomic_store_explicit(&slot->rate, 0, memory_order_relaxed);
+	/* Rings stay allocated for the life of the process: a stale drain pass
+	 * may still hold old indices, and resetting (never freeing) them removes
+	 * any use-after-free window. Reset only when nothing can touch them. */
+	if (slot_wait_quiesced(slot)) {
+		pcm_tap_ring_reset(&slot->near_ring);
+		pcm_tap_ring_reset(&slot->far_ring);
+	}
 }
 
 int tap_slot_find(const char *call_key) {
 	if (call_key == NULL) return -1;
+	pthread_mutex_lock(&g_slots_lock);
+	int found = -1;
 	for (int i = 0; i < TAP_MAX_SLOTS; i++) {
 		if (atomic_load_explicit(&g_tap_slots[i].active, memory_order_acquire) &&
-		    strncmp(g_tap_slots[i].call_key, call_key, TAP_CALL_KEY_MAX - 1) == 0) {
-			return i;
+		    slot_key_matches(&g_tap_slots[i], call_key)) {
+			found = i;
+			break;
 		}
 	}
-	return -1;
+	pthread_mutex_unlock(&g_slots_lock);
+	return found;
 }
 
 int tap_slot_acquire(const char *call_key, int rate, uint32_t *generation_out) {
 	if (call_key == NULL || call_key[0] == '\0' || rate <= 0) return -1;
-	int index = tap_slot_find(call_key);
+	pthread_mutex_lock(&g_slots_lock);
+	int index = -1;
+	for (int i = 0; i < TAP_MAX_SLOTS; i++) {
+		if (atomic_load_explicit(&g_tap_slots[i].active, memory_order_acquire) &&
+		    slot_key_matches(&g_tap_slots[i], call_key)) {
+			index = i;
+			break;
+		}
+	}
 	if (index >= 0) {
 		/* Idempotent rebind (e.g. a re-INVITE or a new EC instance for the
 		 * same call): keep the rings and their buffered audio. */
-		g_tap_slots[index].rate = rate;
-		if (generation_out != NULL) *generation_out = atomic_load_explicit(&g_tap_slots[index].generation,
-		                                                                  memory_order_relaxed);
+		atomic_store_explicit(&g_tap_slots[index].rate, rate, memory_order_relaxed);
+		uint32_t gen = atomic_load_explicit(&g_tap_slots[index].generation, memory_order_acquire);
+		pthread_mutex_unlock(&g_slots_lock);
+		if (generation_out != NULL) *generation_out = gen;
 		return index;
 	}
 	/* Prefer a free slot; reuse the oldest inactive one when full. */
-	index = -1;
 	uint32_t oldest_gen = UINT32_MAX;
 	for (int i = 0; i < TAP_MAX_SLOTS; i++) {
 		if (!atomic_load_explicit(&g_tap_slots[i].active, memory_order_acquire)) {
@@ -87,52 +159,144 @@ int tap_slot_acquire(const char *call_key, int rate, uint32_t *generation_out) {
 			}
 		}
 	}
-	if (index < 0) return -1;
+	if (index < 0) {
+		pthread_mutex_unlock(&g_slots_lock);
+		return -1;
+	}
 	TapSlot *slot = &g_tap_slots[index];
 	/* First use allocates the ring buffers; later reuses only reset them.
 	 * Runs on the bind thread, never on the audio thread; the slot is
 	 * inactive until `active` is set. */
 	slot_clear(slot);
 	if (!pcm_tap_ring_allocated(&slot->near_ring) &&
-	    pcm_tap_ring_alloc_samples(&slot->near_ring, TAP_RING_SAMPLES) != 0) return -1;
+	    pcm_tap_ring_alloc_samples(&slot->near_ring, TAP_RING_SAMPLES) != 0) {
+		pthread_mutex_unlock(&g_slots_lock);
+		return -1;
+	}
 	if (!pcm_tap_ring_allocated(&slot->far_ring) &&
-	    pcm_tap_ring_alloc_samples(&slot->far_ring, TAP_RING_SAMPLES) != 0) return -1;
-	slot->rate = rate;
-	strncpy(slot->call_key, call_key, TAP_CALL_KEY_MAX - 1);
-	slot->call_key[TAP_CALL_KEY_MAX - 1] = '\0';
+	    pcm_tap_ring_alloc_samples(&slot->far_ring, TAP_RING_SAMPLES) != 0) {
+		pthread_mutex_unlock(&g_slots_lock);
+		return -1;
+	}
+	atomic_store_explicit(&slot->rate, rate, memory_order_relaxed);
+	slot_set_key(slot, call_key);
 	uint32_t generation = atomic_load_explicit(&slot->generation, memory_order_relaxed);
 	atomic_store_explicit(&slot->active, 1, memory_order_release);
+	pthread_mutex_unlock(&g_slots_lock);
 	if (generation_out != NULL) *generation_out = generation;
 	return index;
 }
 
 void tap_slot_release(int slot) {
 	if (slot < 0 || slot >= TAP_MAX_SLOTS) return;
+	pthread_mutex_lock(&g_slots_lock);
 	/* Rings stay allocated until the slot is reused: the drain thread may
 	 * still be reading the last frames after the call ended. */
 	atomic_store_explicit(&g_tap_slots[slot].active, 0, memory_order_release);
 	atomic_fetch_add_explicit(&g_tap_slots[slot].generation, 1, memory_order_acq_rel);
+	pthread_mutex_unlock(&g_slots_lock);
 }
 
 int tap_filter_count(void) {
 	int count = 0;
+	pthread_mutex_lock(&g_registry_lock);
 	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
-		if (atomic_load_explicit(&g_tap_filters[i], memory_order_acquire) != NULL) count++;
+		if (atomic_load_explicit(&g_tap_states[i].in_use, memory_order_acquire)) count++;
 	}
+	pthread_mutex_unlock(&g_registry_lock);
 	return count;
 }
 
-void tap_bind_filter_slot(MSFilter *f, int slot, uint32_t generation) {
-	if (f == NULL || f->data == NULL || slot < 0 || slot >= TAP_MAX_SLOTS) return;
-	TapFilterState *state = (TapFilterState *)f->data;
-	(void)generation;
-	atomic_store_explicit(&state->slot, slot, memory_order_release);
+/* Claims a pool entry for [f] (tap init). Returns the entry or NULL. */
+static TapFilterState *filter_claim(MSFilter *f) {
+	TapFilterState *claimed = NULL;
+	pthread_mutex_lock(&g_registry_lock);
+	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
+		TapFilterState *state = &g_tap_states[i];
+		int expected = 0;
+		if (atomic_compare_exchange_strong_explicit(&state->in_use, &expected, 1,
+		                                           memory_order_acq_rel,
+		                                           memory_order_relaxed)) {
+			state->inner_aec = NULL;
+			atomic_store_explicit(&state->slot, -1, memory_order_relaxed);
+			atomic_store_explicit(&state->sample_rate, 8000, memory_order_relaxed);
+			atomic_store_explicit(&state->nchannels, 1, memory_order_relaxed);
+			atomic_store_explicit(&state->self, f, memory_order_release);
+			claimed = state;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&g_registry_lock);
+	return claimed;
 }
 
-void tap_unbind_filter_slot(MSFilter *f) {
-	if (f == NULL || f->data == NULL) return;
-	TapFilterState *state = (TapFilterState *)f->data;
-	atomic_store_explicit(&state->slot, -1, memory_order_release);
+/* Releases [f]'s pool entry (tap uninit). The memory stays valid forever. */
+static void filter_release(MSFilter *f) {
+	pthread_mutex_lock(&g_registry_lock);
+	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
+		TapFilterState *state = &g_tap_states[i];
+		if (atomic_load_explicit(&state->self, memory_order_acquire) == f) {
+			atomic_store_explicit(&state->slot, -1, memory_order_release);
+			atomic_store_explicit(&state->self, NULL, memory_order_release);
+			atomic_store_explicit(&state->in_use, 0, memory_order_release);
+			break;
+		}
+	}
+	pthread_mutex_unlock(&g_registry_lock);
+}
+
+/* Runs [fn] on the live state of [ec]; ec is only compared, never deref'd. */
+static TapFilterState *filter_find(MSFilter *ec) {
+	TapFilterState *found = NULL;
+	if (ec == NULL) return NULL;
+	pthread_mutex_lock(&g_registry_lock);
+	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
+		TapFilterState *state = &g_tap_states[i];
+		if (atomic_load_explicit(&state->in_use, memory_order_acquire) &&
+		    atomic_load_explicit(&state->self, memory_order_acquire) == ec) {
+			found = state;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&g_registry_lock);
+	return found;
+}
+
+int tap_ec_known(MSFilter *ec) {
+	return filter_find(ec) != NULL;
+}
+
+int tap_ec_sample_rate(MSFilter *ec) {
+	TapFilterState *state = filter_find(ec);
+	return state == NULL ? 0 : atomic_load_explicit(&state->sample_rate, memory_order_acquire);
+}
+
+int tap_bind_ec(MSFilter *ec, int slot, uint32_t generation) {
+	(void)generation;
+	pthread_mutex_lock(&g_registry_lock);
+	int bound = -1;
+	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
+		TapFilterState *state = &g_tap_states[i];
+		if (atomic_load_explicit(&state->in_use, memory_order_acquire) &&
+		    atomic_load_explicit(&state->self, memory_order_acquire) == ec) {
+			atomic_store_explicit(&state->slot, slot, memory_order_release);
+			bound = 0;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&g_registry_lock);
+	return bound;
+}
+
+/* Clears the binding of every filter that points at [slot] (native unbind). */
+void tap_unbind_slot(int slot) {
+	pthread_mutex_lock(&g_registry_lock);
+	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
+		TapFilterState *state = &g_tap_states[i];
+		if (atomic_load_explicit(&state->slot, memory_order_acquire) == slot)
+			atomic_store_explicit(&state->slot, -1, memory_order_release);
+	}
+	pthread_mutex_unlock(&g_registry_lock);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -180,17 +344,17 @@ static void tap_queue_put(MSQueue *queue, mblk_t *m) {
 
 static void tap_chain_inner(MSFilter *f) {
 	TapFilterState *state = (TapFilterState *)f->data;
-	MSFilter *inner = state->inner_aec;
-	if (inner != NULL) {
+	MSFilter *inner = state == NULL ? NULL : state->inner_aec;
+	if (inner != NULL && inner->desc != NULL && inner->desc->process != NULL) {
 		mblk_t *m;
 		while ((m = tap_queue_get(f->inputs[0])) != NULL) tap_queue_put(inner->inputs[0], m);
 		while ((m = tap_queue_get(f->inputs[1])) != NULL) tap_queue_put(inner->inputs[1], m);
-		if (inner->desc != NULL && inner->desc->process != NULL) inner->desc->process(inner);
+		inner->desc->process(inner);
 		while ((m = tap_queue_get(inner->outputs[0])) != NULL) tap_queue_put(f->outputs[0], m);
 		while ((m = tap_queue_get(inner->outputs[1])) != NULL) tap_queue_put(f->outputs[1], m);
 		return;
 	}
-	/* No inner AEC: plain pass-through, same pin mapping. */
+	/* No inner AEC (or no state): plain pass-through, same pin mapping. */
 	mblk_t *m;
 	while ((m = tap_queue_get(f->inputs[0])) != NULL) tap_queue_put(f->outputs[0], m);
 	while ((m = tap_queue_get(f->inputs[1])) != NULL) tap_queue_put(f->outputs[1], m);
@@ -198,18 +362,32 @@ static void tap_chain_inner(MSFilter *f) {
 
 static void tap_process(MSFilter *f) {
 	TapFilterState *state = (TapFilterState *)f->data;
-	int slot_index = atomic_load_explicit(&state->slot, memory_order_acquire);
-	if (slot_index >= 0 && slot_index < TAP_MAX_SLOTS) {
-		TapSlot *slot = &g_tap_slots[slot_index];
-		if (atomic_load_explicit(&slot->active, memory_order_acquire) &&
-		    !atomic_load_explicit(&slot->paused, memory_order_acquire)) {
-			/* NEAR: pin 1 (mic). Mute gate BEFORE the ring (privacy). */
-			if (!atomic_load_explicit(&slot->near_muted, memory_order_acquire)) {
-				tap_copy_queue_to_ring(f->inputs[1], &slot->near_ring);
-			}
-			/* FAR: pin 0 (playback reference). Never gated by mute. */
+	TapSlot *slot = NULL;
+	if (state != NULL) {
+		int slot_index = atomic_load_explicit(&state->slot, memory_order_acquire);
+		if (slot_index >= 0 && slot_index < TAP_MAX_SLOTS) {
+			TapSlot *candidate = &g_tap_slots[slot_index];
+			if (atomic_load_explicit(&candidate->active, memory_order_acquire) &&
+			    !atomic_load_explicit(&candidate->paused, memory_order_acquire))
+				slot = candidate;
+		}
+	}
+	if (slot != NULL) {
+		/* Quiesce protocol (K9): slot reuse waits for this counter to
+		 * drop before it resets the rings. */
+		atomic_fetch_add_explicit(&slot->pushing, 1, memory_order_seq_cst);
+		if (atomic_load_explicit(&slot->active, memory_order_seq_cst)) {
+			/* FAR: pin 0 is the decoder reference (pre-AEC by design). */
 			tap_copy_queue_to_ring(f->inputs[0], &slot->far_ring);
 		}
+		tap_chain_inner(f);
+		if (atomic_load_explicit(&slot->active, memory_order_seq_cst) &&
+		    !atomic_load_explicit(&slot->near_muted, memory_order_acquire)) {
+			/* NEAR: pin 1 AFTER the inner AEC - the uplink the peer hears. */
+			tap_copy_queue_to_ring(f->outputs[1], &slot->near_ring);
+		}
+		atomic_fetch_sub_explicit(&slot->pushing, 1, memory_order_seq_cst);
+		return;
 	}
 	tap_chain_inner(f);
 }
@@ -222,20 +400,13 @@ static void tap_notify_bridge(void *userdata, MSFilter *inner, unsigned int id, 
 }
 
 static void tap_init(MSFilter *f) {
-	TapFilterState *state = (TapFilterState *)calloc(1, sizeof(TapFilterState));
-	if (state == NULL) return;
-	state->self = f;
-	atomic_init(&state->slot, -1);
-	state->sample_rate = 8000;
-	state->nchannels = 1;
-	f->data = state;
-	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
-		MSFilter *expected = NULL;
-		if (atomic_compare_exchange_strong_explicit(&g_tap_filters[i], &expected, f, memory_order_acq_rel,
-		                                           memory_order_relaxed)) {
-			break;
-		}
+	TapFilterState *state = filter_claim(f);
+	if (state == NULL) {
+		/* Pool exhausted: stay inert, pass audio through (never lose it). */
+		f->data = NULL;
+		return;
 	}
+	f->data = state;
 	if (g_tap_factory != NULL && g_tap_lookup_desc != NULL && g_tap_create_from_desc != NULL) {
 		MSFilterDesc *aec_desc = g_tap_lookup_desc(g_tap_factory, TAP_STOCK_EC_NAME);
 		if (aec_desc != NULL) {
@@ -250,16 +421,14 @@ static void tap_init(MSFilter *f) {
 static void tap_uninit(MSFilter *f) {
 	TapFilterState *state = (TapFilterState *)f->data;
 	if (state == NULL) return;
-	for (int i = 0; i < TAP_MAX_FILTERS; i++) {
-		MSFilter *expected = f;
-		atomic_compare_exchange_strong_explicit(&g_tap_filters[i], &expected, NULL, memory_order_acq_rel,
-		                                       memory_order_relaxed);
-	}
+	/* Destroy the inner AEC BEFORE releasing the pool entry: once released,
+	 * a new filter may claim the same static state and set its own
+	 * inner_aec (K9). */
 	if (state->inner_aec != NULL) {
 		if (g_tap_destroy_filter != NULL) g_tap_destroy_filter(state->inner_aec);
 		state->inner_aec = NULL;
 	}
-	free(state);
+	filter_release(f); /* clears the registry entry and the slot binding */
 	f->data = NULL;
 }
 
@@ -292,16 +461,19 @@ static void tap_postprocess(MSFilter *f) {
 static int tap_set_sample_rate(MSFilter *f, void *arg) {
 	TapFilterState *state = (TapFilterState *)f->data;
 	if (arg == NULL) return -1;
-	state->sample_rate = *(int *)arg;
+	if (state == NULL) return -1;
+	atomic_store_explicit(&state->sample_rate, *(int *)arg, memory_order_release);
 	int slot = atomic_load_explicit(&state->slot, memory_order_acquire);
-	if (slot >= 0 && slot < TAP_MAX_SLOTS) g_tap_slots[slot].rate = *(int *)arg;
-	if (state->inner_aec != NULL && g_tap_call_method != NULL) return g_tap_call_method(state->inner_aec, MS_FILTER_SET_SAMPLE_RATE, arg);
+	if (slot >= 0 && slot < TAP_MAX_SLOTS)
+		atomic_store_explicit(&g_tap_slots[slot].rate, *(int *)arg, memory_order_relaxed);
+	if (state->inner_aec != NULL && g_tap_call_method != NULL)
+		return g_tap_call_method(state->inner_aec, MS_FILTER_SET_SAMPLE_RATE, arg);
 	return 0;
 }
 
 static int tap_get_sample_rate(MSFilter *f, void *arg) {
 	TapFilterState *state = (TapFilterState *)f->data;
-	if (arg == NULL) return -1;
+	if (arg == NULL || state == NULL) return -1;
 	/*
 	 * Deliberately the inner AEC's answer, exactly like the stock filter:
 	 * audiostream compares SET vs GET and disables the EC (or forces the
@@ -309,31 +481,35 @@ static int tap_get_sample_rate(MSFilter *f, void *arg) {
 	 * rate instead would keep the filter alive while the inner AEC runs at
 	 * a different rate than the graph - worse than the SDK's own decision.
 	 */
-	if (state->inner_aec != NULL && g_tap_call_method != NULL) return g_tap_call_method(state->inner_aec, MS_FILTER_GET_SAMPLE_RATE, arg);
-	*(int *)arg = state->sample_rate;
+	if (state->inner_aec != NULL && g_tap_call_method != NULL)
+		return g_tap_call_method(state->inner_aec, MS_FILTER_GET_SAMPLE_RATE, arg);
+	*(int *)arg = atomic_load_explicit(&state->sample_rate, memory_order_acquire);
 	return 0;
 }
 
 static int tap_set_nchannels(MSFilter *f, void *arg) {
 	TapFilterState *state = (TapFilterState *)f->data;
-	if (arg == NULL) return -1;
-	state->nchannels = *(int *)arg;
-	if (state->inner_aec != NULL && g_tap_call_method != NULL) return g_tap_call_method(state->inner_aec, MS_FILTER_SET_NCHANNELS, arg);
+	if (arg == NULL || state == NULL) return -1;
+	atomic_store_explicit(&state->nchannels, *(int *)arg, memory_order_release);
+	if (state->inner_aec != NULL && g_tap_call_method != NULL)
+		return g_tap_call_method(state->inner_aec, MS_FILTER_SET_NCHANNELS, arg);
 	return 0;
 }
 
 static int tap_get_nchannels(MSFilter *f, void *arg) {
 	TapFilterState *state = (TapFilterState *)f->data;
 	if (arg == NULL) return -1;
-	if (state->inner_aec != NULL && g_tap_call_method != NULL) return g_tap_call_method(state->inner_aec, MS_FILTER_GET_NCHANNELS, arg);
-	*(int *)arg = state->nchannels;
+	if (state != NULL && state->inner_aec != NULL && g_tap_call_method != NULL)
+		return g_tap_call_method(state->inner_aec, MS_FILTER_GET_NCHANNELS, arg);
+	if (state == NULL) return -1;
+	*(int *)arg = atomic_load_explicit(&state->nchannels, memory_order_acquire);
 	return 0;
 }
 
 #define TAP_FORWARD_METHOD(fn_name, method_id)                                                                     \
 	static int fn_name(MSFilter *f, void *arg) {                                                               \
 		TapFilterState *state = (TapFilterState *)f->data;                                                 \
-		if (state->inner_aec != NULL && g_tap_call_method != NULL)                                     \
+		if (state != NULL && state->inner_aec != NULL && g_tap_call_method != NULL)                     \
 			return g_tap_call_method(state->inner_aec, method_id, arg);                            \
 		return -1;                                                                                         \
 	}
@@ -347,7 +523,8 @@ TAP_FORWARD_METHOD(tap_set_state_string, MS_ECHO_CANCELLER_SET_STATE_STRING)
 static int tap_get_bypass_mode(MSFilter *f, void *arg) {
 	TapFilterState *state = (TapFilterState *)f->data;
 	if (arg == NULL) return -1;
-	if (state->inner_aec != NULL && g_tap_call_method != NULL) return g_tap_call_method(state->inner_aec, MS_ECHO_CANCELLER_GET_BYPASS_MODE, arg);
+	if (state != NULL && state->inner_aec != NULL && g_tap_call_method != NULL)
+		return g_tap_call_method(state->inner_aec, MS_ECHO_CANCELLER_GET_BYPASS_MODE, arg);
 	*(bool_t *)arg = 0; /* answer, never leave the caller's value uninitialized */
 	return 0;
 }
@@ -355,7 +532,8 @@ static int tap_get_bypass_mode(MSFilter *f, void *arg) {
 static int tap_get_state_string(MSFilter *f, void *arg) {
 	TapFilterState *state = (TapFilterState *)f->data;
 	if (arg == NULL) return -1;
-	if (state->inner_aec != NULL && g_tap_call_method != NULL) return g_tap_call_method(state->inner_aec, MS_ECHO_CANCELLER_GET_STATE_STRING, arg);
+	if (state != NULL && state->inner_aec != NULL && g_tap_call_method != NULL)
+		return g_tap_call_method(state->inner_aec, MS_ECHO_CANCELLER_GET_STATE_STRING, arg);
 	*(char **)arg = NULL;
 	return 0;
 }
