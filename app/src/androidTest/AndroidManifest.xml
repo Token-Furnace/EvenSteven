@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Self-targeting instrumentation for the Uri.decode capture probe:
+         the probe calls only framework android.net.Uri.decode, so it runs
+         in its own test-package process instead of inside the dialer app
+         (no dialer permissions or role; does not force-stop the running
+         app). The probe test class itself is unchanged. -->
+    <instrumentation
+        android:name="androidx.test.runner.AndroidJUnitRunner"
+        android:targetPackage="org.evensteven.phone.test" />
+</manifest>
