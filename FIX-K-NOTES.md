@@ -9,14 +9,37 @@ residual risks. REVIEW-K.md is the spec; INTEGRATION.md stays the canonical cont
 
 ## Seat summary (delegation record)
 
-Seats launched 0, checked 0, accepted 0, done by myself: everything.
-Why: every Furnace seat VM was on hold after the PVE restart
-("pve restart 20261222T010209Z-eb15: pve restart by claude"); `h seat 135/133` refused
-with "VM is on hold; no job there", a FIFO `--wait` seat attempt returned "no seat free",
-and the owners confirmed the holds (no bypass, no alternate seat granted). Four seat
-briefs are ready under `seats/fix-k/SEAT-{A,B,C,D}/BRIEF.md`; the work is split exactly
-as they define (disjoint files) and each brief can be run unchanged once admission
-reopens. Share of eligible effort on seats: 0% this session (blocked), 100% locally.
+Seats launched 9, checks launched 2, accepted 1 (usable), done by myself: everything
+that shipped on the branch.
+
+The seat VMs were on hold at the start ("pve restart 20261222T010209Z-eb15: pve restart
+by claude"; `h seat` refused, the owners confirmed no bypass), so I implemented the slice
+locally first. Admission reopened mid-session and the four briefs under
+`seats/fix-k/SEAT-{A,B,C,D}/BRIEF.md` were dispatched (relaunched on other VMs/models
+when the infrastructure killed one). The fleet was flaky (providers_exhausted, 400/502/
+504, stream failures) and two jobs ran to the 1 h limit; one patch was delivered and
+checked. Its content duplicates findings I had already fixed and verified, so it was
+not integrated; its signed boundary guard was adopted. Independent checks from the
+seats confirmed the base defects (K1/K5 standalone checks passed on A2 before its
+limit; the C2 checker reproduced K14/K15, read the pinned baresip source and ran the
+base tests 93/93).
+
+| Seat job | Area | VM/model | Result | Check (other VM+model) | Verdict |
+|---|---|---|---|---|---|
+| 133-step5-1797907187 | D scripts/strings | VM133/step5 | infrastructure (504) | - | - |
+| 135-glmflash-1797907206 | A app layer | VM135/glmflash | infrastructure (400) | - | - |
+| 137-mimo25-1797907214 | B Linphone native | VM137/mimo25 | infrastructure (invalid_prompt) | - | - |
+| 143-intern-1797907222 | C baresip native | VM143/intern | infrastructure (providers_exhausted) | - | - |
+| 134-ember-1797907418 | C baresip native | VM134/ember | **PATCH.diff (8 files) + NOTES.md** | 135-glyph-1797908119 = **AGREE** (deliverables not visible to the checker; it reproduced the base bugs independently) | usable, not integrated |
+| 139-super-1797907525 | D scripts/strings | VM139/super | infrastructure (502) | - | - |
+| 143-solar-1797907796 | A app layer | VM143/solar | loop (1 h limit; K1/K5 standalone checks passed meanwhile) | - | dead/loop |
+| 137-glmflash-1797908169 | B Linphone native | VM137/glmflash | infrastructure (stream failure) | - | - |
+| 138-glyph-1797908172 | D scripts/strings | VM138/glyph | loop (1 h limit) | - | dead/loop |
+
+Checks: `133-step5-1797908077` infrastructure (providers_exhausted, relaunched as
+`135-glyph-1797908119` = AGENT AGREE, graded usable). Share of eligible effort on seats at
+handback: the four-seat split was dispatched but the flaky fleet returned one usable
+deliverable; the branch work is the lead's, every command above is mine.
 
 ## Per-finding disposition
 
