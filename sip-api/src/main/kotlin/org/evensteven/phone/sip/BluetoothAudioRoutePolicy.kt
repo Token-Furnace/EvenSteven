@@ -150,6 +150,27 @@ object BluetoothAudioRoutePolicy {
     fun shouldNotifyAudioRouteChanged(release: Release): Boolean = release == Release.RELEASED
 
     /**
+     * Minimum spacing between two `clearCommunicationDevice` attempts for
+     * the same call while a leave-release is still settling (#831 switch
+     * storm). Android's comm-device switch after a clear takes on the
+     * order of a second (SCO teardown); clearing again inside that window
+     * restarts the platform switch, the player stream disconnects, and
+     * the SDK reopen loop keeps the switch from ever completing. The
+     * window reuses the BT device-refresh cadence (1500 ms).
+     */
+    const val RELEASE_CLEAR_BACKOFF_MS: Long = BluetoothRetryPolicy.REFRESH_INTERVAL_MS
+
+    /**
+     * Whether a repeat release-clear must be suppressed because the
+     * previous clear for this call is still settling. Fail-open: no
+     * recorded attempt, or a window that already elapsed, always allows
+     * the clear — a genuinely stuck comm device is retried on the next
+     * dispatch after the window, never wedged.
+     */
+    fun shouldSuppressReleaseClear(lastAttemptAtMs: Long?, nowMs: Long): Boolean =
+        lastAttemptAtMs != null && nowMs - lastAttemptAtMs < RELEASE_CLEAR_BACKOFF_MS
+
+    /**
      * Honest confirmation: a Bluetooth request is matched only while Android's
      * communication device is Bluetooth, a non-Bluetooth request only while it
      * is not. This is the observable half of "no matched log unless the route

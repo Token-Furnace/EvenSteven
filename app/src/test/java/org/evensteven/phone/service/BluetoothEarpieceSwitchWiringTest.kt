@@ -1,0 +1,135 @@
+package org.evensteven.phone.service
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * #831 BT->earpiece switch-storm pins (source-order style of
+ * BluetoothRouteReacquireWiringTest).
+ *
+ * Defect (S20 log sw-C-earlow): switching Bluetooth -> earpiece logged
+ * "EARPIECE ... state=CONFIRMED" while Android's comm device was still
+ * Bluetooth (describe() compares only the selected SDK device with the
+ * request), a second clearCommunicationDevice landed ~50ms after the
+ * first apply while the platform switch was still settling, and the
+ * player stream then disconnect/reopened every ~100ms. Pins:
+ *  - the success-branch log never prints the matched/CONFIRMED
+ *    describe() shape when the comm device disagrees with the applied
+ *    device (either direction);
+ *  - a repeat release-clear inside RELEASE_CLEAR_BACKOFF_MS is
+ *    suppressed before any clearCommunicationDevice call, the attempt
+ *    is stamped before clearing, and per-call backoff state is
+ *    dropped at call end.
+ * Pure backoff edges live in BluetoothAudioRoutePolicyTest (sip-api).
+ * Device proof (switch settles once, no reopen loop) owed on S20.
+ */
+class BluetoothEarpieceSwitchWiringTest {
+
+    private val engine: String = listOf(
+        File("../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"),
+        File("engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"),
+        File("src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt"),
+        File("app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt")
+    ).first { it.exists() }.readText()
+
+    private fun body(source: String, start: String, end: String): String {
+        val from = source.indexOf(start)
+        assertTrue("missing declaration: $start", from >= 0)
+        val to = source.indexOf(end, from + start.length)
+        assertTrue("missing end marker: $end", to > from)
+        return source.substring(from, to)
+    }
+
+    private fun assertBefore(container: String, first: String, second: String, label: String) {
+        val firstAt = container.indexOf(first)
+        val secondAt = container.indexOf(second)
+        assertTrue("$label: missing '$first'", firstAt >= 0)
+        assertTrue("$label: missing '$second'", secondAt >= 0)
+        assertTrue("$label: '$first' must precede '$second'", firstAt < secondAt)
+    }
+
+    private val applyFn: String by lazy {
+        body(
+            engine,
+            "private fun applyAudioRoute(key: String?, route: AudioRoute, mayRetry: Boolean) {",
+            "\n    /** True when Android's communication device is a Bluetooth SCO/BLE headset. */"
+        )
+    }
+
+    @Test
+    fun honestLog_neverConfirmsWhenCommDeviceDisagrees() {
+        assertTrue(
+            "success branch must evaluate comm-device agreement for the applied device",
+            applyFn.contains(
+                "BluetoothAudioRoutePolicy.commDeviceMatchesRoute(appliedIsBluetooth, commDeviceIsBluetooth)"
+            )
+        )
+        // Both branches gate on the applied-device comparison: reverting
+        // only the success branch to the old Bluetooth-only shape must
+        // fail here even though the fallback branch's tokens remain.
+        val commMatchCalls = applyFn
+            .split("commDeviceMatchesRoute(appliedIsBluetooth, commDeviceIsBluetooth)")
+            .size - 1
+        assertTrue(
+            "both apply branches must evaluate comm-device agreement (found $commMatchCalls)",
+            commMatchCalls >= 2
+        )
+        assertBefore(
+            applyFn,
+            "!commMatches",
+            "describe(route = route, outputType = toAudioDeviceKind(output.type)",
+            "the matched/CONFIRMED describe() shape must be unreachable when the comm device disagrees"
+        )
+        assertTrue(
+            "the mismatch branch must log the still-active Bluetooth comm device",
+            applyFn.contains("bluetooth comm device still active")
+        )
+    }
+
+    @Test
+    fun releaseClear_backoffSuppressedBeforeClearAndStamped() {
+        val releaseFn = body(
+            engine,
+            "private fun releaseBluetoothCommDeviceIfNeeded(",
+            "\n    /**\n     * Additive #56 publishing"
+        )
+        assertBefore(
+            releaseFn,
+            "shouldSuppressReleaseClear(lastAttemptAt, nowMs)",
+            "clearCommunicationDevice()",
+            "a settling release must suppress the repeat clear before any platform call"
+        )
+        assertTrue(
+            "a suppressed repeat must log its skip (one category line)",
+            releaseFn.contains("bluetooth comm device release skipped: recent attempt still settling")
+        )
+        assertBefore(
+            releaseFn,
+            "bluetoothReleaseAttemptedAtByKey[key] = nowMs",
+            "clearCommunicationDevice()",
+            "the attempt must be stamped before clearing"
+        )
+        assertTrue(
+            "a completed release must rearm the backoff",
+            releaseFn.contains(
+                "if (release == BluetoothAudioRoutePolicy.Release.RELEASED && key != null) {\n            bluetoothReleaseAttemptedAtByKey.remove(key)"
+            )
+        )
+    }
+
+    @Test
+    fun backoffState_droppedAtCallEnd() {
+        val finishFn = body(
+            engine,
+            "private fun finishCall(key: String, reason: String) {",
+            "\n    private fun keyOf("
+        )
+        assertBefore(
+            finishFn,
+            "bluetoothReleaseAttemptedAtByKey.remove(key)",
+            "listener.onCallEnded(key, reason)",
+            "per-call backoff state must be dropped before the ended event"
+        )
+    }
+}

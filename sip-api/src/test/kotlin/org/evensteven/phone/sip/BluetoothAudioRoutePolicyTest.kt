@@ -176,6 +176,35 @@ class BluetoothAudioRoutePolicyTest {
     }
 
     @Test
+    fun shouldSuppressReleaseClear_windowEdges() {
+        // #831 switch storm: no recorded attempt always allows the clear.
+        assertFalse(BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(null, nowMs = 10_000))
+        // Inside the window (previous clear still settling): suppress.
+        assertTrue(BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(10_000, nowMs = 10_000))
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(
+                10_000, nowMs = 10_000 + BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS - 1
+            )
+        )
+        // At/after the window: allow again (bounded retry, never wedged).
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(
+                10_000, nowMs = 10_000 + BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(
+                10_000, nowMs = 10_000 + BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS + 5_000
+            )
+        )
+        // The backoff window is the BT device-refresh cadence.
+        assertEquals(
+            BluetoothRetryPolicy.REFRESH_INTERVAL_MS,
+            BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS
+        )
+    }
+
+    @Test
     fun shouldNotifyAudioRouteChanged_preserves576Semantics() {
         assertTrue(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.RELEASED))
         assertFalse(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.STUCK))
