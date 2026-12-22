@@ -125,7 +125,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 start(withImport = true)
             } else if (dao != null) {
                 importLegacyStore()
-                refreshConversations()
+                runCatching { refreshConversations() }.onFailure(::disable)
             }
         }
     }
@@ -250,11 +250,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * user action may call this (the notice on the Messages tab).
      */
     fun resetQuarantined() {
-        if (_storeState.value != VoipMessageStoreState.QUARANTINED) {
-            Log.w(TAG, "message store reset ignored category=not_quarantined")
-            return
-        }
         synchronized(statusLock) {
+            if (_storeState.value != VoipMessageStoreState.QUARANTINED) {
+                Log.w(TAG, "message store reset ignored category=not_quarantined")
+                return
+            }
             database?.close()
             database = null
             dao = null
