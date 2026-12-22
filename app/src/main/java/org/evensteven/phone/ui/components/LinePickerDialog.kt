@@ -263,9 +263,12 @@ internal data class StrictRouteErrorDisplay(
     @StringRes val confirmRes: Int
 )
 
-internal fun strictRouteErrorDisplay(message: String): StrictRouteErrorDisplay =
+internal fun strictRouteErrorDisplay(
+    message: String,
+    @StringRes titleRes: Int = R.string.route_error_title,
+): StrictRouteErrorDisplay =
     StrictRouteErrorDisplay(
-        titleRes = R.string.route_error_title,
+        titleRes = titleRes,
         message = message,
         confirmRes = R.string.close
     )
@@ -273,9 +276,10 @@ internal fun strictRouteErrorDisplay(message: String): StrictRouteErrorDisplay =
 @Composable
 fun StrictRouteErrorDialog(
     message: String,
+    @StringRes titleRes: Int = R.string.route_error_title,
     onDismiss: () -> Unit
 ) {
-    val display = strictRouteErrorDisplay(message)
+    val display = strictRouteErrorDisplay(message, titleRes)
     // Issue #489: shown-text event for the route-error banner. Only the fixed,
     // non-personal title is emitted - the message can embed a handle, account
     // label, number or SIP input, so it never enters the debug stream.

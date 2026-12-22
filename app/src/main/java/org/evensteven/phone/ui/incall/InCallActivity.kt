@@ -423,9 +423,10 @@ class InCallActivity : ComponentActivity() {
             // StrictRouteErrorDialog: one error instance shows one dialog, and
             // dismissing (or the activity tearing down) consumes it once so no
             // surface re-shows it after rotation or on return.
-            strictError?.let { errorMsg ->
+            strictError?.let { err ->
                 StrictRouteErrorDialog(
-                    message = errorMsg,
+                    message = err.message,
+                    titleRes = err.titleRes,
                     onDismiss = { app.callCoordinator.consumeStrictError() }
                 )
             }
