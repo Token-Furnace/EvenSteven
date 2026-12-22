@@ -10,6 +10,7 @@ import org.evensteven.phone.sip.UnavailableReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,6 +81,9 @@ class MlKitTranscriberCoreTest {
     fun legWriterIsNullAndReportedOnceWhenUnavailable() {
         val listener = RecordingTranscriptionListener()
         val transcriber = core(status = { MlKitFeatureStatus.UNAVAILABLE }, listener = listener)
+        // K12: the verdict is probed off the drain thread (prepare on a
+        // background thread); legWriter only reads the cached one.
+        transcriber.prepare()
         transcriber.start()
         assertNull(transcriber.legWriter("call", PcmTapDirection.NEAR))
         assertNull(transcriber.legWriter("call", PcmTapDirection.FAR))
@@ -92,6 +96,7 @@ class MlKitTranscriberCoreTest {
     @Test
     fun twoDirectionsGetIndependentStreamsAndStopClosesThem() {
         val transcriber = core(status = { MlKitFeatureStatus.AVAILABLE })
+        transcriber.prepare()
         transcriber.start()
         val near = transcriber.legWriter("call", PcmTapDirection.NEAR) as MlKitLegStream
         val far = transcriber.legWriter("call", PcmTapDirection.FAR) as MlKitLegStream
@@ -101,6 +106,20 @@ class MlKitTranscriberCoreTest {
         transcriber.stop()
         assertTrue(near.awaitTerminated(2_000))
         assertTrue(far.awaitTerminated(2_000))
+    }
+
+    @Test
+    fun legWriterNeverProbesStatusOnTheDrainThread() {
+        var probes = 0
+        val transcriber = core(status = { probes++; MlKitFeatureStatus.AVAILABLE })
+        transcriber.start()
+        // No cached verdict: the writer is null and the probe is NOT run on
+        // this (drain) thread - it is kicked on the background scope instead.
+        assertNull(transcriber.legWriter("call", PcmTapDirection.NEAR))
+        assertEquals(0, probes)
+        transcriber.prepare()
+        assertEquals(1, probes)
+        assertNotNull(transcriber.legWriter("call", PcmTapDirection.NEAR))
     }
 
     @Test

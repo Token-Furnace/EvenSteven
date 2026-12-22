@@ -44,6 +44,7 @@ fun mlKitBackends(
             sessionFactory = MlKitRecognitionSessionFactory(mode, Locale.US, scope),
             statusCheck = { MlKitStatusProbe(mode).checkBlocking() },
             onMainThread = ::onAndroidMainThread,
+            probeScope = scope,
             deviceEvidence = {
                 "speechServices=${deviceInfo.speechServicesVersion() ?: "unknown"}; " +
                     "aicore=${deviceInfo.aicoreVersion() ?: "unknown"}"

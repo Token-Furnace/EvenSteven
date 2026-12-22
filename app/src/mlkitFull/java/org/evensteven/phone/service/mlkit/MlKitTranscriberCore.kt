@@ -43,6 +43,11 @@ class MlKitTranscriberCore(
     private val sessionFactory: RecognitionSessionFactory,
     private val statusCheck: () -> MlKitFeatureStatus,
     private val onMainThread: () -> Boolean = { false },
+    /**
+     * K12: where the (blocking) checkStatus probe runs. Never the caption
+     * drain thread: the verdict is cached and the drain only reads it.
+     */
+    private val probeScope: CoroutineScope? = null,
     /** Short evidence string for availability reasons (versions; never text). */
     private val deviceEvidence: () -> String = { "" },
     private val downloader: MlKitModelDownloader? = null,
@@ -75,14 +80,44 @@ class MlKitTranscriberCore(
     @Volatile
     private var downloadDetail: String? = null
 
+    private val probeLock = Any()
+
+    @Volatile
+    private var probeRunning: Boolean = false
+
     override fun isAvailable(): BackendAvailability {
         prepared?.let { return it }
+        // Not the drain thread: prepare() runs on the pipeline's background
+        // scope at ringing, where the blocking probe is allowed (K12).
         return if (onMainThread()) pendingVerdict() else checkNow()
     }
 
     override fun prepare(): BackendAvailability {
         prepared?.let { return it }
         return if (onMainThread()) pendingVerdict() else checkNow()
+    }
+
+    /**
+     * Runs checkStatus on the probe scope (Dispatchers.Default), never on the
+     * caller/drain thread (K12). Without a scope (unit tests) the caller's
+     * thread is the only option and is used directly.
+     */
+    private fun kickStatusProbe() {
+        if (prepared != null || probeRunning) return
+        // No scope (unit tests): never probe on the caller/drain thread.
+        // prepare() on a background thread is the only probe path then.
+        val scope = probeScope ?: return
+        synchronized(probeLock) {
+            if (probeRunning || prepared != null) return
+            probeRunning = true
+        }
+        scope.launch {
+            try {
+                checkNow()
+            } finally {
+                synchronized(probeLock) { probeRunning = false }
+            }
+        }
     }
 
     override fun start() {
@@ -105,9 +140,15 @@ class MlKitTranscriberCore(
 
     override fun legWriter(callKey: String, direction: PcmTapDirection): LegPcmWriter? {
         if (!started) return null
-        // Called on the drain/setup thread (foundation contract): blocking on
-        // checkStatus is allowed here, and this is the real availability gate.
-        val verdict = checkNow()
+        // K12: never block the drain thread on checkStatus. The probe runs on
+        // the probe scope; while it is in flight the pipeline simply retries
+        // on its next drain pass (no writer yet, no frames lost - the queue
+        // keeps them).
+        val verdict = prepared
+        if (verdict == null) {
+            kickStatusProbe()
+            return null
+        }
         if (!verdict.available) {
             if (unavailableReported.compareAndSet(false, true)) {
                 listener.onUnavailable(
@@ -149,8 +190,8 @@ class MlKitTranscriberCore(
     private fun pendingVerdict(): BackendAvailability = BackendAvailability(
         backend = id,
         available = true,
-        reason = "checkStatus pending on main thread: the SDK status call is suspending; " +
-            "the real check runs on the drain thread before the first leg",
+        reason = "checkStatus pending: the SDK status call is suspending and runs on a " +
+            "background scope; legs start once the cached verdict is available",
     )
 
     private fun checkNow(): BackendAvailability {
