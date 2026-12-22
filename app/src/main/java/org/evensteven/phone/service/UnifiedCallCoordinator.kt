@@ -4295,6 +4295,10 @@ class UnifiedCallCoordinator(
                 }
             },
             onGap = { gap -> Log.d(TAG, "captions gap direction=${gap.direction} reason=${gap.reason}") },
+            // #834 caption event stream: the same store emissions the UI sees,
+            // routed through the one existing event emitter (master-switch
+            // gated, logcat redacted, ring serves the authenticated API feed).
+            onCaptionEvent = { event -> EvenStevenEvents.caption(event) },
             nowMs = { SystemClock.elapsedRealtime() },
             debugWavSink = transcriptTap.takeIf { debugWav },
             // #834 K19: the pipeline already gates this on "captions were on
