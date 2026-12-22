@@ -23,11 +23,11 @@ import org.junit.Test
  * what runs here - no stale copy.
  *
  * Pinned semantics:
- * - per-thread reads: newest first by (timestamp, rowid) with the LIMIT applied
+ * - per-thread reads: newest first by rowid (#609) with the LIMIT applied
  *   BEFORE the caller's reverse (so a cap keeps the newest N, not the oldest);
  * - conversation list: preview identity is the latest INSERTED row
  *   (MAX(rowid)), list ordered by rowid DESC, unread = is_read = 0 count;
- * - rowid is the tiebreak for equal timestamps and stays stable on a same-id
+ * - rowid is the display order and stays stable on a same-id
  *   UPDATE (never DELETE+INSERT);
  * - startup reconcile sees only SIP_SIMPLE QUEUED/SENDING rows;
  * - merged-order seqs are AUTOINCREMENT (no reuse) and insert-if-absent.

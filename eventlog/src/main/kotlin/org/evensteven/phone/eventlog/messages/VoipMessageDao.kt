@@ -38,9 +38,8 @@ data class ConversationProjection(
  * foundation-owned replacement of the legacy raw-SQL adapter; every query
  * below keeps the legacy SQL's semantics exactly:
  *
- * - `ORDER BY timestamp_ms DESC, rowid DESC` is the #609 display order: wall
- *   time first, insert order (implicit rowid) as the tiebreak for equal
- *   millisecond stamps and for the LIMIT boundary.
+ * - `ORDER BY rowid DESC` is the #609 display order: insert order only, so a
+ *   wall-clock jump never reorders a thread; `timestamp_ms` is display-only.
  * - The conversation list joins each thread to its `MAX(rowid)` row, so the
  *   preview/last-message identity is the latest INSERTED row, not the
  *   wall-newest one, and lists `ORDER BY m.rowid DESC`.
@@ -65,14 +64,14 @@ interface VoipMessageDao {
     /** Newest first; the caller reverses for the oldest-first thread view. */
     @Query(
         "SELECT * FROM voip_messages WHERE thread_key = :threadKey " +
-            "ORDER BY timestamp_ms DESC, rowid DESC LIMIT :limit"
+            "ORDER BY rowid DESC LIMIT :limit"
     )
     fun forThread(threadKey: String, limit: Int): List<VoipMessageRow>
 
     /** Newest first, bounded; the caller reverses (provider send reconciliation). */
     @Query(
         "SELECT * FROM voip_messages WHERE account_id = :accountId AND status = :status " +
-            "ORDER BY timestamp_ms DESC, rowid DESC LIMIT :limit"
+            "ORDER BY rowid DESC LIMIT :limit"
     )
     fun byStatus(accountId: String, status: String, limit: Int): List<VoipMessageRow>
 

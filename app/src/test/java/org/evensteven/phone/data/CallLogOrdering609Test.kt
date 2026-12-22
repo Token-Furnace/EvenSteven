@@ -386,7 +386,7 @@ class CallLogOrdering609Test {
         // Last-message identity is the latest inserted row, not wall-newest.
         assertTrue(voipDaoSource.contains("MAX(rowid) AS max_rowid"))
         assertTrue(voipDaoSource.contains("ORDER BY m.rowid DESC"))
-        // Display order keeps the rowid tiebreak for equal timestamps.
-        assertTrue(voipDaoSource.contains("ORDER BY timestamp_ms DESC, rowid DESC"))
+        // Display order is insertion order; wall time never reorders.
+        assertTrue(voipDaoSource.contains("ORDER BY rowid DESC LIMIT :limit"))
     }
 }
