@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">La cuenta SIP seleccionada ya no existe. Sin desvío a SIM.</string>
     <string name="route_err_sip_disabled">La cuenta SIP «%1$s» está desactivada. Sin desvío a SIM.</string>
     <string name="route_err_sip_offline">La cuenta SIP «%1$s» no está en línea (%2$s). Llamada cancelada — NO usará SIM.</string>
+    <string name="msg_err_sip_missing">La cuenta SIP seleccionada ya no existe. No se envió el mensaje.</string>
+    <string name="msg_err_sip_disabled">La cuenta SIP «%1$s» está desactivada. No se envió el mensaje.</string>
+    <string name="msg_err_sip_offline">La cuenta SIP «%1$s» no está en línea (%2$s). No se envió el mensaje.</string>
+    <string name="msg_err_sip_engine">El motor SIP no pudo enviar el mensaje.</string>
     <string name="route_err_sip_busy">Ya hay una llamada SIP activa.</string>
     <string name="route_err_sip_engine">El motor SIP no pudo iniciar la llamada. NO usará SIM.</string>
     <string name="route_err_sip_engine_unavailable">El motor SIP seleccionado no está disponible en esta compilación. Las llamadas SIP se cancelaron y NO pasarán a otro motor ni a la SIM.</string>

@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">Gewähltes SIP-Konto existiert nicht mehr. Kein Fallback auf SIM.</string>
     <string name="route_err_sip_disabled">SIP-Konto „%1$s“ ist deaktiviert. Kein Fallback auf SIM.</string>
     <string name="route_err_sip_offline">SIP-Konto „%1$s“ ist offline (%2$s). Anruf abgebrochen — KEIN Fallback auf SIM.</string>
+    <string name="msg_err_sip_missing">Gewähltes SIP-Konto existiert nicht mehr. Nachricht nicht gesendet.</string>
+    <string name="msg_err_sip_disabled">SIP-Konto „%1$s“ ist deaktiviert. Nachricht nicht gesendet.</string>
+    <string name="msg_err_sip_offline">SIP-Konto „%1$s“ ist offline (%2$s). Nachricht nicht gesendet.</string>
+    <string name="msg_err_sip_engine">SIP-Engine konnte die Nachricht nicht senden.</string>
     <string name="route_err_sip_busy">Es läuft bereits ein aktiver SIP-Anruf.</string>
     <string name="route_err_sip_engine">SIP-Engine konnte den Anruf nicht starten. KEIN Fallback auf SIM.</string>
     <string name="route_err_sip_engine_unavailable">Ausgewählte SIP-Engine ist in diesem Build nicht verfügbar. SIP-Anrufe wurden abgebrochen und werden NICHT auf eine andere Engine oder SIM zurückfallen.</string>

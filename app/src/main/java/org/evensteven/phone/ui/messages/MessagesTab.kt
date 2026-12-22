@@ -135,7 +135,7 @@ fun MessageThreadSheet(
 
     val regState = accountStatus?.state ?: RegistrationState.UNREGISTERED
     val offlineBanner = stringResource(
-        R.string.route_err_sip_offline,
+        R.string.msg_err_sip_offline,
         account?.effectiveLabel ?: "SIP",
         stringResource(registrationStateLabelRes(regState.labelKey))
     )
@@ -389,7 +389,7 @@ fun NewSipMessageDialog(
     val selectedLabel = accountOptions.firstOrNull { it.id == effectiveState.selectedAccountId }?.label
         ?: "SIP"
     val offlineWarning = stringResource(
-        R.string.route_err_sip_offline,
+        R.string.msg_err_sip_offline,
         selectedLabel,
         stringResource(registrationStateLabelRes(selectedRegState.labelKey))
     )

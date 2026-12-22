@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">所選 SIP 帳戶已不存在。已取消通話，不會轉用 SIM。</string>
     <string name="route_err_sip_disabled">SIP 帳戶「%1$s」已停用。已取消通話，不會轉用 SIM。</string>
     <string name="route_err_sip_offline">SIP 帳戶「%1$s」離線（%2$s）。已取消通話，絕不轉用 SIM。</string>
+    <string name="msg_err_sip_missing">所選 SIP 帳戶已不存在。訊息未傳送。</string>
+    <string name="msg_err_sip_disabled">SIP 帳戶「%1$s」已停用。訊息未傳送。</string>
+    <string name="msg_err_sip_offline">SIP 帳戶「%1$s」離線（%2$s）。訊息未傳送。</string>
+    <string name="msg_err_sip_engine">SIP 引擎無法傳送訊息。訊息未傳送。</string>
     <string name="route_err_sip_busy">已有另一個 SIP 通話進行中。</string>
     <string name="route_err_sip_engine">SIP 引擎未能撥出，不會轉用 SIM。</string>
     <string name="route_err_sip_engine_unavailable">所選 SIP 引擎在此版本中不可用。SIP 通話已取消，不會回退到其他引擎或 SIM 卡。</string>

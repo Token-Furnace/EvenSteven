@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">選択したSIPアカウントが見つかりません。SIMへフォールバックせず中止しました。</string>
     <string name="route_err_sip_disabled">SIPアカウント「%1$s」は無効です。SIMへフォールバックせず中止しました。</string>
     <string name="route_err_sip_offline">SIPアカウント「%1$s」はオフラインです（%2$s）。SIMへは切り替えず発信を中止しました。</string>
+    <string name="msg_err_sip_missing">選択したSIPアカウントが見つかりません。メッセージは送信されませんでした。</string>
+    <string name="msg_err_sip_disabled">SIPアカウント「%1$s」は無効です。メッセージは送信されませんでした。</string>
+    <string name="msg_err_sip_offline">SIPアカウント「%1$s」はオフラインです（%2$s）。メッセージは送信されませんでした。</string>
+    <string name="msg_err_sip_engine">SIPエンジンがメッセージを送信できませんでした。</string>
     <string name="route_err_sip_busy">別のSIP通話がすでに進行中です。</string>
     <string name="route_err_sip_engine">SIPエンジンが発信を開始できませんでした。SIMへフォールバックしません。</string>
     <string name="route_err_sip_engine_unavailable">選択したSIPエンジンはこのビルドでは利用できません。SIP通話はキャンセルされ、別のエンジンやSIMにフォールバックしません。</string>

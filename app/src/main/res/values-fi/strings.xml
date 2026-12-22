@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">Valittua SIP-tiliä ei enää ole. SIM-varareittiä ei käytetä.</string>
     <string name="route_err_sip_disabled">SIP-tili ”%1$s” on poistettu käytöstä. SIM-varareittiä ei käytetä.</string>
     <string name="route_err_sip_offline">SIP-tili ”%1$s” ei ole verkossa (%2$s). Puhelu peruttiin — EI vaihdu SIM-kortille.</string>
+    <string name="msg_err_sip_missing">Valittua SIP-tiliä ei enää ole. Viestiä ei lähetetty.</string>
+    <string name="msg_err_sip_disabled">SIP-tili ”%1$s” on poistettu käytöstä. Viestiä ei lähetetty.</string>
+    <string name="msg_err_sip_offline">SIP-tili ”%1$s” ei ole verkossa (%2$s). Viestiä ei lähetetty.</string>
+    <string name="msg_err_sip_engine">SIP-moottori ei voinut lähettää viestiä.</string>
     <string name="route_err_sip_busy">Toinen SIP-puhelu on jo käynnissä.</string>
     <string name="route_err_sip_engine">SIP-moottori ei voinut aloittaa puhelua. EI vaihdu SIM-kortille.</string>
     <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>

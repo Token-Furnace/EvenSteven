@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">حساب SIP المختار لم يعد موجوداً. لن يتم التحويل إلى SIM.</string>
     <string name="route_err_sip_disabled">حساب SIP «%1$s» معطّل. لن يتم التحويل إلى SIM.</string>
     <string name="route_err_sip_offline">حساب SIP «%1$s» غير متصل (%2$s). تم إلغاء المكالمة ولن تتحول إلى SIM.</string>
+    <string name="msg_err_sip_missing">حساب SIP المختار لم يعد موجوداً. لم تُرسل الرسالة.</string>
+    <string name="msg_err_sip_disabled">حساب SIP «%1$s» معطّل. لم تُرسل الرسالة.</string>
+    <string name="msg_err_sip_offline">حساب SIP «%1$s» غير متصل (%2$s). لم تُرسل الرسالة.</string>
+    <string name="msg_err_sip_engine">تعذّر على محرك SIP إرسال الرسالة. لم تُرسل الرسالة.</string>
     <string name="route_err_sip_busy">توجد مكالمة SIP نشطة بالفعل.</string>
     <string name="route_err_sip_engine">فشل محرك SIP في بدء المكالمة ولن يتحول إلى SIM.</string>
     <string name="route_err_sip_engine_unavailable">محرك SIP المحدد غير متوفر في هذا الإصدار. تم إلغاء مكالمات SIP ولن تتراجع إلى محرك آخر أو شريحة SIM.</string>

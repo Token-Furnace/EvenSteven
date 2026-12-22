@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">חשבון ה-SIP שנבחר אינו קיים עוד. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_disabled">חשבון ה-SIP ”%1$s“ מושבת. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_offline">חשבון ה-SIP ”%1$s“ אינו מחובר (%2$s). השיחה בוטלה ולא תעבור ל-SIM.</string>
+    <string name="msg_err_sip_missing">חשבון ה-SIP שנבחר אינו קיים עוד. ההודעה לא נשלחה.</string>
+    <string name="msg_err_sip_disabled">חשבון ה-SIP ”%1$s“ מושבת. ההודעה לא נשלחה.</string>
+    <string name="msg_err_sip_offline">חשבון ה-SIP ”%1$s“ אינו מחובר (%2$s). ההודעה לא נשלחה.</string>
+    <string name="msg_err_sip_engine">מנוע ה-SIP לא הצליח לשלוח את ההודעה.</string>
     <string name="route_err_sip_busy">קיימת כבר שיחת SIP פעילה.</string>
     <string name="route_err_sip_engine">מנוע ה-SIP נכשל בהוצאת השיחה. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_engine_unavailable">מנוע ה-SIP שנבחר אינו זמין בבנייה זו. שיחות SIP בוטלו ולא יעברו למנוע אחר או ל-SIM.</string>

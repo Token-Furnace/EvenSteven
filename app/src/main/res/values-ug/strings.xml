@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">تاللانغان SIP ھېساباتى مەۋجۇت ئەمەس. SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_sip_disabled">SIP ھېساباتى «%1$s» تاقالغان. SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_sip_offline">SIP ھېساباتى «%1$s» توردا ئەمەس (%2$s). بىكار قىلىندى — SIM غا ئۆتمەيدۇ.</string>
+    <string name="msg_err_sip_missing">تاللانغان SIP ھېساباتى مەۋجۇت ئەمەس. ئۇچۇر يوللانمىدى.</string>
+    <string name="msg_err_sip_disabled">SIP ھېساباتى «%1$s» تاقالغان. ئۇچۇر يوللانمىدى.</string>
+    <string name="msg_err_sip_offline">SIP ھېساباتى «%1$s» توردا ئەمەس (%2$s). ئۇچۇر يوللانمىدى.</string>
+    <string name="msg_err_sip_engine">SIP ماتورى ئۇچۇرنى يوللىيالمىدى.</string>
     <string name="route_err_sip_busy">ھازىر باشقا بىر SIP سۆزلىشىش داۋاملىشىۋاتىدۇ.</string>
     <string name="route_err_sip_engine">SIP ماتورى ئۇلىنالمىدى — SIM غا ئۆتمەيدۇ.</string>
     <string name="route_err_sip_engine_unavailable">تاللانغان SIP ماتورى بۇ بايراقتا بار ئەمەس. SIP تېلېفونلىرى بىكار قىلىندى ۋە باشقا ماتور ياكى SIM غا ئالماشتۇرۇلمايدۇ.</string>

@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">حساب SIP انتخاب‌شده دیگر وجود ندارد. به سیم‌کارت تغییر نمی‌یابد.</string>
     <string name="route_err_sip_disabled">حساب SIP «%1$s» غیرفعال است. به سیم‌کارت تغییر نمی‌یابد.</string>
     <string name="route_err_sip_offline">حساب SIP «%1$s» آنلاین نیست (%2$s). تماس لغو شد و روی SIM نمی‌رود.</string>
+    <string name="msg_err_sip_missing">حساب SIP انتخاب‌شده دیگر وجود ندارد. پیام ارسال نشد.</string>
+    <string name="msg_err_sip_disabled">حساب SIP «%1$s» غیرفعال است. پیام ارسال نشد.</string>
+    <string name="msg_err_sip_offline">حساب SIP «%1$s» آنلاین نیست (%2$s). پیام ارسال نشد.</string>
+    <string name="msg_err_sip_engine">موتور SIP نتوانست پیام را ارسال کند.</string>
     <string name="route_err_sip_busy">تماس SIP دیگری هم‌اکنون فعال است.</string>
     <string name="route_err_sip_engine">موتور SIP نتوانست تماس را برقرار کند و روی SIM نمی‌رود.</string>
     <string name="route_err_sip_engine_unavailable">موتور SIP انتخاب‌شده در این بیلد در دسترس نیست. تماس‌های SIP لغو شدند و به موتور یا سیم‌کارت دیگری برنمی‌گردند.</string>

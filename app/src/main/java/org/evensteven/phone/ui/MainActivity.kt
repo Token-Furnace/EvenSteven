@@ -1184,6 +1184,7 @@ private fun EvenStevenMainScreen(
             BoxWithConstraints {
                 val compactNav = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
                 val labelMaxLines = if (compactNav) 2 else 1
+                NavLabelFontScale {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
@@ -1223,6 +1224,7 @@ private fun EvenStevenMainScreen(
                         },
                         label = { Text(stringResource(R.string.tab_messages), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
+                }
                 }
             }
         }

@@ -1858,10 +1858,10 @@ class UnifiedCallCoordinator(
         )) {
             SipCallGuards.MessageAccountGate.Ok -> Unit
             SipCallGuards.MessageAccountGate.Missing -> return VoipMessageSendResult.Failed(
-                appContext.getString(R.string.route_err_sip_missing)
+                appContext.getString(R.string.msg_err_sip_missing)
             )
             SipCallGuards.MessageAccountGate.Disabled -> return VoipMessageSendResult.Failed(
-                appContext.getString(R.string.route_err_sip_disabled, account!!.effectiveLabel)
+                appContext.getString(R.string.msg_err_sip_disabled, account!!.effectiveLabel)
             )
             is SipCallGuards.MessageAccountGate.NotOnline -> {
                 val stateLabel = appContext.getString(registrationStateLabelRes(gate.state.labelKey))
@@ -1873,7 +1873,7 @@ class UnifiedCallCoordinator(
                     }
                 } else ""
                 return VoipMessageSendResult.Failed(
-                    appContext.getString(R.string.route_err_sip_offline, account!!.effectiveLabel, "$stateLabel$detailSuffix")
+                    appContext.getString(R.string.msg_err_sip_offline, account!!.effectiveLabel, "$stateLabel$detailSuffix")
                 )
             }
         }
@@ -1889,7 +1889,7 @@ class UnifiedCallCoordinator(
         }
 
         val eng = ensureEngine()
-            ?: return VoipMessageSendResult.Failed(engineInitError ?: appContext.getString(R.string.route_err_sip_engine))
+            ?: return VoipMessageSendResult.Failed(engineInitError ?: appContext.getString(R.string.msg_err_sip_engine))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
         val canonicalThreadKey = VoipMessageRepository.threadKeyOf(accountId, canonicalRemote, usableAccount.domain)
         val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)
@@ -1908,7 +1908,7 @@ class UnifiedCallCoordinator(
             VoipMessageSendResult.Dispatched(msgId, canonicalThreadKey)
         } else {
             val stateLabel = appContext.getString(registrationStateLabelRes(registeredStatus.state.labelKey))
-            val err = appContext.getString(R.string.route_err_sip_offline, usableAccount.effectiveLabel, stateLabel)
+            val err = appContext.getString(R.string.msg_err_sip_offline, usableAccount.effectiveLabel, stateLabel)
             voipMessageRepository?.recordOutgoing(
                 accountId = accountId,
                 remoteAddress = canonicalRemote,

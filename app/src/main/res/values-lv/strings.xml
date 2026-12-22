@@ -79,6 +79,10 @@
     <string name="route_err_sip_missing">Izvēlētais SIP konts vairs neeksistē. Pārslēgšanās uz SIM ir bloķēta.</string>
     <string name="route_err_sip_disabled">SIP konts «%1$s» ir atspējots. Pārslēgšanās uz SIM ir bloķēta.</string>
     <string name="route_err_sip_offline">SIP konts «%1$s» ir bezsaistē (%2$s). Zvans atcelts — NETIKS izmantota SIM.</string>
+    <string name="msg_err_sip_missing">Izvēlētais SIP konts vairs neeksistē. Ziņa netika nosūtīta.</string>
+    <string name="msg_err_sip_disabled">SIP konts «%1$s» ir atspējots. Ziņa netika nosūtīta.</string>
+    <string name="msg_err_sip_offline">SIP konts «%1$s» ir bezsaistē (%2$s). Ziņa netika nosūtīta.</string>
+    <string name="msg_err_sip_engine">SIP dzinējs nevarēja nosūtīt ziņu.</string>
     <string name="route_err_sip_busy">Jau notiek cits aktīvs SIP zvans.</string>
     <string name="route_err_sip_engine">SIP dzinējam neizdevās sākt zvanu. NETIKS izmantota SIM.</string>
     <string name="route_err_sip_engine_unavailable">Izvēlētais SIP dzinējs nav pieejams šajā versijā. SIP zvani tika atcelti un netiks novirzīti uz citu dzinēju vai SIM.</string>

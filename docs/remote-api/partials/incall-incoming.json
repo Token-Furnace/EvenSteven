@@ -3582,6 +3582,35 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:704; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
+      "id": "route_error_sip_offline",
+      "parent": "route_error_dialog",
+      "kind": "error_text",
+      "role": "strict_route_error_sip_offline",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.route_err_sip_offline",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: RouteError.SipAccountDisabled(accountLabel) is reported",
+        "value: message formatted by UnifiedCallCoordinator.formatRouteError or the placement path"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1094",
+      "dataSource": "Coordinator route error for an offline SIP account",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1094",
+      "enginePaths": {
+        "baresip": "SIP account disabled",
+        "linphone": "SIP account disabled",
+        "parity": "sip-only",
+        "parityNote": "SIP-only"
+      },
+      "conditions": "Shown when a SIP call is refused because the chosen account is not online.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1094"
+    },
+    {
       "id": "route_error_invalid_sip_target",
       "parent": "route_error_dialog",
       "kind": "error_text",
