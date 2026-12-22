@@ -614,10 +614,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             // of via a version bump (see assignMergedConversationSeqs).
             db.execSQL(CONVERSATION_SEQ_SCHEMA)
             // #609: rowid-primary ordering (queryMessages / refreshConversations)
-            // is served by (thread_key, rowid); wall ts index kept for any
-            // wall-filtered queries. IF NOT EXISTS, no schema change, so
-            // DB_VERSION is unchanged (onUpgrade stays a no-op).
-            db.execSQL("CREATE INDEX IF NOT EXISTS idx_voip_msg_thread_rowid ON $TABLE_MESSAGES(thread_key, rowid)")
+            // is served by this index: SQLite ends every index with the rowid by itself
+            // and refuses it as a named column ("no such column: rowid"), which crashed
+            // fresh installs. The wall ts index stays for wall-filtered queries. IF NOT
+            // EXISTS, no schema change, so DB_VERSION is unchanged (onUpgrade stays a no-op).
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_voip_msg_thread ON $TABLE_MESSAGES(thread_key)")
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
