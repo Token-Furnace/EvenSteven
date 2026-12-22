@@ -98,6 +98,7 @@ class CellularCallManager(
     )
     private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var postedChannelId: String? = null
+    private var quietIncoming = false
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
@@ -1298,7 +1299,13 @@ class CellularCallManager(
         )
 
         val isIncoming = info.phase == CallPhase.INCOMING
-        val headsUp = useHeadsUpCallChannel(isIncoming, IncomingCallUiVisibility.visible.value)
+        // A banner raised again while the display is off or locked would fire the
+        // full-screen intent and reopen the screen the user just left: stay quiet.
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val keepQuiet = quietIncoming && (isKeyguardLocked || pm?.isInteractive == false)
+        val headsUp = !keepQuiet &&
+            useHeadsUpCallChannel(isIncoming, IncomingCallUiVisibility.visible.value)
+        quietIncoming = isIncoming && !headsUp
         val channelId = if (headsUp) CHANNEL_CELL_INCOMING else CHANNEL_CELL_ONGOING
         // #967: a banner already on screen only goes away when the notification
         // is removed, so cancel before moving it to another channel.
@@ -1412,18 +1419,16 @@ class CellularCallManager(
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(CELLULAR_NOTIFICATION_ID)
         postedChannelId = null
+        quietIncoming = false
     }
 
     /**
      * #967: move a ringing call's notification between channels when the call
-     * screen appears or goes away. A screen that went away because the display
-     * turned off is left alone, so the full-screen intent does not wake it again.
+     * screen appears or goes away.
      */
-    private fun onCallScreenVisibility(visible: Boolean) {
+    private fun onCallScreenVisibility(@Suppress("UNUSED_PARAMETER") visible: Boolean) {
         val info = _snapshot.value.primary ?: return
         if (info.phase != CallPhase.INCOMING) return
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        if (!visible && pm?.isInteractive == false) return
         postCellularNotification(info)
     }
 
