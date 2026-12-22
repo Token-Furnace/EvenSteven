@@ -405,6 +405,8 @@ private fun EvenStevenMainScreen(
     // Hoisted scroll states preserve smooth scroll position across tab switches
     val favoritesGridState = rememberLazyGridState()
     val recentsListState = rememberLazyListState()
+    // Lives as long as recentsListState, so a call that arrives on another tab is noticed (#837)
+    val recentsPreviousNewestKey = remember { mutableStateOf<String?>(null) }
     val contactsListState = rememberLazyListState()
     val messagesListState = rememberLazyListState()
 
@@ -1249,6 +1251,7 @@ private fun EvenStevenMainScreen(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
                     listState = recentsListState,
+                    previousNewestKey = recentsPreviousNewestKey,
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
                     multiLine = availableLines.sims.size + availableLines.enabledSips.size > 1,

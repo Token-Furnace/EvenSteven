@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -61,13 +62,15 @@ class RecentsListScrollTest {
     @Composable
     private fun recentsContent(
         logsState: MutableState<List<UnifiedCallRecord>>,
-        listState: LazyListState
+        listState: LazyListState,
+        previousNewestKey: MutableState<String?> = remember { mutableStateOf(null) }
     ) {
         MaterialTheme {
             RecentsTab(
                 logs = logsState.value,
                 hasVisibleSipLogs = false,
                 listState = listState,
+                previousNewestKey = previousNewestKey,
                 filter = RecentsFilter.ALL,
                 selectedKeys = emptySet(),
                 multiLine = false,
@@ -179,5 +182,58 @@ class RecentsListScrollTest {
             "expected preserved position at ${firstVisibleBefore + 1}, was ${listState.firstVisibleItemIndex}"
         }
         composeRule.onNodeWithText("Person 15").assertIsDisplayed()
+    }
+
+    /**
+     * Tab switch as MainActivity does it: RecentsTab leaves composition while the
+     * list state and the previous newest key stay with the host. Returns the list
+     * state after a call arrived on the other tab and the user came back.
+     */
+    private fun callArrivesOnOtherTab(scrollTo: Int): LazyListState {
+        val listState = LazyListState()
+        val initialLogs = overflowLogs()
+        val logsState = mutableStateOf(initialLogs)
+        val onRecents = mutableStateOf(true)
+        composeRule.setContent {
+            val previousNewestKey = remember { mutableStateOf<String?>(null) }
+            if (onRecents.value) recentsContent(logsState, listState, previousNewestKey)
+        }
+        composeRule.waitForIdle()
+        if (scrollTo > 0) {
+            runBlocking { listState.scrollToItem(scrollTo) }
+            composeRule.waitForIdle()
+        }
+
+        composeRule.runOnIdle { onRecents.value = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            logsState.value = listOf(
+                record("call_new", "New Person", "+155599999", 1_700_000_000_000L + 60_000)
+            ) + initialLogs
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { onRecents.value = true }
+        composeRule.waitForIdle()
+        return listState
+    }
+
+    @Test
+    fun atTop_callArrivesOnOtherTab_newRowVisibleOnReturn() {
+        val listState = callArrivesOnOtherTab(scrollTo = 0)
+
+        composeRule.onNodeWithText("New Person").assertIsDisplayed()
+        assert(listState.firstVisibleItemIndex == 0) {
+            "expected new row at top, firstVisible=${listState.firstVisibleItemIndex}"
+        }
+    }
+
+    @Test
+    fun scrolledDown_callArrivesOnOtherTab_preservesScrollPosition() {
+        val listState = callArrivesOnOtherTab(scrollTo = 15)
+
+        composeRule.onNodeWithText("Person 15").assertIsDisplayed()
+        assert(listState.firstVisibleItemIndex == 16) {
+            "expected preserved position at 16, was ${listState.firstVisibleItemIndex}"
+        }
     }
 }
