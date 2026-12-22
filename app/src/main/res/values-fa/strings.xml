@@ -541,6 +541,8 @@
     <string name="messages_mms_picture_not_sent">ارسال تصویر ناموفق بود</string>
     <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>
+    <string name="messages_unreadable_sender">فرستنده ناشناس</string>
+    <string name="messages_unreadable_body">یک پیامک رسید اما خوانده نشد. شاید هنوز در وب‌سایت ارائه‌دهنده شما دیده شود.</string>
     <string name="messages_mms_picture_not_downloaded">پیام تصویری دانلود نشد</string>
     <string name="messages_mms_picture_description">تصویر %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">پیوست</string>

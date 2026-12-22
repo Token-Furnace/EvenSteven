@@ -63,7 +63,7 @@ class MailboxCompositePortTest {
         }
 
         override fun status(clientRef: String): VoipMessageStatus? = statuses[clientRef]
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) {
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) {
             statuses[clientRef] = status
         }
 

@@ -26,7 +26,7 @@
     },
     {
       "area": "messages",
-      "entries": 67
+      "entries": 68
     },
     {
       "area": "notifications-onboarding-screening",
@@ -34,7 +34,7 @@
     },
     {
       "area": "settings-accounts-network",
-      "entries": 89
+      "entries": 90
     },
     {
       "area": "settings-main",
@@ -45,7 +45,7 @@
       "entries": 8
     }
   ],
-  "entryCount": 692,
+  "entryCount": 694,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -11159,6 +11159,37 @@
       "area": "messages"
     },
     {
+      "id": "messages_unreadable_notice",
+      "parent": "messages_tab",
+      "kind": "list_item",
+      "role": "ListItem",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_unreadable_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceSender": "R.string.messages_unreadable_sender"
+      },
+      "states": [
+        "read",
+        "unread"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:484",
+      "dataSource": "ProviderIncoming.unreadable",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/NtfyMailboxPort.kt:181",
+      "enginePaths": {
+        "baresip": "none (provider mailbox)",
+        "linphone": "none (provider mailbox)",
+        "parity": "engine-neutral",
+        "parityNote": "no engine effect"
+      },
+      "conditions": "A mailbox entry whose content is gone, too large or not on the mailbox server (#925).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:484",
+      "area": "messages"
+    },
+    {
       "id": "messages_thread_call_button",
       "parent": "messages_thread_header",
       "kind": "icon_button",
@@ -19805,6 +19836,35 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:150",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:130,376",
       "area": "settings-main"
+    },
+    {
+      "id": "mailbox_copy_button",
+      "parent": "settings_tab",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.ts_embedded_copy",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:87",
+      "dataSource": "stored mailbox topic address",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:87",
+      "enginePaths": {
+        "baresip": "none (provider mailbox)",
+        "linphone": "none (provider mailbox)",
+        "parity": "engine-neutral",
+        "parityNote": "no engine effect"
+      },
+      "conditions": "Only when the line has a mailbox address; copies it.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:87",
+      "area": "settings-accounts-network"
     },
     {
       "id": "settings_sip_account_video_checkbox",

@@ -32,6 +32,8 @@ class ProviderMessageService(
     private val domainOf: (accountId: String) -> String,
     /** This phone's own push address, empty without push. The sources are told again whenever it changes. */
     private val wakeEndpoint: () -> String,
+    /** Sender name and text shown for a message that arrived but can never be read. */
+    private val unreadableNotice: () -> Pair<String, String>,
     private val onIncoming: (VoipMessage) -> Unit,
     private val log: (String) -> Unit,
 ) {
@@ -203,17 +205,18 @@ class ProviderMessageService(
             val id = incomingId(accountId, message.providerId)
             if (repository.getMessage(id) != null) return false
             val bare = VoipMessageRepository.canonicalizeRemoteAddress(message.peer, domainOf(accountId))
+            val notice = if (message.unreadable) unreadableNotice() else null
             // The index first: a message must never show without its pending picture.
             media.add(id, accountId, message.media)
             repository.recordIncoming(
                 accountId = accountId,
                 remoteAddress = NanpNumber.sameContact(bare, repository.remoteAddresses(accountId)),
-                remoteDisplayName = message.peer,
-                body = message.text,
+                remoteDisplayName = notice?.first ?: message.peer,
+                body = notice?.second ?: message.text,
                 transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
                 externalId = id,
                 timestampMs = message.timestampMs,
-                isRead = firstSync,
+                isRead = firstSync && !message.unreadable,
             )
             return true
         }

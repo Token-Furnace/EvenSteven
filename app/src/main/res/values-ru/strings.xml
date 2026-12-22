@@ -568,6 +568,8 @@
     <string name="messages_mms_picture_not_sent">Не удалось отправить фото</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
+    <string name="messages_unreadable_sender">Неизвестный отправитель</string>
+    <string name="messages_unreadable_body">Пришло текстовое сообщение, но его не удалось прочитать. Возможно, оно ещё есть на сайте вашего оператора.</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>
     <string name="messages_mms_picture_description">Фото %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Вложение</string>

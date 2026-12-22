@@ -41,6 +41,8 @@ data class ProviderIncoming(
     val timestampMs: Long,
     val text: String,
     val media: List<ProviderMediaRef>,
+    /** A text arrived but can never be read; [text] is empty and the user must be told. */
+    val unreadable: Boolean = false,
 )
 
 enum class ProviderStatus { PENDING, ACCEPTED, DELIVERED, REFUSED, UNKNOWN }

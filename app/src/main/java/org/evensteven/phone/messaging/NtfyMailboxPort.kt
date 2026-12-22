@@ -2,27 +2,49 @@ package org.evensteven.phone.messaging
 
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
 
-/** The only I/O of [NtfyMailboxPort]: one GET, at most [maxBytes] bytes; null on any failure, redirect or non-200. */
+/** What one GET of the mailbox gave. */
+sealed class MailboxAnswer {
+    class Whole(val bytes: ByteArray) : MailboxAnswer()
+
+    /** The start of an answer: it is longer than allowed ([overLimit]) or the connection broke off. */
+    class Partial(val bytes: ByteArray, val overLimit: Boolean) : MailboxAnswer()
+
+    /** Nothing usable; [status] is the HTTP status, null when the server did not answer. */
+    class Failed(val status: Int?) : MailboxAnswer()
+}
+
+/** The only I/O of [NtfyMailboxPort]: one GET, at most [maxBytes] bytes. */
 interface MailboxHttp {
+    /** The whole answer; null on any failure, redirect, non-200 or longer answer. */
     fun get(url: String, maxBytes: Int): ByteArray?
+
+    /** The same GET, telling the failures apart and keeping what arrived of a long or broken answer. */
+    fun read(url: String, maxBytes: Int): MailboxAnswer =
+        get(url, maxBytes)?.let { MailboxAnswer.Whole(it) } ?: MailboxAnswer.Failed(null)
 }
 
 /** Default JVM implementation: HTTPS only (plain HTTP only to this device for tests), redirects off, bounded read. */
 object UrlConnectionMailboxHttp : MailboxHttp {
     private val LOCAL_TEST_HOSTS = setOf("127.0.0.1", "localhost")
 
-    override fun get(url: String, maxBytes: Int): ByteArray? {
-        if (maxBytes <= 0) return null
-        if (url.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return null
-        val uri = runCatching { URI(url) }.getOrNull() ?: return null
+    override fun get(url: String, maxBytes: Int): ByteArray? = (request(url, maxBytes, keepStart = false) as? MailboxAnswer.Whole)?.bytes
+
+    override fun read(url: String, maxBytes: Int): MailboxAnswer = request(url, maxBytes, keepStart = true)
+
+    private fun request(url: String, maxBytes: Int, keepStart: Boolean): MailboxAnswer {
+        val refused = MailboxAnswer.Failed(null)
+        if (maxBytes <= 0) return refused
+        if (url.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return refused
+        val uri = runCatching { URI(url) }.getOrNull() ?: return refused
         val safe = uri.scheme?.equals("https", ignoreCase = true) == true ||
             (uri.scheme?.equals("http", ignoreCase = true) == true && uri.host in LOCAL_TEST_HOSTS)
-        if (!safe || uri.host.isNullOrBlank() || uri.rawUserInfo != null) return null
+        if (!safe || uri.host.isNullOrBlank() || uri.rawUserInfo != null) return refused
         var connection: HttpURLConnection? = null
         return try {
             connection = uri.toURL().openConnection() as HttpURLConnection
@@ -33,24 +55,34 @@ object UrlConnectionMailboxHttp : MailboxHttp {
             connection.requestMethod = "GET"
             connection.setRequestProperty("User-Agent", "EvenSteven/1.2")
             val code = connection.responseCode
-            if (code != 200) return null
-            if (connection.contentLengthLong > maxBytes) return null
-            connection.inputStream.use { readAtMost(it, maxBytes) }
+            if (code != 200) return MailboxAnswer.Failed(code)
+            val announced = connection.contentLengthLong
+            if (!keepStart && announced > maxBytes) return refused
+            connection.inputStream.use { readAtMost(it, maxBytes, announced) }
         } catch (_: Throwable) {
-            null
+            refused
         } finally {
             runCatching { connection?.disconnect() }
         }
     }
 
-    private fun readAtMost(stream: InputStream, limit: Int): ByteArray? {
+    private fun readAtMost(stream: InputStream, limit: Int, announced: Long): MailboxAnswer {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8_192)
         while (true) {
-            val n = stream.read(buffer)
-            if (n < 0) return out.toByteArray()
-            if (out.size() + n > limit) return null
-            out.write(buffer, 0, n)
+            val n = try {
+                stream.read(buffer)
+            } catch (_: IOException) {
+                return MailboxAnswer.Partial(out.toByteArray(), overLimit = false)
+            }
+            if (n < 0) {
+                // Some HTTP stacks report a connection closed too early as a normal end.
+                return if (out.size() < announced) MailboxAnswer.Partial(out.toByteArray(), overLimit = false)
+                else MailboxAnswer.Whole(out.toByteArray())
+            }
+            val room = limit - out.size()
+            out.write(buffer, 0, minOf(n, room))
+            if (n > room) return MailboxAnswer.Partial(out.toByteArray(), overLimit = true)
         }
     }
 }
@@ -61,11 +93,17 @@ object UrlConnectionMailboxHttp : MailboxHttp {
  * polls it with `since=`, fetches over-long bodies from the same ntfy server
  * only, checks each body with [VoipMsWebhook] and fetches pictures from
  * voip.ms. It never sends. Blocking: off-main-thread only.
+ *
+ * No text may be lost silently (#925): the cursor passes an entry only when
+ * its text is in the page, when it can never be read (the page then carries
+ * an [ProviderIncoming.unreadable] entry for it), or when [VoipMsWebhook]
+ * rejects it, which is only counted.
  */
 class NtfyMailboxPort(
     private val topicUrl: String,
     private val lineNumber: String,
     private val http: MailboxHttp = UrlConnectionMailboxHttp,
+    private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : ProviderMessagePort {
     private val topic: URI
     private val base: String
@@ -82,16 +120,18 @@ class NtfyMailboxPort(
     override fun fetch(cursor: String): ProviderFetch {
         val since = if (cursor.isEmpty()) "all" else URLEncoder.encode(cursor, "UTF-8")
         val url = "$base/json?poll=1&since=$since"
-        val page = try {
-            http.get(url, MAX_PAGE_BYTES)
-        } catch (_: Throwable) {
-            null
-        } ?: return ProviderFetch.Unavailable("mailbox_unreachable")
+        val answer = read(url, MAX_PAGE_BYTES)
+        val page = when (answer) {
+            is MailboxAnswer.Whole -> String(answer.bytes, Charsets.UTF_8)
+            // The last line may be cut: only entries with their line end count.
+            is MailboxAnswer.Partial -> String(answer.bytes, Charsets.UTF_8).substringBeforeLast('\n', "")
+            is MailboxAnswer.Failed -> return ProviderFetch.Unavailable("mailbox_unreachable")
+        }
 
         val incoming = mutableListOf<ProviderIncoming>()
         val seen = HashSet<String>()
         var lastId = cursor
-        for (rawLine in String(page, Charsets.UTF_8).split('\n')) {
+        for (rawLine in page.split('\n')) {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
             val entry = runCatching { JSONObject(line) }.getOrNull()
@@ -101,8 +141,23 @@ class NtfyMailboxPort(
             }
             if (entry.opt("event") != "message") continue
             val id = entry.opt("id") as? String
+            val body = when (val read = bodyOf(entry)) {
+                is Body.Content -> read.text
+                Body.None -> null
+                Body.Unreadable -> {
+                    incoming += unreadable(entry, id ?: "line-${line.hashCode()}")
+                    null
+                }
+                // The cursor stays before this entry and the next sync tries again. A page, not
+                // Unavailable: that would hold back the pictures of the texts already stored and
+                // keep a first sync open, whose later texts are stored as read without a notice.
+                Body.Later -> {
+                    count("attachment_unreachable")
+                    return ProviderFetch.Page(incoming, emptyList(), lastId, more = false)
+                }
+            }
             if (!id.isNullOrEmpty()) lastId = id
-            val body = bodyOf(entry) ?: continue
+            if (body == null) continue
             when (val result = VoipMsWebhook.check(body, lineNumber)) {
                 is VoipMsWebhook.Result.Accepted -> {
                     if (seen.add(result.incoming.providerId)) incoming += result.incoming else count("duplicate")
@@ -110,8 +165,27 @@ class NtfyMailboxPort(
                 is VoipMsWebhook.Result.Rejected -> count("rejected_" + result.reason.name.lowercase())
             }
         }
-        return ProviderFetch.Page(incoming, emptyList(), lastId, more = false)
+        val more = answer is MailboxAnswer.Partial
+        // Not an empty page: the sync would take that for the end of the mailbox.
+        if (more && lastId == cursor) return ProviderFetch.Unavailable("mailbox_unreachable")
+        return ProviderFetch.Page(incoming, emptyList(), lastId, more)
     }
+
+    private fun read(url: String, maxBytes: Int): MailboxAnswer = try {
+        http.read(url, maxBytes)
+    } catch (_: Throwable) {
+        MailboxAnswer.Failed(null)
+    }
+
+    /** Stands for a text whose content is gone. The sender was in that content, so it is unknown. */
+    private fun unreadable(entry: JSONObject, id: String) = ProviderIncoming(
+        providerId = "mailbox-unreadable:$id",
+        peer = UNREADABLE_PEER,
+        timestampMs = (secondsOf(entry, "time") ?: nowSeconds()) * 1000,
+        text = String(),
+        media = emptyList(),
+        unreadable = true,
+    )
 
     override fun media(ref: String): ByteArray? {
         if (!VoipMsWebhook.isAllowedMediaUrl(ref)) return null
@@ -130,51 +204,56 @@ class NtfyMailboxPort(
     /** Counts of skipped mailbox items by fixed reason; never message content. */
     fun skipCounts(): Map<String, Int> = synchronized(skipCounts) { skipCounts.toMap() }
 
-    private fun bodyOf(entry: JSONObject): String? {
-        val attachment = entry.opt("attachment")
-        if (attachment != null && attachment != JSONObject.NULL) {
-            if (attachment !is JSONObject) {
-                count("attachment_invalid")
-                return null
-            }
-            val url = attachment.opt("url") as? String
-            if (url == null) {
-                count("attachment_invalid")
-                return null
-            }
-            val size = (attachment.opt("size") as? Number)?.toString()?.toLongOrNull()
-            if (size == null || size < 0) {
-                count("attachment_invalid")
-                return null
-            }
-            if (size > MAX_ATTACHMENT_BYTES) {
-                count("attachment_too_large")
-                return null
-            }
-            if (!sameServer(url)) {
-                count("attachment_foreign")
-                return null
-            }
-            val bytes = try {
-                http.get(url, MAX_ATTACHMENT_BYTES)
-            } catch (_: Throwable) {
-                null
-            }
-            if (bytes == null) {
-                count("attachment_unreachable")
-                return null
-            }
-            if (bytes.size > MAX_ATTACHMENT_BYTES) {
-                count("attachment_too_large")
-                return null
-            }
-            return String(bytes, Charsets.UTF_8)
-        }
-        val message = entry.opt("message")
-        if (message is String) return message
-        count("message_missing")
-        return null
+    private sealed class Body {
+        class Content(val text: String) : Body()
+        object None : Body()
+        object Unreadable : Body()
+        object Later : Body()
     }
+
+    private fun bodyOf(entry: JSONObject): Body {
+        val attachment = entry.opt("attachment")
+        if (attachment == null || attachment == JSONObject.NULL) {
+            val message = entry.opt("message")
+            if (message is String) return Body.Content(message)
+            count("message_missing")
+            return Body.None
+        }
+        val url = (attachment as? JSONObject)?.opt("url") as? String
+        val size = ((attachment as? JSONObject)?.opt("size") as? Number)?.toString()?.toLongOrNull()
+        if (attachment !is JSONObject || url == null || size == null || size < 0) return unreadable("attachment_invalid")
+        if (size > MAX_ATTACHMENT_BYTES) return unreadable("attachment_too_large")
+        if (!sameServer(url)) return unreadable("attachment_foreign")
+        return when (val answer = read(url, MAX_ATTACHMENT_BYTES)) {
+            is MailboxAnswer.Whole ->
+                if (answer.bytes.size > MAX_ATTACHMENT_BYTES) unreadable("attachment_too_large")
+                else Body.Content(String(answer.bytes, Charsets.UTF_8))
+            is MailboxAnswer.Partial ->
+                if (answer.overLimit) unreadable("attachment_too_large") else laterOrGone(entry, attachment)
+            is MailboxAnswer.Failed ->
+                if (answer.status in GONE_STATUSES) unreadable("attachment_gone") else laterOrGone(entry, attachment)
+        }
+    }
+
+    private fun unreadable(reason: String): Body {
+        count(reason)
+        return Body.Unreadable
+    }
+
+    /**
+     * ntfy keeps an attachment (3 hours by default) for a shorter time than
+     * the entry (12 hours). Once the attachment must be gone, waiting longer
+     * would only hold back later texts until the server drops this entry too,
+     * and then nobody would learn about it.
+     */
+    private fun laterOrGone(entry: JSONObject, attachment: JSONObject): Body {
+        val expires = secondsOf(attachment, "expires")
+            ?: secondsOf(entry, "time")?.plus(DEFAULT_ATTACHMENT_SECONDS)
+            ?: return Body.Later
+        return if (nowSeconds() > expires + ATTACHMENT_GRACE_SECONDS) unreadable("attachment_gone") else Body.Later
+    }
+
+    private fun secondsOf(from: JSONObject, key: String): Long? = (from.opt(key) as? Number)?.toLong()?.takeIf { it > 0 }
 
     private fun sameServer(url: String): Boolean {
         if (url.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return false
@@ -217,6 +296,13 @@ class NtfyMailboxPort(
         /** One received picture; the same limit as RelayMessagePort, not the 1.2 MB limit for sending. */
         const val MAX_INCOMING_MEDIA_BYTES = 8_000_000
         const val MAX_ATTACHMENT_BYTES = VoipMsWebhook.MAX_BODY_BYTES
+        /** Extra time after the announced end, for a phone clock that is somewhat ahead. */
+        const val ATTACHMENT_GRACE_SECONDS = 3_600L
+        private const val DEFAULT_ATTACHMENT_SECONDS = 3 * 3_600L
+        /** Not a phone number, so nothing can be sent to it. */
+        const val UNREADABLE_PEER = "mailbox"
+        /** Expired or not allowed; every other failure may pass. */
+        private val GONE_STATUSES = setOf(401, 403, 404, 410)
         private val LOCAL_TEST_HOSTS = setOf("127.0.0.1", "localhost")
     }
 }

@@ -480,6 +480,9 @@ class EvenStevenApp : Application() {
                     ?.let(::RelayMessagePort)
             },
             domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
+            unreadableNotice = {
+                getString(R.string.messages_unreadable_sender) to getString(R.string.messages_unreadable_body)
+            },
             onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
             log = { line -> Log.i(TAG, line) },
         )

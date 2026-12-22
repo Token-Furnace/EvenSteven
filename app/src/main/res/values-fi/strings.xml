@@ -541,6 +541,8 @@
     <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
     <string name="messages_mms_picture_unavailable">Kuva ei ole käytettävissä</string>
     <string name="messages_mms_picture_message">Kuvaviesti</string>
+    <string name="messages_unreadable_sender">Tuntematon lähettäjä</string>
+    <string name="messages_unreadable_body">Tekstiviesti saapui, mutta sitä ei voitu lukea. Se saattaa vielä näkyä palveluntarjoajan verkkosivustolla.</string>
     <string name="messages_mms_picture_not_downloaded">Kuvaa ei ladattu</string>
     <string name="messages_mms_picture_description">Kuva %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Liite</string>

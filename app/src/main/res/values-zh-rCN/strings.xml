@@ -534,6 +534,8 @@
     <string name="messages_mms_picture_not_sent">图片发送失败</string>
     <string name="messages_mms_picture_unavailable">图片不可用</string>
     <string name="messages_mms_picture_message">图片消息</string>
+    <string name="messages_unreadable_sender">未知发件人</string>
+    <string name="messages_unreadable_body">收到一条短信，但无法读取。您或许仍可在服务商网站上查看。</string>
     <string name="messages_mms_picture_not_downloaded">图片消息未下载</string>
     <string name="messages_mms_picture_description">图片 %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">附件</string>

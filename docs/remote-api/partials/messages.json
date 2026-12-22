@@ -2011,6 +2011,36 @@
       },
       "conditions": "Shown only for carrier SMS conversations that are not blocked; launches system photo picker and sends MMS picture.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:253"
+    },
+    {
+      "id": "messages_unreadable_notice",
+      "parent": "messages_tab",
+      "kind": "list_item",
+      "role": "ListItem",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_unreadable_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceSender": "R.string.messages_unreadable_sender"
+      },
+      "states": [
+        "read",
+        "unread"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:484",
+      "dataSource": "ProviderIncoming.unreadable",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/NtfyMailboxPort.kt:181",
+      "enginePaths": {
+        "baresip": "none (provider mailbox)",
+        "linphone": "none (provider mailbox)",
+        "parity": "engine-neutral",
+        "parityNote": "no engine effect"
+      },
+      "conditions": "A mailbox entry whose content is gone, too large or not on the mailbox server (#925).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:484"
     }
   ]
 }

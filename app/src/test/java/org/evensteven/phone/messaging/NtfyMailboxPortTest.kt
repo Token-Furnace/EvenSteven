@@ -26,6 +26,9 @@ class NtfyMailboxPortTest {
         val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
         @Volatile var page: ByteArray = ByteArray(0)
         @Volatile var attachment: ByteArray = ByteArray(0)
+        @Volatile var attachmentStatus: String = "200 OK"
+        /** Like ntfy: `since=<id>` answers the entries after that id, an unknown id or `all` everything. */
+        @Volatile var backlog: List<Pair<String, String>>? = null
         val port: Int = socket.localPort
         val baseUrl: String = "http://$host:$port"
         val topicUrl: String get() = "$baseUrl/topic"
@@ -45,8 +48,8 @@ class NtfyMailboxPortTest {
             while (!reader.readLine().isNullOrEmpty()) Unit // headers
             requests += target
             val (status, body) = when (target.substringBefore('?')) {
-                "/topic/json" -> "200 OK" to page
-                "/topic/att" -> "200 OK" to attachment
+                "/topic/json" -> "200 OK" to (backlog?.let { after(it, target.substringAfter("since=")) } ?: page)
+                "/topic/att" -> attachmentStatus to attachment
                 "/redirect" -> "302 Found\r\nLocation: /target" to ByteArray(0)
                 "/target" -> "200 OK" to "target".toByteArray()
                 else -> "404 Not Found" to ByteArray(0)
@@ -57,6 +60,10 @@ class NtfyMailboxPortTest {
                 flush()
             }
         }
+
+        private fun after(entries: List<Pair<String, String>>, since: String): ByteArray =
+            entries.drop(entries.indexOfFirst { it.first == since } + 1)
+                .joinToString("") { it.second + "\n" }.toByteArray(Charsets.UTF_8)
 
         override fun close() = socket.close()
     }
@@ -315,7 +322,7 @@ class NtfyMailboxPortTest {
         )
         val port = NtfyMailboxPort(server.topicUrl, line)
         val page = port.fetch("") as ProviderFetch.Page
-        assertTrue(page.incoming.isEmpty())
+        assertEquals(listOf(true, true, true), page.incoming.map { it.unreadable })
         assertEquals("n3", page.cursor)
         assertTrue("foreign server must see zero requests", foreign.requests.isEmpty())
         assertEquals(3, port.skipCounts()["attachment_foreign"])
@@ -332,7 +339,7 @@ class NtfyMailboxPortTest {
         server.page = pageOf(ntfyLine("n1", body = "triggered", attachment = tooBigBySize))
         val port = NtfyMailboxPort(server.topicUrl, line)
         val first = port.fetch("") as ProviderFetch.Page
-        assertTrue(first.incoming.isEmpty())
+        assertTrue(first.incoming.single().unreadable)
         assertEquals("n1", first.cursor)
         assertFalse(server.requests.any { it == "/topic/att" })
         assertEquals(1, port.skipCounts()["attachment_too_large"])
@@ -343,9 +350,9 @@ class NtfyMailboxPortTest {
             .put("size", 100)
         server.page = pageOf(ntfyLine("n2", body = "triggered", attachment = lyingSize))
         val second = port.fetch("n1") as ProviderFetch.Page
-        assertTrue(second.incoming.isEmpty())
+        assertTrue(second.incoming.single().unreadable)
         assertEquals("n2", second.cursor)
-        assertEquals(1, port.skipCounts()["attachment_unreachable"])
+        assertEquals(2, port.skipCounts()["attachment_too_large"])
     }
 
     @Test
@@ -483,6 +490,154 @@ class NtfyMailboxPortTest {
         )) {
             val failed = runCatching { NtfyMailboxPort(bad, line) }.isFailure
             assertTrue(bad, failed)
+        }
+    }
+
+    // #925: no text may be lost silently.
+
+    private val now = 1_800_000_000L
+
+    private fun attachmentLine(server: FakeServer, id: String, expires: Long = now + 3 * 3600): String {
+        val attachment = JSONObject().put("url", server.baseUrl + "/topic/att").put("size", 100).put("expires", expires)
+        return JSONObject(ntfyLine(id, body = "triggered", attachment = attachment)).put("time", now).toString()
+    }
+
+    private class MemoryStore : ProviderMessageStore {
+        var saved = ""
+        var done = false
+        val texts = LinkedHashMap<String, ProviderIncoming>()
+        var mediaAsked = 0
+        override fun cursor() = saved
+        override fun saveCursor(cursor: String) { saved = cursor }
+        override fun historyDone() = done
+        override fun markHistoryDone() { done = true }
+        override fun addIncoming(message: ProviderIncoming, firstSync: Boolean) =
+            texts.putIfAbsent(message.providerId, message) == null
+        override fun status(clientRef: String) = null
+        override fun setStatus(clientRef: String, status: org.evensteven.phone.model.VoipMessageStatus, errorDetail: String) = Unit
+        override fun unanswered() = emptyList<ProviderOutgoing>()
+        override fun missingMedia() = emptyList<ProviderMediaRef>().also { mediaAsked++ }
+        override fun saveMedia(ref: String, bytes: ByteArray) = Unit
+    }
+
+    @Test
+    fun `an attachment that fails once stops the page before it and arrives with the next sync`() {
+        for (failure in listOf("500 Internal Server Error", "503 Service Unavailable", "429 Too Many Requests")) {
+            val server = server()
+            server.attachment = webhook(2L).toString().toByteArray()
+            server.attachmentStatus = failure
+            server.backlog = listOf(
+                "n1" to ntfyLine("n1", body = webhook(1L).toString()),
+                "n2" to attachmentLine(server, "n2"),
+                "n3" to ntfyLine("n3", body = webhook(3L).toString()),
+            )
+            val port = NtfyMailboxPort(server.topicUrl, line, nowSeconds = { now })
+            val store = MemoryStore()
+            val first = ProviderMessageSync(port, store).run()
+            assertNull(first.unavailable)
+            assertEquals("pictures of stored texts are still fetched", 1, store.mediaAsked)
+            assertEquals("n1", store.saved)
+            assertEquals(listOf("mailbox:1"), store.texts.keys.toList())
+            assertEquals(1, port.skipCounts()["attachment_unreachable"])
+
+            // Still failing: nothing moves, nothing is shown twice.
+            assertTrue(ProviderMessageSync(port, store).run().added.isEmpty())
+            assertEquals("n1", store.saved)
+
+            server.attachmentStatus = "200 OK"
+            // What waited is announced as new, not stored silently as read history.
+            assertEquals(listOf("mailbox:2", "mailbox:3"), ProviderMessageSync(port, store).run().added.map { it.providerId })
+            assertEquals(listOf("mailbox:1", "mailbox:2", "mailbox:3"), store.texts.keys.toList())
+            assertEquals("n3", store.saved)
+            assertTrue(store.texts.values.none { it.unreadable })
+        }
+    }
+
+    @Test
+    fun `an attachment that is gone is passed and shown as unreadable once`() {
+        for (failure in listOf("404 Not Found", "410 Gone", "403 Forbidden")) {
+            val server = server()
+            server.attachmentStatus = failure
+            server.page = pageOf(attachmentLine(server, "n1"), ntfyLine("n2", body = webhook(2L).toString()))
+            val port = NtfyMailboxPort(server.topicUrl, line, nowSeconds = { now })
+            val page = port.fetch("") as ProviderFetch.Page
+            assertEquals("n2", page.cursor)
+            assertEquals(listOf("mailbox-unreadable:n1", "mailbox:2"), page.incoming.map { it.providerId })
+            assertEquals(listOf(true, false), page.incoming.map { it.unreadable })
+            assertEquals(now * 1000, page.incoming.first().timestampMs)
+        }
+    }
+
+    @Test
+    fun `an attachment that keeps failing after the server dropped it no longer blocks the mailbox`() {
+        val server = server()
+        server.attachmentStatus = "500 Internal Server Error"
+        server.page = pageOf(attachmentLine(server, "n1", expires = now + 60), ntfyLine("n2", body = webhook(2L).toString()))
+        var clock = now
+        val port = NtfyMailboxPort(server.topicUrl, line, nowSeconds = { clock })
+        assertEquals(ProviderFetch.Page(emptyList(), emptyList(), ""), port.fetch(""))
+        clock = now + 60 + NtfyMailboxPort.ATTACHMENT_GRACE_SECONDS + 1
+        val page = port.fetch("") as ProviderFetch.Page
+        assertEquals(listOf(true, false), page.incoming.map { it.unreadable })
+        assertEquals("n2", page.cursor)
+    }
+
+    @Test
+    fun `a backlog over 4 MiB arrives completely over several fetches`() {
+        val server = server()
+        val filler = "x".repeat(4_000)
+        val count = 2_500
+        server.backlog = (1..count).map { n ->
+            val entry = JSONObject(ntfyLine("n$n", body = webhook(n.toLong()).toString())).put("title", filler)
+            "n$n" to entry.toString()
+        }
+        val store = MemoryStore()
+        val result = ProviderMessageSync(NtfyMailboxPort(server.topicUrl, line), store).run()
+        assertNull(result.unavailable)
+        assertEquals((1..count).map { "mailbox:$it" }, store.texts.keys.toList())
+        assertEquals("n$count", store.saved)
+        assertTrue(store.done)
+        assertEquals(3, server.requests.size)
+    }
+
+    @Test
+    fun `a page that breaks off keeps its complete entries and continues after them`() {
+        val whole = pageOf(ntfyLine("n1", body = webhook(1L).toString()), ntfyLine("n2", body = webhook(2L).toString()))
+        val port = NtfyMailboxPort("https://ntfy.example/topic", line, object : MailboxHttp {
+            override fun get(url: String, maxBytes: Int): ByteArray? = null
+            override fun read(url: String, maxBytes: Int): MailboxAnswer =
+                MailboxAnswer.Partial(whole.copyOf(whole.size - 5), overLimit = false)
+        })
+        val page = port.fetch("") as ProviderFetch.Page
+        assertEquals(listOf("mailbox:1"), page.incoming.map { it.providerId })
+        assertEquals("n1", page.cursor)
+        assertTrue(page.more)
+        assertTrue(port.skipCounts().isEmpty())
+    }
+
+    @Test
+    fun `a partial page without one complete entry is unavailable and never ends the history`() {
+        val port = NtfyMailboxPort("https://ntfy.example/topic", line, object : MailboxHttp {
+            override fun get(url: String, maxBytes: Int): ByteArray? = null
+            override fun read(url: String, maxBytes: Int): MailboxAnswer =
+                MailboxAnswer.Partial("{\"id\"".toByteArray(), overLimit = false)
+        })
+        assertEquals(ProviderFetch.Unavailable("mailbox_unreachable"), port.fetch("c0"))
+    }
+
+    @Test
+    fun `an answer shorter than announced is partial`() {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { socket ->
+            thread(isDaemon = true) {
+                socket.accept().use { client ->
+                    val reader = client.getInputStream().bufferedReader()
+                    while (!reader.readLine().isNullOrEmpty()) Unit
+                    client.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nabc".toByteArray())
+                }
+            }
+            val answer = UrlConnectionMailboxHttp.read("http://127.0.0.1:${socket.localPort}/x", 1024)
+            assertEquals("abc", String((answer as MailboxAnswer.Partial).bytes))
+            assertFalse(answer.overLimit)
         }
     }
 }
