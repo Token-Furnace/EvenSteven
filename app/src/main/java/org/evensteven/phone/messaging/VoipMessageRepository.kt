@@ -16,6 +16,7 @@ import org.evensteven.phone.eventlog.messages.VoipMessageDao
 import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
 import org.evensteven.phone.eventlog.messages.VoipMessagesKeyManager
 import org.evensteven.phone.eventlog.messages.VoipMessagesQuarantine
+import org.evensteven.phone.eventlog.messages.isDamagedDatabase
 import org.evensteven.phone.eventlog.messages.MessagesOpenResult
 import org.evensteven.phone.eventlog.messages.openMessagesStore
 import org.evensteven.phone.model.VoipConversation
@@ -167,7 +168,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         } catch (e: Exception) {
             // Opening reads no message page, so damage can surface here. This runs in
             // Application.onCreate: refuse the store instead of crashing every launch.
-            disable(e)
+            if (isDamagedDatabase(e)) quarantine("read_failed type=${e.javaClass.simpleName}") else disable(e)
         }
     }
 
@@ -175,15 +176,21 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun retry() {
         statusLock.withLock {
             whileImporting {
-                if (_storeState.value == VoipMessageStoreState.QUARANTINED) {
-                    if (keyManager.restoreQuarantined()) start(withImport = true)
-                } else if (_storeState.value == VoipMessageStoreState.UNAVAILABLE) {
-                    start(withImport = true)
+                if (_storeState.value != VoipMessageStoreState.OK) {
+                    openAgain()
                 } else if (dao != null) {
                     importLegacyStore()
                     runCatching { refreshConversations() }.onFailure(::disable)
                 }
             }
+        }
+    }
+
+    /** Opens the store as it is, and with its set-aside files put back when their key works again. */
+    private fun openAgain() {
+        if (_storeState.value == VoipMessageStoreState.UNAVAILABLE) start(withImport = true)
+        if (_storeState.value == VoipMessageStoreState.QUARANTINED && keyManager.restoreQuarantined()) {
+            start(withImport = true)
         }
     }
 
@@ -329,12 +336,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private fun resetLocked() {
         // The key may have come back since the notice was shown: then nothing is reset.
-        val tryAgain = when (_storeState.value) {
-            VoipMessageStoreState.UNAVAILABLE -> _keyLost.value
-            VoipMessageStoreState.QUARANTINED -> keyManager.restoreQuarantined()
-            else -> false
-        }
-        if (tryAgain) start(withImport = true)
+        if (_storeState.value == VoipMessageStoreState.QUARANTINED || _keyLost.value) openAgain()
         val lost = _storeState.value == VoipMessageStoreState.UNAVAILABLE && _keyLost.value
         if (_storeState.value != VoipMessageStoreState.QUARANTINED && !lost) {
             Log.w(TAG, "message store reset ignored category=not_quarantined")

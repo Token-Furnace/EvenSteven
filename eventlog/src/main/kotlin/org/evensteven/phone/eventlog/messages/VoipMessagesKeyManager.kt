@@ -136,6 +136,8 @@ class VoipMessagesKeyManager(context: Context) {
                 prefs.edit().putString("$PREF_KEPT_KEY$stamp", blob).putString("$PREF_KEPT_ALIAS$stamp", keyAlias).commit()
             ) { "could not keep the old key" }
         }
+        // If the process dies while the files move, a returning key must not open an empty store.
+        markQuarantined()
         VoipMessagesQuarantine.keepSetAside(appContext, stamp)
         check(
             prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_QUARANTINED).remove(PREF_DB_OPENED)

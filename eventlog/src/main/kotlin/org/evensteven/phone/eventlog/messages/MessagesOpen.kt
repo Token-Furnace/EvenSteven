@@ -38,5 +38,5 @@ fun <D> openMessagesStore(
 }
 
 /** SQLite NOTADB (wrong key or not a database) or CORRUPT. */
-private fun isDamagedDatabase(e: Exception): Boolean =
+fun isDamagedDatabase(e: Exception): Boolean =
     e is SQLiteNotADatabaseException || e is SQLiteDatabaseCorruptException

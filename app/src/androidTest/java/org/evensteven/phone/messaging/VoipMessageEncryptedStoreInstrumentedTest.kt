@@ -14,6 +14,7 @@ import org.evensteven.phone.eventlog.KeyLoad
 import org.evensteven.phone.eventlog.messages.LegacyMessagesImport
 import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
 import org.evensteven.phone.eventlog.messages.VoipMessagesKeyManager
+import org.evensteven.phone.eventlog.messages.VoipMessagesQuarantine
 import org.evensteven.phone.model.VoipMessageStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -359,6 +360,20 @@ class VoipMessageEncryptedStoreInstrumentedTest {
 
         assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
         assertEquals("kept text", repo.conversations.value.single().lastMessagePreview)
+    }
+
+    @Test
+    fun aFreshStartKilledWhileTheFilesMoveNeverOpensAnEmptyStore() {
+        repository().run { storeRow(this, "kept text"); close() }
+        // What reset() leaves when the process dies between setting aside and keeping the files.
+        VoipMessagesKeyManager(context).markQuarantined()
+        VoipMessagesQuarantine.setAside(context, 0L)
+
+        val repo = repository()
+        assertEquals(VoipMessageStoreState.QUARANTINED, repo.storeState.value)
+        repo.resetQuarantined()
+
+        assertEquals("the key works, so nothing was given up", "kept text", repo.conversations.value.single().lastMessagePreview)
     }
 
     /** Prints how long 20,000 texts take: the first start after the update imports before the first screen. */
