@@ -1,6 +1,5 @@
 package org.evensteven.phone.messaging
 
-import com.sun.net.httpserver.HttpServer
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -11,54 +10,55 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.Collections
+import kotlin.concurrent.thread
 
 class NtfyMailboxPortTest {
 
     private val line = "+12265550100"
 
-    private class FakeServer : AutoCloseable {
-        val http: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    /** Plain HTTP over a socket: com.sun.net.httpserver is not on Android's unit-test classpath. */
+    private class FakeServer(host: String = "127.0.0.1") : AutoCloseable {
+        private val socket = ServerSocket(0, 50, InetAddress.getByName(host))
         val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
         @Volatile var page: ByteArray = ByteArray(0)
         @Volatile var attachment: ByteArray = ByteArray(0)
-        val port: Int get() = http.address.port
-        val baseUrl: String get() = "http://127.0.0.1:$port"
+        val port: Int = socket.localPort
+        val baseUrl: String = "http://$host:$port"
         val topicUrl: String get() = "$baseUrl/topic"
 
         init {
-            http.createContext("/") { exchange ->
-                val path = exchange.requestURI.path
-                requests += exchange.requestURI.toString()
-                val code: Int
-                val body: ByteArray
-                when (path) {
-                    "/topic/json" -> { code = 200; body = page }
-                    "/topic/att" -> { code = 200; body = attachment }
-                    "/redirect" -> {
-                        exchange.responseHeaders.add("Location", "/target")
-                        code = 302
-                        body = ByteArray(0)
-                    }
-                    "/target" -> { code = 200; body = "target".toByteArray() }
-                    else -> { code = 404; body = ByteArray(0) }
-                }
-                try {
-                    if (body.isEmpty()) {
-                        exchange.sendResponseHeaders(code, -1)
-                    } else {
-                        exchange.sendResponseHeaders(code, body.size.toLong())
-                        exchange.responseBody.use { it.write(body) }
-                    }
-                } finally {
-                    exchange.close()
+            thread(isDaemon = true) {
+                while (!socket.isClosed) {
+                    val client = runCatching { socket.accept() }.getOrNull() ?: break
+                    runCatching { client.use { answer(it) } }
                 }
             }
-            http.start()
         }
 
-        override fun close() = http.stop(0)
+        private fun answer(client: Socket) {
+            val reader = client.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+            val target = reader.readLine().split(' ')[1]
+            while (!reader.readLine().isNullOrEmpty()) Unit // headers
+            requests += target
+            val (status, body) = when (target.substringBefore('?')) {
+                "/topic/json" -> "200 OK" to page
+                "/topic/att" -> "200 OK" to attachment
+                "/redirect" -> "302 Found\r\nLocation: /target" to ByteArray(0)
+                "/target" -> "200 OK" to "target".toByteArray()
+                else -> "404 Not Found" to ByteArray(0)
+            }
+            client.getOutputStream().apply {
+                write("HTTP/1.1 $status\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                write(body)
+                flush()
+            }
+        }
+
+        override fun close() = socket.close()
     }
 
     private val servers = mutableListOf<FakeServer>()
@@ -423,16 +423,9 @@ class NtfyMailboxPortTest {
         // 127.0.0.2 is not a local test host: the rule must refuse it before any
         // request, so a listener bound to 127.0.0.2 must never see the path. If the
         // host rule were removed the request would reach it and the test would fail.
-        val seen = mutableListOf<String>()
-        val remote = HttpServer.create(InetSocketAddress("127.0.0.2", 0), 0)
-        remote.createContext("/") { exchange -> seen += exchange.requestURI.path; exchange.sendResponseHeaders(404, -1) }
-        remote.start()
-        try {
-            assertNull(UrlConnectionMailboxHttp.get("http://127.0.0.2:${remote.address.port}/x", 1024))
-        } finally {
-            remote.stop(0)
-        }
-        assertTrue("plain http to a remote host must be refused without any request", seen.none { it == "/x" })
+        val remote = FakeServer("127.0.0.2").also { servers += it }
+        assertNull(UrlConnectionMailboxHttp.get("${remote.baseUrl}/x", 1024))
+        assertTrue("plain http to a remote host must be refused without any request", remote.requests.isEmpty())
     }
 
     @Test
