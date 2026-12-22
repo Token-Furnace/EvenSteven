@@ -1481,6 +1481,7 @@ private fun EvenStevenMainScreen(
                 } else {
                     if (acc.enabled) SipForegroundService.start(context)
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    app.providerMessages.invalidatePort(acc.id)
                 }
             },
             onDeleteSipAccount = { accId ->
@@ -1488,6 +1489,7 @@ private fun EvenStevenMainScreen(
                     Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
                 } else {
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    app.providerMessages.invalidatePort(accId)
                 }
             },
             onToggleSipAccount = { acc, enabled ->
@@ -1496,6 +1498,7 @@ private fun EvenStevenMainScreen(
                 } else {
                     if (enabled) SipForegroundService.start(context)
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    app.providerMessages.invalidatePort(acc.id)
                 }
             },
             onReconnectAllSip = {
