@@ -381,7 +381,14 @@ sealed class RemoteControlActionPlan {
         UNSUPPORTED_ACTION,
     }
 
-    /** #502 api-schema `errorBody.code` for this reason (transport-owned mapping). */
+    /**
+     * #502 api-schema `errorBody.code` for this reason (transport-owned mapping).
+     *
+     * F-07 (RECON-507): the planner has no interruption concept and never
+     * maps any refusal to a `failed`-family outcome. Interruption
+     * outcomes (`interrupted`, never `failed-real-bug`) are owned by the
+     * session/transport layer; nothing here may emit them.
+     */
     fun wireErrorCode(): String = when (this) {
         is Rejected -> when (reason) {
             Reason.EMERGENCY_NUMBER -> "EMERGENCY_NUMBER_BLOCKED"
@@ -435,6 +442,14 @@ object RemoteControlActionPlanner {
     ): RemoteControlActionPlan {
         if (emergencyBlocked(snapshot, request)) {
             return RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.EMERGENCY_NUMBER)
+        }
+        // Meta-only snapshots (bg capture without a window) carry no
+        // actionable nodes: refuse every non-SEEN plan deterministically
+        // instead of resolving the placeholder root or dispatching keys
+        // against a stale/again-live view (review hazard: TOCTOU between
+        // captureSeen's root read and execute()'s).
+        if (!snapshot.rootAvailable && request.kind != RemoteControlActionKind.SEEN) {
+            return RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.TARGET_NOT_FOUND)
         }
         return when (request.kind) {
             RemoteControlActionKind.SEEN -> RemoteControlActionPlan.Seen
