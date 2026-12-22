@@ -66,6 +66,16 @@ internal object MmsRules {
         return (listOf(from) + others.filter { same(it) != mine }).distinctBy(::same)
     }
 
+    /**
+     * True when a received message had several recipients and none is known to
+     * be us: [participants] then names only the sender, so the user must be
+     * told that others got it and that a reply will not reach them.
+     */
+    fun groupUnresolved(to: List<String>, cc: List<String>, own: String?): Boolean {
+        val others = (to + cc).map(::same).distinct()
+        return others.size > 1 && (own == null || same(own) !in others)
+    }
+
     /** People of a message we sent, without ourselves in a group (a note to self stays). */
     fun sentTo(to: List<String>, own: String?): List<String> {
         val mine = own?.let(::same)?.takeIf(String::isNotEmpty)
@@ -91,6 +101,14 @@ internal object MmsRules {
     fun isRepeat(stored: List<Stored>, tid: String?, messageId: String?): Boolean = stored.any {
         if (messageId != null && it.messageId != null) it.messageId == messageId else tid == null || it.tid == tid
     }
+
+    /**
+     * Does a repeated download still owe the user an alert? The complete row
+     * takes over the transaction id of its waiting row, and both exist only
+     * when the process died between the store and the alert. A waiting row with
+     * another id is a second announcement of a message already alerted.
+     */
+    fun alertStillOwed(stored: List<Stored>, tid: String?): Boolean = tid != null && stored.any { it.tid == tid }
 
     /** Only a definite failure may be sent again; "not confirmed" may have gone out. */
     fun mayResend(box: Int, type: Int, respSt: Int?): Boolean =

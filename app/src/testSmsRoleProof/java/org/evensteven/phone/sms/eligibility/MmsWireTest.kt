@@ -214,14 +214,24 @@ class MmsWireTest {
     }
 
     @Test
-    fun sendOutcome_definitiveRefusalAndNotOkStayFailed() {
+    fun sendOutcome_onlyAProvenRefusalIsAFailure() {
         assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, 0))
         assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, 0x81))
         assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, 255))
-        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, 0x80))
-        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -1))
-        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -2))
         assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, 0x81))
+        // Refused before the upload: no configuration, no data, no SIM, data off, MMS off.
+        for (code in 7..12) assertEquals("code $code", MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -1, code))
+        for (http in listOf(302, 400, 403, 413)) assertEquals("http $http", MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -1, 4, http))
+    }
+
+    @Test
+    fun sendOutcome_aConnectionLostAfterTheUploadIsUnconfirmed() {
+        assertEquals("connection broke, no HTTP answer", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, 4, 0))
+        assertEquals("gateway lost the answer", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, 4, 504))
+        // Unspecified, APN or network lost on the platform's own second try, answer not handed over, retry, future codes.
+        for (code in listOf(0, 1, 2, 3, 5, 6, 13, 99)) assertEquals("code $code", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, code))
+        assertEquals("accepted answer with an error is never sent, nor resent", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, 0x80, 5))
+        assertEquals(MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -2, 5))
     }
 
     @Test

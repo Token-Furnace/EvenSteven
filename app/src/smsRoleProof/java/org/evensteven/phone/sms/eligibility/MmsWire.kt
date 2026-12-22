@@ -152,25 +152,41 @@ internal object MmsWire {
     /**
      * Honest outcome of one M-Send.conf answer (D1, Refs #450 #42), mirroring
      * the SIP precedent that nothing but a 2xx can produce SENT: only
-     * carrier-accepted (0x80) may be [ACCEPTED]. An unreadable (-2) or
-     * unknown (-1: absent/null) answer with ok=true is [UNCONFIRMED] —
-     * the carrier may have taken the message, so it must never render as
-     * SENT and must never be offered for a blind resend. A definitive
-     * refusal (status > 0, not 0x80) and any ok=false stay [FAILED].
+     * carrier-accepted (0x80) may be [ACCEPTED]. [FAILED] offers a resend, so
+     * it needs proof that the carrier does not have the message: a readable
+     * refusal, or a platform error of [neverTaken]. Everything else is
+     * [UNCONFIRMED], never shown as sent and never offered for a resend.
      */
     enum class SendOutcome { ACCEPTED, UNCONFIRMED, FAILED }
 
-    fun sendOutcome(ok: Boolean, st: Int): SendOutcome = when {
-        !ok -> SendOutcome.FAILED
-        st == 0x80 -> SendOutcome.ACCEPTED
-        st < 0 -> SendOutcome.UNCONFIRMED
-        else -> SendOutcome.FAILED
+    fun sendOutcome(ok: Boolean, st: Int, code: Int = 0, http: Int = 0): SendOutcome = when {
+        st >= 0 && st != 0x80 -> SendOutcome.FAILED
+        ok && st == 0x80 -> SendOutcome.ACCEPTED
+        !ok && st < 0 && neverTaken(code, http) -> SendOutcome.FAILED
+        else -> SendOutcome.UNCONFIRMED
     }
 
     /**
+     * SmsManager.MMS_ERROR_* results that prove the message was not taken.
+     *
+     * 7..12 (configuration, no data network, invalid or inactive SIM, data
+     * disabled, MMS disabled by the carrier) are refusals before the upload.
+     * HTTP_FAILURE (4) proves it only with a 3xx or 4xx answer. RFC 9110
+     * section 15.5: "The 4xx (Client Error) class of status code indicates
+     * that the client seems to have erred"; 5xx may come from a gateway that
+     * lost the answer (15.6.5: "did not receive a timely response from an
+     * upstream server"). Without a status the connection broke, perhaps after
+     * the upload. The platform then tries again by itself and reports only the
+     * last attempt, so UNABLE_CONNECT_MMS (3) and INVALID_APN (2) may hide an
+     * upload too (AOSP MmsRequest.execute). IO_ERROR (5) is also reported when
+     * the carrier's answer could not be handed to us.
+     */
+    private fun neverTaken(code: Int, http: Int): Boolean = code in 7..12 || (code == 4 && http in 300..499)
+
+    /**
      * True only for the negative resp_st marker MmsLive writes on the
-     * UNCONFIRMED branch (the raw st, -1/-2). FAILED branches never write a
-     * negative resp_st, so an ok=false negative answer cannot reach here.
+     * UNCONFIRMED branch (-1/-2). FAILED branches never write a negative
+     * resp_st.
      */
     fun isUnconfirmedRespStatus(respSt: Int?): Boolean = respSt != null && respSt < 0
 }

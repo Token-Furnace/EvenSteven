@@ -33,7 +33,7 @@ class MmsLiveWiringTest {
     fun aRepeatedDownloadIsCheckedAndStoredUnderOneLock() {
         val locked = fetched.substringAfter("synchronized(rowLock) {").substringBefore("val tid =")
         assertTrue(locked.contains("MmsRules.isRepeat(") && locked.contains("store("))
-        assertTrue(fetched.contains("if (!repeated || waiting != null) alert("))
+        assertTrue(fetched.contains("owed = !repeated || MmsRules.alertStillOwed(have, waiting)") && fetched.contains("if (owed) alert("))
     }
 
     @Test
@@ -53,9 +53,9 @@ class MmsLiveWiringTest {
 
     @Test
     fun lostResultsAreSettledAsNotConfirmedAndNeverResent() {
-        val settle = live.substringAfter("fun settleAbandoned(").substringBefore("private fun shrink(")
-        assertTrue(settle.contains("MmsRules.abandoned(") && settle.contains("respSt = -1"))
-        assertFalse(settle.contains("transmit(") || settle.contains("resend("))
+        assertTrue(live.contains("fun settleAbandoned(c: Context) = outbox.settleAbandoned(sentRows(c))"))
+        assertTrue("the store honours onlyIfWaiting", live.contains("if (onlyIfWaiting) \"msg_box=\${Telephony.Mms.MESSAGE_BOX_OUTBOX}\" else null"))
+        assertEquals("sent rows change only through MmsOutbox", 1, "\\bbox\\(c, ".toRegex().findAll(live).count())
         assertTrue(support.substringAfter("private fun loadHistory(").contains("MmsLive.settleAbandoned("))
     }
 
@@ -63,7 +63,15 @@ class MmsLiveWiringTest {
     fun retryOfAFailedPictureReachesTheStoredRow() {
         val retry = tab.substringAfter("onRetryMessage = retry@").substringBefore("takeFailed(")
         assertTrue(retry.contains("retryPictureSend(context, item.id)"))
-        assertTrue(live.substringAfter("fun resend(").substringBefore("fun settleAbandoned(").contains("MmsRules.mayResend("))
+        assertTrue(live.substringAfter("fun resend(").substringBefore("fun settleAbandoned(").contains("outbox.claim("))
+        assertTrue(live.substringAfter("override fun claimFailed(").substringBefore("override fun write(").contains("MmsRules.mayResend("))
+    }
+
+    @Test
+    fun theResultCodeReachesTheOutcomeAndAnUnresolvedGroupIsShown() {
+        assertTrue(live.contains("MmsWire.sendOutcome(ok, st, code, http)"))
+        val rows = live.substringAfter("fun rows(")
+        assertTrue(rows.contains("MmsRules.groupUnresolved(") && rows.contains("R.string.messages_mms_group_reply_sender_only"))
     }
 
     @Test

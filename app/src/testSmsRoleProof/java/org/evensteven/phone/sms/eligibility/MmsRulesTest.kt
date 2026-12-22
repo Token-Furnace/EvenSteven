@@ -92,6 +92,25 @@ class MmsRulesTest {
     }
 
     @Test
+    fun aMessageAnnouncedTwiceAlertsOnce() {
+        val first = listOf(MmsRules.Stored("t1", "m1"))
+        assertTrue(MmsRules.isRepeat(first, "t2", "m1"))
+        assertFalse("second announcement, already alerted", MmsRules.alertStillOwed(first, "t2"))
+        assertTrue("process died between store and alert", MmsRules.alertStillOwed(first, "t1"))
+        assertFalse("the waiting row is gone: alerted", MmsRules.alertStillOwed(first, null))
+    }
+
+    @Test
+    fun aGroupWithoutOurNumberIsReportedAsUnresolved() {
+        assertTrue(MmsRules.groupUnresolved(listOf(me, bob), emptyList(), null))
+        assertTrue(MmsRules.groupUnresolved(listOf(me), listOf(bob), null))
+        assertFalse(MmsRules.groupUnresolved(listOf(me, bob), emptyList(), me))
+        assertFalse("one-to-one", MmsRules.groupUnresolved(listOf(me), emptyList(), null))
+        assertFalse("listed twice is still one person", MmsRules.groupUnresolved(listOf(me), listOf(me), null))
+        assertFalse(MmsRules.groupUnresolved(emptyList(), emptyList(), null))
+    }
+
+    @Test
     fun onlyADefiniteFailureMayBeSentAgain() {
         assertTrue(MmsRules.mayResend(5, 128, null))
         assertTrue(MmsRules.mayResend(5, 128, 0xE0))
