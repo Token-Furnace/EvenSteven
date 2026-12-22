@@ -1549,6 +1549,15 @@ class LinphoneEngine(
         params.isVideoEnabled = withVideo
         params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
 
+        // #831 defect 3: start SCO before the INVITE goes out when a
+        // headset is present, so the SCO device is listed by the time
+        // the post-invite preselect (and its Connected retry) look for
+        // it. Skipped for lab-configured accounts (file-mode calls
+        // never touch soundcards); no-op when no SCO/BLE comm device
+        // is available or permission is denied.
+        if (LabAudioRegistry.configFor(accountId) == null) {
+            preselectCommDeviceForDial()
+        }
         val key = UUID.randomUUID().toString()
         val call = invite.start(
             create = { core.inviteAddressWithParams(address, params) },
@@ -2562,9 +2571,49 @@ class LinphoneEngine(
             runCatching { core.reloadSoundDevices() }
             selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
         }
+        if (selection.output == null && bluetoothScoDeviceAvailable()) {
+            // #831 defect 3: SCO may simply not be started yet (headset
+            // connected, link down) — no SCO device is listed until the
+            // link opens, so the gate above skips every instantly
+            // answered call and the SDK opens the earpiece first.
+            // Assert the comm device so SCO starts, then look once more;
+            // the Connected-branch retry covers the listing landing
+            // between dialling and stream open.
+            reassertBluetoothCommunicationDevice()
+            runCatching { core.reloadSoundDevices() }
+            selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
+        }
         if (selection.output == null) return
         applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
     }
+
+    /**
+     * #831 defect 3: assert the Bluetooth comm device before the INVITE
+     * so SCO is opening (and its device listed) by the time the
+     * post-invite preselect and its Connected retry look. No-op when
+     * the comm device already is Bluetooth, no SCO/BLE comm device is
+     * available, or BLUETOOTH_CONNECT is denied. Keyless by design:
+     * no call object exists yet and no route cycle is touched.
+     */
+    private fun preselectCommDeviceForDial() {
+        if (closedFlag || shutdownInProgress) return
+        if (!bluetoothConnectGrantedForReassert()) return
+        if (bluetoothCommDeviceActive()) return
+        if (!bluetoothScoDeviceAvailable()) return
+        reassertBluetoothCommunicationDevice()
+    }
+
+    /** True when an SCO/BLE-headset communication device is available to assert. */
+    private fun bluetoothScoDeviceAvailable(): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        am.availableCommunicationDevices.any { device ->
+            device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        }
+    }.getOrDefault(false)
+
 
     private fun applyAudioRoute(key: String?, route: AudioRoute, mayRetry: Boolean) {
         // #845: a lab-fed call runs the SDK's file filters instead of
@@ -3206,6 +3255,16 @@ class LinphoneEngine(
                     tapBridge?.setPaused(key, false)
                 }
                 bindTap(key, call)
+                // #831 defect 3 retry: if the dial/answer-time preselect
+                // skipped (SCO device not listed yet), try once more at
+                // Connected — the SDK notifies Connected before it renders
+                // StreamsRunning in the same turn, so this can still beat
+                // the stream open. StreamsRunning itself is too late.
+                if (state == Call.State.Connected && labAudioKey == null &&
+                    bluetoothCycle(key) == BluetoothAudioRoutePolicy.Cycle.NEVER
+                ) {
+                    preselectBluetoothDevices(key, call)
+                }
                 // Issue #50: connected state is distinct from confirmed
                 // protection. The encryption verdict runs FIRST; only a
                 // Forward may publish first-connect or confirm a resume.

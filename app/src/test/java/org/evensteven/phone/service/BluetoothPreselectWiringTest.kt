@@ -106,6 +106,73 @@ class BluetoothPreselectWiringTest {
     }
 
     @Test
+    fun preselect_dialAssertsCommDeviceBeforeInvite() {
+        // #831 defect 3: at INVITE time no SCO device is listed yet (link
+        // down -> A2DP/UNKNOWN kind), so the gate above alone skips every
+        // instantly answered call. The comm device must be asserted
+        // BEFORE the INVITE goes out so SCO is opening by preselect time.
+        val makeCallFn = body(
+            engine,
+            "override fun makeCall(",
+            "\n    private fun Call.State.isTerminal()"
+        )
+        assertBefore(
+            makeCallFn,
+            "preselectCommDeviceForDial()",
+            "core.inviteAddressWithParams(address, params)",
+            "SCO must be asserted before the INVITE is sent (dialling rung)"
+        )
+        assertTrue(
+            "pre-invite assert must be skipped for lab-configured accounts",
+            makeCallFn.contains("if (LabAudioRegistry.configFor(accountId) == null) {\n            preselectCommDeviceForDial()")
+        )
+        assertBefore(
+            preselectFn,
+            "reassertBluetoothCommunicationDevice()",
+            "applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)",
+            "preselect must start SCO on a listing miss before applying"
+        )
+        // On-miss path must reload+reselect a second time after the
+        // assert (the first reload alone cannot list a SCO device that
+        // does not exist yet): two reloads inside preselectBluetoothDevices.
+        val reloads = preselectFn.split("core.reloadSoundDevices()").size - 1
+        assertTrue(
+            "preselect must reload+reselect again after the on-miss assert (found $reloads)",
+            reloads >= 2
+        )
+    }
+
+    @Test
+    fun preselect_connectedRetryWhenNeverApplied() {
+        // Answer-before-link-up rung: if the dial/answer-time preselect
+        // skipped (SCO not listed yet), retry once at Connected — the SDK
+        // notifies Connected before rendering StreamsRunning in the same
+        // turn, so the retry can still beat the stream open. Gated on
+        // cycle NEVER (preselect never landed) and not lab-fed.
+        val connectedFn = body(
+            engine,
+            "Call.State.Connected, Call.State.StreamsRunning -> {",
+            "\n            Call.State.UpdatedByRemote"
+        )
+        assertTrue(
+            "retry must only fire when preselect never applied",
+            connectedFn.contains(
+                "bluetoothCycle(key) == BluetoothAudioRoutePolicy.Cycle.NEVER"
+            )
+        )
+        assertTrue(
+            "retry must fire on Connected only (StreamsRunning is post-render, too late)",
+            connectedFn.contains("state == Call.State.Connected && labAudioKey == null &&")
+        )
+        assertBefore(
+            connectedFn,
+            "preselectBluetoothDevices(key, call)",
+            "emitEncryptionState(",
+            "Connected retry must run before the settled-state handling renders streams"
+        )
+    }
+
+    @Test
     fun preselect_incomingRunsBeforeAcceptWithParams() {
         val answerFn = body(
             engine,
