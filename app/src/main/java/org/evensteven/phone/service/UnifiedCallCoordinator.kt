@@ -3545,15 +3545,18 @@ class UnifiedCallCoordinator(
             elapsedEndMs = SystemClock.elapsedRealtime()
         )
 
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()
         if (ended.isMissed) {
+            // #878: the missed notice follows the line's ring setting, so the
+            // line's ring key travels with it (blank/unknown stays legacy).
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 info.lineLabel,
-                info.remoteName.ifBlank { info.remoteNumber }
+                info.remoteName.ifBlank { info.remoteNumber },
+                accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip)
             )
         }
 
-        val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()
         // Issue #532: 488 to a never-connected outgoing VIDEO invite ->
         // one automatic AUDIO redial (same account via normal placement,
         // so encryption policy is unchanged). Decided here from the
@@ -3812,13 +3815,17 @@ class UnifiedCallCoordinator(
         if (activeMessageThreadKey == saved.threadKey) {
             voipMessageRepository?.markThreadRead(saved.threadKey)
         } else {
-            val lineLabel = sipAccountRepository.getAccount(saved.accountId)?.effectiveLabel ?: "SIP"
+            val account = sipAccountRepository.getAccount(saved.accountId)
+            val lineLabel = account?.effectiveLabel ?: "SIP"
+            // #878: only a real SIP account has a ring key; carrier/provider
+            // rows without one keep the legacy channel.
             SipForegroundService.showIncomingMessageNotification(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
                 body = saved.body.ifBlank { appContext.getString(R.string.messages_mms_picture_message) },
-                threadKey = saved.threadKey
+                threadKey = saved.threadKey,
+                accountKey = account?.let { RingAccountKeys.sip(it.id) }
             )
         }
     }

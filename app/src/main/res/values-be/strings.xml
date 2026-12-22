@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">Уваходныя званкі</string>
     <string name="channel_ongoing_calls">Актыўныя званкі</string>
     <string name="channel_essential_missed">Прапушчаныя і Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">Абранае</string>
     <string name="tab_recents">Апошнія</string>
@@ -277,6 +279,8 @@
     <string name="dialpad_skin_outline">OLED Контур</string>
     <string name="tab_messages">Паведамленні</string>
     <string name="channel_sip_messages">SIP-паведамленні</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">Пакуль няма SIP-паведамленняў</string>
     <string name="messages_empty_subtitle">Адпраўце SIP MESSAGE на любы SIP URI або нумар АТС</string>
     <string name="messages_no_sip_hint">Уключыце і зарэгіструйце SIP-акаўнт у Наладах для абмену паведамленнямі</string>

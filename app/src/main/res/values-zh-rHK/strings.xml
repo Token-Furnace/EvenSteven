@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">來電</string>
     <string name="channel_ongoing_calls">通話中</string>
     <string name="channel_essential_missed">未接來電及 Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">常用</string>
     <string name="tab_recents">最近</string>
@@ -265,6 +267,8 @@
     <string name="dialpad_skin_outline">OLED 線框</string>
     <string name="tab_messages">訊息</string>
     <string name="channel_sip_messages">SIP 訊息</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">暫無 SIP 訊息</string>
     <string name="messages_empty_subtitle">向任何 SIP URI 或 PBX 分機號碼傳送 SIP MESSAGE</string>
     <string name="messages_no_sip_hint">請在設定中啟用並註冊 SIP 帳戶以收發 SIP 訊息</string>
