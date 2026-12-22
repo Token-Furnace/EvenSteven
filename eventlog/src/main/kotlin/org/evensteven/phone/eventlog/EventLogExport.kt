@@ -2,7 +2,9 @@ package org.evensteven.phone.eventlog
 
 /**
  * Masking for the #851 export (privacy ruling: numbers and names are masked by
- * default; codes, phrases, timestamps and kinds stay verbatim).
+ * default; codes, timestamps and kinds stay verbatim; phrase TEXT stays
+ * verbatim too, but number spans embedded in any free text - detail or reason
+ * phrase - are masked like numbers everywhere else).
  *
  * These are deliberately conservative and lossless to test: the LAST 3 digits
  * of any number stay visible so a user can still recognize their own line,
@@ -78,7 +80,7 @@ object EventLogExport {
      * omitted; free strings are quoted and escaped.
      */
     fun export(rows: List<EventLogRow>, masked: Boolean = true): String = buildString {
-        appendLine(HEADER)
+        appendLine(if (masked) HEADER else HEADER_UNMASKED)
         for (row in rows) appendLine(formatEvent(row, masked))
     }
 
@@ -92,13 +94,24 @@ object EventLogExport {
         row.callId?.let { append(" call_id=").append(quote(maskIf(masked, it))) }
         row.outcome?.let { append(" outcome=").append(it) }
         row.sipCode?.let { append(" sip_code=").append(it) }
-        row.sipReasonPhrase?.let { append(" sip_reason_phrase=").append(quote(it)) }
+        // The reason phrase is server-supplied free text: it can echo a dialed
+        // number or a URI ("480 Temporarily Unavailable for +1 555 123-4567"),
+        // so it goes through the same mask as detail in masked mode. Codes
+        // (sip_code, q850_cause) stay verbatim: they are enumerations, not text.
+        row.sipReasonPhrase?.let { append(" sip_reason_phrase=").append(quote(maskIf(masked, it))) }
         row.q850Cause?.let { append(" q850_cause=").append(it) }
         row.androidDisconnectCode?.let { append(" android_disconnect_code=").append(it) }
         row.detail?.let { append(" detail=").append(quote(maskIf(masked, it))) }
     }
 
     const val HEADER = "# EvenSteven event log export (masked; numbers keep last 3 digits)"
+
+    /**
+     * Unmasked export header. It must say so plainly: an unmasked file holds
+     * full phone numbers and names, and a reader (or a support agent) must
+     * never mistake it for the redacted one.
+     */
+    const val HEADER_UNMASKED = "# EvenSteven event log export (UNMASKED; contains full phone numbers and names)"
 
     private fun maskIf(masked: Boolean, value: String): String =
         if (masked) Masking.maskText(value) else value
