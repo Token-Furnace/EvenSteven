@@ -37,7 +37,9 @@ import sys
 from pathlib import Path
 
 UI = Path("ui")
-UI_SRC = UI / "src/main/java"
+# Both roots compile in this repo (kotlin/ is the common one): scan both
+# (ccpump #888 defect 1).
+UI_SRC_ROOTS = (UI / "src/main/java", UI / "src/main/kotlin")
 APP_UI_JAVA = Path("app/src/main/java/org/evensteven/phone/ui")
 APP_UI_KOTLIN = Path("app/src/main/kotlin/org/evensteven/phone/ui")
 
@@ -87,8 +89,12 @@ DECL_RE = re.compile(
 
 def kt_files(root):
     root = Path(root)
-    d = root / UI_SRC
-    return [p for p in d.rglob("*.kt")] if d.is_dir() else []
+    out = []
+    for d in UI_SRC_ROOTS:
+        base = root / d
+        if base.is_dir():
+            out += sorted(base.rglob("*.kt"))
+    return out
 
 
 def problems(root):

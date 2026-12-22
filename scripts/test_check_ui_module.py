@@ -193,6 +193,19 @@ class UiModuleBoundary(unittest.TestCase):
         )
         self.assertNotEqual(uimod.problems(self.root), [])
 
+    def test_kotlin_root_leak_in_ui_module_fails(self):
+        # ccpump #888: ui/src/main/kotlin compiles too — leaks there must fail.
+        sneaky = self.root / "ui/src/main/kotlin/org/evensteven/phone/ui/Sneaky.kt"
+        sneaky.parent.mkdir(parents=True, exist_ok=True)
+        sneaky.write_text(
+            "package org.evensteven.phone.ui\n\n"
+            "import org.evensteven.phone.service.SipForegroundService\n"
+            "import org.linphone.core.LinphoneCore\n\n"
+            "val sneaky = LinphoneCore::class\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
     def test_missing_home_file_fails(self):
         (self.root / UI_HOME / "MainNavigationState.kt").unlink()
         self.assertNotEqual(uimod.problems(self.root), [])
