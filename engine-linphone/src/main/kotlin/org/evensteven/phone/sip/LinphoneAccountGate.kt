@@ -63,14 +63,28 @@ sealed class LinphoneAccountGate {
     ) : LinphoneAccountGate() {
         // Issue #52 diagnostics scrubbing: the relay token is a credential and
         // registration fields carry secret fingerprints; a stray toString of
-        // the verdict must never render either. equals/copy unchanged.
-        override fun toString(): String =
-            "Admitted(routeSpec=$routeSpec, effectiveAccount=$effectiveAccount," +
+        // the verdict must never render either. Nested specs render only
+        // safe scalars — their generated toString would print proxy/TURN
+        // usernames and realm (ccpump #875 defect 1). equals/copy unchanged.
+        override fun toString(): String {
+            val proxy = routeSpec.proxy
+            val proxyDesc = proxy?.let {
+                "SignalingProxySpec(type=${it.type},hostBare=${it.hostBare},port=${it.port},tls=${it.tls})"
+            } ?: "null"
+            val turnRouteDesc = socksTurnRoute?.let {
+                "Spec(identityHost=${it.identityHost},routePort=${it.routePort})"
+            } ?: "null"
+            val turnDesc = socksTurnTurn?.let {
+                "TurnRelaySpec(hostBare=${it.hostBare},port=${it.port},transport=${it.transport})"
+            } ?: "null"
+            return "Admitted(routeSpec=Spec(identityHost=${routeSpec.identityHost},proxy=$proxyDesc)," +
+                " effectiveAccount=$effectiveAccount," +
                 " socksLoopbackPort=$socksLoopbackPort, viaSocksTurn=$viaSocksTurn," +
-                " socksTurnRoute=$socksTurnRoute, socksTurnTurn=$socksTurnTurn," +
+                " socksTurnRoute=$turnRouteDesc, socksTurnTurn=$turnDesc," +
                 " socksTurnLoopbackPort=$socksTurnLoopbackPort, relayPort=$relayPort," +
                 " relayToken=<redacted>, contactParams=<redacted>," +
                 " registrationFields=[${registrationFields.size} fields])"
+        }
     }
 }
 

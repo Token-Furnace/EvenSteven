@@ -3469,7 +3469,7 @@ internal fun SipAccount.linphoneRegistrationFields(
     useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
     turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), secretFingerprint(turnRelayPassword),
     turnRelayRealm.trim(), turnRelayTransport,
-    embeddedRelayPort ?: 0, contactUriParams,
+    embeddedRelayPort ?: 0, fingerprintContactToken(contactUriParams),
     // Caller ID name feeds the From display name (issue #516); a name-only edit
     // must rebuild the account identity. Compare the sanitized value so whitespace/
     // non-ASCII-only edits that normalize to the same result don't churn registration.
@@ -3485,6 +3485,21 @@ internal fun SipAccount.linphoneRegistrationFields(
  * and equal secrets compare equal - change-detection semantics are identical
  * to carrying the raw value. Non-secret fields stay verbatim.
  */
+// The xev relay token in contact params is a credential (bridge.go:
+// "callers must not log it"); the registration-fields compare list must
+// carry only its fingerprint, like the password fields (ccpump #875 d2).
+internal fun fingerprintContactToken(contactUriParams: String): String {
+    val idx = contactUriParams.indexOf("xev=")
+    if (idx < 0) return contactUriParams
+    val valueStart = idx + 4
+    val semi = contactUriParams.indexOf(';', valueStart)
+    val valueEnd = if (semi < 0) contactUriParams.length else semi
+    val token = contactUriParams.substring(valueStart, valueEnd)
+    if (token.isEmpty()) return contactUriParams
+    return contactUriParams.substring(0, valueStart) + secretFingerprint(token) +
+        contactUriParams.substring(valueEnd)
+}
+
 internal fun secretFingerprint(secret: String): String {
     if (secret.isEmpty()) return ""
     val digest = java.security.MessageDigest.getInstance("SHA-256")
