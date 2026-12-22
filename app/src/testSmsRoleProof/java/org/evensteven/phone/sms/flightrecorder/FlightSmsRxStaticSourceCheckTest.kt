@@ -79,6 +79,19 @@ class FlightSmsRxStaticSourceCheckTest {
         assertTrue("unrecorded catches: $problems", problems.isEmpty())
     }
 
+    /** deliveryFailed( counts as a record above only because it always emits one. */
+    @Test
+    fun deliveryFailedAlwaysEmits() {
+        val lines = files.first { it.name == "DurableSmsDelivery.kt" }.readLines()
+        val start = lines.indexOfFirst { it.contains("private fun deliveryFailed(") }
+        assertTrue("deliveryFailed exists", start >= 0)
+        val body = lines.drop(start + 1).takeWhile { it != "    }" }
+        val emit = body.indexOfFirst { it.startsWith("        FlightSmsRxRecorder.emit(") }
+        assertTrue("deliveryFailed emits unconditionally: $body", emit >= 0)
+        assertTrue("EXIT_EXCEPTION is the record", body[emit + 1].contains("SmsRxCode.EXIT_EXCEPTION"))
+        assertTrue("nothing returns before the record", body.take(emit).none { it.contains("return") })
+    }
+
     private fun isCatchLine(line: String): Boolean =
         Regex("^[}\\s]*catch\\b").containsMatchIn(line.trim())
 
@@ -111,7 +124,8 @@ class FlightSmsRxStaticSourceCheckTest {
      * Only record-producing calls count (spec B.5 second test): an emit (or the
      * emitRoleGateExit wrapper, which emits the terminal itself), a direct
      * FlightRecorderHooks.record, finishPending (writes the closing FINISHED)
-     * and noteDeliver (the DELIVER_INTENT arrival note). A bare recorder touch
+     * noteDeliver (the DELIVER_INTENT arrival note) and deliveryFailed (emits
+     * EXIT_EXCEPTION, pinned by deliveryFailedAlwaysEmits). A bare recorder touch
      * that produces no record - bindRxId/clearRxId, totalMsSinceDeliver() and
      * friends - must NOT satisfy the check, so a silent early return cannot
      * hide behind it.
@@ -120,7 +134,8 @@ class FlightSmsRxStaticSourceCheckTest {
         line.contains("FlightSmsRxRecorder.emit") ||
             line.contains("FlightRecorderHooks.record(") ||
             line.contains("finishPending(") ||
-            line.contains("noteDeliver(")
+            line.contains("noteDeliver(") ||
+            line.contains("deliveryFailed(")
 
     private fun isRecorderCall(line: String): Boolean = recordProducing(line)
 
