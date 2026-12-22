@@ -282,3 +282,106 @@ fun reduceSimLossLatch(state: SimLossLatch, event: SimLossLatchEvent): SimLossLa
     }
     SimLossLatchEvent.OnDraftChanged -> state.copy()
 }
+
+// ---------------------------------------------------------------------------
+// Saveable + persisted forms (Refs #41 persistence leg)
+// ---------------------------------------------------------------------------
+
+/**
+ * Stable saveable tag for one [SimLossReasonKind] (never a UI string). Unknown
+ * or renamed kinds decode to null so a stale Bundle never resurrects a block
+ * reason this layer no longer knows (precedent: [PendingVideoRequest.decode]).
+ */
+fun SimLossReasonKind.encodeTag(): String = when (this) {
+    SimLossReasonKind.SelectionStale -> "SelectionStale"
+    SimLossReasonKind.NoneEligible -> "NoneEligible"
+    SimLossReasonKind.AmbiguousRequiresChoice -> "AmbiguousRequiresChoice"
+    is SimLossReasonKind.NotReady -> "NotReady:${role}"
+}
+
+/** Inverse of [encodeTag]; null when the tag is absent or unknown. */
+fun decodeSimLossReasonKind(tag: String?): SimLossReasonKind? = when {
+    tag == null -> null
+    tag == "SelectionStale" -> SimLossReasonKind.SelectionStale
+    tag == "NoneEligible" -> SimLossReasonKind.NoneEligible
+    tag == "AmbiguousRequiresChoice" -> SimLossReasonKind.AmbiguousRequiresChoice
+    tag.startsWith("NotReady:") -> {
+        val role = tag.substringAfter("NotReady:")
+        if (role in listOf("UNAVAILABLE", "NOT_HELD", "MISSING_PERMISSION", "REVOKED")) {
+            SimLossReasonKind.NotReady(role)
+        } else null
+    }
+    else -> null
+}
+
+/** Saveable encoding of [Blocked]: kind tag, stale id (nullable), line label (nullable). */
+fun Blocked.encodeSaveable(): List<String> = listOf(
+    reasonKind.encodeTag(),
+    selectedSubscriptionId?.toString() ?: "",
+    lineLabel ?: "",
+)
+
+/** Inverse of [Blocked.encodeSaveable]; null when the kind tag is absent or unknown. */
+fun decodeBlockedSaveable(saved: List<String>?): Blocked? {
+    if (saved == null || saved.size != 3) return null
+    val kind = decodeSimLossReasonKind(saved[0].ifEmpty { null }) ?: return null
+    val id = saved[1].ifEmpty { null }?.toIntOrNull()
+    return Blocked(reasonKind = kind, selectedSubscriptionId = id, lineLabel = saved[2].ifEmpty { null })
+}
+
+/**
+ * Saveable encoding of the whole latch (rotation round-trip: every field,
+ * including the block flags and the reason behind them).
+ *
+ * Six fixed slots so a truncated/stale Bundle is detected instead of
+ * mis-parsed: chosen line id, blocked, reason kind tag, stale id, line label,
+ * sendable-after-choice.
+ */
+fun SimLossLatch.encodeSaveable(): List<String> = listOf(
+    chosenLineId ?: "",
+    blocked.toString(),
+    reason?.reasonKind?.encodeTag() ?: "",
+    reason?.selectedSubscriptionId?.toString() ?: "",
+    reason?.lineLabel ?: "",
+    sendableAfterChoice.toString(),
+)
+
+/**
+ * Inverse of [SimLossLatch.encodeSaveable]; null when the shape is wrong or the
+ * reason kind is unknown, so the caller falls back to a fresh latch and
+ * re-derivation.
+ */
+fun decodeSimLossLatchSaveable(saved: List<String>?): SimLossLatch? {
+    if (saved == null || saved.size != 6) return null
+    val chosenLineId = saved[0].ifEmpty { null }
+    val blocked = saved[1].toBooleanStrictOrNull() ?: return null
+    val sendableAfterChoice = saved[5].toBooleanStrictOrNull() ?: return null
+    val reason = if (blocked) {
+        decodeBlockedSaveable(listOf(saved[2], saved[3], saved[4])) ?: return null
+    } else null
+    return SimLossLatch(
+        blocked = blocked,
+        reason = reason,
+        chosenLineId = chosenLineId,
+        sendableAfterChoice = sendableAfterChoice,
+    )
+}
+
+/**
+ * Persisted-form restore of the latch after a process restart (Refs #41
+ * persistence leg): only the user's last explicit line choice survives the
+ * restart; block flags are NEVER restored stale.
+ *
+ * The block itself is re-derived deterministically from the persisted choice
+ * plus the current subscription state through [gate]: a fresh [Blocked]
+ * re-asserts blocked+reason, anything else leaves the latch unblocked. Either
+ * way [SimLossLatch.sendableAfterChoice] stays false — restoring must never
+ * arm an auto-send; only an explicit send action after the restore can.
+ */
+fun simLossLatchRestored(chosenLineId: String?, gate: SimLossGate?): SimLossLatch {
+    var latch = SimLossLatch(chosenLineId = chosenLineId)
+    if (gate is Blocked) {
+        latch = reduceSimLossLatch(latch, SimLossLatchEvent.OnBlocked(gate))
+    }
+    return latch
+}
