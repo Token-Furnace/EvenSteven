@@ -175,7 +175,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun retry() {
         statusLock.withLock {
             whileImporting {
-                if (_storeState.value == VoipMessageStoreState.UNAVAILABLE) {
+                if (_storeState.value == VoipMessageStoreState.QUARANTINED) {
+                    if (keyManager.restoreQuarantined()) start(withImport = true)
+                } else if (_storeState.value == VoipMessageStoreState.UNAVAILABLE) {
                     start(withImport = true)
                 } else if (dao != null) {
                     importLegacyStore()
@@ -326,10 +328,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     private fun resetLocked() {
-        if (_storeState.value == VoipMessageStoreState.UNAVAILABLE && _keyLost.value) {
-            // The key may have come back since the notice was shown: then nothing is reset.
-            start(withImport = true)
+        // The key may have come back since the notice was shown: then nothing is reset.
+        val tryAgain = when (_storeState.value) {
+            VoipMessageStoreState.UNAVAILABLE -> _keyLost.value
+            VoipMessageStoreState.QUARANTINED -> keyManager.restoreQuarantined()
+            else -> false
         }
+        if (tryAgain) start(withImport = true)
         val lost = _storeState.value == VoipMessageStoreState.UNAVAILABLE && _keyLost.value
         if (_storeState.value != VoipMessageStoreState.QUARANTINED && !lost) {
             Log.w(TAG, "message store reset ignored category=not_quarantined")

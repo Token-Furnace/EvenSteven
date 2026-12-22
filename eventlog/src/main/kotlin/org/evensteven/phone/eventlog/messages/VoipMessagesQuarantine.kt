@@ -7,6 +7,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import org.evensteven.phone.eventlog.SetAsideFiles
 
 /**
  * Sets an encrypted message database whose key was lost aside instead of
@@ -22,15 +23,11 @@ object VoipMessagesQuarantine {
     private const val TAG = "VoipMessages"
     private val COMPANIONS = listOf("", "-wal", "-shm")
 
-    private fun setAsideFiles(context: Context): List<File> {
-        val database = VoipMessagesDatabase.databaseFile(context)
-        return database.parentFile?.listFiles()
-            ?.filter { it.name.startsWith("${database.name}.quarantine-") }
-            ?.sortedBy { it.name }
-            ?: emptyList()
-    }
+    fun hasSetAside(context: Context): Boolean =
+        SetAsideFiles.find(VoipMessagesDatabase.databaseFile(context)).isNotEmpty()
 
-    fun hasSetAside(context: Context): Boolean = setAsideFiles(context).isNotEmpty()
+    /** Puts the set-aside files back; false when there are none or one cannot be renamed. */
+    fun restore(context: Context): Boolean = SetAsideFiles.restore(VoipMessagesDatabase.databaseFile(context))
 
     /** Renames db + wal + shm with a UTC timestamp; returns the moved files. */
     fun setAside(context: Context, nowWallMs: Long): List<File> {
@@ -62,9 +59,6 @@ object VoipMessagesQuarantine {
     fun keepSetAside(context: Context, stamp: Long) {
         // A file whose earlier rename failed must not be opened with the new key.
         setAside(context, stamp)
-        check(!VoipMessagesDatabase.databaseFile(context).exists()) { "could not move the damaged database" }
-        setAsideFiles(context).forEach {
-            check(it.renameTo(File(it.parentFile, "kept-$stamp-${it.name}"))) { "could not keep a set-aside file" }
-        }
+        SetAsideFiles.keep(VoipMessagesDatabase.databaseFile(context), stamp)
     }
 }

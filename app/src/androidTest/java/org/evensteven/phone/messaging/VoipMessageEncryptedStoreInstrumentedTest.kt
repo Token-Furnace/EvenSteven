@@ -344,6 +344,23 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertEquals("old text", repository().conversations.value.single().lastMessagePreview)
     }
 
+    @Test
+    fun setAsideTextsComeBackWithRetryWhenTheKeyWorksAgain() {
+        repository().run { storeRow(this, "kept text"); close() }
+        val blob = prefs.getString(VoipMessagesKeyManager.PREF_WRAPPED_KEY, null)
+        prefs.edit().putString(VoipMessagesKeyManager.PREF_WRAPPED_KEY, "AAAA").commit()
+        val repo = repository()
+        assertEquals(VoipMessageStoreState.QUARANTINED, repo.storeState.value)
+        repo.retry()
+        assertEquals(VoipMessageStoreState.QUARANTINED, repo.storeState.value)
+
+        prefs.edit().putString(VoipMessagesKeyManager.PREF_WRAPPED_KEY, blob).commit()
+        repo.retry()
+
+        assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
+        assertEquals("kept text", repo.conversations.value.single().lastMessagePreview)
+    }
+
     /** Prints how long 20,000 texts take: the first start after the update imports before the first screen. */
     @Test
     fun aLongRetryDoesNotFreezeTheMainThread() {

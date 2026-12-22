@@ -110,6 +110,18 @@ class VoipMessagesKeyManager(context: Context) {
     }
 
     /**
+     * User action: when the stored key works (again), puts the set-aside files back and lifts the
+     * quarantine, so that the next [load] opens them. A file that is really damaged is only set
+     * aside again. False when nothing changed.
+     */
+    @Suppress("ApplySharedPref")
+    fun restoreQuarantined(): Boolean {
+        val usable = runCatching { prefs.getString(PREF_WRAPPED_KEY, null)?.let(::tryUnwrap) }.getOrNull() != null
+        if (!usable || !VoipMessagesQuarantine.restore(appContext)) return false
+        return prefs.edit().remove(PREF_QUARANTINED).commit()
+    }
+
+    /**
      * Explicit user reset: the next [load] starts with a new key and an empty
      * database. The set-aside files and their wrapped key are kept together under
      * a new name, the old Keystore alias stays, and the new key gets a new alias,

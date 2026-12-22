@@ -23,7 +23,7 @@ fun WithMessageStoreNotice(repository: VoipMessageRepository, content: @Composab
     Column(Modifier.fillMaxSize()) {
         when {
             state == VoipMessageStoreState.QUARANTINED ->
-                ClosedStoreNotice(R.string.msg_store_closed, startFresh = startFresh)
+                ClosedStoreNotice(R.string.msg_store_closed, onRetry = repository::retry, startFresh = startFresh)
             state == VoipMessageStoreState.UNAVAILABLE ->
                 ClosedStoreNotice(
                     R.string.msg_store_closed,
