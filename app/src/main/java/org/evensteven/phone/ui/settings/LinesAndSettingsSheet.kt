@@ -361,7 +361,8 @@ fun LinesAndSettingsSheet(
                         embeddedLoginUrl = embeddedTailscaleStatus.loginUrl,
                         systemInstalled = tailscaleStatus.isInstalled,
                         systemConnected = tailscaleStatus.isConnected,
-                        systemTailscaleIp = tailscaleStatus.tailscaleIp
+                        systemTailscaleIp = tailscaleStatus.tailscaleIp,
+                        restoredSignInInvalid = embeddedTailscaleStatus.restoredSignInInvalid
                     ),
                     onToggleEmbedded = onToggleEmbeddedTailscale,
                     onOpenEmbeddedLogin = onOpenEmbeddedTailscaleLogin,
@@ -592,6 +593,11 @@ fun LinesAndSettingsSheet(
                     onToggleSipLogs = { showSipLogs = !showSipLogs },
                     moonshineFlag = AppSeamMoonshineStub
                 )
+            }
+
+            // Issue #22: passphrase-protected backup and restore of settings.
+            item(key = "backup_restore", contentType = "settings_block") {
+                SettingsBackupSection()
             }
 
             item(key = "features", contentType = "settings_block") {

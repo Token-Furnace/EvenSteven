@@ -467,6 +467,8 @@ enum class EmbeddedTailscaleStatusTextKind {
     CONNECTED,
     STARTING,
     NEEDS_LOGIN,
+    /** NEEDS_LOGIN right after a backup restore brought the sign-in back (#783): say so plainly. */
+    NEEDS_LOGIN_RESTORED,
     ERROR,
     OFF_SYSTEM_VPN,
     OFF,
@@ -498,7 +500,9 @@ fun embeddedTailscaleStatusText(
     embeddedTailscaleIp: String,
     embeddedDetail: String,
     systemVpnPresent: Boolean,
-    systemVpnAddress: String?
+    systemVpnAddress: String?,
+    /** A restored node sign-in is pending (issue #783): NEEDS_LOGIN then means it stopped being valid. */
+    restoredSignInInvalid: Boolean = false
 ): EmbeddedTailscaleStatusText {
     if (!embeddedEnabled) {
         return if (systemVpnPresent) {
@@ -516,7 +520,11 @@ fun embeddedTailscaleStatusText(
             kind = EmbeddedTailscaleStatusTextKind.STARTING
         )
         EmbeddedTailscaleState.NEEDS_LOGIN -> EmbeddedTailscaleStatusText(
-            kind = EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN
+            kind = if (restoredSignInInvalid) {
+                EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN_RESTORED
+            } else {
+                EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN
+            }
         )
         EmbeddedTailscaleState.ERROR -> EmbeddedTailscaleStatusText(
             kind = EmbeddedTailscaleStatusTextKind.ERROR,

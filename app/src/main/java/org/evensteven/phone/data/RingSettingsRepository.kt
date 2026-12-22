@@ -6,9 +6,12 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.data.backup.PrefsCheckpoint
 import org.evensteven.phone.ui.ring.AccountRingSettings
 import org.evensteven.phone.ui.ring.RingSettingsCodec
 import org.evensteven.phone.ui.ring.RingTone
+import org.evensteven.phone.ui.ring.RingAccountKeys
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -19,7 +22,7 @@ import java.io.File
  * `filesDir/ringtones/` exactly like [org.evensteven.phone.service.CustomRingbackManager]
  * copies ringback audio, so a picked file survives restarts and content-URI
  * permission expiry. Settings survive app updates (SharedPreferences + app
- * files dir); the app has no backup/export, so there is nothing else to hook.
+ * files dir); settings backup (#783) goes through [exportBackup]/[restoreBackup].
  */
 class RingSettingsRepository(context: Context) {
 
@@ -73,6 +76,58 @@ class RingSettingsRepository(context: Context) {
     fun clearCustomTone(accountKey: String) {
         customTonePath(accountKey)?.let { runCatching { File(it).delete() } }
         set(accountKey, get(accountKey).copy(tone = RingTone.SystemDefault))
+    }
+
+    /**
+     * Settings backup (#783). A custom tone is a file in this install's storage and is not
+     * copied: the entry is marked, and the line falls back to the system ringtone after a
+     * reinstall. Keys holding a SIM handle id (can be the ICCID) only go into a
+     * passphrase-protected file ([includeSimHandles]).
+     */
+    fun exportBackup(includeSimHandles: Boolean): JSONObject {
+        val out = JSONObject()
+        for ((key, value) in _settings.value) {
+            if (!includeSimHandles && key.startsWith(RingAccountKeys.SIM_HANDLE_PREFIX)) continue
+            val custom = value.tone is RingTone.Custom
+            val portable = if (custom) value.copy(tone = RingTone.SystemDefault) else value
+            out.put(key, JSONObject().put("ring", RingSettingsCodec.encode(portable)).put("customTone", custom))
+        }
+        return out
+    }
+
+    /** True when every entry of [backup] can be read; used to validate before any write. */
+    fun canRestoreBackup(backup: JSONObject): Boolean = runCatching {
+        backup.keys().forEach { RingSettingsCodec.decode(backup.getJSONObject(it).getString("ring")) }
+    }.isSuccess
+
+    /** Captures the stored ring settings; the returned action puts them back after a failed restore. */
+    fun checkpoint(): () -> Unit {
+        val stored = PrefsCheckpoint(prefs)
+        val before = _settings.value
+        return {
+            stored.rollback()
+            _settings.value = before
+        }
+    }
+
+    /**
+     * Replaces all ring settings with [backup]; a custom tone file still present on this install
+     * stays in use. A file without a passphrase carries no SIM entries ([exportBackup]), so with
+     * [keepSimEntries] the ones on this phone stay. False when the write failed; the caller then undoes it with [checkpoint].
+     */
+    fun restoreBackup(backup: JSONObject, keepSimEntries: Boolean): Boolean {
+        val kept = if (keepSimEntries) _settings.value.filterKeys { it.startsWith(RingAccountKeys.SIM_HANDLE_PREFIX) } else emptyMap()
+        val restored = kept + backup.keys().asSequence().associateWith { key ->
+            val entry = backup.getJSONObject(key)
+            val value = RingSettingsCodec.decode(entry.getString("ring"))
+            val present = get(key).tone as? RingTone.Custom
+            if (entry.optBoolean("customTone") && present != null) value.copy(tone = present) else value
+        }
+        val edit = prefs.edit().clear()
+        restored.forEach { (key, value) -> edit.putString(KEY_PREFIX + key, RingSettingsCodec.encode(value)) }
+        if (!edit.commit()) return false
+        _settings.value = restored
+        return true
     }
 
     private fun readAll(): Map<String, AccountRingSettings> =
