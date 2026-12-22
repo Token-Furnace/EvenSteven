@@ -370,7 +370,7 @@ class CounterJoinSplitSeamAdapterTest {
         for (c in a.candidates.reversed()) {
             scratch = scratch.replace(c.from, c.to)
         }
-        assertEquals(forward, scratch, "reverse-order application must equal forward mirror")
+        assertEquals("reverse-order application must equal forward mirror", forward, scratch)
         assertEquals(forward, an.replacement)
         assertUtf8Equals(forward, an.replacement!!, "adapter equals forward mirror")
     }
