@@ -209,4 +209,14 @@ class SmsLengthTest {
         assertEquals(160, h.limitBytes)
         assertFalse(h.overLimit)
     }
+    @Test
+    fun `token limit is 2048 bytes for a multi-part text of 160 bytes or less`() {
+        for (text in listOf(cyrillic.repeat(80), "[".repeat(81))) {
+            assertEquals(ProviderSendPolicy.Way.PROVIDER, ProviderSendPolicy.chooseFor("2265550100", text, emptyList(),
+                LineMessaging(true, false), ProviderSendPolicy.LongTextRoute.TOKEN_ONE_MESSAGE))
+            val h = SmsLength.composerHint(text, false, LineMessaging(true, false), ProviderSendPolicy.Way.PROVIDER)
+            assertEquals(2, h.parts)
+            assertEquals(2048, h.limitBytes)
+        }
+    }
 }

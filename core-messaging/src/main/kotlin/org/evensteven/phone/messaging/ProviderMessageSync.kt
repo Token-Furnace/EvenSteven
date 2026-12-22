@@ -70,19 +70,16 @@ class ProviderMessageSync(
     }
 
     fun deliver(message: ProviderOutgoing) {
-        if (!port.retriesNoAnswer) {
-            val log = attemptLog
-            if (log != null && log.started(message.clientRef)) {
-                // An attempt already left (or may have): never send again.
-                val status = store.status(message.clientRef)
-                if (status == null || status == VoipMessageStatus.SENDING) {
-                    apply(message.clientRef, ProviderStatus.UNKNOWN)
-                }
-                log.finished(message.clientRef)
-                return
-            }
-            log?.markStarted(message.clientRef)
+        // Asked whatever the port is now: only a port that cannot repeat safely
+        // writes the mark, and the line may have got a relay since. The relay
+        // never saw that attempt, so repeating it there could send the text twice.
+        if (attemptLog?.started(message.clientRef) == true) {
+            // An attempt already left (or may have): never send again.
+            apply(message.clientRef, ProviderStatus.UNKNOWN)
+            attemptLog.finished(message.clientRef)
+            return
         }
+        if (!port.retriesNoAnswer) attemptLog?.markStarted(message.clientRef)
         when (val outcome = port.send(message)) {
             is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status, outcome.reason)
             ProviderSendOutcome.NoAnswer ->

@@ -115,9 +115,10 @@ object SmsLength {
         val c = count(text)
         val cb = c.utf8Bytes
         // 2048 bytes when the token request carries media_urls (a picture, or
-        // a long token text), otherwise the 160-byte token limit.
+        // a long token text: over 160 bytes or more than one SMS part), otherwise
+        // the 160-byte token limit.
         val limitBytes = if (way == ProviderSendPolicy.Way.PROVIDER && line?.token == true) {
-            if (hasPicture || cb > TOKEN_SMS_BYTES) TOKEN_LONG_BYTES else TOKEN_SMS_BYTES
+            if (hasPicture || cb > TOKEN_SMS_BYTES || c.parts > 1) TOKEN_LONG_BYTES else TOKEN_SMS_BYTES
         } else null
 
         val overLimit = way == ProviderSendPolicy.Way.TOO_LARGE || (limitBytes != null && cb > limitBytes)

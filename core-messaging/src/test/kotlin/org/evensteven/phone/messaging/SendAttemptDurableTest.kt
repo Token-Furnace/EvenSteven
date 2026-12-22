@@ -2,6 +2,7 @@ package org.evensteven.phone.messaging
 
 import org.evensteven.phone.model.VoipMessageStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -107,34 +108,39 @@ class SendAttemptDurableTest {
     }
 
     @Test
-    fun `user resend after unknown or refused sends exactly once`() {
+    fun `an answered attempt leaves no mark so a later resend goes out`() {
         val log = DurableLog()
-        val port = CountingPort(log).apply { outcome = ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED) }
+        val port = CountingPort(log).apply { outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED) }
         val store = FakeStore()
         store.queue("r1")
+        ProviderMessageSync(port, store, log).run()
+        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertFalse(log.started("r1"))
 
-        // unknown case
-        store.statuses["r1"] = VoipMessageStatus.UNKNOWN
-        store.statuses["r1"] = VoipMessageStatus.SENDING
-        ProviderMessageSync(port, store, log).deliver(ProviderOutgoing("r1", "2265550100", "hello", emptyList()))
-        assertEquals(1, port.sent.size)
+        store.statuses["r1"] = VoipMessageStatus.SENDING // what a tap on "retry" does
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED)
+        ProviderMessageSync(port, store, log).run()
+        assertEquals(listOf("r1", "r1"), port.sent)
+        assertEquals(VoipMessageStatus.SENT, store.status("r1"))
+    }
 
-        // refused case (REFUSED -> FAILED in the store)
-        val port2 = CountingPort(log).apply { outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED) }
-        val store2 = FakeStore()
-        store2.queue("r2")
-        store2.statuses["r2"] = VoipMessageStatus.FAILED
-        store2.statuses["r2"] = VoipMessageStatus.SENDING
-        ProviderMessageSync(port2, store2, log).deliver(ProviderOutgoing("r2", "2265550100", "hello", emptyList()))
-        assertEquals(1, port2.sent.size)
+    @Test
+    fun `an interrupted direct attempt is not repeated through a relay the line got later`() {
+        val log = DurableLog()
+        val direct = CountingPort(log).apply { throwOnSend = true }
+        val store = FakeStore()
+        store.queue("r1")
+        runCatching { ProviderMessageSync(direct, store, log).run() }
+        val relay = object : CountingPort(log) {
+            override val retriesNoAnswer: Boolean get() = true
+        }
+        ProviderMessageSync(relay, store, log).run()
+        assertEquals(emptyList<String>(), relay.sent)
+        assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
     }
 
     @Test
     fun `relay type port still repeats with the same clientRef`() {
-        val noRetryFalsePort = object : CountingPort() {
-            override val retriesNoAnswer: Boolean get() = true
-        }
-        // Use a real FakePort-style repeating port instead.
         val port = object : ProviderMessagePort {
             val sent = mutableListOf<String>()
             var outcome: ProviderSendOutcome = ProviderSendOutcome.NoAnswer

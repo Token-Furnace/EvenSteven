@@ -111,7 +111,7 @@ class ProviderMessageService(
     fun retry(messageId: String) {
         worker.execute {
             val message = repository.getMessage(messageId) ?: return@execute
-            if (!isOutgoing(messageId) || message.status !in setOf(VoipMessageStatus.FAILED, VoipMessageStatus.UNKNOWN)) return@execute
+            if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@execute
             // A user resend is a fresh attempt: drop any durable mark first.
             sendAttemptLog.finished(messageId)
             // A cached port answers a repeat clientRef from its outcomes cache

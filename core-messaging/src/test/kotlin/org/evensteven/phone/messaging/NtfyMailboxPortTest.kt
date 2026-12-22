@@ -359,12 +359,25 @@ class NtfyMailboxPortTest {
             },
         )
         assertArrayEquals(bytes, port.media(mediaUrl))
-        assertEquals(listOf(mediaUrl to ProviderSendPolicy.MAX_MEDIA_BYTES), calls)
+        assertEquals(listOf(mediaUrl to NtfyMailboxPort.MAX_INCOMING_MEDIA_BYTES), calls)
         assertNull(port.media("http://voip.ms/media/photo.jpg"))
         assertNull(port.media("https://voip.ms.evil.example/media/photo.jpg"))
         assertNull(port.media("https://voip.ms:8443/media/photo.jpg"))
         assertNull(port.media("https://voip.ms@evil.example/media/photo.jpg"))
         assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun `a received picture may be larger than the sending limit`() {
+        val picture = ByteArray(ProviderSendPolicy.MAX_MEDIA_BYTES + 1)
+        val port = NtfyMailboxPort(
+            "https://ntfy.example/topic",
+            line,
+            object : MailboxHttp {
+                override fun get(url: String, maxBytes: Int): ByteArray? = picture.takeIf { it.size <= maxBytes }
+            },
+        )
+        assertArrayEquals(picture, port.media("https://voip.ms/media/photo.jpg"))
     }
 
     @Test
@@ -382,7 +395,7 @@ class NtfyMailboxPortTest {
             "https://ntfy.example/topic",
             line,
             object : MailboxHttp {
-                override fun get(url: String, maxBytes: Int): ByteArray? = ByteArray(ProviderSendPolicy.MAX_MEDIA_BYTES + 1)
+                override fun get(url: String, maxBytes: Int): ByteArray? = ByteArray(NtfyMailboxPort.MAX_INCOMING_MEDIA_BYTES + 1)
             },
         )
         assertNull(oversized.media(mediaUrl))

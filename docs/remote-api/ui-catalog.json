@@ -26,7 +26,7 @@
     },
     {
       "area": "messages",
-      "entries": 66
+      "entries": 67
     },
     {
       "area": "notifications-onboarding-screening",
@@ -45,7 +45,7 @@
       "entries": 8
     }
   ],
-  "entryCount": 691,
+  "entryCount": 692,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -9888,6 +9888,40 @@
       "area": "messages"
     },
     {
+      "id": "messages_composer_counter",
+      "parent": "messages_composer",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_composer_characters",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceBytes": "R.string.messages_composer_bytes",
+        "stringResourcePicture": "R.string.messages_composer_picture",
+        "stringResourceSpecialCharacters": "R.string.messages_composer_special_characters",
+        "stringResourceTooLong": "R.string.messages_composer_too_long"
+      },
+      "states": [
+        "hidden_below_120_characters_and_one_part",
+        "visible_characters",
+        "visible_multiple_texts"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:59",
+      "dataSource": "ThreadUiState.composerHint (SmsLength.composerHint)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:189",
+      "enginePaths": {
+        "baresip": "No engine call while typing.",
+        "linphone": "No engine call while typing.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "The line kind is not known here yet, so the bytes, too-long and picture clauses are not reached from the app.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:75",
+      "area": "messages"
+    },
+    {
       "id": "messages_composer_error",
       "parent": "messages_composer",
       "kind": "text",
@@ -9940,7 +9974,7 @@
         "text_input: update draft"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:43",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:50",
       "dataSource": "ThreadUiState.draft",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:151",
       "enginePaths": {
@@ -9949,7 +9983,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "maxLines = 4; placeholder is messages_input_hint; every change reduces DraftChanged (clears the send error).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:46",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:53",
       "area": "messages"
     },
     {
@@ -9972,7 +10006,7 @@
         "tap: trim draft, send over SIP, clear draft on dispatched, keep draft on failure"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:52",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:79",
       "dataSource": "ThreadUiState.canSend = isOnline && draft.isNotBlank()",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:158",
       "enginePaths": {

@@ -116,10 +116,10 @@ class NtfyMailboxPort(
     override fun media(ref: String): ByteArray? {
         if (!VoipMsWebhook.isAllowedMediaUrl(ref)) return null
         return try {
-            http.get(ref, ProviderSendPolicy.MAX_MEDIA_BYTES)
+            http.get(ref, MAX_INCOMING_MEDIA_BYTES)
         } catch (_: Throwable) {
             null
-        }?.takeIf { it.isNotEmpty() && it.size <= ProviderSendPolicy.MAX_MEDIA_BYTES }
+        }?.takeIf { it.isNotEmpty() && it.size <= MAX_INCOMING_MEDIA_BYTES }
     }
 
     override fun send(message: ProviderOutgoing): ProviderSendOutcome =
@@ -214,6 +214,8 @@ class NtfyMailboxPort(
 
     companion object {
         const val MAX_PAGE_BYTES = 4 * 1024 * 1024
+        /** One received picture; the same limit as RelayMessagePort, not the 1.2 MB limit for sending. */
+        const val MAX_INCOMING_MEDIA_BYTES = 8_000_000
         const val MAX_ATTACHMENT_BYTES = VoipMsWebhook.MAX_BODY_BYTES
         private val LOCAL_TEST_HOSTS = setOf("127.0.0.1", "localhost")
     }

@@ -57,6 +57,16 @@ class ProviderSendHonestStatusSourcePinTest {
         )
     }
 
+    /** UNKNOWN may have reached the peer: a double tap whose first try ends UNKNOWN must not send again. */
+    @Test
+    fun retryIsForFailedMessagesOnly() {
+        val retry = readSource("ProviderMessageService.kt")
+            .substringAfter("fun retry(messageId: String)")
+            .substringBefore("fun forget(")
+        assertTrue(retry.contains("message.status != VoipMessageStatus.FAILED) return@execute"))
+        assertFalse(retry.contains("VoipMessageStatus.UNKNOWN"))
+    }
+
     @Test
     fun providerInboundIdIsAccountScoped() {
         val source = readSource("ProviderMessageService.kt")

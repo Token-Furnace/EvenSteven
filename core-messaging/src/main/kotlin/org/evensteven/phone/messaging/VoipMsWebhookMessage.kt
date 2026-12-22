@@ -70,7 +70,10 @@ object VoipMsWebhook {
         if (uri.host?.equals("voip.ms", ignoreCase = true) != true) return false
         val path = uri.rawPath ?: return false
         if (!path.startsWith("/media/")) return false
-        if (path.split('/').any { it == "." || it == ".." }) return false
+        // RFC 3986 section 6.2.2.2: %2e is the same as '.', so dot segments are looked for after decoding too.
+        val decoded = uri.path ?: return false
+        if ('\\' in decoded) return false
+        if ((path.split('/') + decoded.split('/')).any { it == "." || it == ".." }) return false
         return true
     }
 
