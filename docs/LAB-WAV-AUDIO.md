@@ -111,6 +111,32 @@ no file-audio port operation, so it keeps its normal audio path (baresip
 could do this later with its `aufile` module as `ausrc`, the mechanism the
 PBX echo script already uses).
 
+## "Debug sink" in the route picker
+
+In a debug build, the audio-route dialog of an outgoing SIP call to `600` has
+one more row, **Debug sink (WAV file)**. It starts the same file mode during
+the call, without arming the account over adb first; choosing any other route
+goes back to the microphone and that route. The `LAB AUDIO · REC` badge shows
+while it is active.
+
+- Source: `files/lab-audio/debug-sink-source.wav`, or a generated 440 Hz
+  pattern when none was pushed. Recording: `debug-sink-downlink.wav`.
+- Files move with `scripts/lab-wav-verify.sh push|pull`, so also over
+  `adb connect` on Tailscale. The app opens no socket for this.
+- The SDK chooses file or soundcard filters only when it builds an audio
+  stream, so each switch is a short hold and resume (two re-INVITEs).
+- Linphone only. baresip has no file-audio operation in its port, so the row
+  is not offered there.
+- **SIM calls: not possible.** Android reserves the call audio sources
+  (`VOICE_CALL`, `VOICE_UPLINK`, `VOICE_DOWNLINK`) for system components:
+  `CAPTURE_AUDIO_OUTPUT` "is not available to third-party applications"
+  (developer.android.com, `MediaRecorder.AudioSource`). Being the default
+  phone app does not grant it.
+
+The row lives in `app/src/debug`; `app/src/release` has an empty stub.
+`scripts/check_lab_absent.py` fails CI when a release APK or AAB contains lab
+audio, and when the debug APK does not (so the check cannot go stale).
+
 ## Gating
 
 Four independent gates, all fail-closed:
@@ -118,7 +144,10 @@ Four independent gates, all fail-closed:
 1. **Debug build only.** The adb receiver is declared only in
    `app/src/debug/AndroidManifest.xml`, and both the receiver and the engine
    re-check `BuildConfig.DEBUG`.
-2. **Per-account allowlist.** Nothing happens unless an adb command names a
+   The sender needs `android.permission.DUMP`: the adb shell holds it, other
+   installed apps do not.
+2. **Per-account allowlist.** Except for a tap on the debug sink row (above),
+   nothing happens unless an adb command names a
    currently provisioned SIP account (exact account UUID, or its unique SIP
    username). There is no global "on" switch.
 3. **SIM calls can never match.** Cellular calls have `cell_...` ids and
@@ -143,7 +172,7 @@ adb shell run-as org.evensteven.phone cp /data/local/tmp/tone.wav files/lab-audi
 
 # configure it for one SIP account (UUID or unique SIP username)
 # (Android 16: name the package so the implicit broadcast is delivered)
-adb shell am broadcast -a org.evensteven.phone.LAB_SET_AUDIO \
+adb shell am broadcast -n org.evensteven.phone/.lab.LabAudioReceiver -a org.evensteven.phone.LAB_SET_AUDIO \
   --es account_id "<account-uuid-or-username>" \
   --es src_path /data/user/0/org.evensteven.phone/files/lab-audio/tone.wav \
   --ez loop true \
@@ -154,7 +183,7 @@ adb shell am broadcast -a org.evensteven.phone.LAB_SET_AUDIO \
 
 # read back what is armed / active / on disk (in-memory configs are lost
 # when the app process restarts; the file list survives)
-adb shell am broadcast -a org.evensteven.phone.LAB_GET_AUDIO \
+adb shell am broadcast -n org.evensteven.phone/.lab.LabAudioReceiver -a org.evensteven.phone.LAB_GET_AUDIO \
   --es account_id "<account-uuid-or-username>" \
   org.evensteven.phone
 
@@ -165,7 +194,7 @@ adb logcat -s EvenStevenLabAudio EvenStevenSip
 adb exec-out run-as org.evensteven.phone cat files/lab-audio/downlink.wav > downlink.wav
 
 # remove the configuration
-adb shell am broadcast -a org.evensteven.phone.LAB_CLEAR_AUDIO org.evensteven.phone
+adb shell am broadcast -n org.evensteven.phone/.lab.LabAudioReceiver -a org.evensteven.phone.LAB_CLEAR_AUDIO org.evensteven.phone
 ```
 
 Every command logs exactly one `lab_audio_cmd` line: `set` with the accepted

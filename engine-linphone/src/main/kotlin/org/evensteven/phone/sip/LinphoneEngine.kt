@@ -38,6 +38,7 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.lab.DebugSinkPort
 import org.evensteven.phone.lab.LabAudioConfig
 import org.evensteven.phone.lab.LabAudioGate
 import org.evensteven.phone.lab.LabAudioRegistry
@@ -218,6 +219,11 @@ class LinphoneEngine(
     private var labAudioAccount: String? = null
     private var labAudioConfig: LabAudioConfig? = null
     private var labAudioStop: Runnable? = null
+    // Debug sink: the mid-call switch waiting for the core's Paused state, and
+    // the route picked while leaving the sink (applied once media is back).
+    private var debugSinkSwitch: DebugSinkSwitch? = null
+    private var debugSinkRouteAfter: Pair<String, AudioRoute>? = null
+    private val debugSinkPort: DebugSinkPort = DebugSinkSwitcher()
     private val labAudioResyncedKeys = HashSet<String>()
 
     private var lastBluetoothDeviceRefresh: Long? = null
@@ -393,6 +399,7 @@ class LinphoneEngine(
             policy.automaticallyAccept = false
             core.videoActivationPolicy = policy
         }
+        if (BuildConfig.DEBUG) DebugSinkPort.current = debugSinkPort
         selectPreferredFrontCamera()
         core.setKeepAliveEnabled(true)
         // #843/#844: EvenSteven owns incoming-call ringing (per-account tones,
@@ -983,6 +990,7 @@ class LinphoneEngine(
             // #845: drop any lab file audio before the core goes away and
             // make sure the process-global file mode is off either way.
             labAudioTeardown()
+            if (DebugSinkPort.current === debugSinkPort) DebugSinkPort.current = null
             runCatching { core.terminateAllCalls() }
             // Issue #755: this teardown ends every transport by lifetime, not policy.
             runCatching { diagnostics?.engineShutdown("linphone") }
@@ -1517,6 +1525,7 @@ class LinphoneEngine(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
+                resetMicForNewCall(key)
                 attachCallListener(key, it)
                 EncryptionGuard.requiredEncryption(
                     meta.mediaEncryption, meta.mediaEncryptionMandatory,
@@ -1591,6 +1600,7 @@ class LinphoneEngine(
             log("Answer failed: mandatory encryption pin mismatch")
             return
         }
+        resetMicForNewCall(key)
         runCatching {
             // Issue #49 residual: mode and mandatory bit both come from the
             // INVITE-time pin, never from current account meta. requiredByKey
@@ -2141,6 +2151,18 @@ class LinphoneEngine(
         }.getOrNull()
     }
 
+    /**
+     * `core.setMicEnabled` is core-wide and outlives the call it was set for,
+     * while the app starts every call unmuted. Without this, the call after a
+     * muted one sends digital silence although the screen says unmuted (#845).
+     * Skipped while another call exists, so its mute is never undone.
+     */
+    private fun resetMicForNewCall(key: String) {
+        if (calls.keys.any { it != key } || core.isMicEnabled) return
+        log("mic re-enabled for a new call")
+        setMute(false)
+    }
+
     override fun setMute(muted: Boolean) {
         core.setMicEnabled(!muted)
         // #834 defence in depth: the NEAR tap copies nothing while muted
@@ -2257,10 +2279,11 @@ class LinphoneEngine(
         accountId: String,
         incoming: Boolean,
         targetUser: String?,
+        sinkConfig: LabAudioConfig? = null,
     ): Boolean {
         if (!BuildConfig.DEBUG) return false
         // No adb session for this account: an ordinary call, nothing to refuse.
-        val config = LabAudioRegistry.configFor(accountId) ?: return false
+        val config = sinkConfig ?: LabAudioRegistry.configFor(accountId) ?: return false
         // Booleans instead of identifiers: SIP diagnostics must not carry
         // account ids or dialed strings (scripts/test_private_diagnostics.py).
         val isEchoTarget = LabAudioGate.callRefusal(incoming = false, targetUser = targetUser) == null
@@ -2293,6 +2316,73 @@ class LinphoneEngine(
         )
         scheduleLabAudioOneShot(config)
         return true
+    }
+
+    /** Debug sink: one pending switch; [config] null means back to the soundcards. */
+    private class DebugSinkSwitch(val key: String, val config: LabAudioConfig?)
+
+    /**
+     * Debug sink port. The SDK picks soundcard or file filters only when it
+     * builds an audio stream, so a running call is switched by a short
+     * hold/resume: the files change while the call is Paused, and the resume
+     * re-INVITE builds the new stream. RFC 3264 section 8.4 describes this
+     * hold ("sendonly") and the later "sendrecv" offer. The far end therefore
+     * sees two re-INVITEs per switch.
+     */
+    private inner class DebugSinkSwitcher : DebugSinkPort {
+        override fun canSwitch(callKey: String): Boolean {
+            val call = calls[callKey] ?: return false
+            if (labAudioKey != null && labAudioKey != callKey) return false
+            return runCatching {
+                LabAudioGate.callRefusal(
+                    incoming = call.dir != Call.Dir.Outgoing,
+                    targetUser = call.remoteAddress?.username,
+                ) == null
+            }.getOrDefault(false)
+        }
+
+        override fun switchOn(callKey: String, config: LabAudioConfig): Boolean =
+            labAudioKey == null && canSwitch(callKey) &&
+                requestDebugSinkSwitch(DebugSinkSwitch(callKey, config))
+
+        override fun switchOff(callKey: String): Boolean =
+            labAudioKey == callKey && requestDebugSinkSwitch(DebugSinkSwitch(callKey, null))
+    }
+
+    private fun requestDebugSinkSwitch(request: DebugSinkSwitch): Boolean {
+        if (!BuildConfig.DEBUG || debugSinkSwitch != null) return false
+        val call = calls[request.key] ?: return false
+        if (call.state != Call.State.StreamsRunning) return false
+        debugSinkSwitch = request
+        val accepted = runCatching { call.pause() == 0 }.getOrDefault(false)
+        if (!accepted) debugSinkSwitch = null
+        log("debug_sink request on=${request.config != null} accepted=$accepted")
+        return accepted
+    }
+
+    /** Runs once the call is Paused: swap the files, then resume. */
+    private fun debugSinkOnPaused(key: String) {
+        val request = debugSinkSwitch?.takeIf { it.key == key } ?: return
+        // Posted: the SDK is still inside its own Paused notification here.
+        mainHandler.post {
+            if (debugSinkSwitch !== request) return@post
+            debugSinkSwitch = null
+            val call = calls[key] ?: return@post
+            val done = if (request.config != null) {
+                labAudioBegin(
+                    key = key,
+                    accountId = request.config.accountId,
+                    incoming = call.dir != Call.Dir.Outgoing,
+                    targetUser = call.remoteAddress?.username,
+                    sinkConfig = request.config,
+                )
+            } else {
+                labAudioEnd(key)
+                true
+            }
+            val resumed = runCatching { call.resume() == 0 }.getOrDefault(false)
+            log("debug_sink switched on=${request.config != null} done=$done resumed=$resumed")
+        }
     }
 
     /** #845: the SDK file player always loops; a one-shot source is cut by swapping in silence. */
@@ -2351,6 +2441,9 @@ class LinphoneEngine(
                 LabAudioStep.PLAY_FILE -> core.setPlayFile(config.sourcePath)
                 LabAudioStep.RECORD_FILE -> config.recordPath?.let { path ->
                     File(path).parentFile?.mkdirs()
+                    // MSFileRec appends to an existing WAV, so a second run
+                    // would be scored against the first run's audio (#845).
+                    File(path).delete()
                     core.setRecordFile(path)
                 }
             }
@@ -2536,6 +2629,9 @@ class LinphoneEngine(
         // here is what keeps every route request (earpiece/headset/speaker/
         // Bluetooth) from opening a local playback device.
         if (labAudioKey != null) {
+            debugSinkSwitch?.takeIf { it.config == null && (key == null || key == it.key) }?.let {
+                debugSinkRouteAfter = it.key to route
+            }
             log("lab_audio_src route request ignored while lab audio is active")
             return
         }
@@ -3221,7 +3317,13 @@ class LinphoneEngine(
                 }
                 // #845: a settled stream is where early-media/ringback restarts
                 // can leave the file input unattached; re-assert it once.
-                if (state == Call.State.StreamsRunning) labAudioResync(key)
+                if (state == Call.State.StreamsRunning) {
+                    labAudioResync(key)
+                    debugSinkRouteAfter?.takeIf { it.first == key && labAudioKey == null }?.let {
+                        debugSinkRouteAfter = null
+                        setAudioRoute(key, it.second)
+                    }
+                }
             }
 
             Call.State.UpdatedByRemote -> {
@@ -3254,6 +3356,7 @@ class LinphoneEngine(
                 tapBridge?.unbind(key)
                 localPauseMarker.onPausedConfirmed(key)
                 listener.onSipLocalHoldChanged(key, true)
+                debugSinkOnPaused(key)
             }
 
             Call.State.PausedByRemote -> {
@@ -3313,6 +3416,8 @@ class LinphoneEngine(
         // #845: restore the soundcard path before the end is published, so a
         // following call in the same process starts with normal audio.
         labAudioEnd(key)
+        if (debugSinkSwitch?.key == key) debugSinkSwitch = null
+        if (debugSinkRouteAfter?.first == key) debugSinkRouteAfter = null
         bluetoothCycleByKey.remove(key)
         captureProbeArmedKeys.remove(key)
         captureProbeRanKeys.remove(key)

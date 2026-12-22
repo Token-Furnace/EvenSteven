@@ -255,6 +255,13 @@ jobs:
           python3 scripts/check_push_android.py . \
             --merged-manifest app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
 
+      - name: Check that release builds contain no lab audio (#845)
+        run: |
+          python3 scripts/check_lab_absent.py \
+            --control app/build/outputs/apk/debug/app-debug.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            app/build/outputs/bundle/release/app-release.aab
+
       - name: Check the base native dependency inventory
         run: |
           python3 scripts/check_base_modules.py \
@@ -503,6 +510,7 @@ jobs:
           mkdir -p fdroid-dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk fdroid-dist/no-amr-smoke-unsigned.apk
           bash scripts/check-distribution.sh fdroid-dist/no-amr-smoke-unsigned.apk fdroid
+          python3 scripts/check_lab_absent.py fdroid-dist/no-amr-smoke-unsigned.apk
 
       - name: Upload F-Droid no-AMR smoke APK (for assemble-dist)
         uses: actions/upload-artifact@v7

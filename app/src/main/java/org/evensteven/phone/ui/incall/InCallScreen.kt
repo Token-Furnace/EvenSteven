@@ -115,6 +115,7 @@ import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.diagnostics.InCallEventSites
 import org.evensteven.phone.diagnostics.InCallTags
+import org.evensteven.phone.lab.DebugSink
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
@@ -1211,7 +1212,9 @@ internal fun PixelInCallScreen(
                                     testTag = "incall_audio_route",
                                     onClick = {
                                         noteControlsInteraction()
-                                        if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
+                                        if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size) ||
+                                            DebugSink.offered(call.callId)
+                                        ) {
                                             showAudioDialog = true
                                         } else {
                                             onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
@@ -1537,7 +1540,7 @@ internal fun PixelInCallScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     call.availableRoutes.forEach { route ->
-                        val selected = route == routeDisplay.primary
+                        val selected = labAudio == null && route == routeDisplay.primary
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (selected) {
@@ -1553,6 +1556,7 @@ internal fun PixelInCallScreen(
                                         InCallTags.AUDIO_ROUTE_ROW,
                                         before = "route=${route.name};selected=$selected"
                                     )
+                                    DebugSink.leave(call.callId)
                                     onSelectAudioRoute(route)
                                     showAudioDialog = false
                                 }
@@ -1571,6 +1575,9 @@ internal fun PixelInCallScreen(
                                 )
                             }
                         }
+                    }
+                    if (DebugSink.offered(call.callId)) {
+                        DebugSink.Row(call.callId, active = labAudio != null) { showAudioDialog = false }
                     }
                     // #56: a confirmed capture route different from playback
                     // (mixed route, e.g. headset "Bluetooth" output with the

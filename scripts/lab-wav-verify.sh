@@ -77,7 +77,7 @@ cleanup_run() {
   local rc=$?
   trap - EXIT
   if $RUN_ARMED; then
-    adb_ shell am broadcast -a org.evensteven.phone.LAB_CLEAR_AUDIO "$PKG" >/dev/null 2>&1 || true
+    adb_ shell am broadcast -n "$PKG/.lab.LabAudioReceiver" -a org.evensteven.phone.LAB_CLEAR_AUDIO >/dev/null 2>&1 || true
     echo "lab-wav-verify: cleared lab audio on exit" >&2
   fi
   if ! $RUN_KEEP && [ -n "$RUN_WORK" ]; then rm -rf "$RUN_WORK"; fi
@@ -120,10 +120,9 @@ cmd_set() {
   if [ -n "$record" ]; then args+=(--es record_path "$(files_dir)/$LAB_DIR/$record"); fi
   if [ -n "$callee" ]; then args+=(--es callee "$callee"); fi
   if [ -n "$direction" ]; then args+=(--es direction "$direction"); fi
-  # Android 16: an action-only implicit broadcast is not delivered to the
-  # app's receiver; naming the package (or the component) delivers it.
-  args+=("$PKG")
-  adb_ shell am broadcast "${args[@]}" >/dev/null
+  # Naming the component delivers on every version; the package name alone
+  # was not enough on the Android 13 S20 (#845).
+  adb_ shell am broadcast -n "$PKG/.lab.LabAudioReceiver" "${args[@]}" >/dev/null
   wait_ack
 }
 
@@ -132,9 +131,9 @@ cmd_clear() {
   require_device
   adb_ logcat -c || true
   if [ -n "$account" ]; then
-    adb_ shell am broadcast -a org.evensteven.phone.LAB_CLEAR_AUDIO --es account_id "$account" "$PKG" >/dev/null
+    adb_ shell am broadcast -n "$PKG/.lab.LabAudioReceiver" -a org.evensteven.phone.LAB_CLEAR_AUDIO --es account_id "$account" >/dev/null
   else
-    adb_ shell am broadcast -a org.evensteven.phone.LAB_CLEAR_AUDIO "$PKG" >/dev/null
+    adb_ shell am broadcast -n "$PKG/.lab.LabAudioReceiver" -a org.evensteven.phone.LAB_CLEAR_AUDIO >/dev/null
   fi
   wait_ack
 }
@@ -144,9 +143,9 @@ cmd_get() {
   require_device
   adb_ logcat -c || true
   if [ -n "$account" ]; then
-    adb_ shell am broadcast -a org.evensteven.phone.LAB_GET_AUDIO --es account_id "$account" "$PKG" >/dev/null
+    adb_ shell am broadcast -n "$PKG/.lab.LabAudioReceiver" -a org.evensteven.phone.LAB_GET_AUDIO --es account_id "$account" >/dev/null
   else
-    adb_ shell am broadcast -a org.evensteven.phone.LAB_GET_AUDIO "$PKG" >/dev/null
+    adb_ shell am broadcast -n "$PKG/.lab.LabAudioReceiver" -a org.evensteven.phone.LAB_GET_AUDIO >/dev/null
   fi
   wait_ack
 }
@@ -253,7 +252,7 @@ cmd_run() {
     echo "  adb shell run-as $PKG mkdir -p files/$LAB_DIR"
     echo "  adb shell run-as $PKG cp /data/local/tmp/lab-$src_name files/$LAB_DIR/$src_name"
     echo "  adb shell rm -f /data/local/tmp/lab-$src_name"
-    echo "  adb shell am broadcast -a org.evensteven.phone.LAB_SET_AUDIO --es account_id $account --es src_path $device_src --ez loop $loop --es record_path $device_rec --es callee $callee --es direction outgoing $PKG"
+    echo "  adb shell am broadcast -n $PKG/.lab.LabAudioReceiver -a org.evensteven.phone.LAB_SET_AUDIO --es account_id $account --es src_path $device_src --ez loop $loop --es record_path $device_rec --es callee $callee --es direction outgoing"
     if [ -n "$dial" ] || [ -n "$dial_cmd" ]; then
       echo "  ${dial_cmd:-adb shell am start -a android.intent.action.CALL -d tel:$dial -c android.intent.category.DEFAULT $PKG}"
       echo "  sleep $talk"
@@ -261,7 +260,7 @@ cmd_run() {
       echo "  sleep 2"
       echo "  adb exec-out run-as $PKG cat files/$LAB_DIR/$record > ./$record"
     fi
-    echo "  adb shell am broadcast -a org.evensteven.phone.LAB_CLEAR_AUDIO $PKG"
+    echo "  adb shell am broadcast -n $PKG/.lab.LabAudioReceiver -a org.evensteven.phone.LAB_CLEAR_AUDIO"
     if $do_score; then
       echo "  $PYTHON $SCORE correlate $source_wav ./$record --threshold $threshold"
     fi
