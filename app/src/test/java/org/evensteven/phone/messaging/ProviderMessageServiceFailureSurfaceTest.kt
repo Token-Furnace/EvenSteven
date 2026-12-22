@@ -21,17 +21,13 @@ import org.junit.Test
  * instead of a silent return. The retry path must do the same (never
  * leave the row backend in SENDING after a failed retry delivery).
  *
- * These tests are RED BY DESIGN against current HEAD (they describe the
- * required behaviour `ProviderMessageService` does not yet implement) and
- * are the precise repro for the provider-send owner lane; do not silence
- * them — fix the finalization. Source pins (repo precedent:
+ * Written as the repro of #804; do not silence them, fix the
+ * finalization. Source pins (repo precedent:
  * InCallStrictErrorSurfaceTest) because `ProviderMessageService` depends
  * on the Android SQLite `VoipMessageRepository` and has no host-JVM
  * harness in this module. Note the core-level honesty underneath already
- * exists and is covered elsewhere (`ProviderMessageSyncTest` REFUSED ->
- * FAILED mapping, `VoipMessageGatewayBindingTest` fail-closed results);
- * the gap pinned here is only this service's swallow-and-stay-SENDING
- * shell around it.
+ * exists and is covered elsewhere (`ProviderMessageSyncTest`,
+ * `ProviderSendAttemptsTest`); pinned here is only this service's shell.
  */
 class ProviderMessageServiceFailureSurfaceTest {
 

@@ -24,10 +24,7 @@ import org.junit.Test
  * the error text), and an optimistic dispatched return happens only on
  * dispatch-accepted evidence from the carrier stack.
  *
- * These two tests are RED BY DESIGN against current HEAD (the assertions
- * below describe the required behaviour, which MainActivity does not yet
- * implement). They are the precise repro for the owner lane that owns the
- * MainActivity carrier-send rework; do not silence them — fix the wiring.
+ * Written as the repro of #803; do not silence them, fix the wiring.
  * Source pins (repo precedent: InCallStrictErrorSurfaceTest) because
  * MainActivity needs an Android runtime and this module has no
  * Robolectric/Compose UI harness.
@@ -94,5 +91,19 @@ class CarrierSendPropagationTest {
         )
         assertSendResultCaptured(window, "new-message dialog carrier branch")
         assertFailurePropagates(window, "new-message dialog carrier branch")
+    }
+
+    @Test
+    fun retryReturnsTheTextWhenItsFailedRowWasRemovedAndNothingWasSent() {
+        val tab = listOf(
+            File("src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt"),
+            File("app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt")
+        ).first { it.exists() }.readText()
+        val retry = tab.substringAfter("onRetryMessage = retry@").substringBefore("shown.get()")
+        assertTrue(
+            "the retry removes the failed row, so every line type must settle with the text",
+            retry.contains("ThreadUiEvent.SendSettled(item.body, res.toSendOutcome())") &&
+                !retry.contains("SendOutcomeReceived")
+        )
     }
 }

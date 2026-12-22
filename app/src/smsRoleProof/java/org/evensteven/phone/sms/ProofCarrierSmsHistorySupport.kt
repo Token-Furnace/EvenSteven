@@ -133,7 +133,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         val row = insertProviderRow(
             context, subscriptionId, address, body, Telephony.Sms.MESSAGE_TYPE_OUTBOX,
         )
-        row?.lastPathSegment?.toLongOrNull()?.let(inFlight::add)
+        // Without a row an unconfirmed text would be shown nowhere, so it does
+        // not go out: a definite failure, and the composer keeps the text.
+        if (row == null) return VoipMessageSendResult.Failed("not_stored")
+        row.lastPathSegment?.toLongOrNull()?.let(inFlight::add)
         cache = null; blockedCache = null
         // Strictly one at a time, in the order the user pressed Send.
         sendLock.lock()
@@ -159,7 +162,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 put(Telephony.Sms.ERROR_CODE, ERROR_UNCONFIRMED)
             }
         }
-        row?.lastPathSegment?.toLongOrNull()?.let(inFlight::remove)
+        row.lastPathSegment?.toLongOrNull()?.let(inFlight::remove)
         cache = null; blockedCache = null
         // Only a row that really shows the failure can offer the retry.
         return if (result is VoipMessageSendResult.Failed) result.copy(storedInThread = recorded) else result

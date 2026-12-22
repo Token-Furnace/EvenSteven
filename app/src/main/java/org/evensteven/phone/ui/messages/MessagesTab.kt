@@ -218,14 +218,8 @@ fun MessageThreadSheet(
                     ) { res ->
                         threadState = reduceThreadUiState(
                             threadState,
-                            if (isCarrier) {
-                                ThreadUiEvent.SendSettled(item.body, res.toSendOutcome())
-                            } else {
-                                ThreadUiEvent.SendOutcomeReceived(
-                                    outcome = res.toSendOutcome(),
-                                    clearDraftOnSuccess = false
-                                )
-                            }
+                            // The failed row is gone: without a new row the text must come back.
+                            ThreadUiEvent.SendSettled(item.body, res.toSendOutcome())
                         )
                         shown.get()
                     }
