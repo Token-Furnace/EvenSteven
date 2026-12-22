@@ -64,8 +64,8 @@ jobs:
           tree=$(gh api "repos/${REPO}/git/commits/${SHA}" --jq .tree.sha 2>/dev/null) || tree=""
           if [ -n "$tree" ]; then
             ids=$(gh api "repos/${REPO}/actions/workflows/android-ci.yml/runs?event=merge_group&status=success&per_page=100" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' 2>/dev/null) || ids=""
-            for line in $ids; do
-              set -- $line; rid=$1; rsha=$2
+            while read -r rid rsha; do
+              [ -n "$rid" ] && [ -n "$rsha" ] || continue
               [ "$rid" = "${GITHUB_RUN_ID}" ] && continue
               if [ "$rsha" = "${SHA}" ]; then
                 proven=true; run_id=$rid; proven_sha=$rsha; break
@@ -74,7 +74,7 @@ jobs:
               if [ -n "$rtree" ] && [ "$rtree" = "$tree" ]; then
                 proven=true; run_id=$rid; proven_sha=$rsha; break
               fi
-            done
+            done <<< "$ids"
           fi
           echo "proven=${proven}" >> "$GITHUB_OUTPUT"
           echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
@@ -695,6 +695,15 @@ jobs:
           run-id: ${{ needs.proof.outputs.run_id }}
           github-token: ${{ github.token }}
 
+      - name: Fix distribution provenance to this run's commit
+        # Tree-equal proven runs carry their own HEAD in dist/commit.txt;
+        # release-evidence compares it against this run's HEAD. Rewrite it
+        # to this run's sha and regenerate SHA256SUMS (which hashes
+        # commit.txt). On the sha-equal path both are already identical.
+        run: |
+          echo "${GITHUB_SHA}" > restore/dist/commit.txt
+          cd restore/dist && sha256sum *.apk *.aab commit.txt bundle-splits.txt bundle-inputs.sha256 > SHA256SUMS && sha256sum -c SHA256SUMS
+
       - name: Re-upload release APK under this run's name
         uses: actions/upload-artifact@v7
         with:
@@ -731,6 +740,7 @@ jobs:
       R_UNIT: ${{ needs.unit.result }}
       R_ASSEMBLE: ${{ needs.assemble-dist.result }}
       R_RESTORE: ${{ needs.restore-proven.result }}
+      R_PROOF: ${{ needs.proof.result }}
     steps:
       - name: Fail unless every part succeeded (or was proven-skipped)
         run: |
@@ -755,6 +765,10 @@ jobs:
           check assemble-dist "$R_ASSEMBLE"
           if [ "$PROVEN" = "true" ] && [ "$R_RESTORE" != "success" ]; then
             echo "::error::restore-proven result=$R_RESTORE (proven push requires restored artifacts)"
+            fail=1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$R_PROOF" != "success" ]; then
+            echo "::error::proof result=$R_PROOF on push to main (expected success)"
             fail=1
           fi
           exit $fail
@@ -796,6 +810,10 @@ jobs:
   verify-release-16k:
     name: Require 16K-aligned release APK
     needs: build-and-test
+    # Explicit always()+result check: upstream proof/restore jobs are
+    # legitimately skipped on most events, and a bare `needs` would let
+    # GitHub propagate those skips transitively past the collector.
+    if: ${{ always() && needs.build-and-test.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -892,6 +910,7 @@ jobs:
   release-evidence:
     name: Assemble release evidence
     needs: [build-and-test, verify-release-16k]
+    if: ${{ always() && needs.build-and-test.result == 'success' && needs.verify-release-16k.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
