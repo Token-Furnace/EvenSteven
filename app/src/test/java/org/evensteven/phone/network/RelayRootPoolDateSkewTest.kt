@@ -18,31 +18,36 @@ import org.junit.Test
  */
 class RelayRootPoolDateSkewTest {
 
+    // Kotlin 2.5 promotes kotlin.io.createTempFile to a deprecation ERROR
+    // (insecure default temp dir); use java.io.File instead.
+    private fun tempPemFile(name: String): File =
+        File.createTempFile(name.substringBeforeLast('.'), "." + name.substringAfterLast('.')).apply { deleteOnExit() }
+
     @Test
     fun nonexistentOrUnreadablePoolYieldsNull() {
         assertNull(relayRootPoolDateCause("/nonexistent/relay-roots.pem"))
-        val empty = createTempFile("empty.pem").apply { writeText("") }
+        val empty = tempPemFile("empty.pem").apply { writeText("") }
         assertNull(relayRootPoolDateCause(empty.absolutePath))
     }
 
     @Test
     fun healthyPoolYieldsNull() {
         val pem = caPem("Healthy Test Root", notAfter = futureDate())
-        val file = createTempFile("healthy.pem").apply { writeText(pem) }
+        val file = tempPemFile("healthy.pem").apply { writeText(pem) }
         assertNull(relayRootPoolDateCause(file.absolutePath))
     }
 
     @Test
     fun expiredRootClassifiesExpired() {
         val pem = caPem("Expired Test Root", notAfter = pastDate())
-        val file = createTempFile("expired.pem").apply { writeText(pem) }
+        val file = tempPemFile("expired.pem").apply { writeText(pem) }
         assertEquals(org.evensteven.phone.sip.CertDateCause.EXPIRED, relayRootPoolDateCause(file.absolutePath))
     }
 
     @Test
     fun notYetValidRootClassifiesNotYetValid() {
         val pem = caPem("Future Test Root", notBefore = futureFarDate())
-        val file = createTempFile("future.pem").apply { writeText(pem) }
+        val file = tempPemFile("future.pem").apply { writeText(pem) }
         assertEquals(org.evensteven.phone.sip.CertDateCause.NOT_YET_VALID, relayRootPoolDateCause(file.absolutePath))
     }
 

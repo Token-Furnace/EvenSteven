@@ -125,7 +125,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '8.14.9'
 
       - name: Verify SQLite JDBC test dependencies
         run: bash .github/ci/stage-sms-jdbc.sh
@@ -152,9 +152,9 @@ jobs:
       - name: Build Debug & Release APKs
         # --stacktrace: surface the real cause when :app:packageRelease
         # fails (IncrementalSplitterRunnable flakes hid it until now).
-        # -Xmx4g: CI-only daemon heap (project default is -Xmx1536m in
-        # gradle.properties; this one combined invocation packs debug +
-        # release + androidTest + bundle in a single daemon).
+        # -Xmx4g: matches the project default in gradle.properties (the
+        # minified release build needs it); this one combined invocation packs
+        # debug + release + androidTest + bundle in a single daemon.
         run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain
 
       - name: Build debug SMS proof variant and run its unit tests
