@@ -309,6 +309,10 @@ class LinphoneEngine(
     // when audio was held in the initial offer awaiting Bluetooth).
     private val bluetoothAudioGateByKey = HashMap<String, Runnable>()
 
+    // #831 defect 3: local media hold state per call key (mic/gain taken
+    // at hold time; user mute changes during the hold update wasMicEnabled).
+    private val heldLocalMediaByKey = HashMap<String, HeldMedia>()
+
     // #831 defect 2: stream-volume snapshot per call key (voice-call and
     // Bluetooth-SCO stream indices as longs, -1 = unreadable) taken before
     // the first stream start, plus pending restore checks coalesced per key.
@@ -1566,10 +1570,9 @@ class LinphoneEngine(
                 commDeviceIsBluetooth = bluetoothCommDeviceActive(),
                 scoDeviceAvailable = bluetoothScoDeviceAvailable()
             )
-        val holdAudioForBluetooth = BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(
-            bluetoothWanted = btWantedForDial, preselectApplied = false
-        )
-        if (holdAudioForBluetooth) params.isAudioEnabled = false
+        // Audio stays in the offer (normal SDP, RFC 3264): the hold below
+        // is local-only (mic + playback gain), no re-INVITE is needed to
+        // release it and nothing is renegotiated on the wire.
 
         // #831 defect 3: start SCO before the INVITE goes out when a
         // headset is present, so the SCO device is listed by the time
@@ -1631,8 +1634,11 @@ class LinphoneEngine(
         val labActive = labAudioBegin(key, accountId, incoming = false, targetUser = resolvedTarget.user)
         // #831 preselect: same pre-media window — choose Bluetooth now so
         // the streams open once on the headset (see preselectBluetoothDevices).
-        if (!labActive) preselectBluetoothDevices(key, call)
-        if (holdAudioForBluetooth) scheduleBluetoothAudioGate(key, call)
+        val preselectApplied = if (!labActive) preselectBluetoothDevices(key, call) else false
+        if (BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(btWantedForDial, preselectApplied)) {
+            holdLocalMedia(key)
+            scheduleBluetoothAudioGate(key, call)
+        }
         // #831 D5: arm the debug capture probe for the PBX recorder extension
         // (the #831 uplink test). Release builds never arm it.
         if (debugBuild && resolvedTarget.user == CaptureProbePolicy.RECORDER_EXTENSION) {
@@ -1711,7 +1717,8 @@ class LinphoneEngine(
             val holdAudio = BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(
                 bluetoothWanted = btWantedAtAnswer, preselectApplied = preselectApplied
             )
-            params.isAudioEnabled = !holdAudio
+            params.isAudioEnabled = true
+            if (holdAudio) holdLocalMedia(key)
             log("Accepting SIP call (state=${st.name}, video=$withVideo)")
             call.acceptWithParams(params)
             if (holdAudio) scheduleBluetoothAudioGate(key, call)
@@ -2239,6 +2246,10 @@ class LinphoneEngine(
 
     override fun setMute(muted: Boolean) {
         core.setMicEnabled(!muted)
+        // #831 defect 3: a user mute change during the Bluetooth hold is
+        // intent — the hold release must restore exactly this, not the
+        // state captured at hold time.
+        heldLocalMediaByKey.values.forEach { it.wasMicEnabled = !muted }
         // #834 defence in depth: the NEAR tap copies nothing while muted
         // (the app-side queue gates again before its ring).
         tapBridge?.setNearMuted(muted)
@@ -2689,19 +2700,45 @@ class LinphoneEngine(
         bluetoothAudioGateByKey.remove(key)?.let { mainHandler.removeCallbacks(it) }
     }
 
+    /**
+     * #831 defect 3 hold (local only, normal SDP): mute mic + playback
+     * gain so no far-side sound can play on the not-yet-BT device and
+     * no uplink audio leaves on the phone mic while Bluetooth is still
+     * coming up. The INVITE/answer offer is untouched (no audio-less
+     * offer, no re-INVITE to release — RFC 3261 §13.2.1/§14.1 safe);
+     * release restores the exact mic/gain state captured at hold time
+     * (user mute changes during the hold are tracked in setMute).
+     */
+    private class HeldMedia(var wasMicEnabled: Boolean, val previousGainDb: Float)
+
+    private fun holdLocalMedia(key: String) {
+        if (heldLocalMediaByKey.containsKey(key)) return
+        val wasMicEnabled = runCatching { core.isMicEnabled }.getOrDefault(true)
+        val previousGainDb = runCatching { core.getPlaybackGainDb() }.getOrDefault(0f)
+        heldLocalMediaByKey[key] = HeldMedia(wasMicEnabled, previousGainDb)
+        runCatching { core.setMicEnabled(false) }
+        runCatching { core.setPlaybackGainDb(-80f) }
+    }
+
+    private fun releaseLocalHold(key: String, bluetoothReady: Boolean, logRelease: Boolean = true) {
+        val held = heldLocalMediaByKey.remove(key) ?: return
+        if (held.wasMicEnabled) {
+            runCatching { core.setMicEnabled(true) }
+        }
+        runCatching { core.setPlaybackGainDb(held.previousGainDb) }
+        if (logRelease) {
+            log(
+                if (bluetoothReady) {
+                    "audio hold released: bluetooth ready"
+                } else {
+                    "audio hold released: limit passed"
+                }
+            )
+        }
+    }
+
     private fun enableGatedAudio(key: String, call: Call, bluetoothReady: Boolean) {
-        runCatching {
-            val params = core.createCallParams(call) ?: return
-            params.isAudioEnabled = true
-            call.update(params)
-        }.onFailure { log("audio gate enable failed") }
-        log(
-            if (bluetoothReady) {
-                "audio gate released: bluetooth ready"
-            } else {
-                "audio gate released: limit passed"
-            }
-        )
+        releaseLocalHold(key, bluetoothReady = bluetoothReady)
         if (!bluetoothReady) {
             // Publish the honest fallback for the wanted Bluetooth
             // route (earpiece/unavailable) so the tile shows where
@@ -2720,8 +2757,26 @@ class LinphoneEngine(
     private fun snapshotStreamVolumes(key: String) {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val voice = runCatching { am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) }.getOrDefault(-1)
-        val sco = runCatching { am.getStreamVolume(streamBluetoothScoIndex) }.getOrDefault(-1)
+        // Per-device snapshots (#831 defect 2): the SCO stream level is
+        // only meaningful once Bluetooth is the comm device — capturing
+        // it while on earpiece would restore a stale SCO level over the
+        // real Bluetooth level after the move (measured: earpiece 1 vs
+        // Bluetooth 7). captureScoSnapshotIfAbsent fills it at the first
+        // Bluetooth-active apply, before that apply restarts streams.
+        val sco = if (bluetoothCommDeviceActive()) {
+            runCatching { am.getStreamVolume(streamBluetoothScoIndex) }.getOrDefault(-1)
+        } else {
+            -1
+        }
         streamVolumeSnapshotByKey[key] = voice to sco
+    }
+
+    private fun captureScoSnapshotIfAbsent(key: String) {
+        val snap = streamVolumeSnapshotByKey[key] ?: return
+        if (snap.second >= 0) return
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val sco = runCatching { am.getStreamVolume(streamBluetoothScoIndex) }.getOrDefault(-1)
+        if (sco >= 0) streamVolumeSnapshotByKey[key] = snap.first to sco
     }
 
     private fun scheduleStreamVolumeRestoreCheck(key: String?) {
@@ -2742,26 +2797,40 @@ class LinphoneEngine(
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val elapsedMs = SystemClock.elapsedRealtime() - scheduledAtMs
         var restored = false
+        var newVoice = expectedVoice
+        var newSco = expectedSco
         if (expectedVoice >= 0) {
             val actual = runCatching { am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) }.getOrDefault(-1)
-            if (actual >= 0 && BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(
-                    expectedVoice, actual, elapsedMs
-                )
-            ) {
-                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, expectedVoice, 0)
-                restored = true
+            if (actual >= 0) {
+                if (BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(
+                        expectedVoice, actual, elapsedMs
+                    )
+                ) {
+                    am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, expectedVoice, 0)
+                    restored = true
+                } else {
+                    // No drift (or past the window): a user change since the
+                    // last check becomes the new expected level, so later
+                    // hack drift is measured against the user's level.
+                    newVoice = actual
+                }
             }
         }
-        if (expectedSco >= 0) {
+        if (bluetoothCommDeviceActive()) {
             val actual = runCatching { am.getStreamVolume(streamBluetoothScoIndex) }.getOrDefault(-1)
-            if (actual >= 0 && BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(
-                    expectedSco, actual, elapsedMs
-                )
-            ) {
-                am.setStreamVolume(streamBluetoothScoIndex, expectedSco, 0)
-                restored = true
+            if (actual >= 0) {
+                if (expectedSco >= 0 && BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(
+                        expectedSco, actual, elapsedMs
+                    )
+                ) {
+                    am.setStreamVolume(streamBluetoothScoIndex, expectedSco, 0)
+                    restored = true
+                } else {
+                    newSco = actual
+                }
             }
         }
+        streamVolumeSnapshotByKey[key] = newVoice to newSco
         if (restored) log("stream volume restored to call-start snapshot")
     }
 
@@ -2810,6 +2879,9 @@ class LinphoneEngine(
             return
         }
         val call = if (key == null) core.currentCall else calls[key] ?: return
+        // #831 defect 2: capture the SCO stream level before this apply
+        // can restart streams while Bluetooth is the comm device.
+        if (key != null && bluetoothCommDeviceActive()) captureScoSnapshotIfAbsent(key)
         // #831 D1: returning to Bluetooth after leaving it must re-assert the
         // communication device BEFORE the SDK applies (and restarts) its
         // output stream, so the new stream opens on a live SCO link instead of
@@ -3642,6 +3714,7 @@ class LinphoneEngine(
         bluetoothReleaseAttemptsByKey.remove(key)
         cancelBluetoothReleaseRetry(key)
         cancelBluetoothAudioGate(key)
+        releaseLocalHold(key, bluetoothReady = false, logRelease = false)
         streamVolumeRestoreByKey.remove(key)?.let { mainHandler.removeCallbacks(it) }
         streamVolumeSnapshotByKey.remove(key)
         if (!endedKeys.add(key)) return

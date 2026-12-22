@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -184,26 +185,30 @@ class BluetoothPreselectWiringTest {
             "override fun makeCall(",
             "\n    private fun Call.State.isTerminal()"
         )
-        assertBefore(
-            makeCallFn,
-            "params.isAudioEnabled = false",
-            "core.inviteAddressWithParams(address, params)",
-            "the audio gate must be set on params before the INVITE is sent (dialling rung)"
+        assertFalse(
+            "the offer must keep audio (normal SDP; the hold is local-only, no re-INVITE)",
+            makeCallFn.contains("params.isAudioEnabled = false")
         )
         assertTrue(
-            "the gate poller must arm after the post-invite preselect",
-            makeCallFn.contains("if (holdAudioForBluetooth) scheduleBluetoothAudioGate(key, call)")
+            "local media must be held after the post-invite preselect miss",
+            makeCallFn.contains(
+                "if (BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(btWantedForDial, preselectApplied)) {\n            holdLocalMedia(key)\n            scheduleBluetoothAudioGate(key, call)"
+            )
         )
         val answerFn = body(
             engine,
             "override fun answer(key: String, withVideo: Boolean) {",
             "\n    override fun setVideoWindows("
         )
+        assertFalse(
+            "the answer must keep audio in the offer (local hold only, no re-INVITE)",
+            answerFn.contains("params.isAudioEnabled = !holdAudio")
+        )
         assertBefore(
             answerFn,
-            "params.isAudioEnabled = !holdAudio",
+            "holdLocalMedia(key)",
             "call.acceptWithParams(params)",
-            "the answer audio gate must be decided before accept (answer-before-link rung)"
+            "the local hold must arm before accept opens the streams (answer-before-link rung)"
         )
         assertTrue(
             "the gate poller must arm after a gated accept",
