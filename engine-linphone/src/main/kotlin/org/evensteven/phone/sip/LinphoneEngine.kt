@@ -442,28 +442,17 @@ class LinphoneEngine(
         core.config.setInt("sip", "keepalive_period", 15000)
         core.config.setInt("sip", "reg_retry_interval", 15000)
         core.config.setBool("audio", "android_disable_audio_focus_requests", false)
-        // #831 defect 2: the SDK's hackVolumeOnStream workaround raises then
-        // lowers the stream volume by one step on every player (re)start.
-        // Its adjust/read sequence races framework lag (a down-step issued
-        // while the up is still pending clamps at the minimum, the late up
-        // then lands +1) and a wrong non-zero final volume is logged but
-        // never restored — measured: earpiece left at 2 instead of 1. The
-        // method is internally synchronized, so app-side serialization
-        // cannot fix the intra-call lag race; the steps are switched off
-        // (acceptance 2.1 best). Tradeoff: this also disables the SDK's
-        // no-sound workaround — device proof (audio still flows, volumes
-        // unchanged over 15 switches each way) gates merge.
-        core.config.setBool("sound", "android_disable_volume_workaround", true)
-        // The config key above is read during platform-helper init inside
-        // createCore (before this block), so also flip the runtime gate
-        // directly. Reflection because the mediastreamer Java class is not
-        // on this module's compile classpath in the pinned SDK AAR; the
-        // class/method exist at runtime (hackVolumeOnStream stack traces).
-        runCatching {
-            Class.forName("org.linphone.mediastream.MediastreamerAndroidContext")
-                .getMethod("disableVolumeWorkaround", Boolean::class.javaPrimitiveType)
-                .invoke(null, true)
-        }.onFailure { log("volume workaround disable unavailable") }
+        // #831 defect 2 (OPEN): the SDK's hackVolumeOnStream workaround
+        // raises then lowers the stream volume by one step on every
+        // player (re)start; its adjust/read sequence races framework lag
+        // (adjustSuggestedStreamVolume can also pick different streams
+        // for up vs down during a BT transition) and a wrong final volume
+        // is logged but never restored. The pinned 5.4.129 library has NO
+        // disable switch: no disableVolumeWorkaround method in its
+        // MediastreamerAndroidContext class and no
+        // android_disable_volume_workaround config reader (verified on
+        // device 2026-12-22) — do not re-add dead calls here. Fix route
+        // is tracked on #831 (SDK patch/upgrade or app-side restore).
 
         core.transports?.let { transports ->
             transports.udpPort = -1

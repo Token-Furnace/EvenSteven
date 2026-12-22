@@ -170,22 +170,20 @@ class BluetoothEarpieceSwitchWiringTest {
     }
 
     @Test
-    fun volumeWorkaround_disabledInEngineInit() {
-        // #831 defect 2: hackVolumeOnStream's +-1 step race is SDK-internal
-        // (synchronized, but adjust/get lag inside one call can strand the
-        // volume one step off, logged but never restored). Acceptance 2.1:
-        // the steps are off — pinned at both the config gate and the
-        // direct runtime gate in engine init.
-        assertTrue(
-            "volume workaround must be disabled by config at engine init",
-            engine.contains("core.config.setBool(\"sound\", \"android_disable_volume_workaround\", true)")
+    fun volumeWorkaround_noDeadDisableCallInPinnedLib() {
+        // #831 defect 2: the pinned 5.4.129 library has no
+        // disableVolumeWorkaround switch (verified on device: the method
+        // is absent from MediastreamerAndroidContext in our AAR and the
+        // config key is unread). Pin the absence so a blind re-add of
+        // dead disable calls fails loudly; the real fix route (SDK patch
+        // or app-side restore) is tracked separately on #831.
+        assertFalse(
+            "pinned lib has no volume-workaround switch; do not call a missing method",
+            engine.contains("disableVolumeWorkaround")
         )
-        assertTrue(
-            "volume workaround must be disabled directly (config read timing must not matter)",
-            engine.contains(
-                "Class.forName(\"org.linphone.mediastream.MediastreamerAndroidContext\")"
-            ) &&
-                engine.contains(".getMethod(\"disableVolumeWorkaround\", Boolean::class.javaPrimitiveType)")
+        assertFalse(
+            "pinned lib never reads this config key; setting it only pretends",
+            engine.contains("android_disable_volume_workaround")
         )
     }
 
