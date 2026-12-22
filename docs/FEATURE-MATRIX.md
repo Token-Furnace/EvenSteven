@@ -65,6 +65,7 @@ builds; engine selection is runtime-only and never silently substitutes
 | F-Droid smoke (`rm libmsamr.so` + `-PfdroidWithoutAmr=true` + distribution check) | AMR-omitted release |
 | Shell-only `assembleRelease` + deps/manifest/APK/AAB checks | standalone shell actually built under `-PshellOnly` |
 | `check_sms_release_gate.py` | proof components cannot leak into the default build |
+| `check_event_stream_gate.py` | event-stream gate path carries no build-type term (#624 HOLD: runtime master switch only) |
 
 Not legs (by design): signed release (lab-only keystore), full F-Droid
 recipe source build (see `docs/FDROID-RECIPE.md` rehearsal), SMS ship
