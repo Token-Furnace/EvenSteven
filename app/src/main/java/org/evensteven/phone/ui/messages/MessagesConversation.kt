@@ -309,8 +309,7 @@ private fun MessageBubble(
                                         text = detail,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
                                 IconButton(
@@ -342,8 +341,7 @@ private fun MessageBubble(
                                         text = detail,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
                             }
