@@ -483,9 +483,13 @@ fun actualOverrideExpired(ageMs: Long?, windowMs: Long = ACTUAL_ROUTE_SETTLE_WIN
  * observation is still inside [ACTUAL_ROUTE_CONFIRM_GRACE_MS] while differing
  * from the confirmation, the stale pre-switch actual does not override it
  * (rule B) — a genuine actual change (sample newer than the confirmation, or
- * past the grace) keeps the existing actual-wins behaviour. All new parameters
- * default to the legacy behaviour; null/false leaves every existing case
- * byte-identical.
+ * past the grace) keeps the existing actual-wins behaviour. #831-followup
+ * Q1 extends rule B to the unavailable case using [requestedAtMs] as the
+ * stamp (explicit Bluetooth tap, fresh pre-tap EARPIECE sample blocked,
+ * request shown pending); Q2 makes rule A detection read the raw actual so
+ * lazy expiry past [ACTUAL_ROUTE_SETTLE_WINDOW_MS] still shows pending in
+ * both age directions. All new parameters default to the legacy behaviour;
+ * null/false leaves every existing case byte-identical.
  */
 fun reportedRouteDisplay(
     requested: AudioRoute?,
@@ -513,14 +517,21 @@ fun reportedRouteDisplay(
     // the request as pending instead of the Bluetooth device Android still
     // reports. The capture side mirrors the playback side exactly where the
     // existing structure already mirrors it (same guard, same BT value).
+    // #831-followup Q2: blocked detection reads the RAW actual (before lazy
+    // expiry nulls it), so an expired stuck-Bluetooth actual against a
+    // non-Bluetooth request still marks the display pending. Previously
+    // detection ran on the effective (already-expired-null) value, so past
+    // the settle window the request rendered as settled (pending=false)
+    // with no indication the Bluetooth actual was ever blocked — silently
+    // wrong and unbounded, in both directions of the age check.
     val reportUnavailable = engineReportUnavailable ||
         (confirmedPlayback == null && confirmedCapture == null && requested != null)
     val ruleABtPlaybackBlocked = reportUnavailable &&
-        effectiveActualPlayback == AudioRoute.BLUETOOTH &&
+        actualPlayback == AudioRoute.BLUETOOTH &&
         requested != AudioRoute.BLUETOOTH
     if (ruleABtPlaybackBlocked) effectiveActualPlayback = null
     val ruleABtCaptureBlocked = reportUnavailable &&
-        effectiveActualCapture == AudioRoute.BLUETOOTH &&
+        actualCapture == AudioRoute.BLUETOOTH &&
         requested != AudioRoute.BLUETOOTH
     if (ruleABtCaptureBlocked) effectiveActualCapture = null
     // #831 D2 rule B (stale actual vs fresh confirmed): a pre-switch actual
@@ -537,6 +548,25 @@ fun reportedRouteDisplay(
         confirmedAtMs > actualAtMs &&
         actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
     if (ruleBStalePlayback) effectiveActualPlayback = null
+    // #831-followup Q1 (rule B request-stamp extension): rule B above cannot
+    // fire on an honest UNAVAILABLE report — there is no confirmed playback
+    // (and may be no confirmed stamp) to be newer than the sample. An
+    // explicit Bluetooth tap is the newest intent, so when the report is
+    // unavailable, nothing is confirmed, and a fresh EARPIECE actual sample
+    // predates the request (requestedAtMs > actualAtMs, still inside the
+    // confirm grace), that pre-switch sample must not win: block it exactly
+    // like rule B, show the Bluetooth request as pending. A sample newer
+    // than the request, past the grace, or with no request stamp keeps the
+    // existing actual-wins behaviour byte-identical.
+    val ruleBRequestStalePlayback = confirmedPlayback == null &&
+        reportUnavailable &&
+        requested == AudioRoute.BLUETOOTH &&
+        effectiveActualPlayback == AudioRoute.EARPIECE &&
+        requestedAtMs != null &&
+        actualAtMs != null &&
+        requestedAtMs > actualAtMs &&
+        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+    if (ruleBRequestStalePlayback) effectiveActualPlayback = null
     val playback = effectiveActualPlayback ?: confirmedPlayback
     val capture = effectiveActualCapture ?: confirmedCapture
     if (playback == null && capture == null) {
@@ -550,7 +580,9 @@ fun reportedRouteDisplay(
             primary = requested ?: legacyFallback,
             capture = null,
             mismatch = false,
-            pending = ruleABtPlaybackBlocked
+            // Rule A (incl. Q2 expired detection) and Q1 request-stamp
+            // extension both show the blocked request as pending here.
+            pending = ruleABtPlaybackBlocked || ruleBRequestStalePlayback
         )
     }
     val primaryRaw = playback ?: requested ?: legacyFallback
@@ -567,7 +599,8 @@ fun reportedRouteDisplay(
         effectiveActualPlayback != requested &&
         confirmedPlayback != requested
     // #831 D2 rule A: the unavailable guard shows the request as pending.
-    val pendingShown = ruleABtPlaybackBlocked || pending
+    // Q1's request-stamp extension does the same in its branch.
+    val pendingShown = ruleABtPlaybackBlocked || ruleBRequestStalePlayback || pending
     return ReportedRouteDisplay(
         primary = primary,
         capture = capture?.takeIf { it != primary },
