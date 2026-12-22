@@ -3284,15 +3284,15 @@ internal fun SipAccount.linphoneRegistrationFields(
 ): List<Any> {
     val spec = SignalingRoute.resolve(this) as? SignalingRoute.Spec
     return listOf(
-    cleanUser, authUsername.trim(), password,
+    cleanUser, authUsername.trim(), secretFingerprint(password),
     spec?.identityHost ?: domain.trim(),
     spec?.routePort ?: port,
     spec?.routeHostBare ?: outboundProxy.trim(),
     signalingProxyType, signalingProxyHost.trim(),
-    signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
+    signalingProxyPort ?: 0, signalingProxyUsername.trim(), secretFingerprint(signalingProxyPassword),
     signalingProxyAuthRequired, signalingProxyTls, transport, displayName, registerExpirySec,
     useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
-    turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), turnRelayPassword,
+    turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), secretFingerprint(turnRelayPassword),
     turnRelayRealm.trim(), turnRelayTransport,
     embeddedRelayPort ?: 0, contactUriParams,
     // Caller ID name feeds the From display name (issue #516); a name-only edit
@@ -3301,3 +3301,26 @@ internal fun SipAccount.linphoneRegistrationFields(
     sanitizeCallerIdName(callerIdName)
     )
 }
+
+/**
+ * Issue #52 diagnostics scrubbing: the unchanged-account comparison list must
+ * never carry raw secrets (a future dump/toString of the map or verdict would
+ * leak them). Secrets enter as a stable fingerprint instead: rotation changes
+ * the fingerprint (re-register), the unchanged secret keeps it (no churn),
+ * and equal secrets compare equal - change-detection semantics are identical
+ * to carrying the raw value. Non-secret fields stay verbatim.
+ */
+internal fun secretFingerprint(secret: String): String {
+    if (secret.isEmpty()) return ""
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(secret.toByteArray())
+    return buildString(16) {
+        for (i in 0 until 8) {
+            val b = digest[i].toInt() and 0xFF
+            append(HEX_DIGITS[b ushr 4])
+            append(HEX_DIGITS[b and 0x0F])
+        }
+    }
+}
+
+private const val HEX_DIGITS = "0123456789abcdef"
