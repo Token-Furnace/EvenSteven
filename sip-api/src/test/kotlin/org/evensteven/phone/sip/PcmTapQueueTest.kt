@@ -277,6 +277,80 @@ class PcmTapQueueTest {
         assertEquals(1L, leg.gapEpoch())
     }
 
+    @Test
+    fun injectGapCountsOverflowTelemetry() {
+        val queue = PcmTapQueue("call")
+        val leg = queue.leg(PcmTapDirection.NEAR)
+        val gaps = mutableListOf<GapEvent>()
+        leg.setGapListener { gaps.add(it) }
+
+        produce(queue, PcmTapDirection.NEAR, firstValue = 0, count = 1600)
+        // K16: an injected seam gap is an overflow event and must be counted.
+        leg.injectGap(GapReason.OVERFLOW, droppedSamples = 480, sampleRateHz = 16000)
+        produce(queue, PcmTapDirection.NEAR, firstValue = 1600, count = 1600)
+
+        val chunks = mutableListOf<PcmChunk>()
+        leg.drainToCallback(PcmChunkSink { chunks.add(it) })
+
+        assertEquals(1, gaps.size)
+        assertEquals(GapReason.OVERFLOW, gaps[0].reason)
+        assertEquals(1600L, gaps[0].firstSeq)
+        assertEquals(1599L, gaps[0].lastSeq)
+        assertEquals(480L, gaps[0].droppedSamples)
+        assertEquals(1L, leg.telemetry().overflowEvents)
+        assertEquals(3200, flatten(chunks).size)
+    }
+
+    @Test
+    fun pauseSpanThenSeamDropInSameEpisodeGivesOneGap() {
+        val queue = PcmTapQueue("call")
+        val leg = queue.leg(PcmTapDirection.NEAR)
+        val gaps = mutableListOf<GapEvent>()
+        leg.setGapListener { gaps.add(it) }
+
+        produce(queue, PcmTapDirection.NEAR, firstValue = 0, count = 1600)
+        leg.pause()
+        produce(queue, PcmTapDirection.NEAR, firstValue = 1600, count = 1600)
+        leg.resume() // queues the PAUSE gap over 1600..3199
+        // Same discontinuity episode: no audio was enqueued in between.
+        leg.injectGap(GapReason.OVERFLOW, droppedSamples = 480, sampleRateHz = 16000)
+        produce(queue, PcmTapDirection.NEAR, firstValue = 3200, count = 1600)
+
+        val chunks = mutableListOf<PcmChunk>()
+        leg.drainToCallback(PcmChunkSink { chunks.add(it) })
+
+        // One reset for the whole episode (K16), not two.
+        assertEquals(1, gaps.size)
+        val gap = gaps[0]
+        assertEquals(GapReason.PAUSE, gap.reason)
+        assertEquals(1600L, gap.firstSeq)
+        assertEquals(3199L, gap.lastSeq)
+        assertEquals(1600L + 480L, gap.droppedSamples)
+        // Pre-gap audio is delivered before the gap, post-gap after it.
+        assertEquals(expectedValues(0, 1600) + expectedValues(3200, 1600), flatten(chunks))
+    }
+
+    @Test
+    fun twoSeamDropsInOneEpisodeGiveOneGap() {
+        val queue = PcmTapQueue("call")
+        val leg = queue.leg(PcmTapDirection.NEAR)
+        val gaps = mutableListOf<GapEvent>()
+        leg.setGapListener { gaps.add(it) }
+
+        produce(queue, PcmTapDirection.NEAR, firstValue = 0, count = 1600)
+        leg.injectGap(GapReason.OVERFLOW, droppedSamples = 480, sampleRateHz = 16000)
+        leg.injectGap(GapReason.OVERFLOW, droppedSamples = 160, sampleRateHz = 16000)
+        produce(queue, PcmTapDirection.NEAR, firstValue = 1600, count = 1600)
+
+        val chunks = mutableListOf<PcmChunk>()
+        leg.drainToCallback(PcmChunkSink { chunks.add(it) })
+
+        assertEquals(1, gaps.size)
+        assertEquals(640L, gaps[0].droppedSamples)
+        assertEquals(1L, leg.telemetry().overflowEvents)
+        assertEquals(3200, flatten(chunks).size)
+    }
+
     // ------------------------------------------------------------------
     // 5. Mute gate (NEAR only)
     // ------------------------------------------------------------------

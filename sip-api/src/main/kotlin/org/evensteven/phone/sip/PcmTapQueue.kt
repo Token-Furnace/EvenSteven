@@ -522,15 +522,22 @@ class LegPcmStream internal constructor(
         synchronized(lock) {
             if (closedAtomic.get()) return
             val seq = nextProducedSeq
-            appendPendingGapLocked(
-                reason = reason,
-                firstSeq = seq,
-                lastSeq = seq - 1L,
-                droppedSamples = droppedSamples,
-                rateHz = if (sampleRateHz > 0) sampleRateHz else currentRateLocked,
-                wallTimeMs = wallTimeMs,
-                fillRatioAtEvent = fillRatioLocked(),
-            )
+            // K16: a native overflow inside an already-open discontinuity
+            // episode (pause/mute span, earlier overflow) extends THAT gap
+            // instead of appending a second reset for the same episode.
+            if (!tryMergeIntoLastGapLocked(reason, seq, seq - 1L, droppedSamples)) {
+                appendPendingGapLocked(
+                    reason = reason,
+                    firstSeq = seq,
+                    lastSeq = seq - 1L,
+                    droppedSamples = droppedSamples,
+                    rateHz = if (sampleRateHz > 0) sampleRateHz else currentRateLocked,
+                    wallTimeMs = wallTimeMs,
+                    fillRatioAtEvent = fillRatioLocked(),
+                )
+                // K16: an injected seam gap is an overflow event too.
+                overflowEventsAtomic.incrementAndGet()
+            }
         }
     }
 
@@ -544,15 +551,17 @@ class LegPcmStream internal constructor(
             if (!pausedLocked) return
             pausedLocked = false
             if (pausedSpanCount > 0L) {
-                appendPendingGapLocked(
-                    reason = GapReason.PAUSE,
-                    firstSeq = pausedSpanFirst,
-                    lastSeq = pausedSpanLast,
-                    droppedSamples = pausedSpanCount,
-                    rateHz = pausedSpanRateHz,
-                    wallTimeMs = wallTimeMs,
-                    fillRatioAtEvent = fillRatioLocked(),
-                )
+                if (!tryMergeIntoLastGapLocked(GapReason.PAUSE, pausedSpanFirst, pausedSpanLast, pausedSpanCount)) {
+                    appendPendingGapLocked(
+                        reason = GapReason.PAUSE,
+                        firstSeq = pausedSpanFirst,
+                        lastSeq = pausedSpanLast,
+                        droppedSamples = pausedSpanCount,
+                        rateHz = pausedSpanRateHz,
+                        wallTimeMs = wallTimeMs,
+                        fillRatioAtEvent = fillRatioLocked(),
+                    )
+                }
                 pausedSpanCount = 0L
                 pausedSpanLast = -1L
             }
@@ -575,15 +584,17 @@ class LegPcmStream internal constructor(
                 if (!mutedLocked) return
                 mutedLocked = false
                 if (mutedSpanCount > 0L) {
-                    appendPendingGapLocked(
-                        reason = GapReason.MUTE,
-                        firstSeq = mutedSpanFirst,
-                        lastSeq = mutedSpanLast,
-                        droppedSamples = mutedSpanCount,
-                        rateHz = mutedSpanRateHz,
-                        wallTimeMs = wallTimeMs,
-                        fillRatioAtEvent = fillRatioLocked(),
-                    )
+                    if (!tryMergeIntoLastGapLocked(GapReason.MUTE, mutedSpanFirst, mutedSpanLast, mutedSpanCount)) {
+                        appendPendingGapLocked(
+                            reason = GapReason.MUTE,
+                            firstSeq = mutedSpanFirst,
+                            lastSeq = mutedSpanLast,
+                            droppedSamples = mutedSpanCount,
+                            rateHz = mutedSpanRateHz,
+                            wallTimeMs = wallTimeMs,
+                            fillRatioAtEvent = fillRatioLocked(),
+                        )
+                    }
                     mutedSpanCount = 0L
                     mutedSpanLast = -1L
                 }
@@ -651,6 +662,39 @@ class LegPcmStream internal constructor(
         gapEpochAtomic.incrementAndGet()
     }
 
+    /**
+     * K16: folds a gap into the tail pending gap when it belongs to the same
+     * discontinuity episode - i.e. it starts at (or inside) the position
+     * right after the tail gap's span, so no audio was enqueued in between.
+     * One reset per episode, whatever mix of pause/mute/native-overflow
+     * produced it.
+     *
+     * Only episodes that involve an OVERFLOW merge: a plain PAUSE followed by
+     * a MUTE stays two gaps (the reasons are part of the pinned contract and
+     * each span is independently meaningful). Returns true when merged.
+     */
+    private fun tryMergeIntoLastGapLocked(
+        reason: GapReason,
+        firstSeq: Long,
+        lastSeq: Long,
+        droppedSamples: Long,
+    ): Boolean {
+        if (pendingCountLocked == 0) return false
+        val lastIndex = (pendingHeadIndex + pendingCountLocked - 1) % pendingGaps.size
+        val last = pendingGaps[lastIndex]
+        if (last.reason != GapReason.OVERFLOW && reason != GapReason.OVERFLOW) return false
+        if (firstSeq > last.lastSeq + 1L) return false
+        if (lastSeq > last.lastSeq) last.lastSeq = lastSeq
+        last.droppedSamples += droppedSamples
+        last.droppedMs =
+            if (last.sampleRateHz > 0) {
+                last.droppedSamples * 1000L / last.sampleRateHz.toLong()
+            } else {
+                0L
+            }
+        return true
+    }
+
     private fun appendOrExtendOverflowLocked(
         firstSeq: Long,
         lastSeq: Long,
@@ -658,21 +702,7 @@ class LegPcmStream internal constructor(
         rateHz: Int,
         wallTimeMs: Long,
     ) {
-        if (pendingCountLocked > 0) {
-            val lastIndex = (pendingHeadIndex + pendingCountLocked - 1) % pendingGaps.size
-            val last = pendingGaps[lastIndex]
-            if (last.reason == GapReason.OVERFLOW && last.lastSeq == firstSeq - 1L) {
-                last.lastSeq = lastSeq
-                last.droppedSamples += droppedSamples
-                last.droppedMs =
-                    if (last.sampleRateHz > 0) {
-                        last.droppedSamples * 1000L / last.sampleRateHz.toLong()
-                    } else {
-                        0L
-                    }
-                return
-            }
-        }
+        if (tryMergeIntoLastGapLocked(GapReason.OVERFLOW, firstSeq, lastSeq, droppedSamples)) return
         appendPendingGapLocked(
             reason = GapReason.OVERFLOW,
             firstSeq = firstSeq,
