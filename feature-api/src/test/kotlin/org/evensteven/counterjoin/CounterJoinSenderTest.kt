@@ -162,18 +162,21 @@ class CounterJoinSenderTest {
 
     @Test
     fun `two verdicts at once for the last piece end the text once`() {
-        repeat(300) { round ->
+        // Spinning, not a barrier: the threads must meet within nanoseconds.
+        repeat(5_000) { round ->
             sent.clear(); reports.clear(); timers.clear()
             now += 600_000
             engine = { "id$round-${sent.size}" }
             val s = sender(PacerLimits(99, 99, 99, 99))
             s.start(request("r1"), listOf("a (1/1)"))
             s.start(request("r2"), listOf("b (1/1)"))
-            val go = java.util.concurrent.CyclicBarrier(2)
+            val ready = java.util.concurrent.atomic.AtomicInteger()
             val errors = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
             List(2) {
                 kotlin.concurrent.thread {
-                    runCatching { go.await(); s.onStatus("id$round-1", CjStatus.SENT, "") }.onFailure { errors += it }
+                    ready.incrementAndGet()
+                    while (ready.get() < 2) Thread.onSpinWait()
+                    runCatching { s.onStatus("id$round-1", CjStatus.SENT, "") }.onFailure { errors += it }
                 }
             }.forEach { it.join() }
             assertEquals(emptyList<Throwable>(), errors)
