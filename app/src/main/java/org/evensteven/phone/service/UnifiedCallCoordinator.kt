@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -3145,6 +3146,24 @@ class UnifiedCallCoordinator(
 
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {
         val info = _sipActiveCall.value ?: return
+        // #831 dedupe: a framework echo for the route that is already
+        // CONFIRMED (and whose comm device agrees) must not re-dispatch
+        // the engine — every dispatch re-applies devices and can restart
+        // streams. Skipping BEFORE the request stamp below keeps the
+        // confirmed sides intact (audioRouteRequested would clear them)
+        // and does not renew the dispatch stamp. A dead Bluetooth comm
+        // device never skips (decision reads it live), so the D1/D4
+        // recovery dispatches keep firing. Tap path is unaffected.
+        val liveNow = _sipActiveCall.value
+        if (liveNow?.callId == info.callId && engine != null &&
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(liveNow, current, bluetoothCommDeviceActiveNow())
+        ) {
+            Log.i(
+                "EvenStevenSip",
+                "audio_route_dedupe_skip wanted=${current.name} confirmed=${liveNow.confirmedAudioRoute?.name}"
+            )
+            return
+        }
         // #178 residual F1 (second site, mirrors selectSipAudioRoute): record
         // the framework route as the current request BEFORE the engine call,
         // so a synchronous engine report for this route is accepted instead
@@ -3171,6 +3190,25 @@ class UnifiedCallCoordinator(
             }
         }
     }
+
+    /**
+     * #831 dedupe input: live platform comm-device read at decision
+     * time, mirroring the engine-side helper of the same shape
+     * (API 31+: TYPE_BLUETOOTH_SCO/TYPE_BLE_HEADSET, else legacy
+     * isBluetoothScoOn; unreadable reads false). Synchronous read —
+     * the provider's sampled snapshot can lag a just-cleared device,
+     * and a dead BT route must never be taken for "already active".
+     */
+    private fun bluetoothCommDeviceActiveNow(): Boolean = runCatching {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        } else {
+            @Suppress("DEPRECATION") am.isBluetoothScoOn
+        }
+    }.getOrDefault(false)
 
     // ---------------------------------------------------------------- VoipEngineListener
 

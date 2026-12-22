@@ -12,6 +12,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.sip.AudioOnlyProviderPolicy
+import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.parseReasonHeader
@@ -469,6 +470,34 @@ object SipCallTransitions {
             confirmedAudioRoute = confirmedPlayback,
             confirmedCaptureAudioRoute = confirmedCapture
         )
+    }
+
+    /**
+     * #831: whether a framework (Telecom echo) route report may skip the
+     * engine dispatch because the wanted route is already the CONFIRMED
+     * route and the platform communication device agrees with it.
+     * Every dispatch re-applies devices and can restart streams, and
+     * Telecom re-delivers the same CallAudioState repeatedly (ACTIVE,
+     * mute-only flips, mask changes), so an echo for a settled route
+     * must be a no-op. A dead Bluetooth comm device never counts as
+     * active ([BluetoothAudioRoutePolicy.commDeviceMatchesRoute] is
+     * false), so D1/D4 recovery keeps dispatching; an outstanding
+     * different request or a route no longer available never skips.
+     * Pure decision — the coordinator wires it only on the
+     * framework-echo path; user taps always dispatch.
+     */
+    fun shouldSkipFrameworkRouteDispatch(
+        current: UnifiedCallInfo?,
+        wanted: AudioRoute,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean {
+        if (current == null) return false
+        val confirmed = current.confirmedAudioRoute ?: return false
+        if (wanted != confirmed) return false
+        if (wanted !in current.availableRoutes) return false
+        val requested = current.requestedAudioRoute
+        if (requested != null && requested != wanted) return false
+        return BluetoothAudioRoutePolicy.commDeviceMatchesRoute(wanted, commDeviceIsBluetooth)
     }
 
     data class VideoStateResult(

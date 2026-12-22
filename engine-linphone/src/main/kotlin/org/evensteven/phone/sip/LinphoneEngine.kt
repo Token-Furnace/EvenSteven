@@ -1502,7 +1502,10 @@ class LinphoneEngine(
         // dispatch its first media state, so the audio stream starts in the
         // SDK's file mode when this account was configured over adb AND the
         // destination is the echo test.
-        labAudioBegin(key, accountId, incoming = false, targetUser = resolvedTarget.user)
+        val labActive = labAudioBegin(key, accountId, incoming = false, targetUser = resolvedTarget.user)
+        // #831 preselect: same pre-media window — choose Bluetooth now so
+        // the streams open once on the headset (see preselectBluetoothDevices).
+        if (!labActive) preselectBluetoothDevices(key, call)
         // #831 D5: arm the debug capture probe for the PBX recorder extension
         // (the #831 uplink test). Release builds never arm it.
         if (debugBuild && resolvedTarget.user == CaptureProbePolicy.RECORDER_EXTENSION) {
@@ -1563,7 +1566,12 @@ class LinphoneEngine(
             }
             // #845: incoming calls are never file-fed (the guard refuses
             // before any media); they keep the normal mic and speaker.
-            labAudioBegin(key, accountId, incoming = true, targetUser = null)
+            val labActive = labAudioBegin(key, accountId, incoming = true, targetUser = null)
+            // #831 preselect: choose Bluetooth before accept opens the
+            // streams, so they open once on the headset (see
+            // preselectBluetoothDevices). Ringing already stopped in the
+            // coordinator, so no ringtone reroutes.
+            if (!labActive) preselectBluetoothDevices(key, call)
             log("Accepting SIP call (state=${st.name}, video=$withVideo)")
             call.acceptWithParams(params)
         }.onFailure { err ->
@@ -2443,6 +2451,37 @@ class LinphoneEngine(
         if (callKey != null && pending.first != callKey) return
         mainHandler.removeCallbacks(pending.second)
         pendingBluetoothRetry = null
+    }
+
+    /**
+     * #831 preselect: choose the Bluetooth device while dialling or
+     * ringing, before the SDK opens its streams, so they open once on
+     * the headset instead of opening on phone devices at Connected and
+     * again after the post-ACTIVE Telecom echo apply (stream
+     * close/reopen churn, ~0.6s lost uplink at call start). RFC 3261
+     * §13.2.1: the INVITE/answer offer-answer exchange is unchanged —
+     * this only chooses the local rendering device before the stream
+     * starts; early media/ringback therefore renders on Bluetooth when
+     * a headset is present and never on the loudspeaker.
+     *
+     * Gated on a real Bluetooth playback device being listed (one
+     * reload+reselect while SCO is still opening) and on
+     * BLUETOOTH_CONNECT, so a headset-less call keeps today's default
+     * path unchanged and a preselect can never fall through
+     * applyAudioRoute's no-device fallback/release path mid-dial.
+     * Lab-fed calls never reach here (callers check labAudioBegin, and
+     * applyAudioRoute's own lab guard returns first anyway).
+     */
+    private fun preselectBluetoothDevices(key: String, call: Call) {
+        if (closedFlag || shutdownInProgress) return
+        if (!bluetoothConnectGrantedForReassert()) return
+        var selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
+        if (selection.output == null) {
+            runCatching { core.reloadSoundDevices() }
+            selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
+        }
+        if (selection.output == null) return
+        applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
     }
 
     private fun applyAudioRoute(key: String?, route: AudioRoute, mayRetry: Boolean) {
