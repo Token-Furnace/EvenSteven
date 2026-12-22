@@ -41,7 +41,7 @@ import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.labelKey
-import org.evensteven.phone.model.registrationStateLabelRes
+import org.evensteven.phone.service.SipCallGuards
 
 /**
  * Wiring layer for the Messages tab.
@@ -147,9 +147,9 @@ fun MessageThreadSheet(
 
     val regState = accountStatus?.state ?: RegistrationState.UNREGISTERED
     val offlineBanner = stringResource(
-        R.string.route_err_sip_offline,
+        R.string.msg_account_offline,
         account?.effectiveLabel ?: "SIP",
-        stringResource(registrationStateLabelRes(regState.labelKey))
+        SipCallGuards.rawAccountState(regState, accountStatus?.detail)
     )
 
     ModalBottomSheet(
@@ -366,15 +366,28 @@ fun NewSipMessageDialog(
     sipStatuses: Map<String, AccountStatus>,
     initialTarget: String = "",
     carrierOptions: List<AccountOptionUi> = emptyList(),
+    lastUsedSenderId: String? = null,
+    onSenderUsed: (senderId: String) -> Unit = {},
     /** The outcome may come later; `onResult` answers false when this dialog is no longer shown. */
     onSend: (accountId: String, target: String, body: String, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
     onOpenThread: (accountId: String, target: String, threadKey: String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val defaultId = remember(sipAccounts, sipStatuses) { defaultAccountId(sipAccounts, sipStatuses) }
+    // Carrier (SIM) options have no SIP registration: the role gate at send
+    // time is authoritative, so they present as REGISTERED for canSend.
+    val senderOptions = remember(sipAccounts, sipStatuses, carrierOptions) {
+        sipAccounts.toEnabledAccountOptions(sipStatuses) + carrierOptions
+    }
+    val senderId = composerSenderId(
+        lastUsedId = lastUsedSenderId,
+        options = senderOptions,
+        defaultId = defaultAccountId(sipAccounts, sipStatuses)
+    )
 
     var uiState by remember {
-        mutableStateOf(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget))
+        mutableStateOf(
+            withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget), senderId)
+        )
     }
     val shown = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
     DisposableEffect(Unit) { onDispose { shown.set(false) } }
@@ -382,40 +395,24 @@ fun NewSipMessageDialog(
     LaunchedEffect(initialTarget) {
         uiState = uiState.copy(target = initialTarget)
     }
-    // Original: selected account was remember(defaultAccountId) — reset when the
-    // default changes, target/body/error kept.
-    LaunchedEffect(defaultId) {
-        if (uiState.selectedAccountId != defaultId) {
-            uiState = uiState.copy(
-                selectedAccountId = defaultId,
-                selectedRegistration = accountRegistrationKind(sipStatuses, defaultId)
-            )
-        }
+    LaunchedEffect(senderId) {
+        uiState = withComposerSender(uiState, senderId)
     }
 
     // Registration resolved fresh each composition, as the original derived it.
-    // Carrier (SIM) options have no SIP registration: the role gate at send
-    // time is authoritative, so they present as REGISTERED for canSend.
     val effectiveState = uiState.copy(
-        selectedRegistration = if (uiState.selectedAccountId.startsWith("carrier:")) {
-            RegistrationKind.REGISTERED
-        } else {
-            accountRegistrationKind(sipStatuses, uiState.selectedAccountId)
-        }
+        selectedRegistration = senderRegistrationKind(senderOptions, uiState.selectedAccountId)
     )
-    val accountOptions = remember(sipAccounts, sipStatuses, uiState.selectedAccountId, carrierOptions) {
-        sipAccounts.toEnabledAccountOptions(sipStatuses, selectedAccountId = uiState.selectedAccountId) +
-            carrierOptions.map { it.copy(isSelected = it.id == uiState.selectedAccountId) }
-    }
+    val accountOptions = senderOptions.map { it.copy(isSelected = it.id == uiState.selectedAccountId) }
 
-    val selectedRegState = sipStatuses[effectiveState.selectedAccountId]?.state
+    val selectedOption = accountOptions.firstOrNull { it.isSelected }
+    val selectedRegState = selectedOption?.let { sipStatuses[it.id]?.state }
         ?: RegistrationState.UNREGISTERED
-    val selectedLabel = accountOptions.firstOrNull { it.id == effectiveState.selectedAccountId }?.label
-        ?: "SIP"
+    val selectedLabel = selectedOption?.label ?: "SIP"
     val offlineWarning = stringResource(
-        R.string.route_err_sip_offline,
+        R.string.msg_account_offline,
         selectedLabel,
-        stringResource(registrationStateLabelRes(selectedRegState.labelKey))
+        SipCallGuards.rawAccountState(selectedRegState, sipStatuses[effectiveState.selectedAccountId]?.detail)
     )
 
     NewMessageDialogUi(
@@ -424,12 +421,15 @@ fun NewSipMessageDialog(
         offlineWarningText = if (effectiveState.showOfflineWarning) offlineWarning else null,
         onEvent = { event ->
             uiState = reduceNewMessageUiState(uiState, event)
+            if (event is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)
         },
         onSendClick = {
             val payload = effectiveState.sendPayloadOrNull()
             if (payload != null) {
                 uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
                 onSend(payload.accountId, payload.target, payload.body) { res ->
+                    // Before the check below: the text left from this line even if the dialog was closed meanwhile (#820).
+                    if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
                     if (!shown.get()) return@onSend false
                     when (res) {
                         is VoipMessageSendResult.Dispatched -> {
