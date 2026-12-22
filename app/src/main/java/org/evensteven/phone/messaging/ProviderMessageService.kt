@@ -39,6 +39,11 @@ class ProviderMessageService(
 
     private val toldWake = HashMap<String, String>() // worker thread only
 
+    private val attempts = ProviderSendAttempts(
+        status = { repository.getMessage(it)?.status },
+        setStatus = repository::updateStatus,
+    )
+
     private val _pictureRevision = MutableStateFlow(0)
 
     /** Changes when a picture arrives: the message row itself stays the same, so a screen must watch this. */
@@ -64,6 +69,7 @@ class ProviderMessageService(
     fun send(accountId: String, canonicalRemote: String, displayName: String, text: String, pictures: List<ProviderMedia>): VoipMessage {
         val id = OUTGOING + UUID.randomUUID()
         media.addOutgoing(id, accountId, pictures)
+        attempts.queued(id)
         val stored = repository.recordOutgoing(
             accountId = accountId,
             remoteAddress = canonicalRemote,
@@ -73,7 +79,10 @@ class ProviderMessageService(
             transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
             externalId = id,
         )
-        worker.execute { runCatching { deliver(stored) } }
+        worker.execute {
+            attempts.run(id) { handOver -> deliver(stored, handOver) }
+                .onFailure { log("provider send failed category=${it.javaClass.simpleName}") }
+        }
         return stored
     }
 
@@ -83,7 +92,8 @@ class ProviderMessageService(
             val message = repository.getMessage(messageId) ?: return@execute
             if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@execute
             repository.updateStatus(messageId, VoipMessageStatus.SENDING)
-            runCatching { deliver(message) }
+            attempts.run(messageId) { handOver -> deliver(message, handOver) }
+                .onFailure { log("provider send retry failed category=${it.javaClass.simpleName}") }
         }
     }
 
@@ -108,13 +118,14 @@ class ProviderMessageService(
         _pictureRevision.update { it + 1 }
     }
 
-    private fun deliver(message: VoipMessage) {
+    /** [handOver] is called right before the port is asked: from then on the message may have left. */
+    private fun deliver(message: VoipMessage, handOver: () -> Unit) {
         val initialPort = portOf(message.accountId)
         if (initialPort == null) {
             // The line's source (relay/direct token) was removed while this
             // message was queued: surface an explicit, retryable failure
             // instead of leaving the row silently SENDING forever.
-            repository.updateStatus(message.id, VoipMessageStatus.FAILED)
+            repository.updateStatus(message.id, VoipMessageStatus.FAILED, ProviderSendAttempts.NO_SOURCE)
             log("provider send failed category=no_source")
             return
         }
@@ -125,7 +136,10 @@ class ProviderMessageService(
         if (port is VoipMsDirectPort && message.body.length > 160 && pictures.isEmpty()) {
             relayOf(message.accountId)?.let { port = it }
         }
-        ProviderMessageSync(port, Store(message.accountId)).deliver(outgoing(message))
+        val sync = ProviderMessageSync(port, Store(message.accountId))
+        val request = outgoing(message)
+        handOver()
+        sync.deliver(request)
     }
 
     private fun outgoing(message: VoipMessage) = ProviderOutgoing(
@@ -135,7 +149,24 @@ class ProviderMessageService(
         media = media.outgoing(message.id),
     )
 
+    /**
+     * Rows still SENDING on a line that has no source any more (removed, or the
+     * line disabled, after the app died or while an answer was open): no pass
+     * will ever ask about them. An earlier attempt may have left, so UNKNOWN.
+     */
+    private fun endSendsWithoutSource() {
+        val ended = repository.getMessagesByStatus(VoipMessageStatus.SENDING)
+            .filter { isOutgoing(it.id) && !attempts.isWaiting(it.id) }
+            .groupBy { it.accountId }
+            .filterKeys { portOf(it) == null }
+            .values.flatten()
+            .count { attempts.breakOff(it.id, mayHaveLeft = true, ProviderSendAttempts.NO_SOURCE) }
+        if (ended > 0) log("provider sends not confirmed category=no_source count=$ended")
+    }
+
     private fun syncAll() {
+        runCatching { endSendsWithoutSource() }
+            .onFailure { log("provider send check failed: ${it.javaClass.simpleName}") }
         for (accountId in accounts()) {
             // An exception would end the schedule; the next pass starts from stored state.
             runCatching {
@@ -177,10 +208,19 @@ class ProviderMessageService(
         override fun status(clientRef: String) =
             repository.getMessage(clientRef)?.takeIf { it.accountId == accountId && isOutgoing(it.id) }?.status
 
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) = repository.updateStatus(clientRef, status)
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) =
+            repository.updateStatus(clientRef, status, errorDetail)
 
         override fun unanswered() =
-            repository.getMessagesByStatus(accountId, VoipMessageStatus.SENDING).filter { isOutgoing(it.id) }.map(::outgoing)
+            repository.getMessagesByStatus(accountId, VoipMessageStatus.SENDING)
+                .filter { isOutgoing(it.id) && !attempts.isWaiting(it.id) }
+                .mapNotNull { row ->
+                    // One unreadable picture must not end the pass for every other message.
+                    runCatching { outgoing(row) }.onFailure {
+                        attempts.breakOff(row.id, mayHaveLeft = true, ProviderSendAttempts.SEND_ERROR)
+                        log("provider send failed category=${it.javaClass.simpleName}")
+                    }.getOrNull()
+                }
 
         override fun missingMedia() = media.missing(accountId, AUTOMATIC_PICTURE_AGE_MS)
 

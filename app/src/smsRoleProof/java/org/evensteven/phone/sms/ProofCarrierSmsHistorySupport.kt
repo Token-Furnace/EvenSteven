@@ -138,11 +138,13 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // Strictly one at a time, in the order the user pressed Send.
         sendLock.lock()
         val result = try {
-            sendNow(context, gate, subscriptionId, address, body, row)
+            carrierSendOutcome(
+                log = { android.util.Log.w(LOG_TAG, "carrier send failed category=$it") },
+            ) { handOver -> sendNow(context, gate, subscriptionId, address, body, row, handOver) }
         } finally {
             sendLock.unlock()
         }
-        updateRow(context, row) {
+        val recorded = updateRow(context, row) {
             put(
                 Telephony.Sms.TYPE,
                 if (result is VoipMessageSendResult.Dispatched) {
@@ -153,13 +155,14 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             )
             // No answer from the radio: the text may have gone out, so it is
             // shown as not confirmed and never offered for a blind resend.
-            if (result == VoipMessageSendResult.Failed("carrier_send_has_unknown")) {
+            if (result is VoipMessageSendResult.Failed && result.mayHaveLeft) {
                 put(Telephony.Sms.ERROR_CODE, ERROR_UNCONFIRMED)
             }
         }
         row?.lastPathSegment?.toLongOrNull()?.let(inFlight::remove)
         cache = null; blockedCache = null
-        return result
+        // Only a row that really shows the failure can offer the retry.
+        return if (result is VoipMessageSendResult.Failed) result.copy(storedInThread = recorded) else result
     }
 
     override fun takeFailed(context: Context, messageId: String): Boolean {
@@ -189,6 +192,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         address: String,
         body: String,
         row: android.net.Uri?,
+        handOver: () -> Unit,
     ): VoipMessageSendResult {
         val ref = SubscriptionRef(subscriptionId, slotIndexOf(context, subscriptionId))
         val dispatcherRef = AtomicReference<OutgoingSmsDispatcher?>(null)
@@ -235,6 +239,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             sender.close()
             return VoipMessageSendResult.Failed("carrier_gate_refused")
         }
+        handOver()
         val outcome = gateway.sendMessage(ref, messageId)
         // Keep the callback receiver registered briefly for delivery
         // reports, mirroring the proof compose lifetime.
@@ -252,6 +257,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 )
                 else -> VoipMessageSendResult.Failed(
                     "carrier_send_${outcome.rollup.name.lowercase()}",
+                    mayHaveLeft = carrierPartsMayHaveLeft(dispatcher.snapshot().partsOfMessage(messageId)),
                 )
             }
             is CarrierSmsSendOutcome.Blocked ->
@@ -287,10 +293,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         context: Context,
         row: android.net.Uri?,
         change: ContentValues.() -> Unit,
-    ) {
-        if (row == null) return
-        runCatching {
-            context.contentResolver.update(row, ContentValues().apply(change), null, null)
+    ): Boolean {
+        if (row == null) return false
+        return runCatching {
+            context.contentResolver.update(row, ContentValues().apply(change), null, null) > 0
         }.onFailure {
             // The FAILED marking (or delivery completion) did not land:
             // record the category so the row stuck showing "sending" is
@@ -299,7 +305,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 LOG_TAG,
                 "carrier provider row update failed category=${it.javaClass.simpleName}",
             )
-        }
+        }.getOrDefault(false)
     }
 
     /**
