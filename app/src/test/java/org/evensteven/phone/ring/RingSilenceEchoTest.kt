@@ -1,52 +1,57 @@
 package org.evensteven.phone.ring
 
+import org.evensteven.phone.ring.RingSilenceEcho.Verdict
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * #844 S25 silence echo: our own silenceRinger() callback (delivered 40-170 ms
- * later by Samsung/AOSP Telecom) must never be taken for a user silence, while
- * a real silence outside the window still wins. Retries re-arm the window.
- */
+/** #844: our own silenceRinger() echo must not mute the ring; a user press must. */
 class RingSilenceEchoTest {
 
-    private val token = "cell:cell_42"
-    private val other = "sip:7"
+    private val echo = RingSilenceEcho()
 
     @Test
-    fun silenceEchoWithinWindowIsIgnored() {
-        val request = RingSilenceEcho.Request(token, requestedAtMs = 1_000)
-        assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, request, 1_000))
-        assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, request, 1_170))
-        assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, request, 1_499))
+    fun oneRequestExcusesExactlyOneCallback() {
+        echo.onRequest(1_000)
+        assertEquals(Verdict.ECHO, echo.onCallback(1_170))
+        assertEquals(Verdict.USER, echo.onCallback(1_200))
     }
 
     @Test
-    fun silenceAfterTheEchoWindowIsHonored() {
-        val request = RingSilenceEcho.Request(token, requestedAtMs = 1_000)
-        assertEquals(RingSilenceEcho.Verdict.USER, RingSilenceEcho.classify(token, request, 1_500))
+    fun overlappingRequestsEachExcuseTheirEcho() {
+        echo.onRequest(1_000)
+        echo.onRequest(1_050)
+        assertEquals(Verdict.ECHO, echo.onCallback(1_100))
+        assertEquals(Verdict.ECHO, echo.onCallback(1_150))
+        assertEquals(Verdict.USER, echo.onCallback(1_160))
     }
 
     @Test
-    fun eachRetryRearmsTheEchoWindowForTheSameToken() {
-        val first = RingSilenceEcho.Request(token, requestedAtMs = 1_000)
-        assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, first, 1_100))
-        val retry = RingSilenceEcho.Request(token, requestedAtMs = 1_700)
-        assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, retry, 1_870))
+    fun aSlowEchoCountsUntilTheWindowEnds() {
+        echo.onRequest(1_000)
+        assertEquals(Verdict.ECHO, echo.onCallback(1_599))
+        echo.onRequest(2_000)
+        assertEquals(Verdict.USER, echo.onCallback(2_600))
     }
 
     @Test
-    fun silenceForAnotherCallTokenIsHonored() {
-        val request = RingSilenceEcho.Request(token, requestedAtMs = 1_000)
-        assertEquals(RingSilenceEcho.Verdict.USER, RingSilenceEcho.classify(other, request, 1_100))
+    fun theWindowEndsBeforeTheNextRetry() {
+        (1 until RingSilenceRetries.MAX_ATTEMPTS).forEach { attempt ->
+            assertTrue(RingSilenceEcho.ECHO_WINDOW_MS < RingSilenceRetries.delayAfter(attempt)!!)
+        }
     }
 
     @Test
-    fun silenceWithoutAMatchingOwnRequestIsHonored() {
-        assertEquals(RingSilenceEcho.Verdict.USER, RingSilenceEcho.classify(token, null, 1_000))
-        val request = RingSilenceEcho.Request(token, requestedAtMs = 1_000)
-        assertEquals(RingSilenceEcho.Verdict.USER, RingSilenceEcho.classify(null, request, 1_100))
-        // Bogus clock (callback "before" our request): honor it, silence wins.
-        assertEquals(RingSilenceEcho.Verdict.USER, RingSilenceEcho.classify(token, request, 900))
+    fun aRefusedRequestExcusesNothing() {
+        echo.onRequest(1_000)
+        echo.onRequestRefused()
+        assertEquals(Verdict.USER, echo.onCallback(1_010))
+    }
+
+    @Test
+    fun withoutARequestOrWithABogusClockSilenceWins() {
+        assertEquals(Verdict.USER, echo.onCallback(1_000))
+        echo.onRequest(1_000)
+        assertEquals(Verdict.USER, echo.onCallback(900))
     }
 }

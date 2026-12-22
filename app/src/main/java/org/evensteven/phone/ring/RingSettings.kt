@@ -1,5 +1,6 @@
 package org.evensteven.phone.ring
 
+import org.evensteven.phone.model.CallPhase
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -62,6 +63,18 @@ data class RingEnvironment(
     val vibratorAvailable: Boolean = true,
     /** The system "vibrate while ringing" setting; set for SIM calls only. */
     val vibrateWhenRinging: Boolean = false,
+    /**
+     * Whether priority-only Do Not Disturb lets THIS caller through (starred,
+     * contacts, repeat caller...). Null when Android cannot tell us (API < 33
+     * or a refused query).
+     */
+    val callerPassesDnd: Boolean? = null,
+    /**
+     * The ringer mode the user chose. While priority-only Do Not Disturb is on
+     * Android reports [ringerMode] SILENT to apps whatever the user chose (S25
+     * evidence on #921). Null when it could not be read.
+     */
+    val userRingerMode: RingerMode? = null,
 )
 
 /**
@@ -98,6 +111,8 @@ data class RingDecision(
  *   never to silence (#844, #843).
  * - The system always wins: no tone unless ringer mode is NORMAL and DND is
  *   not a total-silence filter; no vibration when the ringer is SILENT.
+ * - Under priority-only DND Android decides per caller: a caller it lets
+ *   through alerts by the user's own ringer mode, any other caller is silent.
  * - `silent` removes the tone; `vibrateOnly` removes the tone and forces
  *   vibration (still bounded by the system).
  * - A Default line follows the phone's ringer mode: VIBRATE yields
@@ -107,8 +122,24 @@ data class RingDecision(
 object RingPolicy {
 
     /** DND filters that still let calls alert. ALARMS/NONE suppress call alerts. */
-    fun dndAllowsCallAlert(filter: InterruptionFilter): Boolean =
-        filter == InterruptionFilter.ALL || filter == InterruptionFilter.PRIORITY
+    fun dndAllowsCallAlert(filter: InterruptionFilter, callerPassesDnd: Boolean? = null): Boolean =
+        when (filter) {
+            InterruptionFilter.ALL -> true
+            InterruptionFilter.PRIORITY -> callerPassesDnd != false
+            InterruptionFilter.ALARMS, InterruptionFilter.NONE -> false
+        }
+
+    /**
+     * The ringer mode to obey. Only for a caller known to pass priority-only
+     * DND is the reported mode replaced by the user's own; an unknown caller
+     * keeps the reported one, so doubt never rings at night.
+     */
+    private fun effectiveRingerMode(environment: RingEnvironment): RingerMode =
+        if (environment.interruptionFilter == InterruptionFilter.PRIORITY && environment.callerPassesDnd == true) {
+            environment.userRingerMode ?: environment.ringerMode
+        } else {
+            environment.ringerMode
+        }
 
     fun resolve(
         settings: AccountRingSettings,
@@ -116,10 +147,11 @@ object RingPolicy {
         systemDefaultUri: String?,
         customFileExists: Boolean,
     ): RingDecision {
-        val dndAllows = dndAllowsCallAlert(environment.interruptionFilter)
-        val soundAllowed = environment.ringerMode == RingerMode.NORMAL && dndAllows
+        val dndAllows = dndAllowsCallAlert(environment.interruptionFilter, environment.callerPassesDnd)
+        val ringerMode = effectiveRingerMode(environment)
+        val soundAllowed = ringerMode == RingerMode.NORMAL && dndAllows
         val vibrationAllowed =
-            environment.ringerMode != RingerMode.SILENT && dndAllows && environment.vibratorAvailable
+            ringerMode != RingerMode.SILENT && dndAllows && environment.vibratorAvailable
 
         var fallback = false
         val resolvedTone: ResolvedTone? = when (val tone = settings.tone) {
@@ -144,7 +176,7 @@ object RingPolicy {
         val followsPhoneRinger = settings.tone == RingTone.SystemDefault &&
             !settings.silent && !settings.vibrateOnly
         val ringerWantsVibrate = followsPhoneRinger &&
-            (environment.ringerMode == RingerMode.VIBRATE || environment.vibrateWhenRinging)
+            (ringerMode == RingerMode.VIBRATE || environment.vibrateWhenRinging)
         val wantsVibrate = settings.vibrateOnly || settings.vibrate || ringerWantsVibrate
         val tone = if (wantsTone && soundAllowed) resolvedTone else null
         val vibrate = wantsVibrate && vibrationAllowed
@@ -158,15 +190,41 @@ object RingPolicy {
     }
 
     /**
-     * True when Telecom's own ringer must be silenced because the app owns the
-     * incoming ring for this transport (#844): EvenStevenInCallService declares
-     * `IN_CALL_SERVICE_RINGING`, so every SIM ring is app-owned whatever the
-     * account policy - the platform ringer is always silenced (and retried,
-     * see [RingSilenceRetries]). SIP is self-managed: there is no platform
-     * ringer to silence.
+     * First Android version on which an app can ask whether Do Not Disturb lets
+     * a caller through (`NotificationManager.matchesCallFilter`). From here on
+     * `IN_CALL_SERVICE_RINGING` is declared true (`@bool/in_call_service_ringing`,
+     * values-v33; keep both in step). Below it Android keeps ringing Default
+     * SIM lines, because only Android knows the allowed callers there.
      */
-    fun needsPlatformSilencing(transport: RingTransport): Boolean =
-        transport == RingTransport.CELLULAR
+    const val APP_RINGS_EVERY_SIM_SDK = 33
+
+    /** True when Android's ringer, not the app, alerts for this line. */
+    fun leftToPlatform(transport: RingTransport, settings: AccountRingSettings, sdk: Int): Boolean =
+        transport == RingTransport.CELLULAR && sdk < APP_RINGS_EVERY_SIM_SDK && settings.isSystemDefault
+
+    /**
+     * True when Telecom's own ringer must be silenced (and retried, see
+     * [RingSilenceRetries]) because the app owns the incoming ring (#844): every
+     * SIM policy where `IN_CALL_SERVICE_RINGING` is declared, only non-default
+     * ones below that. SIP is self-managed: there is no platform ringer.
+     */
+    fun needsPlatformSilencing(transport: RingTransport, settings: AccountRingSettings, sdk: Int): Boolean =
+        transport == RingTransport.CELLULAR && !leftToPlatform(transport, settings, sdk)
+
+    /**
+     * A second SIM call during a live one gets the short call-waiting tone in
+     * the earpiece, never the looping ringtone. Telecom used to play it, but
+     * leaves it to the app with `IN_CALL_SERVICE_RINGING`. A line the user made
+     * silent or vibrate-only stays quiet.
+     */
+    fun playsCallWaitingTone(settings: AccountRingSettings): Boolean =
+        !settings.silent && !settings.vibrateOnly
+
+    /** True when a call in [phase] occupies the user, so another call is "waiting". */
+    fun isLiveCall(phase: CallPhase?): Boolean = when (phase) {
+        CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE, CallPhase.ON_HOLD -> true
+        null, CallPhase.IDLE, CallPhase.INCOMING, CallPhase.DISCONNECTING, CallPhase.ENDED -> false
+    }
 }
 
 /**

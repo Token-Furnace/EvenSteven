@@ -98,6 +98,7 @@ import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingPolicy
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.routing.AndroidEmergencyDetector
@@ -221,6 +222,7 @@ class UnifiedCallCoordinator(
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
         onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
+        isSipCallLive = { RingPolicy.isLiveCall(_sipActiveCall.value?.phase) },
         onMergeRefused = {
             val transportName = CallTransportType.CELLULAR.name
             onSipLog("mergeConference refused: transport=" + transportName)
@@ -575,7 +577,12 @@ class UnifiedCallCoordinator(
         // with the same controller.
         scope.launch {
             var ringOwner: String? = null
+            var sipLive = false
             _sipActiveCall.collect { call ->
+                if (RingPolicy.isLiveCall(call?.phase) != sipLive) {
+                    sipLive = !sipLive
+                    cellularCallManager.onSipCallLiveChanged()
+                }
                 if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING) {
                     val accountId = (call.lineId as? CallLineId.Sip)?.accountId.orEmpty()
                     val owner = SIP_RING_OWNER_PREFIX + call.callId
@@ -585,6 +592,8 @@ class UnifiedCallCoordinator(
                         transport = RingTransport.SIP,
                         ringAccountKey = RingAccountKeys.sip(accountId),
                         lineLabel = call.lineLabel,
+                        callerUri = call.remoteNumber.takeIf { it.isNotBlank() }
+                            ?.let { android.net.Uri.fromParts("tel", it, null) },
                     )
                 } else {
                     ringOwner?.let { incomingRing.stop(it) }

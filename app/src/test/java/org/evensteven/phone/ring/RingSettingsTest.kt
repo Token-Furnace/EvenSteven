@@ -1,5 +1,6 @@
 package org.evensteven.phone.ring
 
+import org.evensteven.phone.model.CallPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -230,9 +231,9 @@ class RingSettingsTest {
             AccountRingSettings(tone = RingTone.Preinstalled("content://media/x")),
         )
         policies.forEach { policy ->
-            assertEquals("policy=$policy", true, RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR))
+            assertTrue("policy=$policy", RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR, policy, 33))
         }
-        assertFalse(RingPolicy.needsPlatformSilencing(RingTransport.SIP))
+        assertFalse(RingPolicy.needsPlatformSilencing(RingTransport.SIP, AccountRingSettings.DEFAULT, 33))
     }
 
     // --- S25 SIM-ring ownership (#844): EvenStevenInCallService declares
@@ -244,7 +245,7 @@ class RingSettingsTest {
         val decision = resolve(AccountRingSettings.DEFAULT)
         assertEquals(RingMode.TONE, decision.mode)
         assertEquals(ResolvedTone.UriTone(systemUri), decision.tone)
-        assertTrue(RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR))
+        assertTrue(RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR, AccountRingSettings.DEFAULT, 33))
     }
 
     @Test
@@ -260,6 +261,91 @@ class RingSettingsTest {
         val environment = RingEnvironment(vibrateWhenRinging = true)
         val decision = RingPolicy.resolve(AccountRingSettings.DEFAULT, environment, systemUri, true)
         assertEquals(RingMode.TONE_VIBRATE, decision.mode)
+    }
+
+    // --- Priority-only Do Not Disturb (S25, #921): Android reports the ringer
+    // as SILENT to apps, so the caller and the user's own mode decide.
+
+    private fun underPriorityDnd(passes: Boolean?, userRinger: RingerMode?) = RingPolicy.resolve(
+        AccountRingSettings.DEFAULT,
+        RingEnvironment(
+            ringerMode = RingerMode.SILENT,
+            interruptionFilter = InterruptionFilter.PRIORITY,
+            callerPassesDnd = passes,
+            userRingerMode = userRinger,
+        ),
+        systemUri,
+        true,
+    ).mode
+
+    @Test
+    fun callerAllowedThroughDndAlertsByTheUsersOwnRingerMode() {
+        assertEquals(RingMode.TONE, underPriorityDnd(true, RingerMode.NORMAL))
+        assertEquals(RingMode.VIBRATE_ONLY, underPriorityDnd(true, RingerMode.VIBRATE))
+        assertEquals(RingMode.SILENT, underPriorityDnd(true, RingerMode.SILENT))
+    }
+
+    @Test
+    fun callerNotKnownToPassDndStaysSilent() {
+        assertEquals(RingMode.SILENT, underPriorityDnd(false, RingerMode.NORMAL))
+        assertEquals(RingMode.SILENT, underPriorityDnd(null, RingerMode.NORMAL))
+        assertEquals(RingMode.SILENT, underPriorityDnd(true, null))
+    }
+
+    @Test
+    fun suppressedCallerIsSilentEvenIfTheReportedRingerIsNormal() {
+        val environment = RingEnvironment(
+            interruptionFilter = InterruptionFilter.PRIORITY,
+            callerPassesDnd = false,
+        )
+        val settings = AccountRingSettings(vibrate = true)
+        assertEquals(RingMode.SILENT, RingPolicy.resolve(settings, environment, systemUri, true).mode)
+    }
+
+    @Test
+    fun totalSilenceAndAlarmsOnlyBeatAnAllowedCaller() {
+        listOf(InterruptionFilter.NONE, InterruptionFilter.ALARMS).forEach { filter ->
+            val environment = RingEnvironment(
+                interruptionFilter = filter,
+                callerPassesDnd = true,
+                userRingerMode = RingerMode.NORMAL,
+            )
+            assertEquals(RingMode.SILENT, RingPolicy.resolve(AccountRingSettings.DEFAULT, environment, systemUri, true).mode)
+        }
+    }
+
+    @Test
+    fun withoutDndTheReportedRingerModeDecides() {
+        val environment = RingEnvironment(ringerMode = RingerMode.SILENT, userRingerMode = RingerMode.NORMAL)
+        assertEquals(RingMode.SILENT, RingPolicy.resolve(AccountRingSettings.DEFAULT, environment, systemUri, true).mode)
+    }
+
+    @Test
+    fun beforeAndroid13OnlyDefaultSimLinesAreLeftToThePlatform() {
+        val chosen = AccountRingSettings(vibrateOnly = true)
+        assertTrue(RingPolicy.leftToPlatform(RingTransport.CELLULAR, AccountRingSettings.DEFAULT, 32))
+        assertFalse(RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR, AccountRingSettings.DEFAULT, 32))
+        assertFalse(RingPolicy.leftToPlatform(RingTransport.CELLULAR, chosen, 32))
+        assertTrue(RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR, chosen, 32))
+        assertFalse(RingPolicy.leftToPlatform(RingTransport.CELLULAR, AccountRingSettings.DEFAULT, 33))
+        assertFalse(RingPolicy.leftToPlatform(RingTransport.SIP, AccountRingSettings.DEFAULT, 32))
+    }
+
+    @Test
+    fun callWaitingToneFollowsTheLinesSilence() {
+        assertTrue(RingPolicy.playsCallWaitingTone(AccountRingSettings.DEFAULT))
+        assertFalse(RingPolicy.playsCallWaitingTone(AccountRingSettings(silent = true)))
+        assertFalse(RingPolicy.playsCallWaitingTone(AccountRingSettings(vibrateOnly = true)))
+    }
+
+    @Test
+    fun onlyAnOccupiedLineMakesAnotherCallWait() {
+        val live = CallPhase.entries.filter { RingPolicy.isLiveCall(it) }.toSet()
+        val expected = setOf(
+            CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE, CallPhase.ON_HOLD,
+        )
+        assertEquals(expected, live)
+        assertFalse(RingPolicy.isLiveCall(null))
     }
 
     @Test

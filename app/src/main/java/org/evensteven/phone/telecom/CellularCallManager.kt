@@ -86,7 +86,9 @@ class CellularCallManager(
     // reported here as a CauseChain (primitives only, never raw text). The
     // coordinator publishes it to the shared lastCallFailure slot and logs a
     // category-only line. Defaulted so existing constructions keep compiling.
-    private val onCellularCallFailure: (CauseChain) -> Unit = {}
+    private val onCellularCallFailure: (CauseChain) -> Unit = {},
+    // #844: a SIM call ringing during a live SIP call gets the call-waiting tone.
+    private val isSipCallLive: () -> Boolean = { false }
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -687,7 +689,8 @@ class CellularCallManager(
         stopRingback = { CustomRingbackManager.stop() },
     ) { target, operation ->
         // #844: answering/declining/hanging up a ringing call ends its ring now.
-        stopIncomingRing()
+        // Hanging up another call must not mute the one still waiting.
+        if (cellRingOwner == CELL_RING_OWNER_PREFIX + callIds[target]) stopIncomingRing()
         when (operation) {
             CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
             CellularAction.DECLINE -> target.reject(false, null)
@@ -871,11 +874,16 @@ class CellularCallManager(
         ) {
             val owner = CELL_RING_OWNER_PREFIX + primary.callId
             cellRingOwner = owner
+            val ringing = calls.firstOrNull { callIds[it] == primary.callId }
             incomingRing.start(
                 callOwner = owner,
                 transport = RingTransport.CELLULAR,
                 ringAccountKey = ringAccountKey(primary),
                 lineLabel = primary.lineLabel,
+                callerUri = ringing?.details?.handle,
+                suppressedByDnd = ringing?.let(::suppressedByDnd),
+                callWaiting = isSipCallLive() ||
+                    topLevelCalls().any { it !== ringing && it.stateCompat() in LIVE_CALL_STATES },
             )
         } else {
             cellRingOwner?.let { incomingRing.stop(it) }
@@ -892,6 +900,14 @@ class CellularCallManager(
             calls.firstOrNull { callIds[it] == callId }
                 ?.details?.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true
 
+    /** Telecom's Do Not Disturb verdict for [call], or null when it gave none. */
+    private fun suppressedByDnd(call: Call): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        val extras = call.details?.extras ?: return null
+        val key = Call.EXTRA_IS_SUPPRESSED_BY_DO_NOT_DISTURB
+        return if (extras.containsKey(key)) extras.getBoolean(key) else null
+    }
+
     private fun ringAccountKey(info: UnifiedCallInfo): String {
         val simId = info.lineId as? CallLineId.Sim
         val binding = simId?.let { id ->
@@ -904,6 +920,9 @@ class CellularCallManager(
         )
     }
 
+    /** #844: a SIP call began or ended; a waiting SIM call may now ring in full. */
+    fun onSipCallLiveChanged() = syncIncomingRing()
+
     /** #844: the platform asked to silence the ringer (volume-down/system UI). */
     fun onSilenceRingerRequested() {
         val owner = cellRingOwner ?: return
@@ -911,9 +930,13 @@ class CellularCallManager(
         if (incomingRing.onPlatformSilenceRequested(owner)) cellRingOwner = null
     }
 
-    /** #844: answer/decline/hangup/teardown ends the app-owned ring at once. */
+    /**
+     * #844: answer/decline/hangup/teardown ends the app-owned ring at once.
+     * Latched, because Telecom keeps reporting the call as RINGING for a moment
+     * after the answer and the next state refresh would start the ring again.
+     */
     private fun stopIncomingRing() {
-        cellRingOwner?.let { incomingRing.stop(it) }
+        cellRingOwner?.let { incomingRing.silence(it) }
         cellRingOwner = null
     }
 
@@ -1493,6 +1516,10 @@ class CellularCallManager(
         private const val CHANNEL_CELL_ONGOING = "cellular_ongoing_call"
         private const val CELLULAR_NOTIFICATION_ID = 2001
         private const val CONTACTS_CHANGE_COALESCE_MS = 180L
+        /** States of another call that turn an incoming ring into a call-waiting tone. */
+        private val LIVE_CALL_STATES =
+            setOf(Call.STATE_ACTIVE, Call.STATE_HOLDING, Call.STATE_DIALING, Call.STATE_CONNECTING)
+
         /** #844: owner-token prefix for the SIM incoming ring. */
         private const val CELL_RING_OWNER_PREFIX = "cell:"
 

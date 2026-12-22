@@ -10,34 +10,42 @@ package org.evensteven.phone.ring
  * delivered `onSilenceRinger()` to EvenStevenInCallService; the app took that
  * echo for a user silence, stopped its tone and latched the call as silenced -
  * so a SIM line with any non-default policy alerted nobody. The same echo
- * follows every retry, so each request re-arms the window for its call token.
+ * follows every request, and requests can overlap (a retry, or a new call), so
+ * each accepted request excuses exactly one callback. The callback names no
+ * call, so requests are matched by order, not by call.
  */
-object RingSilenceEcho {
-    /**
-     * How long after our own request a callback for the same call token is
-     * still treated as its echo.
-     *
-     * Evidence: Samsung/AOSP deliver the echo 40-170 ms after the request.
-     * Each retry re-arms the window; it stays shorter than the retry gaps so
-     * that a genuine user press between attempts is still honoured.
-     */
-    const val ECHO_WINDOW_MS = 500L
-
-    /** The last silence request we made, for one call token. */
-    data class Request(val callToken: String, val requestedAtMs: Long)
+class RingSilenceEcho {
+    private val pendingRequestsMs = ArrayDeque<Long>()
 
     enum class Verdict { ECHO, USER }
 
+    /** Record our own request at [nowMs] (monotonic) before making it. */
+    fun onRequest(nowMs: Long) {
+        pendingRequestsMs.addLast(nowMs)
+    }
+
+    /** Telecom refused the latest request, so it has no echo. */
+    fun onRequestRefused() {
+        pendingRequestsMs.removeLastOrNull()
+    }
+
     /**
-     * [callbackToken] is the call the platform silenced, [request] our last own
-     * request (null when we made none), [nowMs] a monotonic clock.
+     * Judges a silence callback at [nowMs]. A user press that overtakes a
+     * pending echo is taken for it, and the echo then silences the call.
      */
-    fun classify(callbackToken: String?, request: Request?, nowMs: Long): Verdict {
-        if (callbackToken == null || request == null) return Verdict.USER
-        if (callbackToken != request.callToken) return Verdict.USER
-        val ageMs = nowMs - request.requestedAtMs
+    fun onCallback(nowMs: Long): Verdict {
         // A negative age means a bogus clock: honor the callback, silence wins
         // over an unexpected ring.
-        return if (ageMs in 0 until ECHO_WINDOW_MS) Verdict.ECHO else Verdict.USER
+        pendingRequestsMs.removeAll { nowMs - it !in 0 until ECHO_WINDOW_MS }
+        return if (pendingRequestsMs.removeFirstOrNull() != null) Verdict.ECHO else Verdict.USER
+    }
+
+    companion object {
+        /**
+         * How long a request waits for its echo. Evidence: 40-170 ms on the
+         * S25; the rest is room for a slow phone's busy main thread. Shorter
+         * than the retry gaps (RingSilenceRetries).
+         */
+        const val ECHO_WINDOW_MS = 600L
     }
 }
