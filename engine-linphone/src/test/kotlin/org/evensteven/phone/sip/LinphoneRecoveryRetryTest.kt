@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -89,5 +90,46 @@ class LinphoneRecoveryRetryTest {
         // the function has no null/stop result by construction.
         assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(Int.MAX_VALUE))
         assertTrue("capped" in linphoneRecoveryLogLine(503, Int.MAX_VALUE))
+    }
+
+    @Test
+    fun jitterAppliesOnlyAfterTheFastLadder() {
+        // The historical evidence lines (attempts 1..6) keep their exact delay.
+        assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(6, jitterMs = 5_000L))
+        // Capped rungs add the (clamped) spread.
+        assertEquals(35_000L, TransportLivenessPolicy.reregisterDelayMs(7, jitterMs = 5_000L))
+        assertEquals(35_000L, TransportLivenessPolicy.reregisterDelayMs(7, jitterMs = 999_999L))
+        assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(7, jitterMs = -5L))
+        assertTrue("in 35s" in linphoneRecoveryLogLine(503, 7, 5_000L))
+    }
+
+    @Test
+    fun jitterIsDeterministicPerAccountAndBounded() {
+        for (id in listOf("acct-1", "808f3b", "", "x".repeat(100))) {
+            val jitter = linphoneRecoveryJitterMs(id)
+            assertTrue("bounded: $jitter", jitter in 0 until TransportLivenessPolicy.REREGISTER_JITTER_MS)
+            assertEquals("stable for the same account", jitter, linphoneRecoveryJitterMs(id))
+        }
+    }
+
+    @Test
+    fun rebindCadenceKeepsFastRungsAndSpreadsTheCappedOnes() {
+        for (attempt in 1..TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) {
+            assertTrue("fast rung $attempt rebinds", linphoneShouldRebind(attempt))
+        }
+        for (attempt in 7 until CAPPED_REBIND_EVERY) {
+            assertFalse("capped rung $attempt must not rebind", linphoneShouldRebind(attempt))
+        }
+        assertTrue(linphoneShouldRebind(CAPPED_REBIND_EVERY))
+        assertTrue(linphoneShouldRebind(2 * CAPPED_REBIND_EVERY))
+        assertFalse(linphoneShouldRebind(CAPPED_REBIND_EVERY + 1))
+    }
+
+    @Test
+    fun theAttemptCounterNeverWrapsIntoTheImmediateRung() {
+        val retry = linphoneCappedRetry(Int.MAX_VALUE, 503, accountPresent = true, coreStateIsOk = false)
+        assertTrue(retry != null)
+        assertEquals(Int.MAX_VALUE, retry!!.nextAttempt)
+        assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(retry.nextAttempt))
     }
 }

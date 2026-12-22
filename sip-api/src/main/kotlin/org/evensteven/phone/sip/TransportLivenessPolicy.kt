@@ -69,17 +69,32 @@ object TransportLivenessPolicy {
      * Fast recovery attempts that walk [REREGISTER_BACKOFF_MS] in full.
      *
      * Attempts after this many keep retrying forever at the ladder's last
-     * value ([REREGISTER_BACKOFF_MS].last() = 30 s): a registration that
-     * cannot be refreshed must keep trying until the server answers, not
-     * give up. RFC 3261 §10.2.4: "Each UA is responsible for refreshing
-     * the bindings that it has previously established"; RFC 5626 §4.4:
-     * "If a flow with a registration has failed, the UA follows the
-     * procedures in Section 4.2 to form a new flow to replace the failed
-     * one." The cap bounds radio wakeups (one small REGISTER per 30 s,
-     * four per 120 s expiry window) while keeping recovery within 30 s of
-     * the server returning.
+     * value ([REREGISTER_BACKOFF_MS].last() = 30 s plus at most
+     * [REREGISTER_JITTER_MS]): a registration that cannot be refreshed must
+     * keep trying until the server answers, not give up. RFC 3261 §10.2.4:
+     * "Each UA is responsible for refreshing the bindings that it has
+     * previously established"; RFC 5626 §4.4: "If a flow with a
+     * registration has failed, the UA follows the procedures in Section
+     * 4.2 to form a new flow to replace the failed one." The engine clamp
+     * is 60..120 s expiry (LinphoneEngine.kt `params.expires`), so 30 s is
+     * expiry/2 at the shortest expiry and expiry/4 at the longest: two to
+     * four small REGISTERs per expiry window bound the radio cost while
+     * keeping recovery within ~35 s of the server returning. The SDK's own
+     * refresher retry (45-75 s randomized, belle-sip refresher.c) stays a
+     * lower-layer backstop, never the EvenSteven promise.
      */
     const val REREGISTER_FAST_ATTEMPTS = 6
+
+    /**
+     * Deterministic spread added to capped re-register rungs so a fleet
+     * that lost the same PBX does not return in one synchronized burst
+     * (RFC 5626 §4.4 recommends randomizing keep-alive intervals: "the UA
+     * SHOULD send its keep-alives so that the interval between each
+     * keep-alive is randomly distributed between 80% and 100% of the
+     * server-provided time"). Applied only after [REREGISTER_FAST_ATTEMPTS]
+     * so the historical ladder evidence stays byte-identical.
+     */
+    const val REREGISTER_JITTER_MS = 5_000L
 
     /** Honest detail text when a registered account's transport is known dead. */
     const val DEAD_TRANSPORT_DETAIL = "connection lost"
@@ -141,11 +156,17 @@ object TransportLivenessPolicy {
      * Re-register trigger delay: the first attempt ([failureCount] <= 1) is
      * immediate (acceptance 2: prompt, never waiting for expiry); later
      * consecutive attempts compose with the existing [REREGISTER_BACKOFF_MS]
-     * ladder, capped at its last element.
+     * ladder, capped at its last element. Past
+     * [REREGISTER_FAST_ATTEMPTS] the cap never grows, and [jitterMs] is
+     * added (clamped to [REREGISTER_JITTER_MS]) to spread fleet retries;
+     * the fast ladder is never jittered so historical evidence lines keep
+     * their exact timing.
      */
-    fun reregisterDelayMs(failureCount: Int): Long {
+    fun reregisterDelayMs(failureCount: Int, jitterMs: Long = 0L): Long {
         if (failureCount <= 1) return 0L
-        return REREGISTER_BACKOFF_MS[(failureCount - 2).coerceAtMost(REREGISTER_BACKOFF_MS.lastIndex)]
+        val base = REREGISTER_BACKOFF_MS[(failureCount - 2).coerceAtMost(REREGISTER_BACKOFF_MS.lastIndex)]
+        if (failureCount <= REREGISTER_FAST_ATTEMPTS) return base
+        return base + jitterMs.coerceIn(0L, REREGISTER_JITTER_MS)
     }
 
     /**

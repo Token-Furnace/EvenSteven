@@ -1136,7 +1136,7 @@ class LinphoneEngine(
         // replace the failed one." Giving up after a fixed number of tries
         // strands a cold start that has never registered (the keepalive
         // probe is anchored on a prior success) until the user acts.
-        log(linphoneRecoveryLogLine(code, attempt))
+        log(linphoneRecoveryLogLine(code, attempt, linphoneRecoveryJitterMs(id)))
         scheduleRecovery(id, code, attempt)
     }
 
@@ -1147,10 +1147,13 @@ class LinphoneEngine(
      * callback, preserving the 0/3/6/12/20/30 s ladder). Beyond them the rung
      * re-arms itself: a dropped callback or a throwing refresh must never end
      * the retry chain, and a pending rung keeps the keepalive tick out of the
-     * way so exactly one REGISTER is sent per interval.
+     * way so the chain is the only sender. The chain re-arms every cap, even
+     * if the previous transaction is still pending (SIP Timer F 32 s), so at
+     * most one superseded REGISTER can overlap; belle-sip ignores the
+     * superseded transaction events.
      */
     private fun scheduleRecovery(id: String, code: Int, attempt: Int) {
-        val delayMs = TransportLivenessPolicy.reregisterDelayMs(attempt)
+        val delayMs = TransportLivenessPolicy.reregisterDelayMs(attempt, linphoneRecoveryJitterMs(id))
         val task = Runnable {
             recoveryRunnables.remove(id)
             if (closedFlag) return@Runnable // #46 residual: no work after close.
@@ -1160,9 +1163,10 @@ class LinphoneEngine(
 
             if (core.isInBackground) runCatching { core.enterForeground() }
             if (!core.isNetworkReachable) runCatching { core.isNetworkReachable = true }
-            // Rebind is a fast-ladder action only: the capped retries are a
-            // plain REGISTER refresh, never a relay teardown every 30 s.
-            if (attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) {
+            // Rebind repair: every fast rung, then one every
+            // [CAPPED_REBIND_EVERY] capped rungs (~5 min), never a relay
+            // teardown every 30 s.
+            if (linphoneShouldRebind(attempt)) {
                 onTransportRecovery(currentMeta)
             }
             runCatching { currentAcc.refreshRegister() }
@@ -1172,6 +1176,7 @@ class LinphoneEngine(
                 code = currentAcc.errorInfo?.protocolCode ?: code,
                 accountPresent = accountMeta.containsKey(id),
                 coreStateIsOk = currentAcc.state == LinRegState.Ok,
+                jitterMs = linphoneRecoveryJitterMs(id),
             ) ?: return@Runnable
             consecutive503Failures[id] = retry.nextAttempt
             log(retry.logLine)
@@ -3271,21 +3276,43 @@ internal fun linphoneCappedRetry(
     code: Int,
     accountPresent: Boolean,
     coreStateIsOk: Boolean,
+    jitterMs: Long = 0L,
 ): LinphoneCappedRetry? {
     if (attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) return null
     if (!accountPresent || coreStateIsOk) return null
-    val next = attempt + 1
-    return LinphoneCappedRetry(next, linphoneRecoveryLogLine(code, next))
+    // Clamped so the counter can never wrap into the immediate first rung.
+    val next = attempt.coerceAtMost(Int.MAX_VALUE - 1) + 1
+    return LinphoneCappedRetry(next, linphoneRecoveryLogLine(code, next, jitterMs))
 }
+
+/**
+ * Deterministic per-account spread for capped rungs (RFC 5626 §4.4
+ * randomizes keep-alive intervals): stable across processes because
+ * String.hashCode is, bounded by [TransportLivenessPolicy.REREGISTER_JITTER_MS].
+ * Pure, table-testable.
+ */
+internal fun linphoneRecoveryJitterMs(accountId: String): Long =
+    (accountId.hashCode().toLong() and 0x7fffffffL) % TransportLivenessPolicy.REREGISTER_JITTER_MS
+
+/**
+ * Rebind repair cadence for the perpetual retry chain: every fast rung
+ * (historical behavior), then one every [CAPPED_REBIND_EVERY] capped rungs
+ * (~5 min at the 30 s cap). Never every rung: a relay rebind per 30 s is a
+ * teardown loop, not a retry. Pure, table-testable.
+ */
+internal const val CAPPED_REBIND_EVERY = 10
+
+internal fun linphoneShouldRebind(attempt: Int): Boolean =
+    attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS || attempt % CAPPED_REBIND_EVERY == 0
 
 /**
  * One log line per scheduled recovery attempt (issue #755 ladder, #866
  * registration retry). Attempts inside the fast ladder keep the historical
  * `(attempt k/6)` text the device evidence greps; later attempts say
- * `capped` and stay at the ladder's last interval forever.
+ * `capped` and stay at the ladder's last interval (plus jitter) forever.
  */
-internal fun linphoneRecoveryLogLine(code: Int, attempt: Int): String {
-    val delayS = TransportLivenessPolicy.reregisterDelayMs(attempt) / 1000
+internal fun linphoneRecoveryLogLine(code: Int, attempt: Int, jitterMs: Long = 0L): String {
+    val delayS = TransportLivenessPolicy.reregisterDelayMs(attempt, jitterMs) / 1000
     return if (attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) {
         "auto-recovering from SIP $code in ${delayS}s (attempt $attempt/${TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS})"
     } else {
