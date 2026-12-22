@@ -143,6 +143,73 @@ class CounterJoinSenderTest {
     }
 
     @Test
+    fun `engine exception is an unknown piece and does not block the next text`() {
+        engine = { if (sent.size == 1) error("native") else "id${sent.size}" }
+        val s = sender()
+        s.start(request("r1"), listOf("a (1/2)", "b (2/2)"))
+        assertEquals(
+            CounterJoinProgress.Failed(0, 2, CounterJoinSequencer.StopReason.Unanswered, "IllegalStateException"),
+            last("r1"),
+        )
+        s.start(request("r2"), listOf("c (1/2)", "d (2/2)"))
+        assertEquals("r2" to "c (1/2)", sent.last())
+        s.ok("id2")
+        engine = { error("native") }
+        advance(1_000_000)
+        assertEquals("the last piece may have left", CounterJoinProgress.NotConfirmed(1, 2), last("r2"))
+        assertEquals("nothing is resent", 3, sent.size)
+    }
+
+    @Test
+    fun `two verdicts at once for the last piece end the text once`() {
+        repeat(300) { round ->
+            sent.clear(); reports.clear(); timers.clear()
+            now += 600_000
+            engine = { "id$round-${sent.size}" }
+            val s = sender(PacerLimits(99, 99, 99, 99))
+            s.start(request("r1"), listOf("a (1/1)"))
+            s.start(request("r2"), listOf("b (1/1)"))
+            val go = java.util.concurrent.CyclicBarrier(2)
+            val errors = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
+            List(2) {
+                kotlin.concurrent.thread {
+                    runCatching { go.await(); s.onStatus("id$round-1", CjStatus.SENT, "") }.onFailure { errors += it }
+                }
+            }.forEach { it.join() }
+            assertEquals(emptyList<Throwable>(), errors)
+            advance(10_000)
+            assertEquals("the next text starts once", listOf("r1", "r2"), sent.map { it.first })
+        }
+    }
+
+    @Test
+    fun `the engine and the row are never called with the lock held`() {
+        lateinit var s: CounterJoinSender
+        var probed = 0
+        // Another thread must get through onStatus while the engine call runs.
+        fun probe() {
+            val t = kotlin.concurrent.thread { s.onStatus("other", CjStatus.SENDING, "") }
+            t.join(5_000)
+            assertFalse("lock held", t.isAlive)
+            probed++
+        }
+        engine = { probe(); "id${sent.size}" }
+        s = CounterJoinSender(
+            { now }, CounterJoinPacer({ now }), 90_000,
+            { delayMs, action -> timers += (now + delayMs) to action },
+            { request, body -> sent += request.rowId to body; engine(body) },
+            { row, progress -> probe(); reports += row to progress },
+            { _, _, _ -> },
+        )
+        s.start(request(), listOf("a (1/2)", "b (2/2)"))
+        s.ok("id1")
+        advance(5_000)
+        s.ok("id2")
+        assertEquals(CounterJoinProgress.Sent(2), last())
+        assertEquals("2 sends, 3 reports", 5, probed)
+    }
+
+    @Test
     fun `a stopped text does not block the next one`() {
         val s = sender()
         s.start(request("r1"), listOf("a (1/2)", "b (2/2)"))

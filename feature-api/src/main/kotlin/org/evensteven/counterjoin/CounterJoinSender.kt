@@ -110,10 +110,15 @@ class CounterJoinSender(
         if (piece == m) report(run.request.rowId, CounterJoinProgress.InProgress(kSent, m, lastPieceLeaving = true))
         synchronized(lock) { dispatching++ }
         var id: String? = null
+        var thrown: Exception? = null
         var mine: Pair<CjStatus, String>? = null
         var others = emptyList<Pair<String, Pair<CjStatus, String>>>()
         try {
             id = sendPiece(run.request, run.pieces[piece - 1])
+        } catch (e: Exception) {
+            // Nobody knows whether the piece left: same outcome as no answer.
+            thrown = e
+            id = "thrown:${run.request.rowId}:$piece"
         } finally {
             synchronized(lock) {
                 dispatching--
@@ -132,6 +137,11 @@ class CounterJoinSender(
         val sentId = id
         if (sentId == null) {
             stopped(run, run.sequencer.engineRefusedPiece(piece), "", null)
+            return
+        }
+        val failure = thrown
+        if (failure != null) {
+            stopped(run, run.sequencer.unansweredTimeout(sentId), failure.javaClass.simpleName, sentId)
             return
         }
         val answered = mine
@@ -197,12 +207,14 @@ class CounterJoinSender(
     }
 
     private fun finish(run: Run, progress: CounterJoinProgress) {
-        report(run.request.rowId, progress)
         val next = synchronized(lock) {
-            val queue = queues.getValue(run.key)
-            queue.remove(run)
+            // Two verdicts for the last piece on two threads may both get here:
+            // only the first ends the run, or the next text would start twice.
+            val queue = queues[run.key]
+            if (queue == null || !queue.remove(run)) return
             queue.firstOrNull().also { if (it == null) queues.remove(run.key) }
         }
+        report(run.request.rowId, progress)
         if (next != null) schedule(CounterJoinPaceConfig.spacingMs) { dispatch(next, 1) }
     }
 

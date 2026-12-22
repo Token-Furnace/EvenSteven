@@ -1961,7 +1961,11 @@ class UnifiedCallCoordinator(
                     action()
                 }
             },
-            sendPiece = { request, piece -> ensureEngine()?.sendSipMessage(request.accountId, request.target, piece) },
+            sendPiece = { request, piece ->
+                runCatching { ensureEngine()?.sendSipMessage(request.accountId, request.target, piece) }
+                    .onFailure { Log.w(TAG, "SIP MESSAGE piece: engine threw ${it.javaClass.simpleName}") }
+                    .getOrThrow()
+            },
             report = ::recordCounterJoinProgress,
             unclaimedStatus = { id, status, detail ->
                 settleSipMessage(id, VoipMessageStatus.valueOf(status.name), detail)
