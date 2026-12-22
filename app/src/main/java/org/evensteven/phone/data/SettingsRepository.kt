@@ -4,7 +4,6 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
@@ -66,7 +65,7 @@ class SettingsRepository(context: Context) {
         val base = SettingsSnapshotMapper.map(
             values = prefs.all,
             themeMode = shellPreferences.themeMode,
-            captionsDefault = BuildConfig.DEBUG
+            captionsDefault = CaptionsBuildDefaults.enabled
         )
         // #36 screening policy decodes from the same prefs map via its codec
         // (rebased onto the #211 mapper load; AppSettings defaults stay fail-open).
