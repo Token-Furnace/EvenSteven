@@ -534,6 +534,46 @@
     <string name="screening_reason_scam">Заблокирован: код мошенников «один гудок»</string>
     <string name="screening_reason_number">Заблокирован: в вашем чёрном списке</string>
     <string name="screening_reason_contacts">Заблокирован: нет в контактах</string>
+    <string name="spam_list_covers_callshield">США, по официальным жалобам и сообщениям пользователей</string>
+    <string name="spam_list_covers_foureight">США. Для большинства номеров источник не указан, поэтому возможны ошибочные</string>
+    <string name="spam_list_covers_teleph0ne">США, а также диапазоны номеров торговых звонков в нескольких других странах</string>
+    <string name="spam_list_covers_colombia">Колумбия</string>
+    <string name="spam_list_covers_chile">Чили</string>
+    <string name="spam_list_covers_turkey">Турция</string>
+    <string name="spam_list_covers_paraguay">Парагвай</string>
+    <string name="spam_lists_title">Списки спам-номеров</string>
+    <string name="spam_lists_intro">Телефон скачивает выбранные вами списки у их издателей и проверяет звонящих на самом телефоне. Контакты и разрешённые номера проходят всегда.</string>
+    <string name="spam_list_add">Добавить</string>
+    <string name="spam_list_address">Адрес списка (https)</string>
+    <string name="spam_list_add_address">Добавить этот адрес</string>
+    <string name="spam_list_terms_explained">Этот список принадлежит его издателю, а не EvenSteven. Прочитайте условия издателя на его сайте; принятие условий устанавливает список и скачивает его.</string>
+    <string name="spam_list_license">Лицензия: %1$s</string>
+    <string name="spam_list_open_terms">Открыть условия издателя</string>
+    <string name="spam_list_terms_attest">Нажимая «Принять и установить», я подтверждаю, что посетил сайт издателя и принимаю его условия. EvenSteven скачает список на этот телефон.</string>
+    <string name="spam_list_accept">Принять и установить</string>
+    <string name="spam_list_blocks">Звонящие из списка блокируются</string>
+    <string name="spam_list_warns">Звонки из списка проходят с предупреждением. Включите, чтобы блокировать их</string>
+    <string name="spam_list_accepted">Условия приняты %1$s</string>
+    <string name="spam_list_update">Обновить сейчас</string>
+    <string name="spam_list_remove">Удалить</string>
+    <string name="spam_list_error_download">Последняя загрузка не удалась. Прежняя копия, если она есть, по-прежнему используется.</string>
+    <string name="spam_list_error_large">Список слишком большой. Прежняя копия, если она есть, по-прежнему используется.</string>
+    <string name="spam_list_error_unreadable">Загруженный файл не является читаемым списком номеров. Прежняя копия, если она есть, по-прежнему используется.</string>
+    <string name="spam_list_error_shrank">Новый список меньше половины прежнего размера, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
+    <string name="screening_reason_spam_list">Заблокирован: в спам-списке</string>
+    <string name="spam_warning">Возможный спам: в списке %1$s</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d канадский номер на момент нашей проверки</item>
+        <item quantity="few">%1$d канадских номера на момент нашей проверки</item>
+        <item quantity="many">%1$d канадских номеров на момент нашей проверки</item>
+        <item quantity="other">%1$d канадского номера на момент нашей проверки</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d запись, проверено %2$s</item>
+        <item quantity="few">%1$d записи, проверено %2$s</item>
+        <item quantity="many">%1$d записей, проверено %2$s</item>
+        <item quantity="other">%1$d записи, проверено %2$s</item>
+    </plurals>
 
     <string name="sms_screening_section_title">Фильтрация SMS</string>
     <string name="sms_screening_enable_title">Фильтровать входящие SMS</string>
@@ -684,6 +724,4 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
-    <string name="spam_list_terms_attest">By tapping Accept &amp; install, I confirm I visited the publisher’s website and accept its terms. EvenSteven will download the list to this phone.</string>
-    <string name="spam_list_accept">Accept &amp; install</string>
 </resources>

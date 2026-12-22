@@ -509,6 +509,42 @@
     <string name="screening_reason_scam">Blockiert: Ping-Anruf-Vorwahl</string>
     <string name="screening_reason_number">Blockiert: auf deiner Sperrliste</string>
     <string name="screening_reason_contacts">Blockiert: nicht in Kontakten</string>
+    <string name="spam_list_covers_callshield">USA, aus offiziellen Beschwerden und Nutzermeldungen</string>
+    <string name="spam_list_covers_foureight">USA. Für die meisten Nummern ist keine Quelle angegeben, rechne also mit einigen falschen</string>
+    <string name="spam_list_covers_teleph0ne">USA, dazu Nummernbereiche für Werbeanrufe in einigen anderen Ländern</string>
+    <string name="spam_list_covers_colombia">Kolumbien</string>
+    <string name="spam_list_covers_chile">Chile</string>
+    <string name="spam_list_covers_turkey">Türkei</string>
+    <string name="spam_list_covers_paraguay">Paraguay</string>
+    <string name="spam_lists_title">Spam-Nummernlisten</string>
+    <string name="spam_lists_intro">Dein Telefon lädt die von dir gewählten Listen von deren Herausgebern herunter und prüft Anrufer direkt auf dem Telefon. Kontakte und erlaubte Nummern klingeln immer.</string>
+    <string name="spam_list_add">Hinzufügen</string>
+    <string name="spam_list_address">Listenadresse (https)</string>
+    <string name="spam_list_add_address">Diese Adresse hinzufügen</string>
+    <string name="spam_list_terms_explained">Diese Liste gehört ihrem Herausgeber, nicht EvenSteven. Lies dessen Bedingungen auf seiner Website; mit dem Akzeptieren wird die Liste installiert und heruntergeladen.</string>
+    <string name="spam_list_license">Lizenz: %1$s</string>
+    <string name="spam_list_open_terms">Bedingungen des Herausgebers öffnen</string>
+    <string name="spam_list_terms_attest">Durch Tippen auf „Akzeptieren und installieren“ bestätige ich, dass ich die Website des Herausgebers besucht habe und seine Bedingungen akzeptiere. EvenSteven lädt die Liste auf dieses Telefon herunter.</string>
+    <string name="spam_list_accept">Akzeptieren und installieren</string>
+    <string name="spam_list_blocks">Anrufer auf der Liste werden blockiert</string>
+    <string name="spam_list_warns">Anrufer auf der Liste klingeln mit einer Warnung. Einschalten, um sie zu blockieren</string>
+    <string name="spam_list_accepted">Bedingungen akzeptiert: %1$s</string>
+    <string name="spam_list_update">Jetzt aktualisieren</string>
+    <string name="spam_list_remove">Entfernen</string>
+    <string name="spam_list_error_download">Der letzte Download ist fehlgeschlagen. Eine frühere Kopie wird weiterhin verwendet.</string>
+    <string name="spam_list_error_large">Die Liste ist zu groß. Eine frühere Kopie wird weiterhin verwendet.</string>
+    <string name="spam_list_error_unreadable">Der Download war keine lesbare Nummernliste. Eine frühere Kopie wird weiterhin verwendet.</string>
+    <string name="spam_list_error_shrank">Die neue Liste ist weniger als halb so groß, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
+    <string name="screening_reason_spam_list">Blockiert: auf einer Spam-Liste</string>
+    <string name="spam_warning">Möglicher Spam: auf der Liste %1$s</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d kanadische Nummer bei unserer Prüfung</item>
+        <item quantity="other">%1$d kanadische Nummern bei unserer Prüfung</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d Eintrag, geprüft %2$s</item>
+        <item quantity="other">%1$d Einträge, geprüft %2$s</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS-Prüfung</string>
     <string name="sms_screening_enable_title">Eingehende SMS prüfen</string>
@@ -659,6 +695,4 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
-    <string name="spam_list_terms_attest">By tapping Accept &amp; install, I confirm I visited the publisher’s website and accept its terms. EvenSteven will download the list to this phone.</string>
-    <string name="spam_list_accept">Accept &amp; install</string>
 </resources>

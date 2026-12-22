@@ -515,6 +515,44 @@
     <string name="screening_reason_scam">Bloķēts: viena zvana krāpnieku kods</string>
     <string name="screening_reason_number">Bloķēts: jūsu bloķēto sarakstā</string>
     <string name="screening_reason_contacts">Bloķēts: nav kontaktos</string>
+    <string name="spam_list_covers_callshield">Amerikas Savienotās Valstis, no oficiālām sūdzībām un lietotāju ziņojumiem</string>
+    <string name="spam_list_covers_foureight">Amerikas Savienotās Valstis. Lielākajai daļai numuru avots nav norādīts, tāpēc daži var būt kļūdaini</string>
+    <string name="spam_list_covers_teleph0ne">Amerikas Savienotās Valstis, kā arī pārdošanas zvanu numuru diapazoni dažās citās valstīs</string>
+    <string name="spam_list_covers_colombia">Kolumbija</string>
+    <string name="spam_list_covers_chile">Čīle</string>
+    <string name="spam_list_covers_turkey">Turcija</string>
+    <string name="spam_list_covers_paraguay">Paragvaja</string>
+    <string name="spam_lists_title">Surogātzvanu numuru saraksti</string>
+    <string name="spam_lists_intro">Tālrunis lejupielādē jūsu izvēlētos sarakstus no to izdevējiem un pārbauda zvanītājus pašā tālrunī. Kontaktpersonas un atļautie numuri vienmēr zvana.</string>
+    <string name="spam_list_add">Pievienot</string>
+    <string name="spam_list_address">Saraksta adrese (https)</string>
+    <string name="spam_list_add_address">Pievienot šo adresi</string>
+    <string name="spam_list_terms_explained">Šis saraksts pieder tā izdevējam, nevis EvenSteven. Izlasiet izdevēja noteikumus viņa vietnē; piekrītot saraksts tiek instalēts un lejupielādēts.</string>
+    <string name="spam_list_license">Licence: %1$s</string>
+    <string name="spam_list_open_terms">Atvērt izdevēja noteikumus</string>
+    <string name="spam_list_terms_attest">Pieskaroties “Piekrist un instalēt”, es apstiprinu, ka esmu apmeklējis izdevēja vietni un piekrītu tā noteikumiem. EvenSteven lejupielādēs sarakstu šajā tālrunī.</string>
+    <string name="spam_list_accept">Piekrist un instalēt</string>
+    <string name="spam_list_blocks">Sarakstā iekļautie zvanītāji tiek bloķēti</string>
+    <string name="spam_list_warns">Sarakstā iekļautie zvanītāji zvana ar brīdinājumu. Ieslēdziet, lai tos bloķētu</string>
+    <string name="spam_list_accepted">Noteikumiem piekrists: %1$s</string>
+    <string name="spam_list_update">Atjaunināt tagad</string>
+    <string name="spam_list_remove">Noņemt</string>
+    <string name="spam_list_error_download">Pēdējā lejupielāde neizdevās. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
+    <string name="spam_list_error_large">Saraksts ir pārāk liels. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
+    <string name="spam_list_error_unreadable">Lejupielādētais fails nebija lasāms numuru saraksts. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
+    <string name="spam_list_error_shrank">Jaunais saraksts ir mazāks par pusi no iepriekšējā, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pieskarieties “Atjaunināt tagad”, lai to pieņemtu.</string>
+    <string name="screening_reason_spam_list">Bloķēts: surogātzvanu sarakstā</string>
+    <string name="spam_warning">Iespējams surogātzvans: sarakstā %1$s</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="zero">%1$d Kanādas numuru mūsu pārbaudes brīdī</item>
+        <item quantity="one">%1$d Kanādas numurs mūsu pārbaudes brīdī</item>
+        <item quantity="other">%1$d Kanādas numuri mūsu pārbaudes brīdī</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="zero">%1$d ierakstu, pārbaudīts %2$s</item>
+        <item quantity="one">%1$d ieraksts, pārbaudīts %2$s</item>
+        <item quantity="other">%1$d ieraksti, pārbaudīts %2$s</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS filtrēšana</string>
     <string name="sms_screening_enable_title">Filtrēt ienākošos tekstus</string>
@@ -665,6 +703,4 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
-    <string name="spam_list_terms_attest">By tapping Accept &amp; install, I confirm I visited the publisher’s website and accept its terms. EvenSteven will download the list to this phone.</string>
-    <string name="spam_list_accept">Accept &amp; install</string>
 </resources>

@@ -503,6 +503,40 @@
     <string name="screening_reason_scam">ブロック: ワン切り詐欺の番号</string>
     <string name="screening_reason_number">ブロック: ブロックリストの番号</string>
     <string name="screening_reason_contacts">ブロック: 連絡先にない番号</string>
+    <string name="spam_list_covers_callshield">米国。公式の苦情とユーザー報告に基づく</string>
+    <string name="spam_list_covers_foureight">米国。ほとんどの番号は出典が示されていないため、誤りが含まれる可能性があります</string>
+    <string name="spam_list_covers_teleph0ne">米国、およびその他いくつかの国の営業電話の番号帯</string>
+    <string name="spam_list_covers_colombia">コロンビア</string>
+    <string name="spam_list_covers_chile">チリ</string>
+    <string name="spam_list_covers_turkey">トルコ</string>
+    <string name="spam_list_covers_paraguay">パラグアイ</string>
+    <string name="spam_lists_title">迷惑電話番号リスト</string>
+    <string name="spam_lists_intro">選択したリストをスマートフォンが発行元からダウンロードし、発信者を端末上で照合します。連絡先と許可した番号は常に着信音が鳴ります。</string>
+    <string name="spam_list_add">追加</string>
+    <string name="spam_list_address">リストのアドレス（https）</string>
+    <string name="spam_list_add_address">このアドレスを追加</string>
+    <string name="spam_list_terms_explained">このリストはEvenStevenではなく発行元のものです。発行元のウェブサイトで利用規約をお読みください。同意すると、リストがインストールされダウンロードされます。</string>
+    <string name="spam_list_license">ライセンス: %1$s</string>
+    <string name="spam_list_open_terms">発行元の利用規約を開く</string>
+    <string name="spam_list_terms_attest">「同意してインストール」をタップすることで、私は発行元のウェブサイトを訪問し、その利用規約に同意することを確認します。EvenStevenはこのリストをこのスマートフォンにダウンロードします。</string>
+    <string name="spam_list_accept">同意してインストール</string>
+    <string name="spam_list_blocks">リストにある発信者はブロックされます</string>
+    <string name="spam_list_warns">リストにある発信者は警告付きで着信します。ブロックするにはオンにしてください</string>
+    <string name="spam_list_accepted">規約への同意日: %1$s</string>
+    <string name="spam_list_update">今すぐ更新</string>
+    <string name="spam_list_remove">削除</string>
+    <string name="spam_list_error_download">前回のダウンロードに失敗しました。以前のコピーがある場合は引き続き使用されます。</string>
+    <string name="spam_list_error_large">リストが大きすぎます。以前のコピーがある場合は引き続き使用されます。</string>
+    <string name="spam_list_error_unreadable">ダウンロードしたファイルは読み取り可能な番号リストではありませんでした。以前のコピーがある場合は引き続き使用されます。</string>
+    <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
+    <string name="screening_reason_spam_list">ブロック: 迷惑電話リストの番号</string>
+    <string name="spam_warning">迷惑電話の可能性: リスト「%1$s」に掲載</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="other">確認時点でカナダの番号%1$d件</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="other">%1$d件、%2$sに確認</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS選別</string>
     <string name="sms_screening_enable_title">受信テキストを選別</string>
@@ -653,6 +687,4 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
-    <string name="spam_list_terms_attest">By tapping Accept &amp; install, I confirm I visited the publisher’s website and accept its terms. EvenSteven will download the list to this phone.</string>
-    <string name="spam_list_accept">Accept &amp; install</string>
 </resources>

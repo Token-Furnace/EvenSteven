@@ -503,6 +503,40 @@
     <string name="screening_reason_scam">已拦截：“响一声”诈骗区号</string>
     <string name="screening_reason_number">已拦截：在您的黑名单中</string>
     <string name="screening_reason_contacts">已拦截：不在联系人中</string>
+    <string name="spam_list_covers_callshield">美国，来自官方投诉和用户举报</string>
+    <string name="spam_list_covers_foureight">美国。大多数号码未注明来源，因此难免有一些错误</string>
+    <string name="spam_list_covers_teleph0ne">美国，以及其他几个国家/地区的推销电话号段</string>
+    <string name="spam_list_covers_colombia">哥伦比亚</string>
+    <string name="spam_list_covers_chile">智利</string>
+    <string name="spam_list_covers_turkey">土耳其</string>
+    <string name="spam_list_covers_paraguay">巴拉圭</string>
+    <string name="spam_lists_title">骚扰号码列表</string>
+    <string name="spam_lists_intro">您的手机会从发布者处下载您选择的列表，并在手机上核对来电。联系人和允许的号码始终会响铃。</string>
+    <string name="spam_list_add">添加</string>
+    <string name="spam_list_address">列表地址（https）</string>
+    <string name="spam_list_add_address">添加此地址</string>
+    <string name="spam_list_terms_explained">此列表归其发布者所有，而非 EvenSteven。请在发布者的网站上阅读其条款；接受后将安装并下载该列表。</string>
+    <string name="spam_list_license">许可证：%1$s</string>
+    <string name="spam_list_open_terms">打开发布者的条款</string>
+    <string name="spam_list_terms_attest">点按“接受并安装”，即表示我确认已访问发布者的网站并接受其条款。EvenSteven 将把该列表下载到本手机。</string>
+    <string name="spam_list_accept">接受并安装</string>
+    <string name="spam_list_blocks">列表中的来电者会被拦截</string>
+    <string name="spam_list_warns">列表中的来电者会响铃并显示警告。开启后将拦截</string>
+    <string name="spam_list_accepted">接受条款时间：%1$s</string>
+    <string name="spam_list_update">立即更新</string>
+    <string name="spam_list_remove">移除</string>
+    <string name="spam_list_error_download">上次下载失败。如有先前的副本，仍会继续使用。</string>
+    <string name="spam_list_error_large">列表过大。如有先前的副本，仍会继续使用。</string>
+    <string name="spam_list_error_unreadable">下载内容不是可读取的号码列表。如有先前的副本，仍会继续使用。</string>
+    <string name="spam_list_error_shrank">新列表的大小不到原来的一半，因此仍使用先前的副本。点按“立即更新”即可接受新列表。</string>
+    <string name="screening_reason_spam_list">已拦截：在骚扰号码列表中</string>
+    <string name="spam_warning">疑似骚扰电话：在列表 %1$s 中</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="other">我们核查时有 %1$d 个加拿大号码</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="other">%1$d 条记录，核查于 %2$s</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS筛选</string>
     <string name="sms_screening_enable_title">筛选收到的短信</string>
@@ -653,6 +687,4 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
-    <string name="spam_list_terms_attest">By tapping Accept &amp; install, I confirm I visited the publisher’s website and accept its terms. EvenSteven will download the list to this phone.</string>
-    <string name="spam_list_accept">Accept &amp; install</string>
 </resources>

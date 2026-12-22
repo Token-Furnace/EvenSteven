@@ -509,6 +509,42 @@
     <string name="screening_reason_scam">Estetty: yhden soiton huijaussuunta</string>
     <string name="screening_reason_number">Estetty: estolistallasi</string>
     <string name="screening_reason_contacts">Estetty: ei yhteystiedoissa</string>
+    <string name="spam_list_covers_callshield">Yhdysvallat, virallisista valituksista ja käyttäjien ilmoituksista</string>
+    <string name="spam_list_covers_foureight">Yhdysvallat. Useimmille numeroille ei ole ilmoitettu lähdettä, joten joukossa on todennäköisesti virheellisiä</string>
+    <string name="spam_list_covers_teleph0ne">Yhdysvallat sekä myyntipuheluiden numeroalueita muutamassa muussa maassa</string>
+    <string name="spam_list_covers_colombia">Kolumbia</string>
+    <string name="spam_list_covers_chile">Chile</string>
+    <string name="spam_list_covers_turkey">Turkki</string>
+    <string name="spam_list_covers_paraguay">Paraguay</string>
+    <string name="spam_lists_title">Roskapuhelunumeroiden listat</string>
+    <string name="spam_lists_intro">Puhelimesi lataa valitsemasi listat niiden julkaisijoilta ja tarkistaa soittajat puhelimessa. Yhteystiedot ja sallitut numerot soivat aina.</string>
+    <string name="spam_list_add">Lisää</string>
+    <string name="spam_list_address">Listan osoite (https)</string>
+    <string name="spam_list_add_address">Lisää tämä osoite</string>
+    <string name="spam_list_terms_explained">Tämä lista kuuluu sen julkaisijalle, ei EvenStevenille. Lue julkaisijan ehdot hänen verkkosivustoltaan; hyväksyminen asentaa listan ja lataa sen.</string>
+    <string name="spam_list_license">Lisenssi: %1$s</string>
+    <string name="spam_list_open_terms">Avaa julkaisijan ehdot</string>
+    <string name="spam_list_terms_attest">Napauttamalla ”Hyväksy ja asenna” vahvistan, että olen käynyt julkaisijan verkkosivustolla ja hyväksyn julkaisijan ehdot. EvenSteven lataa listan tähän puhelimeen.</string>
+    <string name="spam_list_accept">Hyväksy ja asenna</string>
+    <string name="spam_list_blocks">Listalla olevat soittajat estetään</string>
+    <string name="spam_list_warns">Listalla olevat soittajat soivat varoituksen kanssa. Ota käyttöön estääksesi heidät</string>
+    <string name="spam_list_accepted">Ehdot hyväksytty: %1$s</string>
+    <string name="spam_list_update">Päivitä nyt</string>
+    <string name="spam_list_remove">Poista</string>
+    <string name="spam_list_error_download">Viimeisin lataus epäonnistui. Mahdollista aiempaa kopiota käytetään edelleen.</string>
+    <string name="spam_list_error_large">Lista on liian suuri. Mahdollista aiempaa kopiota käytetään edelleen.</string>
+    <string name="spam_list_error_unreadable">Ladattu tiedosto ei ollut luettava numerolista. Mahdollista aiempaa kopiota käytetään edelleen.</string>
+    <string name="spam_list_error_shrank">Uusi lista on alle puolet aiemman koosta, joten aiempaa kopiota käytetään edelleen. Hyväksy uusi napauttamalla ”Päivitä nyt”.</string>
+    <string name="screening_reason_spam_list">Estetty: roskapuhelulistalla</string>
+    <string name="spam_warning">Mahdollinen roskapuhelu: listalla %1$s</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d kanadalainen numero tarkistushetkellämme</item>
+        <item quantity="other">%1$d kanadalaista numeroa tarkistushetkellämme</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d merkintä, tarkistettu %2$s</item>
+        <item quantity="other">%1$d merkintää, tarkistettu %2$s</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS-seulonta</string>
     <string name="sms_screening_enable_title">Seuloa saapuvat tekstit</string>
@@ -659,6 +695,4 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
-    <string name="spam_list_terms_attest">By tapping Accept &amp; install, I confirm I visited the publisher’s website and accept its terms. EvenSteven will download the list to this phone.</string>
-    <string name="spam_list_accept">Accept &amp; install</string>
 </resources>
