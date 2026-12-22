@@ -2,6 +2,7 @@ package org.evensteven.phone.eventlog.messages
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.evensteven.phone.eventlog.EventLogKeyState
@@ -9,6 +10,7 @@ import org.evensteven.phone.eventlog.KeyDecision
 import org.evensteven.phone.eventlog.KeyLoad
 import java.security.KeyStore
 import java.security.SecureRandom
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -125,7 +127,7 @@ class VoipMessagesKeyManager(context: Context) {
         return generator.generateKey()
     }
 
-    /** Returns null on ANY failure - the caller quarantines, it never recreates. */
+    /** Null when the key material is lost - the caller quarantines, it never recreates. */
     private fun tryUnwrap(blob: String): ByteArray? = try {
         val packed = Base64.decode(blob, Base64.NO_WRAP)
         require(packed.size > 1 + 12)
@@ -139,7 +141,11 @@ class VoipMessagesKeyManager(context: Context) {
             init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
             doFinal(ciphertext)
         }
-    } catch (e: Exception) {
+    } catch (e: BadPaddingException) {
+        null // wrong or corrupt blob; other Keystore errors propagate as "unavailable"
+    } catch (e: IllegalArgumentException) {
+        null
+    } catch (e: KeyPermanentlyInvalidatedException) {
         null
     }
 

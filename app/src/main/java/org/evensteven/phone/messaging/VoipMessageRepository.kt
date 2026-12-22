@@ -7,12 +7,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
-import org.evensteven.phone.eventlog.KeyLoad
 import org.evensteven.phone.eventlog.messages.ConversationSeqRow
 import org.evensteven.phone.eventlog.messages.VoipMessageDao
 import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
 import org.evensteven.phone.eventlog.messages.VoipMessagesKeyManager
 import org.evensteven.phone.eventlog.messages.VoipMessagesQuarantine
+import org.evensteven.phone.eventlog.messages.MessagesOpenResult
+import org.evensteven.phone.eventlog.messages.openMessagesStore
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageStatus
@@ -25,6 +26,9 @@ enum class VoipMessageStoreState {
 
     /** Key material is unusable: reads are empty, writes are refused, files are set aside. */
     QUARANTINED,
+
+    /** Keystore or library failure: writes refused until the next launch, nothing moved. */
+    UNAVAILABLE,
 }
 
 /**
@@ -49,7 +53,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private val appContext = context.applicationContext
     private val providerPrefs = appContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
-    private val keyManager = VoipMessagesKeyManager(appContext)
+    // Lazy: KeyStore access can throw and must not escape Application.onCreate (#946).
+    private val keyManager by lazy { VoipMessagesKeyManager(appContext) }
 
     /** Null while quarantined (or after [close]); every accessor below handles it. */
     @Volatile
@@ -89,22 +94,25 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /**
-     * Loads the Keystore-wrapped key and opens the encrypted database.
-     * Any unusable key (or an unreadable file) quarantines: the files are set
-     * aside and kept, never deleted or re-created here.
+     * Loads the Keystore-wrapped key and opens the encrypted database. Lost key
+     * material or an unreadable file quarantines (files set aside, never deleted);
+     * a Keystore or library failure only refuses writes until the next launch.
      */
     private fun openStore() {
-        when (val key = keyManager.load()) {
-            is KeyLoad.Ready -> {
-                try {
-                    val db = VoipMessagesDatabase.open(appContext, key.passphrase)
-                    database = db
-                    dao = db.voipMessageDao()
-                } catch (e: Exception) {
-                    quarantine("open_failed type=${e.javaClass.simpleName}")
-                }
+        val result = openMessagesStore(
+            loadKey = { keyManager.load() },
+            openDatabase = { VoipMessagesDatabase.open(appContext, it) },
+        )
+        when (result) {
+            is MessagesOpenResult.Ready -> {
+                database = result.database
+                dao = result.database.voipMessageDao()
             }
-            is KeyLoad.Quarantined -> quarantine("key_unavailable reason=${key.reason}")
+            is MessagesOpenResult.Quarantined -> quarantine(result.reason)
+            is MessagesOpenResult.Unavailable -> {
+                _storeState.value = VoipMessageStoreState.UNAVAILABLE
+                Log.w(TAG, "message store unavailable type=${result.cause.javaClass.simpleName}")
+            }
         }
     }
 
