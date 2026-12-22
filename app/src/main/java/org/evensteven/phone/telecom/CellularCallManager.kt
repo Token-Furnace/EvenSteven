@@ -38,7 +38,8 @@ import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallerPresentationDecision
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.callerPresentationLabelRes
+import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.CallPhase
@@ -53,7 +54,10 @@ import org.evensteven.phone.service.fsiLaunchSuppressionReason
 import org.evensteven.phone.service.incomingPresentation
 import org.evensteven.phone.service.shouldLaunchDirectActivity
 import org.evensteven.phone.service.CustomRingbackManager
+import org.evensteven.phone.service.IncomingRingController
 import org.evensteven.phone.service.NothingGlyphManager
+import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.ui.incall.InCallActivity
 import java.util.UUID
 
@@ -66,6 +70,9 @@ class CellularCallManager(
     private val context: Context,
     private val simRepository: SimRepository,
     private val settingsRepository: SettingsRepository,
+    // #844: shared incoming-ring owner (also used by the SIP path). SIM calls
+    // use it only for non-default per-account policies; Telecom rings default.
+    private val incomingRing: IncomingRingController,
     private val glyphManager: NothingGlyphManager,
     private val onCallLogDirty: () -> Unit,
     private val onCellularIncomingWhileSipActive: () -> Unit,
@@ -146,6 +153,9 @@ class CellularCallManager(
 
     private val _snapshot = MutableStateFlow(CellularCallsSnapshot())
     val snapshot: StateFlow<CellularCallsSnapshot> = _snapshot.asStateFlow()
+
+    // #844: owner token of the app-owned ring while a SIM call is ringing.
+    private var cellRingOwner: String? = null
 
     /**
      * #606: monotonic connect stamp per Telecom call, taken once when the call
@@ -352,6 +362,8 @@ class CellularCallManager(
         callIds.clear()
         connectedElapsedStamps.clear()
         CustomRingbackManager.stop()
+        // #844: no incoming call survives service teardown.
+        onSilenceRingerRequested()
         glyphManager.stop()
         cancelCellularNotification()
         _snapshot.value = CellularCallsSnapshot()
@@ -373,6 +385,8 @@ class CellularCallManager(
         stopGlyph = { glyphManager.stop() },
         stopRingback = { CustomRingbackManager.stop() },
     ) { target, operation ->
+        // #844: answering/declining/hanging up a ringing call ends its ring now.
+        onSilenceRingerRequested()
         when (operation) {
             CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
             CellularAction.DECLINE -> target.reject(false, null)
@@ -509,12 +523,59 @@ class CellularCallManager(
 
         _snapshot.value = CellularCallsSnapshot(primary = primaryInfo, secondary = secondaryInfo)
 
+        // #844: start/stop the per-account ring from the same state that drives
+        // the incoming UI. A non-default SIM policy silences Telecom here
+        // (as early as InCallService knows about the call) before we alert.
+        syncIncomingRing()
+
         if (primaryInfo != null) {
             postCellularNotification(primaryInfo)
         } else {
             cancelCellularNotification()
         }
         if (retired.isNotEmpty()) onCallLogDirty()
+    }
+
+    /**
+     * #844: app ring for SIM calls. Default policy is left entirely to
+     * Telecom; anything else asks the platform ringer to stop first (best
+     * effort - a brief system ring before this callback is unavoidable).
+     * The key is the subscription id from the bound SIM line, falling back to
+     * slot index / handle id when the subscription id is unavailable.
+     */
+    private fun syncIncomingRing() {
+        val primary = _snapshot.value.primary
+        if (primary != null && primary.isIncoming && primary.phase == CallPhase.INCOMING) {
+            val owner = CELL_RING_OWNER_PREFIX + primary.callId
+            cellRingOwner = owner
+            incomingRing.start(
+                callOwner = owner,
+                transport = RingTransport.CELLULAR,
+                ringAccountKey = ringAccountKey(primary),
+                lineLabel = primary.lineLabel,
+            )
+        } else {
+            cellRingOwner?.let { incomingRing.stop(it) }
+            cellRingOwner = null
+        }
+    }
+
+    private fun ringAccountKey(info: UnifiedCallInfo): String {
+        val simId = info.lineId as? CallLineId.Sim
+        val binding = simId?.let { id ->
+            simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == id }
+        }
+        return RingAccountKeys.sim(
+            subscriptionId = binding?.subscriptionId,
+            slotIndex = binding?.descriptor?.slotIndex,
+            handleId = simId?.handleId,
+        )
+    }
+
+    /** #844: the platform asked to silence the ringer (volume-down/system UI). */
+    fun onSilenceRingerRequested() {
+        cellRingOwner?.let { incomingRing.silence(it) }
+        cellRingOwner = null
     }
 
     private fun syncRingbackAndGlyph(primary: Call?) {
@@ -733,7 +794,8 @@ class CellularCallManager(
     private fun noIdentityLabel(details: Call.Details): String {
         val winning =
             noIdentityLabelPresentation(details.handlePresentation, details.callerDisplayNamePresentation)
-        return winning?.labelRes?.let { context.getString(it) }
+        val label = winning?.labelKey?.let { callerPresentationLabelRes(it) }
+        return label?.let { context.getString(it) }
             ?: context.getString(R.string.history_unknown)
     }
 
@@ -1092,5 +1154,8 @@ class CellularCallManager(
         private const val CHANNEL_CELL_ONGOING = "cellular_ongoing_call"
         private const val CELLULAR_NOTIFICATION_ID = 2001
         private const val CONTACTS_CHANGE_COALESCE_MS = 180L
+
+        /** #844: owner-token prefix for the SIM incoming ring. */
+        private const val CELL_RING_OWNER_PREFIX = "cell:"
     }
 }

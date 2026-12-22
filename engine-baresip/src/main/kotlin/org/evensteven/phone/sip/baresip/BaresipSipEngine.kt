@@ -18,6 +18,8 @@ import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SocksTurnRelayPolicy
+import org.evensteven.phone.sip.RefreshTrigger
+import org.evensteven.phone.sip.SipDiagnostics
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.droppedOrClampedFields
@@ -28,6 +30,7 @@ import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.TransportLivenessPolicy
 import org.evensteven.phone.sip.VoipEngineListener
+import org.evensteven.phone.sip.PcmTapSink
 import org.evensteven.phone.sip.sendDtmfOnce
 
 /**
@@ -129,6 +132,9 @@ class BaresipSipEngine(
     // the last parameter - existing trailing-lambda callsites bind
     // delayedScheduler below.
     private val pushContactParamsProvider: () -> String? = { null },
+    // Issue #755 REDIRECT: instrumentation sink (shared with Linphone and
+    // fed at the same seams). Null = no diagnostics, no behavior change.
+    private val diagnostics: SipDiagnostics? = null,
     // Issue #755: monotonic clock for transport-liveness timestamps. Default
     // is a JVM monotonic source; tests inject a mutable fake to age the
     // keepalive schedule deterministically. Must not be the last parameter
@@ -250,6 +256,10 @@ class BaresipSipEngine(
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
     private val nativeBindings = LinkedHashMap<String, CallBinding>()
+    // #834 captions: PCM tap consumers by logical call key (engine thread
+    // only). A tap starts when the sink attaches to a live call and stops
+    // at call end, sink detach or engine close.
+    private val pcmTapSinks = LinkedHashMap<String, PcmTapSink>()
     // Remove-first local teardown in flight (hangup/decline): incarnations
     // whose entry+binding were removed before the port call. A synchronous
     // CallEnded for one of these during the port call stashes its reason
@@ -279,6 +289,13 @@ class BaresipSipEngine(
     // Issue #755: the keepalive chain arms once (first established
     // registration) and re-arms itself from each tick while not closed.
     private var keepaliveChainArmed = false
+    // Registration retry rungs for SYNCHRONOUS non-Ok port.register results
+    // only (see scheduleRegistrationRetry). Single per-account slot: the map
+    // value is the identity token of the one rung currently queued for that
+    // account id, and registrationRetryAttempts is the per-account ladder
+    // counter reset by an establishing REGISTERED / account removal.
+    private val registrationRetrySlots = HashMap<String, Any>()
+    private val registrationRetryAttempts = HashMap<String, Int>()
     private var muted = false
 
     init {
@@ -538,6 +555,8 @@ class BaresipSipEngine(
                 )
             }
             // Invalidate old callbacks before entering native code, including on update failure.
+            // A queued registration retry belongs to the old account binding too.
+            cancelRegistrationRetry(id)
             accounts.remove(id)
             // validateAccount above refused every non-Spec route and Refused admission.
             val routeSpec = (routeResult as SignalingRoute.Spec)
@@ -559,7 +578,9 @@ class BaresipSipEngine(
                     val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
                     listener.onSipLog("evensteven: account route fields not applied by this engine: $fieldNames")
                 }
-                register(id, refresh = false, announce = true)
+                // Issue #755: per-account route/expiry record for tunnel correlation.
+                diagnostics?.accountApplied("baresip", effectiveAccount)
+                register(id, refresh = false, announce = true, trigger = if (existing == null) RefreshTrigger.INITIAL else RefreshTrigger.ACCOUNT_UPDATE)
             } else {
                 if (existing != null) removeAccount(id)
                 reportRegistrationFailure(id, result)
@@ -667,8 +688,16 @@ class BaresipSipEngine(
         SipMediaEncryption.ZRTP -> caps.zrtp
     }
 
-    private fun register(id: String, refresh: Boolean, announce: Boolean = false) {
+    private fun register(
+        id: String,
+        refresh: Boolean,
+        announce: Boolean = false,
+        trigger: RefreshTrigger = RefreshTrigger.APP_REFRESH,
+    ) {
         val entry = accounts[id] ?: return
+        // Issue #755: every registration/refresh attempt is recorded with its
+        // app-side trigger before the port is touched.
+        diagnostics?.refreshRequested(id, trigger)
         val attempt = registrationIds.incrementAndGet()
         entry.attemptId = attempt
         if (announce) {
@@ -681,6 +710,10 @@ class BaresipSipEngine(
         if (result !is BaresipNativePort.Result.Ok) {
             entry.attemptId = null
             reportRegistrationFailure(id, result)
+            // Only a synchronous non-Ok port result can strand the account:
+            // a REGISTER that actually launched is retried forever by native
+            // sipreg (never scheduled from Registration events below).
+            scheduleRegistrationRetry(id)
         }
     }
 
@@ -693,16 +726,79 @@ class BaresipSipEngine(
         listener.onRegistrationChanged(AccountStatus(id, RegistrationState.ERROR, detail))
     }
 
-    override fun refreshRegistrations() {
-        if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
-        accounts.keys.toList().forEach { register(it, refresh = false) }
+    /**
+     * Schedules the single per-account registration retry rung after a
+     * SYNCHRONOUS non-Ok `port.register(...)` result.
+     *
+     * Native-retry safety (verified against pinned baresip v4.14.0 on
+     * current main): a REGISTER that actually launched is retried forever by
+     * libre sipreg itself (`re/src/sipreg/reg.c:374` re-arms its timer; no
+     * attempt cap), so native `Event.Registration` ERROR/REGISTERING must
+     * NEVER schedule a rung here or both layers would double-REGISTER. The
+     * one permanent stop is a synchronous `ua_register` failure that returns
+     * non-Ok to Kotlin with no sipreg timer armed at any layer
+     * (`re/src/sipreg/reg.c:348-378`). In pinned baresip v4.14.0
+     * `reg_register` derefs the previous sipreg before allocating the new one
+     * (`baresip/src/reg.c:271-272`) and the sipreg destructor cancels its
+     * timer (`re/src/sipreg/reg.c:147-149`), and this shim creates exactly
+     * one registration client (no sipnat, `baresip/src/ua.c:149-151`), so
+     * after a non-Ok result from the NEW send there is no armed native retry
+     * loop for that single client — this rung is its only retry owner.
+     *
+     * Uses the shared #755/#874 policy: attempt 1 is immediate, then
+     * 3/6/12/20/30 s capped forever; deterministic per-account jitter applies
+     * after [TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS]. One log line
+     * per scheduled try, never including account credentials. The rung body
+     * re-checks closed/engineEpoch, slot ownership and account presence
+     * before calling [register].
+     */
+    private fun scheduleRegistrationRetry(id: String) {
+        if (closed) return
+        if (accounts[id] == null) return
+        // Single per-account slot: one queued rung owns the next try.
+        if (registrationRetrySlots.containsKey(id)) return
+        val attempt = (registrationRetryAttempts[id] ?: 0).coerceAtMost(Int.MAX_VALUE - 1) + 1
+        registrationRetryAttempts[id] = attempt
+        val jitterMs = baresipRecoveryJitterMs(id)
+        val delayMs = TransportLivenessPolicy.reregisterDelayMs(attempt, jitterMs)
+        listener.onSipLog(baresipRecoveryLogLine(attempt, jitterMs))
+        val token = Any()
+        registrationRetrySlots[id] = token
+        val capturedEpoch = engineEpoch.get()
+        val task = Runnable {
+            eventPoster {
+                if (closed || capturedEpoch != engineEpoch.get()) return@eventPoster
+                // Only the current slot's rung may run: cancel removes the slot.
+                if (registrationRetrySlots[id] !== token) return@eventPoster
+                registrationRetrySlots.remove(id)
+                if (accounts[id] == null) return@eventPoster
+                register(id, refresh = false, trigger = RefreshTrigger.APP_REFRESH)
+            }
+        }
+        delayedScheduler(task, delayMs)
     }
 
-    override fun onAppForeground() = reregisterAll()
+    /** Cancels a queued retry rung for [id] and resets its ladder counter. */
+    private fun cancelRegistrationRetry(id: String) {
+        registrationRetrySlots.remove(id)
+        registrationRetryAttempts.remove(id)
+    }
 
-    override fun onNetworkAvailable() = reregisterAll()
+    private fun cancelAllRegistrationRetries() {
+        registrationRetrySlots.clear()
+        registrationRetryAttempts.clear()
+    }
 
-    override fun onPushWake() = reregisterAll()
+    override fun refreshRegistrations() {
+        if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
+        accounts.keys.toList().forEach { register(it, refresh = false, trigger = RefreshTrigger.APP_REFRESH) }
+    }
+
+    override fun onAppForeground() = reregisterAll(RefreshTrigger.FOREGROUND)
+
+    override fun onNetworkAvailable() = reregisterAll(RefreshTrigger.NETWORK_CHANGE)
+
+    override fun onPushWake() = reregisterAll(RefreshTrigger.PUSH_WAKE)
 
     override fun reinviteActiveRelayCalls(relayKey: String) {
         if (closed) return
@@ -769,9 +865,9 @@ class BaresipSipEngine(
         )
     }
 
-    private fun reregisterAll() {
+    private fun reregisterAll(trigger: RefreshTrigger) {
         if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
-        accounts.keys.toList().forEach { register(it, refresh = true) }
+        accounts.keys.toList().forEach { register(it, refresh = true, trigger = trigger) }
     }
 
     /**
@@ -823,7 +919,11 @@ class BaresipSipEngine(
                     AccountStatus(id, honest, TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL),
                 )
             }
-            if (TransportLivenessPolicy.keepaliveDue(last, now)) {
+            // One retry owner: while a retry rung is queued it sends the next
+            // REGISTER; the tick keeps only the dead verdict/honest publish.
+            if (!registrationRetrySlots.containsKey(id) &&
+                TransportLivenessPolicy.keepaliveDue(last, now)
+            ) {
                 register(id, refresh = true, announce = false)
             }
         }
@@ -833,6 +933,9 @@ class BaresipSipEngine(
     private fun monotonicNowMs(): Long = monotonicClockMs()
 
     private fun removeAccount(id: String) {
+        // Issue #755: the app itself ends this account's transport.
+        diagnostics?.accountRemoved(id)
+        cancelRegistrationRetry(id)
         accounts.remove(id)
         messageAccounts.filterValues { it == id }.keys.toList()
             .forEach { messageAccounts.remove(it) }
@@ -849,6 +952,7 @@ class BaresipSipEngine(
     }
 
     override fun removeAll() {
+        cancelAllRegistrationRetries()
         calls.keys.toList().forEach { key ->
             val entry = calls[key] ?: return@forEach
             // A synchronous CallEnded still needs the entry to notify the listener.
@@ -857,9 +961,16 @@ class BaresipSipEngine(
                 removeBinding(entry)
                 markEnded(entry.nativeId, entry.epoch)
             }
+            stopPcmTap(key)
         }
+        // Any tap whose call is already gone (defensive: entry removed by a
+        // native end while the sink detach never arrived).
+        pcmTapSinks.keys.toList().forEach { stopPcmTap(it) }
         accounts.keys.toList().forEach { id ->
             accounts.remove(id)
+            // Issue #755: account reset ends tracked transport state too, so
+            // since_open_ms never spans a removeAll (mirrors removeAccount).
+            diagnostics?.accountRemoved(id)
             release("removeAccount") { port.removeAccount(id) is BaresipNativePort.Result.Ok }
         }
         messageAccounts.clear()
@@ -880,11 +991,14 @@ class BaresipSipEngine(
         // Invalidate queued-but-undelivered events first (#45 F2).
         engineEpoch.incrementAndGet()
         closed = true
+        cancelAllRegistrationRetries()
         try {
             release("detach listener") {
                 port.setEventListener { }
                 true
             }
+            // Issue #755: this teardown ends every transport by lifetime, not policy.
+            diagnostics?.engineShutdown("baresip")
             removeAll()
         } finally {
             if (initialized) {
@@ -988,7 +1102,13 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: sendSipMessage needs a target and a body")
             return null
         }
-        val resolvedTarget = targetUriOf(target, account.identityHostBracketedOrRaw()) ?: return null
+        val resolvedTarget = targetUriOf(target, account.identityHostBracketedOrRaw())
+        if (resolvedTarget == null) {
+            // Category only, never the target itself: a silent null here
+            // would leave the coordinator with only its generic error.
+            listener.onSipLog("evensteven: sendSipMessage refused: invalid target")
+            return null
+        }
         return when (val result = port.sendMessage(accountId, resolvedTarget, body)) {
             is BaresipNativePort.Result.Ok -> {
                 val messageId = result.value
@@ -1359,6 +1479,46 @@ class BaresipSipEngine(
         val result = port.setMute(muted)
         reportPortResult(result, "setMute")
         if (result is BaresipNativePort.Result.Ok) this.muted = muted
+        // #834 K3: the baresip mic mute may be Unsupported, but the captions
+        // tap has its own capture-time gate - always drive it (the coordinator
+        // closes the queue gate first, opens it last, so no stale ring audio
+        // can be delivered across the transition).
+        for (key in pcmTapSinks.keys) port.setPcmTapMuted(key, muted)
+    }
+
+    /**
+     * #834 captions: attaches or detaches the PCM tap consumer for [callKey].
+     * The port pulls native tap frames on its own drain thread and pushes
+     * them into [sink] tagged with this logical key; the audio thread never
+     * sees JNI. Only a live call can be tapped; a detach is idempotent.
+     */
+    override fun setPcmTapSink(callKey: String, sink: PcmTapSink?) {
+        if (closed) return
+        if (sink == null) {
+            if (pcmTapSinks.remove(callKey) != null)
+                port.stopPcmTap(callKey)
+            return
+        }
+        val entry = calls[callKey]
+        if (entry == null) {
+            listener.onSipLog("evensteven: pcm tap refused: unknown call")
+            return
+        }
+        if (pcmTapSinks[callKey] === sink) return
+        // Replacement (never two drainers for one key): stop the old tap
+        // before the new one starts.
+        stopPcmTap(callKey)
+        pcmTapSinks[callKey] = sink
+        if (!port.startPcmTap(callKey, entry.nativeId, sink)) {
+            pcmTapSinks.remove(callKey)
+            listener.onSipLog("evensteven: pcm tap unsupported by this baresip build")
+        }
+    }
+
+    /** Stops the tap of [callKey] if one is running (engine thread). */
+    private fun stopPcmTap(callKey: String) {
+        if (pcmTapSinks.remove(callKey) != null)
+            port.stopPcmTap(callKey)
     }
 
     override fun canHold(): Boolean = !closed && port.capabilities().hold // #57.
@@ -1382,6 +1542,9 @@ class BaresipSipEngine(
         // local DTMF gate, set synchronously on acceptance.
         val result = port.hold(entry.nativeId, hold)
         reportPortResult(result, "setHold")
+        if (result is BaresipNativePort.Result.Ok && key in pcmTapSinks) {
+            port.setPcmTapPaused(key, hold)
+        }
         return if (result is BaresipNativePort.Result.Ok && calls[key] === entry) {
             entry.held = hold
             // Issue #50: a resume is a fresh negotiation — drop the stale
@@ -1631,6 +1794,9 @@ class BaresipSipEngine(
                     if (event.state == RegistrationState.REGISTERED) {
                         it.deadReported = false
                         it.lastTrafficAtMs = monotonicNowMs()
+                        // Establishing success owns recovery: drop any queued
+                        // retry rung and reset the ladder counter.
+                        cancelRegistrationRetry(event.accountId)
                         // Issue #755: the keepalive chain arms with the first
                         // established transport (before that, the initial
                         // registration/recovery paths own liveness; arming
@@ -1640,6 +1806,12 @@ class BaresipSipEngine(
                         scheduleKeepaliveTick()
                     }
                 }
+                // Issue #755: engine-neutral records at the same seam the UI sees.
+                // Records the raw native event; the listener below receives the
+                // E1-held honest status when a dead episode is suppressed.
+                diagnostics?.registrationChanged(
+                    "baresip", event.accountId, event.state, event.detail,
+                )
                 val status = if (
                     entry != null &&
                     TransportLivenessPolicy.deadEpisodeHoldsHonestError(entry.deadReported, event.state)
@@ -1730,6 +1902,7 @@ class BaresipSipEngine(
                     calls.remove(entry.key)
                     removeBinding(entry)
                     markEnded(entry.nativeId, entry.epoch)
+                    stopPcmTap(entry.key)
                     // #532: the shim's reason text is the only code source on
                     // this engine; never forward a blank reason as-is.
                     listener.onCallEnded(entry.key, event.reason.ifBlank { "Call ended" })
@@ -2031,4 +2204,29 @@ class BaresipSipEngine(
         iceState = iceState,
         rtcpRecent = rtcpRecent,
     )
+}
+
+/**
+ * Deterministic per-account spread for capped registration retry rungs
+ * (same formula as `linphoneRecoveryJitterMs` in LinphoneEngine.kt, kept
+ * byte-identical without touching TransportLivenessPolicy or Linphone):
+ * stable across processes because String.hashCode is, bounded by
+ * [TransportLivenessPolicy.REREGISTER_JITTER_MS]. Pure, table-testable.
+ */
+internal fun baresipRecoveryJitterMs(accountId: String): Long =
+    (accountId.hashCode().toLong() and 0x7fffffffL) % TransportLivenessPolicy.REREGISTER_JITTER_MS
+
+/**
+ * One log line per scheduled baresip registration retry rung (#874 shape):
+ * fast rungs say `(attempt k/6)`, capped rungs say `(attempt k, capped)`,
+ * both include the delay in whole seconds. Never includes account
+ * credentials, account id, username, domain or password. Pure, table-testable.
+ */
+internal fun baresipRecoveryLogLine(attempt: Int, jitterMs: Long = 0L): String {
+    val delayS = TransportLivenessPolicy.reregisterDelayMs(attempt, jitterMs) / 1000
+    return if (attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) {
+        "evensteven: registration retry scheduled in ${delayS}s (attempt $attempt/${TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS})"
+    } else {
+        "evensteven: registration retry scheduled in ${delayS}s (attempt $attempt, capped)"
+    }
 }

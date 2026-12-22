@@ -7,12 +7,15 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
+import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.sip.AudioOnlyProviderPolicy
+import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.SipEndReason
+import org.evensteven.phone.sip.parseReasonHeader
 
 /** Pure SIP call-state transitions extracted from the coordinator's VoIP listener. */
 object SipCallTransitions {
@@ -469,6 +472,34 @@ object SipCallTransitions {
         )
     }
 
+    /**
+     * #831: whether a framework (Telecom echo) route report may skip the
+     * engine dispatch because the wanted route is already the CONFIRMED
+     * route and the platform communication device agrees with it.
+     * Every dispatch re-applies devices and can restart streams, and
+     * Telecom re-delivers the same CallAudioState repeatedly (ACTIVE,
+     * mute-only flips, mask changes), so an echo for a settled route
+     * must be a no-op. A dead Bluetooth comm device never counts as
+     * active ([BluetoothAudioRoutePolicy.commDeviceMatchesRoute] is
+     * false), so D1/D4 recovery keeps dispatching; an outstanding
+     * different request or a route no longer available never skips.
+     * Pure decision — the coordinator wires it only on the
+     * framework-echo path; user taps always dispatch.
+     */
+    fun shouldSkipFrameworkRouteDispatch(
+        current: UnifiedCallInfo?,
+        wanted: AudioRoute,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean {
+        if (current == null) return false
+        val confirmed = current.confirmedAudioRoute ?: return false
+        if (wanted != confirmed) return false
+        if (wanted !in current.availableRoutes) return false
+        val requested = current.requestedAudioRoute
+        if (requested != null && requested != wanted) return false
+        return BluetoothAudioRoutePolicy.commDeviceMatchesRoute(wanted, commDeviceIsBluetooth)
+    }
+
     data class VideoStateResult(
         val info: UnifiedCallInfo?,
         val wasVideo: Boolean,
@@ -623,17 +654,209 @@ object SipCallTransitions {
     fun endedSipCode(reason: String): Int? = SipEndReason.parse(reason).code
 
     /**
-     * Issue #595 R4: bounded, engine-neutral detail for a refused video
-     * upgrade. Only a parsed SIP final response is surfaced, as the "SIP "
-     * prefix plus the numeric code (e.g. "SIP 488"); free-text engine
-     * messages, the response phrase and any embedded Server value are never
-     * shown, so no raw SIP text or hostname can reach the in-call banner.
-     * Null keeps the existing generic notice.
+     * Issue #532 remainder (a): the text triple handed to Telecom's
+     * `Connection.setDisconnected` for a SIP call end. Pure Kotlin so the
+     * decision - which SIP response text is presented, and when it is
+     * suppressed - is host-testable; [VoipConnection.markDisconnected]
+     * applies it and keeps the platform call.
+     *
+     * A null/blank [description] and [reason] means Telecom gets the plain
+     * cause only (its existing `(REMOTE)`/`(LOCAL)` presentation).
      */
-    fun videoUpgradeFailureDetail(reason: String?): String? {
+    data class TelecomDisconnectText(
+        val label: String? = null,
+        val description: String? = null,
+        val reason: String? = null,
+    )
+
+    /**
+     * Issue #532, layout per #833 (Steve+Shri): builds the Telecom
+     * disconnect text from the engine's ended-reason text and an optional
+     * locally-known reason.
+     *
+     * Only a final SIP response (3xx-6xx) carries SIP text. Field roles are
+     * Android's, not ours - android.telecom.DisconnectCause: [label] is shown
+     * where the call state normally is and is "expected to be relatively
+     * small"; [description] is shown prominently; [reason] is "not intended
+     * for display to the user and is used mainly for logging". So the #833
+     * layout maps to: label = the code line (`SIP 503`, + `Q.850 34` when a
+     * Reason header carried it), description = the reason phrase exactly as
+     * received, reason = the code line.
+     *
+     * RFC 3261 §7.2: the reason phrase is the status-line text after the
+     * code - shown as received, never paraphrased or synthesized from a
+     * code table. RFC 3326 §2: a Reason header may carry the Q.850 cause;
+     * RFC 3398 §7.2.4.1 maps Q.850 causes to SIP codes, so the suffix only
+     * echoes a reported cause and never derives one from the SIP code. The
+     * SIP `Server` header value is never copied into any field (#595 R4:
+     * infrastructure identity, not the reason the network reported).
+     *
+     * A locally initiated end ([locallyEnded]: our hangup/decline) suppresses
+     * the SIP text even when the engine still reports the network's final
+     * response for it (487 for our CANCEL, a 4xx racing the hangup) - the
+     * banner and the audio redial already do the same, and #833 does not
+     * change this rule. A generic end falls back to [localReasonText];
+     * when both fields stay blank the label is dropped too, because Telecom
+     * ignores it in the single-argument form.
+     */
+    fun telecomDisconnectText(
+        endReason: SipEndReason,
+        localReasonText: String? = null,
+        locallyEnded: Boolean = false
+    ): TelecomDisconnectText {
+        val local = localReasonText?.let(::boundedSipText)?.takeIf { it.isNotBlank() }
+        val sipLine = endReason
+            .takeIf { !locallyEnded && it.isFinalResponse }
+            ?.let(::sipCodeLine)
+        val sipPhrase = endReason
+            .takeIf { !locallyEnded && it.isFinalResponse && sipLine != null }
+            ?.phrase
+            ?.let(::boundedSipText)
+            ?.takeIf { it.isNotBlank() }
+        if (sipLine == null) {
+            if (local.isNullOrBlank()) return TelecomDisconnectText()
+            return TelecomDisconnectText(description = local, reason = local)
+        }
+        return TelecomDisconnectText(
+            label = sipLine,
+            // Main line = the reason text as reported; with no phrase the
+            // only reported text is the code line, never raw/server text.
+            description = sipPhrase ?: sipLine,
+            reason = sipLine
+        )
+    }
+
+    /**
+     * #833 small code line: `SIP <code>`, plus `Q.850 <cause>` only when an
+     * RFC 3326 `Reason` header actually carried that cause.
+     *
+     * RFC 3398 §7.2.4.1 maps Q.850 causes to SIP status codes, but this only
+     * echoes the reported cause - it never derives one from the SIP code. A
+     * `Reason: SIP;cause=...` header is not a Q.850 cause and adds nothing.
+     */
+    private fun sipCodeLine(end: SipEndReason): String? {
+        val code = end.code ?: return null
+        // RFC 3326 §2: Reason: Q.850;cause=34 carries the PSTN cause.
+        val q850 = parseReasonHeader(end.raw)
+            ?.takeIf { it.protocol.equals("Q.850", ignoreCase = true) }
+            ?.cause
+        return if (q850 != null) "SIP $code · Q.850 $q850" else "SIP $code"
+    }
+
+    /**
+     * One line, bounded: reason text is network- or user-supplied free text,
+     * so neither length nor line breaks are taken from it. RFC 3261 §7.2
+     * reason phrases end at CRLF; a shim may still append headers or control
+     * characters, so every control character (C0/C1 including NEL), line or
+     * paragraph separator and bidi override collapses to a space. The bound
+     * counts code points, so truncation can never leave a lone surrogate in
+     * the text handed to Telecom.
+     */
+    private fun boundedSipText(text: String): String {
+        val clean = UNSAFE_DISPLAY_CHARS.replace(text, " ").trim()
+        if (clean.codePointCount(0, clean.length) <= MAX_REASON_TEXT) return clean
+        return clean.substring(0, clean.offsetByCodePoints(0, MAX_REASON_TEXT))
+    }
+
+    private const val MAX_REASON_TEXT = 120
+
+    private val UNSAFE_DISPLAY_CHARS =
+        Regex("""[\p{Cntrl}\u2028\u2029\u202A-\u202E\u2066-\u2069]""")
+
+    /**
+     * Issue #532: one-slot summary of the most recently ended SIP call, as
+     * far as the coordinator honestly knows it. Every field is optional in
+     * the wire form: a null means "not exposed for this end" and is omitted,
+     * never filled with a guess. No peer address, account id, call id,
+     * reason phrase or Server value is carried: the engine's ended text is
+     * peer-controlled free text, so only its parsed numeric code is kept.
+     *
+     * The slot is process-lifetime most-recent: it is never cleared when a
+     * new call starts. Consumers order it with [endedAtMs]/[endedElapsedMs]
+     * instead of assuming it describes the live call.
+     */
+    data class CallEndSummary(
+        /** Parsed SIP response code, from the engine's ended-reason text. */
+        val code: Int? = null,
+        /** True when the end was our own hangup/decline (CANCEL 487, race 4xx). */
+        val locallyEnded: Boolean,
+        /** Whether the call ever reached the connected state; null when unknown. */
+        val connected: Boolean? = null,
+        /** Whether the call was incoming; null when unknown. */
+        val incoming: Boolean? = null,
+        /** Whether the call was offered as video; null when unknown. */
+        val video: Boolean? = null,
+        /** Wall-clock end time (survives reboot; for ordering). */
+        val endedAtMs: Long,
+        /** Monotonic end time (elapsedRealtime; for duration math). */
+        val endedElapsedMs: Long,
+    )
+
+    /**
+     * Issue #532: build the single-slot end summary from facts that already
+     * exist at [UnifiedCallCoordinator.onCallEnded]. Request type (initial vs
+     * re-INVITE) and rejected m-lines are NOT reported by either engine, so
+     * they are absent here rather than inferred.
+     *
+     * Privacy: only the numeric response code survives from the engine's
+     * reason text. The phrase is peer/network-controlled free text that can
+     * embed SIP headers, URIs or credentials, so it is never copied into the
+     * summary (nor is the embedded Server value).
+     */
+    fun callEndSummary(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean,
+        endedAtMs: Long,
+        endedElapsedMs: Long,
+    ): CallEndSummary {
+        val end = SipEndReason.parse(reason)
+        return CallEndSummary(
+            code = end.code,
+            locallyEnded = locallyEnded,
+            connected = info?.let { it.connectedAtMs > 0L },
+            incoming = info?.isIncoming,
+            video = info?.isVideoCall,
+            endedAtMs = endedAtMs,
+            endedElapsedMs = endedElapsedMs,
+        )
+    }
+
+    /**
+     * Issue #532: which tracked call (if any) a terminal callback may
+     * describe. A callback whose key is no longer the primary or the
+     * secondary leg is late or duplicate; summarizing it would overwrite a
+     * newer end with older facts, so it is ignored. Engine tombstones are a
+     * mitigation, not a coordinator-side guarantee.
+     */
+    fun endSummaryTarget(
+        callKey: String,
+        primary: UnifiedCallInfo?,
+        secondary: UnifiedCallInfo?,
+    ): UnifiedCallInfo? =
+        primary?.takeIf { it.callId == callKey }
+            ?: secondary?.takeIf { it.callId == callKey }
+
+    /**
+     * Issue #595 R4, layout per #833 (Steve+Shri): bounded, engine-neutral
+     * detail for a refused video upgrade. Only a parsed SIP final response is
+     * surfaced: main line = the reason phrase exactly as received
+     * (RFC 3261 §7.2), code line = `SIP 488` plus `Q.850 n` when an
+     * RFC 3326 Reason header carried that cause. The phrase is never
+     * synthesized from a code table, and the embedded Server value is never
+     * shown, so no server identity can reach the in-call banner. Null keeps
+     * the existing generic notice.
+     */
+    fun videoUpgradeFailureDetail(reason: String?): SipFailureText? {
         val parsed = SipEndReason.parse(reason.orEmpty())
         if (!parsed.isFinalResponse) return null
-        return parsed.code?.let { "SIP $it" }
+        val codeLine = sipCodeLine(parsed) ?: return null
+        val phrase = boundedSipText(parsed.phrase)
+        return if (phrase.isBlank()) {
+            SipFailureText(main = codeLine)
+        } else {
+            SipFailureText(main = phrase, code = codeLine)
+        }
     }
 
     /**
@@ -735,9 +958,10 @@ object SipCallTransitions {
      * audio-only; video INVITEs get 488). Domain-only check on the stored
      * account domain (scheme/port/brackets stripped). Pure and total.
      *
-     * Issue #49: the implementation lives once in
-     * [AudioOnlyProviderPolicy] (sip-api) so engines can evaluate the same
-     * policy at INVITE time; this entry point stays for app/UI callers.
+     * Issue #49/#750: the implementation lives once in
+     * [AudioOnlyProviderPolicy] (:core-model, re-exported by :sip-api) so
+     * engines, :data persistence and the app evaluate the same policy; this
+     * entry point stays for app/UI callers.
      */
     fun isAudioOnlyProviderDomain(domain: String?): Boolean =
         AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)

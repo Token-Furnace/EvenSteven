@@ -18,7 +18,7 @@
             android:directBootAware="false" />
 
         <!--
-          Debug-only settings backup entry point (issue #22): exported so `am broadcast` can drive
+          Debug-only settings backup entry point (issue #783): exported so `am broadcast` can drive
           export/import on emulators. Not in the release manifest. Files only inside filesDir.
         -->
         <receiver
@@ -44,6 +44,22 @@
             android:name=".testing.ExplicitHandleHarnessActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <!--
+          #845: adb-controlled lab file audio (WAV mic source + downlink WAV
+          recording). Exported so `adb shell am broadcast` can reach it, but
+          this manifest is debug-only, the receiver re-checks BuildConfig.DEBUG,
+          and every path is confined to the app files dir by LabAudioGate.
+        -->
+        <receiver
+            android:name=".lab.LabAudioReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.evensteven.phone.LAB_SET_AUDIO" />
+                <action android:name="org.evensteven.phone.LAB_CLEAR_AUDIO" />
+                <action android:name="org.evensteven.phone.LAB_GET_AUDIO" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

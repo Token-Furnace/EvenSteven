@@ -56,6 +56,7 @@ class SipAccountRepository(context: Context) {
     private var records = loadAccounts()
     private var messageRelays: Map<String, MessageRelayConfig>? = null
     private var voipmsTokens: Map<String, String>? = null
+    private var voipmsDids: Map<String, String>? = null
 
     /** Raw texts of rows quarantined at load (issue #591); kept across saves. */
     val quarantinedRowTexts: List<String>
@@ -79,6 +80,7 @@ class SipAccountRepository(context: Context) {
         if (!persistAccounts(records.delete(accountId))) return false
         if (accountId in getMessageRelays()) setMessageRelay(accountId, null)
         if (accountId in getVoipMsTokens()) setVoipMsToken(accountId, null)
+        if (accountId in getVoipMsDids()) setVoipMsDid(accountId, null)
         return true
     }
 
@@ -157,7 +159,7 @@ class SipAccountRepository(context: Context) {
     }
 
     /**
-     * Settings backup (issue #22). Lines always; with [includeCredentials] also every
+     * Settings backup (issue #783). Lines always; with [includeCredentials] also every
      * secret (line passwords, proxy and TURN passwords, Tailscale auth key, ntfy token,
      * relay and voip.ms tokens). Without it all secret fields are blanked.
      */
@@ -172,6 +174,9 @@ class SipAccountRepository(context: Context) {
             }
         }
         out.put("sipAccounts", rows)
+        val dids = JSONObject()
+        getVoipMsDids().forEach { (id, d) -> dids.put(id, d) }
+        out.put("voipmsDids", dids)
         if (includeCredentials) {
             val relays = JSONObject()
             getMessageRelays().forEach { (id, r) ->
@@ -226,6 +231,7 @@ class SipAccountRepository(context: Context) {
         if (decoded.quarantinedRowTexts.isNotEmpty()) return false
         val relays: Map<String, MessageRelayConfig>?
         val tokens: Map<String, String>?
+        val dids: Map<String, String>?
         try {
             relays = cred?.getJSONObject("messageRelays")?.let { all ->
                 all.keys().asSequence().associateWith { id ->
@@ -235,10 +241,20 @@ class SipAccountRepository(context: Context) {
             tokens = cred?.getJSONObject("voipmsTokens")?.let { all ->
                 all.keys().asSequence().associateWith { id -> all.getString(id) }
             }
+            // Absent in backups made before this field existed: leave the stored numbers alone.
+            dids = snapshot.optJSONObject("voipmsDids")?.let { all ->
+                all.keys().asSequence().associateWith { id -> all.getString(id) }
+            }
         } catch (_: Exception) {
             return false
         }
         if (!persistAccounts(decoded.withQuarantinedRowTexts(records.quarantinedRowTexts))) return false
+        if (dids != null) {
+            prefs.edit().putString(KEY_VOIPMS_3CX_DIDS_ENC, encrypt(JSONObject().also { j ->
+                dids.forEach { (id, d) -> j.put(id, d) }
+            }.toString())).apply()
+            voipmsDids = dids
+        }
         if (cred != null) {
             setTailscaleAuthKey(cred.optString("tailscaleAuthKey"))
             setNtfyAuthToken(cred.optString("ntfyAuthToken"))
@@ -254,6 +270,32 @@ class SipAccountRepository(context: Context) {
             voipmsTokens = tokens ?: emptyMap()
         }
         return true
+    }
+
+    /**
+     * The line's voip.ms 3CX sending DID by account id, encrypted like the
+     * tokens above: the ten-digit North American number this line sends
+     * from. Empty when unset.
+     */
+    @Synchronized
+    fun getVoipMsDids(): Map<String, String> = voipmsDids ?: run {
+        val json = prefs.getString(KEY_VOIPMS_3CX_DIDS_ENC, null)?.let(::decrypt)
+        val all = runCatching { JSONObject(json ?: "{}") }.getOrDefault(JSONObject())
+        all.keys().asSequence().associateWith { id -> all.getString(id) }
+            .also { voipmsDids = it }
+    }
+
+    /** The line's sending DID, ten digits without formatting, or empty when unset. */
+    fun getVoipMsDid(accountId: String): String = getVoipMsDids()[accountId].orEmpty()
+
+    /** Null removes the DID of [accountId]. */
+    @Synchronized
+    fun setVoipMsDid(accountId: String, did: String?) {
+        val updated = if (did == null) getVoipMsDids() - accountId else getVoipMsDids() + (accountId to did)
+        val json = JSONObject()
+        updated.forEach { (id, d) -> json.put(id, d) }
+        prefs.edit().putString(KEY_VOIPMS_3CX_DIDS_ENC, encrypt(json.toString())).apply()
+        voipmsDids = updated
     }
 
     /** This device's encrypted Web Push (RFC 8291) keys, made on first use; kept encrypted like the tokens. */
@@ -439,6 +481,7 @@ class SipAccountRepository(context: Context) {
         private const val KEY_WEBPUSH_KEYS_ENC = "webpush_keys_enc"
         private const val KEY_MESSAGE_RELAYS_ENC = "message_relays_enc"
         private const val KEY_VOIPMS_3CX_TOKENS_ENC = "voipms_3cx_tokens_enc"
+        private const val KEY_VOIPMS_3CX_DIDS_ENC = "voipms_3cx_dids_enc"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "evensteven_sip_key_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

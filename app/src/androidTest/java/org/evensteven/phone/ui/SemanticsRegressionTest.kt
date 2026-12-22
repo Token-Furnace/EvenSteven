@@ -9,19 +9,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.incall.PixelControlTile
 import org.evensteven.phone.ui.incall.PixelInCallScreen
 import org.evensteven.phone.ui.settings.SettingsSwitchRow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -69,6 +80,14 @@ class SemanticsRegressionTest {
             .assertHasClickAction()
         composeRule.onNodeWithContentDescription("Speaker")
             .assert(hasStateDescription("Off"))
+
+        // #8 census follow-up: the visible label below each tile is not a
+        // second accessibility node — exactly one CD node per tile and no
+        // separate text node carrying the label.
+        composeRule.onAllNodesWithContentDescription("Mute").assertCountEquals(1)
+        composeRule.onAllNodesWithContentDescription("Speaker").assertCountEquals(1)
+        composeRule.onAllNodes(hasText("Mute")).assertCountEquals(0)
+        composeRule.onAllNodes(hasText("Speaker")).assertCountEquals(0)
     }
 
     @Test
@@ -87,9 +106,15 @@ class SemanticsRegressionTest {
         }
 
         // Null-state tiles must not gain a StateDescription property: the
-        // conditional semantics block in PixelControlTile stays skipped.
+        // state description stays conditional in PixelControlTile. The tile
+        // is still one merged focus stop (#8 census follow-up): the label CD
+        // merges into the clickable node and no separate label text node
+        // remains.
         composeRule.onNodeWithContentDescription("Mute")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+            .assertHasClickAction()
+        composeRule.onAllNodesWithContentDescription("Mute").assertCountEquals(1)
+        composeRule.onAllNodes(hasText("Mute")).assertCountEquals(0)
     }
 
     @Test
@@ -144,7 +169,69 @@ class SemanticsRegressionTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
     }
 
-    private fun composeRouteTileScreen(requested: AudioRoute?, confirmed: AudioRoute?) {
+    @Test
+    fun dtmfKeysMergeDigitIntoOneClickableNode() {
+        // #8 follow-up: each in-call DTMF key is one TalkBack stop whose
+        // merged text is the digit (the keypad shows for ACTIVE calls).
+        val digits = mutableListOf<Char>()
+        composeRouteTileScreen(
+            requested = null,
+            confirmed = AudioRoute.EARPIECE,
+            showKeypad = true,
+            onDtmfDigit = { digits += it }
+        )
+
+        val key5 = composeRule.onNodeWithTag("incall_dtmf_key_5")
+        key5.assertHasClickAction()
+        val texts = key5.fetchSemanticsNode().config[SemanticsProperties.Text]
+            .map { it.text }
+        assertTrue("merged DTMF key text should carry the digit: $texts", texts.any { it.contains("5") })
+
+        key5.performClick()
+        assertEquals(listOf('5'), digits)
+    }
+
+    @Test
+    fun linePickerRowsMergeLabelIntoOneClickableNode() {
+        // #8 follow-up: a line-picker row is one TalkBack stop reading the
+        // line label (and sub-label), and activating that merged node
+        // selects the line. The Cancel TextButton keeps its own merged
+        // semantics by construction.
+        val simId = CallLineId.Sim(
+            "com.android.phone",
+            "com.android.phone.TelephonyConnectionService",
+            "sim_sub_1",
+            0
+        )
+        var selected: CallLineId? = null
+        composeRule.setContent {
+            MaterialTheme {
+                LinePickerDialog(
+                    targetDisplay = "5550100",
+                    lines = AvailableLinesSnapshot(
+                        sims = listOf(
+                            SimLineDescriptor(simId, 0, "Carrier A", customName = "Personal")
+                        ),
+                        sips = emptyList()
+                    ),
+                    onSelectLine = { selected = it },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNode(hasText("Personal", substring = true))
+            .assertHasClickAction()
+            .performClick()
+        assertEquals(simId, selected)
+    }
+
+    private fun composeRouteTileScreen(
+        requested: AudioRoute?,
+        confirmed: AudioRoute?,
+        showKeypad: Boolean = false,
+        onDtmfDigit: (Char) -> Unit = {}
+    ) {
         composeRule.setContent {
             MaterialTheme {
                 PixelInCallScreen(
@@ -164,7 +251,7 @@ class SemanticsRegressionTest {
                     ),
                     secondary = null,
                     isOled = false,
-                    showKeypad = false,
+                    showKeypad = showKeypad,
                     onToggleKeypad = {},
                     onAnswer = {},
                     onAnswerVideo = {},
@@ -182,7 +269,7 @@ class SemanticsRegressionTest {
                     onMerge = {},
                     onSelectAudioRoute = { _ -> },
                     dtmfTyped = "",
-                    onDtmfDigit = { _ -> },
+                    onDtmfDigit = onDtmfDigit,
                     presentationAllowsName = true
                 )
             }

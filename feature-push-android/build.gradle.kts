@@ -19,10 +19,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 }
 
 dependencies {
@@ -30,4 +26,12 @@ dependencies {
     implementation(project(":feature-push"))
     // StateFlow bridge for the settings UI over the pure session state.
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
 }

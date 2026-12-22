@@ -62,6 +62,8 @@ class AndroidSmsSender(
     private val sentTimeoutMs: Long = DEFAULT_SENT_TIMEOUT_MS,
     /** All parts of the one message this sender carries; more than one = one concatenated SMS. */
     private val multipartBodies: List<String> = emptyList(),
+    /** Category-only failure lines (no recipient/body/part id details); never allowed to escape. */
+    private val log: (String) -> Unit = {},
 ) : OutgoingSmsSender {
 
     private val appContext = context.applicationContext
@@ -103,6 +105,14 @@ class AndroidSmsSender(
                             pendingPart.partId,
                             onDelivered,
                         )
+                    } else {
+                        // The carrier reports delivery failed: record the
+                        // category instead of silently dropping it — the
+                        // part otherwise reads as SENT awaiting delivery
+                        // forever with no trace of the failure.
+                        runCatching {
+                            log("SMS_DELIVERED category=delivery_failed part=${pendingPart.partId.partIndex}")
+                        }
                     }
                     pending.remove(key)
                 }
@@ -181,7 +191,10 @@ class AndroidSmsSender(
                 return SmsSendResult.Uncertain
             }
         }
-        val entry = multipartEntries[key] ?: return SmsSendResult.Uncertain
+        // No entry means part 0 never registered this part, so this sender
+        // never handed it to the modem: definitively not sent (Failed),
+        // not the ambiguous "may have been sent" (Uncertain).
+        val entry = multipartEntries[key] ?: return SmsSendResult.Failed
         val completed = try {
             entry.latch.await(sentTimeoutMs, TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {

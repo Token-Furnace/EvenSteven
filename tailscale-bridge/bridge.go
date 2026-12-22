@@ -20,6 +20,48 @@ import (
 	"tailscale.com/tsnet"
 )
 
+// redactSocksUsername returns key with the SOCKS username field replaced by
+// "<redacted>" for logging (issue #52 diagnostics scrubbing): Slice-A
+// signaling-only relay keys carry the raw username (per-account profile
+// binding), but logs must never expose it. Keys without the
+// socks:host:port:user->remote:port shape (e.g. hashed socksturn: keys) pass
+// through unchanged.
+func redactSocksUsername(key string) string {
+	const prefix = "socks:"
+	if !strings.HasPrefix(key, prefix) {
+		return key
+	}
+	rest := strings.TrimPrefix(key, prefix)
+	// Split at the LAST "->": a username may itself contain "->" or ":".
+	arrow := strings.LastIndex(rest, "->")
+	if arrow < 0 {
+		return key
+	}
+	left, right := rest[:arrow], rest[arrow:]
+	// left = host:port:user... — the username starts after the port colon:
+	// second colon for bare hosts, colon after "]:" + port for bracketed.
+	userColon := -1
+	if strings.HasPrefix(left, "[") {
+		if cb := strings.Index(left, "]"); cb >= 0 {
+			// left[cb+1:] is ":port:user..."; the user colon follows the
+			// port digits after the leading colon.
+			rest2 := left[cb+1:]
+			if strings.HasPrefix(rest2, ":") {
+				if c := strings.Index(rest2[1:], ":"); c >= 0 {
+					userColon = cb + 1 + 1 + c
+				}
+			}
+		}
+	} else if first := strings.Index(left, ":"); first >= 0 {
+		if second := strings.Index(left[first+1:], ":"); second >= 0 {
+			userColon = first + 1 + second
+		}
+	}
+	if userColon < 0 {
+		return key
+	}
+	return prefix + left[:userColon+1] + "<redacted>" + right
+}
 // StatusCallback is implemented on the Android/Kotlin side to receive live Tailscale state updates.
 type StatusCallback interface {
 	OnStateChanged(state string, ip string, loginURL string, detail string)
@@ -602,7 +644,7 @@ func loadSipRelayCAPool(caCertPath string, tlsTransport bool, key string) (*x509
 	}
 	pem, err := os.ReadFile(strings.TrimSpace(caCertPath))
 	if err != nil {
-		emitLog("SIP relay CA file unreadable for " + key + ": " + err.Error())
+		emitLog("SIP relay CA file unreadable for " + redactSocksUsername(key) + ": " + err.Error())
 		return nil, err
 	}
 	pool, err := x509.SystemCertPool()
@@ -610,7 +652,7 @@ func loadSipRelayCAPool(caCertPath string, tlsTransport bool, key string) (*x509
 		pool = x509.NewCertPool()
 	}
 	if !pool.AppendCertsFromPEM(pem) {
-		emitLog("SIP relay CA file contains no certificates for " + key)
+		emitLog("SIP relay CA file contains no certificates for " + redactSocksUsername(key))
 		return nil, fmt.Errorf("CA file contains no certificates")
 	}
 	return pool, nil
@@ -774,7 +816,7 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
-		emitLog("SOCKS SIP relay error for " + key + ": " + err.Error())
+		emitLog("SOCKS SIP relay error for " + redactSocksUsername(key) + ": " + err.Error())
 		return relayTLSDateFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)

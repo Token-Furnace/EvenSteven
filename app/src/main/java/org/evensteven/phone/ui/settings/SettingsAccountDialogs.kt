@@ -1,5 +1,9 @@
 package org.evensteven.phone.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,9 +65,14 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.TurnRelayTransport
-import org.evensteven.phone.model.labelRes
-import org.evensteven.phone.model.nameRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.mediaRelayPolicyLabelRes
+import org.evensteven.phone.model.nameKey
+import org.evensteven.phone.model.providerPresetNameRes
+import org.evensteven.phone.model.sipMediaEncryptionLabelRes
+import org.evensteven.phone.model.turnRelayTransportLabelRes
 import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.sip.VideoCapabilityPolicy
 
 // ---------- SIP account editor ----------
 
@@ -93,10 +103,11 @@ internal fun SipAccountEditorDialog(
     }
     var authUsername by remember(existing) { mutableStateOf(existing?.authUsername ?: "") }
     var outboundProxy by remember(existing) { mutableStateOf(existing?.outboundProxy ?: "") }
-    // Required SOCKS5 signaling proxy (issues #51/#52): surface only. No
-    // dialer exists yet, so both engines refuse accounts that require it;
-    // the subtitle says so. Fields are kept when the switch is off, so
-    // toggling off and on in a later edit restores them verbatim.
+    // Required SOCKS5 signaling proxy (issue #52): enabling it routes signaling
+    // through the configured proxy over verified TLS (SOCKS5 plugin below both
+    // engines); registration refuses fail-closed, never direct, when the proxy
+    // is unavailable. Fields are kept when the switch is off, so toggling off
+    // and on in a later edit restores them verbatim.
     var signalingProxyEnabled by remember(existing) {
         mutableStateOf(existing?.signalingProxyType == SignalingProxyType.SOCKS5)
     }
@@ -122,6 +133,19 @@ internal fun SipAccountEditorDialog(
         mutableStateOf<SipMediaEncryption?>(if (review) null else existing?.mediaEncryption ?: SipMediaEncryption.NONE)
     }
     var mediaEncryptionMandatory by remember(existing) { mutableStateOf(existing?.mediaEncryptionMandatory ?: false) }
+    // Issue #750 Part B: per-account video permission form state, seeded by
+    // the presentation rule for the account's starting domain (new accounts
+    // follow the capability default, existing accounts their stored value).
+    var videoEnabledState by remember(existing) {
+        mutableStateOf(
+            sipVideoControlPresentation(
+                capability = VideoCapabilityPolicy.videoCapability(existing?.domain ?: preset.defaultDomain),
+                isNewAccount = existing == null,
+                storedVideoEnabled = existing?.videoEnabled ?: true,
+            ).checkboxChecked
+        )
+    }
+    var showVideoInfo by remember { mutableStateOf(false) }
     // Required media relay (issue #53): unlike transport/mediaEncryption above,
     // the selector is never null in review mode. Keeping the stored policy lets
     // an untouched review account save exactly what it had instead of silently
@@ -146,8 +170,8 @@ internal fun SipAccountEditorDialog(
     var encryptionMenuExpanded by remember { mutableStateOf(false) }
     var mediaRelayMenuExpanded by remember { mutableStateOf(false) }
 
-    val selectedProviderLabel = if (preset.nameRes != null) {
-        stringResource(preset.nameRes!!)
+    val selectedProviderLabel = if (preset.nameKey != null) {
+        stringResource(providerPresetNameRes(preset.nameKey)!!)
     } else if (preset.regionTag.isNotEmpty()) {
         "${preset.brandName} (${preset.regionTag})"
     } else {
@@ -194,9 +218,9 @@ internal fun SipAccountEditorDialog(
                             onDismissRequest = { providerMenuExpanded = false }
                         ) {
                             ProviderPreset.entries.forEach { p ->
-                                val pNameRes = p.nameRes
+                                val pNameRes = p.nameKey
                                 val itemLabel = if (pNameRes != null) {
-                                    stringResource(pNameRes)
+                                    stringResource(providerPresetNameRes(pNameRes)!!)
                                 } else if (p.regionTag.isNotEmpty()) {
                                     "${p.brandName} (${p.regionTag})"
                                 } else {
@@ -218,6 +242,15 @@ internal fun SipAccountEditorDialog(
                                         if (!review) transport = applied.transport
                                         useEmbeddedTailscale = applied.useEmbeddedTailscale || embeddedTailscaleEnabled
                                         displayName = applied.displayName
+                                        // #750 Part B: re-seed the video switch from the
+                                        // presentation rule for the preset's domain
+                                        // (new accounts: capability default; existing:
+                                        // their stored choice).
+                                        videoEnabledState = sipVideoControlPresentation(
+                                            capability = VideoCapabilityPolicy.videoCapability(applied.domain),
+                                            isNewAccount = existing == null,
+                                            storedVideoEnabled = existing?.videoEnabled ?: true,
+                                        ).checkboxChecked
                                         providerMenuExpanded = false
                                     }
                                 )
@@ -329,7 +362,7 @@ internal fun SipAccountEditorDialog(
 
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
-                        value = mediaEncryption?.let { stringResource(it.labelRes) }.orEmpty(),
+                        value = mediaEncryption?.let { stringResource(sipMediaEncryptionLabelRes(it.labelKey)) }.orEmpty(),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.media_encryption_label)) },
@@ -355,7 +388,7 @@ internal fun SipAccountEditorDialog(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = stringResource(enc.labelRes),
+                                        text = stringResource(sipMediaEncryptionLabelRes(enc.labelKey)),
                                         fontWeight = if (mediaEncryption == enc) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (mediaEncryption == enc) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
@@ -378,13 +411,44 @@ internal fun SipAccountEditorDialog(
                     )
                 }
 
+                // Issue #750 Part B: per-account video permission. A provider
+                // known to reject video (voip.ms today) gets no checkbox, only
+                // the "Why no video?" info button; everyone else gets the
+                // switch (new accounts default OFF unless known-capable).
+                val videoPresentation = sipVideoControlPresentation(
+                    capability = VideoCapabilityPolicy.videoCapability(domain),
+                    isNewAccount = existing == null,
+                    storedVideoEnabled = existing?.videoEnabled ?: true,
+                )
+                if (videoPresentation.showCheckbox) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.video),
+                        subtitle = stringResource(R.string.sip_account_video_subtitle),
+                        checked = videoEnabledState,
+                        onCheckedChange = { videoEnabledState = it },
+                        testTag = "settings_sip_account_video_checkbox"
+                    )
+                } else if (videoPresentation.showInfoButton) {
+                    TextButton(
+                        onClick = { showVideoInfo = true },
+                        modifier = Modifier.testTag("settings_sip_account_video_info_button")
+                    ) {
+                        Text(stringResource(R.string.sip_account_video_info))
+                    }
+                    Text(
+                        text = stringResource(R.string.sip_video_not_supported_line),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 // Issue #53: media relay policy + TURN endpoint. Naming a policy
                 // enables nothing by itself; the engines admit or refuse the
                 // account fail-closed, so Save is never gated on these fields.
                 Box(modifier = Modifier.fillMaxWidth()) {
                     val mediaRelayFieldLabel = stringResource(R.string.media_relay_policy_label)
                     OutlinedTextField(
-                        value = stringResource(mediaRelayPolicy.labelRes),
+                        value = stringResource(mediaRelayPolicyLabelRes(mediaRelayPolicy.labelKey)),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.media_relay_policy_label)) },
@@ -414,7 +478,7 @@ internal fun SipAccountEditorDialog(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = stringResource(policy.labelRes),
+                                        text = stringResource(mediaRelayPolicyLabelRes(policy.labelKey)),
                                         fontWeight = if (mediaRelayPolicy == policy) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (mediaRelayPolicy == policy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
@@ -502,7 +566,7 @@ internal fun SipAccountEditorDialog(
                             FilterChip(
                                 selected = turnRelayTransport == t,
                                 onClick = { turnRelayTransport = t },
-                                label = { Text(stringResource(t.labelRes)) }
+                                label = { Text(stringResource(turnRelayTransportLabelRes(t.labelKey))) }
                             )
                         }
                     }
@@ -632,6 +696,13 @@ internal fun SipAccountEditorDialog(
                     val selectedTransport = transport ?: return@Button
                     val selectedMedia = mediaEncryption ?: return@Button
                     val parsedPort = parsePort(port, selectedTransport)
+                    // #750 Part B: video-unsupported providers always save OFF;
+                    // everyone else saves the switch state.
+                    val videoAtSave = sipVideoControlPresentation(
+                        capability = VideoCapabilityPolicy.videoCapability(domain),
+                        isNewAccount = existing == null,
+                        storedVideoEnabled = existing?.videoEnabled ?: true,
+                    )
                     val acc = (existing ?: SipAccount(
                         displayName = "",
                         username = "",
@@ -670,7 +741,8 @@ internal fun SipAccountEditorDialog(
                         // accounts blob is Keystore-encrypted at rest.
                         turnRelayPassword = turnRelayPassword,
                         turnRelayRealm = turnRelayRealm.trim(),
-                        turnRelayTransport = turnRelayTransport
+                        turnRelayTransport = turnRelayTransport,
+                        videoEnabled = if (videoAtSave.showCheckbox) videoEnabledState else videoAtSave.savedVideoEnabled
                     )
                     onSave(acc)
                 }
@@ -684,6 +756,83 @@ internal fun SipAccountEditorDialog(
             }
         }
     )
+
+    // Issue #750 Part B: "Why no video?" sheet for providers recorded as
+    // video-unsupported (voip.ms today). The ONLY place the no-video notice
+    // lives; no e-mail anywhere — copy switches to the provider's portal.
+    if (showVideoInfo) {
+        val providerName = unsupportedVideoProviderName(domain)
+        val recordedAnswer = recordedVideoRejectionAnswer()
+        val supportMessage = stringResource(
+            R.string.sip_video_support_message,
+            providerName ?: stringResource(R.string.sip_badge),
+            recordedAnswer
+        )
+        val infoContext = LocalContext.current
+        AlertDialog(
+            onDismissRequest = { showVideoInfo = false },
+            title = { Text(stringResource(R.string.sip_video_not_available)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.sip_video_why_body,
+                            providerName ?: stringResource(R.string.sip_badge)
+                        )
+                    )
+                    Text(stringResource(R.string.sip_video_recorded_answer, recordedAnswer))
+                    Text(
+                        stringResource(
+                            R.string.sip_video_not_evensteven,
+                            providerName ?: stringResource(R.string.sip_badge)
+                        )
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = supportMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                    Text(
+                        stringResource(
+                            R.string.sip_video_open_portal,
+                            providerName ?: stringResource(R.string.sip_badge)
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cm = infoContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(
+                            ClipData.newPlainText(
+                                infoContext.getString(R.string.sip_video_not_available),
+                                supportMessage
+                            )
+                        )
+                        Toast.makeText(infoContext, R.string.messages_copied, Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.testTag("settings_sip_account_video_info_copy")
+                ) {
+                    Text(stringResource(android.R.string.copy))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showVideoInfo = false },
+                    modifier = Modifier.testTag("settings_sip_account_video_info_close")
+                ) {
+                    Text(stringResource(R.string.close))
+                }
+            }
+        )
+    }
 }
 
 /**

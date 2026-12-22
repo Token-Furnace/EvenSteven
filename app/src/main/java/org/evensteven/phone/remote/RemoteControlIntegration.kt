@@ -103,7 +103,7 @@ private class RegistryRequestHandler(
                 RemoteControlHandlerResult.Result("{\"stopped\":true}")
             }
             "seen.get", "seen" -> seen(context)
-            "action.tap", "action.text", "action.key", "act" -> act(context)
+            "action.tap", "action.text", "action.key", "action.swipe", "act" -> act(context)
             else -> RemoteControlHandlerResult.Error(
                 code = "UNSUPPORTED_ACTION",
                 message = "unknown action: ${context.envelope.action}"
@@ -125,12 +125,16 @@ private class RegistryRequestHandler(
     }
 
     private fun seen(context: RemoteControlRequestContext): RemoteControlHandlerResult {
-        val snapshot = RemoteControlRegistry.captureSeenOnMain()
-            ?: return RemoteControlHandlerResult.Error(
-                code = "INTERNAL",
-                message = "no host registered or semantics root unavailable"
-            )
-        return RemoteControlHandlerResult.Result(seenWireJson(snapshot, context.transport))
+        val outcome = RemoteControlRegistry.captureSeenOnMainOutcome()
+        return when (outcome) {
+            is CaptureOutcome.Captured ->
+                RemoteControlHandlerResult.Result(seenWireJson(outcome.snapshot, context.transport))
+            is CaptureOutcome.Unavailable ->
+                RemoteControlHandlerResult.Error(
+                    code = "INTERNAL",
+                    message = captureUnavailableMessage(outcome),
+                )
+        }
     }
 
     /**
@@ -212,6 +216,13 @@ private class RegistryRequestHandler(
             RemoteControlTransport.TSNET -> "tsnet"
             RemoteControlTransport.ADB_LOOPBACK -> "loopback"
         }
+        // #532: one optional telemetry object for the most recent ended SIP
+        // call. Omitted entirely (never null-filled) until a call has ended,
+        // per the telemetry extension's "absence = not exposed" rule.
+        val lastEndJson = app.callCoordinator.lastSipEnd.value?.let { summary ->
+            "\"call\":{\"lastEnd\":" +
+                SeenStateMapper.callEnd(summary).toTelemetryJson() + "}"
+        }
         return "{\"v\":1,\"revision\":\"${snapshot.capturedAtMs}\"," +
             "\"screen\":${q(snapshot.activityName)}," +
             "\"tab\":${q(snapshot.activeTab)}," +
@@ -229,7 +240,9 @@ private class RegistryRequestHandler(
             "\"embeddedTailscaleState\":${q(snapshot.pathProfile?.embeddedTailscaleState)}," +
             "\"forceEmergencyViaSim\":${snapshot.pathProfile?.forceEmergencyViaSim ?: true}}," +
             "\"sipEngineChoice\":${q(snapshot.sipEngineChoice)}," +
-            "\"linesCount\":${snapshot.lines.size}}}"
+            "\"linesCount\":${snapshot.lines.size}" +
+            (lastEndJson?.let { ",$it" } ?: "") +
+            "}}"
     }
 
     private fun mapCallState(raw: String): String = when (raw.uppercase()) {
@@ -302,13 +315,21 @@ private class RegistryRequestHandler(
                 RemoteControlHandlerResult.Result(
                     actionResultJson("dtmf", ",\"nodeId\":\"${escapeJson(exec.nodeId)}\"")
                 )
+            is RemoteControlExecution.SwipePerformed ->
+                RemoteControlHandlerResult.Result(
+                    actionResultJson(
+                        "swipe",
+                        ",\"nodeId\":\"${escapeJson(exec.nodeId)}\"," +
+                            "\"direction\":\"${escapeJson(exec.direction)}\"",
+                    )
+                )
             is RemoteControlExecution.Rejected -> RemoteControlHandlerResult.Error(
                 code = errorCodeFor(exec.reason),
                 message = "action rejected: ${exec.reason}"
             )
-            RemoteControlExecution.Unavailable -> RemoteControlHandlerResult.Error(
+            is RemoteControlExecution.Unavailable -> RemoteControlHandlerResult.Error(
                 code = "INTERNAL",
-                message = "no host registered, semantics root unavailable, or main-thread timeout"
+                message = unavailableMessage(exec)
             )
         }
     }
@@ -340,7 +361,13 @@ private class RegistryRequestHandler(
                 targetId = obj.optString("ref").ifBlank { null },
                 digit = obj.optString("dtmf").firstOrNull(),
             )
-            else -> null // long_press/swipe/unknown: no W3 executor yet
+            "swipe" -> RemoteControlActionRequest(
+                kind = RemoteControlActionKind.SWIPE,
+                targetId = obj.optString("fromRef").ifBlank { null },
+                text = obj.optString("toRef").ifBlank { null },
+                key = obj.optString("direction").ifBlank { null },
+            )
+            else -> null // long_press/unknown: no W3 executor yet
         }
     }
 
@@ -349,6 +376,7 @@ private class RegistryRequestHandler(
             "action.tap" -> RemoteControlActionKind.TAP
             "action.text" -> RemoteControlActionKind.TEXT
             "action.key" -> RemoteControlActionKind.KEY
+            "action.swipe" -> RemoteControlActionKind.SWIPE
             else -> payloadKind
         }
 
@@ -357,6 +385,7 @@ private class RegistryRequestHandler(
         "TARGET_NOT_FOUND" -> "REF_NOT_FOUND"
         "TARGET_NOT_CLICKABLE", "TARGET_NOT_EDITABLE" -> "NOT_ENABLED"
         "INVALID_REQUEST" -> "INVALID_PAYLOAD"
+        "UNSUPPORTED_ACTION" -> "UNSUPPORTED_ACTION"
         else -> "INVALID_PAYLOAD"
     }
 
@@ -375,4 +404,20 @@ private class RegistryRequestHandler(
             }
         }
     }
+}
+
+/** Wire-safe INTERNAL message per capture-failure cause; exception class name only, never stack/message content. */
+internal fun captureUnavailableMessage(outcome: CaptureOutcome.Unavailable): String = when (outcome) {
+    is CaptureOutcome.Unavailable.NoHostOrRoot -> "no host registered or semantics root unavailable"
+    is CaptureOutcome.Unavailable.TimedOut -> "main-thread capture timed out"
+    is CaptureOutcome.Unavailable.Threw -> "capture failed: ${outcome.exceptionClass}"
+}
+
+/** Wire-safe INTERNAL message per unavailable dispatch reason. */
+internal fun unavailableMessage(exec: RemoteControlExecution.Unavailable): String = when (exec.reason) {
+    UnavailableReason.NO_HOST_OR_ROOT -> "no host registered or semantics root unavailable"
+    UnavailableReason.CAPTURE_TIMEOUT -> "main-thread dispatch timed out"
+    UnavailableReason.CAPTURE_EXCEPTION -> "capture failed: ${exec.detail ?: "unknown"}"
+    UnavailableReason.DISPATCH_EXCEPTION -> "dispatch failed: ${exec.detail ?: "unknown"}"
+    UnavailableReason.NO_KEY_VIEW -> "no key view for key dispatch"
 }

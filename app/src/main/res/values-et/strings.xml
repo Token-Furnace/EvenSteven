@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">Sissetulevad kõned</string>
     <string name="channel_ongoing_calls">Aktiivsed kõned</string>
     <string name="channel_essential_missed">Vastamata ja Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">Lemmikud</string>
     <string name="tab_recents">Hiljutised</string>
@@ -72,6 +74,8 @@
     <string name="route_err_sim_unavailable">Valitud SIM „%1$s“ pole saadaval. Kõne katkestati ilma liini vahetamata.</string>
     <string name="route_err_sim_permission">SIM-kõnedeks puudub CALL_PHONE luba.</string>
     <string name="route_err_bluetooth_permission">Bluetooth heliroute keelatud: BLUETOOTH_CONNECT luba puudub.</string>
+    <string name="route_error_title_bluetooth">Bluetooth-heli pole ühendatud</string>
+    <string name="route_err_bluetooth_not_connected">Bluetoothi helimarsruuti ei rakendatud (%1$s). Kõne jätkub ilma Bluetoothita.</string>
     <string name="route_err_sip_missing">Valitud SIP-konto on kustutatud. SIM-ile ei lülituta ümber.</string>
     <string name="route_err_sip_disabled">SIP-konto „%1$s“ on keelatud. SIM-ile ei lülituta ümber.</string>
     <string name="route_err_sip_offline">SIP-konto „%1$s“ pole võrgus (%2$s). Kõne tühistati — EI lülitu SIM-ile.</string>
@@ -125,6 +129,7 @@
     <string name="reg_registered">Võrgus</string>
     <string name="reg_error">Viga</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Keelatud</string>
 
     <string name="provider_local_name">Kohalik PBX / LAN</string>
@@ -228,6 +233,14 @@
     <string name="ts_embedded_needs_login">Logi sisse, et siduda seade oma Tailnetiga</string>
     <string name="ts_embedded_connected">Ühendatud (%1$s) • VPN-pesa vaba</string>
     <string name="ts_embedded_error">Viga: %1$s</string>
+    <string name="ts_embedded_off_system_vpn">Väljas (süsteemi VPN on kasutusel)</string>
+    <string name="sip_account_video_subtitle">Luba sellel kontol videokõnesid</string>
+    <string name="sip_account_video_info">Miks pole videot?</string>
+    <string name="sip_video_why_body">%1$s ei võta vastu videokõnesid. Selle konto videokõned on ainult heli.</string>
+    <string name="sip_video_recorded_answer">Nende salvestatud vastus videopakkumisele: %1$s</string>
+    <string name="sip_video_not_evensteven">See on %1$s piirang, mitte EvenSteveni oma</string>
+    <string name="sip_video_support_message">Tere, %1$s tugi, palun lubage SIP-videokõned minu kontol. Kui videot pakutakse, vastavad teie serverid %2$s. Aitäh.</string>
+    <string name="sip_video_open_portal">Avage %1$s kliendiportaalis tugipilet ja kleepige see sõnum.</string>
     <string name="ts_embedded_sign_in">Logi sisse</string>
     <string name="ts_embedded_login_explainer">Tailneti sisselogimiseks ava brauser või kopeeri allolev link. Seadme hostinimi ja juhtimis-URL määratakse seadetes.</string>
     <string name="ts_embedded_copy">Kopeeri</string>
@@ -258,6 +271,8 @@
     <string name="dialpad_skin_outline">OLED Kontuur</string>
     <string name="tab_messages">Sõnumid</string>
     <string name="channel_sip_messages">SIP-sõnumid</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">SIP-sõnumeid veel pole</string>
     <string name="messages_empty_subtitle">Saada SIP MESSAGE mis tahes SIP URI-le või PBX numbrile</string>
     <string name="messages_no_sip_hint">Luba ja registreeri Seadetes SIP-konto sõnumite saatmiseks</string>
@@ -278,6 +293,17 @@
     <string name="msgserver_confirm">Kas tuua numbri %1$s pildid ja pikad sõnumid serveri %2$s kaudu?</string>
     <string name="msgserver_bad">See ei ole sidumiskood</string>
     <string name="msgserver_failed">Sidumine ebaõnnestus. Kuva uus kood ja proovi uuesti.</string>
+    <string name="voipms_token_title">voip.ms 3CX sending token</string>
+    <string name="voipms_token_on">Sending token saved</string>
+    <string name="voipms_token_off">No sending token</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_field">voip.ms 3CX token</string>
+    <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
+    <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
+    <string name="voipms_did_not_set">Not set: direct port cannot send</string>
+    <string name="voipms_did_field">10-digit DID</string>
+    <string name="voipms_did_set">Sending from %1$s</string>
+    <string name="voipms_did_invalid">Not a 10-digit North American number</string>
     <string name="msg_status_sending">Saatmine</string>
     <string name="msg_status_sent">Saadetud</string>
     <string name="msg_status_delivered">Edastatud</string>
@@ -340,6 +366,22 @@
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">Muuda kontakti</string>
     <string name="contact_action_add">Lisa kontaktidesse</string>
+    <string name="recents_time_just_now">Just now</string>
+    <string name="recents_time_minutes">%dm</string>
+    <string name="recents_time_hours">%dh</string>
+    <string name="recents_time_days">%dd</string>
+    <string name="recents_time_weeks">%dw</string>
+    <string name="recents_result_answered">Answered</string>
+    <string name="recents_result_missed">Missed</string>
+    <string name="call_back">Call back</string>
+    <string name="contact_action_view_edit">View/Edit contact</string>
+    <string name="contact_handoff_no_app">No contacts app found to add or edit this contact.</string>
+    <string name="recents_call_card_contact_name">Contact: %1$s</string>
+    <string name="recents_call_card_line">Line</string>
+    <string name="recents_call_card_direction">Direction</string>
+    <string name="recents_call_card_result">Result</string>
+    <string name="recents_call_card_time">Time</string>
+    <string name="recents_call_card_duration">Duration</string>
     <string name="edit_favorite_title">Muuda lemmikut</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -473,7 +515,7 @@
     <string name="recording_consent_confirm">Alusta salvestamist</string>
     <string name="recording_consent_cancel">Mitte praegu</string>
     <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
-    <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
+    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -539,7 +581,7 @@
     <string name="remote_control_settings_title">Remote control (#489)</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
-    <!-- Settings backup and restore (issue #22) -->
+    <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Varunda ja taasta</string>
     <string name="backup_action_title">Varunda seaded</string>
     <string name="backup_action_subtitle">Salvesta oma telefoniliinid, Tailscale\'i sisselogimine ja eelistused faili, mida kaitseb paroolfraas.</string>
@@ -579,4 +621,62 @@
     <string name="restore_offer_body">Kui salvestasid seadetest varukoopia, saad oma telefoniliinid ja eelistused kohe tagasi tuua.</string>
     <string name="restore_offer_yes">Vali varukoopiafail</string>
     <string name="restore_offer_no">Mitte praegu</string>
+    <string name="transcript_tap_title">Transcript tap</string>
+    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_active">Transcript tap on</string>
+    <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
+    <string name="captions_title">Live captions</string>
+    <string name="captions_subtitle">Show live captions during calls and keep the transcript with the call</string>
+    <string name="captions_engine_title">Caption engine</string>
+    <string name="captions_engine_subtitle">On-device engine used to transcribe call audio</string>
+    <string name="captions_engine_auto">Automatic</string>
+    <string name="captions_engine_unavailable">Not available in this build</string>
+    <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
+    <string name="captions_locked_placeholder">Captions hidden while locked</string>
+    <string name="captions_speaker_near">Speaker 1</string>
+    <string name="captions_speaker_far">Speaker 2</string>
+    <string name="captions_gap">[gap]</string>
+    <string name="captions_gap_description">Gap in captions, audio dropped</string>
+    <string name="captions_speaker_line">%1$s: %2$s</string>
+    <string name="captions_jump_to_live">Jump to live</string>
+    <string name="captions_empty">No captions yet</string>
+    <string name="captions_active">Captions</string>
+    <string name="call_notification_title_with_markers">%1$s • %2$s</string>
+    <string name="transcript_sheet_title">Call transcript</string>
+    <string name="transcript_empty">No transcript</string>
+    <string name="transcript_engine_line">Engine: %1$s</string>
+    <string name="transcript_view_action">View transcript</string>
+    <string name="transcript_this_call">This call</string>
+    <string name="transcript_engine_fallback_line">Engine: %1$s (requested %2$s unavailable)</string>
+    <string name="transcript_speaker_stamp">%1$s • %2$s</string>
+    <string name="captions_engine_moonshine">Moonshine</string>
+    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
+    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
+    <string name="captions_engine_mlkit_unavailable">ML Kit not available in this build</string>
+    <string name="captions_engine_none_available">No caption engine available in this build</string>
+    <string name="captions_engine_auto_resolved">Automatic: %1$s</string>
+    <string name="captions_engine_download_model">Download model</string>
+    <string name="captions_engine_download_needed">One-time on-device model download</string>
+    <string name="transcript_rtf_line">RTF %1$s</string>
+    <!-- #844 per-account ring settings (SIM + SIP) -->
+    <string name="ring_dialog_title">Ring settings: %1$s</string>
+    <string name="ring_section_title">Ringtone</string>
+    <string name="ring_tone_system_default">System default</string>
+    <string name="ring_tone_custom">Custom audio file</string>
+    <string name="ring_tone_custom_none">No file chosen</string>
+    <string name="ring_tone_pick">Choose audio file</string>
+    <string name="ring_silent">Silent</string>
+    <string name="ring_vibrate">Vibrate</string>
+    <string name="ring_vibrate_only">Vibrate only</string>
+    <string name="ring_button">Ring: %1$s</string>
+    <string name="ring_summary_default">Default</string>
+    <string name="ring_summary_tone">Preinstalled tone</string>
+    <string name="ring_summary_custom">Custom tone</string>
+    <string name="ring_summary_silent">Silent</string>
+    <string name="ring_summary_vibrate_only">Vibrate only</string>
+    <string name="ring_summary_vibrate_suffix">%1$s + vibrate</string>
+    <string name="ring_summary_custom_missing">Custom tone (file missing)</string>
+    <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
+    <string name="ring_tone_pick_failed">Could not import that audio file</string>
+    <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
 </resources>

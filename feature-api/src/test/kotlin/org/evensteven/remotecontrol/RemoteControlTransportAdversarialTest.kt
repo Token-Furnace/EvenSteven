@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.Socket
@@ -40,7 +41,10 @@ import java.util.concurrent.atomic.AtomicReference
  *    that throws any Throwable -> INTERNAL "handler failed".
  *  - Guard/pipeline/idempotency/nonces/audit are in-memory per instance; a new
  *    pipeline+guard re-executes an identical envelope even if the nonce is a replay
- *    for the old instance (restart semantics, case 9).
+ *    for the old instance UNLESS a persisted handled-command store is wired (#854):
+ *    with a store, a restart seeds the ledgers and the identical envelope is refused
+ *    inside the TTL (case 9 flipped), while the default no-store seam keeps the old
+ *    in-memory re-execute-once semantics for tests that construct the guard directly.
  */
 class RemoteControlTransportAdversarialTest {
 
@@ -227,6 +231,20 @@ class RemoteControlTransportAdversarialTest {
         }
     }
 
+    /**
+     * Polls [block] until it returns non-null, bounded by [timeoutMs]; returns
+     * null on expiry so the caller fails the test instead of waiting forever.
+     */
+    private fun <T> pollUntil(timeoutMs: Long, block: () -> T?): T? {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        while (true) {
+            val v = try { block() } catch (_: Throwable) { null }
+            if (v != null) return v
+            if (System.nanoTime() >= deadline) return null
+            Thread.sleep(20)
+        }
+    }
+
     private fun str(bytes: ByteArray): String = String(bytes, Charsets.UTF_8)
 
     /** Minimal extractor for a top-level string field in the pipeline's flat response. */
@@ -302,6 +320,10 @@ class RemoteControlTransportAdversarialTest {
             val out = s.getOutputStream()
             out.write(frame, 0, 2) // first 2 of 4 header bytes only
             out.flush()
+            // Intentional slow-client pacing (the adversarial input itself): a
+            // latch/poll cannot create the mid-frame pause, and the gap is far
+            // under the server's 30 s read timeout, so a bounded pacing sleep
+            // keeps the split-read scenario without a hang risk.
             Thread.sleep(300)
             out.write(frame, 2, frame.size - 2) // rest of header + payload
             out.flush()
@@ -346,11 +368,20 @@ class RemoteControlTransportAdversarialTest {
             try { s.setSoLinger(true, 0) } catch (_: Throwable) {} // abrupt RST-style close
             s.close()
         }
-        Thread.sleep(200)
 
-        // Next client on a new connection must be served normally.
+        // Next client on a new connection must be served normally. Instead of a
+        // fixed cleanup sleep, poll until the server serves the next client
+        // (bounded); expiry fails the test.
         val env2 = signEnvelope(fx, requestId = "trunc-2", nonce = "trunc-nonce-2")
-        val json = str(request(server.boundPort, RemoteControlEnvelopeJson.encode(env2).toByteArray(Charsets.UTF_8)))
+        val json = str(
+            pollUntil<ByteArray>(10_000L) {
+                try {
+                    request(server.boundPort, RemoteControlEnvelopeJson.encode(env2).toByteArray(Charsets.UTF_8))
+                } catch (_: Throwable) {
+                    null
+                }
+            } ?: throw AssertionError("next client after truncated frame was not served within 10s"),
+        )
         assertTrue("next client after truncated frame should get a normal response, got: $json", json.contains("\"result\""))
         assertEquals(1, counter.get())
         assertTrue("server should still be running", server.isRunning)
@@ -597,12 +628,13 @@ class RemoteControlTransportAdversarialTest {
     }
 
     // ------------------------------------------------------------------
-    // 9. Restart semantics: new in-memory guard/ledger/audit re-executes the
-    //    identical envelope (documented MVP behavior, not a crash).
+    // 9. Restart semantics WITH the persisted handled-command store (#854): the
+    //    identical envelope is REFUSED after a restart (ledger seeded from the
+    //    store), handler runs exactly once. Nonce-only replay -> REPLAY_REFUSED.
     // ------------------------------------------------------------------
 
     @Test(timeout = 30_000)
-    fun restartWithNewGuardReExecutesIdenticalEnvelope() {
+    fun restartWithPersistedLedgerRefusesIdenticalEnvelope() {
         val fx = makeFixture()
         val counter = AtomicInteger()
         val handler = RemoteControlRequestHandler {
@@ -612,32 +644,55 @@ class RemoteControlTransportAdversarialTest {
         val env = signEnvelope(fx, requestId = "restart-1", nonce = "restart-nonce-1")
         val bytes = RemoteControlEnvelopeJson.encode(env).toByteArray(Charsets.UTF_8)
 
-        // Instance A: guard + audit + pipeline + server.
+        val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger.txt")
+        val store = TestFileStore(storeFile)
+
+        fun seededGuard(): RemoteControlEnvelopeGuard = RemoteControlEnvelopeGuard(
+            verifier = fx.verifier,
+            clockMs = { fx.clock.get() },
+            maxSkewMs = fx.maxSkewMs,
+            nonceTtlMs = 120_000L,
+            idempotencyTtlMs = 300_000L,
+            handledCommandStore = store,
+        )
+
+        // Instance A: guard + audit + pipeline + server, store wired.
         val auditA = RemoteControlAuditRingBuffer()
-        val serverA = startServer(newPipeline(fx, fx.newGuard(), auditA, handler))
+        val serverA = startServer(newPipeline(fx, seededGuard(), auditA, handler))
         val jsonA = str(request(serverA.boundPort, bytes))
         assertTrue("instance A should accept the envelope, got: $jsonA", jsonA.contains("\"result\""))
         assertEquals(1, counter.get())
         assertEquals("instance A ACCEPTED", 1L, auditA.countsByOutcome()[RemoteControlAuditOutcome.ACCEPTED] ?: 0L)
+        assertTrue("ledger must be persisted on accept", storeFile.isFile && storeFile.length() > 0)
         serverA.stop()
 
-        // Simulated app restart: NEW guard/ledger and NEW audit, same key material
-        // and shared handler counter. The envelope is byte-identical (same requestId,
-        // nonce, signature, timestamp).
+        // Simulated app restart: NEW guard seeded from the store (same key material,
+        // shared handler counter). The envelope is byte-identical.
         val auditB = RemoteControlAuditRingBuffer()
-        val serverB = startServer(newPipeline(fx, fx.newGuard(), auditB, handler))
+        val serverB = startServer(newPipeline(fx, seededGuard(), auditB, handler))
         val jsonB = str(request(serverB.boundPort, bytes))
         assertTrue(
-            "restart should not crash; identical envelope re-executes (in-memory ledger), got: $jsonB",
-            jsonB.contains("\"result\""),
+            "restart with persisted ledger must refuse the identical envelope, got: $jsonB",
+            !jsonB.contains("\"result\"") && jsonStringField(jsonB, "code") != null,
         )
-        assertEquals("handler must run twice after in-memory restart", 2, counter.get())
+        assertEquals("handler must run exactly once across restart", 1, counter.get())
         assertEquals(
-            "instance B (fresh ledger) ACCEPTED",
-            1L,
+            "instance B must not ACCEPT the replay",
+            0L,
             auditB.countsByOutcome()[RemoteControlAuditOutcome.ACCEPTED] ?: 0L,
         )
         assertTrue("new server should be running", serverB.isRunning)
+
+        // Nonce-only replay (same nonce, different requestId) -> REPLAY_REFUSED.
+        val envNonceReplay = signEnvelope(
+            fx,
+            requestId = "restart-2",
+            nonce = "restart-nonce-1",
+        )
+        val jsonC = str(request(serverB.boundPort, RemoteControlEnvelopeJson.encode(envNonceReplay).toByteArray(Charsets.UTF_8)))
+        assertEquals("nonce replay across restart must be REPLAY_REFUSED", "REPLAY_REFUSED", jsonStringField(jsonC, "code"))
+        assertEquals("handler must still run exactly once", 1, counter.get())
+        serverB.stop()
     }
 
     // ------------------------------------------------------------------
@@ -701,7 +756,10 @@ class RemoteControlTransportAdversarialTest {
             for (b in frame) {
                 out.write(b.toInt() and 0xFF)
                 out.flush()
-                Thread.sleep(1) // force one byte per TCP write/segment
+                // Pacing sleep keeps one byte per TCP write/segment (the
+                // adversarial input); total pacing is frame.size ms, far under
+                // the server's 30 s read timeout and the test's 30 s timeout.
+                Thread.sleep(1)
             }
             val json = str(readFrame(s))
             assertTrue("UTF-8 frame should be accepted, got: $json", json.contains("\"result\""))
@@ -846,5 +904,109 @@ class RemoteControlTransportAdversarialTest {
         assertTrue("next connection after zero-length frame should succeed, got: $json", json.contains("\"result\""))
         assertEquals(1, counter.get())
         assertTrue("server should still be running", server.isRunning)
+    }
+
+    // ------------------------------------------------------------------
+    // #854 ledger store: TTL-expired records dropped on load -> the same
+    // identifiers are re-acceptable after expiry (legitimate per TTL semantics).
+    // ------------------------------------------------------------------
+
+    @Test(timeout = 20_000)
+    fun ttlExpiredLedgerRecordsDroppedOnLoadAllowReacceptAfterExpiry() {
+        val fx = makeFixture(maxSkewMs = 60_000L)
+        val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger-b.txt")
+        val store = TestFileStore(storeFile)
+        fun seededGuard(): RemoteControlEnvelopeGuard = RemoteControlEnvelopeGuard(
+            verifier = fx.verifier,
+            clockMs = { fx.clock.get() },
+            maxSkewMs = fx.maxSkewMs,
+            nonceTtlMs = 120_000L,
+            idempotencyTtlMs = 300_000L,
+            handledCommandStore = store,
+        )
+
+        val guardA = seededGuard()
+        val e1 = signEnvelope(fx, requestId = "exp-1", nonce = "exp-nonce-1")
+        assertTrue("first accept must succeed", guardA.evaluate(e1) is GuardOutcome.Accepted)
+
+        // Advance the wall clock past both TTLs (120s nonce, 300s idem).
+        fx.clock.set(fx.clock.get() + 400_000L)
+        val e1b = signEnvelope(fx, requestId = "exp-1", nonce = "exp-nonce-1")
+
+        val guardB = seededGuard()
+        val out = guardB.evaluate(e1b)
+        assertTrue(
+            "expired ledger records must be dropped on load so the request re-executes, got: $out",
+            out is GuardOutcome.Accepted,
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // #854 ledger store: corrupt / empty store file seeds an empty ledger and
+    // never crashes guard construction or evaluation.
+    // ------------------------------------------------------------------
+
+    @Test(timeout = 20_000)
+    fun corruptOrEmptyStoreFileSeedsEmptyLedgerWithoutCrash() {
+        val fx = makeFixture()
+        val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger-c.txt")
+        val store = TestFileStore(storeFile)
+        fun seededGuard(): RemoteControlEnvelopeGuard = RemoteControlEnvelopeGuard(
+            verifier = fx.verifier,
+            clockMs = { fx.clock.get() },
+            maxSkewMs = fx.maxSkewMs,
+            handledCommandStore = store,
+        )
+
+        storeFile.writeText("NOT-A-LEDGER {{{ garbage \u0000\u0001 broken")
+        val guardCorrupt = seededGuard() // must not throw
+        val e1 = signEnvelope(fx, requestId = "corrupt-1", nonce = "corrupt-nonce-1")
+        assertTrue("corrupt store must seed empty ledger and accept fresh requests", guardCorrupt.evaluate(e1) is GuardOutcome.Accepted)
+
+        storeFile.writeText("")
+        val guardEmpty = seededGuard() // must not throw on empty file
+        val e2 = signEnvelope(fx, requestId = "empty-1", nonce = "empty-nonce-1")
+        assertTrue("empty store must seed empty ledger and accept fresh requests", guardEmpty.evaluate(e2) is GuardOutcome.Accepted)
+
+        storeFile.delete()
+        val guardMissing = seededGuard() // missing file: same as empty
+        val e3 = signEnvelope(fx, requestId = "missing-1", nonce = "missing-nonce-1")
+        assertTrue("missing store must seed empty ledger and accept fresh requests", guardMissing.evaluate(e3) is GuardOutcome.Accepted)
+    }
+}
+
+/** #854 test-only file-backed [HandledCommandStore] (tab-separated lines; "-" = absent digest). */
+private class TestFileStore(private val file: File) : HandledCommandStore {
+    override fun loadRecords(): List<HandledCommandRecord> {
+        if (!file.isFile) return emptyList()
+        val text = runCatching { file.readText() }.getOrElse { return emptyList() }
+        val out = ArrayList<HandledCommandRecord>()
+        for (line in text.lineSequence()) {
+            val parts = line.split('\t')
+            if (parts.size != 5) continue
+            val kind = when (parts[0]) {
+                "nonce" -> HandledCommandKind.NONCE
+                "idem" -> HandledCommandKind.IDEM
+                else -> continue
+            }
+            val expires = parts[4].toLongOrNull() ?: continue
+            val digest = if (parts[3] == "-") null else parts[3]
+            out += HandledCommandRecord(kind, parts[1], parts[2], digest, expires)
+        }
+        return out
+    }
+
+    override fun saveRecords(records: List<HandledCommandRecord>) {
+        val sb = StringBuilder()
+        for (r in records) {
+            sb.append(r.kind.name.lowercase()).append('\t')
+                .append(r.keyId).append('\t')
+                .append(r.id).append('\t')
+                .append(r.fingerprintDigest ?: "-").append('\t')
+                .append(r.expiresAtWallMs).append('\n')
+        }
+        val tmp = File(file.absolutePath + ".tmp")
+        tmp.writeText(sb.toString())
+        if (!tmp.renameTo(file)) throw IllegalStateException("ledger rename failed")
     }
 }

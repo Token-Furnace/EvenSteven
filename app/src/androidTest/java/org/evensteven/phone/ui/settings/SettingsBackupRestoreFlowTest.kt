@@ -19,6 +19,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.ring.AccountRingSettings
+import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingTone
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +46,8 @@ class SettingsBackupRestoreFlowTest {
     private lateinit var target: File
     private val fakeKey = "tskey-auth-FAKEFAKE-fakefakefake"
     private val fakePass = "FAKE-line-password-1234"
+    private val ringKey = RingAccountKeys.sip("flow-line")
+    private val ring = AccountRingSettings(tone = RingTone.Preinstalled("content://media/internal/audio/media/7"), vibrate = true)
     private val phrase = "correct horse battery staple 42"
 
     private class FakePicker(var uri: Uri?) : ActivityResultRegistry() {
@@ -69,6 +74,8 @@ class SettingsBackupRestoreFlowTest {
             SipAccount(id = "flow-line", displayName = "Flow Test", username = "1000", password = fakePass, domain = "pbx.example.invalid", enabled = false)
         )
         app.sipAccountRepository.setTailscaleAuthKey(fakeKey)
+        app.sipAccountRepository.setVoipMsDid("flow-line", "9025550100")
+        app.ringSettingsRepository.set(ringKey, ring)
         app.settingsRepository.setThemeMode(ThemeMode.DARK)
         app.settingsRepository.setEmbeddedTailscaleConfig("flow-host", "https://headscale.example.invalid")
     }
@@ -76,6 +83,8 @@ class SettingsBackupRestoreFlowTest {
     private fun wipe() {
         app.sipAccountRepository.deleteAccount("flow-line")
         app.sipAccountRepository.setTailscaleAuthKey("")
+        app.sipAccountRepository.setVoipMsDid("flow-line", null)
+        app.ringSettingsRepository.reset(ringKey)
         app.settingsRepository.setThemeMode(ThemeMode.LIGHT)
         app.settingsRepository.setEmbeddedTailscaleConfig("evensteven", "")
     }
@@ -136,6 +145,8 @@ class SettingsBackupRestoreFlowTest {
         assertEquals(fakePass, line?.password)
         assertEquals("pbx.example.invalid", line?.domain)
         assertEquals(fakeKey, app.sipAccountRepository.getTailscaleAuthKey())
+        assertEquals("9025550100", app.sipAccountRepository.getVoipMsDid("flow-line"))
+        assertEquals(ring, app.ringSettingsRepository.get(ringKey))
         assertEquals(ThemeMode.DARK, app.settingsRepository.current.themeMode)
         assertEquals("flow-host", app.settingsRepository.current.embeddedTailscaleHostname)
         assertEquals("https://headscale.example.invalid", app.settingsRepository.current.embeddedTailscaleControlUrl)

@@ -43,7 +43,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Test tags for the backup and restore flows (issue #22). */
+/** Test tags for the backup and restore flows (issue #783). */
 object BackupTags {
     const val BACKUP_ROW = "backup_row"
     const val RESTORE_ROW = "restore_row"
@@ -91,14 +91,20 @@ class BackupRestoreController internal constructor(
 ) {
     private var stage by mutableStateOf<Stage>(Stage.Idle)
     private var pendingPassphrase: CharArray? = null
+    private var saveRequested = false
 
     fun startBackup() { stage = Stage.AskBackup }
     fun startRestore() { stage = Stage.Idle; launchOpen() }
 
     internal fun onSaveTarget(uri: Uri?) {
         val pass = pendingPassphrase
+        val requested = saveRequested
         pendingPassphrase = null
+        saveRequested = false
         if (uri == null) { stage = Stage.Idle; return }
+        // The screen was rebuilt while the file picker was open: the passphrase is gone.
+        // Fail visibly instead of quietly writing a file without the passwords.
+        if (!requested) { stage = Stage.Failed(R.string.backup_failed); return }
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
@@ -163,11 +169,11 @@ class BackupRestoreController internal constructor(
                 onCancel = { stage = Stage.Idle },
                 onSave = { pass ->
                     pendingPassphrase = pass
-                    launchSave(suggestedName())
+                    saveRequested = true; launchSave(suggestedName())
                 },
                 onSaveWithoutPasswords = {
                     pendingPassphrase = null
-                    launchSave(suggestedName())
+                    saveRequested = true; launchSave(suggestedName())
                 },
             )
             is Stage.Saved -> MessageDialog(

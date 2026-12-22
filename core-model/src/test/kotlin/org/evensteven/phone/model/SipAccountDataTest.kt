@@ -90,6 +90,24 @@ class SipAccountDataTest {
         assertTrue(rendered.contains("turnRelayTransport=TLS"))
     }
 
+    // #750 Part B: SipAccount.videoEnabled defaults on (keep today's
+    // behavior) and is a non-secret field rendered verbatim in toString().
+    @Test
+    fun videoEnabledDefaultsTrueAndIsRenderedInToString() {
+        val account = SipAccount(
+            displayName = "Alice",
+            username = "alice",
+            password = "sentinel-sip-password",
+            domain = "example.com",
+        )
+        assertTrue(account.videoEnabled)
+        val enabledRendered = account.toString()
+        assertTrue(enabledRendered.contains("videoEnabled=true"))
+        assertFalse(enabledRendered.contains("sentinel-sip-password"))
+        val disabledRendered = account.copy(videoEnabled = false).toString()
+        assertTrue(disabledRendered.contains("videoEnabled=false"))
+    }
+
     @Test
     fun sanitize_stripsControlsQuotesAndTrims() {
         assertEquals("Bad Name", sanitizeCallerIdName("  Bad \"Name\"\u0007  "))

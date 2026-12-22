@@ -66,7 +66,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.R
+import org.evensteven.phone.lab.LabAudioPolicy
+import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.DeviceContact
@@ -233,6 +236,14 @@ fun DialpadSheet(
                 .padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // bg-tests (#489 A): the sheet lives in its own window; register
+            // its host on top of MainActivity's so seen/act can reach dialpad
+            // nodes while backgrounded. Unregisters on sheet dispose.
+            RegisterRemoteControlHost(
+                activityName = "org.evensteven.phone.ui.MainActivity",
+                activeTab = { "dialer" },
+                openDialogs = { listOf("dialpad_sheet") },
+            )
             // Unified SIM + SIP line-selector pill (selects a line; never dials).
             Box {
                 DialpadLineSelectorPill(
@@ -484,7 +495,11 @@ fun DialpadSheet(
                         skin = skin,
                         onKeyTap = { key ->
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            runCatching { toneGen?.startTone(dialToneConstant(key.tone), 90) }
+                            // #845 lab: no local tone may open a playback
+                            // device while a lab-fed call is active.
+                            if (LabAudioPolicy.localPlaybackAllowed(LabAudioRegistry.active.value != null)) {
+                                runCatching { toneGen?.startTone(dialToneConstant(key.tone), 90) }
+                            }
                             number = DialpadInput.appendDigit(number, key.digit)
                         },
                         onKeyLongPress = { key ->

@@ -1,10 +1,18 @@
 // Optional Google push transport (push goal slice 7, arch-core).
 //
-// This module is compiled and shipped ONLY when -PgooglePush is present
-// (settings.gradle.kts includes it under that guard; app/build.gradle.kts
-// depends on it under the same guard). The default/free build never sees
-// it, so no com.google.firebase / com.google.android.gms artifact can enter
-// the free APK. See docs/remote-api/google-push-research.md.
+// Switch semantics (#708) — identical value parsing in settings.gradle.kts
+// (module include) and app/build.gradle.kts (dependency + BuildConfig),
+// pinned by scripts/test_feature_flags.py and scripts/test_dep_guard.py:
+//   absent           = OFF  module not included; free build clean
+//   -PgooglePush     = ON   bare/empty value (documented opt-in preserved)
+//   -PgooglePush=true= ON   (=TRUE any case)
+//   -PgooglePush=false= OFF  same as absent (pre-#708 presence bug fixed)
+//   any other value = rejected at configuration before any project configures
+// settings.gradle.kts additionally rejects -PfdroidWithoutAmr=true together
+// with Google ON before building (F-Droid forbids bundled Firebase/GMS).
+// The default/free build never sees this module, so no
+// com.google.firebase / com.google.android.gms artifact can enter the free
+// APK. See docs/remote-api/google-push-research.md.
 //
 // No google-services plugin and no google-services.json: the Firebase
 // options are plain Gradle properties passed at build time (never
@@ -43,10 +51,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 }
 
 dependencies {
@@ -55,4 +59,10 @@ dependencies {
     implementation(project(":feature-push"))
     implementation(libs.firebase.messaging)
     testImplementation(libs.junit)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
 }

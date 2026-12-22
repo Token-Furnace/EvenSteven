@@ -8,6 +8,7 @@ import android.os.Process
 import android.telecom.PhoneAccountHandle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.SimLineDescriptor
@@ -67,6 +68,22 @@ class SimRepository(context: Context) {
         refreshSims()
     }
 
+    /** Settings backup (#783): the user's own SIM names. Keys contain the SIM handle id, so only for protected files. */
+    fun exportCustomNames(): JSONObject = JSONObject().also { out ->
+        prefs.all.forEach { (key, value) -> if (key.startsWith(NAME_PREFIX) && value is String) out.put(key, value) }
+    }
+
+    /** True when every entry of [names] is usable; used to validate before any write. */
+    fun canRestoreCustomNames(names: JSONObject): Boolean =
+        names.keys().asSequence().all { it.startsWith(NAME_PREFIX) && names.opt(it) is String }
+
+    fun restoreCustomNames(names: JSONObject) {
+        val edit = prefs.edit().clear()
+        names.keys().forEach { edit.putString(it, names.getString(it)) }
+        edit.commit()
+        refreshSims()
+    }
+
     fun revalidateHandle(selected: SimInventory, id: CallLineId.Sim): PhoneAccountHandle? =
         selected.bindings.singleOrNull { it.descriptor.id == id }
             ?.revalidate { refreshSims().bindings }
@@ -116,9 +133,9 @@ class SimRepository(context: Context) {
         return null to label.ifBlank { "SIM" }
     }
 
-    private fun customNameKey(id: CallLineId.Sim) = "sim_name_${id.storageKey}"
+    private fun customNameKey(id: CallLineId.Sim) = NAME_PREFIX + id.storageKey
 
-    private fun legacyCustomNameKey(legacy: CallLineId.LegacySim) = "sim_name_${legacy.storageKey}"
+    private fun legacyCustomNameKey(legacy: CallLineId.LegacySim) = NAME_PREFIX + legacy.storageKey
 
     private fun legacyCustomName(legacy: CallLineId.LegacySim): String =
         prefs.getString(legacyCustomNameKey(legacy), "").orEmpty()
@@ -142,5 +159,9 @@ class SimRepository(context: Context) {
             .remove(legacyCustomNameKey(legacy))
             .apply()
         return legacyName
+    }
+
+    private companion object {
+        const val NAME_PREFIX = "sim_name_"
     }
 }

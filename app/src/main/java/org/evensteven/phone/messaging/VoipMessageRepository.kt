@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +38,18 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val _messagesVersion = MutableStateFlow(0L)
     val messagesVersion: StateFlow<Long> = _messagesVersion.asStateFlow()
 
+    /**
+     * NETLOSS-5: engine callbacks and the row insert race (the engine can
+     * emit a terminal state before the coordinator has persisted the row).
+     * A status for an unknown id is held here and applied when the row
+     * arrives; [statusLock] makes "query then hold" atomic with
+     * "insert then consume".
+     */
+    private val statusLock = Any()
+    private val pendingStatusUpdates = HashMap<String, Pair<VoipMessageStatus, String>>()
+
     init {
+        reconcileInterruptedSipSends()
         refreshConversations()
     }
 
@@ -96,6 +108,73 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) {
+        // read -> decide -> write stays inside one lock: two concurrent
+        // terminal callbacks for the same id must not both act on the same
+        // pre-write row and let the last write win (first terminal wins).
+        val changed = synchronized(statusLock) {
+            val row = getMessage(messageId)
+            if (row == null) {
+                // A late FAILED (or any status) callback for an untracked id
+                // must not vanish silently: hold it for the row insert and
+                // record the category. Category/status only - no content.
+                // Only terminal values are held (a non-terminal one would just
+                // rewrite the SENDING row the insert creates anyway), the
+                // first held terminal wins, and the hold is bounded: at the
+                // cap newer holds are dropped, never silently.
+                if (status == VoipMessageStatus.SENDING ||
+                    status == VoipMessageStatus.QUEUED ||
+                    status == VoipMessageStatus.RECEIVED
+                ) {
+                    Log.w(TAG, "message status ignored category=unknown_message status=$status")
+                } else if (pendingStatusUpdates.size >= MAX_PENDING_STATUS_UPDATES) {
+                    Log.w(TAG, "message status dropped category=unknown_message status=$status")
+                } else {
+                    pendingStatusUpdates.putIfAbsent(messageId, status to errorDetail)
+                    Log.w(TAG, "message status held category=unknown_message status=$status")
+                }
+                false
+            } else {
+                val next = nextStatusUpdate(row, status, errorDetail)
+                if (next == null) {
+                    Log.w(TAG, "message status update ignored current=${row.status} incoming=$status")
+                    false
+                } else {
+                    writeStatusLocked(messageId, next.first, next.second)
+                    true
+                }
+            }
+        }
+        if (changed) refreshConversations()
+    }
+
+    /**
+     * The honest next status for [row], or null when the event changes
+     * nothing. SIP MESSAGE rows follow [SipMessageOutcomePolicy]: a 2xx is
+     * only SENT (server acceptance), a final error is FAILED, no verdict is
+     * UNKNOWN, and a settled outcome is never overwritten. Other transports
+     * keep their own reconciliation (ProviderMessageSync / carrier reports).
+     */
+    private fun nextStatusUpdate(
+        row: VoipMessage,
+        status: VoipMessageStatus,
+        errorDetail: String
+    ): Pair<VoipMessageStatus, String>? {
+        if (row.transport != VoipMessageTransport.SIP_SIMPLE) return status to errorDetail
+        val outcome = when (status) {
+            VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED ->
+                SipMessageOutcomePolicy.Outcome.Accepted
+            VoipMessageStatus.FAILED ->
+                SipMessageOutcomePolicy.Outcome.Failed(errorDetail)
+            VoipMessageStatus.UNKNOWN ->
+                SipMessageOutcomePolicy.Outcome.NotConfirmed
+            else -> return null
+        }
+        val update = SipMessageOutcomePolicy.decide(row.status, outcome) ?: return null
+        return update.status to update.errorDetail
+    }
+
+    /** Row write; the caller holds [statusLock]. */
+    private fun writeStatusLocked(messageId: String, status: VoipMessageStatus, errorDetail: String) {
         val values = ContentValues().apply {
             put("status", status.name)
             put("error_detail", errorDetail)
@@ -106,7 +185,47 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             "id = ?",
             arrayOf(messageId)
         )
-        refreshConversations()
+    }
+
+    /**
+     * NETLOSS-5: a QUEUED/SENDING SIP MESSAGE row at process start can never
+     * receive its engine callback - the engine and its listeners died with
+     * the previous process. The outcome is unknown (the message may already
+     * have reached the server), so it becomes UNKNOWN ("Not confirmed"):
+     * never SENT, never FAILED (never offered for resend). Provider
+     * transports own their own reconciliation and are untouched.
+     */
+    private fun reconcileInterruptedSipSends() {
+        val db = dbHelper.writableDatabase
+        val interrupted = mutableListOf<Pair<String, VoipMessageStatus>>()
+        db.rawQuery(
+            "SELECT id, status FROM $TABLE_MESSAGES WHERE transport = ? AND status IN (?, ?)",
+            arrayOf(
+                VoipMessageTransport.SIP_SIMPLE.name,
+                VoipMessageStatus.QUEUED.name,
+                VoipMessageStatus.SENDING.name
+            )
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val status = runCatching { VoipMessageStatus.valueOf(cursor.getString(1)) }
+                    .getOrNull()
+                if (status != null) interrupted += cursor.getString(0) to status
+            }
+        }
+        for ((id, status) in interrupted) {
+            val update = SipMessageOutcomePolicy.decide(
+                status,
+                SipMessageOutcomePolicy.Outcome.NotConfirmed
+            ) ?: continue
+            val values = ContentValues().apply {
+                put("status", update.status.name)
+                put("error_detail", update.errorDetail)
+            }
+            db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(id))
+        }
+        if (interrupted.isNotEmpty()) {
+            Log.w(TAG, "reconciled interrupted SIP sends count=${interrupted.size} to ${VoipMessageStatus.UNKNOWN.name}")
+        }
     }
 
     override fun markThreadRead(threadKey: String) {
@@ -198,7 +317,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * thread per (accountId, user@domain) so sent and received messages always stay together.
      */
     override fun migrateThreadsForAccountDomain(accountId: String, accountDomain: String) {
-        val cleanDomain = accountDomain.trim().lowercase().substringBefore(':')
+        val cleanDomain = VoipMessageThreading.domainWithoutPort(accountDomain.trim().lowercase())
         if (accountId.isBlank() || cleanDomain.isEmpty()) return
         val db = dbHelper.writableDatabase
         val updates = mutableListOf<Triple<String, String, String>>()
@@ -363,19 +482,26 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private fun insertOrReplace(msg: VoipMessage) {
         val values = toContentValues(VoipMessageRecordMapper.toRecord(msg))
-        val db = dbHelper.writableDatabase
-        // #609: the insert-order tiebreak sorts by rowid, so a same-id
-        // redelivery must keep the row's original rowid. REPLACE deletes and
-        // re-inserts (fresh rowid, message jumps to the newest tie), so update
-        // the existing row in place first and insert only when absent.
-        if (db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(msg.id)) == 0) {
-            db.insertWithOnConflict(
-                TABLE_MESSAGES,
-                null,
-                values,
-                SQLiteDatabase.CONFLICT_REPLACE
-            )
+        // NETLOSS-5: consume a status held before the row existed, in the
+        // same lock that updateStatus uses for "query then hold", so a
+        // terminal engine event can never be stranded between the two.
+        val held = synchronized(statusLock) {
+            val db = dbHelper.writableDatabase
+            // #609: the insert-order tiebreak sorts by rowid, so a same-id
+            // redelivery must keep the row's original rowid. REPLACE deletes and
+            // re-inserts (fresh rowid, message jumps to the newest tie), so update
+            // the existing row in place first and insert only when absent.
+            if (db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(msg.id)) == 0) {
+                db.insertWithOnConflict(
+                    TABLE_MESSAGES,
+                    null,
+                    values,
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+            pendingStatusUpdates.remove(msg.id)
         }
+        if (held != null) updateStatus(msg.id, held.first, held.second)
     }
 
     private fun toContentValues(record: Map<String, Any?>): ContentValues {
@@ -446,10 +572,14 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     companion object {
+        private const val TAG = "EvenStevenMessages"
         private const val DB_NAME = "evensteven_voip_messages.db"
         private const val DB_VERSION = 1
         private const val TABLE_MESSAGES = "voip_messages"
         private const val TABLE_CONVERSATION_SEQ = "merged_conv_seq"
+
+        /** Early engine callbacks held for a row insert; bounded on purpose. */
+        private const val MAX_PENDING_STATUS_UPDATES = 64
 
         // #609 merged ordering (conversations): one persisted unified seq
         // per (source, source_id) last-message identity. `seq`

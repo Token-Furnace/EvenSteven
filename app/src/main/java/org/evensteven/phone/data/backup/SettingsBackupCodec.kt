@@ -18,7 +18,7 @@ enum class BackupFailure { NOT_A_BACKUP, DAMAGED, NEWER_VERSION, PASSPHRASE_REQU
 class BackupException(val failure: BackupFailure) : Exception(failure.name)
 
 /**
- * Backup file envelope (issue #22). Platform crypto only, no hand-written primitives:
+ * Backup file envelope (issue #783). Platform crypto only, no hand-written primitives:
  * key = PBKDF2-HMAC-SHA256 (600,000 iterations, 16-byte random salt) -> AES-256-GCM
  * (12-byte random nonce, 128-bit tag). The header fields are bound as GCM associated
  * data, so changing the version, salt or iteration count fails authentication.

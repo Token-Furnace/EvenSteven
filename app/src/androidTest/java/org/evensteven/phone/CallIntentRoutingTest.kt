@@ -8,6 +8,7 @@ import android.telecom.TelecomManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.ui.CallIntentActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -87,7 +88,7 @@ class CallIntentRoutingTest {
             ActivityScenario.launch<CallIntentActivity>(intent).use { }
 
             val deadline = System.nanoTime() + 5_000_000_000L
-            var error: String? = app.callCoordinator.lastStrictError.value
+            var error: UnifiedCallCoordinator.StrictErrorState? = app.callCoordinator.lastStrictError.value
             while (error == null && System.nanoTime() < deadline) {
                 Thread.sleep(100)
                 error = app.callCoordinator.lastStrictError.value
@@ -95,7 +96,7 @@ class CallIntentRoutingTest {
             assertEquals(
                 "wrong-package explicit handle must surface the strict SIM-unavailable error",
                 expected,
-                error
+                error?.message
             )
             assertNull(
                 "wrong-package explicit handle must place nothing",
