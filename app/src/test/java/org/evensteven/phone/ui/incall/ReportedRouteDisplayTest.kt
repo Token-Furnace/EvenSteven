@@ -944,6 +944,74 @@ class ReportedRouteDisplayTest {
     }
 
     @Test
+    fun `unavailable with actual on another route marks switch failed both directions`() {
+        // #831 acceptance 1.2: the user must see the switch did not take
+        // (Android demonstrably still on a different route than wanted).
+        val toEarpiece = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = AudioRoute.BLUETOOTH,
+            actualAgeMs = 0L,
+            engineReportUnavailable = true
+        )
+        assertTrue(toEarpiece.switchFailed)
+        assertTrue(toEarpiece.pending)
+
+        val toBluetooth = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            actualAgeMs = 0L,
+            engineReportUnavailable = true
+        )
+        assertTrue(toBluetooth.switchFailed)
+    }
+
+    @Test
+    fun `switch failed stays false when actual matches or nothing is unavailable`() {
+        val settled = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = AudioRoute.BLUETOOTH,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = AudioRoute.BLUETOOTH,
+            actualAgeMs = 0L,
+            engineReportUnavailable = true
+        )
+        assertFalse(settled.switchFailed)
+
+        val noActual = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = null,
+            actualCapture = null,
+            actualAgeMs = 0L,
+            engineReportUnavailable = true
+        )
+        assertFalse(noActual.switchFailed)
+
+        val confirmedMismatch = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = AudioRoute.BLUETOOTH,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = AudioRoute.BLUETOOTH,
+            actualAgeMs = 0L
+        )
+        assertFalse(confirmedMismatch.switchFailed)
+    }
+
+    @Test
     fun `fresh confirmed newer than pre-switch actual within grace wins`() {
         val display = reportedRouteDisplay(
             requested = AudioRoute.EARPIECE,

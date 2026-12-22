@@ -124,7 +124,9 @@ class BluetoothPreselectWiringTest {
         )
         assertTrue(
             "pre-invite assert must be skipped for lab-configured accounts",
-            makeCallFn.contains("if (LabAudioRegistry.configFor(accountId) == null) {\n            preselectCommDeviceForDial()")
+            makeCallFn.contains(
+                "val assertedForDial = LabAudioRegistry.configFor(accountId) == null &&\n            preselectCommDeviceForDial()"
+            )
         )
         assertBefore(
             preselectFn,

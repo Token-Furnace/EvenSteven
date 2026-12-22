@@ -126,6 +126,12 @@ class BluetoothEarpieceSwitchWiringTest {
             "every real clear must spend one episode attempt",
             releaseFn.contains("bluetoothReleaseAttemptsByKey[key] = attemptsInEpisode + 1")
         )
+        assertTrue(
+            "a window-suppressed clear must arm its own timer retry (acceptance 1.2)",
+            releaseFn.contains("shouldScheduleReleaseRetry(") &&
+                releaseFn.contains("bluetoothReleaseRetryByKey[key] = task") &&
+                releaseFn.contains("mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS)")
+        )
     }
 
     @Test

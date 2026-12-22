@@ -186,6 +186,31 @@ object BluetoothAudioRoutePolicy {
         attemptsInEpisode >= MAX_RELEASE_CLEAR_ATTEMPTS_PER_EPISODE
 
     /**
+     * #831 acceptance 1.2: whether a suppressed release-clear should arm
+     * its own timer retry. Only a window suppression arms a retry (the
+     * budget-exhausted case is terminal for the episode), and never two
+     * timers for the same call — the retry is engine-triggered, not
+     * left to chance echoes.
+     */
+    fun shouldScheduleReleaseRetry(
+        suppressedByWindow: Boolean,
+        budgetExhausted: Boolean,
+        retryAlreadyScheduled: Boolean
+    ): Boolean = suppressedByWindow && !budgetExhausted && !retryAlreadyScheduled
+
+    /**
+     * #831 defect 3: whether the pre-INVITE dial assert should run:
+     * permission granted, comm device not already Bluetooth, and an
+     * SCO/BLE comm device available to assert. Pure decision; the
+     * engine performs the platform calls behind it.
+     */
+    fun shouldAssertBluetoothCommDeviceForDial(
+        permissionGranted: Boolean,
+        commDeviceIsBluetooth: Boolean,
+        scoDeviceAvailable: Boolean
+    ): Boolean = permissionGranted && !commDeviceIsBluetooth && scoDeviceAvailable
+
+    /**
      * Honest confirmation: a Bluetooth request is matched only while Android's
      * communication device is Bluetooth, a non-Bluetooth request only while it
      * is not. This is the observable half of "no matched log unless the route

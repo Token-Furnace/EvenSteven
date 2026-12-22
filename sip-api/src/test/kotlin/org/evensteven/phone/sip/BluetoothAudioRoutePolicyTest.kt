@@ -219,6 +219,59 @@ class BluetoothAudioRoutePolicyTest {
     }
 
     @Test
+    fun shouldScheduleReleaseRetry_onlyWindowSuppressedWithinBudget() {
+        // #831 acceptance 1.2: the retry is timer-triggered, but only a
+        // window suppression (still settling) arms one — never when the
+        // episode budget is already spent, never twice for one call.
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
+                suppressedByWindow = true, budgetExhausted = false, retryAlreadyScheduled = false
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
+                suppressedByWindow = true, budgetExhausted = true, retryAlreadyScheduled = false
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
+                suppressedByWindow = true, budgetExhausted = false, retryAlreadyScheduled = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
+                suppressedByWindow = false, budgetExhausted = false, retryAlreadyScheduled = false
+            )
+        )
+    }
+
+    @Test
+    fun shouldAssertBluetoothCommDeviceForDial_table() {
+        // #831 defect 3: assert at dial only with permission, comm not
+        // already Bluetooth, and an SCO/BLE comm device available.
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
+                permissionGranted = true, commDeviceIsBluetooth = false, scoDeviceAvailable = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
+                permissionGranted = false, commDeviceIsBluetooth = false, scoDeviceAvailable = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
+                permissionGranted = true, commDeviceIsBluetooth = true, scoDeviceAvailable = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
+                permissionGranted = true, commDeviceIsBluetooth = false, scoDeviceAvailable = false
+            )
+        )
+    }
+
+    @Test
     fun shouldNotifyAudioRouteChanged_preserves576Semantics() {
         assertTrue(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.RELEASED))
         assertFalse(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.STUCK))

@@ -312,6 +312,11 @@ class LinphoneEngine(
     // apply (in setBluetoothCycle), on a completed release, at call end.
     private val bluetoothReleaseAttemptsByKey = HashMap<String, Int>()
 
+    // #831 acceptance 1.2: at most one pending autonomous release retry
+    // per call key, armed when a clear is window-suppressed. Cancelled
+    // on any real attempt, on episode rearm, and at call end.
+    private val bluetoothReleaseRetryByKey = HashMap<String, Runnable>()
+
     // Issue #46 terminal-close state. Set LAST in shutdown() (after the
     // listener is removed and the core stopped) so call-end callbacks
     // emitted synchronously by terminateAllCalls still flow through
@@ -1555,9 +1560,8 @@ class LinphoneEngine(
         // it. Skipped for lab-configured accounts (file-mode calls
         // never touch soundcards); no-op when no SCO/BLE comm device
         // is available or permission is denied.
-        if (LabAudioRegistry.configFor(accountId) == null) {
+        val assertedForDial = LabAudioRegistry.configFor(accountId) == null &&
             preselectCommDeviceForDial()
-        }
         val key = UUID.randomUUID().toString()
         val call = invite.start(
             create = { core.inviteAddressWithParams(address, params) },
@@ -1586,6 +1590,12 @@ class LinphoneEngine(
             relayRequiredByKey.remove(key)
             relayFirstNonRelayAtMsByKey.remove(key)
             labAudioEnd(key)
+            // #831 defect 3 cleanup: a pre-INVITE comm-device assert that
+            // is not followed by a live call must not leave SCO asserted
+            // on an idle phone — release it like any non-Bluetooth leave.
+            if (assertedForDial) {
+                releaseBluetoothCommDeviceIfNeeded(AudioRoute.EARPIECE, key)
+            }
             log("Call failed: INVITE did not create a live call")
             return null
         }
@@ -2595,12 +2605,18 @@ class LinphoneEngine(
      * available, or BLUETOOTH_CONNECT is denied. Keyless by design:
      * no call object exists yet and no route cycle is touched.
      */
-    private fun preselectCommDeviceForDial() {
-        if (closedFlag || shutdownInProgress) return
-        if (!bluetoothConnectGrantedForReassert()) return
-        if (bluetoothCommDeviceActive()) return
-        if (!bluetoothScoDeviceAvailable()) return
+    private fun preselectCommDeviceForDial(): Boolean {
+        if (closedFlag || shutdownInProgress) return false
+        if (!BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
+                permissionGranted = bluetoothConnectGrantedForReassert(),
+                commDeviceIsBluetooth = bluetoothCommDeviceActive(),
+                scoDeviceAvailable = bluetoothScoDeviceAvailable()
+            )
+        ) {
+            return false
+        }
         reassertBluetoothCommunicationDevice()
+        return true
     }
 
     /** True when an SCO/BLE-headset communication device is available to assert. */
@@ -2829,6 +2845,7 @@ class LinphoneEngine(
         if (cycle == BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH && key != null) {
             bluetoothReleaseAttemptedAtByKey.remove(key)
             bluetoothReleaseAttemptsByKey.remove(key)
+            cancelBluetoothReleaseRetry(key)
         }
     }
 
@@ -3010,6 +3027,11 @@ class LinphoneEngine(
      * API 31+ (the parameter is @NonNull), which is why every release logged
      * `released=false` and the dead SCO stayed applied.
      */
+    /** Dequeues the pending autonomous release retry for [key], if any. */
+    private fun cancelBluetoothReleaseRetry(key: String) {
+        bluetoothReleaseRetryByKey.remove(key)?.let { mainHandler.removeCallbacks(it) }
+    }
+
     private fun releaseBluetoothCommDeviceIfNeeded(
         route: AudioRoute,
         key: String?
@@ -3020,6 +3042,7 @@ class LinphoneEngine(
             if (key != null) {
                 bluetoothReleaseAttemptedAtByKey.remove(key)
                 bluetoothReleaseAttemptsByKey.remove(key)
+                cancelBluetoothReleaseRetry(key)
             }
             return BluetoothAudioRoutePolicy.Release.NOT_NEEDED
         }
@@ -3031,14 +3054,39 @@ class LinphoneEngine(
         val nowMs = SystemClock.elapsedRealtime()
         val lastAttemptAt = key?.let { bluetoothReleaseAttemptedAtByKey[it] }
         val attemptsInEpisode = key?.let { bluetoothReleaseAttemptsByKey[it] } ?: 0
-        if (BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(lastAttemptAt, nowMs) ||
+        val suppressedByWindow =
+            BluetoothAudioRoutePolicy.shouldSuppressReleaseClear(lastAttemptAt, nowMs)
+        val budgetExhausted =
             BluetoothAudioRoutePolicy.releaseClearBudgetExhausted(attemptsInEpisode)
-        ) {
+        if (suppressedByWindow || budgetExhausted) {
             log("bluetooth comm device release skipped: recent attempt still settling")
             if (key != null) {
                 setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
+                // #831 acceptance 1.2: the retry is timer-triggered, not
+                // left to chance echoes — one delayed re-run of this
+                // release after the backoff window (budget-capped, so a
+                // wedged comm device still terminating in honest STUCK
+                // publishes instead of retrying forever).
+                if (BluetoothAudioRoutePolicy.shouldScheduleReleaseRetry(
+                        suppressedByWindow = suppressedByWindow,
+                        budgetExhausted = budgetExhausted,
+                        retryAlreadyScheduled = bluetoothReleaseRetryByKey.containsKey(key)
+                    )
+                ) {
+                    val task = Runnable {
+                        bluetoothReleaseRetryByKey.remove(key)
+                        if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] != null) {
+                            releaseBluetoothCommDeviceIfNeeded(route, key)
+                        }
+                    }
+                    bluetoothReleaseRetryByKey[key] = task
+                    mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.RELEASE_CLEAR_BACKOFF_MS)
+                }
             }
             return BluetoothAudioRoutePolicy.releaseOutcome(route, wasBluetooth, commDeviceStillBluetooth = true)
+        }
+        if (key != null) {
+            bluetoothReleaseRetryByKey.remove(key)?.let { mainHandler.removeCallbacks(it) }
         }
         if (key != null) {
             bluetoothReleaseAttemptedAtByKey[key] = nowMs
@@ -3399,6 +3447,7 @@ class LinphoneEngine(
         bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
         bluetoothReleaseAttemptedAtByKey.remove(key)
         bluetoothReleaseAttemptsByKey.remove(key)
+        cancelBluetoothReleaseRetry(key)
         if (!endedKeys.add(key)) return
         detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)
