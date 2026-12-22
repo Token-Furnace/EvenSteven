@@ -199,12 +199,19 @@ class UiBoundaryFakeProviderExercisesTest {
     }
 
     @Test
-    fun contactChanges_directoryStateIgnoresStaleGeneration() {
+    fun contactChanges_directoryStateIgnoresStaleGenerationWhileAuthorized() {
         val directory = ContactDirectoryState<DeviceContact>()
-        val stale = directory.onPermissionGranted()
+        val first = directory.onPermissionGranted()
+        directory.onContactsLoaded(first, listOf(FakeContactProvider().contact()))
+        assertEquals(1, directory.contacts.size)
+        // permission revoked, then re-granted: the new generation must gate out
+        // the stale in-flight load even though authorization is back.
         directory.onPermissionRevoked()
-        directory.onContactsLoaded(stale, listOf(FakeContactProvider().contact()))
+        val regranted = directory.onPermissionGranted()
+        directory.onContactsLoaded(first, listOf(FakeContactProvider().contact(name = "Stale")))
         assertTrue(directory.contacts.isEmpty())
+        directory.onContactsLoaded(regranted, listOf(FakeContactProvider().contact(name = "Fresh")))
+        assertEquals("Fresh", directory.contacts.single().name)
     }
 
     // ---------- 4. process recreation ----------
@@ -221,29 +228,33 @@ class UiBoundaryFakeProviderExercisesTest {
             selectedRecentKeys = setOf("rec-1"),
         )
         val store = FakeSavedStateStore()
-        // Bundle-saveable projection exactly as EvenStevenMainScreen keeps it:
-        // int tab index, booleans, strings, enum name, string set.
+        // Bundle-saveable projection exactly as EvenStevenMainScreen keeps it
+        // (MainActivity.kt rememberSaveable vars): int tab index, booleans,
+        // strings, enum name via Saver(name). Plain-remember fields
+        // (selectedRecentKeys MainActivity.kt:362, pendingLinePick :387) are
+        // deliberately lost on recreation and must restore empty/null.
         store.put("tab", state.tab.index)
         store.put("showDialpad", state.showDialpad)
         store.put("dialpadNumber", state.dialpadNumber)
         store.put("thread", state.activeMessageThreadKey)
         store.put("filter", state.recentsFilter.name)
-        store.put("selected", state.selectedRecentKeys.toTypedArray())
         val restored = MainNavigationState(
             tab = MainTab.fromIndex(store.get<Int>("tab") ?: MainNavigationDefaults.DEFAULT_TAB.index),
-            showDialpad = store.get<Boolean>("showDialpad") ?: false,
+            showDialpad = store.get<Boolean>("showDialpad")
+                ?: MainNavigationDefaults.initialShowDialpad(openDialpadOnStart = true, hasIncomingEvent = false),
             dialpadNumber = store.get<String>("dialpadNumber") ?: "",
             activeMessageThreadKey = store.get<String>("thread"),
             recentsFilter = runCatching { RecentsFilter.valueOf(store.get<String>("filter") ?: "") }
                 .getOrDefault(RecentsFilter.ALL),
-            selectedRecentKeys = (store.get<Array<String>>("selected") ?: emptyArray()).toSet(),
         )
         assertEquals(MainTab.MESSAGES, restored.tab)
         assertTrue(restored.showDialpad)
         assertEquals("+15550101", restored.dialpadNumber)
         assertEquals("thread-9", restored.activeMessageThreadKey)
         assertEquals(RecentsFilter.SIP, restored.recentsFilter)
-        assertEquals(setOf("rec-1"), restored.selectedRecentKeys)
+        // plain-remember fields are lost on recreation exactly like production
+        assertTrue(restored.selectedRecentKeys.isEmpty())
+        assertNull(restored.pendingLinePick)
         assertEquals(MainTab.RECENTS, MainTab.fromIndex(99))
     }
 

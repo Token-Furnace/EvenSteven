@@ -124,6 +124,75 @@ class UiModuleBoundary(unittest.TestCase):
         )
         self.assertNotEqual(uimod.problems(self.root), [])
 
+    def test_nested_resurrection_fails(self):
+        p = self.root / APP_UI / "MainActivity.kt"
+        text = p.read_text(encoding="utf-8")
+        marker = "private fun hasPermission("
+        p.write_text(
+            text.replace(
+                marker,
+                "object LegacyNavShim {\n    data class MainNavigationState(val tab: Int = 0)\n}\n\n" + marker,
+                1,
+            ),
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_indented_app_only_import_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainNavigationState.kt",
+            "import org.evensteven.phone.model.LineTransportKind",
+            "import org.evensteven.phone.model.LineTransportKind\n    import org.evensteven.phone.diagnostics.EvenStevenEvents",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_fully_qualified_engine_ref_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainNavigationState.kt",
+            "package org.evensteven.phone.ui",
+            "package org.evensteven.phone.ui\nprivate val engineFqn = org.evensteven.phone.sip.baresip.BaresipSipEngine::class.qualifiedName",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_res_dir_leak_fails(self):
+        (self.root / "ui/src/main/res/values").mkdir(parents=True)
+        (self.root / "ui/src/main/res/values/strings.xml").write_text(
+            "<resources><string name=\"sneaky\">x</string></resources>", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_manifest_permission_fails(self):
+        self.mutate(
+            "ui/src/main/AndroidManifest.xml",
+            "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" />",
+            "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><uses-permission android:name=\"android.permission.RECORD_AUDIO\" /></manifest>",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_dynamic_project_dep_fails(self):
+        self.mutate(
+            "ui/build.gradle.kts",
+            "api(project(\":core-model\"))",
+            'val sneaky = ":data"\n    implementation(project(sneaky))',
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_apply_from_injection_fails(self):
+        self.mutate(
+            "ui/build.gradle.kts",
+            "api(project(\":core-model\"))",
+            'api(project(":core-model"))\n    apply(from = "sneaky.gradle.kts")',
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_kotlin_root_resurrection_fails(self):
+        shim = self.root / "app/src/main/kotlin/org/evensteven/phone/ui/Shim.kt"
+        shim.parent.mkdir(parents=True, exist_ok=True)
+        shim.write_text(
+            "package org.evensteven.phone.ui\n\ndata class MainNavigationState(val tab: Int = 0)\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
     def test_missing_home_file_fails(self):
         (self.root / UI_HOME / "MainNavigationState.kt").unlink()
         self.assertNotEqual(uimod.problems(self.root), [])

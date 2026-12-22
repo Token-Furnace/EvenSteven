@@ -7,22 +7,25 @@ until those packages move down (docs/UI-SPLIT.md); this guard pins the
 module boundary so a screen slice cannot silently drag app couplings into
 :ui ahead of its prerequisite moves.
 
-Checks:
-  1. source purity: no import of app-only packages/symbols
-     (org.evensteven.phone.{diagnostics,service,remote,ring,sms,i18n},
-     org.evensteven.phone.R, org.evensteven.phone.EvenStevenApp,
-     org.evensteven.phone.BuildConfig) and no org.evensteven.* import
-     outside the allowlist {org.evensteven.phone.model, org.evensteven.phone.ui}
-     in ui/src/main/**/*.kt
-  2. SIP-SDK absence: no org.linphone/baresip/engine-module import or
-     project( in ui/**
-  3. build shape: ui/build.gradle.kts declares only project(":core-model")
-     among project() deps, no engine artifact
-  4. wiring: settings.gradle.kts includes :ui; app/build.gradle.kts
-     depends on :ui
-  5. anti-resurrection: the moved declarations are absent from
-     app/src/main/java/org/evensteven/phone/ui (the app-side ui package)
-  6. presence: each moved declaration exists in :ui
+Checks (hardened against adversarial bypass shapes: nested/indented
+resurrection, indented imports, fully-qualified engine references without
+imports, dynamic project()/apply(from:) dep injection, resource leaks,
+manifest content, app/src/main/kotlin resurrection):
+  1. source purity: no import (indented included) of app-only packages/
+     symbols and no org.evensteven.* import outside the allowlist
+     {org.evensteven.phone.model, org.evensteven.phone.ui} in ui/src/main/**/*.kt
+  2. SIP-SDK/engine absence: no linphone/baresip/engine-module import or
+     fully-qualified reference anywhere in ui/src/main/**/*.kt
+  3. no resources: ui/src/main/res must not exist (module stays resource-free)
+  4. manifest content: ui/src/main/AndroidManifest.xml must not declare
+     permissions/services/receivers/activities/providers
+  5. build shape: ui/build.gradle.kts declares only project(":core-model")
+     among project() deps (literal only), no apply(from:), no engine artifact
+  6. wiring: settings.gradle.kts includes :ui; app/build.gradle.kts
+     depends on :ui (uncommented implementation line)
+  7. anti-resurrection: the moved declarations are absent from app's ui
+     package (java and kotlin source roots, indented/nested included)
+  8. presence: each moved declaration exists in :ui
 
 Usage: python3 scripts/check_ui_module.py [--root ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -35,7 +38,8 @@ from pathlib import Path
 
 UI = Path("ui")
 UI_SRC = UI / "src/main/java"
-APP_UI = Path("app/src/main/java/org/evensteven/phone/ui")
+APP_UI_JAVA = Path("app/src/main/java/org/evensteven/phone/ui")
+APP_UI_KOTLIN = Path("app/src/main/kotlin/org/evensteven/phone/ui")
 
 ALLOWED_ORG = ("org.evensteven.phone.model", "org.evensteven.phone.ui")
 FORBIDDEN_APP_ONLY = (
@@ -51,7 +55,7 @@ FORBIDDEN_SYMBOLS = (
     "org.evensteven.phone.EvenStevenApp",
     "org.evensteven.phone.BuildConfig",
 )
-ENGINE_MARKERS = ("org.linphone", "baresip", "LinphoneEngine", "BaresipEngine")
+ENGINE_MARKERS = ("linphone", "baresip", "LinphoneEngine", "BaresipEngine")
 
 MOVED = {
     "MainNavigationState.kt": (
@@ -76,28 +80,26 @@ MOVED = {
     "contacts/ContactDirectoryState.kt": ("ContactDirectoryState",),
 }
 
-DECL = re.compile(r"(?m)^(?:public |internal |private )?(?:data |enum |sealed )?(?:class|interface|object) (\w+)")
+DECL_RE = re.compile(
+    r"(?m)^[ \t]*(?:public |internal |private )?(?:data |enum |sealed )?"
+    r"(?:class|interface|object) (\w+)\b")
 
 
 def kt_files(root):
     root = Path(root)
-    out = []
-    for base in (UI_SRC,):
-        d = root / base
-        if d.is_dir():
-            out += [p for p in d.rglob("*.kt")]
-    return out
+    d = root / UI_SRC
+    return [p for p in d.rglob("*.kt")] if d.is_dir() else []
 
 
 def problems(root):
     root = Path(root)
     out = []
 
-    # 1+2 source purity and SIP-SDK absence in ui/src/main
+    # 1+2 source purity and SIP-SDK absence in ui/src/main (indented imports)
     for p in kt_files(root):
         text = p.read_text(encoding="utf-8", errors="replace")
         rel = str(p.relative_to(root))
-        for m in re.finditer(r"(?m)^import (.+)$", text):
+        for m in re.finditer(r"(?m)^[ \t]*import (.+)$", text):
             imp = m.group(1).rstrip(";").strip()
             base = imp.split(" as ")[0].strip()
             if base.startswith(FORBIDDEN_APP_ONLY):
@@ -106,17 +108,25 @@ def problems(root):
                 out.append(f"{rel}: import of app-only symbol {base!r}")
             if base.startswith("org.evensteven.") and not base.startswith(ALLOWED_ORG):
                 out.append(f"{rel}: org.evensteven import outside allowlist {base!r}")
-            low = base.lower()
-            if any(marker.lower() in low for marker in ENGINE_MARKERS):
-                out.append(f"{rel}: SIP-SDK/engine import {base!r}")
-        if re.search(r"(?m)^import .*linphone", text, re.I) or "baresip" in text.lower():
-            if re.search(r"(?m)^import .*(linphone|baresip)", text, re.I):
-                out.append(f"{rel}: SIP-SDK import line")
+        low = text.lower()
         for marker in ENGINE_MARKERS:
-            if re.search(r"(?m)^import .*" + re.escape(marker), text):
-                out.append(f"{rel}: SIP-SDK import {marker}")
+            if marker.lower() in low:
+                out.append(f"{rel}: SIP-SDK/engine reference {marker!r}")
 
-    # 3 build shape
+    # 3 no resources
+    res = root / UI / "src/main/res"
+    if res.is_dir():
+        out.append("ui/src/main/res exists: :ui must stay resource-free")
+
+    # 4 manifest content
+    manifest = root / UI / "src/main/AndroidManifest.xml"
+    if manifest.is_file():
+        mtext = manifest.read_text(encoding="utf-8", errors="replace")
+        for tag in ("uses-permission", "<service", "<receiver", "<activity", "<provider", "<application"):
+            if tag in mtext:
+                out.append(f"ui/src/main/AndroidManifest.xml declares {tag}")
+
+    # 5 build shape
     build = root / UI / "build.gradle.kts"
     if not build.is_file():
         out.append("missing ui/build.gradle.kts")
@@ -126,10 +136,14 @@ def problems(root):
         for pr in projects:
             if pr != ":core-model":
                 out.append(f"ui/build.gradle.kts: project dep outside allowlist {pr}")
+        if re.search(r"project\(\s*[A-Za-z_$]", btext):
+            out.append("ui/build.gradle.kts: dynamic project() dep")
+        if re.search(r"(?m)^[ \t]*apply\s*\(", btext):
+            out.append("ui/build.gradle.kts: apply(from:) dep injection")
         if re.search(r"linphone|baresip", btext, re.I):
             out.append("ui/build.gradle.kts: engine artifact declared")
 
-    # 4 wiring
+    # 6 wiring
     settings = root / "settings.gradle.kts"
     stext = settings.read_text(encoding="utf-8") if settings.is_file() else ""
     if not re.search(r'(?m)^[ \t]*include\([^)]*":ui"', stext):
@@ -139,19 +153,24 @@ def problems(root):
     if not re.search(r'(?m)^[ \t]*implementation\(project\(":ui"\)\)', atext):
         out.append("app/build.gradle.kts: :ui dependency missing")
 
-    # 5 anti-resurrection in app's ui package
-    appui = root / APP_UI
-    resurrect = []
-    if appui.is_dir():
-        for p in appui.rglob("*.kt"):
-            text = p.read_text(encoding="utf-8", errors="replace")
-            for names in MOVED.values():
-                for name in names:
-                    if re.search(r"(?m)^(?:public |internal |private )?(?:data |enum |sealed )?(?:class|interface|object) " + re.escape(name) + r"\b", text):
-                        resurrect.append(f"{p.relative_to(root)}: moved declaration {name!r} resurrected")
-    out += resurrect[:20]
+    # 7 anti-resurrection in app's ui package (java + kotlin roots, nested)
+    for appui in (root / APP_UI_JAVA, root / APP_UI_KOTLIN):
+        resurrect = []
+        if appui.is_dir():
+            for p in appui.rglob("*.kt"):
+                text = p.read_text(encoding="utf-8", errors="replace")
+                for names in MOVED.values():
+                    for name in names:
+                        if re.search(
+                            r"(?m)^[ \t]*(?:public |internal |private )?(?:data |enum |sealed )?"
+                            r"(?:class|interface|object) " + re.escape(name) + r"\b",
+                            text,
+                        ):
+                            resurrect.append(
+                                f"{p.relative_to(root)}: moved declaration {name!r} resurrected")
+        out += resurrect[:20]
 
-    # 6 presence in :ui
+    # 8 presence in :ui
     home = root / UI / "src/main/java/org/evensteven/phone/ui"
     for fname, names in MOVED.items():
         path = home / fname
