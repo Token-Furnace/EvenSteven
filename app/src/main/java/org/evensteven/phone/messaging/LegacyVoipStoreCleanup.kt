@@ -33,20 +33,22 @@ internal object LegacyVoipStoreCleanup {
     }
 
     fun wipe(db: File, media: File): Int {
+        // No legacy database: provider_media holds the new store's pictures.
+        if (!db.exists()) return 0
         var removed = 0
-        for (file in listOf(
-            db,
-            File(db.path + "-wal"),
-            File(db.path + "-shm"),
-            File(db.path + "-journal"),
-        )) {
-            if (file.exists() && file.delete()) removed++
-        }
         if (media.isDirectory) {
             media.listFiles().orEmpty().forEach { child ->
                 if (child.deleteRecursively()) removed++
             }
             if (media.listFiles().isNullOrEmpty()) media.delete()
+        }
+        for (file in listOf(
+            File(db.path + "-wal"),
+            File(db.path + "-shm"),
+            File(db.path + "-journal"),
+            db, // last, so an interrupted cleanup runs again
+        )) {
+            if (file.exists() && file.delete()) removed++
         }
         return removed
     }
