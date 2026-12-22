@@ -559,6 +559,14 @@ dependencies {
     // #851 event-log foundation: encrypted Room/SQLCipher storage shared by
     // every lane. Foundation only in this slice - no producer is wired yet.
     implementation(project(":eventlog"))
+    // #851 step 3 (store A): call history opens its own SQLCipher database
+    // through the same key-management mechanism the :eventlog foundation
+    // provides; the native core comes from this one dependency.
+    implementation(libs.sqlcipher.android)
+    // sqlcipher-android declares androidx.sqlite at runtime scope only; its
+    // SQLiteOpenHelper/SQLiteDatabase implement those supertypes, so the
+    // compile classpath needs it explicitly (2.7.0 = what Room 2.8.5 uses).
+    implementation(libs.androidx.sqlite)
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
     implementation(project(":screening-core"))
