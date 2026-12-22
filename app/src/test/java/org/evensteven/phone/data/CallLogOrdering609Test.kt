@@ -337,7 +337,7 @@ class CallLogOrdering609Test {
         assertTrue(source.contains("assignMergedCallSeqs(encounter)"))
         assertTrue(source.contains("sortMergedCallRecords(encounter, seqs)"))
         assertTrue(!source.contains(".sortedByDescending { it.timestampMs }"))
-        assertTrue(source.contains("private const val DB_VERSION = 5"))
+        assertTrue(source.contains("private const val DB_VERSION = 6"))
         assertTrue(source.contains("merged_call_seq"))
         assertTrue(source.contains("3 to listOf(MERGED_CALL_SEQ_SCHEMA)"))
         assertTrue(

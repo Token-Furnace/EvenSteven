@@ -27,7 +27,7 @@ import org.evensteven.phone.screening.CountryGroup
 import org.evensteven.phone.screening.OneRingScamCodes
 
 /** What the picker edits. [countries] always holds ticked countries, so "everywhere" is all of them. */
-internal data class CountryChoice(
+data class CountryChoice(
     val countries: Set<String>,
     val blockScamCodes: Boolean,
     val scamCodeExceptions: Set<String>,
@@ -95,7 +95,7 @@ internal fun CountryPickerDialog(
                 TopAppBar(
                     title = { Text(stringResource(R.string.screening_countries_title)) },
                     navigationIcon = {
-                        IconButton(onClick = onDismiss) {
+                        IconButton(onClick = onDismiss, modifier = Modifier.testTag("country_picker_close")) {
                             Icon(Icons.Rounded.Close, stringResource(R.string.cancel))
                         }
                     },
@@ -116,8 +116,9 @@ internal fun CountryPickerDialog(
                 item(key = "presets") {
                     val presets = countryPresets(homeCountry)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        presets.forEach { preset ->
+                        presets.forEachIndexed { index, preset ->
                             FilterChip(
+                                modifier = Modifier.testTag("country_picker_preset_$index"),
                                 selected = choice.countries == preset,
                                 onClick = { choice = choice.copy(countries = preset) },
                                 label = {
@@ -127,6 +128,7 @@ internal fun CountryPickerDialog(
                         }
                         // Shows that the ticks below are the user's own; tapping it opens a place to start.
                         FilterChip(
+                            modifier = Modifier.testTag("country_picker_preset_custom"),
                             selected = choice.countries !in presets,
                             onClick = {
                                 query = ""
@@ -151,13 +153,19 @@ internal fun CountryPickerDialog(
                         onValueChange = { query = it },
                         label = { Text(stringResource(R.string.screening_countries_search)) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("country_picker_search"),
                     )
                     Row {
-                        TextButton(onClick = { tick(CallerCountry.all, true) }) {
+                        TextButton(
+                            onClick = { tick(CallerCountry.all, true) },
+                            modifier = Modifier.testTag("country_picker_select_all"),
+                        ) {
                             Text(stringResource(R.string.screening_countries_select_all))
                         }
-                        TextButton(onClick = { tick(CallerCountry.all, false) }) {
+                        TextButton(
+                            onClick = { tick(CallerCountry.all, false) },
+                            modifier = Modifier.testTag("country_picker_clear_all"),
+                        ) {
                             Text(stringResource(R.string.screening_countries_clear_all))
                         }
                     }
@@ -165,7 +173,7 @@ internal fun CountryPickerDialog(
                 if (query.isNotBlank()) {
                     val found = names.filterValues { it.contains(query.trim(), ignoreCase = true) }
                     items(found.keys.sortedBy { names[it] }, key = { "found_$it" }) { iso ->
-                        TickRow(names.getValue(iso), iso in choice.countries) { tick(setOf(iso), it) }
+                        TickRow(names.getValue(iso), iso in choice.countries, "country_picker_$iso") { tick(setOf(iso), it) }
                     }
                 } else {
                     CountryGroup.entries.forEach { group ->
@@ -181,7 +189,7 @@ internal fun CountryPickerDialog(
                         }
                         if (open) {
                             items(group.countries.sortedBy { names[it] }, key = { "country_$it" }) { iso ->
-                                TickRow(names.getValue(iso), iso in choice.countries, indent = true) {
+                                TickRow(names.getValue(iso), iso in choice.countries, "country_picker_$iso", indent = true) {
                                     tick(setOf(iso), it)
                                 }
                             }
@@ -200,7 +208,7 @@ internal fun CountryPickerDialog(
                 }
                 if (choice.blockScamCodes) {
                     items(OneRingScamCodes.all, key = { "scam_$it" }) { code ->
-                        TickRow("+1 $code", code !in choice.scamCodeExceptions, indent = true) { on ->
+                        TickRow("+1 $code", code !in choice.scamCodeExceptions, "country_picker_scam_$code", indent = true) { on ->
                             choice = choice.copy(
                                 scamCodeExceptions =
                                     if (on) choice.scamCodeExceptions - code else choice.scamCodeExceptions + code
@@ -225,7 +233,7 @@ private fun GroupRow(
     val name = regionName(group.unM49)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).triStateToggleable(state, role = Role.Checkbox) { onTick(state != ToggleableState.On) },
+            Modifier.weight(1f).testTag("country_picker_group_${group.name.lowercase()}").triStateToggleable(state, role = Role.Checkbox) { onTick(state != ToggleableState.On) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TriStateCheckbox(state, onClick = null, Modifier.padding(12.dp))
@@ -242,21 +250,21 @@ private fun GroupRow(
                 )
             }
         }
-        IconButton(onClick = onToggleOpen) {
+        IconButton(onClick = onToggleOpen, modifier = Modifier.testTag("country_picker_open_${group.name.lowercase()}")) {
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = name)
         }
     }
 }
 
 @Composable
-private fun TickRow(label: String, checked: Boolean, indent: Boolean = false, onChange: (Boolean) -> Unit) {
+private fun TickRow(label: String, checked: Boolean, tag: String, indent: Boolean = false, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
             .toggleable(checked, role = Role.Checkbox, onValueChange = onChange)
             .padding(start = if (indent) 32.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked, onCheckedChange = null, Modifier.padding(12.dp))
+        Checkbox(checked, onCheckedChange = null, Modifier.padding(12.dp).testTag("country_picker_tick_box"))
         Text(label)
     }
 }
