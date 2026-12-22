@@ -1119,7 +1119,7 @@
       ],
       "codePath": "DropdownMenuItem onClick { onSelectLine(sip.id) } → settingsRepository.setSelectedLine(id, markAsUserChosen = true)",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:250",
-      "dataSource": "lines.enabledSips (effectiveLabel, username, domain, registrationState.labelRes)",
+      "dataSource": "lines.enabledSips (effectiveLabel, username, domain) labeled via registrationStateLabelRes(sip.registrationState.labelKey)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:218",
       "enginePaths": {
         "baresip": "line selection only",

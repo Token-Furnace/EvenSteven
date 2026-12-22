@@ -489,7 +489,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:306",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:364",
       "dataSource": "SipMediaEncryption",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:3",
       "enginePaths": {
@@ -498,7 +498,7 @@
         "parity": "identical"
       },
       "conditions": "Read-only value with dropdown overlay; empty when mediaEncryption is null (requiresPolicyReview). Save disabled while null. Default NONE.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:7"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:49"
     },
     {
       "id": "sip_account_editor_media_encryption_menu",
@@ -2174,7 +2174,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:386",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:450",
       "dataSource": "SipAccount.mediaRelayPolicy",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt:36",
       "enginePaths": {
@@ -2183,7 +2183,7 @@
         "parity": "identical"
       },
       "conditions": "Read-only value with dropdown overlay; Issue #53. Naming a policy enables nothing by itself; engines admit or refuse fail-closed so Save is never gated on these fields.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:16"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:58"
     },
     {
       "id": "sip_account_editor_media_relay_policy_dropdown_trigger",
@@ -2205,9 +2205,9 @@
         "tap"
       ],
       "codePath": "Box clickable overlay over the read-only media relay field expands mediaRelayMenuExpanded; testTag sip_account_editor_media_relay_policy_dropdown_trigger",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:403",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:467",
       "dataSource": "local mediaRelayMenuExpanded + mediaRelayFieldLabel",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:385",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:171",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
@@ -2215,7 +2215,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Overlay Box over the read-only media relay OutlinedTextField; carries testTag sip_account_editor_media_relay_policy_dropdown_trigger.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:401"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:466"
     },
     {
       "id": "sip_account_editor_media_relay_policy_menu",
@@ -2237,16 +2237,16 @@
         "dismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:410",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:473",
       "dataSource": "MediaRelayPolicy.entries",
-      "dataRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:16",
+      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:58",
       "enginePaths": {
         "baresip": "selection may be refused by engine admission",
         "linphone": "selection may be refused by engine admission",
         "parity": "identical"
       },
       "conditions": "Expanded by tapping the field overlay trigger.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:409"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:473"
     },
     {
       "id": "sip_account_editor_media_relay_policy_option",
@@ -2267,16 +2267,16 @@
         "tap"
       ],
       "codePath": "DropdownMenuItem onClick { mediaRelayPolicy = policy; mediaRelayMenuExpanded = false }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:421",
-      "dataSource": "MediaRelayPolicy.entries + labelRes",
-      "dataRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:18",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:486",
+      "dataSource": "MediaRelayPolicy.entries + labelKey via mediaRelayPolicyLabelRes",
+      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:58",
       "enginePaths": {
         "baresip": "policy resolved into relay admission fail-closed",
         "linphone": "policy resolved into relay admission fail-closed",
         "parity": "identical"
       },
       "conditions": "One item per MediaRelayPolicy entry (OFF / RELAY_PREFERRED / RELAY_ONLY).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:413"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:486"
     },
     {
       "id": "sip_account_editor_turn_relay_section_title",
@@ -2518,10 +2518,10 @@
       "actions": [
         "tap"
       ],
-      "codePath": "FilterChip selected=turnRelayTransport == t onClick { turnRelayTransport = t } label=stringResource(t.labelRes)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:503",
-      "dataSource": "TurnRelayTransport.entries + labelRes",
-      "dataRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:26",
+      "codePath": "FilterChip selected=turnRelayTransport == t onClick { turnRelayTransport = t } label=stringResource(turnRelayTransportLabelRes(t.labelKey))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:568",
+      "dataSource": "TurnRelayTransport.entries + labelKey via turnRelayTransportLabelRes",
+      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:66",
       "enginePaths": {
         "baresip": "shared UI; TURN endpoint config",
         "linphone": "shared UI; TURN endpoint config",
@@ -2529,7 +2529,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "One chip per TurnRelayTransport entry (TLS/TCP/UDP).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:501"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:566"
     },
     {
       "id": "sip_account_editor_turn_relay_only_note",
