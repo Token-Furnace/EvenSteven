@@ -133,31 +133,28 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         val row = insertProviderRow(
             context, subscriptionId, address, body, Telephony.Sms.MESSAGE_TYPE_OUTBOX,
         )
-        row?.lastPathSegment?.toLongOrNull()?.let(inFlight::add)
+        val rowId = row?.lastPathSegment?.toLongOrNull()
+        rowId?.let(inFlight::add)
         cache = null; blockedCache = null
         // Strictly one at a time, in the order the user pressed Send.
         sendLock.lock()
-        val result = try {
-            sendNow(context, gate, subscriptionId, address, body, row)
+        var result: VoipMessageSendResult = VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN)
+        try {
+            result = sendNow(context, gate, subscriptionId, address, body, rowId)
         } finally {
             sendLock.unlock()
-        }
-        updateRow(context, row) {
-            put(
-                Telephony.Sms.TYPE,
-                if (result is VoipMessageSendResult.Dispatched) {
-                    Telephony.Sms.MESSAGE_TYPE_SENT
-                } else {
-                    Telephony.Sms.MESSAGE_TYPE_FAILED
-                },
-            )
-            // No answer from the radio: the text may have gone out, so it is
-            // shown as not confirmed and never offered for a blind resend.
-            if (result == VoipMessageSendResult.Failed("carrier_send_has_unknown")) {
-                put(Telephony.Sms.ERROR_CODE, ERROR_UNCONFIRMED)
+            // Reports that already arrived win. Without any answer the text may
+            // have gone out: shown as not confirmed, never offered for a blind
+            // resend. Later reports still correct the row ([SmsReportReceiver]).
+            rowId?.let {
+                SmsReports.of(context).settle(
+                    it,
+                    dispatched = result is VoipMessageSendResult.Dispatched,
+                    unknown = result == VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN),
+                )
+                inFlight.remove(it)
             }
         }
-        row?.lastPathSegment?.toLongOrNull()?.let(inFlight::remove)
         cache = null; blockedCache = null
         return result
     }
@@ -177,7 +174,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             }
         }.getOrNull() ?: false
         val removed = retryable && takenForRetry.add(id)
-        if (removed) runCatching { context.contentResolver.delete(uri, null, null) }
+        if (removed) {
+            SmsReports.of(context).forget(id)
+            runCatching { context.contentResolver.delete(uri, null, null) }
+        }
         cache = null; blockedCache = null
         return removed
     }
@@ -188,7 +188,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         subscriptionId: Int,
         address: String,
         body: String,
-        row: android.net.Uri?,
+        rowId: Long?,
     ): VoipMessageSendResult {
         val ref = SubscriptionRef(subscriptionId, slotIndexOf(context, subscriptionId))
         val dispatcherRef = AtomicReference<OutgoingSmsDispatcher?>(null)
@@ -197,26 +197,17 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         val parts = runCatching { manager.divideMessage(body) }.getOrNull()
             ?.takeIf { it.isNotEmpty() }
             ?: return VoipMessageSendResult.Failed("divide_failed")
-        val undelivered = java.util.concurrent.atomic.AtomicInteger(parts.size)
         val sender = AndroidSmsSender(
             context, subscriptionId, address,
-            onDelivered = { partId ->
-                dispatcherRef.get()?.onDeliveryReport(partId)
-                if (undelivered.decrementAndGet() == 0) {
-                    Thread {
-                        updateRow(context, row) {
-                            put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_COMPLETE)
-                        }
-                        cache = null; blockedCache = null
-                    }.start()
-                }
-            },
+            // The stored row is written by [SmsReportReceiver] alone.
+            onDelivered = { partId -> dispatcherRef.get()?.onDeliveryReport(partId) },
             onSentReport = { partId -> dispatcherRef.get()?.onSentReport(partId) },
             onSentRefusedReport = { partId -> dispatcherRef.get()?.onSentRefusedReport(partId) },
             onDeliveryFailedReport = { partId -> dispatcherRef.get()?.onDeliveryFailedReport(partId) },
             onLateDeliveredReport = { partId -> dispatcherRef.get()?.onDeliveryReport(partId) },
             multipartBodies = parts,
             log = org.evensteven.phone.sms.eligibility.smsRoleLogger,
+            row = rowId ?: -1L,
         )
         val dispatcher = OutgoingSmsDispatcher(
             SmsSubscriptionResolver { id -> if (id == subscriptionId) sender else null },
@@ -235,9 +226,11 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             sender.close()
             return VoipMessageSendResult.Failed("carrier_gate_refused")
         }
+        // On disk before the radio is touched, so a report can always find it.
+        rowId?.let { SmsReports.of(context).open(it, subscriptionId, messageId, parts.size) }
         val outcome = gateway.sendMessage(ref, messageId)
-        // Keep the callback receiver registered briefly for delivery
-        // reports, mirroring the proof compose lifetime.
+        // Keep the sender listening briefly for its dispatcher; the stored
+        // row does not depend on it.
         Thread {
             runCatching { Thread.sleep(DELIVERY_WINDOW_MS) }
             sender.close()
@@ -283,25 +276,6 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         )
     }.getOrNull()
 
-    private fun updateRow(
-        context: Context,
-        row: android.net.Uri?,
-        change: ContentValues.() -> Unit,
-    ) {
-        if (row == null) return
-        runCatching {
-            context.contentResolver.update(row, ContentValues().apply(change), null, null)
-        }.onFailure {
-            // The FAILED marking (or delivery completion) did not land:
-            // record the category so the row stuck showing "sending" is
-            // diagnosable instead of failing silently. Category only.
-            android.util.Log.w(
-                LOG_TAG,
-                "carrier provider row update failed category=${it.javaClass.simpleName}",
-            )
-        }
-    }
-
     /**
      * Outbox rows left by a killed process: their result will never arrive, so
      * they must not show "sending" for ever. Runs once per process.
@@ -310,6 +284,11 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         if (!outboxChecked.compareAndSet(false, true)) return
         val skip = inFlight.toList()
         runCatching {
+            // Reports may have settled a text whose row was never written.
+            context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID),
+                "${Telephony.Sms.TYPE} = ${Telephony.Sms.MESSAGE_TYPE_OUTBOX}", null, null,
+            )?.use { while (it.moveToNext()) if (it.getLong(0) !in skip) SmsReports.of(context).recover(it.getLong(0)) }
             context.contentResolver.update(
                 Telephony.Sms.CONTENT_URI,
                 ContentValues().apply {
@@ -514,7 +493,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         const val LOG_TAG = "EvenStevenCarrierSms"
         const val MAX_ROWS = 500
         const val MAX_BLOCKED_ROWS = 500
-        const val ERROR_UNCONFIRMED = 9001
+        const val ERROR_UNCONFIRMED = SmsReports.ERROR_UNCONFIRMED
         const val DELIVERY_WINDOW_MS = 120_000L
 
         // Fair lock: queued sends leave in the order they were requested.
