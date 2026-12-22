@@ -32,17 +32,35 @@ func redactSocksUsername(key string) string {
 		return key
 	}
 	rest := strings.TrimPrefix(key, prefix)
-	arrow := strings.Index(rest, "->")
+	// Split at the LAST "->": a username may itself contain "->" or ":".
+	arrow := strings.LastIndex(rest, "->")
 	if arrow < 0 {
 		return key
 	}
 	left, right := rest[:arrow], rest[arrow:]
-	// left = host:port:user ; the username is the last colon field.
-	last := strings.LastIndex(left, ":")
-	if last < 0 {
+	// left = host:port:user... — the username starts after the port colon:
+	// second colon for bare hosts, colon after "]:" + port for bracketed.
+	userColon := -1
+	if strings.HasPrefix(left, "[") {
+		if cb := strings.Index(left, "]"); cb >= 0 {
+			// left[cb+1:] is ":port:user..."; the user colon follows the
+			// port digits after the leading colon.
+			rest2 := left[cb+1:]
+			if strings.HasPrefix(rest2, ":") {
+				if c := strings.Index(rest2[1:], ":"); c >= 0 {
+					userColon = cb + 1 + 1 + c
+				}
+			}
+		}
+	} else if first := strings.Index(left, ":"); first >= 0 {
+		if second := strings.Index(left[first+1:], ":"); second >= 0 {
+			userColon = first + 1 + second
+		}
+	}
+	if userColon < 0 {
 		return key
 	}
-	return prefix + left[:last+1] + "<redacted>" + right
+	return prefix + left[:userColon+1] + "<redacted>" + right
 }
 // StatusCallback is implemented on the Android/Kotlin side to receive live Tailscale state updates.
 type StatusCallback interface {

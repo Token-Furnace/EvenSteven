@@ -3,9 +3,12 @@ package org.evensteven.phone.sip
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.TurnRelayTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinphoneRegistrationFieldsTest {
@@ -178,6 +181,67 @@ class LinphoneRegistrationFieldsTest {
         assertEquals(
             "sip:alice@example.org",
             identityOf(account.copy(outboundProxy = "proxy.example:5090", port = 5090)),
+        )
+    }
+
+    // ccpump #875 defects 1-2: verdict toString and registration fields
+    // must never carry raw credential material.
+    @Test fun admittedToStringNeverRendersCredentialSentinels() {
+        val spec = SignalingRoute.Spec(
+            identityHost = "registrar.example",
+            identityHostBracketed = "registrar.example",
+            routeHostBare = "registrar.example",
+            routeHostBracketed = "registrar.example",
+            routePort = 5061,
+            transport = SipTransport.TLS,
+            tlsServerName = "registrar.example",
+            requiresRelay = true,
+            proxy = SignalingProxySpec(
+                type = SignalingProxyType.SOCKS5,
+                hostBare = "proxy.example",
+                port = 1080,
+                username = "proxy-user-sentinel",
+                authRequired = true,
+                tls = true,
+            ),
+        )
+        val admitted = LinphoneAccountGate.Admitted(
+            routeSpec = spec,
+            effectiveAccount = account,
+            socksLoopbackPort = 61001,
+            viaSocksTurn = true,
+            socksTurnRoute = spec,
+            socksTurnTurn = MediaRelayGuard.TurnRelaySpec(
+                hostBare = "turn.example",
+                port = 443,
+                username = "turn-user-sentinel",
+                realm = "turn-realm-sentinel",
+            ),
+            socksTurnLoopbackPort = 61002,
+            relayPort = 61003,
+            relayToken = "relay-token-sentinel",
+            contactParams = "xev=relay-token-sentinel",
+            registrationFields = listOf("x"),
+        )
+        val rendered = admitted.toString()
+        assertFalse(rendered, rendered.contains("proxy-user-sentinel"))
+        assertFalse(rendered, rendered.contains("turn-user-sentinel"))
+        assertFalse(rendered, rendered.contains("turn-realm-sentinel"))
+        assertFalse(rendered, rendered.contains("relay-token-sentinel"))
+    }
+
+    @Test fun registrationFieldsFingerprintRelayToken() {
+        val withToken = account.linphoneRegistrationFields(null, "pn-param=t;xev=relay-token-sentinel")
+        val joined = withToken.joinToString("|")
+        assertFalse(joined, joined.contains("relay-token-sentinel"))
+        assertTrue(joined.contains("pn-param=t"))
+        assertEquals(
+            withToken,
+            account.linphoneRegistrationFields(null, "pn-param=t;xev=relay-token-sentinel"),
+        )
+        assertNotEquals(
+            withToken,
+            account.linphoneRegistrationFields(null, "pn-param=t;xev=other-token"),
         )
     }
 }
