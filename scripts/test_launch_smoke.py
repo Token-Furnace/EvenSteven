@@ -10,10 +10,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 import launch_smoke as ls  # noqa: E402
 
 JAVA = "E AndroidRuntime: Process: org.evensteven.phone, PID: 42"
+DISPLAYED = "Displayed org.evensteven.phone/.ui.MainActivity"
 
 
 class FakeAdb:
-    def __init__(self, crash_for=(), qemu="1", pids=("42",), shown=True):
+    def __init__(self, crash_for=(), qemu="1", pids=("42",), shown=DISPLAYED):
         self.crash_for, self.qemu, self.pids, self.shown = crash_for, qemu, list(pids), shown
         self.installed, self.calls = None, []
 
@@ -30,8 +31,8 @@ class FakeAdb:
             return JAVA if self.installed in self.crash_for else ""
         if "pidof" in cmd:
             return self.pids.pop(0) if len(self.pids) > 1 else self.pids[0]
-        if "ActivityTaskManager" in cmd and self.shown:
-            return "I ActivityTaskManager: Displayed org.evensteven.phone/.ui.MainActivity"
+        if "ActivityTaskManager:I" in cmd and self.shown:
+            return "I ActivityTaskManager: " + self.shown
         return ""
 
 
@@ -71,9 +72,13 @@ class LaunchSmokeTest(unittest.TestCase):
         self.assertIn("died or restarted", out)
 
     def test_never_shown_fails(self):
-        rc, out = self.run_smoke(FakeAdb(shown=False))
+        rc, out = self.run_smoke(FakeAdb(shown=""))
         self.assertEqual(1, rc)
         self.assertIn("no first frame", out)
+
+    def test_permission_question_over_first_frame_passes(self):
+        asked = "START u0 {act=android.content.pm.action.REQUEST_PERMISSIONS} from uid 10190"
+        self.assertEqual(0, self.run_smoke(FakeAdb(shown=asked))[0])
 
     def test_refuses_real_device(self):
         fake = FakeAdb(qemu="")

@@ -62,8 +62,8 @@ def screen_state():
     return "\n".join([
         shell("dumpsys activity activities | grep -E 'ResumedActivity|mCurrentFocus'", check=False),
         shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", check=False),
-        adb("logcat", "-d", "-t", "60", "-s", "ActivityTaskManager", "ActivityManager",
-            "AndroidRuntime", check=False)])
+        *adb("logcat", "-d", "-s", "ActivityTaskManager", "ActivityManager",
+             "AndroidRuntime", check=False).splitlines()[-CRASH_LINES:]])
 
 
 def launch(watch, start_timeout=90):
@@ -89,8 +89,11 @@ def launch(watch, start_timeout=90):
         pid = now_pid or pid
         now = time.monotonic()
         if shown_at is None:
-            # The system logs this once the first frame is on screen.
-            if f"Displayed {PACKAGE}/" in adb("logcat", "-d", "-s", "ActivityTaskManager:I"):
+            # The system logs "Displayed" at our first frame. Our own permission
+            # question can cover the screen before that; asking it also proves
+            # that Application and Activity onCreate ran.
+            log = adb("logcat", "-d", "-s", "ActivityTaskManager:I")
+            if f"Displayed {PACKAGE}/" in log or "action.REQUEST_PERMISSIONS" in log:
                 shown_at = now
             elif now - start > start_timeout:
                 raise SmokeError(f"no first frame within {start_timeout}s (pid {pid})\n{screen_state()}")
