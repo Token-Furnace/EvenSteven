@@ -18,6 +18,13 @@ import java.util.Base64
  */
 class SettingsBackupCodecTest {
 
+    /** JSON as maps and lists, so equals() compares content (the Android JSONObject has no similar()). */
+    private fun plainValue(value: Any?): Any? = when (value) {
+        is JSONObject -> value.keys().asSequence().associateWith { plainValue(value.get(it)) }
+        is org.json.JSONArray -> (0 until value.length()).map { plainValue(value.get(it)) }
+        else -> value
+    }
+
     @Test
     fun roundTripRestoresPayloadContainingFakeSecrets() {
         val payload = secretPayload()
@@ -25,7 +32,7 @@ class SettingsBackupCodecTest {
 
         val restored = SettingsBackupCodec.decrypt(file, PASSPHRASE.toCharArray())
 
-        assertTrue("payload should survive the round trip", payload.similar(restored))
+        assertEquals("payload should survive the round trip", plainValue(payload), plainValue(restored))
         assertEquals("FAKE-SIP-PASS-123", restored.getString("sipPassword"))
         assertEquals("tskey-auth-FAKE", restored.getString("tsKey"))
     }
@@ -145,8 +152,8 @@ class SettingsBackupCodecTest {
         val file = SettingsBackupCodec.plain(payload)
 
         assertFalse(SettingsBackupCodec.isEncrypted(file))
-        assertTrue(payload.similar(SettingsBackupCodec.decrypt(file, null)))
-        assertTrue(payload.similar(SettingsBackupCodec.decrypt(file, CharArray(0))))
+        assertEquals(plainValue(payload), plainValue(SettingsBackupCodec.decrypt(file, null)))
+        assertEquals(plainValue(payload), plainValue(SettingsBackupCodec.decrypt(file, CharArray(0))))
     }
 
     @Test
