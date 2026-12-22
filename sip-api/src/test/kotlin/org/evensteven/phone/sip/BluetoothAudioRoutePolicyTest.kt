@@ -366,61 +366,61 @@ class BluetoothAudioRoutePolicyTest {
     }
 
     @Test
-    fun shouldRestoreStreamVolume_windowAndDriftTable() {
-        // #831 defect 2: equal volume never restores; drift inside the
-        // post-start window restores at min/mid/max alike; drift seen
-        // after the window (user's own later change) is left alone.
-        val w = BluetoothAudioRoutePolicy.VOLUME_RESTORE_WINDOW_MS
-        assertFalse(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(1, 1, 100))
-        assertTrue(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(1, 2, 100))
-        assertTrue(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(7, 6, w))
-        assertTrue(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(7, 8, w - 1))
-        assertFalse(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(7, 8, w + 1))
-        assertFalse(BluetoothAudioRoutePolicy.shouldRestoreStreamVolume(15, 14, w + 5000))
+    fun isBluetoothAudioReady_requiresScoConnectedPastMargin() {
+        // #831 defect 3 (s20-coord device proof, build 605e64af): the
+        // comm device and SDK stream events report Bluetooth up to
+        // ~2 s before SCO connects; releasing on them played far-side
+        // sound on the still-open earpiece (3/3 instant-answer calls).
+        // Ready needs SCO connected itself, sustained past the margin
+        // covering the 205-288 ms earpiece-close lag after connect.
+        val m = BluetoothAudioRoutePolicy.AUDIO_RELEASE_MARGIN_MS
+        // Bluetooth stream event + comm reading Bluetooth, but SCO not
+        // connected: still held, however long it has been.
+        assertFalse(
+            BluetoothAudioRoutePolicy.isBluetoothAudioReady(
+                cycleOnBluetooth = true, commDeviceIsBluetooth = true,
+                scoConnected = false, scoConnectedForMs = 10_000
+            )
+        )
+        // SCO just connected: margin not yet served.
+        assertFalse(
+            BluetoothAudioRoutePolicy.isBluetoothAudioReady(
+                cycleOnBluetooth = true, commDeviceIsBluetooth = true,
+                scoConnected = true, scoConnectedForMs = m - 1
+            )
+        )
+        // SCO connected past the margin, cycle latched, comm BT: ready.
+        assertTrue(
+            BluetoothAudioRoutePolicy.isBluetoothAudioReady(
+                cycleOnBluetooth = true, commDeviceIsBluetooth = true,
+                scoConnected = true, scoConnectedForMs = m
+            )
+        )
+        // Any missing conjunct: not ready.
+        assertFalse(
+            BluetoothAudioRoutePolicy.isBluetoothAudioReady(
+                cycleOnBluetooth = false, commDeviceIsBluetooth = true,
+                scoConnected = true, scoConnectedForMs = m + 1
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.isBluetoothAudioReady(
+                cycleOnBluetooth = true, commDeviceIsBluetooth = false,
+                scoConnected = true, scoConnectedForMs = m + 1
+            )
+        )
     }
 
     @Test
-    fun shouldRestoreStreamVolumeForDevice_neverCrossesDevices() {
-        // #831 defect 2: per-device levels (earpiece 1 vs Bluetooth 7
-        // measured on S20) — a snapshot from one device must never be
-        // written onto the other; same-device drift still restores.
-        val w = BluetoothAudioRoutePolicy.VOLUME_RESTORE_WINDOW_MS
-        // Same device (Bluetooth snapshot, Bluetooth now): drift restores.
-        assertTrue(
-            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
-                snapshotIsBluetooth = true, currentIsBluetooth = true,
-                expectedVolume = 7, actualVolume = 6, elapsedSinceStreamStartMs = 100
-            )
-        )
-        // Earpiece snapshot, Bluetooth now: never restore (would write
-        // the earpiece level 1 over Bluetooth's 7).
-        assertFalse(
-            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
-                snapshotIsBluetooth = false, currentIsBluetooth = true,
-                expectedVolume = 1, actualVolume = 7, elapsedSinceStreamStartMs = 100
-            )
-        )
-        // Bluetooth snapshot, earpiece now: never restore.
-        assertFalse(
-            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
-                snapshotIsBluetooth = true, currentIsBluetooth = false,
-                expectedVolume = 7, actualVolume = 1, elapsedSinceStreamStartMs = 100
-            )
-        )
-        // Same device, equal levels: nothing to restore.
-        assertFalse(
-            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
-                snapshotIsBluetooth = false, currentIsBluetooth = false,
-                expectedVolume = 3, actualVolume = 3, elapsedSinceStreamStartMs = 100
-            )
-        )
-        // Same device but past the window (user change): leave it.
-        assertFalse(
-            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
-                snapshotIsBluetooth = true, currentIsBluetooth = true,
-                expectedVolume = 7, actualVolume = 5, elapsedSinceStreamStartMs = w + 1
-            )
-        )
+    fun bluetoothWantedForHold_needsPermissionAndDevice() {
+        // #831 defect 3: wanted is sampled BEFORE preselect; it is
+        // permission + listed device only. The comm-device state must
+        // not satisfy it (preselect can flip comm to Bluetooth before
+        // SCO connects, which previously skipped the hold entirely).
+        assertTrue(BluetoothAudioRoutePolicy.bluetoothWantedForHold(true, true))
+        assertFalse(BluetoothAudioRoutePolicy.bluetoothWantedForHold(false, true))
+        assertFalse(BluetoothAudioRoutePolicy.bluetoothWantedForHold(true, false))
+        assertFalse(BluetoothAudioRoutePolicy.bluetoothWantedForHold(false, false))
     }
 
     @Test

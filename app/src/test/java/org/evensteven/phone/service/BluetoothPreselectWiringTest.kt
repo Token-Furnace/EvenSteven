@@ -192,7 +192,7 @@ class BluetoothPreselectWiringTest {
         assertTrue(
             "local media must be held after the post-invite preselect miss",
             makeCallFn.contains(
-                "if (BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(\n                btWantedForDial, preselectApplied && bluetoothCommDeviceActive()\n            )\n        ) {\n            holdLocalMedia(key)\n            scheduleBluetoothAudioGate(key, call)"
+                "if (BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(\n                btWantedForDial, bluetoothScoConnectedNow()\n            )\n        ) {\n            holdLocalMedia(key)\n            scheduleBluetoothAudioGate(key, call)"
             )
         )
         val answerFn = body(
@@ -217,25 +217,59 @@ class BluetoothPreselectWiringTest {
     }
 
     @Test
-    fun audioGate_readyNeedsStreamSeenOnBluetooth() {
-        // #831 defect 3: comm-device alone flips ~0.3s before SCO/stream
-        // actually move — release requires all three signals.
+    fun audioGate_readyNeedsScoConnectedPastMargin() {
+        // #831 defect 3 (s20-coord device proof, 605e64af): comm-device
+        // and SDK stream events report Bluetooth up to ~2 s before SCO
+        // connects — neither is proof the hardware moved. The poller
+        // must release only via isBluetoothAudioReady on an actually
+        // connected SCO sustained past the margin; a Bluetooth stream
+        // event alone must never release the hold.
         val gateFn = body(
             engine,
             "private fun scheduleBluetoothAudioGate(key: String, call: Call) {",
             "\n    private fun cancelBluetoothAudioGate("
         )
         assertTrue(
-            "ready must require the SDK stream seen on a Bluetooth device",
-            gateFn.contains("key in bluetoothStreamSeenByKey")
+            "ready must go through the SCO-connected-past-margin policy",
+            gateFn.contains("BluetoothAudioRoutePolicy.isBluetoothAudioReady(")
+        )
+        assertTrue(
+            "the poller must sample SCO-connected state",
+            gateFn.contains("bluetoothScoConnectedNow()")
         )
         assertTrue(
             "ready must require the comm device reading Bluetooth",
-            gateFn.contains("bluetoothCommDeviceActive()")
+            gateFn.contains("commDeviceIsBluetooth = bluetoothCommDeviceActive()")
         )
         assertTrue(
             "ready must require the Bluetooth cycle latched",
             gateFn.contains("BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH")
+        )
+        assertFalse(
+            "a Bluetooth stream event must not be the release proof anymore",
+            gateFn.contains("bluetoothStreamSeenByKey")
+        )
+    }
+
+    @Test
+    fun audioGate_incomingWantedSampledBeforePreselect() {
+        // #831 defect 3 (incoming): if "wanted" is read after preselect,
+        // a comm device preselect flipped to Bluetooth (before SCO
+        // connects) wrongly skips the hold. Wanted must sample first.
+        val answerFn = body(
+            engine,
+            "override fun answer(key: String, withVideo: Boolean) {",
+            "\n    override fun setVideoWindows("
+        )
+        assertBefore(
+            answerFn,
+            "val btWantedAtAnswer =",
+            "preselectBluetoothDevices(key, call)",
+            "incoming Bluetooth-wanted must be sampled before preselect runs"
+        )
+        assertTrue(
+            "incoming wanted must use the permission+device rule",
+            answerFn.contains("BluetoothAudioRoutePolicy.bluetoothWantedForHold(")
         )
     }
 

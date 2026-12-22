@@ -190,37 +190,27 @@ class BluetoothEarpieceSwitchWiringTest {
     }
 
     @Test
-    fun volumeRestore_scheduledAfterApplyAndDroppedAtCallEnd() {
-        // #831 defect 2: every device apply that can (re)start streams
-        // schedules the drift check; snapshot is taken in makeCall
-        // before the first stream can start; both die at call end.
-        assertTrue(
-            "applyAudioRoute must schedule the volume restore check",
-            applyFn.contains("scheduleStreamVolumeRestoreCheck(key)")
+    fun volumeRestore_removed_appNeverWritesStreamVolumes() {
+        // #831 defect 2 OPEN (s20-coord device proof on build
+        // 605e64af): the app-side snapshot/restore was REMOVED — a
+        // snapshot taken between the SDK hack's ±1 up/down steps
+        // baked in the mid-flight level and the "restore" wrote it
+        // (Bluetooth 3 -> 5, 1 of 6 BT calls), and the stream-6 write
+        // overwrote a level the Bluetooth stack had just set. The
+        // engine must never write stream volumes on this path again;
+        // the fix belongs at source in the SDK (pinned lib has no
+        // disable switch). Defect 2 stays open, drift unchanged.
+        assertFalse(
+            "engine must not snapshot stream volumes (defect 2 open)",
+            engine.contains("snapshotStreamVolumes")
         )
-        val makeCallFn = body(
-            engine,
-            "override fun makeCall(",
-            "\n    private fun Call.State.isTerminal()"
+        assertFalse(
+            "engine must not write stream volumes (no stream-6 overwrite)",
+            engine.contains("setStreamVolume")
         )
-        assertBefore(
-            makeCallFn,
-            "snapshotStreamVolumes(key)",
-            "core.inviteAddressWithParams(address, params)",
-            "the volume snapshot must precede the INVITE/stream start"
-        )
-        val finishFn = body(
-            engine,
-            "private fun finishCall(key: String, reason: String) {",
-            "\n    private fun keyOf("
-        )
-        assertTrue(
-            "volume snapshot must be dropped at call end",
-            finishFn.contains("streamVolumeSnapshotByKey.remove(key)")
-        )
-        assertTrue(
-            "pending volume restore must be cancelled at call end",
-            finishFn.contains("streamVolumeRestoreByKey.remove(key)")
+        assertFalse(
+            "engine must not schedule volume restore checks",
+            engine.contains("scheduleStreamVolumeRestoreCheck")
         )
     }
 

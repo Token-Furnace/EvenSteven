@@ -267,38 +267,55 @@ object BluetoothAudioRoutePolicy {
         bluetoothWanted && !bluetoothReady
 
     /**
-     * #831 defect 2: whether a drifted stream volume may be restored for
-     * THIS device. STREAM_VOICE_CALL volume is per-device (earpiece and
-     * Bluetooth carry different levels), so a snapshot taken on one
-     * device must never be written onto another: only compare/restore
-     * when the snapshot device and the current device agree.
+     * #831 defect 2: OPEN — the app-side volume restore was removed from
+     * this PR after device proof (S20, build 605e64af): a snapshot taken
+     * BETWEEN the SDK volume hack's ±1 up/down steps saves the
+     * mid-flight level, and "restoring" it then writes a wrong level
+     * (Bluetooth 3 -> 5, 1 of 6 BT calls) — worse than the +1 drift it
+     * chased, and the SCO-stream write also overwrote a level the
+     * Bluetooth stack had just set. Timing cannot repair a mid-steps
+     * snapshot. The steps themselves are unconditional in the pinned
+     * 5.4.129 lib (no disable switch exists in the AAR/native), so the
+     * real fix is stopping them at source (SDK rebuild). Until then
+     * the pre-existing ±1 drift stands and the app never writes stream
+     * volumes on this path.
      */
-    fun shouldRestoreStreamVolumeForDevice(
-        snapshotIsBluetooth: Boolean,
-        currentIsBluetooth: Boolean,
-        expectedVolume: Int,
-        actualVolume: Int,
-        elapsedSinceStreamStartMs: Long
-    ): Boolean = snapshotIsBluetooth == currentIsBluetooth &&
-        shouldRestoreStreamVolume(expectedVolume, actualVolume, elapsedSinceStreamStartMs)
 
     /**
-     * #831 defect 2: whether a just-measured stream volume must be
-     * restored to the snapshot taken at call start. The SDK volume hack
-     * (±1 step pair around stream start) can strand the volume one step
-     * off when its up/down steps land on different streams during a
-     * Bluetooth transition; a mismatch measured inside the post-start
-     * window is restored. Outside the window the user's own later
-     * volume changes are never touched.
+     * #831 defect 3: whether Bluetooth is wanted for the audio hold:
+     * permission granted and an SCO/BLE comm device available. Must be
+     * sampled BEFORE preselect runs (s20-coord device proof): preselect
+     * can flip the comm device to Bluetooth before SCO connects, and a
+     * wanted-read after that (which treated comm-active as satisfied)
+     * skipped the hold while the streams still opened on the earpiece.
      */
-    fun shouldRestoreStreamVolume(
-        expectedVolume: Int,
-        actualVolume: Int,
-        elapsedSinceStreamStartMs: Long
-    ): Boolean = actualVolume != expectedVolume && elapsedSinceStreamStartMs <= VOLUME_RESTORE_WINDOW_MS
+    fun bluetoothWantedForHold(permissionGranted: Boolean, scoDeviceAvailable: Boolean): Boolean =
+        permissionGranted && scoDeviceAvailable
 
-    /** Post-start window in which a drifted stream volume is restored. */
-    const val VOLUME_RESTORE_WINDOW_MS: Long = 400L
+    /**
+     * #831 defect 3: whether held local media may be released onto
+     * Bluetooth. Ready means SCO is actually CONNECTED (an SCO/BLE
+     * output device present) and has been for at least
+     * AUDIO_RELEASE_MARGIN_MS, with the cycle latched ON_BLUETOOTH and
+     * the comm device reading Bluetooth. Device proof (S20): the comm
+     * device and SDK stream events report Bluetooth up to ~2s BEFORE
+     * the hardware moves (earpiece closed 205-288ms after SCO
+     * connected in 5/5 logs; instant-answer calls released on those
+     * signals played far-side on the earpiece), so neither event is
+     * proof. A Bluetooth stream event without SCO connected must NOT
+     * release the hold.
+     */
+    fun isBluetoothAudioReady(
+        cycleOnBluetooth: Boolean,
+        commDeviceIsBluetooth: Boolean,
+        scoConnected: Boolean,
+        scoConnectedForMs: Long
+    ): Boolean = cycleOnBluetooth && commDeviceIsBluetooth && scoConnected &&
+        scoConnectedForMs >= AUDIO_RELEASE_MARGIN_MS
+
+    /** Margin after SCO-connected before held audio releases (covers
+     * the measured 205-288ms earpiece-close lag after SCO connect). */
+    const val AUDIO_RELEASE_MARGIN_MS: Long = 400L
 
     /** #831 defect 3: how long audio may be gated awaiting Bluetooth. */
     const val AUDIO_GATE_LIMIT_MS: Long = 1500L
