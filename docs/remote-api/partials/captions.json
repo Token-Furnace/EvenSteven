@@ -10,15 +10,8 @@
       "label": {
         "text": null,
         "stringResource": "R.string.captions_jump_to_live",
-        "contentDescriptionResource": "R.string.captions_jump_to_live_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_jump_to_live_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -30,52 +23,15 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:156",
-      "dataSource": "InCallCaptionsLogic showJumpToLive function",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:140",
+      "dataSource": "InCallCaptionsLogic.showJumpToLive (InCallCaptionsLogic.kt:120)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptionsLogic.kt:120",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when InCallCaptionsLogic.showJumpToLive(pinned) is true and there are lines in the transcript (app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:152)",
+      "conditions": "Shown when InCallCaptionsLogic.showJumpToLive(pinned) is true and ui.lines is not empty (app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:154); TextButton testTag incall_captions_jump (162), visible text captions_jump_to_live (164), no contentDescription",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:156"
-    },
-    {
-      "id": "incall_captions_audio_route_close",
-      "parent": "incall_screen",
-      "kind": "button",
-      "role": "close_button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.close",
-        "contentDescriptionResource": "R.string.close_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.close_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "disabled"
-      ],
-      "actions": [
-        "tap closes the audio route dialog"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1590",
-      "dataSource": "InCallLogic audio dialog management",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1585",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when audio route selection is active (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1588)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1590"
     },
     {
       "id": "contact_pinned_transcript",
@@ -85,15 +41,8 @@
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_view_action",
-        "contentDescriptionResource": "R.string.transcript_view_action_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_view_action_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -105,15 +54,15 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:445",
-      "dataSource": "Contact card history entry transcript availability",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:420",
+      "dataSource": "pinnedRecord = detailsRecord?.takeIf(hasTranscript) (ContactCardSheet.kt:426)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:426",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when pinned call has transcript available (app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:435)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:445"
+      "conditions": "Shown when pinnedRecord != null (ContactCardSheet.kt:427), under the transcript_this_call heading (432); Surface clickable testTag contact_pinned_transcript (445-446), trailing text transcript_view_action (459), no contentDescription",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:446"
     },
     {
       "id": "contact_history_transcript",
@@ -123,15 +72,8 @@
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_view_action",
-        "contentDescriptionResource": "R.string.transcript_view_action_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_view_action_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -143,15 +85,15 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:511",
-      "dataSource": "Contact card history entry transcript availability",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:495",
+      "dataSource": "hasTranscript(rec) gate for the history entry (ContactCardSheet.kt:509)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:509",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when viewing call history and entry has transcript (app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:505)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:511"
+      "conditions": "Shown per history entry when hasTranscript(rec) (ContactCardSheet.kt:509); TextButton testTag contact_history_transcript (511-512), text transcript_view_action (515), no contentDescription",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:512"
     },
     {
       "id": "settings_captions_switch",
@@ -160,16 +102,10 @@
       "role": "captions_switch",
       "label": {
         "text": null,
-        "stringResource": "R.string.captions_engine_title",
-        "contentDescriptionResource": "R.string.captions_engine_title_a11y",
+        "stringResource": "R.string.captions_title",
+        "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_title_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "subtitleResource": "R.string.captions_subtitle"
       },
       "states": [
         "enabled",
@@ -179,16 +115,16 @@
         "toggle enables/disables captions"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:396",
-      "dataSource": "Captions settings state management",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:380",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:386",
+      "dataSource": "captionsEnabled / onSetCaptionsEnabled passed to SettingsSwitchRow (SettingsAppearanceSections.kt:388-389)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:388",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown in captions appearance section (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:392)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:396"
+      "conditions": "Always visible in the appearance section (SettingsAppearanceSections.kt:385-391); switch title captions_title (386), subtitle captions_subtitle (387), testTag settings_captions_switch (390); no contentDescription beyond the switch row semantics",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:390"
     },
     {
       "id": "settings_captions_engine_row",
@@ -196,35 +132,29 @@
       "kind": "row",
       "role": "captions_engine_row",
       "label": {
-        "text": null,
+        "text": "status line: captionsEngineStatusText(captionsEngine, engineFree, mlkitEngine) when non-null (415-421)",
         "stringResource": "R.string.captions_engine_title",
-        "contentDescriptionResource": "R.string.captions_engine_title_a11y",
+        "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_title_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "subtitleResource": "R.string.captions_engine_subtitle"
       },
       "states": [
-        "expanded",
-        "collapsed"
+        "picker_closed",
+        "picker_open"
       ],
       "actions": [
         "tap opens captions engine picker"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:396",
-      "dataSource": "Captions engine selection row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:396",
+      "dataSource": "showCaptionsEnginePicker state (SettingsAppearanceSections.kt:231), set true by the row clickable (396)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:231",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when captions are enabled (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:396)",
+      "conditions": "Always visible below the captions switch (SettingsAppearanceSections.kt:393-423); Row clickable testTag settings_captions_engine_row (396-397), title captions_engine_title (403), subtitle captions_engine_subtitle (408)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:396"
     },
     {
@@ -235,15 +165,8 @@
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_download_model",
-        "contentDescriptionResource": "R.string.captions_engine_download_model_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_download_model_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -255,15 +178,15 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:685",
-      "dataSource": "Captions engine model download manager",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:675",
+      "dataSource": "CaptionsEngineAvailability verdict NeedsProvisioning (SettingsAppearanceSections.kt:640); onProvisionEngine callback (685)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:640",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when engine model needs downloading (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:683)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:685"
+      "conditions": "Shown in the engine picker row when verdict is NeedsProvisioning (SettingsAppearanceSections.kt:676-690), under the captions_engine_download_needed text (678); TextButton testTag settings_captions_download_model (685-687), text captions_engine_download_model (689)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:687"
     },
     {
       "id": "settings_captions_picker_cancel_captions_v2",
@@ -273,15 +196,8 @@
       "label": {
         "text": null,
         "stringResource": "R.string.cancel",
-        "contentDescriptionResource": "R.string.cancel_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.cancel_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default"
@@ -291,840 +207,15 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:701",
-      "dataSource": "Captions engine picker management",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:695",
+      "dataSource": "CaptionsEnginePickerDialog onDismiss callback (SettingsAppearanceSections.kt:617,701)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:699",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown in captions engine picker dialog (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:699)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:701"
-    },
-    {
-      "id": "main_search_clear_button",
-      "parent": "main_activity",
-      "kind": "button",
-      "role": "clear_search_button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.clear_search",
-        "contentDescriptionResource": "R.string.clear_search_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.clear_search_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "enabled",
-        "disabled"
-      ],
-      "actions": [
-        "tap clears the search query"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:919",
-      "dataSource": "MainActivity search functionality",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:910",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when search query is non-empty and compact search mode is off (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:915)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:919"
-    },
-    {
-      "id": "main_dismiss_default_banner_captions",
-      "parent": "main_activity",
-      "kind": "button",
-      "role": "dismiss_banner_button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.close",
-        "contentDescriptionResource": "R.string.close_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.close_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "visible",
-        "hidden"
-      ],
-      "actions": [
-        "tap dismisses the default banner"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1084",
-      "dataSource": "MainActivity default banner management",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1078",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when default banner is visible (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1080)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1084"
-    },
-    {
-      "id": "main_fab_dialpad",
-      "parent": "main_activity",
-      "kind": "fab",
-      "role": "open_dialpad_fab",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.dialpad_desc",
-        "contentDescriptionResource": "R.string.dialpad_desc_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.dialpad_desc_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "enabled"
-      ],
-      "actions": [
-        "tap opens the dialpad"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1162",
-      "dataSource": "MainActivity FAB dialpad action",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1155",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown FAB is visible (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1158)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1162"
-    },
-    {
-      "id": "main_tab_messages_captions",
-      "parent": "main_activity",
-      "kind": "navigation_bar_item",
-      "role": "messages_tab",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.tab_messages",
-        "contentDescriptionResource": "R.string.tab_messages_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.tab_messages_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "selected",
-        "unselected"
-      ],
-      "actions": [
-        "tap selects the messages tab"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1205",
-      "dataSource": "MainActivity navigation bar",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1195",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in navigation bar (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1200)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1205"
-    },
-    {
-      "id": "recents_call_block_button",
-      "parent": "recents_screen",
-      "kind": "button",
-      "role": "block_call_button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.block",
-        "contentDescriptionResource": "R.string.block_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.block_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "blocked",
-        "unblocked"
-      ],
-      "actions": [
-        "tap blocks the call"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:275",
-      "dataSource": "Recents call card block action",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:270",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when there is a recent call to block (app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:272)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:275"
-    },
-    {
-      "id": "recents_call_swipe_action",
-      "parent": "recents_screen",
-      "kind": "button",
-      "role": "swipe_action_button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.delete",
-        "contentDescriptionResource": "R.string.delete_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.delete_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "archived"
-      ],
-      "actions": [
-        "tap performs swipe action"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:282",
-      "dataSource": "Recents card swipe action",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:278",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in recents call card (app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:278)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:282"
-    },
-    {
-      "id": "recents_call_clickable",
-      "parent": "recents_screen",
-      "kind": "clickable",
-      "role": "call_action",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.call",
-        "contentDescriptionResource": "R.string.call_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.call_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "enabled",
-        "disabled"
-      ],
-      "actions": [
-        "tap initiates call"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:338",
-      "dataSource": "Recents card clickable action",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:333",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in recents call card (app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:335)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:338"
-    },
-    {
-      "id": "contact_card_detail_action",
-      "parent": "contact_card_sheet",
-      "kind": "button",
-      "role": "detail_action",
-      "label": {
-        "text": null,
-        "stringResource": "R.string details",
-        "contentDescriptionResource": "R.string.details_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.details_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "expanded"
-      ],
-      "actions": [
-        "tap detail actions"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:208",
-      "dataSource": "Contact card detail actions",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:203",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in contact card sheet (app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:205)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:208"
-    },
-    {
-      "id": "contact_call_via_sim",
-      "parent": "contact_card_sheet",
-      "kind": "clickable",
-      "role": "call_via_sim",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.call",
-        "contentDescriptionResource": "R.string.call_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.call_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "enabled",
-        "disabled"
-      ],
-      "actions": [
-        "tap calls via SIM line"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:322",
-      "dataSource": "Contact card SIM line call",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:317",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when SIM line is available (app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:319)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:322"
-    },
-    {
-      "id": "contact_call_via_sip",
-      "parent": "contact_card_sheet",
-      "kind": "clickable",
-      "role": "call_via_sip",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.call",
-        "contentDescriptionResource": "R.string.call_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.call_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "enabled",
-        "disabled"
-      ],
-      "actions": [
-        "tap calls via SIP line"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:376",
-      "dataSource": "Contact card SIP line call",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:371",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when SIP line is available (app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:373)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:376"
-    },
-    {
-      "id": "contact_pinned_action",
-      "parent": "contact_card_sheet",
-      "kind": "clickable",
-      "role": "pinned_action",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.call",
-        "contentDescriptionResource": "R.string.call_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.call_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "has_pinned_call"
-      ],
-      "actions": [
-        "tap on pinned call action"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:545",
-      "dataSource": "Contact card pinned action",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:540",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when there is a pinned call (app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:542)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:545"
-    },
-    {
-      "id": "incall_activity_action",
-      "parent": "incall_activity",
-      "kind": "button",
-      "role": "incall_action",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.call",
-        "contentDescriptionResource": "R.string.call_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.call_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "active",
-        "ended"
-      ],
-      "actions": [
-        "tap performs incall action"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:473",
-      "dataSource": "InCallActivity action",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:468",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in InCallActivity (app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:470)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:473"
-    },
-    {
-      "id": "incall_encryption_chip",
-      "parent": "incall_screen",
-      "kind": "clickable",
-      "role": "encryption_chip",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.encryption_verified",
-        "contentDescriptionResource": "R.string.encryption_verified_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.encryption_verified_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "verified",
-        "unverified"
-      ],
-      "actions": [
-        "tap opens ZRTP dialog"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCallScreen encryption chip",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:549",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when ZRTP encryption is active (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
-    },
-    {
-      "id": "incall_secondary_banner_clickable",
-      "parent": "incall_screen",
-      "kind": "clickable",
-      "role": "secondary_banner",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.secondary_banner",
-        "contentDescriptionResource": "R.string.secondary_banner_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.secondary_banner_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "expanded",
-        "collapsed"
-      ],
-      "actions": [
-        "tap opens secondary info"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:716",
-      "dataSource": "InCallScreen secondary banner",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:711",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when secondary banner is visible (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:713)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:716"
-    },
-    {
-      "id": "incall_switch_camera",
-      "parent": "incall_screen",
-      "kind": "button",
-      "role": "switch_camera",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.switch_camera",
-        "contentDescriptionResource": "R.string.switch_camera_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.switch_camera_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "front",
-        "back"
-      ],
-      "actions": [
-        "tap switches camera"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1276",
-      "dataSource": "InCallScreen switch camera",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1271",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown when camera switch is available (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1273)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1276"
-    },
-    {
-      "id": "incall_audio_route_row",
-      "parent": "incall_screen",
-      "kind": "clickable",
-      "role": "audio_route",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.audio_route",
-        "contentDescriptionResource": "R.string.audio_route_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.audio_route_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "selected",
-        "available"
-      ],
-      "actions": [
-        "tap selects audio route"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549",
-      "dataSource": "InCallScreen audio route row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1544",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in in-call audio route selection (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1546)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549"
-    },
-    {
-      "id": "incall_audio_dialog_close",
-      "parent": "incall_screen",
-      "kind": "button",
-      "role": "close_button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.close",
-        "contentDescriptionResource": "R.string.close_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.close_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "visible"
-      ],
-      "actions": [
-        "tap closes audio dialog"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1590",
-      "dataSource": "InCallScreen audio dialog close",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1585",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in audio route dialog (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1586)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1590"
-    },
-    {
-      "id": "settings_privacy_notice",
-      "parent": "settings_appearance",
-      "kind": "button",
-      "role": "privacy_notice",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.privacy_notice",
-        "contentDescriptionResource": "R.string.privacy_notice_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.privacy_notice_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "expanded"
-      ],
-      "actions": [
-        "tap shows privacy notice"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:475",
-      "dataSource": "Privacy notice row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:470",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in settings appearance section (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:472)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:475"
-    },
-    {
-      "id": "settings_toggle_sip_logs",
-      "parent": "settings_appearance",
-      "kind": "button",
-      "role": "toggle_sip_logs",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.sip_logs",
-        "contentDescriptionResource": "R.string.sip_logs_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.sip_logs_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "showing",
-        "hidden"
-      ],
-      "actions": [
-        "tap toggles SIP logs visibility"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:478",
-      "dataSource": "SIP logs toggle",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:475",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in settings appearance section (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:476)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:478"
-    },
-    {
-      "id": "settings_delete_recording",
-      "parent": "settings_appearance",
-      "kind": "button",
-      "role": "delete_recording",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.delete",
-        "contentDescriptionResource": "R.string.delete_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.delete_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default",
-        "deleting",
-        "deleted"
-      ],
-      "actions": [
-        "tap deletes recording"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:571",
-      "dataSource": "Recording deletion",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:566",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in recordings section (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:568)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:571"
-    },
-    {
-      "id": "settings_cancel_recording",
-      "parent": "settings_appearance",
-      "kind": "button",
-      "role": "cancel_recording",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.cancel",
-        "contentDescriptionResource": "R.string.cancel_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.cancel_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default"
-      ],
-      "actions": [
-        "tap cancels recording operation"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:588",
-      "dataSource": "Recording cancellation",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:583",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in recordings section (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:585)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:588"
-    },
-    {
-      "id": "settings_clear_pending_delete",
-      "parent": "settings_appearance",
-      "kind": "button",
-      "role": "clear_pending_delete",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.cancel",
-        "contentDescriptionResource": "R.string.cancel_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.cancel_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
-      },
-      "states": [
-        "default"
-      ],
-      "actions": [
-        "tap clears pending delete"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:594",
-      "dataSource": "Pending delete clearance",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:589",
-      "enginePaths": {
-        "baresip": "n/a (Compose UI only)",
-        "linphone": "n/a (Compose UI only)",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown in recordings section (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:591)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:594"
+      "conditions": "Shown as the picker AlertDialog dismissButton (SettingsAppearanceSections.kt:699-706); TextButton testTag settings_captions_picker_cancel (701-702), text cancel (704)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:702"
     },
     {
       "id": "settings_captions_engine_select",
@@ -1132,17 +223,10 @@
       "kind": "clickable",
       "role": "captions_engine_select",
       "label": {
-        "text": null,
-        "stringResource": "R.string.captions_engine_title",
-        "contentDescriptionResource": "R.string.captions_engine_title_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_title_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "text": "engineLabelText = captionsEngineLabel(engine) (641, shown at 662)",
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "engineLabelText (row semantics contentDescription, 647)"
       },
       "states": [
         "default",
@@ -1150,19 +234,19 @@
         "unavailable"
       ],
       "actions": [
-        "tap selects captions engine"
+        "tap (when available) selects the engine via onSelect(engine)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:645",
-      "dataSource": "Captions engine selection",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:640",
+      "dataSource": "verdict = CaptionsEngineAvailability.verdict(engine, ...) -> available (SettingsAppearanceSections.kt:633-639); engineLabelText = captionsEngineLabel(engine) (641)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:639",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown in captions appearance section (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:642)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:645"
+      "conditions": "One picker row per CaptionsEngine entry not skipped (engine-free ML Kit rows skipped at 632); Row clickable(enabled = available) (645), testTag captionsEngineRowTag(engine) (646), semantics contentDescription = engineLabelText (647)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:646"
     },
     {
       "id": "settings_captions_engine_disabled",
@@ -1170,17 +254,10 @@
       "kind": "radiobutton",
       "role": "captions_engine_radio",
       "label": {
-        "text": null,
-        "stringResource": "R.string.captions_engine_title",
-        "contentDescriptionResource": "R.string.captions_engine_title_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_title_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "text": "engineLabelText = captionsEngineLabel(engine) (641, shown at 662); the RadioButton itself has no text or contentDescription",
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -1192,33 +269,26 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
-      "dataSource": "Captions engine radio selection",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:650",
+      "dataSource": "selected = current == engine && (available || engine == AUTO) (SettingsAppearanceSections.kt:654); enabled = available (656)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:654",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when engine is disabled (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:652)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655"
+      "conditions": "RadioButton in each picker row (SettingsAppearanceSections.kt:651-658): onClick = null (655), enabled = available (656), testTag captionsEngineRadioTag(engine) (657); selection is handled by the row clickable at 645, so an unavailable engine is never marked selected except AUTO",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:657"
     },
     {
       "id": "captions_active_status",
-      "parent": "incall_screen",
+      "parent": "notif_sip_ongoing_call",
       "kind": "text",
       "role": "captions_status",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_active",
-        "contentDescriptionResource": "R.string.captions_active_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_active_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "active",
@@ -1228,221 +298,174 @@
       "actions": [
         "display captions status"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall captions status",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:590",
+      "dataSource": "captionsActive StateFlow from the call coordinator (SipForegroundService.kt:588)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:588",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when captions are active (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Ongoing-call notification title fragment: added to markerTexts when captionsActive (SipForegroundService.kt:589-593) and combined into the title via call_notification_title_with_markers (601); category only, never transcript text",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:590"
     },
     {
       "id": "captions_engine_auto",
-      "parent": "settings_appearance",
-      "kind": "radiobutton",
-      "role": "captions_engine_radio",
+      "parent": "settings_captions_engine_select",
+      "kind": "text",
+      "role": "captions_engine_label",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_auto",
-        "contentDescriptionResource": "R.string.captions_engine_auto_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_auto_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
-        "selected",
         "default"
       ],
       "actions": [
-        "selects auto engine"
+        "display engine label"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
-      "dataSource": "Auto captions engine",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:650",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:713",
+      "dataSource": "captionsEngineLabel(engine) when-branch (SettingsAppearanceSections.kt:712-717)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:712",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when AUTO engine is selected (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:652)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655"
+      "conditions": "Engine-picker row label when the row engine is the AUTO variant; the when branch returns this string at SettingsAppearanceSections.kt:713, used as the row text (662) and row contentDescription (647)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:713"
     },
     {
       "id": "captions_engine_auto_resolved",
-      "parent": "settings_appearance",
+      "parent": "settings_captions_engine_row",
       "kind": "text",
-      "role": "captions_engine_info",
+      "role": "captions_engine_status_text",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_auto_resolved",
-        "contentDescriptionResource": "R.string.captions_engine_auto_resolved_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_auto_resolved_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
-        "resolved",
-        "pending"
+        "default"
       ],
       "actions": [
-        "display resolved info"
+        "display engine status"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
-      "dataSource": "Auto resolved captions engine",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:774",
+      "dataSource": "captionsEngineStatusText: resolved = resolveAuto(...) when current == AUTO (SettingsAppearanceSections.kt:744-753)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:744",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when AUTO engine resolution is complete (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655"
+      "conditions": "Settings engine-row status line when current == AUTO and the resolved verdict is Available (SettingsAppearanceSections.kt:772-774); formatted with captionsEngineLabel(resolved) (774), shown at 415-421",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:774"
     },
     {
       "id": "captions_engine_download_needed",
-      "parent": "settings_appearance",
-      "kind": "button",
-      "role": "download_needed",
+      "parent": "settings_captions_engine_select",
+      "kind": "text",
+      "role": "captions_engine_verdict_text",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_download_needed",
-        "contentDescriptionResource": "R.string.captions_engine_download_needed_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_download_needed_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
-        "default",
-        "downloading",
-        "ready"
+        "needs_provisioning"
       ],
       "actions": [
-        "trigger download"
+        "display download-needed note"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:685",
-      "dataSource": "Engine model download needed",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:683",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:678",
+      "dataSource": "verdict is CaptionsEngineVerdict.NeedsProvisioning (SettingsAppearanceSections.kt:640)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:640",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when engine model download is needed (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:683)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:685"
+      "conditions": "Picker row verdict text when verdict is NeedsProvisioning (SettingsAppearanceSections.kt:676-681), above the download-model button (685); same string reused as the settings-row status at 771",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:678",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:771"
     },
     {
       "id": "captions_engine_mlkit_advanced",
-      "parent": "settings_appearance",
-      "kind": "radiobutton",
-      "role": "captions_engine_radio",
+      "parent": "settings_captions_engine_select",
+      "kind": "text",
+      "role": "captions_engine_label",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_mlkit_advanced",
-        "contentDescriptionResource": "R.string.captions_engine_mlkit_advanced_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_mlkit_advanced_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
-        "selected",
         "default"
       ],
       "actions": [
-        "selects ML Kit advanced"
+        "display engine label"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
-      "dataSource": "ML Kit advanced engine",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:716",
+      "dataSource": "captionsEngineLabel(engine) when-branch (SettingsAppearanceSections.kt:712-717)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:712",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when ML Kit advanced engine is selected (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655"
+      "conditions": "Engine-picker row label when the row engine is the MLKIT_ADVANCED variant; the when branch returns this string at SettingsAppearanceSections.kt:716, used as the row text (662) and row contentDescription (647)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:716"
     },
     {
       "id": "captions_engine_mlkit_basic",
-      "parent": "settings_appearance",
-      "kind": "radiobutton",
-      "role": "captions_engine_radio",
+      "parent": "settings_captions_engine_select",
+      "kind": "text",
+      "role": "captions_engine_label",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_mlkit_basic",
-        "contentDescriptionResource": "R.string.captions_engine_mlkit_basic_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_mlkit_basic_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
-        "selected",
         "default"
       ],
       "actions": [
-        "selects ML Kit basic"
+        "display engine label"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
-      "dataSource": "ML Kit basic engine",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:715",
+      "dataSource": "captionsEngineLabel(engine) when-branch (SettingsAppearanceSections.kt:712-717)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:712",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when ML Kit basic engine is selected (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655"
+      "conditions": "Engine-picker row label when the row engine is the MLKIT_BASIC variant; the when branch returns this string at SettingsAppearanceSections.kt:715, used as the row text (662) and row contentDescription (647)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:715"
     },
     {
       "id": "call_notification_title",
-      "parent": "incall_screen",
+      "parent": "notif_sip_ongoing_call",
       "kind": "text",
       "role": "call_notification",
       "label": {
         "text": null,
         "stringResource": "R.string.call_notification_title_with_markers",
-        "contentDescriptionResource": "R.string.call_notification_title_with_markers_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.call_notification_title_with_markers_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -1451,145 +474,116 @@
       "actions": [
         "display call notification"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall call notification",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601",
+      "dataSource": "markerSuffix (SipForegroundService.kt:594-596) and displayName = remoteName.ifBlank { remoteNumber } (597)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:594",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown in call notification (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Ongoing-call notification title when markerSuffix is non-empty: getString(call_notification_title_with_markers, displayName, markerSuffix) (SipForegroundService.kt:598-602); plain displayName is used when there are no markers",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601"
     },
     {
       "id": "captions_engine_mlkit_unavailable",
-      "parent": "settings_appearance",
-      "kind": "radiobutton",
-      "role": "captions_engine_radio",
+      "parent": "settings_captions_engine_select",
+      "kind": "text",
+      "role": "captions_engine_verdict_text",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_mlkit_unavailable",
-        "contentDescriptionResource": "R.string.captions_engine_mlkit_unavailable_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_mlkit_unavailable_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
-        "default",
         "unavailable"
       ],
       "actions": [
-        "engine unavailable"
+        "display unavailable note"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
-      "dataSource": "ML Kit unavailable engine",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:669",
+      "dataSource": "verdict is Unavailable and mlKit && engineFree (SettingsAppearanceSections.kt:667-669)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:633",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when ML Kit engine is unavailable (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655"
+      "conditions": "Picker row verdict text for an ML Kit engine in an engine-free build (SettingsAppearanceSections.kt:667-675); same string reused in the settings-row status at 766",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:669",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:766"
     },
     {
       "id": "captions_engine_moonshine",
-      "parent": "settings_appearance",
-      "kind": "radiobutton",
-      "role": "captions_engine_radio",
+      "parent": "settings_captions_engine_select",
+      "kind": "text",
+      "role": "captions_engine_label",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_moonshine",
-        "contentDescriptionResource": "R.string.captions_engine_moonshine_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_moonshine_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
-        "selected",
         "default"
       ],
       "actions": [
-        "selects moonshine engine"
+        "display engine label"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
-      "dataSource": "Moonshine engine",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:714",
+      "dataSource": "captionsEngineLabel(engine) when-branch (SettingsAppearanceSections.kt:712-717)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:712",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when Moonshine engine is selected (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655"
+      "conditions": "Engine-picker row label when the row engine is the MOONSHINE variant; the when branch returns this string at SettingsAppearanceSections.kt:714, used as the row text (662) and row contentDescription (647)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:714"
     },
     {
       "id": "captions_engine_none_available",
-      "parent": "settings_appearance",
-      "kind": "radiobutton",
-      "role": "captions_engine_radio",
+      "parent": "settings_captions_engine_row",
+      "kind": "text",
+      "role": "captions_engine_status_text",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_none_available",
-        "contentDescriptionResource": "R.string.captions_engine_none_available_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_none_available_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
-        "default"
+        "unavailable"
       ],
       "actions": [
-        "no engine available"
+        "display unavailable note"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
-      "dataSource": "No engine available",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:764",
+      "dataSource": "captionsEngineStatusText verdict Unavailable with current == AUTO (SettingsAppearanceSections.kt:762-764)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:755",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when no engine is available (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655"
+      "conditions": "Settings engine-row status when AUTO resolves to an unavailable engine (SettingsAppearanceSections.kt:762-769), shown at 415-421",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:764"
     },
     {
       "id": "captions_engine_subtitle",
-      "parent": "incall_screen",
+      "parent": "settings_captions_engine_row",
       "kind": "text",
       "role": "captions_subtitle",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_subtitle",
-        "contentDescriptionResource": "R.string.captions_engine_subtitle_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_subtitle_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -1598,54 +592,50 @@
       "actions": [
         "display subtitle"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall captions subtitle",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:408",
+      "dataSource": "static subtitle under the engine-row title (SettingsAppearanceSections.kt:407-411); row opens the picker via showCaptionsEnginePicker (396)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:403",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when captions subtitle is active (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Subtitle text of the settings captions-engine row (SettingsAppearanceSections.kt:407-411), below captions_engine_title (403)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:408"
     },
     {
       "id": "captions_engine_unavailable",
-      "parent": "settings_appearance",
-      "kind": "radiobutton",
-      "role": "captions_engine_radio",
+      "parent": "settings_captions_engine_select",
+      "kind": "text",
+      "role": "captions_engine_verdict_text",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_engine_unavailable",
-        "contentDescriptionResource": "R.string.captions_engine_unavailable_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_engine_unavailable_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
-        "default",
         "unavailable"
       ],
       "actions": [
-        "engine unavailable"
+        "display unavailable note"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
-      "dataSource": "Engine unavailable",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:671",
+      "dataSource": "verdict is Unavailable, not the engine-free ML Kit case (SettingsAppearanceSections.kt:667-672)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:633",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when engine is unavailable (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:655"
+      "conditions": "Picker row verdict text when the engine is Unavailable (SettingsAppearanceSections.kt:667-675); same string reused in the settings-row status at 768 and in CallTranscriptSheet engineLine at 220",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:671",
+      "sourceRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:768",
+        "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:220"
+      ]
     },
     {
       "id": "captions_gap",
@@ -1655,15 +645,8 @@
       "label": {
         "text": null,
         "stringResource": "R.string.captions_gap",
-        "contentDescriptionResource": "R.string.captions_gap_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_gap_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": "R.string.captions_gap_description",
+        "contentDescriptionText": null
       },
       "states": [
         "default"
@@ -1671,17 +654,18 @@
       "actions": [
         "display gap"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall captions gap",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:176",
+      "dataSource": "line.isGap CaptionLine (InCallCaptions.kt:173)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:173",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when there is a gap in captions (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Visible gap Text in a caption line when line.isGap (InCallCaptions.kt:173-185); text captions_gap (176), semantics contentDescription = captions_gap_description (174,183), testTag incall_captions_gap (184); same captions_gap string is nested in the transcript gap stamp (CallTranscriptSheet.kt:179)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:176",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:179"
     },
     {
       "id": "captions_gap_description",
@@ -1689,17 +673,10 @@
       "kind": "text",
       "role": "captions_gap_description",
       "label": {
-        "text": null,
+        "text": "accessibility (contentDescription) text for the gap row, not visible text",
         "stringResource": "R.string.captions_gap_description",
-        "contentDescriptionResource": "R.string.captions_gap_description_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_gap_description_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default"
@@ -1707,17 +684,17 @@
       "actions": [
         "display gap description"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall captions gap description",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:174",
+      "dataSource": "gapDescription val used as the gap Text semantics contentDescription (InCallCaptions.kt:174,183)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:183",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when there is a gap description in captions (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Accessibility text for the gap row: val gapDescription = stringResource(captions_gap_description) (InCallCaptions.kt:174), applied as semantics contentDescription on the captions_gap Text (183); not visible text",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:174"
     },
     {
       "id": "captions_locked_placeholder",
@@ -1727,15 +704,8 @@
       "label": {
         "text": null,
         "stringResource": "R.string.captions_locked_placeholder",
-        "contentDescriptionResource": "R.string.captions_locked_placeholder_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_locked_placeholder_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -1744,17 +714,17 @@
       "actions": [
         "display locked placeholder"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall locked placeholder",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:95",
+      "dataSource": "ui.locked from InCallCaptionsLogic.reduce(captions, locked) (InCallCaptions.kt:77,93)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:93",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when captions are locked (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Shown instead of the caption list while the keyguard is locked (InCallCaptions.kt:93-100); testTag incall_captions_locked (98); no caption text is composed while locked",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:95"
     },
     {
       "id": "captions_paused_cant_keep_up",
@@ -1764,15 +734,8 @@
       "label": {
         "text": null,
         "stringResource": "R.string.captions_paused_cant_keep_up",
-        "contentDescriptionResource": "R.string.captions_paused_cant_keep_up_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_paused_cant_keep_up_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "paused",
@@ -1781,17 +744,17 @@
       "actions": [
         "display paused message"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall paused captions",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:105",
+      "dataSource": "ui.paused (InCallCaptions.kt:102)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:102",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when captions can't keep up (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Shown above the caption list when ui.paused (InCallCaptions.kt:102-112); testTag incall_captions_paused (111)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:105"
     },
     {
       "id": "captions_speaker_far",
@@ -1799,17 +762,10 @@
       "kind": "text",
       "role": "captions_speaker",
       "label": {
-        "text": null,
+        "text": "dynamic: if NEAR captions_speaker_near else captions_speaker_far (188-191)",
         "stringResource": "R.string.captions_speaker_far",
-        "contentDescriptionResource": "R.string.captions_speaker_far_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_speaker_far_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "far",
@@ -1818,17 +774,18 @@
       "actions": [
         "display speaker distance"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall speaker distance",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:190",
+      "dataSource": "speaker stringResource branch on line.direction (InCallCaptions.kt:188-191)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:188",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when speaker is far (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Speaker label when direction != NEAR: else branch at InCallCaptions.kt:190, interpolated into captions_speaker_line (192); same branch in the transcript sheet at CallTranscriptSheet.kt:165",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:190",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:165"
     },
     {
       "id": "captions_speaker_line",
@@ -1838,15 +795,8 @@
       "label": {
         "text": null,
         "stringResource": "R.string.captions_speaker_line",
-        "contentDescriptionResource": "R.string.captions_speaker_line_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_speaker_line_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "spoken = stringResource(R.string.captions_speaker_line, speaker, line.text) (192), applied at 204"
       },
       "states": [
         "line1",
@@ -1856,17 +806,17 @@
       "actions": [
         "display speaker line"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall speaker line",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:192",
+      "dataSource": "spoken = stringResource(captions_speaker_line, speaker, line.text) (InCallCaptions.kt:192)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:192",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when speaker line is displayed (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Formatted spoken line '%1$s: %2$s' with the direction speaker label and the caption text (InCallCaptions.kt:192), used as the Text (193-194) and as semantics contentDescription spoken (204)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:192"
     },
     {
       "id": "captions_speaker_near",
@@ -1874,17 +824,10 @@
       "kind": "text",
       "role": "captions_speaker",
       "label": {
-        "text": null,
+        "text": "dynamic: if NEAR captions_speaker_near else captions_speaker_far (188-191)",
         "stringResource": "R.string.captions_speaker_near",
-        "contentDescriptionResource": "R.string.captions_speaker_near_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_speaker_near_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "far",
@@ -1893,35 +836,29 @@
       "actions": [
         "display speaker distance"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall speaker near",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:189",
+      "dataSource": "speaker stringResource branch on line.direction (InCallCaptions.kt:188-191)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:188",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when speaker is near (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Speaker label when direction == NEAR (InCallCaptions.kt:189), interpolated into captions_speaker_line (192); same branch in the transcript sheet at CallTranscriptSheet.kt:164",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:189",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:164"
     },
     {
       "id": "captions_title",
-      "parent": "incall_screen",
+      "parent": "settings_captions_switch",
       "kind": "text",
       "role": "captions_title",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_title",
-        "contentDescriptionResource": "R.string.captions_title_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_title_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -1930,35 +867,28 @@
       "actions": [
         "display captions title"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall captions title",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:386",
+      "dataSource": "captionsEnabled / onSetCaptionsEnabled (SettingsAppearanceSections.kt:388-389)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:388",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when captions title is displayed (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Title of the captions SettingsSwitchRow (SettingsAppearanceSections.kt:385-391), rendered with settings_captions_switch",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:386"
     },
     {
       "id": "transcript_empty",
-      "parent": "contacts_contact_sheet",
+      "parent": "transcript_sheet_title",
       "kind": "text",
       "role": "transcript_empty",
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_empty",
-        "contentDescriptionResource": "R.string.transcript_empty_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_empty_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "empty",
@@ -1967,35 +897,28 @@
       "actions": [
         "display empty transcript"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:511",
-      "dataSource": "Contact card transcript",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:505",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:127",
+      "dataSource": "loaded.done && transcript == null (CallTranscriptSheet.kt:123-127)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:126",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when transcript is empty (app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:508)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:511"
+      "conditions": "Empty-state text in the transcript sheet when the load finished with no transcript (CallTranscriptSheet.kt:124-131); testTag transcript_empty (130)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:127"
     },
     {
       "id": "transcript_engine_fallback_line",
-      "parent": "incall_screen",
+      "parent": "transcript_engine_line",
       "kind": "text",
       "role": "transcript_engine",
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_engine_fallback_line",
-        "contentDescriptionResource": "R.string.transcript_engine_fallback_line_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_engine_fallback_line_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "fallback",
@@ -2004,35 +927,28 @@
       "actions": [
         "display fallback line"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall transcript engine fallback",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:222",
+      "dataSource": "engineLine(meta): actual/requested (CallTranscriptSheet.kt:216-218)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:217",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when using engine fallback line (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Engine footer branch when requested != actual: stringResource(transcript_engine_fallback_line, actual, requested) (CallTranscriptSheet.kt:221-225), shown as the transcript_engine Text (140-145)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:222"
     },
     {
       "id": "transcript_engine_line",
-      "parent": "incall_screen",
+      "parent": "transcript_sheet_title",
       "kind": "text",
       "role": "transcript_engine",
       "label": {
-        "text": null,
+        "text": "dynamic engineLine branch: actual==null -> captions_engine_unavailable, requested!=actual -> transcript_engine_fallback_line, else this (219-227)",
         "stringResource": "R.string.transcript_engine_line",
-        "contentDescriptionResource": "R.string.transcript_engine_line_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_engine_line_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "primary",
@@ -2041,35 +957,28 @@
       "actions": [
         "display engine line"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall transcript engine line",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:226",
+      "dataSource": "engineLine(transcript) (CallTranscriptSheet.kt:141,215-227)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:141",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when engine line is displayed (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Engine footer default branch: stringResource(transcript_engine_line, actual) (CallTranscriptSheet.kt:226), shown as the transcript_engine Text (140-145); the other engineLine branches are captions_engine_unavailable (220) and transcript_engine_fallback_line (222)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:226"
     },
     {
       "id": "transcript_rtf_line",
-      "parent": "incall_screen",
+      "parent": "transcript_sheet_title",
       "kind": "text",
       "role": "transcript_rtf",
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_rtf_line",
-        "contentDescriptionResource": "R.string.transcript_rtf_line_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_rtf_line_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "rtf",
@@ -2078,35 +987,28 @@
       "actions": [
         "display RTF line"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall transcript RTF line",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:149",
+      "dataSource": "transcript.meta.rtfSummary (CallTranscriptSheet.kt:146)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:146",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when RTF line is displayed (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "RTF summary line under the engine footer, shown only when rtfSummary != null (CallTranscriptSheet.kt:146-152); formatted with the numeric rtf summary (149), never transcript text",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:149"
     },
     {
       "id": "transcript_sheet_title",
-      "parent": "contacts_contact_sheet",
+      "parent": "root",
       "kind": "text",
       "role": "transcript_sheet",
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_sheet_title",
-        "contentDescriptionResource": "R.string.transcript_sheet_title_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_sheet_title_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -2115,35 +1017,28 @@
       "actions": [
         "display sheet title"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:511",
-      "dataSource": "Contact card transcript sheet",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:505",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:94",
+      "dataSource": "CallTranscriptSheet ModalBottomSheet content (CallTranscriptSheet.kt:80-94)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:80",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when transcript sheet title is displayed (app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:508)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:511"
+      "conditions": "Title text of the transcript viewer sheet (CallTranscriptSheet.kt:93-97), opened from the contact/recents transcript entry points",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:94"
     },
     {
       "id": "transcript_speaker_stamp",
-      "parent": "incall_screen",
+      "parent": "transcript_sheet_title",
       "kind": "text",
       "role": "transcript_speaker_stamp",
       "label": {
-        "text": null,
+        "text": "formatted either (captions_gap, speaker) at 178-181 or (speaker, elapsed) at 195-198",
         "stringResource": "R.string.transcript_speaker_stamp",
-        "contentDescriptionResource": "R.string.transcript_speaker_stamp_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_speaker_stamp_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "stamped",
@@ -2152,35 +1047,29 @@
       "actions": [
         "display speaker stamp"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall speaker stamp",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:178",
+      "dataSource": "TranscriptRow segment (CallTranscriptSheet.kt:162-198)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:177",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when speaker stamp is displayed (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Speaker stamp format used twice: gap row stringResource(transcript_speaker_stamp, captions_gap, speaker) (CallTranscriptSheet.kt:177-181, testTag transcript_gap) and segment stamp stringResource(transcript_speaker_stamp, speaker, formatDuration(...)) (194-198)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:178",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:195"
     },
     {
       "id": "transcript_tap_active",
-      "parent": "incall_screen",
-      "kind": "button",
+      "parent": "notif_sip_ongoing_call",
+      "kind": "text",
       "role": "transcript_tap",
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_tap_active",
-        "contentDescriptionResource": "R.string.transcript_tap_active_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_tap_active_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "active",
@@ -2189,35 +1078,28 @@
       "actions": [
         "tap transcript"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall transcript tap",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:592",
+      "dataSource": "tapActive StateFlow (SipForegroundService.kt:584)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:584",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when transcript tap is active (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Ongoing-call notification title fragment: added to markerTexts when tapActive (SipForegroundService.kt:589-593) and combined via call_notification_title_with_markers (601)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:592"
     },
     {
       "id": "transcript_tap_subtitle",
-      "parent": "incall_screen",
-      "kind": "button",
+      "parent": "transcript_tap_title",
+      "kind": "text",
       "role": "transcript_tap",
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_tap_subtitle",
-        "contentDescriptionResource": "R.string.transcript_tap_subtitle_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_tap_subtitle_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "active",
@@ -2226,72 +1108,59 @@
       "actions": [
         "tap transcript subtitle"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall transcript tap subtitle",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:429",
+      "dataSource": "state.transcriptTapEnabled / onSetTranscriptTapEnabled (SettingsAppearanceSections.kt:430-431)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:430",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when transcript tap subtitle is active (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Subtitle of the transcript-tap SettingsSwitchRow (SettingsAppearanceSections.kt:427-433), rendered with transcript_tap_title",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:429"
     },
     {
       "id": "transcript_tap_title",
-      "parent": "incall_screen",
-      "kind": "button",
-      "role": "transcript_tap",
+      "parent": "settings_appearance",
+      "kind": "switch",
+      "role": "transcript_tap_switch",
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_tap_title",
-        "contentDescriptionResource": "R.string.transcript_tap_title_a11y",
+        "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_tap_title_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "subtitleResource": "R.string.transcript_tap_subtitle"
       },
       "states": [
         "active",
         "inactive"
       ],
       "actions": [
-        "tap transcript title"
+        "toggle enables/disables the transcript tap (dev spike)"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall transcript tap title",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:428",
+      "dataSource": "state.transcriptTapEnabled / onSetTranscriptTapEnabled (SettingsAppearanceSections.kt:430-431)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:430",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when transcript tap title is active (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Always visible in the appearance section (SettingsAppearanceSections.kt:427-433); switch title transcript_tap_title (428), subtitle transcript_tap_subtitle (429), testTag settings_transcript_tap_switch (432)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:432"
     },
     {
       "id": "transcript_this_call",
-      "parent": "incall_screen",
+      "parent": "contact_pinned_transcript",
       "kind": "text",
       "role": "transcript_this_call",
       "label": {
         "text": null,
         "stringResource": "R.string.transcript_this_call",
-        "contentDescriptionResource": "R.string.transcript_this_call_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.transcript_this_call_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "current",
@@ -2300,35 +1169,28 @@
       "actions": [
         "display this call transcript"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall this call transcript",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:432",
+      "dataSource": "pinnedRecord = detailsRecord?.takeIf(hasTranscript) (ContactCardSheet.kt:426)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:426",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when displaying this call transcript (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Heading above the pinned-call transcript entry in the contact card (ContactCardSheet.kt:431-437), shown when pinnedRecord != null (427); the entry action itself is contact_pinned_transcript (445)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:432"
     },
     {
       "id": "captions_subtitle",
-      "parent": "incall_screen",
+      "parent": "settings_captions_switch",
       "kind": "text",
       "role": "captions_subtitle",
       "label": {
         "text": null,
         "stringResource": "R.string.captions_subtitle",
-        "contentDescriptionResource": "R.string.captions_subtitle_a11y",
-        "contentDescriptionText": null,
-        "stringResourceSummaryDefault": "R.string.captions_subtitle_summary",
-        "stringResourceSummaryTone": null,
-        "stringResourceSummaryCustom": null,
-        "stringResourceSummarySilent": null,
-        "stringResourceSummaryVibrateOnly": null,
-        "stringResourceSummaryVibrateSuffix": null,
-        "stringResourceSummaryCustomMissing": null
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
       },
       "states": [
         "default",
@@ -2337,17 +1199,17 @@
       "actions": [
         "display subtitle"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
-      "dataSource": "InCall captions subtitle",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:550",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:387",
+      "dataSource": "captionsEnabled / onSetCaptionsEnabled (SettingsAppearanceSections.kt:388-389)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:388",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when captions subtitle is active (app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:552)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554"
+      "conditions": "Subtitle of the captions SettingsSwitchRow (SettingsAppearanceSections.kt:385-391), rendered with settings_captions_switch",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:387"
     }
   ]
 }
