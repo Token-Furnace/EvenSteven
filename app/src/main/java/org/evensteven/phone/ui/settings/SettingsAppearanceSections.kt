@@ -428,7 +428,8 @@ internal fun AppearanceSettingsSection(
         title = stringResource(R.string.transcript_tap_title),
         subtitle = stringResource(R.string.transcript_tap_subtitle),
         checked = state.transcriptTapEnabled,
-        onCheckedChange = onSetTranscriptTapEnabled
+        onCheckedChange = onSetTranscriptTapEnabled,
+        testTag = "settings_transcript_tap_switch"
     )
 
     RecordingsSettingsSection(recordings = recordings, onDeleteRecording = onDeleteRecording)
