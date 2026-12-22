@@ -189,7 +189,7 @@ class SipAccountsStore private constructor(
     // ---- upgrade -------------------------------------------------------
 
     /**
-     * Copies the old store into this one, once, in one transaction. Each line is
+     * Copies the old store into this one, once, in one transaction. Everything is
      * read back before the done marker is written; rows already here are kept.
      * If [read] or any write fails, nothing is kept and the store refuses writes
      * for this process, so the next launch tries again over an untouched old file.
@@ -228,6 +228,12 @@ class SipAccountsStore private constructor(
         repeat(old.unreadableRows) { dao.putQuarantined(QuarantinedRow("old-$it", "unreadable_before_update")) }
         val stored = dao.accounts().associateBy { it.id }
         check(rows.all { stored[it.id] == it }) { "imported lines do not read back" }
+        check(old.accounts.all { it.id in stored }) { "an old line is missing" }
+        // Every relay, token, number and value must be there too, or the import is rolled back.
+        check(dao.relays().map { it.accountId }.containsAll(old.relays.keys)) { "a relay is missing" }
+        check(dao.voipMsTokens().map { it.accountId }.containsAll(old.voipMsTokens.keys)) { "a token is missing" }
+        check(dao.voipMsDids().map { it.accountId }.containsAll(old.voipMsDids.keys)) { "a number is missing" }
+        check(old.values.keys.all { dao.kv(it) != null }) { "a value is missing" }
     }
 
     // ---- quarantine ----------------------------------------------------
