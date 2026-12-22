@@ -33,6 +33,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.RelayMessagePort
 import org.evensteven.phone.messaging.RelayPairingOffer
+import org.evensteven.phone.model.AudioOnlyProviderPolicy
 import org.evensteven.phone.model.SipAccount
 import java.net.URI
 
@@ -129,9 +130,9 @@ internal fun MessageServerRow(account: SipAccount) {
 }
 
 /**
- * Same voip.ms classification as the rest of the app (`SipCallTransitions.
+ * Same voip.ms classification as the rest of the app (`AudioOnlyProviderPolicy.
  * isAudioOnlyProviderDomain`): stored domains may carry scheme/port/path
  * (e.g. `sip://atlanta1.voip.ms:5060`), which must still show the row.
  */
 internal fun isVoipMs(domain: String): Boolean =
-    org.evensteven.phone.service.SipCallTransitions.isAudioOnlyProviderDomain(domain)
+    org.evensteven.phone.model.AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)

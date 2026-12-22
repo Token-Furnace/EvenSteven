@@ -130,6 +130,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
+import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
+import org.evensteven.phone.appseam.AppSeamRemoteControlKillSwitch
+import org.evensteven.phone.appseam.AppSeamRemoteControlSession
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
@@ -1533,7 +1537,11 @@ private fun EvenStevenMainScreen(
                     FeatureAction.UNINSTALL -> app.featureManager.uninstall(feature)
                 }
             },
-            onDismiss = { showSettingsSheet = false }
+            onDismiss = { showSettingsSheet = false },
+            foregroundStarter = AppSeamForegroundServiceStarter,
+            fsiCompat = AppSeamCanUseFullScreenIntent,
+            killSwitch = AppSeamRemoteControlKillSwitch,
+            sessionSeam = AppSeamRemoteControlSession
         )
     }
 

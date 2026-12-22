@@ -53,7 +53,7 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
-import org.evensteven.phone.service.moonshineEngineBundled
+import org.evensteven.phone.ui.seam.MoonshineBundledFlag
 
 /**
  * Strict call-routing block. Inputs are only the four values this block renders;
@@ -226,7 +226,8 @@ internal fun AppearanceSettingsSection(
     onShowFaq: () -> Unit,
     onShowPrivacyNotice: () -> Unit,
     showSipLogs: Boolean,
-    onToggleSipLogs: () -> Unit
+    onToggleSipLogs: () -> Unit,
+    moonshineFlag: MoonshineBundledFlag
 ) {
     var showCaptionsEnginePicker by remember { mutableStateOf(false) }
 
@@ -412,7 +413,7 @@ internal fun AppearanceSettingsSection(
             // #834 honesty (DESIGN-C 4.2): the row itself reports the real
             // state - resolved AUTO target or why the choice is unavailable -
             // instead of silently showing a selectable-looking engine.
-            captionsEngineStatusText(captionsEngine, engineFree, mlkitEngine)?.let { status ->
+            captionsEngineStatusText(captionsEngine, engineFree, mlkitEngine, moonshineFlag)?.let { status ->
                 Text(
                     text = status,
                     style = MaterialTheme.typography.bodySmall,
@@ -484,6 +485,7 @@ internal fun AppearanceSettingsSection(
             current = captionsEngine,
             engineFree = engineFree,
             mlkitEngine = mlkitEngine,
+            moonshineFlag = moonshineFlag,
             onSelect = { engine ->
                 onSetCaptionsEngine(engine)
                 showCaptionsEnginePicker = false
@@ -613,6 +615,7 @@ private fun CaptionsEnginePickerDialog(
     current: CaptionsEngine,
     engineFree: Boolean,
     mlkitEngine: Boolean,
+    moonshineFlag: MoonshineBundledFlag,
     onSelect: (CaptionsEngine) -> Unit,
     onDismiss: () -> Unit,
     onProvisionEngine: ((CaptionsEngine) -> Unit)? = null
@@ -633,7 +636,7 @@ private fun CaptionsEnginePickerDialog(
                     val verdict = CaptionsEngineAvailability.verdict(
                         engine,
                         engineFree,
-                        moonshineBundled = moonshineEngineBundled(),
+                        moonshineBundled = moonshineFlag.moonshineEngineBundled(),
                         mlkitBundled = mlkitEngine,
                     )
                     val available = verdict is CaptionsEngineVerdict.Available
@@ -740,12 +743,13 @@ private fun captionsEngineStatusText(
     current: CaptionsEngine,
     engineFree: Boolean,
     mlkitEngine: Boolean,
+    moonshineFlag: MoonshineBundledFlag,
 ): String? {
     val resolved =
         if (current == CaptionsEngine.AUTO) {
             CaptionsEngineAvailability.resolveAuto(
                 engineFree,
-                moonshineBundled = moonshineEngineBundled(),
+                moonshineBundled = moonshineFlag.moonshineEngineBundled(),
                 mlkitBundled = mlkitEngine,
             )
         } else {
@@ -755,7 +759,7 @@ private fun captionsEngineStatusText(
         CaptionsEngineAvailability.verdict(
             resolved,
             engineFree,
-            moonshineBundled = moonshineEngineBundled(),
+            moonshineBundled = moonshineFlag.moonshineEngineBundled(),
             mlkitBundled = mlkitEngine,
         )
     ) {
