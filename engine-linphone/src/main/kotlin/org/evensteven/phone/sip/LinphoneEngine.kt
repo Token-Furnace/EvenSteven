@@ -40,7 +40,6 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.lab.LabAudioConfig
 import org.evensteven.phone.lab.LabAudioGate
-import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.lab.LabAudioStage
 import org.evensteven.phone.lab.LabAudioStep
@@ -2279,7 +2278,7 @@ class LinphoneEngine(
         // the only place that selects output/capture devices, so returning
         // here is what keeps every route request (earpiece/headset/speaker/
         // Bluetooth) from opening a local playback device.
-        if (LabAudioPolicy.routeRequestIgnored(labAudioKey != null)) {
+        if (labAudioKey != null) {
             log("lab_audio_src route request ignored while lab audio is active")
             return
         }
