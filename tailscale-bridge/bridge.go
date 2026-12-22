@@ -626,7 +626,7 @@ func loadSipRelayCAPool(caCertPath string, tlsTransport bool, key string) (*x509
 	}
 	pem, err := os.ReadFile(strings.TrimSpace(caCertPath))
 	if err != nil {
-		emitLog("SIP relay CA file unreadable for " + key + ": " + err.Error())
+		emitLog("SIP relay CA file unreadable for " + redactSocksUsername(key) + ": " + err.Error())
 		return nil, err
 	}
 	pool, err := x509.SystemCertPool()
@@ -634,7 +634,7 @@ func loadSipRelayCAPool(caCertPath string, tlsTransport bool, key string) (*x509
 		pool = x509.NewCertPool()
 	}
 	if !pool.AppendCertsFromPEM(pem) {
-		emitLog("SIP relay CA file contains no certificates for " + key)
+		emitLog("SIP relay CA file contains no certificates for " + redactSocksUsername(key))
 		return nil, fmt.Errorf("CA file contains no certificates")
 	}
 	return pool, nil

@@ -60,7 +60,18 @@ sealed class LinphoneAccountGate {
         val relayToken: String?,
         val contactParams: String,
         val registrationFields: List<Any>,
-    ) : LinphoneAccountGate()
+    ) : LinphoneAccountGate() {
+        // Issue #52 diagnostics scrubbing: the relay token is a credential and
+        // registration fields carry secret fingerprints; a stray toString of
+        // the verdict must never render either. equals/copy unchanged.
+        override fun toString(): String =
+            "Admitted(routeSpec=$routeSpec, effectiveAccount=$effectiveAccount," +
+                " socksLoopbackPort=$socksLoopbackPort, viaSocksTurn=$viaSocksTurn," +
+                " socksTurnRoute=$socksTurnRoute, socksTurnTurn=$socksTurnTurn," +
+                " socksTurnLoopbackPort=$socksTurnLoopbackPort, relayPort=$relayPort," +
+                " relayToken=<redacted>, contactParams=<redacted>," +
+                " registrationFields=[${registrationFields.size} fields])"
+    }
 }
 
 fun linphoneAccountGate(
