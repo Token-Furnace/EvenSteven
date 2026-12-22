@@ -2499,6 +2499,8 @@ class LinphoneEngine(
                     // instead of waiting for a later StreamsRunning.
                     emitEncryptionState(key, call, settled = true)
                     emitVideoState(key, call, incomingVideoOffer = false)
+                    // #834 K6: the update can recreate the audio stream/filter.
+                    bindTap(key, call)
                 }
             }
 
@@ -2711,6 +2713,12 @@ class LinphoneEngine(
         }
         tapBridge = bridge
         bridge.enable()
+        // K19: a mid-call re-enable must replay the sinks that are still
+        // attached, or native frames would be bound to nobody.
+        for ((key, sink) in tapSinks) {
+            bridge.attachSink(key, sink)
+            calls[key]?.let { call -> if (key in tapRunningKeys) bindTap(key, call) }
+        }
         // Device fact for the acceptance record: with a builtin (hardware)
         // echo canceller the SDK may destroy the software EC slot at stream
         // start unless a software EC is forced.
@@ -2734,7 +2742,10 @@ class LinphoneEngine(
 
     private fun bindTap(key: String, call: Call) {
         val bridge = tapBridge ?: return
-        if (!tapSinks.containsKey(key) || bridge.isBound(key)) return
+        if (!tapSinks.containsKey(key)) return
+        // K6: never skip on a cached callKey binding - the SDK recreates the
+        // AudioStream (and our filter instance) on stream recreation, and the
+        // native bind is idempotent for the same live filter.
         val slot = bridge.bind(call.nativePointer, key)
         if (slot >= 0) {
             log("tap bound engine=linphone category=tap")
