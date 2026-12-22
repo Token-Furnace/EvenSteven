@@ -891,7 +891,18 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapDrainOp(
         mem_deref(t);
         return 0;
     }
-    uint32_t n = pcm_tap_ring_pop_gap_clamped(&t->ring[dir], (int16_t *)dst, max);
+    /* Gap clamp with a signed guard: if head already passed a stale boundary
+     * (episode merged into a pending gap), never pop across the next one. */
+    uint32_t boundary = pcm_tap_ring_gap_boundary(&t->ring[dir]);
+    if (boundary != UINT32_MAX) {
+        uint32_t head = atomic_load_explicit(&t->ring[dir].head, memory_order_acquire);
+        uint32_t to_boundary = boundary - head;
+        if ((int32_t)to_boundary < 0)
+            max = 0;
+        else if (to_boundary < max)
+            max = to_boundary;
+    }
+    uint32_t n = max == 0 ? 0 : pcm_tap_ring_pop(&t->ring[dir], (int16_t *)dst, max);
     (*env)->ReleaseShortArrayElements(env, out, dst, 0);
     mem_deref(t);
     return (jint)n;
