@@ -248,6 +248,15 @@ class CaptionPipeline(
         if (muted) store.clearPartial(org.evensteven.phone.model.CaptionDirection.NEAR)
     }
 
+    /**
+     * Re-anchors caption tMs at call CONNECT (K5): the pipeline is created
+     * at ringing for prepare(), so without this the ring duration shifts
+     * every timestamp.
+     */
+    fun reanchorConnect(elapsedMs: Long) {
+        store.reanchorConnect(elapsedMs)
+    }
+
     /** Coordinator generation boundary (connect, hold, resume, rebind, end). */
     fun setGeneration(value: Long) {
         generation.set(value)

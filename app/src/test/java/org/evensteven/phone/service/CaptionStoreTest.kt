@@ -204,4 +204,103 @@ class CaptionStoreTest {
         assertEquals(4096, store.persistedSegments().size)
         assertTrue(store.persistenceOverflowed())
     }
+
+    // ------------------------------------------------------------------
+    // K5: tMs is anchored at CONNECT, not at the ringing prepare()
+    // ------------------------------------------------------------------
+
+    @Test
+    fun reanchorAtConnectRestartsTheTMsOrigin() {
+        // Ringing at T=5000: the pipeline (and store) is created for prepare().
+        val store = buildStore(connectElapsedMs = 5000L)
+        // Connect at T=10000 (5 s ring), first caption captured 200 ms later.
+        store.reanchorConnect(10000L)
+        store.onFinal(key(capturedAtMs = 10200L), "hello")
+        val segment = store.snapshot().segments.single()
+        // Without the re-anchor this would be 5200.
+        assertEquals(200L, segment.tMs)
+    }
+
+    @Test
+    fun beforeReanchorTheCreationInstantIsTheOrigin() {
+        val store = buildStore(connectElapsedMs = 5000L)
+        store.onFinal(key(capturedAtMs = 5200L), "early")
+        assertEquals(200L, store.snapshot().segments.single().tMs)
+    }
+
+    // ------------------------------------------------------------------
+    // K1: the store is written from many threads (decoder, collector,
+    // drain, coordinator) - a hammer that would throw CME or lose seq on
+    // the unsynchronized implementation.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun concurrentHammerNeverThrowsAndNeverLosesSeq() {
+        val generation = AtomicLong(1L)
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val store = buildStore(generation = generation) { live ->
+            try {
+                // Every published snapshot is internally consistent.
+                val seqs = live.segments.map { it.seq }
+                assertTrue("segment seqs must be strictly increasing", seqs.zipWithNext().all { (a, b) -> a < b })
+                assertTrue("window bounded", live.segments.size <= 100)
+                assertTrue("at most one partial per direction", live.partials.size <= 2)
+            } catch (t: Throwable) {
+                failures.add(t)
+            }
+        }
+        val threads = 8
+        val iterations = 1500
+        val start = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+        val futures = (0 until threads).map { t ->
+            pool.submit {
+                start.await()
+                try {
+                    for (i in 0 until iterations) {
+                        when (t) {
+                            0, 1 -> store.onPartial(
+                                key(direction = if (t == 0) PcmTapDirection.NEAR else PcmTapDirection.FAR,
+                                    utterance = i.toLong(), capturedAtMs = 1000L + i),
+                                "p$i",
+                            )
+                            2, 3 -> store.onFinal(
+                                key(direction = if (t == 2) PcmTapDirection.NEAR else PcmTapDirection.FAR,
+                                    utterance = 10_000L + t * iterations + i, capturedAtMs = 2000L + i),
+                                "f$i",
+                            )
+                            4 -> store.onGap(key(capturedAtMs = 3000L + i), "overflow", spanMs = 10L)
+                            5 -> store.snapshot()
+                            6 -> if (i % 2 == 0) store.setState(CaptionsState.LIVE) else store.setState(CaptionsState.PAUSED_CANT_KEEP_UP)
+                            else -> {
+                                store.snapshot()
+                                store.persistedSegments()
+                                store.clearPartial(if (i % 2 == 0) CaptionDirection.NEAR else CaptionDirection.FAR)
+                            }
+                        }
+                    }
+                } catch (th: Throwable) {
+                    failures.add(th)
+                }
+            }
+        }
+        start.countDown()
+        futures.forEach { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }
+        pool.shutdown()
+        assertTrue("worker failures: ${failures.map { it.toString() }.take(5)}", failures.isEmpty())
+
+        // Persisted seq is assigned under the lock: strictly increasing, no holes.
+        val persisted = store.persistedSegments()
+        assertTrue(persisted.isNotEmpty())
+        assertEquals(persisted.indices.map { it.toLong() }, persisted.map { it.seq })
+        // Every accepted FINAL appears exactly once.
+        val finals = persisted.filter { it.kind == CaptionKind.FINAL }
+        assertEquals(finals.size, finals.map { it.seq }.distinct().size)
+        assertTrue(finals.isNotEmpty())
+        // 3000 finals + 1500 gaps exceed the durable bound: truncation is honest.
+        assertTrue(store.persistenceOverflowed())
+        store.close()
+        assertTrue(store.isClosed())
+        assertEquals(emptyMap<CaptionDirection, Any>(), store.snapshot().partials)
+    }
 }

@@ -18,15 +18,31 @@ import org.evensteven.phone.sip.PcmTapDirection
  * [onUpdate] is invoked after each accepted mutation; it is never called for
  * events that were dropped (stale generation or post-close).
  *
+ * Threading (K1): every mutator and every read runs under one lock. Events
+ * arrive from Moonshine decoder threads, ML Kit collector threads, both
+ * caption drain threads (gap listener, close) and the coordinator, so none of
+ * the state may be touched unsynchronized. The [onUpdate] callback is invoked
+ * OUTSIDE the lock with an immutable snapshot, so a callback that re-enters
+ * the store (e.g. reads [snapshot]) can never deadlock.
+ *
  * This is pure Kotlin with no Android imports; it is the binding layer that runs at
  * caption rate, not audio rate.
  */
 class CaptionStore(
     private val callKey: String,
-    private val connectElapsedMs: Long,
+    connectElapsedMs: Long,
     private val currentGeneration: () -> Long,
     private val onUpdate: (LiveCaptions) -> Unit = {},
 ) : CaptionSink {
+
+    private val lock = Any()
+
+    /**
+     * tMs origin (K5): the pipeline is created at RINGING for prepare(), but
+     * the persisted contract is "ms since CONNECT". The coordinator
+     * re-anchors this at connect; until then it is the creation instant.
+     */
+    private var connectAnchorMs: Long = connectElapsedMs
 
     private var closed = false
 
@@ -87,12 +103,21 @@ class CaptionStore(
     }
 
     /**
+     * Re-anchors the tMs origin at call CONNECT (K5). The pipeline is created
+     * and prepared at ringing; without this every caption timestamp would
+     * carry the ring duration.
+     */
+    fun reanchorConnect(elapsedMs: Long) {
+        synchronized(lock) { connectAnchorMs = elapsedMs }
+    }
+
+    /**
      * Replace-in-place per (generation, direction, utteranceId).
      */
-    override fun onPartial(key: CaptionKey, text: String) {
-        if (closed) return
-        if (key.callGeneration != currentGeneration()) return
-        if (text.isBlank()) return
+    override fun onPartial(key: CaptionKey, text: String) = mutate {
+        if (closed) return@mutate null
+        if (key.callGeneration != currentGeneration()) return@mutate null
+        if (text.isBlank()) return@mutate null
 
         val dir = directionFromPcmTap(key.direction)
         val localUtteranceId = ensureUtteranceId(dir, key.engineUtteranceId)
@@ -100,10 +125,10 @@ class CaptionStore(
 
         // Enforce per-direction monotonicity of tMs
         val prevTMs = lastTMs[dir] ?: 0L
-        if (tMs < prevTMs) return // later text with earlier tMs is malformed
+        if (tMs < prevTMs) return@mutate null // later text with earlier tMs is malformed
 
         // Check whether we've already finalised this utterance (a prior final)
-        if (closedUtteranceIds.getValue(dir).contains(localUtteranceId)) return
+        if (closedUtteranceIds.getValue(dir).contains(localUtteranceId)) return@mutate null
 
         // Partial replaces in place: same direction, same utteranceId
         partials[dir] = CaptionPartial(
@@ -113,23 +138,23 @@ class CaptionStore(
             tMs = tMs,
         )
         lastTMs[dir] = tMs
-        emitSnapshot()
+        snapshotLocked()
     }
 
     /**
      * Terminal for the utterance; later partials for it are dropped.
      */
-    override fun onFinal(key: CaptionKey, text: String) {
-        if (closed) return
-        if (key.callGeneration != currentGeneration()) return
-        if (text.isBlank()) return
+    override fun onFinal(key: CaptionKey, text: String) = mutate {
+        if (closed) return@mutate null
+        if (key.callGeneration != currentGeneration()) return@mutate null
+        if (text.isBlank()) return@mutate null
 
         val dir = directionFromPcmTap(key.direction)
         val localUtteranceId = ensureUtteranceId(dir, key.engineUtteranceId)
         val tMs = clampTMs(key.capturedAtMs)
 
         // Check whether we've already finalised this utterance
-        if (closedUtteranceIds.getValue(dir).contains(localUtteranceId)) return
+        if (closedUtteranceIds.getValue(dir).contains(localUtteranceId)) return@mutate null
 
         // Create the final segment
         val seq = nextSeq++
@@ -150,7 +175,7 @@ class CaptionStore(
         // Clear the live partial for this direction
         partials.remove(dir)
 
-        emitSnapshot()
+        snapshotLocked()
     }
 
     /**
@@ -161,9 +186,9 @@ class CaptionStore(
     }
 
     /** Gap with an explicit lost-audio span in ms (seam gaps know their span). */
-    fun onGap(key: CaptionKey, category: String, spanMs: Long) {
-        if (closed) return
-        if (key.callGeneration != currentGeneration()) return
+    fun onGap(key: CaptionKey, category: String, spanMs: Long) = mutate {
+        if (closed) return@mutate null
+        if (key.callGeneration != currentGeneration()) return@mutate null
 
         val dir = directionFromPcmTap(key.direction)
         val tMs = clampTMs(key.capturedAtMs)
@@ -171,7 +196,7 @@ class CaptionStore(
 
         // Enforce per-direction monotonicity of tMs
         val prevTMs = lastTMs[dir] ?: 0L
-        if (tMs < prevTMs) return // malformed: later gap with earlier tMs
+        if (tMs < prevTMs) return@mutate null // malformed: later gap with earlier tMs
 
         val seq = nextSeq++
         val segment = CaptionSegment(
@@ -188,58 +213,65 @@ class CaptionStore(
         lastTMs[dir] = tMs
         lastGapInfo[dir] = segment
 
-        emitSnapshot()
+        snapshotLocked()
     }
 
-    fun setState(state: CaptionsState) {
+    fun setState(state: CaptionsState) = mutate {
         lastState = state
         if (state == CaptionsState.PAUSED_CANT_KEEP_UP) {
             partials.clear()
         }
-        emitSnapshot()
+        snapshotLocked()
     }
 
     /** Drops one direction's live partial (mute privacy); finals are kept. */
-    fun clearPartial(direction: org.evensteven.phone.model.CaptionDirection) {
-        if (partials.remove(direction) != null) emitSnapshot()
+    fun clearPartial(direction: org.evensteven.phone.model.CaptionDirection) = mutate {
+        if (partials.remove(direction) != null) snapshotLocked() else null
     }
 
-    fun close() {
+    fun close() = mutate {
         closed = true
         partials.clear()
-        emitSnapshot()
+        snapshotLocked()
     }
 
     /**
      * #834 durable sink contents for the call log: every accepted segment in
      * capture order (bounded), independent of the 100-line UI window.
      */
-    fun persistedSegments(): List<CaptionSegment> = persistedSegments.toList()
+    fun persistedSegments(): List<CaptionSegment> = synchronized(lock) { persistedSegments.toList() }
 
     /** True when the durable sink hit its bound and dropped later segments. */
-    fun persistenceOverflowed(): Boolean = persistenceOverflowed
+    fun persistenceOverflowed(): Boolean = synchronized(lock) { persistenceOverflowed }
 
     /** Whether [close] already ran (the bounded drain finished). */
-    fun isClosed(): Boolean = closed
+    fun isClosed(): Boolean = synchronized(lock) { closed }
 
     /**
      * Returns an immutable snapshot of the current live captions state.
      * The segments list is copied so the caller gets a stable view.
      */
-    fun snapshot(): LiveCaptions = LiveCaptions(
-        callKey = callKey,
-        state = lastState,
-        segments = mergedGaps(segments),
-        partials = partials.toMap(),
-    )
+    fun snapshot(): LiveCaptions = synchronized(lock) { snapshotLocked() }
 
     private var lastState = CaptionsState.LIVE
 
     // ---- mutators ----------------------------------------------------------
 
-    private fun emitSnapshot() {
-        onUpdate(snapshot())
+    /**
+     * Runs [block] under the store lock; when it returns a snapshot the
+     * callback fires OUTSIDE the lock (K1: re-entrant callbacks are safe).
+     */
+    private inline fun mutate(block: () -> LiveCaptions?) {
+        val snapshot = synchronized(lock) { block() } ?: return
+        onUpdate(snapshot)
     }
+
+    private fun snapshotLocked(): LiveCaptions = LiveCaptions(
+        callKey = callKey,
+        state = lastState,
+        segments = mergedGaps(segments),
+        partials = partials.toMap(),
+    )
 
     private fun trimWindow(segment: CaptionSegment) {
         segments.add(segment)
@@ -282,7 +314,7 @@ class CaptionStore(
         }
 
     private fun clampTMs(capturedAtMs: Long): Long =
-        maxOf(0L, capturedAtMs - connectElapsedMs)
+        maxOf(0L, capturedAtMs - connectAnchorMs)
 
     /**
      * Merge consecutive same-direction GAPs at snapshot time: a GAP whose
