@@ -155,7 +155,7 @@ import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.routing.ListTapDecision
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.routing.TapSource
-import org.evensteven.phone.service.CallPlacementResult
+import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper

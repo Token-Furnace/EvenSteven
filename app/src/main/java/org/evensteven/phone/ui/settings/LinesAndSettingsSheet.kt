@@ -83,7 +83,7 @@ import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
-import org.evensteven.phone.service.shouldShowFsiExplainer
+import org.evensteven.phone.ui.seam.shouldShowFsiExplainer
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.sms.SmsRoleAction

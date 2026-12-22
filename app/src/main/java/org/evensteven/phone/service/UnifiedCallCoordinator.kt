@@ -129,6 +129,7 @@ import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
+import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
@@ -140,11 +141,6 @@ import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
-
-sealed class CallPlacementResult {
-    data object Placed : CallPlacementResult()
-    data class Blocked(val message: String) : CallPlacementResult()
-}
 
 /**
  * #489 P5 refusal decision: an API-originated (remote-control) dial of an
