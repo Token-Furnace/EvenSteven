@@ -275,6 +275,47 @@ class UiModuleBoundary(unittest.TestCase):
         )
         self.assertNotEqual(uimod.problems(self.root), [])
 
+    # ccpump #892 c3 defects 1-2 --------------------------------------------
+    def test_suspend_resolver_fun_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\ninternal suspend fun sneakyLabelRes(key: String): Int = 0\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_override_resolver_fun_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\noverride fun sneakyLabelRes(key: String): Int = 0\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_annotation_resolver_fun_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\n@StringRes fun sneakyLabelRes(key: String): Int = 0\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_labelres_mention_in_comment_stays_clean(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\n// old: registrationState.labelRes\n", encoding="utf-8")
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_extension_receiver_resolver_fun_fails(self):
+        # ccpump #892 c3-r3: extension-function form hides the name after fun.
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\nfun RegistrationState.sneakyLabelRes(): Int = 0\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_same_line_failurecategory_bypass_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval x = FailureCategory.labelRes; val y = state.labelRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
 
 if __name__ == "__main__":
     unittest.main()
