@@ -1396,6 +1396,11 @@ class BaresipSipEngine(
         val result = port.setMute(muted)
         reportPortResult(result, "setMute")
         if (result is BaresipNativePort.Result.Ok) this.muted = muted
+        // #834 K3: the baresip mic mute may be Unsupported, but the captions
+        // tap has its own capture-time gate - always drive it (the coordinator
+        // closes the queue gate first, opens it last, so no stale ring audio
+        // can be delivered across the transition).
+        for (key in pcmTapSinks.keys) port.setPcmTapMuted(key, muted)
     }
 
     /**
@@ -1454,6 +1459,9 @@ class BaresipSipEngine(
         // local DTMF gate, set synchronously on acceptance.
         val result = port.hold(entry.nativeId, hold)
         reportPortResult(result, "setHold")
+        if (result is BaresipNativePort.Result.Ok && key in pcmTapSinks) {
+            port.setPcmTapPaused(key, hold)
+        }
         return if (result is BaresipNativePort.Result.Ok && calls[key] === entry) {
             entry.held = hold
             // Issue #50: a resume is a fresh negotiation — drop the stale

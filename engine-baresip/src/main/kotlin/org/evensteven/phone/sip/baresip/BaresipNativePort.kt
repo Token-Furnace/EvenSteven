@@ -407,6 +407,16 @@ interface BaresipNativePort {
     /** Stops the tap started for [callKey] (idempotent; final frames drained). */
     fun stopPcmTap(callKey: String) {}
 
+    /**
+     * #834 K3: capture-time mic gate for the tap of [callKey]. Default no-op
+     * (ports without a native tap); the real native port closes the gate on
+     * the audio thread before any copy.
+     */
+    fun setPcmTapMuted(callKey: String, muted: Boolean) {}
+
+    /** #834 K3: capture-time hold gate for the tap of [callKey]. */
+    fun setPcmTapPaused(callKey: String, paused: Boolean) {}
+
     // ---- audio / video ----
     fun setAudioRoute(route: AudioRoute): Result
     fun availableRoutes(): Set<AudioRoute>

@@ -47,6 +47,12 @@ internal interface BaresipTapBridge {
 
     /** Takes and clears the native overflow count of [direction]. */
     fun consumeGap(callId: String, direction: PcmTapDirection): Long
+
+    /** Capture-time mic gate (K3); 0 = applied, < 0 = unknown call. */
+    fun setMuted(callId: String, muted: Boolean): Int
+
+    /** Capture-time hold gate (K3); 0 = applied, < 0 = unknown call. */
+    fun setPaused(callId: String, paused: Boolean): Int
 }
 
 /** Slot layout of the native stats array; mirrors `pcm_tap_stat_slot` in the shim. */
@@ -143,12 +149,32 @@ internal class JniBaresipTapBridge : BaresipTapBridge {
         }
     }
 
+    override fun setMuted(callId: String, muted: Boolean): Int {
+        if (!ensureLoaded()) return ERROR_LIBRARY_UNAVAILABLE
+        return try {
+            nativePcmTapSetMutedOp(callId, muted)
+        } catch (_: UnsatisfiedLinkError) {
+            ERROR_LIBRARY_UNAVAILABLE
+        }
+    }
+
+    override fun setPaused(callId: String, paused: Boolean): Int {
+        if (!ensureLoaded()) return ERROR_LIBRARY_UNAVAILABLE
+        return try {
+            nativePcmTapSetPausedOp(callId, paused)
+        } catch (_: UnsatisfiedLinkError) {
+            ERROR_LIBRARY_UNAVAILABLE
+        }
+    }
+
     // JNI entry points exported by the pinned shim (jni_baresip_shim.c).
     private external fun nativePcmTapEnableOp(callId: String, enabled: Boolean): Int
     private external fun nativePcmTapDrainOp(callId: String, direction: Int, out: ShortArray, maxSamples: Int): Int
     private external fun nativePcmTapRateOp(callId: String, direction: Int): Int
     private external fun nativePcmTapStatsOp(callId: String, out: LongArray): Boolean
     private external fun nativePcmTapConsumeGapOp(callId: String, direction: Int): Long
+    private external fun nativePcmTapSetMutedOp(callId: String, muted: Boolean): Int
+    private external fun nativePcmTapSetPausedOp(callId: String, paused: Boolean): Int
 
     companion object {
         const val LIBRARY_NAME = "baresip"
@@ -179,25 +205,62 @@ internal class PcmTapDrainer(
     private val running = AtomicBoolean(false)
     private val stopped = AtomicBoolean(false)
 
+    /**
+     * K3: after a mute/pause transition the drain discards the ring until a
+     * clean pass, so audio captured before the native gate closed can never
+     * be forwarded after the queue gate opens again. Discarding only ends when
+     * the requested state is no longer muted/paused AND the ring is empty.
+     */
+    private val discardMode = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val requestedMuted = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val requestedPaused = java.util.concurrent.atomic.AtomicBoolean(false)
+
     @Volatile
     private var thread: Thread? = null
 
     private val scratch = ShortArray(DRAIN_SAMPLES)
     private val stats = LongArray(BaresipTapStats.TOTAL_SLOTS)
 
+    /** Applies a mic-mute transition to the capture-time native gate (K3). */
+    fun setNearMuted(muted: Boolean) {
+        requestedMuted.set(muted)
+        if (muted) discardMode.set(true)
+        bridge.setMuted(nativeCallId, muted)
+    }
+
+    /** Applies a hold transition to the capture-time native gate (K3). */
+    fun setPaused(paused: Boolean) {
+        requestedPaused.set(paused)
+        if (paused) discardMode.set(true)
+        bridge.setPaused(nativeCallId, paused)
+    }
+
     fun start() {
         if (stopped.get() || !running.compareAndSet(false, true)) return
+        val previous = thread
+        if (previous != null && previous.isAlive) {
+            // K8 fence: the old consumer is stuck in a sink call - never run
+            // a second one on the same ring.
+            running.set(false)
+            return
+        }
         val t = Thread({ loop() }, "baresip-tap-$callKey")
         t.isDaemon = true
         thread = t
         t.start()
     }
 
+    /**
+     * True when the drainer was stopped but its consumer thread outlived the
+     * join (stuck in a sink call): no new consumer may start (K8). A thread
+     * that is alive during normal operation is NOT fenced.
+     */
+    fun isFenced(): Boolean = stopped.get() && thread?.isAlive == true
+
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
         running.set(false)
         val t = thread
-        thread = null
         if (t != null) {
             t.interrupt()
             try {
@@ -208,8 +271,12 @@ internal class PcmTapDrainer(
             // Final pull only when the loop thread is really gone: drainOnce
             // shares its scratch buffer with the loop. A thread that outlived
             // the join is stuck in a sink call; the tap is disabled below and
-            // its next drain attempt sees the closed call.
-            if (!t.isAlive) drainOnce()
+            // its next drain attempt sees the closed call. The reference is
+            // KEPT until it dies, so start() can refuse a second consumer.
+            if (!t.isAlive) {
+                drainOnce()
+                thread = null
+            }
         } else {
             drainOnce()
         }
@@ -249,29 +316,47 @@ internal class PcmTapDrainer(
     private fun drainOnce(): Int {
         var got = 0
         for (direction in PcmTapDirection.entries) {
-            // Drain the whole staged backlog before consuming the overflow
-            // marker: every pre-gap sample must reach the sink BEFORE the
-            // injected gap, or the decoder would reset and then decode stale
-            // audio (and could stitch across the lost span). Normally one
-            // call; a full 1500 ms staging ring is 12 calls of 128 ms.
-            var n = bridge.drain(nativeCallId, direction, scratch, scratch.size)
-            var rounds = 0
-            while (n > 0) {
-                val rate = bridge.rate(nativeCallId, direction).takeIf { it > 0 } ?: FALLBACK_RATE_HZ
-                sink.onPcmFrames(callKey, direction, scratch.copyOf(n), rate)
-                got += n
-                if (++rounds >= MAX_DRAIN_ROUNDS) break
-                n = bridge.drain(nativeCallId, direction, scratch, scratch.size)
-            }
+            got += drainLeg(direction)
+        }
+        return got
+    }
+
+    /**
+     * Drains one leg in stream order: [pre-gap backlog -> GAP -> post-gap].
+     * The native drain is gap-clamped, so a post-gap frame is never delivered
+     * before its gap (K4); the rate is read BEFORE the pop (K17) so a
+     * renegotiation cannot mis-tag the copied chunk.
+     */
+    private fun drainLeg(direction: PcmTapDirection): Int {
+        var got = 0
+        var rounds = 0
+        while (rounds++ < MAX_DRAIN_ROUNDS) {
+            val rate = bridge.rate(nativeCallId, direction).takeIf { it > 0 } ?: FALLBACK_RATE_HZ
+            val n = bridge.drain(nativeCallId, direction, scratch, scratch.size)
             if (n < 0) {
                 // Unknown call (torn down): stop pulling, nothing to log in.
                 running.set(false)
                 return got
             }
-            val gap = bridge.consumeGap(nativeCallId, direction)
-            if (gap > 0) {
-                val rate = bridge.rate(nativeCallId, direction).takeIf { it > 0 } ?: FALLBACK_RATE_HZ
-                sink.tapGap(callKey, direction, gap, rate)
+            if (n == 0) {
+                val gap = bridge.consumeGap(nativeCallId, direction)
+                if (gap > 0) {
+                    if (!discardMode.get()) sink.tapGap(callKey, direction, gap, rate)
+                    continue // post-gap audio may follow
+                }
+                if (discardMode.get() &&
+                    !requestedMuted.get() &&
+                    !requestedPaused.get()
+                ) {
+                    // Clean pass after a transition: the ring holds nothing
+                    // captured before the native gate closed. Resume.
+                    discardMode.set(false)
+                }
+                break
+            }
+            if (!discardMode.get()) {
+                sink.onPcmFrames(callKey, direction, scratch.copyOf(n), rate)
+                got += n
             }
         }
         return got
@@ -327,7 +412,10 @@ class NativeBaresipTapPort internal constructor(
     private val drainers = ConcurrentHashMap<String, PcmTapDrainer>()
 
     override fun startPcmTap(callKey: String, nativeCallId: String, sink: PcmTapSink): Boolean {
-        if (drainers.containsKey(callKey)) return true
+        drainers[callKey]?.let { existing ->
+            // Fenced (a stuck consumer of the old call still runs): refuse.
+            return !existing.isFenced()
+        }
         val activeBridge = bridge ?: bridgeFactory().also { bridge = it }
         if (activeBridge.enable(nativeCallId, true) != 0) return false
         val drainer = PcmTapDrainer(callKey, nativeCallId, sink, activeBridge)
@@ -337,7 +425,18 @@ class NativeBaresipTapPort internal constructor(
     }
 
     override fun stopPcmTap(callKey: String) {
-        drainers.remove(callKey)?.stop()
+        val drainer = drainers[callKey] ?: return
+        drainer.stop()
+        // Keep a fenced entry so a restart cannot become a second consumer.
+        if (!drainer.isFenced()) drainers.remove(callKey)
+    }
+
+    override fun setPcmTapMuted(callKey: String, muted: Boolean) {
+        drainers[callKey]?.setNearMuted(muted)
+    }
+
+    override fun setPcmTapPaused(callKey: String, paused: Boolean) {
+        drainers[callKey]?.setPaused(paused)
     }
 
     /** Stops every drain before the native shim goes away. */

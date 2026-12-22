@@ -546,6 +546,13 @@ struct pcm_tap {
     char *call_id;
     struct pcm_tap *next;          /* g_taps, guarded by g_lock */
     _Atomic int enabled;          /* registry ref held until disabled */
+    /*
+     * Capture-time privacy gates (K3): checked on the audio thread BEFORE
+     * any copy, so muted/paused audio never even enters the staging ring.
+     * The Kotlin drainer additionally discards the ring on a transition.
+     */
+    _Atomic int near_muted;
+    _Atomic int paused;
     struct pcm_tap_ring ring[TAP_RING_DIRS];
 };
 
@@ -689,8 +696,12 @@ static int pcm_tap_setup(struct pcm_tap **out, int dir,
     if (!found)
         return 0; /* not a call audio object: the filter stays inert */
     struct pcm_tap *t = pcm_tap_ref(call_id);
-    if (!t)
-        return ENOMEM;
+    if (!t) {
+        /* Tap unavailable must never fail audio setup (K13): the call
+         * proceeds without captions, exactly like stock baresip. */
+        *out = NULL;
+        return 0;
+    }
     pcm_tap_ensure_ring(t, dir, prm->srate);
     *out = t;
     return 0;
@@ -704,6 +715,13 @@ static void pcm_tap_capture(struct pcm_tap *t, int dir, const struct auframe *af
 {
     if (!t || !af ||
         !atomic_load_explicit(&t->enabled, memory_order_relaxed))
+        return;
+    /* Privacy gates before any copy (K3): a muted mic or a held call must
+     * never stage audio. Acquire pairs with the JNI stores. */
+    if (atomic_load_explicit(&t->paused, memory_order_acquire))
+        return;
+    if (dir == TAP_RING_NEAR &&
+        atomic_load_explicit(&t->near_muted, memory_order_acquire))
         return;
     struct pcm_tap_ring *r = &t->ring[dir];
     if (af->fmt != AUFMT_S16LE || !af->sampv || af->ch == 0) {
@@ -754,10 +772,15 @@ static int pcm_tap_enc_setup(struct aufilt_enc_st **stp, void **ctx,
     int err = pcm_tap_setup(&t, TAP_RING_NEAR, au, prm);
     if (err)
         return err;
+    if (!t) {
+        *stp = NULL; /* tap unavailable: audio setup proceeds (K13) */
+        return 0;
+    }
     struct pcm_tap_enc_st *st = mem_zalloc(sizeof(*st), pcm_tap_enc_destructor);
     if (!st) {
         mem_deref(t);
-        return ENOMEM;
+        *stp = NULL; /* tap unavailable, audio setup proceeds (K13) */
+        return 0;
     }
     st->base.af = af;
     st->tap = t;
@@ -776,10 +799,15 @@ static int pcm_tap_dec_setup(struct aufilt_dec_st **stp, void **ctx,
     int err = pcm_tap_setup(&t, TAP_RING_FAR, au, prm);
     if (err)
         return err;
+    if (!t) {
+        *stp = NULL; /* tap unavailable: audio setup proceeds (K13) */
+        return 0;
+    }
     struct pcm_tap_dec_st *st = mem_zalloc(sizeof(*st), pcm_tap_dec_destructor);
     if (!st) {
         mem_deref(t);
-        return ENOMEM;
+        *stp = NULL; /* tap unavailable, audio setup proceeds (K13) */
+        return 0;
     }
     st->base.af = af;
     st->tap = t;
@@ -790,6 +818,7 @@ static int pcm_tap_dec_setup(struct aufilt_dec_st **stp, void **ctx,
 static int pcm_tap_enc(struct aufilt_enc_st *st, struct auframe *af)
 {
     struct pcm_tap_enc_st *s = (struct pcm_tap_enc_st *)st;
+    if (!s) return 0; /* tap unavailable: audio passes untouched */
     pcm_tap_capture(s->tap, TAP_RING_NEAR, af);
     return 0;
 }
@@ -797,6 +826,7 @@ static int pcm_tap_enc(struct aufilt_enc_st *st, struct auframe *af)
 static int pcm_tap_dec(struct aufilt_dec_st *st, struct auframe *af)
 {
     struct pcm_tap_dec_st *s = (struct pcm_tap_dec_st *)st;
+    if (!s) return 0; /* tap unavailable: audio passes untouched */
     pcm_tap_capture(s->tap, TAP_RING_FAR, af);
     return 0;
 }
@@ -861,7 +891,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapDrainOp(
         mem_deref(t);
         return 0;
     }
-    uint32_t n = pcm_tap_ring_pop(&t->ring[dir], (int16_t *)dst, max);
+    uint32_t n = pcm_tap_ring_pop_gap_clamped(&t->ring[dir], (int16_t *)dst, max);
     (*env)->ReleaseShortArrayElements(env, out, dst, 0);
     mem_deref(t);
     return (jint)n;
@@ -932,6 +962,40 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapConsumeGap
     jlong gap = (jlong)pcm_tap_ring_take_gap(&t->ring[dir]);
     mem_deref(t);
     return gap;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapSetMutedOp(
+    JNIEnv *env, jobject thiz, jstring call_id, jboolean muted)
+{
+    (void)thiz;
+    char cid[128];
+    const char *v = jstring_get(env, call_id, cid, sizeof(cid));
+    if (!v)
+        return (jint)EINVAL;
+    struct pcm_tap *t = pcm_tap_lookup_ref(v);
+    if (!t)
+        return (jint)ENOENT;
+    atomic_store_explicit(&t->near_muted, muted ? 1 : 0, memory_order_release);
+    mem_deref(t);
+    return 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapSetPausedOp(
+    JNIEnv *env, jobject thiz, jstring call_id, jboolean paused)
+{
+    (void)thiz;
+    char cid[128];
+    const char *v = jstring_get(env, call_id, cid, sizeof(cid));
+    if (!v)
+        return (jint)EINVAL;
+    struct pcm_tap *t = pcm_tap_lookup_ref(v);
+    if (!t)
+        return (jint)ENOENT;
+    atomic_store_explicit(&t->paused, paused ? 1 : 0, memory_order_release);
+    mem_deref(t);
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */

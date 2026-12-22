@@ -2431,10 +2431,19 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
-        // #834 mute privacy gate: the NEAR leg is gated BEFORE the ring, so
-        // muted microphone audio is never enqueued (FAR is unaffected).
-        captionPipelines[updated.callId]?.setNearMuted(muted)
-        engine?.setMute(updated.isMuted)
+        // #834 mute privacy gate (K3 ordering): on MUTE close the queue gate
+        // FIRST, then the engine/capture gate - anything drained in between is
+        // classified muted and dropped. On UNMUTE open the queue gate LAST:
+        // the engine has already re-enabled capture, and the drainer discards
+        // its pre-gate backlog before forwarding.
+        val pipeline = captionPipelines[updated.callId]
+        if (muted) {
+            pipeline?.setNearMuted(true)
+            engine?.setMute(updated.isMuted)
+        } else {
+            engine?.setMute(updated.isMuted)
+            pipeline?.setNearMuted(false)
+        }
     }
 
     /**
@@ -3735,6 +3744,9 @@ class UnifiedCallCoordinator(
     private fun startCaptionPipeline(callKey: String) {
         if (!settingsRepository.isCaptionsEnabled() && !settingsRepository.isTranscriptTapEnabled()) return
         val pipeline = ensureCaptionPipeline(callKey) ?: return
+        // #834 K5: the pipeline was created at ringing for prepare(); the
+        // caption clock origin is CONNECT, so re-anchor before the first frame.
+        pipeline.reanchorConnect(SystemClock.elapsedRealtime())
         val debugWav = settingsRepository.isTranscriptTapEnabled()
         if (debugWav) transcriptTap.tapStarted(callKey)
         pipeline.start()

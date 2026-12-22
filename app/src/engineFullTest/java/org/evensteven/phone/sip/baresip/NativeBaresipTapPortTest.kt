@@ -30,6 +30,16 @@ class NativeBaresipTapPortTest {
         private val near = ArrayDeque<ShortArray>()
         private val far = ArrayDeque<ShortArray>()
         private val gaps = ArrayDeque<Pair<PcmTapDirection, Long>>()
+        val muteCalls = CopyOnWriteArrayList<Pair<String, Boolean>>()
+        val pauseCalls = CopyOnWriteArrayList<Pair<String, Boolean>>()
+        // Pre-gap / post-gap halves per direction, like the clamped native ring.
+        private val postNear = ArrayDeque<ShortArray>()
+        private val postFar = ArrayDeque<ShortArray>()
+
+        @Synchronized
+        fun queuePostFrame(direction: PcmTapDirection, samples: ShortArray) {
+            (if (direction == PcmTapDirection.NEAR) postNear else postFar) += samples
+        }
 
         @Synchronized
         fun queueFrames(direction: PcmTapDirection, samples: ShortArray) {
@@ -54,11 +64,26 @@ class NativeBaresipTapPortTest {
             out: ShortArray,
             maxSamples: Int,
         ): Int {
-            val queue = if (direction == PcmTapDirection.NEAR) near else far
-            val frame = queue.removeFirstOrNull() ?: return 0
+            val pre = if (direction == PcmTapDirection.NEAR) near else far
+            val post = if (direction == PcmTapDirection.NEAR) postNear else postFar
+            val frame = when {
+                pre.isNotEmpty() -> pre.removeFirst()
+                gaps.any { it.first == direction } -> return 0 // gap boundary
+                else -> post.removeFirstOrNull() ?: return 0
+            }
             val n = minOf(frame.size, maxSamples, out.size)
             frame.copyInto(out, 0, 0, n)
             return n
+        }
+
+        override fun setMuted(callId: String, muted: Boolean): Int {
+            muteCalls += callId to muted
+            return 0
+        }
+
+        override fun setPaused(callId: String, paused: Boolean): Int {
+            pauseCalls += callId to paused
+            return 0
         }
 
         override fun rate(callId: String, direction: PcmTapDirection): Int =
@@ -148,6 +173,65 @@ class NativeBaresipTapPortTest {
         assertEquals("key-1", gap.callKey)
         assertEquals(PcmTapDirection.FAR, gap.direction)
         assertEquals(320L, gap.dropped)
+        port.stopPcmTap("key-1")
+    }
+
+    @Test
+    fun preGapFramesAreDeliveredBeforeTheGapAndPostGapAfterIt() {
+        val bridge = FakeTapBridge()
+        val sink = RecordingSink()
+        val port = NativeBaresipTapPort(FakeBaresipPort(), { bridge })
+        assertTrue(port.startPcmTap("key-1", "bc-1", sink))
+        val events = CopyOnWriteArrayList<String>()
+        val ordered = object : PcmTapSink by sink {
+            override fun onPcmFrames(
+                callKey: String,
+                direction: PcmTapDirection,
+                samples: ShortArray,
+                sampleRateHz: Int,
+            ) {
+                events += "F:${samples.joinToString(",")}"
+                sink.onPcmFrames(callKey, direction, samples, sampleRateHz)
+            }
+
+            override fun tapGap(
+                callKey: String,
+                direction: PcmTapDirection,
+                droppedSamples: Long,
+                sampleRateHz: Int,
+            ) {
+                events += "D:$droppedSamples"
+                sink.tapGap(callKey, direction, droppedSamples, sampleRateHz)
+            }
+        }
+        port.stopPcmTap("key-1")
+        assertTrue(port.startPcmTap("key-1", "bc-1", ordered))
+        bridge.queueFrames(PcmTapDirection.NEAR, shortArrayOf(1, 1))
+        bridge.queueFrames(PcmTapDirection.NEAR, shortArrayOf(2, 2))
+        bridge.queueGap(PcmTapDirection.NEAR, 200)
+        bridge.queuePostFrame(PcmTapDirection.NEAR, shortArrayOf(3, 3))
+        assertTrue(awaitUntil { events.size >= 4 })
+        // K4: never [A, GAP, B, C].
+        assertEquals(listOf("F:1,1", "F:2,2", "D:200", "F:3,3"), events.toList())
+        port.stopPcmTap("key-1")
+    }
+
+    @Test
+    fun muteTransitionDiscardsStaleFramesBeforeForwardingAgain() {
+        val bridge = FakeTapBridge()
+        val sink = RecordingSink()
+        val port = NativeBaresipTapPort(FakeBaresipPort(), { bridge })
+        assertTrue(port.startPcmTap("key-1", "bc-1", sink))
+        port.setPcmTapMuted("key-1", true)
+        bridge.queueFrames(PcmTapDirection.NEAR, shortArrayOf(9, 9))
+        port.setPcmTapMuted("key-1", false)
+        // Let the drainer observe the transitions and discard the stale frame.
+        Thread.sleep(150)
+        assertEquals(0, sink.frames.size)
+        bridge.queueFrames(PcmTapDirection.NEAR, shortArrayOf(7, 7))
+        assertTrue(awaitUntil { sink.frames.isNotEmpty() })
+        assertEquals(2, sink.frames.first().count)
+        assertEquals(listOf("bc-1" to true, "bc-1" to false), bridge.muteCalls)
         port.stopPcmTap("key-1")
     }
 
