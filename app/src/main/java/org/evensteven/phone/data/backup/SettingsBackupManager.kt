@@ -150,7 +150,7 @@ class SettingsBackupManager(
             val applySettings = {
                 RestoreTransaction.run(listOfNotNull(
                     RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(parts.sipPart) },
-                    RestoreTransaction.Step(settings::checkpoint) { settings.restorePrefs(parts.prefs) },
+                    RestoreTransaction.Step(settings::checkpoint) { restorePrefs(parts) },
                     parts.ringPart?.let { RestoreTransaction.Step(ring::checkpoint) {
                         ring.restoreBackup(it, keepSimEntries = parts.sipPart.optJSONObject("credentials") == null)
                     } },
@@ -180,6 +180,20 @@ class SettingsBackupManager(
         } finally {
             parts.nodeState?.fill(0)
         }
+    }
+
+    /**
+     * A file without credentials is not authenticated: when it brings another server address,
+     * the secret stored for the old server is dropped instead of being sent to the new one.
+     */
+    private fun restorePrefs(parts: ValidatedParts): Boolean {
+        val before = settings.current
+        if (!settings.restorePrefs(parts.prefs)) return false
+        if (parts.sipPart.optJSONObject("credentials") != null) return true
+        val after = settings.current
+        if (after.embeddedTailscaleControlUrl != before.embeddedTailscaleControlUrl) sip.setTailscaleAuthKey("")
+        if (after.pushNtfyServerUrl != before.pushNtfyServerUrl) sip.setNtfyAuthToken("")
+        return true
     }
 
     companion object {

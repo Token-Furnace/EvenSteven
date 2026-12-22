@@ -213,7 +213,7 @@ class SipAccountRepository(context: Context) {
         }
         keep("password", existing.password) {
             listOf(it.username, it.authUsername, it.domain, it.port, it.outboundProxy, it.transport,
-                it.signalingProxyType, it.signalingProxyHost, it.signalingProxyPort)
+                it.signalingProxyType, it.signalingProxyHost, it.signalingProxyPort, it.signalingProxyTls)
         }
         keep("signalingProxyPassword", existing.signalingProxyPassword) {
             listOf(it.signalingProxyType, it.signalingProxyHost, it.signalingProxyPort, it.signalingProxyUsername, it.signalingProxyTls)
