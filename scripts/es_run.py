@@ -12,8 +12,11 @@ SCOPE (scripts-only P0, no app change): no marker/mode claims. The door-guard wo
 below is WORD-ONLY pre-dispatch defence on use/act lines; it does NOT enforce the
 HARD-STOP mode/marker rules app-side (marker arming happens outside POT dispatch:
 settings toggle, es-remote pair run-as, SFS rebind) -- P0 never claims D1 enforcement.
-No debuggable/run-as assumptions: the probe key is a throwaway host-side keygen key
-(keygen is host-only, no run-as); release go/no-go excludes run-as enrollment cases.
+Keys: an ENROLLED key is required. Pass --key PATH, else es-remote's own lookup
+($ES_REMOTE_KEY, then ~/.config/es-remote/key.json) applies; no key is generated.
+
+Door lines (use/act) must be real es-remote actions, e.g.
+`act action.tap op=tap ref=X`; anything else is a usage error before any dispatch.
 
 TRANSPORTS: default (no --demo-fake) probes the door through `es-remote ping/status`
 exit code; unreachable -> DoorTransportStub REFUSES (exit 2, clear message naming the
@@ -623,33 +626,8 @@ def _run_cli(argv: List[str], timeout: float) -> Tuple[int, str, str]:
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
-def ensure_probe_key() -> str:
-    """Throwaway host-side keygen key (keygen is host-only, no run-as, no pairing).
-
-    The door refuses unenrolled keys fail-closed; the probe key only lets the CLI
-    reach the envelope/key stage so ping/status exit codes reflect the door.
-    """
-    import tempfile
-    d = tempfile.mkdtemp(prefix="esrun-probekey-")
-    code, out, err = _run_cli([sys.executable, ES_REMOTE_CLI, "keygen", "--out", d, "--force"],
-                              timeout=CLI_TIMEOUT)
-    if code != 0:
-        raise DoorNotReachable("probe keygen failed: %s" % _scrubbed(err or out))
-    return os.path.join(d, "key.json")
-
-
-_PROBE_KEY: Optional[str] = None
-
-
-def probe_key() -> str:
-    global _PROBE_KEY
-    if _PROBE_KEY is None:
-        _PROBE_KEY = ensure_probe_key()
-    return _PROBE_KEY
-
-
 def es_remote_probe(host: str = DOOR_HOST, port: int = DOOR_PORT,
-                    timeout: float = PROBE_TIMEOUT) -> bool:
+                    timeout: float = PROBE_TIMEOUT, key: Optional[str] = None) -> bool:
     """Reachability probe through scripts/es-remote ping/status exit code.
 
     POST507-P0PACKET §3.2 Option A: the probe inherits the CLI's own envelope/key
@@ -657,12 +635,10 @@ def es_remote_probe(host: str = DOOR_HOST, port: int = DOOR_PORT,
     exit 1 with a JSON errorBody on stderr = door answered fail-closed (reachable);
     exit 1/2 transport-failure or CLI-unusable stderr = unreachable. No raw TCP.
     """
-    try:
-        key = probe_key()
-    except DoorNotReachable:
-        return False
     argv = [sys.executable, ES_REMOTE_CLI, "ping", "--device", "%s:%d" % (host, port),
-            "--key", key, "--timeout", str(timeout)]
+            "--timeout", str(timeout)]
+    if key:
+        argv += ["--key", key]
     try:
         code, out, err = _run_cli(argv, timeout=timeout + 5.0)
     except DoorNotReachable:
@@ -693,8 +669,9 @@ def set_probe(fn) -> None:
     _default_probe = fn
 
 
-def door_reachable(timeout: float = PROBE_TIMEOUT) -> bool:
-    return bool(_default_probe(DOOR_HOST, DOOR_PORT, timeout))
+def door_reachable(timeout: float = PROBE_TIMEOUT, key: Optional[str] = None) -> bool:
+    extra = {"key": key} if key else {}
+    return bool(_default_probe(DOOR_HOST, DOOR_PORT, timeout, **extra))
 
 
 class DoorTransportStub(TransportBase):
@@ -778,10 +755,9 @@ class EsRemoteCliTransport(TransportBase):
     dispatch(line) maps POT door commands onto `es-remote raw/act`; events() is
     empty at main (the audit export is app-side RemoteControlAuditRingBuffer JSON
     with no CLI subcommand) so eventsBefore stays [] honestly until uiapi lands
-    door events. The throwaway key is host-side keygen only -- no pairing, no
-    run-as assumptions; unenrolled keys fail closed at the door: without an
-    enrolled key (app-side pairing owed, rc-integrate) the door refuses every
-    action fail-closed and dispatch raises DoorRefused (script fails exit 1) --
+    door events. --key is passed only when the caller gave one (es-remote's own
+    $ES_REMOTE_KEY/default lookup otherwise); unenrolled keys fail closed: the
+    door refuses every action and dispatch raises DoorRefused (script fails exit 1) --
     P0 never false-passes a refused action.
     """
 
@@ -797,15 +773,11 @@ class EsRemoteCliTransport(TransportBase):
         self.run = run or _run_cli
         self.door_log: List[str] = []
 
-    def _keypath(self) -> str:
-        if self._key is None:
-            self._key = probe_key()
-        return self._key
-
     def _argv(self, subcommand: str, extra: List[str]) -> List[str]:
+        key = ["--key", self._key] if self._key else []
         return [sys.executable, self.es_remote, subcommand, "--device",
-                "%s:%d" % (self.host, self.port), "--key", self._keypath(),
-                "--timeout", str(self.timeout)] + list(extra)
+                "%s:%d" % (self.host, self.port), "--timeout",
+                str(self.timeout)] + key + list(extra)
 
     def _call(self, subcommand: str, extra: List[str]) -> Tuple[int, str, str]:
         argv = self._argv(subcommand, extra)
@@ -834,28 +806,112 @@ class EsRemoteCliTransport(TransportBase):
 
     def dispatch(self, line: str) -> None:
         self.door_log.append(line)
-        tokens = line.split()
-        if len(tokens) < 2:
-            raise DoorRefused("door command has no action token: %r" % line[:80])
-        verb = tokens[0]
-        action = tokens[1].split("=", 1)[0]
-        payload: Dict[str, Any] = {}
-        bare: List[str] = []
-        for kv in tokens[2:]:
-            if "=" in kv:
-                k, v = kv.split("=", 1)
-                payload[k] = v
-            else:
-                bare.append(kv)
-        if bare:
-            # fail-closed: bare positionals have no CLI mapping; never drop silently
-            raise EsUsageError("door command bare token(s) %r have no es-remote mapping"
-                               % bare[:3])
-        extra = ["--action", action, "--payload", json.dumps(payload)]
+        action, payload = door_request(line)
+        extra = [action, "--payload", json.dumps(payload)]
         code, out, err = self._call("raw", extra)
         if code != 0:
             raise DoorRefused("door refused %s (exit %d): %s"
                               % (action, code, _scrubbed((err or out)[:160])))
+
+
+# real-door actions -> payload "op" (RemoteControlIntegration.parseSchemaPayload)
+DOOR_ACTIONS = {
+    "action.tap": ("tap",),
+    "action.text": ("text_input", "text"),
+    "action.key": ("key",),
+    "action.swipe": ("swipe",),
+}
+
+
+def door_request(line: str) -> Tuple[str, Dict[str, str]]:
+    """Map `act <action> k=v...` to (action, payload); fail loudly otherwise."""
+    tokens = line.split()
+    if len(tokens) < 2 or tokens[0] != "act" or tokens[1] not in DOOR_ACTIONS:
+        raise EsUsageError("door command %r has no es-remote mapping (use: act %s op=... ref=...)"
+                           % (line[:80], "|".join(DOOR_ACTIONS)))
+    action = tokens[1]
+    payload: Dict[str, str] = {}
+    for kv in tokens[2:]:
+        k, sep, v = kv.partition("=")
+        if not sep or not k or k in payload:
+            # never drop or overwrite a token silently
+            raise EsUsageError("door command token %r has no es-remote mapping" % kv[:40])
+        payload[k] = v
+    if payload.get("op") not in DOOR_ACTIONS[action]:
+        raise EsUsageError("%s needs op=%s" % (action, "|".join(DOOR_ACTIONS[action])))
+    return action, payload
+
+
+# --------------------------------------------------------------------------
+# emergency guard (client pre-dispatch; the app-side guard stays authoritative)
+# --------------------------------------------------------------------------
+
+_GUARD = None
+
+
+def _guard():
+    """The repo's Python mirror of the Kotlin emergency guard (conformance)."""
+    global _GUARD
+    if _GUARD is None:
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "es-remote-conformance.py")
+        spec = importlib.util.spec_from_file_location("es_remote_conformance", path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _GUARD = mod
+    return _GUARD
+
+
+def is_emergency(value: str) -> bool:
+    import unicodedata
+    from urllib.parse import unquote
+    s = unicodedata.normalize("NFKC", unquote(value))
+    s = "".join(str(unicodedata.digit(c)) if c.isdigit() else c for c in s)
+    s = "".join(c for c in s if unicodedata.category(c) not in ("Cf", "Pd"))
+    guard = _guard()
+    return any(guard.is_emergency_target(c)
+               for c in (s, s.lstrip("#*"), s.lstrip("#*").split("#")[0]))
+
+
+def check_door_lines(steps: List[Dict[str, Any]]) -> None:
+    """Validate every use/act line before the first dispatch (mapping + emergency)."""
+    dialed = ""  # digits this script has put on the dialpad
+    for step in steps:
+        if step["kind"] not in ("use", "act"):
+            continue
+        no, raw = step["no"], step["raw"]
+        blocked = "line %d: emergency number blocked" % no
+        # whole line too, so spaced forms ("9 1 1") are named as emergency
+        for part in [raw.partition("value=")[2]] + raw.split():
+            if part and is_emergency(part.rpartition("value=")[2]):
+                raise EsUsageError(blocked)
+        if not door_command_allowed(raw):
+            raise EsUsageError("line %d: door command not allowed (mode/pair/telemetry/dial forbidden)" % no)
+        try:
+            action, payload = door_request(raw)
+        except EsUsageError as exc:
+            raise EsUsageError("line %d: %s" % (no, exc))
+        ref = payload.get("ref", "")
+        key = re.match(r"^dialpad_key_(\d|star|pound)$", ref)
+        call_button = ref.startswith("dialpad_") and ref.endswith("call_button") or ref in (
+            "dialpad_sip_audio_button", "dialpad_sip_video_button",
+            "dialpad_dual_sip_audio_button", "dialpad_dual_sip_video_button")
+        if action == "action.text":
+            if ref.startswith("dialpad_number"):
+                dialed = payload.get("value", "")
+        elif key:
+            dialed += {"star": "*", "pound": "#"}.get(key.group(1), key.group(1))
+            # >=3: two-digit "08" only counts once a call is attempted (0800...)
+            if len(dialed) >= 3 and is_emergency(dialed):
+                raise EsUsageError(blocked)
+        elif ref == "dialpad_backspace":
+            dialed = dialed[:-1]
+        elif call_button or payload.get("keyCode") == "enter":
+            if dialed and is_emergency(dialed):
+                raise EsUsageError(blocked)
+            dialed = ""
 
 
 # --------------------------------------------------------------------------
@@ -940,7 +996,7 @@ def _lookup(snapshot: Any, key: str) -> Any:
 def condition_holds(snapshot: Dict[str, Any], key: str, op: str, expected: str) -> Tuple[bool, Any]:
     found, actual = _lookup(snapshot, key)
     if not found:
-        actual = None
+        return False, None  # fail closed: a missing key satisfies neither == nor !=
     a_num = _as_num(actual)
     e_num = _as_num(expected)
     if a_num is not None and e_num is not None:
@@ -1061,16 +1117,25 @@ def parse_script(text: str) -> List[Dict[str, Any]]:
 # runner
 # --------------------------------------------------------------------------
 
-def _scrub_cond(cond_s: str, key: str, op: str) -> str:
-    if _secret_key(key) or _contact_key(key):
+def _scrub_cond(cond_s: str, key: str, op: str, expected: str) -> str:
+    # the script literal in the condition follows the same echo rule; only
+    # booleans/numbers may stay under a key that is not an unsafe leaf
+    plain = expected.lower() in ("true", "false") or _as_num(expected) is not None
+    unsafe = any(s in key.casefold() for s in _ECHO_UNSAFE_SUFFIXES)
+    if _secret_key(key) or _contact_key(key) or unsafe or (
+            not plain and _dev_echo(expected, key) == REDACTED):
         return "%s%s%s" % (key, op, REDACTED)
     return scrub_text(cond_s)
 
 
 _ECHO_UNSAFE_SUFFIXES = (".text", ".value", "remotenumber", "remotename",
-                         "peerlabel", "peername", "contactname")
-_ECHO_ALLOW_PREFIXES = ("call.", "session.", "accounts.", "nodes.", "screen",
-                        "tab", "dialogstack")
+                         "peerlabel", "peername", "contactname",
+                         "contentdescription", "statedescription",
+                         "lastregistererror")
+# string echo is per leaf: nodes./accounts. carry free text (labels, errors...)
+_ECHO_SAFE_KEY = re.compile(
+    r"(call\.(state|direction)|session\.transport|accounts\.[^.]+\.registration|"
+    r"nodes\.[^.]+\.(ref|role|kind|testtag|nodeid)|screen|tab|dialogstack(\.\d+)?)")
 
 
 def _dev_echo(value: Any, key: str) -> Any:
@@ -1094,7 +1159,7 @@ def _dev_echo(value: Any, key: str) -> Any:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return mask_digits(str(value))
     if isinstance(value, str):
-        if any(kd.startswith(p) for p in _ECHO_ALLOW_PREFIXES) or kd in _ECHO_ALLOW_PREFIXES:
+        if _ECHO_SAFE_KEY.fullmatch(kd):
             return scrub_value(value, key)
         return REDACTED
     if value is None:
@@ -1138,6 +1203,18 @@ def door_command_allowed(line: str) -> bool:
     return not any(w in FORBIDDEN_DOOR_WORDS for w in words)
 
 
+def _evidence(transport: Transport) -> Tuple[List[Any], Any]:
+    """Best-effort post-failure evidence: it must never discard the verdict."""
+    events: List[Any] = []
+    state: Any = {}
+    try:
+        events = scrub(allowlist_events(transport.events()))[-20:]
+        state = scrub(allowlist_state(transport.snapshot()))
+    except (DoorNotReachable, NotImplementedError, OSError) as exc:
+        print("es_run: evidence unavailable: %s" % scrub_text(str(exc)), file=sys.stderr)
+    return events, state
+
+
 def run_script(script_path: str, transport: Transport, clock: Clock,
                poll_interval: float = POLL_INTERVAL,
                result_dir: Optional[str] = None) -> Dict[str, Any]:
@@ -1146,9 +1223,7 @@ def run_script(script_path: str, transport: Transport, clock: Clock,
     steps = parse_script(text)
     if not steps:
         raise EsUsageError("script has no steps: %s" % script_path)
-    for step in steps:
-        if step["kind"] in ("use", "act") and not door_command_allowed(step["raw"]):
-            raise EsUsageError("line %d: door command not allowed (mode/pair/telemetry/dial forbidden)" % step["no"])
+    check_door_lines(steps)
     result_dir = result_dir or os.path.dirname(os.path.abspath(script_path))
     os.makedirs(result_dir, exist_ok=True)
     repro = "python3 es_run.py run %s" % script_path
@@ -1162,8 +1237,6 @@ def run_script(script_path: str, transport: Transport, clock: Clock,
     for step in steps:
         kind = step["kind"]
         if kind in ("use", "act"):
-            if not door_command_allowed(step["raw"]):
-                raise EsUsageError("line %d: door command not allowed (mode/pair/telemetry/dial forbidden)" % step["no"])
             try:
                 transport.dispatch(step["raw"])
             except DoorRefused as exc:
@@ -1177,11 +1250,7 @@ def run_script(script_path: str, transport: Transport, clock: Clock,
                     "actual": REDACTED,
                     "at": round(clock.now(), 6),
                 }
-                events_before = scrub(allowlist_events(transport.events()))[-20:]
-                try:
-                    state_after = scrub(allowlist_state(transport.snapshot()))
-                except Exception:
-                    state_after = {}
+                events_before, state_after = _evidence(transport)
                 break
             continue
         if kind == "note":
@@ -1211,13 +1280,12 @@ def run_script(script_path: str, transport: Transport, clock: Clock,
                 exit_code = 1
                 first_dev = {
                     "step": step["no"],
-                    "condition": _scrub_cond(cond_s, key, op),
+                    "condition": _scrub_cond(cond_s, key, op, expected),
                     "expected": _dev_echo(expected, key),
                     "actual": _dev_echo(last_actual, key),
                     "at": round(clock.now(), 6),
                 }
-                events_before = scrub(allowlist_events(transport.events()))[-20:]
-                state_after = scrub(allowlist_state(transport.snapshot()))
+                events_before, state_after = _evidence(transport)
                 break
         else:  # assert
             failed = False
@@ -1239,22 +1307,24 @@ def run_script(script_path: str, transport: Transport, clock: Clock,
                 exit_code = 1
                 first_dev = {
                     "step": step["no"],
-                    "condition": _scrub_cond(cond_s, key, op),
+                    "condition": _scrub_cond(cond_s, key, op, expected),
                     "expected": _dev_echo(expected, key),
                     "actual": _dev_echo(first_bad[0], key),
                     "at": round(first_bad[1], 6),
                 }
-                events_before = scrub(allowlist_events(transport.events()))[-20:]
-                state_after = scrub(allowlist_state(transport.snapshot()))
+                events_before, state_after = _evidence(transport)
                 break
-    else:
-        pass
 
     if verdict == "pass":
         state_after = scrub(allowlist_state(transport.snapshot()))
         events_before = scrub(allowlist_events(transport.events()))[-20:]
 
-    snap = transport.snapshot()
+    try:
+        snap = transport.snapshot()
+    except (DoorNotReachable, NotImplementedError, OSError):
+        if verdict == "pass":
+            raise
+        snap = {}
     result: Dict[str, Any] = {
         "schema": SCHEMA,
         "verdict": verdict,
@@ -1349,9 +1419,25 @@ def main(argv: Optional[List[str]] = None, transport: Optional[Transport] = None
     runp.add_argument("--result-dir", default=None)
     runp.add_argument("--demo-fake", action="store_true",
                       help="offline-only demo: scripted FakeTransport door, never a door substitute (explicit opt-in)")
+    runp.add_argument("--key", default=None,
+                      help="enrolled es-remote key.json (default: es-remote's $ES_REMOTE_KEY lookup)")
     args = parser.parse_args(argv)
     if args.cmd != "run":
-        parser.error("usage: python3 es_run.py run <file.es> [--result-dir DIR] [--demo-fake]")
+        parser.error("usage: python3 es_run.py run <file.es> [--result-dir DIR] [--key PATH] [--demo-fake]")
+    # drop earlier results first: no exit path may leave a stale "pass" behind
+    old_dir = args.result_dir or os.path.dirname(os.path.abspath(args.file))
+    for name in ("result.json", "result.txt"):
+        old = os.path.join(old_dir, name)
+        try:
+            if os.path.realpath(old) == os.path.realpath(args.file):
+                raise OSError("script path collides with %s" % name)
+            os.remove(old)
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except OSError as exc:
+            print("es_run: usage error: cannot clear old result: %s" % scrub_text(str(exc)),
+                  file=sys.stderr)
+            return 2
     if transport is None:
         if args.demo_fake:
             clock = clock or FakeClock()
@@ -1360,15 +1446,16 @@ def main(argv: Optional[List[str]] = None, transport: Optional[Transport] = None
                   "(no phone, door answers are scripted, never a door substitute)",
                   file=sys.stderr)
         else:
-            if not door_reachable():
+            if not door_reachable(key=args.key):
                 print("es_run: no EvenSteven door reachable at %s:%d through es-remote ping "
                       "-- refusing to run. The default transport drives scripts/es-remote "
                       "(merged #507 door); pass --demo-fake only for the offline scripted demo "
-                      "(no door answers are real)." % (DOOR_HOST, DOOR_PORT),
+                      "(no door answers are real). An enrolled key is needed: --key or "
+                      "$ES_REMOTE_KEY." % (DOOR_HOST, DOOR_PORT),
                       file=sys.stderr)
                 return 2
             clock = clock or RealClock()
-            transport = EsRemoteCliTransport()
+            transport = EsRemoteCliTransport(key_path=args.key)
     if clock is None:
         clock = getattr(transport, "clock", None) or FakeClock()
     try:
