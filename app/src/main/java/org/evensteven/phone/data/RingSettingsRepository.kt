@@ -96,7 +96,7 @@ class RingSettingsRepository(context: Context) {
 
     /** True when every entry of [backup] can be read; used to validate before any write. */
     fun canRestoreBackup(backup: JSONObject): Boolean = runCatching {
-        backup.keys().forEach { backup.getJSONObject(it).getString("ring") }
+        backup.keys().forEach { RingSettingsCodec.decode(backup.getJSONObject(it).getString("ring")) }
     }.isSuccess
 
     /** Replaces all ring settings with [backup]; a custom tone file still present on this install stays in use. */

@@ -286,4 +286,19 @@ class SettingsBackupCodecTest {
         const val WRONG_PASSPHRASE = "wrong-passphrase"
         val UTF8 = StandardCharsets.UTF_8
     }
+
+    @Test
+    fun plainFileWithCredentialsOrSimNamesIsRefused() {
+        val altered = listOf(
+            JSONObject().put("sip", JSONObject().put("credentials", JSONObject().put("tailscaleAuthKey", "x"))),
+            JSONObject().put("simNames", JSONObject()),
+        )
+        for (payload in altered) {
+            assertTrue(runCatching { SettingsBackupCodec.plain(payload) }.isFailure)
+            val file = JSONObject().put("format", SettingsBackupCodec.FORMAT).put("version", 1)
+                .put("encrypted", false).put("payload", payload).toString().toByteArray()
+            val failure = runCatching { SettingsBackupCodec.decrypt(file, null) }.exceptionOrNull()
+            assertEquals(BackupFailure.DAMAGED, (failure as BackupException).failure)
+        }
+    }
 }

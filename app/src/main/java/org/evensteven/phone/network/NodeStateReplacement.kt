@@ -42,7 +42,8 @@ internal object NodeStateReplacement {
             return result
         } finally {
             previous?.fill(0)
-            start()
+            // Its failure shows in the node status; it must not hide the outcome of the restore.
+            runCatching(start)
         }
     }
 }

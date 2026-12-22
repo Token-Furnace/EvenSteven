@@ -72,9 +72,14 @@ object SettingsBackupCodec {
 
     /** Plain envelope; [payload] must not contain credentials or the Tailscale node state. */
     fun plain(payload: JSONObject): ByteArray {
-        require(!payload.has(NODE_STATE_FIELD)) { "node state must never be in a plain backup" }
+        require(!hasProtectedParts(payload)) { "protected data must never be in a plain backup" }
         return plainEnvelope(payload)
     }
+
+    /** Parts that only a passphrase-protected file may carry. */
+    private fun hasProtectedParts(payload: JSONObject): Boolean =
+        payload.has(NODE_STATE_FIELD) || payload.has("simNames") ||
+            payload.optJSONObject("sip")?.has("credentials") == true
 
     private fun plainEnvelope(payload: JSONObject): ByteArray = capped(JSONObject()
         .put("format", FORMAT)
@@ -97,8 +102,8 @@ object SettingsBackupCodec {
         val env = parseEnvelope(file)
         if (!env.getBoolean("encrypted")) {
             val payload = env.optJSONObject("payload") ?: throw BackupException(BackupFailure.DAMAGED)
-            // A plain file carrying node state is tampered (or wrongly made): never honor it.
-            if (payload.has(NODE_STATE_FIELD)) throw BackupException(BackupFailure.DAMAGED)
+            // This app never writes these without a passphrase, so the file was altered: refuse it.
+            if (hasProtectedParts(payload)) throw BackupException(BackupFailure.DAMAGED)
             return payload
         }
         if (passphrase == null || passphrase.isEmpty()) throw BackupException(BackupFailure.PASSPHRASE_REQUIRED)
