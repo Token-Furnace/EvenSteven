@@ -523,7 +523,7 @@
       },
       "conditions": "Used by the incoming SIP message notification when the line ring setting is Silent (#878).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:380",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:378-388; app/src/main/res/values/strings.xml:294"
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:378-388; app/src/main/res/values/strings.xml:296"
     },
     {
       "id": "channel_sip_messages_vibrate",
@@ -556,7 +556,7 @@
       },
       "conditions": "Used by the incoming SIP message notification when the line ring setting is Vibrate only (#878).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:391",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:389-400; app/src/main/res/values/strings.xml:295"
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:389-400; app/src/main/res/values/strings.xml:297"
     },
     {
       "id": "channel_cellular_incoming",
