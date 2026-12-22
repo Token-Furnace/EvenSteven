@@ -65,6 +65,22 @@ object TransportLivenessPolicy {
      */
     val REREGISTER_BACKOFF_MS = longArrayOf(3_000L, 6_000L, 12_000L, 20_000L, 30_000L)
 
+    /**
+     * Fast recovery attempts that walk [REREGISTER_BACKOFF_MS] in full.
+     *
+     * Attempts after this many keep retrying forever at the ladder's last
+     * value ([REREGISTER_BACKOFF_MS].last() = 30 s): a registration that
+     * cannot be refreshed must keep trying until the server answers, not
+     * give up. RFC 3261 §10.2.4: "Each UA is responsible for refreshing
+     * the bindings that it has previously established"; RFC 5626 §4.4:
+     * "If a flow with a registration has failed, the UA follows the
+     * procedures in Section 4.2 to form a new flow to replace the failed
+     * one." The cap bounds radio wakeups (one small REGISTER per 30 s,
+     * four per 120 s expiry window) while keeping recovery within 30 s of
+     * the server returning.
+     */
+    const val REREGISTER_FAST_ATTEMPTS = 6
+
     /** Honest detail text when a registered account's transport is known dead. */
     const val DEAD_TRANSPORT_DETAIL = "connection lost"
 

@@ -96,6 +96,32 @@ class LinphoneKeepaliveTickTest {
     }
 
     @Test
+    fun recoveryPendingSuppressesTheProbeButNotTheDeadVerdict() {
+        // One retry owner: while a recovery rung is queued it sends the
+        // REGISTER, so the tick must not double it...
+        val pending = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 60_000L,
+            coreStateIsOk = true,
+            deadAlreadyReported = false,
+            recoveryPending = true,
+        )
+        assertFalse("no second REGISTER while recovery is queued", pending.probe)
+        // ...but the honest dead-transport publish still happens.
+        assertTrue(pending.reportDead)
+
+        // Once the rung fired (nothing queued), the tick probes again.
+        val fired = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 60_000L,
+            coreStateIsOk = true,
+            deadAlreadyReported = true,
+            recoveryPending = false,
+        )
+        assertTrue(fired.probe)
+    }
+
+    @Test
     fun intervalAndDeadAfterAreUnderExpiry() {
         assertTrue(
             TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS < TransportLivenessPolicy.REGISTRATION_EXPIRY_MS,

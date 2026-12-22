@@ -132,6 +132,20 @@ class TransportLivenessPolicyTest {
     }
 
     @Test
+    fun fastAttemptsCoverTheWholeLadderPlusTheImmediateFirstTry() {
+        // Attempts 1..N are 0s then every ladder rung; the last rung is the
+        // permanent cap for every later attempt.
+        assertEquals(
+            TransportLivenessPolicy.REREGISTER_BACKOFF_MS.size + 1,
+            TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS,
+        )
+        assertEquals(
+            TransportLivenessPolicy.REREGISTER_BACKOFF_MS.last(),
+            TransportLivenessPolicy.reregisterDelayMs(TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS),
+        )
+    }
+
+    @Test
     fun backoffTableMatchesHistoricalRecoveryValues() {
         // One source for both engines: the table IS the historical
         // LinphoneEngine RECOVERY_BACKOFF_MS ladder (#755 consolidation).
