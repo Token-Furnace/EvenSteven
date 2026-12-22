@@ -129,7 +129,6 @@ internal fun SpamListsSection(
 @Composable
 private fun TermsStep(offer: SpamListOffer, onDismiss: () -> Unit, onAccept: () -> Unit) {
     val browser = LocalUriHandler.current
-    var opened by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(offer.name) },
@@ -137,13 +136,18 @@ private fun TermsStep(offer: SpamListOffer, onDismiss: () -> Unit, onAccept: () 
             Column {
                 Text(stringResource(R.string.spam_list_terms_explained))
                 offer.license?.let { Note(stringResource(R.string.spam_list_license, it)) }
-                TextButton(onClick = { opened = runCatching { browser.openUri(offer.termsUrl) }.isSuccess || opened }, modifier = Modifier.testTag("spam_list_open_terms")) {
+                TextButton(onClick = { runCatching { browser.openUri(offer.termsUrl) } }, modifier = Modifier.testTag("spam_list_open_terms")) {
                     Text(stringResource(R.string.spam_list_open_terms))
                 }
                 Note(offer.termsUrl)
+                // Self-attestation sits immediately above the confirm button.
+                Text(stringResource(R.string.spam_list_terms_attest))
             }
         },
-        confirmButton = { TextButton(onClick = onAccept, enabled = opened, modifier = Modifier.testTag("spam_list_accept")) { Text(stringResource(R.string.spam_list_accept)) } },
+        // One explicit self-attestation action (#958): the button label states
+        // the user visited the publisher site and accepts its terms. Opening
+        // the terms link above is optional and never gates this button.
+        confirmButton = { TextButton(onClick = onAccept, modifier = Modifier.testTag("spam_list_accept")) { Text(stringResource(R.string.spam_list_accept)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
