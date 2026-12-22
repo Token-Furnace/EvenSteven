@@ -6,6 +6,8 @@
     <string name="channel_incoming_calls">Gaunamieji skambučiai</string>
     <string name="channel_ongoing_calls">Vykstantys skambučiai</string>
     <string name="channel_essential_missed">Praleisti ir Essential</string>
+    <string name="channel_essential_missed_silent">Missed &amp; Essential Calls (silent)</string>
+    <string name="channel_essential_missed_vibrate">Missed &amp; Essential Calls (vibrate only)</string>
 
     <string name="tab_favorites">Mėgstami</string>
     <string name="tab_recents">Naujausi</string>
@@ -277,6 +279,8 @@
     <string name="dialpad_skin_outline">OLED Kontūras</string>
     <string name="tab_messages">Žinutės</string>
     <string name="channel_sip_messages">SIP žinutės</string>
+    <string name="channel_sip_messages_silent">SIP Messages (silent)</string>
+    <string name="channel_sip_messages_vibrate">SIP Messages (vibrate only)</string>
     <string name="messages_empty_title">SIP žinučių dar nėra</string>
     <string name="messages_empty_subtitle">Siųskite SIP MESSAGE bet kuriam SIP URI ar PBX numeriui</string>
     <string name="messages_no_sip_hint">Įjunkite ir užregistruokite SIP paskyrą Nustatymuose</string>
