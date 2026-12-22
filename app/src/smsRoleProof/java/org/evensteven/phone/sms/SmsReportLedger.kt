@@ -251,6 +251,8 @@ class SmsReportReceiver : BroadcastReceiver() {
             }
             else -> return
         }
+        // The radio's own reason (SmsManager.RESULT_*), as received.
+        if (report == PartReport.REFUSED) smsRoleLogger("SMS_REPORT category=refused part=${part.partIndex} result_code=$resultCode")
         AndroidSmsSender.routeToLiveSender(part, report)
         val row = intent.getLongExtra(AndroidSmsSender.EXTRA_ROW, -1L).takeIf { it >= 0 } ?: return
         val app = context.applicationContext
