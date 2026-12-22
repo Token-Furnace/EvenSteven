@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
@@ -77,6 +79,8 @@ fun passphraseStrength(p: CharSequence): PassphraseStrength {
 private sealed interface Stage {
     data object Idle : Stage
     data object AskBackup : Stage
+    /** Reading, checking or applying a file. No buttons, so nothing can be cancelled halfway or run twice. */
+    data object Working : Stage
     data class Saved(val withPasswords: Boolean) : Stage
     class AskRestorePassphrase(val file: ByteArray, val wrong: Boolean) : Stage
     /** The file carries a Tailscale sign-in: warn about the identity clash before applying. */
@@ -110,7 +114,8 @@ class BackupRestoreController internal constructor(
         // The screen was rebuilt while the file picker was open: the passphrase is gone.
         // Fail visibly instead of quietly writing a file without the passwords.
         if (!requested) { stage = Stage.Failed(R.string.backup_failed); return }
-        scope.launch {
+        stage = Stage.Working
+        workScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = SettingsBackupManager.forApp(EvenStevenApp.instance).createBackup(pass)
@@ -146,7 +151,8 @@ class BackupRestoreController internal constructor(
      * anything. A file carrying a Tailscale sign-in stops at the clash warning first.
      */
     private fun doRestore(file: ByteArray, pass: CharArray?) {
-        scope.launch {
+        stage = Stage.Working
+        workScope.launch {
             val inspection = withContext(Dispatchers.IO) {
                 runCatching { SettingsBackupManager.forApp(EvenStevenApp.instance).inspectRestore(file, pass) }
             }
@@ -175,7 +181,8 @@ class BackupRestoreController internal constructor(
 
     /** Protected restore, step 2 (and the plain path): apply the inspected file. */
     private fun applyRestore(file: ByteArray, pass: CharArray?) {
-        scope.launch {
+        stage = Stage.Working
+        workScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { SettingsBackupManager.forApp(EvenStevenApp.instance).restore(file, pass) }
             }
@@ -208,6 +215,7 @@ class BackupRestoreController internal constructor(
     fun Dialogs() {
         when (val s = stage) {
             Stage.Idle -> Unit
+            Stage.Working -> WorkingDialog()
             Stage.AskBackup -> BackupPassphraseDialog(
                 onCancel = { stage = Stage.Idle },
                 onSave = { pass ->
@@ -241,7 +249,6 @@ class BackupRestoreController internal constructor(
                 onConfirm = {
                     val pass = pendingRestorePassphrase
                     pendingRestorePassphrase = null
-                    stage = Stage.Idle
                     applyRestore(s.file, pass)
                 },
             )
@@ -274,6 +281,9 @@ class BackupRestoreController internal constructor(
 
     companion object {
         private const val MAX_READ = 8 * 1024 * 1024
+
+        /** Outlives the settings sheet: a started restore always finishes and restarts the services. */
+        private val workScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     }
 }
 
@@ -432,6 +442,15 @@ private fun RestorePassphraseDialog(wrong: Boolean, onCancel: () -> Unit, onRest
             }
         },
         dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
+    )
+}
+
+@Composable
+private fun WorkingDialog() {
+    AlertDialog(
+        onDismissRequest = {},
+        text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+        confirmButton = {},
     )
 }
 

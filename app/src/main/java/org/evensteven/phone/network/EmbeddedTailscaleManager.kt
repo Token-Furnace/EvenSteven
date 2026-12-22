@@ -273,10 +273,18 @@ class EmbeddedTailscaleManager(
         }
     }
 
+    /**
+     * While a restored sign-in is unproven, start without the stored auth key (#783): if the
+     * server no longer knows the node, a spent key would leave it on "starting" forever and a
+     * reusable one would silently join as a new device. Without a key it asks for a sign-in.
+     */
+    private fun authKeyForStart(): String =
+        if (settingsRepository.embeddedTsRestoredSignInPending) "" else sipAccountRepository.getTailscaleAuthKey()
+
     private fun startInternal() {
         val cfg = settingsRepository.current
         if (!cfg.embeddedTailscaleEnabled) return
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val authKey = authKeyForStart()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
         val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
         startBlocking(hostname, authKey, controlUrl)
@@ -410,7 +418,7 @@ class EmbeddedTailscaleManager(
             }
         }
         val cfg = settingsRepository.current
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val authKey = authKeyForStart()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
         val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
 
@@ -528,7 +536,7 @@ class EmbeddedTailscaleManager(
     fun restartIfEnabled() {
         val cfg = settingsRepository.current
         val enabled = cfg.embeddedTailscaleEnabled
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val authKey = authKeyForStart()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
         val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
 
