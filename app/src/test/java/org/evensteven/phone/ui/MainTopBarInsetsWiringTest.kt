@@ -36,6 +36,7 @@ class MainTopBarInsetsWiringTest {
             "import androidx.compose.foundation.layout.WindowInsets",
             "import androidx.compose.foundation.layout.WindowInsetsSides",
             "import androidx.compose.foundation.layout.safeDrawing",
+            "import androidx.compose.foundation.layout.only",
             "import androidx.compose.foundation.layout.windowInsetsPadding"
         )) {
             assertTrue("missing import: $imp", main.contains(imp))

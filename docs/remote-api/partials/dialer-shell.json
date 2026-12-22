@@ -189,16 +189,16 @@
         "tap"
       ],
       "codePath": "Surface clickable → context.startActivity(InCallActivity, FLAG_ACTIVITY_SINGLE_TOP)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:989",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:990",
       "dataSource": "callState.primaryCall (remoteName, remoteNumber)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:980",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:981",
       "enginePaths": {
         "baresip": "call state via UnifiedCallCoordinator",
         "linphone": "call state via UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callState.primaryCall != null",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:988"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:989"
     },
     {
       "id": "main_set_default_dialer_button",
