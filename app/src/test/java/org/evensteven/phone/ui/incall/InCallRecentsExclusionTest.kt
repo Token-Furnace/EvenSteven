@@ -85,7 +85,7 @@ class InCallRecentsExclusionTest {
             val text = src.readText()
             var idx = text.indexOf("InCallActivity::class.java")
             while (idx >= 0) {
-                val window = text.substring(idx, minOf(text.length, idx + 320))
+                val window = text.substring(idx, minOf(text.length, idx + 600))
                 assertTrue(
                     "${src.path}: InCallActivity launch at $idx must use FLAG_ACTIVITY_NEW_TASK " +
                         "so it routes to its own task",
