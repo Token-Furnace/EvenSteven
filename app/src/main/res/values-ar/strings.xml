@@ -561,6 +561,9 @@
     <string name="spam_list_error_shrank">القائمة الجديدة أقل من نصف الحجم، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
     <string name="screening_reason_spam_list">محظورة: في قائمة أرقام مزعجة</string>
     <string name="spam_warning">مكالمة مزعجة محتملة: في القائمة %1$s</string>
+    <string name="spam_list_duplicate">هذه القائمة مضافة من قبل.</string>
+    <string name="spam_list_full">بلغت الحد الأقصى للقوائم (%1$d). أزل قائمة لإضافة أخرى.</string>
+    <string name="channel_spam_warnings">تحذيرات المكالمات المزعجة</string>
     <plurals name="spam_list_canadian">
         <item quantity="zero">%1$d رقم كندي عند فحصنا</item>
         <item quantity="one">%1$d رقم كندي عند فحصنا</item>

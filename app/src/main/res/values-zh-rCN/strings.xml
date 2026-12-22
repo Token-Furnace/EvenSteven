@@ -531,6 +531,9 @@
     <string name="spam_list_error_shrank">新列表的大小不到原来的一半，因此仍使用先前的副本。点按“立即更新”即可接受新列表。</string>
     <string name="screening_reason_spam_list">已拦截：在骚扰号码列表中</string>
     <string name="spam_warning">疑似骚扰电话：在列表 %1$s 中</string>
+    <string name="spam_list_duplicate">此列表已添加。</string>
+    <string name="spam_list_full">列表数量已达上限（%1$d）。请先移除一个再添加。</string>
+    <string name="channel_spam_warnings">骚扰电话警告</string>
     <plurals name="spam_list_canadian">
         <item quantity="other">我们核查时有 %1$d 个加拿大号码</item>
     </plurals>

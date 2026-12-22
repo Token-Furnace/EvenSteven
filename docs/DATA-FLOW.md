@@ -10,13 +10,14 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 
 - Permissions: every `android.permission.*` string in
   `app/src/main/AndroidManifest.xml`. **24** `<uses-permission>` entries
-  (lines 6–35), plus **3** service-binding `android:permission=` strings
-  (lines 147, 160, 173) = **27** distinct verbatim strings, all listed in §1.
+  (lines 6–35), plus **4** service-binding `android:permission=` strings
+  (lines 147, 153, 166, 179) = **28** distinct verbatim strings, all listed in §1.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
-  `scripts/test_data_flow_inventory.py`). That finds **8** hosts:
-  `curl.se`, `github.com`, `letsencrypt.org`, `ntfy.example.com`, `ntfy.sh`,
+  `scripts/test_data_flow_inventory.py`). That finds **10** hosts:
+  `curl.se`, `github.com`, `listahu.org`, `raw.githubusercontent.com` (both only
+  for spam lists the user adds, #958), `letsencrypt.org`, `ntfy.example.com`, `ntfy.sh`,
   `schemas.android.com`, `voip.ms`, `www.aitokenfurnace.com` (public
   privacy policy + contact form, owner decision 2026-12-18). (The `https://host[:port]` format literal moved to
   `:feature-push` with `PushModels.kt` in #19 slice 2, outside this scan
@@ -72,6 +73,7 @@ call, see §2–§5).
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_INCALL_SERVICE` | Restricts the default-phone `InCallService` to the system | No | `app/src/main/AndroidManifest.xml:147`; `app/src/main/AndroidManifest.xml:143-154` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_TELECOM_CONNECTION_SERVICE` | Restricts the self-managed VoIP `ConnectionService` to the system | No | `app/src/main/AndroidManifest.xml:160`; `app/src/main/AndroidManifest.xml:157-164` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_SCREENING_SERVICE` | Restricts the `CallScreeningService` to the system Telecom binder | No | `app/src/main/AndroidManifest.xml:173`; `app/src/main/AndroidManifest.xml:169-177` |
+| Service binding (not `<uses-permission>`) | `android.permission.BIND_JOB_SERVICE` | Restricts the daily spam-list refresh job to the system job scheduler | No | `app/src/main/AndroidManifest.xml:147` |
 
 Notes on permissions **not** in the main manifest (verified absent there):
 no location permission, and no carrier-SMS permission in `app/src/main`
@@ -97,6 +99,7 @@ requires every manifest component to be mentioned here):
 | service | `EvenStevenInCallService` (`.telecom.EvenStevenInCallService`) | Default-phone `InCallService` UI for cellular calls (`BIND_INCALL_SERVICE`); call state/details stay on-device | `app/src/main/AndroidManifest.xml:143` |
 | service | `VoipConnectionService` (`.telecom.VoipConnectionService`) | Self-managed VoIP `ConnectionService` for SIP calls (`BIND_TELECOM_CONNECTION_SERVICE`); signalling/media leave via the §2 SIP rows | `app/src/main/AndroidManifest.xml:157` |
 | service | `ScreeningCallScreeningService` (`.telecom.ScreeningCallScreeningService`) | Call-screening role service (issue #35, `BIND_SCREENING_SERVICE`); caller presentation metadata is evaluated locally | `app/src/main/AndroidManifest.xml:169` |
+| service | `SpamListRefreshJob` (`.spamlist.SpamListRefreshJob`) | Daily download of the spam lists the user added (#958); not scheduled while there is none | `app/src/main/AndroidManifest.xml:145` |
 | activity | `MainActivity` (`.ui.MainActivity`) | Launcher/dialer UI entry; local display and permission requests only | `app/src/main/AndroidManifest.xml:67` |
 | service | `SipForegroundService` (`.service.SipForegroundService`) | Foreground service for registration/incoming/ongoing calls (typed; see `docs/FOREGROUND-SERVICE-TYPES.md` §9 U6 note) | `app/src/main/AndroidManifest.xml:179` |
 | receiver | `BootReceiver` (`.service.BootReceiver`) | Boot/package-replaced receiver; restarts SIP registration only when configured | `app/src/main/AndroidManifest.xml:185` |
@@ -114,6 +117,7 @@ requires every manifest component to be mentioned here):
 | User-configured SIP server | The domain (and outbound proxy) typed into / chosen per SIP account; no single fixed host | SIP REGISTER (username/auth, Contact, expiry `60–120s`), INVITE/message signalling and RTP media to that server/peer; re-registration and reconnect in background | Yes — to the chosen server and call peer | `engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:839`; `engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1004` |
 | Built-in SIP provider presets (defaults only; user-editable) | `192.168.1.10` (Local PBX), `pbx.ts.net` (Tailscale PBX), `sip.linphone.org`, `atlanta1.voip.ms`, `sip.telnyx.com`, `example.pstn.twilio.com`, `sip.onsip.com`, `callcentric.com`, `sipgate.de`, `fritz.box`, `sip.ovh.net`, `sip.zadarma.com`, `sipnet.ru`, `vpbx.mangosip.ru`, `sip.brastel.ne.jp`; Q-PBX and Custom start blank | Preset fills the account domain field; nothing is contacted merely by the preset existing | Only if the user saves/enables that account | `core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:58-181` (`ProviderPreset`, moved from app `SipAccount.kt` in #11 slice 2; per-preset `defaultDomain` lines every 7–8 lines from 68) |
 | STUN (public-address discovery) | `stun.zadarma.com` | Set on the Linphone NAT policy (`DIRECT_WITH_STUN` media-NAT mode) when the account is neither plugin-relayed nor local/tailnet; the STUN service can see the device's IP/port | Yes — IP/port to that STUN service | `engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:851-875` (`:871`); `PRIVACY.md:15` |
+| Spam number lists (optional, none by default) | `https://raw.githubusercontent.com`, `https://listahu.org`, or an https address the user typed | Plain GET of the list after the user accepts the publisher's terms, then daily; no caller number, contact or account data is sent. The publisher sees the IP address. Numbers are checked on the phone; the copy stays in `filesDir/spam-lists` | Yes — the download request | `app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:30`; `app/src/main/java/org/evensteven/phone/spamlist/SpamListStore.kt:1` |
 | Direct ntfy push (optional, off by default) | Default `https://ntfy.sh`; otherwise the user-entered ntfy server URL (any `http(s)` host) | Long-lived GET SSE stream to `<server>/<topic>/sse`; `Authorization: Bearer …` header only if a token is set; User-Agent `EvenSteven/1.2` | Yes — topic, bearer token (if set), IP to that server | `app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:281`; `feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt:65-82`; `feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt:117-120`; `feature-push/src/main/kotlin/org/evensteven/phone/push/DirectNtfyClient.kt:61-71` |
 | UnifiedPush push (optional, off by default) | Distributor-supplied endpoint (no host is hard-coded); distributor discovered by the UnifiedPush REGISTER intent query in `:feature-push-android` (the `com.tailscale.ipn` package query in `:app` covers System Tailscale detection only, see that row) | Registration token/endpoint exchanged with the installed distributor; if RFC 8599 is enabled the endpoint is also placed in the SIP Contact parameters sent to the SIP registrar | Yes — endpoint/topic material to the chosen distributor, and to the SIP server if RFC 8599 is on (default off) | `feature-push-android/src/main/AndroidManifest.xml:13-16`; `feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt:34-73`; `feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt:127`; `app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:252-256` |
 | Embedded Tailscale (optional, off by default) | User-entered control URL, or blank (blank = tsnet library default; comment says "official Tailscale, or pass Headscale URL") | Device identity/authentication and tailnet coordination via the bundled `tsnet` bridge; SIP relayed over the tailnet to the account domain | Yes — to the chosen control plane / tailnet peers | `app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:181-186`; `app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:271-272`; `tailscale-bridge/bridge.go:191` |

@@ -536,7 +536,7 @@ fun LinesAndSettingsSheet(
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
                     onRequestScreeningRole = onRequestScreeningRole
                 )
-                if (settings.screeningEnabled) SpamListsSettings()
+                SpamListsSettings(canAdd = settings.screeningEnabled)
             }
 
             item(key = "sms_screening", contentType = "settings_block") {

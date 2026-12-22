@@ -531,6 +531,9 @@
     <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。點按「立即更新」即可接受新清單。</string>
     <string name="screening_reason_spam_list">已封鎖：在滋擾號碼清單中</string>
     <string name="spam_warning">疑似滋擾來電：在清單 %1$s 中</string>
+    <string name="spam_list_duplicate">此清單已加入。</string>
+    <string name="spam_list_full">清單數目已達上限（%1$d）。請先移除一個再加入。</string>
+    <string name="channel_spam_warnings">滋擾來電警告</string>
     <plurals name="spam_list_canadian">
         <item quantity="other">我們查核時有 %1$d 個加拿大號碼</item>
     </plurals>

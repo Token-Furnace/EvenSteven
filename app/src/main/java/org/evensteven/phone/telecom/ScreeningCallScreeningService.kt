@@ -9,6 +9,7 @@ import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.screening.blockReason
+import org.evensteven.phone.spamlist.notifySpamWarning
 import org.evensteven.phone.spamlist.spamListHit
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.CallerPresentation
@@ -62,6 +63,8 @@ class ScreeningCallScreeningService : CallScreeningService() {
         } else {
             CallScreeningDirection.INCOMING
         }
+        // Set only for a screened incoming call; read after the answer is given.
+        var screenedNumber: String? = null
         screenAndRespondOnce(
             direction = direction,
             callerAvailability = { callDetails.callerAvailability() },
@@ -74,6 +77,7 @@ class ScreeningCallScreeningService : CallScreeningService() {
                 )
             },
             coordinator = { call ->
+                screenedNumber = call.number
                 EvenStevenApp.instance.screeningCoordinator.onIncomingCall(call).also { outcome ->
                     outcome.blockReason?.let { reason ->
                         EvenStevenApp.instance.callLogRepository
@@ -85,6 +89,9 @@ class ScreeningCallScreeningService : CallScreeningService() {
             respond = { response ->
                 if (duplicateGuard.tryClaim(callDetails.screeningCallKey())) {
                     respondToCall(callDetails, response)
+                    val ringing = screenedNumber?.takeUnless { response.disallowCall }
+                    // A failed warning must not disturb the answer already given.
+                    if (ringing != null) runCatching { notifySpamWarning(this, ringing) }
                 }
             },
         )

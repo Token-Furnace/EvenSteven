@@ -549,6 +549,9 @@
     <string name="spam_list_error_shrank">Naujas sąrašas yra mažesnis nei pusė ankstesnio dydžio, todėl vis dar naudojama ankstesnė kopija. Palieskite „Atnaujinti dabar“, kad jį priimtumėte.</string>
     <string name="screening_reason_spam_list">Užblokuota: brukalų sąraše</string>
     <string name="spam_warning">Galimas brukalas: sąraše %1$s</string>
+    <string name="spam_list_duplicate">Šis sąrašas jau pridėtas.</string>
+    <string name="spam_list_full">Pasiektas sąrašų limitas (%1$d). Pašalinkite vieną, kad pridėtumėte kitą.</string>
+    <string name="channel_spam_warnings">Įspėjimai apie brukalą</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d Kanados numeris mūsų tikrinimo metu</item>
         <item quantity="few">%1$d Kanados numeriai mūsų tikrinimo metu</item>

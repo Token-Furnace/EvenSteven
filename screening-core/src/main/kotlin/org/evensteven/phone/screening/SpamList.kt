@@ -128,7 +128,8 @@ object SpamListParser {
         return when {
             explicit && digits.startsWith("1") -> digits.takeIf(::isPlusOneNumber)
             explicit -> digits.takeIf { it.length in 8..15 && it[0] != '0' }
-            isPlusOneNumber(digits) -> digits
+            // A Chinese 139... number has the shape of a +1 number, so the home country decides.
+            (countryCode == null || countryCode == "1") && isPlusOneNumber(digits) -> digits
             countryCode == "1" && isPlusOneNumber("1$digits") -> "1$digits"
             digits.length in 11..15 && digits[0] !in "01" -> digits
             countryCode != null && countryCode != "1" ->

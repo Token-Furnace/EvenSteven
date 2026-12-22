@@ -33,6 +33,9 @@ internal data class SubscribedSpamList(
     val error: SpamListError? = null,
 )
 
+/** Why an accepted list cannot be added. */
+internal enum class SpamListRefusal { DUPLICATE, FULL }
+
 internal data class SpamListHit(val listName: String, val block: Boolean)
 
 internal class SpamListResponse(val code: Int, val body: ByteArray?, val etag: String?, val lastModified: String?)
@@ -77,10 +80,12 @@ internal class SpamListStore(
         _lists.value = lists
     }
 
-    /** Called only after the user accepted the publisher's terms. Null when the list is already there or the limit is reached. */
+    /** Called only after the user accepted the publisher's terms. Null when [refusal] applies. */
     @Synchronized
     fun add(offer: SpamListOffer): SubscribedSpamList? {
-        if (_lists.value.size >= MAX_LISTS || _lists.value.any { it.offer.url == offer.url }) return null
+        // Saving before the saved lists were read would overwrite them.
+        if (loaded.count > 0) load()
+        if (refusal(_lists.value, offer) != null) return null
         return SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = nowMs())
             .also { save(_lists.value + it) }
     }
@@ -102,6 +107,9 @@ internal class SpamListStore(
         } catch (e: TooLargeException) {
             return fail(id, SpamListError.TOO_LARGE)
         } catch (e: IOException) {
+            return fail(id, SpamListError.NETWORK)
+        } catch (e: IllegalArgumentException) {
+            // An address Java cannot connect to, such as a port above 65535.
             return fail(id, SpamListError.NETWORK)
         }
         // RFC 9110 section 15.4.5: 304 means our stored copy is still current.
@@ -202,6 +210,12 @@ internal class SpamListStore(
         const val MAX_LISTS = 10
         const val MAX_BYTES = 5 * 1024 * 1024
         private const val TIMEOUT_MS = 30_000
+
+        fun refusal(lists: List<SubscribedSpamList>, offer: SpamListOffer): SpamListRefusal? = when {
+            lists.any { it.offer.url == offer.url } -> SpamListRefusal.DUPLICATE
+            lists.size >= MAX_LISTS -> SpamListRefusal.FULL
+            else -> null
+        }
 
         /** Java follows redirects only within https, so a list cannot be moved to plain http. */
         private fun download(list: SubscribedSpamList): SpamListResponse {

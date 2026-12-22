@@ -549,6 +549,9 @@
     <string name="spam_list_error_shrank">Новы спіс меншы за палову ранейшага памеру, таму выкарыстоўваецца ранейшая копія. Націсніце «Абнавіць зараз», каб прыняць яго.</string>
     <string name="screening_reason_spam_list">Заблакіравана: у спам-спісе</string>
     <string name="spam_warning">Магчымы спам: у спісе %1$s</string>
+    <string name="spam_list_duplicate">Гэты спіс ужо дададзены.</string>
+    <string name="spam_list_full">Дасягнуты ліміт спісаў (%1$d). Выдаліце адзін, каб дадаць іншы.</string>
+    <string name="channel_spam_warnings">Папярэджанні пра спам</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d канадскі нумар на момант нашай праверкі</item>
         <item quantity="few">%1$d канадскія нумары на момант нашай праверкі</item>

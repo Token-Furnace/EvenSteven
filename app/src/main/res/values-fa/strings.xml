@@ -537,6 +537,9 @@
     <string name="spam_list_error_shrank">اندازهٔ فهرست جدید کمتر از نصف است، بنابراین نسخهٔ قبلی همچنان استفاده می‌شود. برای پذیرفتن آن روی «اکنون به‌روزرسانی شود» بزنید.</string>
     <string name="screening_reason_spam_list">مسدود شد: در فهرست هرزتماس</string>
     <string name="spam_warning">احتمال هرزتماس: در فهرست %1$s</string>
+    <string name="spam_list_duplicate">این فهرست قبلاً اضافه شده است.</string>
+    <string name="spam_list_full">به سقف تعداد فهرست‌ها رسیده‌اید (%1$d). برای افزودن فهرست دیگر، یکی را حذف کنید.</string>
+    <string name="channel_spam_warnings">هشدارهای هرزتماس</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d شمارهٔ کانادایی در زمان بررسی ما</item>
         <item quantity="other">%1$d شمارهٔ کانادایی در زمان بررسی ما</item>

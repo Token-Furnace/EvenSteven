@@ -531,6 +531,9 @@
     <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
     <string name="screening_reason_spam_list">ブロック: 迷惑電話リストの番号</string>
     <string name="spam_warning">迷惑電話の可能性: リスト「%1$s」に掲載</string>
+    <string name="spam_list_duplicate">このリストは追加済みです。</string>
+    <string name="spam_list_full">リスト数が上限（%1$d）に達しました。追加するにはいずれかを削除してください。</string>
+    <string name="channel_spam_warnings">迷惑電話の警告</string>
     <plurals name="spam_list_canadian">
         <item quantity="other">確認時点でカナダの番号%1$d件</item>
     </plurals>

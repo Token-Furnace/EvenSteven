@@ -1430,9 +1430,9 @@
         "respondToCall once per call key (duplicate guard)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:27",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:28",
       "dataSource": "Telecom Call.Details + ScreeningCoordinator + SettingsSnapshot.screening*",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:27",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:28",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
@@ -1440,7 +1440,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "User-visible effect is only the OS call behavior (ring/silence/no notification); the service itself shows no UI.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:27",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:28",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:27-178; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCallResponse.kt:1-103; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCoordinator.kt:48-96; app/src/main/AndroidManifest.xml:167-178",
       "dataRefAlso": "callDirection, handlePresentation, contactDisplayName, READ_CONTACTS grant, role snapshot, screening rules"
     },
@@ -2458,6 +2458,409 @@
       "conditions": "visible when the search has no match",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:194",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:194"
+    },
+    {
+      "id": "spam_list_add",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_add; R.string.spam_lists_title; R.string.spam_lists_intro",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening on and list not yet added"
+      ],
+      "actions": [
+        "click -> terms step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:108",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:108",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening on and list not yet added",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:108",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:108"
+    },
+    {
+      "id": "spam_list_address",
+      "parent": "SpamListsSection",
+      "kind": "text_field",
+      "role": "input",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_address",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening on"
+      ],
+      "actions": [
+        "type -> https list address"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:117",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:117",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening on",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:117",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:117"
+    },
+    {
+      "id": "spam_list_add_address",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_add_address",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening on and address readable"
+      ],
+      "actions": [
+        "click -> terms step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:119",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:119",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening on and address readable",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:119",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:119"
+    },
+    {
+      "id": "spam_list_open_terms",
+      "parent": "TermsStep",
+      "kind": "button",
+      "role": "open_link",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_open_terms; R.string.spam_list_terms_explained; R.string.spam_list_license; R.string.spam_list_terms_attest; R.string.spam_list_duplicate; R.string.spam_list_full",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "terms step open"
+      ],
+      "actions": [
+        "click -> publisher terms in browser"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:149",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:149",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "terms step open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:149",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:149"
+    },
+    {
+      "id": "spam_list_accept",
+      "parent": "TermsStep",
+      "kind": "button",
+      "role": "confirm",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_accept",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "terms step open; disabled when refused"
+      ],
+      "actions": [
+        "click -> add and download"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:167",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:167",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "terms step open; disabled when refused",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:167",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:167"
+    },
+    {
+      "id": "spam_list_cancel",
+      "parent": "TermsStep",
+      "kind": "button",
+      "role": "dismiss",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "terms step open"
+      ],
+      "actions": [
+        "click -> close"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:168",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:168",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "terms step open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:168",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:168"
+    },
+    {
+      "id": "spam_list_update",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "refresh",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_update; R.string.spam_list_blocks; R.string.spam_list_warns; R.string.spam_list_accepted; R.string.spam_list_error_download; R.string.spam_list_error_large; R.string.spam_list_error_unreadable; R.string.spam_list_error_shrank",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> download now"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:196",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:196",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:196",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:196"
+    },
+    {
+      "id": "spam_list_remove",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "remove",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_remove",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> delete list"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:197",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:197",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:197",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:197"
+    },
+    {
+      "id": "spam_list_block",
+      "parent": "SpamListsSection",
+      "kind": "switch",
+      "role": "toggle",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "toggle -> block or warn"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:185",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:185",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:185",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:185"
+    },
+    {
+      "id": "spam_list_publisher",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_covers_callshield; R.string.spam_list_covers_foureight; R.string.spam_list_covers_teleph0ne; R.string.spam_list_covers_colombia; R.string.spam_list_covers_chile; R.string.spam_list_covers_turkey; R.string.spam_list_covers_paraguay",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening on"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening on",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "stringRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29"
+    },
+    {
+      "id": "incoming_spam_warning",
+      "parent": "PixelInCallScreen",
+      "kind": "text",
+      "role": "warning",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_warning",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "incoming call on a list"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:520",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:520",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "incoming call on a list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:520",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:520"
+    },
+    {
+      "id": "notif_spam_warning",
+      "parent": "ScreeningCallScreeningService",
+      "kind": "notification",
+      "role": "warning",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.channel_spam_warnings; R.string.spam_warning",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening role without default dialer and caller on a list"
+      ],
+      "actions": [
+        "tap -> open app"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt:39",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt:39",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening role without default dialer and caller on a list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt:39",
+      "stringRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt:39"
+    },
+    {
+      "id": "screening_reason_spam_list",
+      "parent": "RecentsTab",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.screening_reason_spam_list",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "call blocked by a list"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:156",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:156",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "call blocked by a list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:156",
+      "stringRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:156"
     }
   ]
 }

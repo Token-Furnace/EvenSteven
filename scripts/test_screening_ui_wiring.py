@@ -200,7 +200,9 @@ class ScreeningUiWiring(unittest.TestCase):
                 for node in list(app.findall(tag)):
                     name = node.get(ANDROID + "name") or ""
                     if ".push." in name or name.endswith(
-                            ("UnifiedPushReceiver", "RaiseToForegroundService")):
+                            ("UnifiedPushReceiver", "RaiseToForegroundService",
+                             # #958 daily refresh of the user's spam lists.
+                             "SpamListRefreshJob")):
                         app.remove(node)
             for activity in app.findall("activity"):
                 if activity.get(ANDROID + "name") == ".ui.incall.InCallActivity":

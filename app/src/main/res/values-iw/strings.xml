@@ -549,6 +549,9 @@
     <string name="spam_list_error_shrank">הרשימה החדשה קטנה מחצי מהגודל הקודם, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
     <string name="screening_reason_spam_list">נחסמה: ברשימת ספאם</string>
     <string name="spam_warning">ייתכן ספאם: ברשימה %1$s</string>
+    <string name="spam_list_duplicate">הרשימה הזו כבר נוספה.</string>
+    <string name="spam_list_full">הגעת למספר הרשימות המרבי (%1$d). יש להסיר אחת כדי להוסיף אחרת.</string>
+    <string name="channel_spam_warnings">אזהרות ספאם</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d מספר קנדי בעת הבדיקה שלנו</item>
         <item quantity="two">%1$d מספרים קנדיים בעת הבדיקה שלנו</item>

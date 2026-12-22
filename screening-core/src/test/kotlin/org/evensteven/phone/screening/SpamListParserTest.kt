@@ -40,6 +40,24 @@ class SpamListParserTest {
         assertEquals(null, SpamListParser.internationalDigits("911", countryCode = "1"))
     }
 
+    @Test fun nationalCallerIdsUseTheSimCountry() {
+        mapOf(
+            "CL" to ("912345678" to "56912345678"),
+            "TR" to ("05321234567" to "905321234567"),
+            "CO" to ("3105551234" to "573105551234"),
+            "PY" to ("0981123456" to "595981123456"),
+            "CN" to ("13912345678" to "8613912345678"),
+            "KZ" to ("7012345678" to "77012345678"),
+            "CA" to ("5195550123" to "15195550123"),
+        ).forEach { (country, numbers) ->
+            val (national, international) = numbers
+            val code = CallerCountry.callingCode(country)
+            assertEquals(country, international, SpamListParser.internationalDigits(national, code))
+        }
+        assertEquals(null, CallerCountry.callingCode(null))
+        assertEquals(null, CallerCountry.callingCode("ZZ"))
+    }
+
     @Test fun damagedFilesAreRefused() {
         assertEquals(SpamListProblem.WEB_PAGE, problem("<!doctype html><p>+12025550143"))
         assertEquals(SpamListProblem.INCOMPLETE, problem("""["+12025550143","+1202"""))

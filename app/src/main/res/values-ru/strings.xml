@@ -562,6 +562,9 @@
     <string name="spam_list_error_shrank">Новый список меньше половины прежнего размера, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
     <string name="screening_reason_spam_list">Заблокирован: в спам-списке</string>
     <string name="spam_warning">Возможный спам: в списке %1$s</string>
+    <string name="spam_list_duplicate">Этот список уже добавлен.</string>
+    <string name="spam_list_full">Достигнут лимит списков (%1$d). Удалите один, чтобы добавить другой.</string>
+    <string name="channel_spam_warnings">Предупреждения о спаме</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d канадский номер на момент нашей проверки</item>
         <item quantity="few">%1$d канадских номера на момент нашей проверки</item>

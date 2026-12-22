@@ -81,6 +81,33 @@ class SpamListStoreTest {
         assertEquals(listOf("lists.json"), folder.root.list()!!.toList())
     }
 
+    @Test fun addressJavaCannotOpenIsAFailedDownload() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        answer = { throw IllegalArgumentException("port out of range:99999") }
+        store.refresh(id)
+        assertEquals(SpamListError.NETWORK, store.lists.value.single().error)
+    }
+
+    @Test fun addingBeforeLoadKeepsTheSavedLists() {
+        open().add(offer)
+        val early = SpamListStore(folder.root, { answer() }, { 1_000L })
+        early.add(offer.copy(url = "https://example.org/b.txt"))
+        assertEquals(2, open().lists.value.size)
+    }
+
+    @Test fun refusalSaysWhyNothingWasAdded() {
+        val store = open()
+        assertNull(SpamListStore.refusal(store.lists.value, offer))
+        store.add(offer)
+        assertNull(store.add(offer))
+        assertEquals(SpamListRefusal.DUPLICATE, SpamListStore.refusal(store.lists.value, offer))
+        repeat(SpamListStore.MAX_LISTS - 1) { store.add(offer.copy(url = "https://example.org/$it")) }
+        val another = offer.copy(url = "https://example.org/more")
+        assertNull(store.add(another))
+        assertEquals(SpamListRefusal.FULL, SpamListStore.refusal(store.lists.value, another))
+    }
+
     @Test fun addressesAreCheckedAndGitHubPagesBecomeFiles() {
         val page = SpamListCatalog.fromAddress("https://github.com/o/r/blob/main/d/l.txt", "1")!!
         assertEquals("https://raw.githubusercontent.com/o/r/main/d/l.txt", page.url)

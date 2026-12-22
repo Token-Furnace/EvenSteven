@@ -537,6 +537,9 @@
     <string name="spam_list_error_shrank">Uusi lista on alle puolet aiemman koosta, joten aiempaa kopiota käytetään edelleen. Hyväksy uusi napauttamalla ”Päivitä nyt”.</string>
     <string name="screening_reason_spam_list">Estetty: roskapuhelulistalla</string>
     <string name="spam_warning">Mahdollinen roskapuhelu: listalla %1$s</string>
+    <string name="spam_list_duplicate">Tämä lista on jo lisätty.</string>
+    <string name="spam_list_full">Listojen enimmäismäärä täynnä (%1$d). Poista yksi lisätäksesi toisen.</string>
+    <string name="channel_spam_warnings">Roskapuheluvaroitukset</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d kanadalainen numero tarkistushetkellämme</item>
         <item quantity="other">%1$d kanadalaista numeroa tarkistushetkellämme</item>

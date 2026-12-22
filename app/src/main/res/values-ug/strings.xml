@@ -537,6 +537,9 @@
     <string name="spam_list_error_shrank">يېڭى تىزىملىكنىڭ چوڭلۇقى يېرىمىغىمۇ يەتمەيدۇ، شۇڭا ئىلگىرىكى نۇسخا يەنىلا ئىشلىتىلىدۇ. ئۇنى قوبۇل قىلىش ئۈچۈن «ھازىر يېڭىلاش» نى چېكىڭ.</string>
     <string name="screening_reason_spam_list">توسۇلدى: ئەخلەت تېلېفون تىزىملىكىدە</string>
     <string name="spam_warning">ئەخلەت تېلېفون بولۇشى مۇمكىن: %1$s تىزىملىكىدە</string>
+    <string name="spam_list_duplicate">بۇ تىزىملىك ئاللىقاچان قوشۇلغان.</string>
+    <string name="spam_list_full">تىزىملىك سانى چەككە يەتتى (%1$d). باشقىسىنى قوشۇش ئۈچۈن بىرنى چىقىرىۋېتىڭ.</string>
+    <string name="channel_spam_warnings">ئەخلەت تېلېفون ئاگاھلاندۇرۇشى</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">تەكشۈرگەن ۋاقتىمىزدا %1$d كانادا نومۇرى</item>
         <item quantity="other">تەكشۈرگەن ۋاقتىمىزدا %1$d كانادا نومۇرى</item>

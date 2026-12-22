@@ -537,6 +537,9 @@
     <string name="spam_list_error_shrank">Die neue Liste ist weniger als halb so groß, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
     <string name="screening_reason_spam_list">Blockiert: auf einer Spam-Liste</string>
     <string name="spam_warning">Möglicher Spam: auf der Liste %1$s</string>
+    <string name="spam_list_duplicate">Diese Liste ist bereits hinzugefügt.</string>
+    <string name="spam_list_full">Höchstzahl an Listen erreicht (%1$d). Entfernen Sie eine, um eine andere hinzuzufügen.</string>
+    <string name="channel_spam_warnings">Spam-Warnungen</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d kanadische Nummer bei unserer Prüfung</item>
         <item quantity="other">%1$d kanadische Nummern bei unserer Prüfung</item>

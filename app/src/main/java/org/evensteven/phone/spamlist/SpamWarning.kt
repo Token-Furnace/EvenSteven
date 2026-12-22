@@ -5,21 +5,27 @@ import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningRules
 import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
 
 /** The user's list entry for [number], whatever the user chose to do about it. */
 internal fun spamListHit(context: Context, number: String?): SpamListHit? =
-    EvenStevenApp.instance.spamLists.find(number, CallerCountry.plusOneOrNull(homeCountry(context)))
+    EvenStevenApp.instance.spamLists.find(number, CallerCountry.callingCode(homeCountry(context)))
+
+/** An emergency centre calling back is never labelled, whatever number it uses. */
+internal fun mayWarn(number: String, config: ScreeningConfig, afterEmergencyCall: Boolean): Boolean =
+    config.enabled && !afterEmergencyCall && !ScreeningRules.isAllowed(number, config)
 
 /**
  * Name of the list to warn about while [number] rings, or null. Contacts and
- * allowed numbers never get a warning, nor does a caller whose contact lookup failed.
+ * allowed numbers never get a warning, nor does a caller whose contact lookup failed,
+ * and nobody does after an emergency call.
  */
 internal fun spamWarning(context: Context, number: String?): String? {
-    val config = EvenStevenApp.instance.settingsRepository.current.screeningConfig
-    if (!config.enabled || number == null || ScreeningRules.isAllowed(number, config)) return null
+    val settings = EvenStevenApp.instance.settingsRepository
+    if (number == null || !mayWarn(number, settings.current.screeningConfig, settings.isAfterEmergencyCall())) return null
     val hit = spamListHit(context, number) ?: return null
     return hit.listName.takeIf { screeningIdentity(context, number) == CallerIdentity.Unsaved }
 }

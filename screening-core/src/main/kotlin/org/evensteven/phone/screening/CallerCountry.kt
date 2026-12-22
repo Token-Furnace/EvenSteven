@@ -117,9 +117,14 @@ object CallerCountry {
         return (4 downTo 1).firstNotNullOfOrNull { countryByPrefix[digits.take(it)] }
     }
 
-    /** "1" when [homeCountry] uses the North American plan, else null. */
-    fun plusOneOrNull(homeCountry: String?): String? =
-        "1".takeIf { homeCountry?.uppercase() in northAmericanPlan }
+    /** ITU-T E.164 country code of [homeCountry], to read numbers written the national way. */
+    fun callingCode(homeCountry: String?): String? {
+        val iso = homeCountry?.uppercase() ?: return null
+        if (iso in northAmericanPlan) return "1"
+        val prefix = CountryGroup.entries.firstNotNullOfOrNull { it.prefixesByCountry[iso]?.first() }
+        // Kazakhstan's 76 and 77 are area codes under +7.
+        return if (prefix?.startsWith("7") == true) "7" else prefix
+    }
 
     /** Digits after the `+` of the full international number, or null. */
     internal fun internationalDigits(number: String?, homeCountry: String?): String? {

@@ -537,6 +537,9 @@
     <string name="spam_list_error_shrank">Uus loend on vähem kui poole väiksema mahuga, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
     <string name="screening_reason_spam_list">Blokeeritud: rämpskõnede loendis</string>
     <string name="spam_warning">Võimalik rämpskõne: loendis %1$s</string>
+    <string name="spam_list_duplicate">See loend on juba lisatud.</string>
+    <string name="spam_list_full">Loendite piirarv on täis (%1$d). Teise lisamiseks eemalda üks.</string>
+    <string name="channel_spam_warnings">Rämpskõnede hoiatused</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d Kanada number meie kontrolli ajal</item>
         <item quantity="other">%1$d Kanada numbrit meie kontrolli ajal</item>
