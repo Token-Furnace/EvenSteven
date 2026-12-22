@@ -88,8 +88,8 @@ Recommended contract, not yet implemented anywhere:
   precedent — true only if the native call was accepted and the call
   identity still matches, with category-only (exception simple name)
   failure logging
-  (`app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:1049-1058`,
-  `app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:1069-1102`).
+  (`engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1049-1058`,
+  `engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1069-1102`).
 - Linphone staging: `canRecordCall()` is true because the pinned SDK
   (5.4.129; `gradle/libs.versions.toml:11`) exposes recording —
   javap-verified on the cached AAR (read-only, outside this tree):
@@ -99,9 +99,9 @@ Recommended contract, not yet implemented anywhere:
   file on fresh call params from `core.createCallParams(call)` and
   applies them via `call.params`, mirroring the existing
   create-params-then-apply pattern used for video toggles
-  (`app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:829-847`);
+  (`engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:829-847`);
   it then returns true only if `call.isRecording` confirms after start
-  (`app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:1069-1088`).
+  (`engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1069-1088`).
   **Unverified on device:** which record-file setting actually controls
   `Call.startRecording`, whether the mix contains both directions, and
   hold/mute/video interplay. A void-API start gives no failure return,
@@ -112,7 +112,7 @@ Recommended contract, not yet implemented anywhere:
 - Call termination stops a live recording best-effort before the ended
   event is emitted, only when `call.isRecording` is actually true (no
   new tracking map):
-  `app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:1337-1353`.
+  `engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:1337-1353`.
 - Baresip is explicitly unsupported: `Capabilities.recording` defaults
   to false (`engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipNativePort.kt:39`),
   `Feature.RECORDING` exists for honest unsupported reporting

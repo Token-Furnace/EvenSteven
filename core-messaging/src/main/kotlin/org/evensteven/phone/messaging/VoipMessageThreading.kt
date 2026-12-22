@@ -22,7 +22,12 @@ object VoipMessageThreading {
         if (atIdx > 0) {
             val user = noScheme.substring(0, atIdx)
             val hostPart = noScheme.substring(atIdx + 1)
-            val hostNoPort = if (hostPart.startsWith("[")) hostPart else hostPart.substringBefore(':')
+            val hostNoPort = if (hostPart.startsWith("[")) {
+                val close = hostPart.indexOf(']')
+                if (close < 0) hostPart else hostPart.substring(0, close + 1)
+            } else {
+                hostPart.substringBefore(':')
+            }
             return "$user@$hostNoPort"
         }
         return noScheme
@@ -35,8 +40,22 @@ object VoipMessageThreading {
     fun canonicalizeRemoteAddress(raw: String, defaultDomain: String = ""): String {
         val base = normalizeRemoteAddress(raw)
         if (base.isEmpty() || base.contains('@')) return base
-        val dom = defaultDomain.trim().substringBefore(':')
+        val dom = domainWithoutPort(defaultDomain)
         return if (dom.isNotEmpty()) "$base@$dom" else base
+    }
+
+    /**
+     * Port-stripped domain host, bracket-aware (#51 remainder: the old
+     * first-colon split mangled bracketed IPv6 literals to "[2001"). Bracketed
+     * IPv6 keeps its brackets and inner colons; everything else keeps the old
+     * first-colon port strip.
+     */
+    fun domainWithoutPort(domain: String): String {
+        val t = domain.trim()
+        if (!t.startsWith("[")) return t.substringBefore(':')
+        val close = t.indexOf(']')
+        if (close < 0) return t.substringBefore(':')
+        return t.substring(0, close + 1)
     }
 
     fun threadKeyOf(accountId: String, remoteAddress: String, defaultDomain: String = ""): String =

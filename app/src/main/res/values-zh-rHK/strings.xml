@@ -226,6 +226,13 @@
     <string name="ts_embedded_connected">已連線 (%1$s) • 未佔用 VPN 插槽</string>
     <string name="ts_embedded_error">錯誤：%1$s</string>
     <string name="ts_embedded_off_system_vpn">關閉（正在使用系統 VPN）</string>
+    <string name="sip_account_video_subtitle">允許此帳戶進行視訊通話</string>
+    <string name="sip_account_video_info">為什麼沒有視訊？</string>
+    <string name="sip_video_why_body">%1$s 不接受視訊通話。此帳戶的視訊通話將僅為音訊。</string>
+    <string name="sip_video_recorded_answer">他們對視訊邀請的記錄回覆：%1$s</string>
+    <string name="sip_video_not_evensteven">這是 %1$s 的限制，不是 EvenSteven 的問題</string>
+    <string name="sip_video_support_message">您好，%1$s 客服，請為我的帳戶啟用 SIP 視訊通話。當提出視訊時，您的伺服器會回覆 %2$s。謝謝。</string>
+    <string name="sip_video_open_portal">在 %1$s 客戶入口網站中開啟支援工單並貼上此訊息。</string>
     <string name="ts_embedded_sign_in">登入</string>
     <string name="ts_embedded_login_explainer">要登入您的 Tailnet，請開啟瀏覽器或複製下方連結。裝置主機名稱和控制 URL 在設定中指定。</string>
     <string name="ts_embedded_copy">複製</string>
@@ -276,6 +283,17 @@
     <string name="msgserver_confirm">經 %2$s 接收 %1$s 的圖片和長短訊？</string>
     <string name="msgserver_bad">這不是配對代碼</string>
     <string name="msgserver_failed">配對失敗。請顯示新代碼後再試一次。</string>
+    <string name="voipms_token_title">voip.ms 3CX sending token</string>
+    <string name="voipms_token_on">Sending token saved</string>
+    <string name="voipms_token_off">No sending token</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_field">voip.ms 3CX token</string>
+    <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
+    <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
+    <string name="voipms_did_not_set">Not set: direct port cannot send</string>
+    <string name="voipms_did_field">10-digit DID</string>
+    <string name="voipms_did_set">Sending from %1$s</string>
+    <string name="voipms_did_invalid">Not a 10-digit North American number</string>
     <string name="msg_status_sending">傳送中</string>
     <string name="msg_status_sent">已傳送</string>
     <string name="msg_status_delivered">已送達</string>
@@ -338,6 +356,22 @@
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">編輯聯絡人</string>
     <string name="contact_action_add">加入聯絡人</string>
+    <string name="recents_time_just_now">Just now</string>
+    <string name="recents_time_minutes">%dm</string>
+    <string name="recents_time_hours">%dh</string>
+    <string name="recents_time_days">%dd</string>
+    <string name="recents_time_weeks">%dw</string>
+    <string name="recents_result_answered">Answered</string>
+    <string name="recents_result_missed">Missed</string>
+    <string name="call_back">Call back</string>
+    <string name="contact_action_view_edit">View/Edit contact</string>
+    <string name="contact_handoff_no_app">No contacts app found to add or edit this contact.</string>
+    <string name="recents_call_card_contact_name">Contact: %1$s</string>
+    <string name="recents_call_card_line">Line</string>
+    <string name="recents_call_card_direction">Direction</string>
+    <string name="recents_call_card_result">Result</string>
+    <string name="recents_call_card_time">Time</string>
+    <string name="recents_call_card_duration">Duration</string>
     <string name="edit_favorite_title">編輯常用聯絡人</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -535,4 +569,25 @@
     <string name="remote_control_settings_title">遠端控制 (#489)</string>
     <string name="remote_control_settings_subtitle">開啟後，已配對的控制器可以讀取並操作此應用程式。工作階段在閒置 5 分鐘後逾時。關閉將結束任何作用中的工作階段。</string>
     <string name="remote_control_paired_keys">已配對的控制器金鑰: %1$d</string>
+    <!-- #844 per-account ring settings (SIM + SIP) -->
+    <string name="ring_dialog_title">Ring settings: %1$s</string>
+    <string name="ring_section_title">Ringtone</string>
+    <string name="ring_tone_system_default">System default</string>
+    <string name="ring_tone_custom">Custom audio file</string>
+    <string name="ring_tone_custom_none">No file chosen</string>
+    <string name="ring_tone_pick">Choose audio file</string>
+    <string name="ring_silent">Silent</string>
+    <string name="ring_vibrate">Vibrate</string>
+    <string name="ring_vibrate_only">Vibrate only</string>
+    <string name="ring_button">Ring: %1$s</string>
+    <string name="ring_summary_default">Default</string>
+    <string name="ring_summary_tone">Preinstalled tone</string>
+    <string name="ring_summary_custom">Custom tone</string>
+    <string name="ring_summary_silent">Silent</string>
+    <string name="ring_summary_vibrate_only">Vibrate only</string>
+    <string name="ring_summary_vibrate_suffix">%1$s + vibrate</string>
+    <string name="ring_summary_custom_missing">Custom tone (file missing)</string>
+    <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
+    <string name="ring_tone_pick_failed">Could not import that audio file</string>
+    <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
 </resources>

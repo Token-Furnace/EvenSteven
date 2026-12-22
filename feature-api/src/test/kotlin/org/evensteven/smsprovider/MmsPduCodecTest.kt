@@ -551,17 +551,16 @@ class MmsPduCodecTest {
         b.writeByte(0x88) // expiry
         val ep = ByteArrayBuilder(); ep.writeByte(0x81); ep.writeLongInteger(3600)
         val epb = ep.toByteArray(); b.writeValueLength(epb.size); b.writeBytes(epb)
-        val before = System.currentTimeMillis() / 1000
-        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray()))
-        val after = System.currentTimeMillis() / 1000
+        // Deterministic clock seam: decode with a fixed nowMs so the normalized
+        // expiry is exact, not a wall-clock window that a clock step can break.
+        val fixedNowMs = 1_700_000_000_000L
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray(), nowMs = fixedNowMs))
         // Relative delta is normalized to absolute epoch seconds at decode time
         // (now + 3600, mirroring AOSP PduParser), no longer the raw 3600 delta.
         assertTrue(n.expirySeconds != null)
         val expiry = n.expirySeconds!!
-        assertTrue(
-            "relative expiry should be ~now+3600 epoch seconds, was $expiry",
-            expiry >= before + 3600 && expiry <= after + 3600,
-        )
+        assertEquals(fixedNowMs / 1000 + 3600, expiry)
+        assertTrue("raw relative delta must not leak as expiry", expiry != 3600L)
     }
 
     @Test
@@ -1097,7 +1096,7 @@ class MmsPduCodecTest {
     @Test
     fun notificationInd_expiryRelativeToken_normalizesToNowPlusDelta() {
         // 0x81 = relative delta-seconds: normalized to absolute epoch seconds at decode
-        // time (now + delta, mirroring AOSP PduParser), within before/after tolerance.
+        // time (now + delta, mirroring AOSP PduParser); exact via the injectable clock.
         val b = ByteArrayBuilder()
         b.writeByte(0x8C); b.writeByte(0x82)
         b.writeByte(0x98); b.writeTextString("tx-rel2")
@@ -1106,15 +1105,12 @@ class MmsPduCodecTest {
         b.writeByte(0x88)
         val ep = ByteArrayBuilder(); ep.writeByte(0x81); ep.writeLongInteger(3600)
         val epb = ep.toByteArray(); b.writeValueLength(epb.size); b.writeBytes(epb)
-        val before = System.currentTimeMillis() / 1000
-        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray()))
-        val after = System.currentTimeMillis() / 1000
+        // Deterministic clock seam again: fixed nowMs, exact expected value.
+        val fixedNowMs = 1_700_000_123_456L
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray(), nowMs = fixedNowMs))
         val expected = n.expirySeconds
         assertTrue(expected != null)
-        assertTrue(
-            "relative expiry should be ~now+3600, was $expected (before=$before after=$after)",
-            expected!! >= before + 3600 && expected <= after + 3600,
-        )
+        assertEquals(fixedNowMs / 1000 + 3600, expected!!)
     }
 
     @Test

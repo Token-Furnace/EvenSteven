@@ -246,6 +246,13 @@
     <string name="ts_embedded_connected">متصل (%1$s) • بدون حجز VPN</string>
     <string name="ts_embedded_error">خطأ: %1$s</string>
     <string name="ts_embedded_off_system_vpn">غير مفعّل (VPN النظام قيد الاستخدام)</string>
+    <string name="sip_account_video_subtitle">السماح بمكالمات الفيديو على هذا الحساب</string>
+    <string name="sip_account_video_info">لماذا لا يوجد فيديو؟</string>
+    <string name="sip_video_why_body">‏%1$s لا يقبل مكالمات الفيديو. ستكون مكالمات الفيديو على هذا الحساب صوتية فقط.</string>
+    <string name="sip_video_recorded_answer">ردهم المسجل على عرض فيديو: %1$s</string>
+    <string name="sip_video_not_evensteven">هذا قيد من %1$s، وليس من EvenSteven</string>
+    <string name="sip_video_support_message">مرحباً فريق دعم %1$s، يرجى تفعيل مكالمات الفيديو SIP على حسابي. عندما يتم عرض فيديو، ترد خوادمكم بـ%2$s. شكراً لكم.</string>
+    <string name="sip_video_open_portal">افتح تذكرة دعم في بوابة عملاء %1$s والصق هذه الرسالة</string>
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
     <string name="ts_embedded_login_explainer">لتسجيل الدخول إلى Tailnet، افتح المتصفح أو انسخ الرابط أدناه. يتم تعيين اسم الجهاز ورابط التحكم في التكوين.</string>
     <string name="ts_embedded_copy">نسخ</string>
@@ -296,6 +303,17 @@
     <string name="msgserver_confirm">هل تريد استقبال الصور والرسائل الطويلة للرقم %1$s عبر %2$s؟</string>
     <string name="msgserver_bad">هذا ليس رمز اقتران</string>
     <string name="msgserver_failed">فشل الاقتران. اعرض رمزًا جديدًا وحاول مرة أخرى.</string>
+    <string name="voipms_token_title">voip.ms 3CX sending token</string>
+    <string name="voipms_token_on">Sending token saved</string>
+    <string name="voipms_token_off">No sending token</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_field">voip.ms 3CX token</string>
+    <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
+    <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
+    <string name="voipms_did_not_set">Not set: direct port cannot send</string>
+    <string name="voipms_did_field">10-digit DID</string>
+    <string name="voipms_did_set">Sending from %1$s</string>
+    <string name="voipms_did_invalid">Not a 10-digit North American number</string>
     <string name="msg_status_sending">جارٍ الإرسال</string>
     <string name="msg_status_sent">تم الإرسال</string>
     <string name="msg_status_delivered">تم التسليم</string>
@@ -358,6 +376,22 @@
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">تعديل جهة الاتصال</string>
     <string name="contact_action_add">إضافة إلى جهات الاتصال</string>
+    <string name="recents_time_just_now">Just now</string>
+    <string name="recents_time_minutes">%dm</string>
+    <string name="recents_time_hours">%dh</string>
+    <string name="recents_time_days">%dd</string>
+    <string name="recents_time_weeks">%dw</string>
+    <string name="recents_result_answered">Answered</string>
+    <string name="recents_result_missed">Missed</string>
+    <string name="call_back">Call back</string>
+    <string name="contact_action_view_edit">View/Edit contact</string>
+    <string name="contact_handoff_no_app">No contacts app found to add or edit this contact.</string>
+    <string name="recents_call_card_contact_name">Contact: %1$s</string>
+    <string name="recents_call_card_line">Line</string>
+    <string name="recents_call_card_direction">Direction</string>
+    <string name="recents_call_card_result">Result</string>
+    <string name="recents_call_card_time">Time</string>
+    <string name="recents_call_card_duration">Duration</string>
     <string name="edit_favorite_title">تعديل المفضلة</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -565,4 +599,25 @@
     <string name="remote_control_settings_title">التحكم عن بُعد (#489)</string>
     <string name="remote_control_settings_subtitle">عند التشغيل، يمكن لوحدة تحكم مقترنة قراءة هذا التطبيق والتحكم فيه. تنتهي الجلسات بعد 5 دقائق من الخمول. يؤدي إيقافه إلى إنهاء أي جلسة نشطة.</string>
     <string name="remote_control_paired_keys">مفاتيح وحدة التحكم المقترنة: %1$d</string>
+    <!-- #844 per-account ring settings (SIM + SIP) -->
+    <string name="ring_dialog_title">Ring settings: %1$s</string>
+    <string name="ring_section_title">Ringtone</string>
+    <string name="ring_tone_system_default">System default</string>
+    <string name="ring_tone_custom">Custom audio file</string>
+    <string name="ring_tone_custom_none">No file chosen</string>
+    <string name="ring_tone_pick">Choose audio file</string>
+    <string name="ring_silent">Silent</string>
+    <string name="ring_vibrate">Vibrate</string>
+    <string name="ring_vibrate_only">Vibrate only</string>
+    <string name="ring_button">Ring: %1$s</string>
+    <string name="ring_summary_default">Default</string>
+    <string name="ring_summary_tone">Preinstalled tone</string>
+    <string name="ring_summary_custom">Custom tone</string>
+    <string name="ring_summary_silent">Silent</string>
+    <string name="ring_summary_vibrate_only">Vibrate only</string>
+    <string name="ring_summary_vibrate_suffix">%1$s + vibrate</string>
+    <string name="ring_summary_custom_missing">Custom tone (file missing)</string>
+    <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
+    <string name="ring_tone_pick_failed">Could not import that audio file</string>
+    <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
 </resources>

@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.evensteven.feature.FeatureAction
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.OptionalFeature
+import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
@@ -75,6 +76,9 @@ import org.evensteven.phone.push.PushRuntimeState
 import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
+import org.evensteven.phone.ring.AccountRingSettings
+import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
@@ -176,6 +180,9 @@ fun LinesAndSettingsSheet(
     var showEmbeddedTsConfig by remember { mutableStateOf(false) }
     var showPushConfig by remember { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
+    // #844: per-account ring settings for the line cards + ring editor.
+    val ringSettings by app.ringSettingsRepository.settings.collectAsState()
+    var ringEditing by remember { mutableStateOf<RingEditTarget?>(null) }
     val pushRuntimeState by rememberPushRuntimeState(app.pushUiDelegate)
     val distributors = remember { app.pushDistributorProvider.discoverDistributors() }
     val featureModel by featureReadModelFlow.collectAsState()
@@ -231,6 +238,12 @@ fun LinesAndSettingsSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
+        // bg-tests (#489 A): register this sheet window's host (see DialpadSheet).
+        RegisterRemoteControlHost(
+            activityName = "org.evensteven.phone.ui.MainActivity",
+            activeTab = { null },
+            openDialogs = { listOf("settings_sheet") },
+        )
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -422,7 +435,18 @@ fun LinesAndSettingsSheet(
             }
 
             items(simInventory.lines, key = { "sim_${it.id.storageKey}" }, contentType = { "sim_card" }) { sim ->
-                SimLineCard(sim = sim, onRenameClick = { renamingSim = it })
+                val binding = simInventory.bindings.firstOrNull { it.descriptor.id == sim.id }
+                val ringKey = RingAccountKeys.sim(
+                    subscriptionId = binding?.subscriptionId,
+                    slotIndex = sim.slotIndex,
+                    handleId = sim.id.handleId
+                )
+                SimLineCard(
+                    sim = sim,
+                    ringSummary = ringSummaryText(ringSettings[ringKey]),
+                    onRenameClick = { renamingSim = it },
+                    onRingClick = { ringEditing = RingEditTarget(ringKey, it.effectiveLabel) }
+                )
             }
 
             item(key = "sip_header", contentType = "section_header") {
@@ -437,20 +461,25 @@ fun LinesAndSettingsSheet(
             }
 
             items(sipAccounts, key = { "sip_${it.id}" }, contentType = { "sip_card" }) { acc ->
+                val ringKey = RingAccountKeys.sip(acc.id)
                 SipAccountCard(
                     acc = acc,
                     status = statuses[acc.id],
+                    ringSummary = ringSummaryText(ringSettings[ringKey]),
                     onToggle = onToggleSipAccount,
                     onEditClick = {
                         editingSip = it
                         isCreatingSip = true
                     },
                     onDeleteClick = onDeleteSipAccount,
+                    onRingClick = { ringEditing = RingEditTarget(ringKey, it.effectiveLabel) },
                     // Issue #752: same enable path as the Network card switch.
                     onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
                     builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
                 )
                 MessageServerRow(acc)
+                VoipMsTokenRow(acc)
+                VoipMsDidRow(acc)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {
@@ -718,6 +747,28 @@ fun LinesAndSettingsSheet(
     if (showPrivacyNotice) {
         PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false })
     }
+
+    // #844: per-line ring editor (SIM line or SIP account), persisted through
+    // the ring repository and applied live by IncomingRingController.
+    ringEditing?.let { target ->
+        RingSettingsDialog(
+            accountLabel = target.label,
+            initial = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT,
+            onPickCustomTone = { uri ->
+                app.ringSettingsRepository.importCustomTone(target.accountKey, uri)
+            },
+            onSave = { updated ->
+                // #844: leaving a custom tone deletes its copied file too, so
+                // app storage never keeps a tone nothing references any more.
+                val previous = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT
+                if (previous.tone is RingTone.Custom && updated.tone !is RingTone.Custom) {
+                    app.ringSettingsRepository.clearCustomTone(target.accountKey)
+                }
+                app.ringSettingsRepository.set(target.accountKey, updated)
+            },
+            onDismiss = { ringEditing = null }
+        )
+    }
 }
 
 /**
@@ -762,3 +813,6 @@ private fun openFullScreenIntentSettings(context: Context) {
         )
     }
 }
+
+/** #844: which line the ring editor is open for. */
+private data class RingEditTarget(val accountKey: String, val label: String)

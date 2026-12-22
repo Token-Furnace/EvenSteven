@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -35,7 +36,13 @@ import org.evensteven.phone.diagnostics.InCallEventSites
  *
  * [stateDescription] (already-resolved string, e.g. "On"/"Off") is announced by TalkBack
  * after the tile's label for toggle tiles whose on/off state color/icon alone cannot
- * convey (#8 slice 4). Null (default) leaves the semantics shape exactly as before.
+ * convey (#8 slice 4). Null (default) leaves the state semantics exactly as before.
+ *
+ * The tile is ONE TalkBack focus stop (#8 census follow-up): the clickable
+ * Surface merges the icon's content description (and the state description
+ * when present) into a single node, and the visible label below is cleared
+ * from the accessibility tree so it does not surface as a second, duplicate
+ * stop for the same control.
  */
 @Composable
 internal fun RowScope.PixelControlTile(
@@ -82,16 +89,12 @@ internal fun RowScope.PixelControlTile(
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 // After clickable (slices 1-3 pattern): merges the icon's label
                 // CD into the clickable node and attaches the on/off state.
-                // Conditional so null-state tiles keep their exact old shape.
-                .then(
-                    if (stateDescription != null) {
-                        Modifier.semantics(mergeDescendants = true) {
-                            stateDescription?.let { this.stateDescription = it }
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
+                // Unconditional merge so null-state tiles are also a single
+                // focus stop; the state description itself stays conditional
+                // so null-state tiles gain no StateDescription property.
+                .semantics(mergeDescendants = true) {
+                    stateDescription?.let { this.stateDescription = it }
+                }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -112,6 +115,7 @@ internal fun RowScope.PixelControlTile(
             style = MaterialTheme.typography.labelSmall,
             textAlign = TextAlign.Center,
             modifier = Modifier
+                .clearAndSetSemantics {}
                 .fillMaxWidth()
                 .padding(horizontal = 2.dp),
             color = if (enabled) {

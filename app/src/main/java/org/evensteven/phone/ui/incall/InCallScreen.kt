@@ -72,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,14 +111,17 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.evensteven.phone.R
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.diagnostics.InCallEventSites
 import org.evensteven.phone.diagnostics.InCallTags
+import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
@@ -167,6 +171,23 @@ internal fun PixelInCallScreen(
      * below; irrelevant while the actual sides are null.
      */
     actualRoutesObservedAtElapsedMs: Long? = null,
+    /**
+     * Monotonic stamp (SystemClock.elapsedRealtime) of the newest ACCEPTED
+     * engine audio-route report (#831 D2); null before any such report keeps
+     * the unstamped legacy display behaviour. Lets the stale-actual rule tell
+     * a fresh confirmation from a pre-switch actual sample.
+     */
+    confirmedAtMs: Long? = null,
+    /**
+     * Monotonic stamp (SystemClock.elapsedRealtime) of the newest audio-route
+     * request dispatch (#831 D2); null before any dispatch keeps legacy.
+     */
+    requestedAtMs: Long? = null,
+    /**
+     * Whether the newest ACCEPTED engine report published UNAVAILABLE
+     * (playback == null && capture == null) (#831 D2); false keeps legacy.
+     */
+    engineReportUnavailable: Boolean = false,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
     /**
@@ -180,6 +201,9 @@ internal fun PixelInCallScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    // #845 debug lab: engine-confirmed file-audio state for the in-call badge.
+    // The registry can only be populated through the debug-only adb receiver.
+    val labAudio by LabAudioRegistry.active.collectAsState()
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
@@ -216,7 +240,14 @@ internal fun PixelInCallScreen(
         legacyFallback = call.audioRoute,
         actualPlayback = actualPlayback,
         actualCapture = actualCapture,
-        actualAgeMs = actualAgeMs
+        actualAgeMs = actualAgeMs,
+        // #831 D2: the actual stamp itself (elapsedRealtime clock, same base as
+        // the report/request stamps) so the pure function can compare sample
+        // time against confirmation time without deriving it from the age.
+        actualAtMs = actualRoutesObservedAtElapsedMs,
+        confirmedAtMs = confirmedAtMs,
+        requestedAtMs = requestedAtMs,
+        engineReportUnavailable = engineReportUnavailable
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during
@@ -481,6 +512,25 @@ internal fun PixelInCallScreen(
                             text = call.detailBadge,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                // #845 debug lab: the engine is feeding this SIP call from a
+                // file instead of the mic. Debug-gated like its only producer;
+                // never shown for SIM calls even if a lab call is running.
+                if (BuildConfig.DEBUG && call.transportType == CallTransportType.SIP && labAudio != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier.testTag("lab_audio_badge")
+                    ) {
+                        Text(
+                            text = if (labAudio?.recording == true) "LAB AUDIO \u00b7 REC" else "LAB AUDIO",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -943,16 +993,22 @@ internal fun PixelInCallScreen(
             } else {
                 Spacer(Modifier.height(12.dp))
                 // In-call DTMF Keypad Overlay
-                if (dtmfTyped.isNotEmpty()) {
-                    Text(
-                        text = dtmfTyped,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                }
+                // Issue #749: the entry strip keeps its line even when empty.
+                // It used to be inserted on the first accepted digit, which
+                // pushed the whole keypad down one text line mid-call; taps at
+                // fixed coordinates then hit the row above the intended key
+                // (S20 evidence decodes exactly the one-row-up map: 7,0 -> 78,
+                // 1,2 -> 1, 1..9,0,*,# -> 1123456879). Reserving the line keeps
+                // the keypad geometry stable for the whole call.
+                Text(
+                    text = dtmfTyped,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    minLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
                 InCallDtmfKeypad(
                     onDigit = { ch ->
                         // Issue #489: one press event per DTMF key, digit never included.
@@ -1533,7 +1589,7 @@ internal fun PixelInCallScreen(
 }
 
 @Composable
-private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
+private fun VideoFailureBanner(failure: VideoFailure?, detail: SipFailureText? = null) {
     val textRes = when (failure) {
         VideoFailure.CAMERA_NOT_WORKING -> R.string.in_call_camera_failed
         VideoFailure.VIDEO_DISPLAY_ERROR -> R.string.in_call_video_display_failed
@@ -1541,14 +1597,11 @@ private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
         null -> return
     }
     val baseText = stringResource(textRes)
-    // #595 R4: only a parsed SIP code from a rejected upgrade is appended;
-    // the detail is bounded upstream and never raw engine/server text.
+    // #833 layout (Steve+Shri): the main line is exactly what the network
+    // reported and the code is the small line under it; the app's own
+    // wording is kept only when nothing was reported. #595 R4 privacy: the
+    // detail carries no Server header value and no raw engine text.
     val detailText = InCallLogic.videoFailureBannerDetail(failure, detail)
-    val text = if (detailText == null) {
-        baseText
-    } else {
-        stringResource(R.string.label_value_format, baseText, detailText)
-    }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.errorContainer,
@@ -1567,12 +1620,20 @@ private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
                 modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f)
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = detailText?.main ?: baseText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                detailText?.code?.let { code ->
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
+                    )
+                }
+            }
         }
     }
 }
@@ -1680,6 +1741,9 @@ private fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .clickable { onDigit(ch) }
+                                // #8: digit merges into the clickable node —
+                                // one TalkBack stop per DTMF key.
+                                .semantics(mergeDescendants = true) {}
                                 .testTag(dtmfTag)
                         ) {
                             Box(contentAlignment = Alignment.Center) {

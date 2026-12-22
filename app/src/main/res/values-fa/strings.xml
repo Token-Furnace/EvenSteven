@@ -230,6 +230,13 @@
     <string name="ts_embedded_connected">متصل (%1$s) • بدون اشغال اسلات VPN</string>
     <string name="ts_embedded_error">خطا: %1$s</string>
     <string name="ts_embedded_off_system_vpn">خاموش (VPN سیستم در حال استفاده است)</string>
+    <string name="sip_account_video_subtitle">اجازه تماس ویدیویی در این حساب</string>
+    <string name="sip_account_video_info">چرا ویدیو نیست؟</string>
+    <string name="sip_video_why_body">‏%1$s تماس ویدیویی نمی‌پذیرد. تماس‌های ویدیویی این حساب فقط صوتی خواهند بود.</string>
+    <string name="sip_video_recorded_answer">پاسخ ضبط‌شده آن‌ها به پیشنهاد ویدیو: %1$s</string>
+    <string name="sip_video_not_evensteven">این محدودیت %1$s است، نه EvenSteven</string>
+    <string name="sip_video_support_message">سلام پشتیبانی %1$s، لطفاً تماس ویدیویی SIP را در حساب من فعال کنید. هنگام پیشنهاد ویدیو، سرورهای شما %2$s پاسخ می‌دهند. متشکرم.</string>
+    <string name="sip_video_open_portal">در پورتال مشتریان %1$s یک تیکت پشتیبانی باز کنید و این پیام را بچسبانید.</string>
     <string name="ts_embedded_sign_in">ورود</string>
     <string name="ts_embedded_login_explainer">برای ورود به Tailnet خود، مرورگر را باز کنید یا پیوند زیر را کپی کنید. نام میزبان دستگاه و URL کنترل در تنظیمات تعیین می‌شوند.</string>
     <string name="ts_embedded_copy">کپی</string>
@@ -280,6 +287,17 @@
     <string name="msgserver_confirm">تصویرها و پیام‌های بلند %1$s از طریق %2$s دریافت شود؟</string>
     <string name="msgserver_bad">این کد جفت‌سازی نیست</string>
     <string name="msgserver_failed">جفت‌سازی ناموفق بود. کد تازه‌ای نشان دهید و دوباره تلاش کنید.</string>
+    <string name="voipms_token_title">voip.ms 3CX sending token</string>
+    <string name="voipms_token_on">Sending token saved</string>
+    <string name="voipms_token_off">No sending token</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_field">voip.ms 3CX token</string>
+    <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
+    <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
+    <string name="voipms_did_not_set">Not set: direct port cannot send</string>
+    <string name="voipms_did_field">10-digit DID</string>
+    <string name="voipms_did_set">Sending from %1$s</string>
+    <string name="voipms_did_invalid">Not a 10-digit North American number</string>
     <string name="msg_status_sending">در حال ارسال</string>
     <string name="msg_status_sent">ارسال شد</string>
     <string name="msg_status_delivered">تحویل داده شد</string>
@@ -342,6 +360,22 @@
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">ویرایش مخاطب</string>
     <string name="contact_action_add">افزودن به مخاطبین</string>
+    <string name="recents_time_just_now">Just now</string>
+    <string name="recents_time_minutes">%dm</string>
+    <string name="recents_time_hours">%dh</string>
+    <string name="recents_time_days">%dd</string>
+    <string name="recents_time_weeks">%dw</string>
+    <string name="recents_result_answered">Answered</string>
+    <string name="recents_result_missed">Missed</string>
+    <string name="call_back">Call back</string>
+    <string name="contact_action_view_edit">View/Edit contact</string>
+    <string name="contact_handoff_no_app">No contacts app found to add or edit this contact.</string>
+    <string name="recents_call_card_contact_name">Contact: %1$s</string>
+    <string name="recents_call_card_line">Line</string>
+    <string name="recents_call_card_direction">Direction</string>
+    <string name="recents_call_card_result">Result</string>
+    <string name="recents_call_card_time">Time</string>
+    <string name="recents_call_card_duration">Duration</string>
     <string name="edit_favorite_title">ویرایش برگزیده</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -541,4 +575,25 @@
     <string name="remote_control_settings_title">کنترل از راه دور (#489)</string>
     <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
     <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
+    <!-- #844 per-account ring settings (SIM + SIP) -->
+    <string name="ring_dialog_title">Ring settings: %1$s</string>
+    <string name="ring_section_title">Ringtone</string>
+    <string name="ring_tone_system_default">System default</string>
+    <string name="ring_tone_custom">Custom audio file</string>
+    <string name="ring_tone_custom_none">No file chosen</string>
+    <string name="ring_tone_pick">Choose audio file</string>
+    <string name="ring_silent">Silent</string>
+    <string name="ring_vibrate">Vibrate</string>
+    <string name="ring_vibrate_only">Vibrate only</string>
+    <string name="ring_button">Ring: %1$s</string>
+    <string name="ring_summary_default">Default</string>
+    <string name="ring_summary_tone">Preinstalled tone</string>
+    <string name="ring_summary_custom">Custom tone</string>
+    <string name="ring_summary_silent">Silent</string>
+    <string name="ring_summary_vibrate_only">Vibrate only</string>
+    <string name="ring_summary_vibrate_suffix">%1$s + vibrate</string>
+    <string name="ring_summary_custom_missing">Custom tone (file missing)</string>
+    <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
+    <string name="ring_tone_pick_failed">Could not import that audio file</string>
+    <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
 </resources>

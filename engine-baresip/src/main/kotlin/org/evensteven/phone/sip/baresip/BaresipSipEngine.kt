@@ -1010,7 +1010,13 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: sendSipMessage needs a target and a body")
             return null
         }
-        val resolvedTarget = targetUriOf(target, account.identityHostBracketedOrRaw()) ?: return null
+        val resolvedTarget = targetUriOf(target, account.identityHostBracketedOrRaw())
+        if (resolvedTarget == null) {
+            // Category only, never the target itself: a silent null here
+            // would leave the coordinator with only its generic error.
+            listener.onSipLog("evensteven: sendSipMessage refused: invalid target")
+            return null
+        }
         return when (val result = port.sendMessage(accountId, resolvedTarget, body)) {
             is BaresipNativePort.Result.Ok -> {
                 val messageId = result.value

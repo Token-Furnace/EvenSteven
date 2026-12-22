@@ -83,9 +83,9 @@ internal object LinphoneStatsMapping {
     }
 
     /**
-     * Valid preview definition, or null. Linphone returns an unset
-     * [org.linphone.core.VideoDefinition] as 0x0, which must not be published
-     * as a real capture size.
+     * Valid preview definition, or null. The pinned Linphone SDK returns an
+     * unset video definition as 0x0, which must not be published as a real
+     * capture size.
      */
     fun previewSize(width: Int, height: Int): Pair<Int, Int>? =
         if (width > 0 && height > 0) width to height else null

@@ -7,6 +7,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
+import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
@@ -55,7 +56,7 @@ class SipCallTransitionsTest {
         transportType: CallTransportType = CallTransportType.SIP,
         isConference: Boolean = false,
         videoFailure: VideoFailure? = null,
-        videoFailureDetail: String? = null
+        videoFailureDetail: SipFailureText? = null
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = id,
         transportType = transportType,
@@ -2317,27 +2318,29 @@ class SipCallTransitionsTest {
     }
 
     @Test
-    fun telecomDisconnectText_remoteFinalResponseCarriesCodeOnly() {
+    fun telecomDisconnectText_remoteFinalResponseCarriesPhraseAndCode() {
+        // #833 layout: main reason text = description (displayed prominently),
+        // code = label (small, shown where call state normally is); reason is
+        // logging-only per android.telecom.DisconnectCause.
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse("SIP 488 Not Acceptable Here")
         )
         assertEquals("SIP 488", text.label)
-        assertEquals("SIP 488", text.description)
+        assertEquals("Not Acceptable Here", text.description)
         assertEquals("SIP 488", text.reason)
     }
 
     @Test
-    fun telecomDisconnectText_peerPhraseAndServerNeverReachTelecom() {
-        // Peer-supplied free text (and any Server value embedded in it) must
-        // not reach a user-visible system surface; #595 R4 decided the same
-        // for the in-call banner.
+    fun telecomDisconnectText_serverValueNeverReachesTelecom() {
+        // #833 shows the reason phrase exactly as received, but the Server
+        // header value is infrastructure identity, never part of the message.
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse(
                 "SIP 488 Not Acceptable Here Server: user:pass@pbx.evil.example.com\nsecond line"
             )
         )
         assertEquals("SIP 488", text.label)
-        assertEquals("SIP 488", text.description)
+        assertEquals("Not Acceptable Here", text.description)
         assertEquals("SIP 488", text.reason)
         for (field in listOfNotNull(text.label, text.description, text.reason)) {
             assertFalse(field.contains("pbx.evil"))
@@ -2348,12 +2351,65 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun telecomDisconnectText_q850CauseOnlyFromReasonHeader() {
+        // RFC 3326 §2: Reason: Q.850;cause=34 carries the PSTN cause; the code
+        // line echoes it (RFC 3398 §7.2.4.1 maps Q.850 to SIP).
+        val withHeader = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 Service Unavailable\nReason: Q.850;cause=34")
+        )
+        assertEquals("SIP 503 · Q.850 34", withHeader.label)
+        assertEquals("Service Unavailable", withHeader.description)
+        // A SIP-protocol Reason header is not a Q.850 cause.
+        val sipHeader = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 Service Unavailable\nReason: SIP;cause=503")
+        )
+        assertEquals("SIP 503", sipHeader.label)
+        // Ordinary phrase text mentioning cause= is not a Reason header: the
+        // phrase is still shown exactly as received.
+        val plain = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 Service Unavailable cause=34")
+        )
+        assertEquals("SIP 503", plain.label)
+        assertEquals("Service Unavailable cause=34", plain.description)
+        // A Q.850 cause without any SIP code invents no code line.
+        val noCode = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("Reason: Q.850;cause=34")
+        )
+        assertNull(noCode.label)
+        assertNull(noCode.description)
+        assertNull(noCode.reason)
+        // The protocol token is case-insensitive; a non-numeric cause is ignored.
+        assertEquals(
+            "SIP 503 · Q.850 34",
+            SipCallTransitions.telecomDisconnectText(
+                SipEndReason.parse("SIP 503 Service Unavailable\nReason: q.850;cause=34")
+            ).label
+        )
+        assertEquals(
+            "SIP 503",
+            SipCallTransitions.telecomDisconnectText(
+                SipEndReason.parse("SIP 503 Service Unavailable\nReason: Q.850;cause=abc")
+            ).label
+        )
+    }
+
+    @Test
     fun telecomDisconnectText_baresipBareCodeFormIsTheSame() {
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse("503 Service Unavailable")
         )
         assertEquals("SIP 503", text.label)
-        assertEquals("SIP 503", text.description)
+        assertEquals("Service Unavailable", text.description)
+    }
+
+    @Test
+    fun telecomDisconnectText_codeWithoutPhraseFallsBackToCodeLine() {
+        // Nothing is invented when the network reported only a code: the main
+        // line is the code line (the only reported text), never raw text.
+        val text = SipCallTransitions.telecomDisconnectText(SipEndReason.parse("SIP 488"))
+        assertEquals("SIP 488", text.label)
+        assertEquals("SIP 488", text.description)
+        assertEquals("SIP 488", text.reason)
     }
 
     @Test
@@ -2366,7 +2422,9 @@ class SipCallTransitionsTest {
             "SIP 487 Request Terminated",
             "SIP 488 Not Acceptable Here",
             "SIP 603 Decline",
-            "SIP 486 Busy Here"
+            "SIP 486 Busy Here",
+            // A Q.850 Reason on our own end is suppressed with the rest.
+            "SIP 487 Request Terminated\nReason: Q.850;cause=16"
         )) {
             val text = SipCallTransitions.telecomDisconnectText(
                 SipEndReason.parse(reason), locallyEnded = true
@@ -2391,12 +2449,17 @@ class SipCallTransitionsTest {
 
     @Test
     fun telecomDisconnectText_remoteRejectionIsNotSuppressed() {
-        // The suppression is only for ends we initiated: a peer 488 with no
-        // pending local end keeps its text.
+        // The suppression is only for ends we initiated: a peer 488 (or a
+        // peer-cancelled 487) keeps its text.
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse("SIP 488 Not Acceptable Here"), locallyEnded = false
         )
         assertEquals("SIP 488", text.label)
+        val remote487 = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 487 Request Terminated"), locallyEnded = false
+        )
+        assertEquals("SIP 487", remote487.label)
+        assertEquals("Request Terminated", remote487.description)
     }
 
     @Test
@@ -2409,6 +2472,22 @@ class SipCallTransitionsTest {
         assertFalse(description.contains('\n'))
         assertTrue("length ${description.length}", description.length <= 120)
         assertEquals(description, text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_sipTextIsBoundedByCodePoints() {
+        // A peer cannot inject a lone surrogate through truncation.
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 " + "a".repeat(119) + "😀")
+        )
+        val description = text.description!!
+        assertTrue(description.codePointCount(0, description.length) <= 120)
+        assertEquals(description, description.toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8))
+        // Control characters and separators never reach Telecom.
+        val dirty = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 Forbidden\u0000x\u001b[31mred\u2028next\u2066override")
+        ).description!!
+        assertFalse(dirty.any { it.isISOControl() || it == '\u2028' || it == '\u2066' })
     }
 
     @Test
@@ -2955,7 +3034,7 @@ class SipCallTransitionsTest {
     // ---------------------------------------- #595 R4: SIP reason in the notice
 
     @Test
-    fun videoUpgradeFailed_threadsSipCodeToBannerDetail() {
+    fun videoUpgradeFailed_threadsTwoLineSipLayoutToBannerDetail() {
         val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
         val rejected = SipCallTransitions.videoUpgradeFailed(
             videoOn,
@@ -2964,20 +3043,46 @@ class SipCallTransitionsTest {
             reason = "SIP 488 Not Acceptable Here"
         )
         assertEquals(VideoFailure.UPGRADE_REJECTED, rejected?.videoFailure)
-        assertEquals("SIP 488", rejected?.videoFailureDetail)
+        // #833 layout: main line = phrase exactly as received, code = small line.
+        assertEquals(SipFailureText("Not Acceptable Here", "SIP 488"), rejected?.videoFailureDetail)
         // Same engine-neutral shape for the bare-code form baresip uses.
         assertEquals(
-            "SIP 488",
+            SipFailureText("Not acceptable here", "SIP 488"),
             SipCallTransitions.videoUpgradeFailed(
                 videoOn, callId, reason = "488 Not acceptable here"
+            )?.videoFailureDetail
+        )
+        // Code only when the network reported no phrase: nothing is invented.
+        assertEquals(
+            SipFailureText("SIP 488"),
+            SipCallTransitions.videoUpgradeFailed(videoOn, callId, reason = "SIP 488")
+                ?.videoFailureDetail
+        )
+    }
+
+    @Test
+    fun videoUpgradeFailed_q850SuffixOnlyFromReasonHeader() {
+        val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
+        // RFC 3326 §2: Reason: Q.850;cause=34 carries the PSTN cause.
+        assertEquals(
+            SipFailureText("Service Unavailable", "SIP 503 · Q.850 34"),
+            SipCallTransitions.videoUpgradeFailed(
+                videoOn, callId, reason = "SIP 503 Service Unavailable\nReason: Q.850;cause=34"
+            )?.videoFailureDetail
+        )
+        // Phrase text mentioning cause= is not a Reason header.
+        assertEquals(
+            SipFailureText("Service Unavailable cause=34", "SIP 503"),
+            SipCallTransitions.videoUpgradeFailed(
+                videoOn, callId, reason = "SIP 503 Service Unavailable cause=34"
             )?.videoFailureDetail
         )
     }
 
     @Test
-    fun videoUpgradeFailed_neverPutsRawEngineTextInBannerDetail() {
+    fun videoUpgradeFailed_neverPutsServerOrRawEngineTextInBannerDetail() {
         val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
-        fun detail(reason: String?) = SipCallTransitions.videoUpgradeFailed(
+        fun detail(reason: String?): SipFailureText? = SipCallTransitions.videoUpgradeFailed(
             videoOn, callId, previousLocalVideoEnabled = false, reason = reason
         )?.videoFailureDetail
         // Local/host-side rc text and engine-native errors carry no SIP code.
@@ -2990,26 +3095,31 @@ class SipCallTransitionsTest {
         assertNull(detail(null))
         // Provisional responses are not a rejection verdict.
         assertNull(detail("SIP 180 Ringing"))
-        // A hostile phrase after a valid code is still stripped to the code:
-        // no contact, number, server or markup can reach the banner.
-        assertEquals(
-            "SIP 488",
-            detail("SIP 488 Not Acceptable Here admin@example.com +15551234567 (Server: secret.example)")
+        // A hostile phrase after a valid code keeps the exact phrase (the
+        // ruling) but the Server value, contact and second line never reach
+        // the banner.
+        val hostile = detail(
+            "SIP 488 Not Acceptable Here admin@example.com +15551234567 (Server: secret.example)"
         )
-        assertEquals("SIP 488", detail("488 <b>long hostile\nphrase</b>"))
+        assertEquals("Not Acceptable Here admin@example.com +15551234567", hostile?.main)
+        assertEquals("SIP 488", hostile?.code)
+        assertFalse(hostile?.main?.contains("secret.example") ?: false)
+        val markup = detail("488 <b>long hostile\nphrase</b>")
+        assertEquals("<b>long hostile", markup?.main)
+        assertEquals("SIP 488", markup?.code)
     }
 
     @Test
     fun videoFailureDetail_clearsWithTheBanner() {
         val rejected = sipCall(
             videoFailure = VideoFailure.UPGRADE_REJECTED,
-            videoFailureDetail = "SIP 488"
+            videoFailureDetail = SipFailureText("Not Acceptable Here", "SIP 488")
         )
         // Same-turn StreamsRunning with video still off keeps the notice.
         val stillOff = SipCallTransitions.videoState(
             rejected, callId, local = false, remote = false, incomingOffer = false, canSwitch = false
         )
-        assertEquals("SIP 488", stillOff.info?.videoFailureDetail)
+        assertEquals(SipFailureText("Not Acceptable Here", "SIP 488"), stillOff.info?.videoFailureDetail)
         // Working video clears failure and detail together.
         val working = SipCallTransitions.videoState(
             rejected, callId, local = true, remote = false, incomingOffer = false, canSwitch = true

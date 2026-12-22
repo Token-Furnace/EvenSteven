@@ -5,7 +5,10 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
-import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.sip.CertDateClockSkew
+import org.evensteven.phone.sip.MediaRelayGuard
+import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.sip.SocksTurnRelayPolicy
 
 /**
  * Pure, table-testable gate decision for one Linphone account before it
@@ -30,7 +33,7 @@ import org.evensteven.phone.network.TailscaleMonitor
  * - a wired relay-token provider must supply a token for relay accounts.
  * Refusals never fall back to direct; field/enum names only in logs.
  */
-internal sealed class LinphoneAccountGate {
+sealed class LinphoneAccountGate {
 
     /** Refuse the account. [log] is null when the engine logs nothing today. */
     data class Refused(
@@ -60,13 +63,14 @@ internal sealed class LinphoneAccountGate {
     ) : LinphoneAccountGate()
 }
 
-internal fun linphoneAccountGate(
+fun linphoneAccountGate(
     acc: SipAccount,
     route: SignalingRoute.Result,
     admission: () -> SocksTurnRelayPolicy.Admission,
     pushContactParamsProvider: () -> String?,
     embeddedTailscaleRelayProvider: (SipAccount) -> Int?,
     relayTokenProvider: ((SipAccount) -> String?)?,
+    isTailscaleAddress: (String) -> Boolean = { false },
 ): LinphoneAccountGate {
     val routeSpec = when (route) {
         is SignalingRoute.Refused -> {
@@ -203,8 +207,8 @@ internal fun linphoneAccountGate(
     // the plugin loopback port; tailnet relay applies only to non-proxy
     // accounts (unchanged).
     val relayWanted = routeSpec.proxy == null && (routeSpec.requiresRelay ||
-        TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
-        TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost))
+        isTailscaleAddress(routeSpec.routeHostBare) ||
+        isTailscaleAddress(routeSpec.identityHost))
     val relayPort = socksLoopbackPort ?: if (relayWanted) {
         embeddedTailscaleRelayProvider(acc)
     } else {

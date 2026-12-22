@@ -49,6 +49,12 @@ data class SipAccount(
     val transport: SipTransport = SipTransport.UDP,
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,
+    // Issue #750 Part B: per-account video permission ("Video enabled").
+    // Non-secret; persisted as "videoEnabled" in SipAccountRecords. Defaults
+    // true in memory (today's behavior); a legacy persisted row without the
+    // key defaults on read to !AudioOnlyProviderPolicy.isAudioOnlyProviderDomain
+    // (voip.ms -> false, every other/blank domain -> true).
+    val videoEnabled: Boolean = true,
     val useEmbeddedTailscale: Boolean = false,
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,
     val mediaEncryptionMandatory: Boolean = false,
@@ -91,7 +97,8 @@ data class SipAccount(
             " turnRelayUsername=$turnRelayUsername, turnRelayPassword=<redacted>," +
             " turnRelayRealm=$turnRelayRealm," +
             " turnRelayTransport=$turnRelayTransport, transport=$transport, preset=$preset," +
-            " enabled=$enabled, useEmbeddedTailscale=$useEmbeddedTailscale," +
+            " enabled=$enabled, videoEnabled=$videoEnabled," +
+            " useEmbeddedTailscale=$useEmbeddedTailscale," +
             " mediaEncryption=$mediaEncryption," +
             " mediaEncryptionMandatory=$mediaEncryptionMandatory," +
             " registerExpirySec=$registerExpirySec," +

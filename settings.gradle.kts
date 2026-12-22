@@ -80,6 +80,7 @@ if (!providers.gradleProperty("shellOnly").isPresent) {
     // Presence selects the variant, mirroring the shellOnly guard above.
     if (!providers.gradleProperty("engineFree").isPresent) {
         include(":engine-baresip")
+        include(":engine-linphone")
     }
     include(":sms-persistence", ":sms-provider", ":sms-inbound")
 }

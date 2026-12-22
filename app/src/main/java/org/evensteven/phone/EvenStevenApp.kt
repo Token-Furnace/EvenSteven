@@ -27,6 +27,7 @@ import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningCoordinator
 import org.evensteven.phone.telecom.ScreeningRoleSnapshotSource
 import org.evensteven.phone.data.SettingsRepository
+import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
@@ -77,6 +78,8 @@ import java.io.File
 class EvenStevenApp : Application() {
 
     lateinit var settingsRepository: SettingsRepository
+        private set
+    lateinit var ringSettingsRepository: RingSettingsRepository
         private set
     lateinit var simRepository: SimRepository
         private set
@@ -216,6 +219,11 @@ class EvenStevenApp : Application() {
         prepareTrustStore = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         // Opaque host handle: the contract module has no Android import.
         applicationContext = this,
+        debugBuild = BuildConfig.DEBUG,
+        fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+        smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+        isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
+        sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
     )
 
@@ -357,6 +365,9 @@ class EvenStevenApp : Application() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         settingsRepository = SettingsRepository(this)
+        // #844: per-account ring settings (each SIP account / SIM), read by
+        // the incoming-ring controller and the settings sheet.
+        ringSettingsRepository = RingSettingsRepository(this)
         // #624 HOLD rework: runtime master switch (pref debugEventStreamEnabled,
         // OFF by default) is the single source of truth in every variant,
         // consulted per emission. No build-type term: one app, one build.
@@ -526,6 +537,7 @@ class EvenStevenApp : Application() {
             simRepository = simRepository,
             sipAccountRepository = sipAccountRepository,
             settingsRepository = settingsRepository,
+            ringSettingsRepository = ringSettingsRepository,
             callLogRepository = callLogRepository,
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
