@@ -1680,7 +1680,7 @@ private fun EvenStevenMainScreen(
                         val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.send(app, subId, target, body)
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
                             carrierVersion++
-                            onResult(sent)
+                            onResult(sent ?: VoipMessageSendResult.Failed("carrier_send_unavailable"))
                         }
                     }.start()
                 },
@@ -1780,7 +1780,7 @@ private fun EvenStevenMainScreen(
                     val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.send(app, subId, target, body)
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         carrierVersion++
-                        onResult(sent)
+                        onResult(sent ?: VoipMessageSendResult.Failed("carrier_send_unavailable"))
                     }
                 }.start()
             }

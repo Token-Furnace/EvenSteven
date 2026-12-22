@@ -108,7 +108,7 @@ private fun simLossGateFor(chosenSubId: Int, context: Context, simInventory: Sim
 }
 
 /** Plain-words reason for a sim-loss block, naming the chosen line (Refs #41). */
-private fun SimLossGate.Blocked.plain(context: Context): String {
+private fun Blocked.plain(context: Context): String {
     val label = lineLabel ?: context.getString(R.string.sim_badge)
     return when (reasonKind) {
         is SimLossReasonKind.NotReady -> context.getString(R.string.route_err_no_line)
@@ -320,7 +320,7 @@ fun MessageThreadSheet(
                         // Check sim-loss gate before retry (Refs #41)
                         val gate = computeSimLossGate()
                         when (gate) {
-                            is SimLossGate.Sendable -> {
+                            is Sendable -> {
                                 val retryAccountId = simLossLatch.chosenLineId ?: conversation.accountId
                                 carrierSend(
                                     retryAccountId,
@@ -350,9 +350,9 @@ fun MessageThreadSheet(
                                     if (success) simLossLatch = simLossLatch.copy(chosenLineId = null)
                                 }
                             }
-                            is SimLossGate.Blocked -> {
+                            is Blocked -> {
                                 // Blocked: show plain reason, keep draft, no send attempt
-                                val block = gate as SimLossGate.Blocked
+                                val block = gate as Blocked
                                 simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
                                 threadState = reduceThreadUiState(
                                     threadState,
@@ -405,7 +405,7 @@ fun MessageThreadSheet(
                         // Check sim-loss gate before sending picture (Refs #41)
                         val gate = computeSimLossGate()
                         when (gate) {
-                            is SimLossGate.Sendable -> {
+                            is Sendable -> {
                                 val words = effectiveState.draftForSendOrNull().orEmpty()
                                 val sub = conversation.accountId.removePrefix("carrier:").toIntOrNull() ?: -1
                                 Thread {
@@ -423,9 +423,9 @@ fun MessageThreadSheet(
                                     }
                                 }.start()
                             }
-                            is SimLossGate.Blocked -> {
+                            is Blocked -> {
                                 // Blocked: show plain reason, keep draft, no send attempt
-                                val block = gate as SimLossGate.Blocked
+                                val block = gate as Blocked
                                 simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
                                 threadState = reduceThreadUiState(
                                     threadState,
@@ -484,12 +484,12 @@ fun MessageThreadSheet(
 
             // Compute gate for this render (Refs #41)
             val gate = computeSimLossGate()
-            val isSimLossBlocked = gate is SimLossGate.Blocked
+            val isSimLossBlocked = gate is Blocked
 
             // Update latch when gate changes to blocked
             LaunchedEffect(gate) {
-                if (gate is SimLossGate.Blocked) {
-                    val block = gate as SimLossGate.Blocked
+                if (gate is Blocked) {
+                    val block = gate as Blocked
                     simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
                 }
             }
@@ -522,7 +522,7 @@ fun MessageThreadSheet(
                             // Re-check gate at send time (Refs #41)
                             val sendGate = computeSimLossGate()
                             when (sendGate) {
-                                is SimLossGate.Sendable -> {
+                                is Sendable -> {
                                     if (isCarrier && !isBlockedThread) {
                                         // Carrier send runs off-thread; the REAL result arrives on
                                         // onResult and decides draft clearing + plain words (Refs #41).
@@ -554,9 +554,9 @@ fun MessageThreadSheet(
                                         )
                                     }
                                 }
-                                is SimLossGate.Blocked -> {
+                                is Blocked -> {
                                     // Blocked: show error, keep draft, do not attempt send
-                                    val block = sendGate as SimLossGate.Blocked
+                                    val block = sendGate as Blocked
                                     simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
                                     threadState = reduceThreadUiState(
                                         threadState,
@@ -742,19 +742,19 @@ fun NewSipMessageDialog(
 
     // Compute gate for current selection
     val gate = computeNewMessageGate()
-    val isSimLossBlocked = gate is SimLossGate.Blocked
+    val isSimLossBlocked = gate is Blocked
 
     // Update latch when gate changes to blocked
     LaunchedEffect(gate) {
-        if (gate is SimLossGate.Blocked) {
-            val block = gate as SimLossGate.Blocked
+        if (gate is Blocked) {
+            val block = gate as Blocked
             simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
         }
     }
 
     // Effective state for dialog: if sim-loss blocked, treat as not REGISTERED for send gating
     val dialogState = if (isSimLossBlocked) {
-        val block = gate as SimLossGate.Blocked
+        val block = gate as Blocked
         effectiveState.copy(
             selectedRegistration = RegistrationKind.UNREGISTERED,
             errorText = simLossLatch.reason?.plain(LocalContext.current) ?: block.plain(LocalContext.current)
@@ -786,7 +786,7 @@ fun NewSipMessageDialog(
                 if (payload != null) {
                     val sendGate = computeNewMessageGate()
                     when (sendGate) {
-                        is SimLossGate.Sendable -> {
+                        is Sendable -> {
                             if (payload.accountId.startsWith("carrier:")) {
                                 // Carrier send runs off-thread; the REAL result decides dismiss
                                 // and plain words (Refs #41).
@@ -819,9 +819,9 @@ fun NewSipMessageDialog(
                                 }
                             }
                         }
-                        is SimLossGate.Blocked -> {
+                        is Blocked -> {
                             // Blocked: show plain reason, keep draft, do not attempt send
-                            val block = sendGate as SimLossGate.Blocked
+                            val block = sendGate as Blocked
                             simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
                             uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(block.plain(LocalContext.current)))
                         }
