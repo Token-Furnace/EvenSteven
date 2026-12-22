@@ -40,12 +40,12 @@ class ProviderSendHonestStatusSourcePinTest {
     fun deliverWithNoSourceFailsExplicitlyInsteadOfDroppingSilently() {
         val source = readSource("ProviderMessageService.kt")
         val deliver = source
-            .substringAfter("private fun deliver(message: VoipMessage)")
+            .substringAfter("private fun deliver(message: VoipMessage, handOver: () -> Unit)")
             .substringBefore("private fun outgoing(message: VoipMessage)")
 
         assertTrue(
             "deliver must not silently return when the line has no source",
-            !deliver.contains("portOf(message.accountId) ?: return"),
+            !deliver.contains("portOf(message.accountId) ?: return", ignoreCase = true),
         )
         assertTrue(
             "deliver must surface an explicit FAILED status when no source remains",

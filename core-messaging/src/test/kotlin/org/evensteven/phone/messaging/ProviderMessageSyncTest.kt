@@ -129,6 +129,25 @@ class ProviderMessageSyncTest {
     }
 
     @Test
+    fun `a port that throws leaves the message not confirmed and the pass goes on`() {
+        var requests = 0
+        val broken = object : ProviderMessagePort {
+            override fun fetch(cursor: String) = page("c1", incoming("1"))
+            override fun media(ref: String): ByteArray? = null
+            override fun send(message: ProviderOutgoing): ProviderSendOutcome {
+                requests++
+                throw IllegalStateException("broken")
+            }
+        }
+        store.queue("r1")
+        ProviderMessageSync(broken, store).run()
+        ProviderMessageSync(broken, store).run()
+        assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
+        assertEquals(1, requests)
+        assertEquals(setOf("1"), store.messages.keys)
+    }
+
+    @Test
     fun `no answer stays sending and is repeated with the same reference`() {
         store.queue("r1")
         port.outcome = ProviderSendOutcome.NoAnswer

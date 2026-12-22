@@ -2035,16 +2035,16 @@
         "tap: system photo picker (PickVisualMedia ImageOnly); send picture(s) with draft words over SIP via callCoordinator.sendPictures"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:302",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:320",
       "dataSource": "conversation.transport != CARRIER_SMS && app.providerMessages.isReady(conversation.accountId)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:279",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:295",
       "enginePaths": {
         "baresip": "sendPictures goes through UnifiedCallCoordinator.sendPictures; the engine capability gates the send, not the picker.",
         "linphone": "sendPictures goes through UnifiedCallCoordinator.sendPictures; the engine capability gates the send, not the picker.",
         "parity": "engine-neutral"
       },
-      "conditions": "testTag line_messages_add_picture (app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:309). Provider picture attach for non-carrier SIP/provider threads with providerMessages ready; SendOutcomeReceived clears the draft on success (clearDraftOnSuccess = true). The carrier-SMS twin is messages_add_picture.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:309"
+      "conditions": "testTag line_messages_add_picture (app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:328). Provider picture attach for non-carrier SIP/provider threads with providerMessages ready; SendOutcomeReceived clears the draft on success (clearDraftOnSuccess = true). The carrier-SMS twin is messages_add_picture.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:328"
     },
     {
       "id": "counterjoin_offer_dialog",
