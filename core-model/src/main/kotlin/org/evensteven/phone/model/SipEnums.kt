@@ -7,6 +7,9 @@ enum class SipMediaEncryption(val shortLabel: String) {
     ZRTP("ZRTP")
 }
 
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val SipMediaEncryption.labelKey: String get() = name
+
 enum class SipTransport(val label: String, val defaultPort: Int) {
     UDP("UDP", 5060),
     TCP("TCP", 5060),
@@ -20,6 +23,9 @@ enum class RegistrationState {
     ERROR
 }
 
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val RegistrationState.labelKey: String get() = name
+
 /**
  * Per-account media-relay policy (issue #53), separate from signaling:
  * this names whether RTP media itself must traverse a TURN relay, never
@@ -31,13 +37,16 @@ enum class RegistrationState {
  * only until a TURN surface exists. [RELAY_ONLY] means media must use a
  * relay and direct media must never fall back; with no TURN configured
  * (today: always, no endpoint field exists) engines refuse the account.
- * Deliberately no label resources: no UI consumes this yet.
+ * Labels resolve app-side via [MediaRelayPolicy.labelKey] (#20 slice 2).
  */
 enum class MediaRelayPolicy {
     OFF,
     RELAY_PREFERRED,
     RELAY_ONLY
 }
+
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val MediaRelayPolicy.labelKey: String get() = name
 
 /**
  * Transport used by the SOCKS5+TURN network plugin to connect to the
@@ -50,10 +59,13 @@ enum class TurnRelayTransport {
     UDP
 }
 
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val TurnRelayTransport.labelKey: String get() = name
+
 /**
  * Curated global catalog of popular VoIP / SIP providers across regions.
  * Brand names are universal proper nouns; LOCAL_PBX and CUSTOM carry localized
- * names via the app-side `ProviderPreset.nameRes` extension in :app.
+ * names via `ProviderPreset.nameKey` (#20 slice 2; app-side resolver).
  */
 enum class ProviderPreset(
     val brandName: String,
@@ -183,6 +195,10 @@ enum class ProviderPreset(
         defaultTransport = SipTransport.UDP
     )
 }
+
+/** Stable label key (#20 slice 2): LOCAL_PBX/CUSTOM carry localized names; every other preset shows its brand name. */
+val ProviderPreset.nameKey: String?
+    get() = if (this == ProviderPreset.LOCAL_PBX || this == ProviderPreset.CUSTOM) name else null
 
 /**
  * Required network (SOCKS5) signaling-proxy type for an account (issue #52).

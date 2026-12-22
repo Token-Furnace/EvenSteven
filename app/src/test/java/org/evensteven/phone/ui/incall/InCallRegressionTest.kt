@@ -2,7 +2,9 @@ package org.evensteven.phone.ui.incall
 
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.audioRouteLabelRes
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallerPresentation
@@ -13,7 +15,7 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.UnifiedCallState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,7 +58,7 @@ import kotlin.math.roundToInt
  *    button icon (R.string.hangup — that button carries no text, so this
  *    is its spoken name), and PixelControlTile, which passes its label as
  *    the icon contentDescription. Tile labels: R.string.keypad / mute /
- *    audio-route labelRes / merge / hold|resume / video / switch_camera.
+ *    audio-route labelKey->resolver / merge / hold|resume / video / switch_camera.
  *  - Direct R.string labels: answer, decline, answer_with_video, swap,
  *    hangup, keypad, mute, merge, hold, resume, video, switch_camera,
  *    phase_on_hold, call_stats_title, call_stats_unavailable,
@@ -65,8 +67,8 @@ import kotlin.math.roundToInt
  *    media_encryption_label, close, audio_route_title, zrtp_sas_banner,
  *    zrtp_verify_action, zrtp_dialog_title, zrtp_dialog_body,
  *    zrtp_verify_confirm, zrtp_verify_reject, video_upgrade_request.
- *    Dynamic: phase.labelRes (secondary banner + timer fallback),
- *    audioRoute.labelRes, route.labelRes (audio dialog rows).
+ *    Dynamic: phase.labelKey resolver (secondary banner + timer fallback),
+ *    audioRoute.labelKey resolver, route.labelKey resolver (audio dialog rows).
  *  - Hardcoded text (not resources): "SIM"/"SIP" transport prefix and the
  *    stats row labels "Call-ID", "RX", "TX", "RTT".
  *
@@ -1792,24 +1794,24 @@ class InCallRegressionTest {
 
     @Test
     fun audioRouteLabelResourcesAreStable() {
-        assertEquals(R.string.audio_earpiece, AudioRoute.EARPIECE.labelRes)
-        assertEquals(R.string.audio_speaker, AudioRoute.SPEAKER.labelRes)
-        assertEquals(R.string.audio_bluetooth, AudioRoute.BLUETOOTH.labelRes)
-        assertEquals(R.string.audio_headset, AudioRoute.WIRED_HEADSET.labelRes)
+        assertEquals(R.string.audio_earpiece, audioRouteLabelRes(AudioRoute.EARPIECE.labelKey))
+        assertEquals(R.string.audio_speaker, audioRouteLabelRes(AudioRoute.SPEAKER.labelKey))
+        assertEquals(R.string.audio_bluetooth, audioRouteLabelRes(AudioRoute.BLUETOOTH.labelKey))
+        assertEquals(R.string.audio_headset, audioRouteLabelRes(AudioRoute.WIRED_HEADSET.labelKey))
     }
 
     @Test
     fun callPhaseLabelResourcesAreStable() {
         // These back the secondary banner line and the timer fallback text.
-        assertEquals(R.string.phase_ended, CallPhase.IDLE.labelRes)
-        assertEquals(R.string.phase_dialing, CallPhase.DIALING.labelRes)
-        assertEquals(R.string.phase_ringing, CallPhase.RINGING.labelRes)
-        assertEquals(R.string.phase_incoming, CallPhase.INCOMING.labelRes)
-        assertEquals(R.string.phase_connecting, CallPhase.CONNECTING.labelRes)
-        assertEquals(R.string.phase_active, CallPhase.ACTIVE.labelRes)
-        assertEquals(R.string.phase_on_hold, CallPhase.ON_HOLD.labelRes)
-        assertEquals(R.string.phase_disconnecting, CallPhase.DISCONNECTING.labelRes)
-        assertEquals(R.string.phase_ended, CallPhase.ENDED.labelRes)
+        assertEquals(R.string.phase_ended, callPhaseLabelRes(CallPhase.IDLE.labelKey))
+        assertEquals(R.string.phase_dialing, callPhaseLabelRes(CallPhase.DIALING.labelKey))
+        assertEquals(R.string.phase_ringing, callPhaseLabelRes(CallPhase.RINGING.labelKey))
+        assertEquals(R.string.phase_incoming, callPhaseLabelRes(CallPhase.INCOMING.labelKey))
+        assertEquals(R.string.phase_connecting, callPhaseLabelRes(CallPhase.CONNECTING.labelKey))
+        assertEquals(R.string.phase_active, callPhaseLabelRes(CallPhase.ACTIVE.labelKey))
+        assertEquals(R.string.phase_on_hold, callPhaseLabelRes(CallPhase.ON_HOLD.labelKey))
+        assertEquals(R.string.phase_disconnecting, callPhaseLabelRes(CallPhase.DISCONNECTING.labelKey))
+        assertEquals(R.string.phase_ended, callPhaseLabelRes(CallPhase.ENDED.labelKey))
     }
 
     @Test
