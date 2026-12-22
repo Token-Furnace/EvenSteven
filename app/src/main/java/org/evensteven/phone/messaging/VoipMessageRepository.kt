@@ -127,6 +127,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         Log.w(TAG, "message store quarantined category=$reason moved=${moved.size}")
     }
 
+    /** False while the store is quarantined, unavailable or closed: nothing new can be kept. */
+    val isWritable: Boolean get() = dao != null
+
     /**
      * The DAO for a mutating operation, or null with a category-only refusal log
      * while the store is quarantined/closed. Never logs content.

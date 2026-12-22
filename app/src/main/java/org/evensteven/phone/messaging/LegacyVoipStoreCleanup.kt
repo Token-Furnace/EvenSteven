@@ -25,7 +25,14 @@ internal object LegacyVoipStoreCleanup {
 
     /** Returns true when something was removed. */
     fun wipeIfPresent(context: Context): Boolean {
-        val db = context.getDatabasePath(LEGACY_DB_NAME)
+        val removed = wipe(context.getDatabasePath(LEGACY_DB_NAME), File(context.filesDir, LEGACY_MEDIA_DIR))
+        if (removed > 0) {
+            Log.i(TAG, "legacy plaintext message store removed category=no_backcompat files=$removed")
+        }
+        return removed > 0
+    }
+
+    fun wipe(db: File, media: File): Int {
         var removed = 0
         for (file in listOf(
             db,
@@ -35,16 +42,12 @@ internal object LegacyVoipStoreCleanup {
         )) {
             if (file.exists() && file.delete()) removed++
         }
-        val media = File(context.filesDir, LEGACY_MEDIA_DIR)
         if (media.isDirectory) {
             media.listFiles().orEmpty().forEach { child ->
                 if (child.deleteRecursively()) removed++
             }
             if (media.listFiles().isNullOrEmpty()) media.delete()
         }
-        if (removed > 0) {
-            Log.i(TAG, "legacy plaintext message store removed category=no_backcompat files=$removed")
-        }
-        return removed > 0
+        return removed
     }
 }

@@ -56,6 +56,17 @@ class ProviderMessageSyncTest {
     private val store = FakeStore()
     private val sync = ProviderMessageSync(port, store)
 
+    @Test
+    fun aTextThatCannotBeStoredDoesNotAdvanceTheCursor() {
+        val kept = FakeStore()
+        val refusing = object : ProviderMessageStore by kept {
+            override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean = error("not stored")
+        }
+        port.pages += page("c1", incoming("m1"))
+        assertTrue(runCatching { ProviderMessageSync(port, refusing).run() }.isFailure)
+        assertEquals("c0", kept.cursor())
+    }
+
     private fun incoming(id: String, vararg media: String) =
         ProviderIncoming(id, "2265550100", 1L, "text $id", media.map { ProviderMediaRef(it, "image/png") })
 

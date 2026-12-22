@@ -168,6 +168,8 @@ class ProviderMessageService(
     )
 
     private fun syncAll() {
+        // Nothing can be kept: leave the texts and the cursor at the server until it can.
+        if (!repository.isWritable) return
         for (accountId in accounts()) {
             // An exception would end the schedule; the next pass starts from stored state.
             runCatching {
@@ -203,6 +205,8 @@ class ProviderMessageService(
                 timestampMs = message.timestampMs,
                 isRead = firstSync,
             )
+            // A dropped write must end the pass before the cursor moves past this text.
+            check(repository.getMessage(id) != null) { "incoming message was not stored" }
             return true
         }
 
