@@ -432,7 +432,7 @@ class RemoteControlEnvelopeGuard(
     private fun evictIdempotencyOverflow() {
         while (idempotencyMap.size > maxIdempotencyEntries) {
             val head = idempotencyOrder.pollFirst() ?: break
-            val cur = idempotencyMap[head.requestId]
+            val cur = idempotencyMap[head.key]
             if (cur === head) {
                 idempotencyMap.remove(head.key)
             }
