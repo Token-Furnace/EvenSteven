@@ -2601,16 +2601,15 @@ class LinphoneEngine(
                 scoDeviceAvailable = bluetoothScoDeviceAvailable()
             )
         ) {
-            BluetoothAudioRoutePolicy.PreselectAction.APPLY ->
-                applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
             BluetoothAudioRoutePolicy.PreselectAction.ASSERT_THEN_RESELECT -> {
                 reassertBluetoothCommunicationDevice()
                 runCatching { core.reloadSoundDevices() }
                 selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
-                if (selection.output != null) {
-                    applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
-                }
+                if (selection.output == null) return
+                applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
             }
+            BluetoothAudioRoutePolicy.PreselectAction.APPLY ->
+                applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
             BluetoothAudioRoutePolicy.PreselectAction.SKIP -> return
         }
     }

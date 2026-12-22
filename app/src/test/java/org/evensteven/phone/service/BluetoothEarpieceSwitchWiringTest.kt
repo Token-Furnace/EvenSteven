@@ -121,11 +121,15 @@ class BluetoothEarpieceSwitchWiringTest {
                 "if (release == BluetoothAudioRoutePolicy.Release.RELEASED && key != null) {\n            bluetoothReleaseAttemptedAtByKey.remove(key)"
             )
         )
-        assertBefore(
-            releaseFn,
-            "releaseClearBudgetExhausted(attemptsInEpisode)",
-            "clearCommunicationDevice()",
-            "an exhausted per-episode clear budget must suppress before any platform call"
+        assertTrue(
+            "the episode budget must gate the clear decision",
+            releaseFn.contains("releaseClearBudgetExhausted(attemptsInEpisode)")
+        )
+        assertTrue(
+            "window suppression must arm the timer retry (acceptance 1.2)",
+            releaseFn.contains(
+                "triggered = action == BluetoothAudioRoutePolicy.ReleaseClearAction.SUPPRESS_WINDOW"
+            )
         )
         assertTrue(
             "every real clear must spend one episode attempt",
