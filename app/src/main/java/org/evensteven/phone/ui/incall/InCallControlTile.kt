@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.incall
 
+import org.evensteven.phone.ui.CappedFontScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,21 +111,23 @@ internal fun RowScope.PixelControlTile(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .clearAndSetSemantics {}
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-            color = if (enabled) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        CappedFontScale {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
