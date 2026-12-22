@@ -39,6 +39,7 @@ import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
 import org.evensteven.phone.messaging.VoipMsDirectConfig
 import org.evensteven.phone.messaging.VoipMsDirectPort
+import org.evensteven.phone.messaging.VoipMsDualPort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -439,11 +440,24 @@ class EvenStevenApp : Application() {
             accounts = { sipAccountRepository.getVoipMsTokens().keys + sipAccountRepository.getMessageRelays().keys },
             portOf = { id ->
                 val account = sipAccountRepository.getAccount(id)
-                sipAccountRepository.getVoipMsTokens()[id]?.takeIf { account?.enabled == true }?.let { token ->
-                    VoipMsDirectPort(VoipMsDirectConfig(token, from = account!!.cleanUser))
-                } ?: sipAccountRepository.getMessageRelays()[id]
+                val token = sipAccountRepository.getVoipMsTokens()[id]
+                    ?.takeIf { account?.enabled == true }
+                val relay = sipAccountRepository.getMessageRelays()[id]
                     ?.takeIf { it.isUsable && account?.enabled == true }
-                    ?.let(::RelayMessagePort)
+                when {
+                    token != null && relay != null -> {
+                        val config = VoipMsDirectConfig(
+                            token,
+                            from = sipAccountRepository.getVoipMsDid(id),
+                        )
+                        VoipMsDualPort(config, VoipMsDirectPort(config), RelayMessagePort(relay))
+                    }
+                    token != null -> VoipMsDirectPort(
+                        VoipMsDirectConfig(token, from = sipAccountRepository.getVoipMsDid(id)),
+                    )
+                    relay != null -> RelayMessagePort(relay)
+                    else -> null
+                }
             },
             // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
             wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
