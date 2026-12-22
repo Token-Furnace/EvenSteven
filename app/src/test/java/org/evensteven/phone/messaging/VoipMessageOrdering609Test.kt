@@ -186,4 +186,22 @@ class VoipMessageOrdering609Test {
 
         assertEquals("body-B", previewBody("thread-1"))
     }
+
+    /** A fresh install runs every statement of `onCreate`; one that SQLite refuses crashes the app at launch. */
+    @Test
+    fun freshInstallSchemaIsAcceptedBySqlite() {
+        val names = mapOf("\$TABLE_MESSAGES" to "voip_messages")
+        val body = source.substringAfter("override fun onCreate(db: SQLiteDatabase) {")
+            .substringBefore("override fun onUpgrade")
+        val statements = Regex("execSQL\\(\\s*(?:\"{3}(.*?)\"{3}|\"([^\"]+)\")", RegexOption.DOT_MATCHES_ALL)
+            .findAll(body)
+            .map { m -> m.groupValues[1].ifEmpty { m.groupValues[2] } }
+            .map { sql -> names.entries.fold(sql) { acc, (k, v) -> acc.replace(k, v) } }
+            .toList()
+        // The table and its two indexes; the seq table comes from a constant.
+        assertEquals(3, statements.size)
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { fresh ->
+            fresh.createStatement().use { st -> statements.forEach { st.executeUpdate(it) } }
+        }
+    }
 }
