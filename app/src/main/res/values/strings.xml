@@ -554,6 +554,8 @@
     <string name="generate_topic_button">Generate random topic</string>
     <string name="reconnect_all_button">Reconnect all</string>
     <string name="messages_mms_add_picture">Add picture</string>
+    <string name="messages_mms_picture_attached">Picture attached</string>
+    <string name="messages_mms_remove_picture">Remove picture</string>
     <string name="messages_mms_tap_to_retry">Tap to retry download</string>
     <string name="messages_mms_download_failed">Picture download failed</string>
     <string name="messages_mms_picture_not_sent">Picture could not be sent</string>

@@ -530,6 +530,8 @@
     <string name="reconnect_all_button">すべて再接続</string>
     <string name="messages_mms_download_failed">写真のダウンロードに失敗しました</string>
     <string name="messages_mms_add_picture">写真を追加</string>
+    <string name="messages_mms_picture_attached">画像を添付しました</string>
+    <string name="messages_mms_remove_picture">画像を削除</string>
     <string name="messages_mms_tap_to_retry">タップして再ダウンロード</string>
     <string name="messages_mms_picture_not_sent">写真を送信できませんでした</string>
     <string name="messages_mms_picture_unavailable">写真を利用できません</string>

@@ -551,6 +551,8 @@
     <string name="reconnect_all_button">Перепідключити все</string>
     <string name="messages_mms_download_failed">Не вдалося завантажити фото</string>
     <string name="messages_mms_add_picture">Додати фото</string>
+    <string name="messages_mms_picture_attached">Зображення додано</string>
+    <string name="messages_mms_remove_picture">Вилучити зображення</string>
     <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
     <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
     <string name="messages_mms_picture_unavailable">Зображення недоступне</string>

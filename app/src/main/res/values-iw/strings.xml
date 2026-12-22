@@ -550,6 +550,8 @@
     <string name="reconnect_all_button">חבר את הכול מחדש</string>
     <string name="messages_mms_download_failed">הורדת התמונה נכשלה</string>
     <string name="messages_mms_add_picture">הוסף תמונה</string>
+    <string name="messages_mms_picture_attached">התמונה צורפה</string>
+    <string name="messages_mms_remove_picture">הסרת התמונה</string>
     <string name="messages_mms_tap_to_retry">הקישו כדי לנסות שוב את ההורדה</string>
     <string name="messages_mms_picture_not_sent">לא ניתן היה לשלוח את התמונה</string>
     <string name="messages_mms_picture_unavailable">התמונה אינה זמינה</string>

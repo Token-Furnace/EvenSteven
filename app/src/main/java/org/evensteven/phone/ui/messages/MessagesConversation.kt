@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import androidx.compose.foundation.layout.ColumnScope
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -77,7 +78,7 @@ internal fun registrationKindColor(kind: RegistrationKind, errorColor: Color, ou
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ThreadConversation(
+fun ColumnScope.ThreadConversation(
     title: String,
     headerSubtitle: String,
     registrationKind: RegistrationKind,
@@ -170,7 +171,9 @@ fun ThreadConversation(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 200.dp, max = 380.dp)
+            // #973: the list takes only the space left, so the composer stays above the keyboard.
+            .weight(1f, fill = false)
+            .heightIn(max = 380.dp)
     ) {
         items(items, key = { it.stableKey }) { msg ->
             MessageBubble(

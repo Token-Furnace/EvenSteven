@@ -537,6 +537,8 @@
     <string name="reconnect_all_button">Ühenda kõik uuesti</string>
     <string name="messages_mms_download_failed">Pildi allalaadimine nurjus</string>
     <string name="messages_mms_add_picture">Lisa pilt</string>
+    <string name="messages_mms_picture_attached">Pilt lisatud</string>
+    <string name="messages_mms_remove_picture">Eemalda pilt</string>
     <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
     <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>

@@ -537,6 +537,8 @@
     <string name="reconnect_all_button">Alle erneut verbinden</string>
     <string name="messages_mms_download_failed">Bild konnte nicht heruntergeladen werden</string>
     <string name="messages_mms_add_picture">Bild hinzufügen</string>
+    <string name="messages_mms_picture_attached">Bild angehängt</string>
+    <string name="messages_mms_remove_picture">Bild entfernen</string>
     <string name="messages_mms_tap_to_retry">Tippen, um erneut herunterzuladen</string>
     <string name="messages_mms_picture_not_sent">Bild konnte nicht gesendet werden</string>
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>

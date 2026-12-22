@@ -551,6 +551,8 @@
     <string name="reconnect_all_button">Перападключыць усе</string>
     <string name="messages_mms_download_failed">Спампоўка фота не ўдалася</string>
     <string name="messages_mms_add_picture">Дадаць фота</string>
+    <string name="messages_mms_picture_attached">Відарыс далучаны</string>
+    <string name="messages_mms_remove_picture">Выдаліць відарыс</string>
     <string name="messages_mms_tap_to_retry">Націсніце, каб паўтарыць спампоўку</string>
     <string name="messages_mms_picture_not_sent">Фота нельга даслаць</string>
     <string name="messages_mms_picture_unavailable">Фота недаступнае</string>

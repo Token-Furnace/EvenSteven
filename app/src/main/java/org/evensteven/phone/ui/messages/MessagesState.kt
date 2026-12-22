@@ -178,10 +178,15 @@ data class ThreadUiState(
     /** The line's provider sources, or null when it has none (also for carrier threads). */
     val line: LineMessaging? = null,
     /** A picture is being picked or sent together with [draft]. */
-    val hasPicture: Boolean = false
+    val hasPicture: Boolean = false,
+    /** Uri of the picture waiting in the composer (#974); it leaves only on Send. */
+    val attachedPicture: String? = null,
+    /** The attached picture is being sent; Send is off until the result is known. */
+    val sendingPicture: Boolean = false
 ) {
     /** Original send-button enablement: `isOnline && draft.isNotBlank()`. */
-    val canSend: Boolean get() = isOnline && draft.isNotBlank()
+    val canSend: Boolean
+        get() = isOnline && !sendingPicture && (draft.isNotBlank() || attachedPicture != null)
 
     /** Original call-button enablement. */
     val canCall: Boolean get() = isOnline
@@ -286,8 +291,16 @@ sealed interface ThreadUiEvent {
     /** External availability (account present + enabled + REGISTERED) changed. */
     data class IsOnlineChanged(val isOnline: Boolean) : ThreadUiEvent
 
-    /** The picture picker opened (true), or it was cancelled or its send ended (false). */
+    /** Whether a picture goes with the draft; false also removes the attached one. */
     data class PictureChanged(val hasPicture: Boolean) : ThreadUiEvent
+
+    /** The user picked a picture; nothing is sent yet. */
+    data class PictureAttached(val uri: String) : ThreadUiEvent
+
+    data object PictureSendStarted : ThreadUiEvent
+
+    /** Result of sending the attached picture with [words]. */
+    data class PictureSendSettled(val words: String, val outcome: SendOutcome) : ThreadUiEvent
 
     /**
      * A send attempt finished. [clearDraftOnSuccess] is true for the composer
@@ -327,7 +340,24 @@ fun reduceThreadUiState(state: ThreadUiState, event: ThreadUiEvent): ThreadUiSta
     when (event) {
         is ThreadUiEvent.DraftChanged -> state.copy(draft = event.text, sendError = null)
         is ThreadUiEvent.IsOnlineChanged -> state.copy(isOnline = event.isOnline)
-        is ThreadUiEvent.PictureChanged -> state.copy(hasPicture = event.hasPicture)
+        is ThreadUiEvent.PictureChanged -> state.copy(
+            hasPicture = event.hasPicture,
+            attachedPicture = state.attachedPicture.takeIf { event.hasPicture }
+        )
+        is ThreadUiEvent.PictureAttached ->
+            state.copy(hasPicture = true, attachedPicture = event.uri, sendError = null)
+        ThreadUiEvent.PictureSendStarted -> state.copy(sendingPicture = true, sendError = null)
+        is ThreadUiEvent.PictureSendSettled -> when (val outcome = event.outcome) {
+            is SendOutcome.Dispatched -> state.copy(
+                // Words typed while the picture was leaving stay.
+                draft = if (state.draft.trim() == event.words) "" else state.draft,
+                hasPicture = false,
+                attachedPicture = null,
+                sendingPicture = false
+            )
+            // Picture and words stay, so Send can be tried again.
+            is SendOutcome.Failed -> state.copy(sendError = outcome.reason, sendingPicture = false)
+        }
         is ThreadUiEvent.SendOutcomeReceived ->
             applyThreadSendOutcome(state, event.outcome, event.clearDraftOnSuccess)
         ThreadUiEvent.SendStarted -> state.copy(draft = "", sendError = null)

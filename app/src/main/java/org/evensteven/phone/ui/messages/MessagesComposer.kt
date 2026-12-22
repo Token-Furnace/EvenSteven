@@ -1,5 +1,11 @@
 package org.evensteven.phone.ui.messages
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.Image
+import android.net.Uri
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,7 +34,12 @@ import org.evensteven.phone.R
  * and feeds the outcome back through the reducer.
  */
 @Composable
-fun MessageComposer(state: ThreadUiState, onDraftChanged: (String) -> Unit, onSend: () -> Unit) {
+fun MessageComposer(
+    state: ThreadUiState,
+    onDraftChanged: (String) -> Unit,
+    onSend: () -> Unit,
+    onRemovePicture: () -> Unit = {}
+) {
     state.visibleSendError?.let { error ->
         Text(
             text = error,
@@ -36,6 +47,10 @@ fun MessageComposer(state: ThreadUiState, onDraftChanged: (String) -> Unit, onSe
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(bottom = 6.dp)
         )
+    }
+
+    state.attachedPicture?.let { uri ->
+        AttachedPicture(uri, removable = !state.sendingPicture, onRemove = onRemovePicture)
     }
 
     Row(
@@ -93,6 +108,35 @@ fun MessageComposer(state: ThreadUiState, onDraftChanged: (String) -> Unit, onSe
         }
     }
 }
+
+/** The picture waiting to be sent, with the way to take it off again (#974). */
+@Composable
+private fun AttachedPicture(uri: String, removable: Boolean, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    val image = remember(uri) { decodeBoundedUri(context, Uri.parse(uri), maxSide = PREVIEW_PIXELS) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(bottom = 6.dp).testTag("messages_attached_picture")
+    ) {
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = stringResource(R.string.messages_mms_picture_attached),
+                modifier = Modifier.size(72.dp)
+            )
+        } else {
+            Text(stringResource(R.string.messages_mms_picture_attached))
+        }
+        TextButton(
+            onClick = onRemove,
+            enabled = removable,
+            modifier = Modifier.testTag("messages_remove_picture")
+        ) { Text(stringResource(R.string.messages_mms_remove_picture)) }
+    }
+}
+
+private const val PREVIEW_PIXELS = 256
 
 @Composable
 private fun composerCounterLineText(line: ComposerCounterLine): String = when (line.kind) {

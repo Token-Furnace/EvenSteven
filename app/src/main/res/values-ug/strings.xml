@@ -537,6 +537,8 @@
     <string name="reconnect_all_button">ھەممىسىنى قايتا ئۇلاش</string>
     <string name="messages_mms_download_failed">رەسىم چۈشۈرۈش مەغلۇب بولدى</string>
     <string name="messages_mms_add_picture">رەسىم قوشۇش</string>
+    <string name="messages_mms_picture_attached">رەسىم قىستۇرۇلدى</string>
+    <string name="messages_mms_remove_picture">رەسىمنى چىقىرىۋەت</string>
     <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
     <string name="messages_mms_picture_not_sent">رەسىم ئەۋەتىلمىدى</string>
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>

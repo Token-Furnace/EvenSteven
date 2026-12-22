@@ -537,6 +537,8 @@
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
     <string name="messages_mms_download_failed">Kuvan lataus epäonnistui</string>
     <string name="messages_mms_add_picture">Lisää kuva</string>
+    <string name="messages_mms_picture_attached">Kuva liitetty</string>
+    <string name="messages_mms_remove_picture">Poista kuva</string>
     <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
     <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
     <string name="messages_mms_picture_unavailable">Kuva ei ole käytettävissä</string>
