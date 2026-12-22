@@ -65,7 +65,10 @@ object SettingsSnapshotMapper {
         pushEnabled = pushEnabled,
         pushMode = pushMode,
         pushDistributorPackage = values.string(KEY_PUSH_DISTRIBUTOR, ""),
-        pushUnifiedEndpoint = values.string(KEY_PUSH_UNIFIED_ENDPOINT, ""),
+        pushUnifiedEndpoint = values.string(
+            perDistributorEndpointKey(values.string(KEY_PUSH_DISTRIBUTOR, "")),
+            values.string(KEY_PUSH_UNIFIED_ENDPOINT, "")
+        ),
         pushNtfyServerUrl = values.string(KEY_PUSH_NTFY_SERVER_URL, "https://ntfy.sh")
             .ifBlank { "https://ntfy.sh" },
         pushNtfyTopic = values.string(KEY_PUSH_NTFY_TOPIC, ""),
@@ -134,6 +137,10 @@ object SettingsSnapshotMapper {
     const val KEY_PUSH_WAKE_CHOICE = "push_wake_choice"
     const val KEY_PUSH_DISTRIBUTOR = "push_distributor_pkg"
     const val KEY_PUSH_UNIFIED_ENDPOINT = "push_unified_endpoint"
+
+    /** Per-distributor endpoint key; legacy single value stays the fallback. */
+    fun perDistributorEndpointKey(distributorPackage: String): String =
+        if (distributorPackage.isBlank()) KEY_PUSH_UNIFIED_ENDPOINT else "push_unified_endpoint:$distributorPackage"
     const val KEY_PUSH_NTFY_SERVER_URL = "push_ntfy_server_url"
     const val KEY_PUSH_NTFY_TOPIC = "push_ntfy_topic"
     const val KEY_PUSH_RFC8599 = "push_rfc8599_enabled"

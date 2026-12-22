@@ -43,6 +43,18 @@ class SettingsPushSettingsProvider(
 
     override fun getOrCreateToken(): String = settingsRepository.getOrCreatePushToken()
 
+    override fun getOrCreateToken(distributorPackage: String): String =
+        settingsRepository.getOrCreatePushToken(distributorPackage)
+
+    override fun getPushUnifiedEndpoint(distributorPackage: String): String =
+        settingsRepository.getPushUnifiedEndpoint(distributorPackage)
+
+    override fun setPushUnifiedEndpoint(distributorPackage: String, endpoint: String) =
+        settingsRepository.setPushUnifiedEndpoint(distributorPackage, endpoint)
+
+    override fun removePushToken(distributorPackage: String) =
+        settingsRepository.removePushToken(distributorPackage)
+
     override fun getNtfyAuthToken(): String = sipAccountRepository.getNtfyAuthToken()
 
     override fun setNtfyAuthToken(token: String) = sipAccountRepository.setNtfyAuthToken(token)
@@ -162,8 +174,8 @@ class ManagerPushUiDelegate(
 
     override fun handleIncomingPushWake() = manager.handleIncomingPushWake()
 
-    override fun unregisterUnifiedPushIfNeeded(previousDistributor: String) =
-        manager.unregisterUnifiedPushIfNeeded(previousDistributor)
+    override fun beginDistributorSwitch(previousDistributor: String) =
+        manager.beginDistributorSwitch(previousDistributor)
 
     override fun currentDisplayEndpoint(): String = manager.currentDisplayEndpoint()
 

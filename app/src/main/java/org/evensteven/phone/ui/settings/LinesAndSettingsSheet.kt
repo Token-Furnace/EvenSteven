@@ -718,7 +718,9 @@ fun LinesAndSettingsSheet(
             onSave = { save ->
                 val prevDist = settings.pushDistributorPackage
                 if (save.mode == PushMode.UNIFIED_PUSH && prevDist.isNotBlank() && prevDist != save.selectedDistributor) {
-                    app.pushUiDelegate.unregisterUnifiedPushIfNeeded(prevDist)
+                    // Fault F1 fix: begin the switch; the old distributor is
+                    // retired only after register(new) -> endpoint -> test push.
+                    app.pushUiDelegate.beginDistributorSwitch(prevDist)
                 }
                 app.settingsRepository.setPushMode(save.mode)
                 if (save.mode == PushMode.UNIFIED_PUSH) {

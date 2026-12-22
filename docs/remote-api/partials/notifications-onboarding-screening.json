@@ -427,6 +427,138 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:302-311,323; app/src/main/res/values/strings.xml:261"
     },
     {
+      "id": "channel_essential_missed_silent",
+      "parent": "SipForegroundService",
+      "kind": "other",
+      "role": "notification_channel",
+      "label": {
+        "text": "Missed & Essential Calls (silent)",
+        "stringResource": "R.string.channel_essential_missed_silent",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "id evensteven_essential_missed_silent",
+        "IMPORTANCE_HIGH",
+        "lockscreenVisibility PUBLIC",
+        "no sound",
+        "vibration disabled"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:346",
+      "dataSource": "SipForegroundService.createNotificationChannels",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:346",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Used by the SIP missed-call notification when the line ring setting is Silent (#878).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:346",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:344-354; app/src/main/res/values/strings.xml:10"
+    },
+    {
+      "id": "channel_essential_missed_vibrate",
+      "parent": "SipForegroundService",
+      "kind": "other",
+      "role": "notification_channel",
+      "label": {
+        "text": "Missed & Essential Calls (vibrate only)",
+        "stringResource": "R.string.channel_essential_missed_vibrate",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "id evensteven_essential_missed_vibrate",
+        "IMPORTANCE_HIGH",
+        "lockscreenVisibility PUBLIC",
+        "no sound",
+        "vibration enabled"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:357",
+      "dataSource": "SipForegroundService.createNotificationChannels",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:357",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Used by the SIP missed-call notification when the line ring setting is Vibrate only (#878).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:357",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:355-366; app/src/main/res/values/strings.xml:11"
+    },
+    {
+      "id": "channel_sip_messages_silent",
+      "parent": "SipForegroundService",
+      "kind": "other",
+      "role": "notification_channel",
+      "label": {
+        "text": "SIP Messages (silent)",
+        "stringResource": "R.string.channel_sip_messages_silent",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "id evensteven_sip_messages_silent",
+        "IMPORTANCE_HIGH",
+        "lockscreenVisibility PUBLIC",
+        "no sound",
+        "vibration disabled"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:380",
+      "dataSource": "SipForegroundService.createNotificationChannels",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:380",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Used by the incoming SIP message notification when the line ring setting is Silent (#878).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:380",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:378-388; app/src/main/res/values/strings.xml:296"
+    },
+    {
+      "id": "channel_sip_messages_vibrate",
+      "parent": "SipForegroundService",
+      "kind": "other",
+      "role": "notification_channel",
+      "label": {
+        "text": "SIP Messages (vibrate only)",
+        "stringResource": "R.string.channel_sip_messages_vibrate",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "id evensteven_sip_messages_vibrate",
+        "IMPORTANCE_HIGH",
+        "lockscreenVisibility PUBLIC",
+        "no sound",
+        "vibration enabled"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:391",
+      "dataSource": "SipForegroundService.createNotificationChannels",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:391",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Used by the incoming SIP message notification when the line ring setting is Vibrate only (#878).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:391",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:389-400; app/src/main/res/values/strings.xml:297"
+    },
+    {
       "id": "channel_cellular_incoming",
       "parent": "CellularCallManager",
       "kind": "other",

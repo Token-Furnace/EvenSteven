@@ -96,6 +96,7 @@ internal fun MessageServerRow(account: SipAccount) {
                 TextButton(onClick = {
                     relay?.let { old -> scope.launch(Dispatchers.IO) { RelayMessagePort(old).wakeAt("") } }
                     app.sipAccountRepository.setMessageRelay(account.id, null)
+                    app.providerMessages.invalidatePort(account.id)
                     relay = null
                 }) { Text(stringResource(R.string.remove)) }
             }
@@ -119,6 +120,7 @@ internal fun MessageServerRow(account: SipAccount) {
                         } else {
                             app.sipAccountRepository.setMessageRelay(account.id, paired)
                             app.providerMessages.sourceChanged(account.id)
+                            app.providerMessages.invalidatePort(account.id)
                             relay = paired
                         }
                         pairing = false
