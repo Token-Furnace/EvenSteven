@@ -454,7 +454,7 @@
         "long-press -> haptic feedback (LONG_PRESS) and toggle selection"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:297",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:306",
       "dataSource": "UnifiedCallRecord item of filteredLogs",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:15",
       "enginePaths": {
@@ -463,8 +463,8 @@
         "parity": "identical",
         "parityNote": "identical record model and rendering"
       },
-      "conditions": "rendered once per record, LazyColumn key = uniqueKey; combinedClickable host is the outer Column (:287); row single TalkBack description via semantics(mergeDescendants=true)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:297"
+      "conditions": "rendered once per record, LazyColumn key = uniqueKey; combinedClickable host is the outer Column (:295); row single TalkBack description via semantics(mergeDescendants=true)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:306"
     },
     {
       "id": "recents_row_title",

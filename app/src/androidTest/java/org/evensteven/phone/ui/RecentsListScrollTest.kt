@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import kotlinx.coroutines.runBlocking
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.junit.Rule
@@ -32,7 +33,10 @@ class RecentsListScrollTest {
         uniqueKey: String = "call_1",
         name: String = "Alice",
         number: String = "+15550100",
-        timestampMs: Long = 1_700_000_000_000L
+        timestampMs: Long = 1_700_000_000_000L,
+        direction: CallDirection = CallDirection.INCOMING,
+        outcome: CallOutcome = CallOutcome.UNKNOWN,
+        durationSec: Long = 32L
     ) = UnifiedCallRecord(
         uniqueKey = uniqueKey,
         transportType = CallTransportType.CELLULAR,
@@ -40,10 +44,33 @@ class RecentsListScrollTest {
         lineLabel = "SIM 1",
         remoteNumber = number,
         remoteName = name,
-        direction = CallDirection.INCOMING,
+        direction = direction,
+        outcome = outcome,
         timestampMs = timestampMs,
-        durationSec = 32L
+        durationSec = durationSec
     )
+
+    private fun overflowLogs(): List<UnifiedCallRecord> = List(20) { i ->
+        record("call_${i + 1}", "Person $i", "+15550${i + 1}00", 1_700_000_000_000L - i * 60_000L)
+    }
+
+    /** At-top prepend probe shared by the outcome cases (#837 follow-up). */
+    private fun prependAtTopShows(newRecord: UnifiedCallRecord, expectedTitle: String) {
+        val listState = LazyListState()
+        val initialLogs = overflowLogs()
+        composeRule.setContent { setContent(initialLogs, listState) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Person 0").assertIsDisplayed()
+        assert(listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0)
+
+        composeRule.setContent { setContent(listOf(newRecord) + initialLogs, listState) }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(expectedTitle).assertIsDisplayed()
+        assert(listState.firstVisibleItemIndex == 0) {
+            "expected scroll to top, firstVisible=${listState.firstVisibleItemIndex}"
+        }
+    }
 
     @Composable
     private fun setContent(
@@ -131,4 +158,38 @@ class RecentsListScrollTest {
         }
         composeRule.onNodeWithText("Person 15").assertIsDisplayed()
     }
+    @Test
+    fun atTop_failedOutgoingPrepended_scrollsToTopAndNewRowVisible() {
+        // S20 partial-failure shape (#837 follow-up): failed outgoing (486/403)
+        // records must appear at the top without swiping, same as connected.
+        prependAtTopShows(
+            newRecord = record(
+                uniqueKey = "call_failed",
+                name = "Failed Person",
+                number = "+15550777",
+                timestampMs = 1_700_000_000_000L + 60_000,
+                direction = CallDirection.OUTGOING,
+                outcome = CallOutcome.REJECTED,
+                durationSec = 0L
+            ),
+            expectedTitle = "Failed Person"
+        )
+    }
+
+    @Test
+    fun atTop_missedIncomingPrepended_scrollsToTopAndNewRowVisible() {
+        prependAtTopShows(
+            newRecord = record(
+                uniqueKey = "call_missed",
+                name = "Missed Person",
+                number = "+15550888",
+                timestampMs = 1_700_000_000_000L + 60_000,
+                direction = CallDirection.MISSED,
+                outcome = CallOutcome.MISSED,
+                durationSec = 0L
+            ),
+            expectedTitle = "Missed Person"
+        )
+    }
+
 }
