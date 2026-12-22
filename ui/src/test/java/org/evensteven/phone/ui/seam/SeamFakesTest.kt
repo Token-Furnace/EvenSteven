@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.seam
 
 import android.content.Context
+import android.content.Intent
 import org.evensteven.phone.model.CallTransportType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,16 +63,16 @@ class SeamFakesTest {
     @Test
     fun foregroundServiceStarter_trueBranchDispatchesAndReportsSuccess() {
         val fake = FakeForegroundServiceStarter(succeeds = true)
-        assertTrue(fake.startSipForegroundService(null))
+        assertTrue(fake.startSipForegroundService(stubContext()))
         assertEquals(1, fake.started)
-        assertTrue(fake.startSipForegroundService(null))
+        assertTrue(fake.startSipForegroundService(stubContext()))
         assertEquals(2, fake.started)
     }
 
     @Test
     fun foregroundServiceStarter_falseBranchReportsFailure() {
         val fake = FakeForegroundServiceStarter(succeeds = false)
-        assertFalse(fake.startSipForegroundService(null))
+        assertFalse(fake.startSipForegroundService(stubContext()))
         assertEquals(1, fake.started)
     }
 
@@ -80,14 +81,14 @@ class SeamFakesTest {
     @Test
     fun canUseFullScreenIntent_trueBranch() {
         val fake = FakeCanUseFullScreenIntent(allowed = true)
-        assertTrue(fake.canUse(null))
+        assertTrue(fake.canUse(stubContext()))
         assertEquals(1, fake.asked)
     }
 
     @Test
     fun canUseFullScreenIntent_falseBranch() {
         val fake = FakeCanUseFullScreenIntent(allowed = false)
-        assertFalse(fake.canUse(null))
+        assertFalse(fake.canUse(stubContext()))
         assertEquals(1, fake.asked)
     }
 
@@ -116,18 +117,32 @@ class SeamFakesTest {
         assertEquals("answer_video", fake.actionAnswerWithVideo)
     }
 
+
+    // Android framework types cannot be constructed on the host JVM without
+    // a mocking library; allocate hollow instances (fakes never dereference
+    // them), mirroring part C's SeamRemoteFakes doubles.
+    private fun stubContext(): Context = stubInstance(Context::class.java)
+    private fun stubIntent(): Intent = stubInstance(Intent::class.java)
+    private fun <T> stubInstance(type: Class<T>): T {
+        val theUnsafe = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe")
+            .apply { isAccessible = true }
+        val unsafe = theUnsafe.get(null) as sun.misc.Unsafe
+        @Suppress("UNCHECKED_CAST")
+        return unsafe.allocateInstance(type) as T
+    }
+
     // ---------- NotificationTargetSeam ----------
 
     @Test
     fun notificationTargetSeam_nullBranchAndTargetBranch() {
         val asked = mutableListOf<Int>()
         val missing = FakeNotificationTargetSeam(target = null, asked = asked)
-        assertNull(missing.notificationTarget(null))
+        assertNull(missing.notificationTarget(stubIntent()))
         assertEquals(1, asked.size)
 
         val target = NotificationTarget("call-1", CallTransportType.SIP)
         val hit = FakeNotificationTargetSeam(target = target, asked = asked)
-        assertEquals(target, hit.notificationTarget(null))
+        assertEquals(target, hit.notificationTarget(stubIntent()))
         assertEquals(2, asked.size)
     }
 
