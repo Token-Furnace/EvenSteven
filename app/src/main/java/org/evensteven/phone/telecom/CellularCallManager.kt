@@ -866,7 +866,9 @@ class CellularCallManager(
      */
     private fun syncIncomingRing() {
         val primary = _snapshot.value.primary
-        if (primary != null && primary.isIncoming && primary.phase == CallPhase.INCOMING) {
+        if (primary != null && primary.isIncoming && primary.phase == CallPhase.INCOMING &&
+            !silentRingingRequested(primary.callId)
+        ) {
             val owner = CELL_RING_OWNER_PREFIX + primary.callId
             cellRingOwner = owner
             incomingRing.start(
@@ -880,6 +882,15 @@ class CellularCallManager(
             cellRingOwner = null
         }
     }
+
+    /**
+     * Screening answered `setSilenceCall(true)`: Telecom shows the call but asks
+     * whoever rings to stay quiet, and with IN_CALL_SERVICE_RINGING that is us.
+     */
+    private fun silentRingingRequested(callId: String): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            calls.firstOrNull { callIds[it] == callId }
+                ?.details?.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true
 
     private fun ringAccountKey(info: UnifiedCallInfo): String {
         val simId = info.lineId as? CallLineId.Sim

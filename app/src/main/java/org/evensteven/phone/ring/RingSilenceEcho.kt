@@ -17,14 +17,11 @@ object RingSilenceEcho {
      * How long after our own request a callback for the same call token is
      * still treated as its echo.
      *
-     * Evidence: Samsung/AOSP deliver the echo 40-170 ms after the request;
-     * retries run 700 ms and 1500 ms after the first one and each re-arms this
-     * window, so 2000 ms covers every echo with room for main-thread
-     * scheduling delay. A genuine user press during the window is ignored (the
-     * platform ringer is already silenced by us then; a second press outside
-     * the window is honored) - never ring against a user who pressed twice.
+     * Evidence: Samsung/AOSP deliver the echo 40-170 ms after the request.
+     * Each retry re-arms the window; it stays shorter than the retry gaps so
+     * that a genuine user press between attempts is still honoured.
      */
-    const val ECHO_WINDOW_MS = 2000L
+    const val ECHO_WINDOW_MS = 500L
 
     /** The last silence request we made, for one call token. */
     data class Request(val callToken: String, val requestedAtMs: Long)

@@ -18,13 +18,13 @@ class RingSilenceEchoTest {
         val request = RingSilenceEcho.Request(token, requestedAtMs = 1_000)
         assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, request, 1_000))
         assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, request, 1_170))
-        assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, request, 2_999))
+        assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, request, 1_499))
     }
 
     @Test
     fun silenceAfterTheEchoWindowIsHonored() {
         val request = RingSilenceEcho.Request(token, requestedAtMs = 1_000)
-        assertEquals(RingSilenceEcho.Verdict.USER, RingSilenceEcho.classify(token, request, 3_000))
+        assertEquals(RingSilenceEcho.Verdict.USER, RingSilenceEcho.classify(token, request, 1_500))
     }
 
     @Test
@@ -32,7 +32,7 @@ class RingSilenceEchoTest {
         val first = RingSilenceEcho.Request(token, requestedAtMs = 1_000)
         assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, first, 1_100))
         val retry = RingSilenceEcho.Request(token, requestedAtMs = 1_700)
-        assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, retry, 3_600))
+        assertEquals(RingSilenceEcho.Verdict.ECHO, RingSilenceEcho.classify(token, retry, 1_870))
     }
 
     @Test

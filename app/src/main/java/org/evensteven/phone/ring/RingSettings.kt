@@ -60,6 +60,8 @@ data class RingEnvironment(
     val ringerMode: RingerMode = RingerMode.NORMAL,
     val interruptionFilter: InterruptionFilter = InterruptionFilter.ALL,
     val vibratorAvailable: Boolean = true,
+    /** The system "vibrate while ringing" setting; set for SIM calls only. */
+    val vibrateWhenRinging: Boolean = false,
 )
 
 /**
@@ -141,8 +143,8 @@ object RingPolicy {
         // chosen tone keep the old rules.
         val followsPhoneRinger = settings.tone == RingTone.SystemDefault &&
             !settings.silent && !settings.vibrateOnly
-        val ringerWantsVibrate =
-            followsPhoneRinger && environment.ringerMode == RingerMode.VIBRATE
+        val ringerWantsVibrate = followsPhoneRinger &&
+            (environment.ringerMode == RingerMode.VIBRATE || environment.vibrateWhenRinging)
         val wantsVibrate = settings.vibrateOnly || settings.vibrate || ringerWantsVibrate
         val tone = if (wantsTone && soundAllowed) resolvedTone else null
         val vibrate = wantsVibrate && vibrationAllowed

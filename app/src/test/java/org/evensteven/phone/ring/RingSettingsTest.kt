@@ -256,6 +256,13 @@ class RingSettingsTest {
     }
 
     @Test
+    fun defaultLineHonoursVibrateWhileRinging() {
+        val environment = RingEnvironment(vibrateWhenRinging = true)
+        val decision = RingPolicy.resolve(AccountRingSettings.DEFAULT, environment, systemUri, true)
+        assertEquals(RingMode.TONE_VIBRATE, decision.mode)
+    }
+
+    @Test
     fun codecRoundTripsEveryToneKind() {
         val cases = listOf(
             AccountRingSettings.DEFAULT,

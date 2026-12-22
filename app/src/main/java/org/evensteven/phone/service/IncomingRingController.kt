@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.telecom.TelecomManager
 import android.util.Log
 import org.evensteven.phone.data.RingSettingsRepository
@@ -124,7 +125,10 @@ class IncomingRingController(
         }
 
         val settings = repository.get(ringAccountKey)
-        val environment = readEnvironment()
+        val environment = readEnvironment().let {
+            // Telecom's ringer honoured this setting; the app replaced it for SIM lines.
+            if (transport == RingTransport.CELLULAR) it.copy(vibrateWhenRinging = vibrateWhenRinging()) else it
+        }
         val systemDefaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.toString()
         }.getOrNull()
@@ -365,6 +369,11 @@ class IncomingRingController(
         @Suppress("DEPRECATION")
         appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
+
+    @Suppress("DEPRECATION")
+    private fun vibrateWhenRinging(): Boolean = runCatching {
+        Settings.System.getInt(appContext.contentResolver, Settings.System.VIBRATE_WHEN_RINGING, 0) != 0
+    }.getOrDefault(false)
 
     private fun readEnvironment(): RingEnvironment {
         val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
