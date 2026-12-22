@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.getScrollViewportLength
 import androidx.compose.ui.semantics.pageDown
+import androidx.compose.ui.semantics.pageLeft
+import androidx.compose.ui.semantics.pageRight
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.assertIsOff
@@ -324,5 +326,82 @@ class RemoteControlActionDispatchTest {
         } finally {
             registration.close()
         }
+    }
+
+    @Test
+    fun swipeHorizontalPageLeftRightPrimaryWithScrollByFallback() {
+        var pageRightClicks = 0
+        var pageLeftClicks = 0
+        var pageHandled = true
+        var captured: Pair<Float, Float>? = null
+        composeRule.setContent {
+            Column {
+                Box(
+                    Modifier
+                        .testTag("probe_hpage")
+                        .semantics {
+                            pageRight { pageRightClicks++; pageHandled }
+                            pageLeft { pageLeftClicks++; pageHandled }
+                            scrollBy { x, y ->
+                                captured = x to y
+                                true
+                            }
+                        },
+                )
+                Box(
+                    Modifier
+                        .testTag("probe_hscroll")
+                        .semantics { scrollBy { x, y -> captured = x to y; true } },
+                )
+                Text("plain", Modifier.testTag("probe_hplain"))
+            }
+        }
+        composeRule.waitForIdle()
+        val root = composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+
+        // finger left -> content forward -> PageRight primary, ScrollBy untouched.
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_hpage", "left"),
+        )
+        assertEquals(1, pageRightClicks)
+        assertEquals(0, pageLeftClicks)
+        assertTrue("ScrollBy consulted while PageRight present", captured == null)
+
+        // finger right -> content backward -> PageLeft primary.
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_hpage", "right"),
+        )
+        assertEquals(1, pageRightClicks)
+        assertEquals(1, pageLeftClicks)
+        assertTrue("ScrollBy consulted while PageLeft present", captured == null)
+
+        // False-returning page action -> ACTION_RETURNED_FALSE refusal, no fallback.
+        pageHandled = false
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.ACTION_RETURNED_FALSE,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_hpage", "left"),
+        )
+        assertEquals(2, pageRightClicks)
+        assertTrue("ScrollBy consulted on refusal", captured == null)
+
+        // Absent page actions fall back to ScrollBy capture, signs unchanged.
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_hscroll", "left"),
+        )
+        assertEquals(500f to 0f, captured)
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_hscroll", "right"),
+        )
+        assertEquals(-500f to 0f, captured)
+
+        // Node without any scroll action refuses horizontally.
+        assertEquals(
+            RemoteControlSemanticsExecutor.SwipeOutcome.NOT_SCROLLABLE,
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, "probe_hplain", "left"),
+        )
     }
 }

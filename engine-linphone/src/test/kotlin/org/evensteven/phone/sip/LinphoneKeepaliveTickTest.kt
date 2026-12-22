@@ -61,23 +61,27 @@ class LinphoneKeepaliveTickTest {
     }
 
     @Test
-    fun staleTransportReportsDeadOnlyWhileCoreBelievesRegistered() {
-        val dead = linphoneKeepaliveTickAction(
+    fun staleTransportOnlyProbesWithoutFailureEvidence() {
+        // #866: age alone is not proof of a broken flow (S20 false verdict
+        // after CPU sleep: elapsed age 65-75 s, socket never broke).
+        val stale = linphoneKeepaliveTickAction(
             lastSuccessfulTrafficMs = t0,
             nowMs = t0 + 60_000L,
             coreStateIsOk = true,
             deadAlreadyReported = false,
         )
-        assertTrue("dead verdict must also probe", dead.probe)
-        assertTrue("honest state required while core still says Ok", dead.reportDead)
+        assertTrue("stale age must (re)issue a probe", stale.probe)
+        assertFalse("no dead verdict from age alone", stale.reportDead)
 
         // Core already left Ok (Failed callback owned the transition):
         // the existing path publishes the failure; no duplicate.
         val coreFailed = linphoneKeepaliveTickAction(
             lastSuccessfulTrafficMs = t0,
             nowMs = t0 + 60_000L,
+            nowUptimeMs = 100_000L,
             coreStateIsOk = false,
             deadAlreadyReported = false,
+            probeInFlightUptimeMs = 50_000L,
         )
         assertTrue(coreFailed.probe)
         assertFalse(coreFailed.reportDead)
@@ -93,6 +97,37 @@ class LinphoneKeepaliveTickTest {
         )
         assertTrue("keep probing within the episode", again.probe)
         assertFalse("no duplicate honest-state publish", again.reportDead)
+    }
+
+    @Test
+    fun recoveryPendingSuppressesTheProbeButNotTheDeadVerdict() {
+        // One retry owner: while a recovery rung is queued it sends the
+        // REGISTER, so the tick must not double it...
+        val pending = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 60_000L,
+            nowUptimeMs = 100_000L,
+            coreStateIsOk = true,
+            deadAlreadyReported = false,
+            recoveryPending = true,
+            probeInFlightUptimeMs = 50_000L, // unanswered probe: explicit failure
+        )
+        assertFalse("no second REGISTER while recovery is queued", pending.probe)
+        // ...but the honest dead-transport publish still happens.
+        assertTrue(pending.reportDead)
+
+        // Once the rung fired (nothing queued), the tick probes again.
+        val fired = linphoneKeepaliveTickAction(
+            lastSuccessfulTrafficMs = t0,
+            nowMs = t0 + 60_000L,
+            nowUptimeMs = 100_000L,
+            coreStateIsOk = true,
+            deadAlreadyReported = true,
+            recoveryPending = false,
+            probeInFlightUptimeMs = 50_000L,
+        )
+        assertTrue(fired.probe)
+        assertFalse("episode already reported", fired.reportDead)
     }
 
     @Test

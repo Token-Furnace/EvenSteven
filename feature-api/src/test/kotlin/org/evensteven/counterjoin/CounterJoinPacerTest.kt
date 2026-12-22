@@ -366,19 +366,19 @@ class CounterJoinPacerTest {
 
     @Test
     fun defaultCompanionLimitsArePresentAndUsedByDefault() {
-        val expected = PacerLimits(10, 40, 120, 1000)
+        val expected = PacerLimits(20, 40, 120, 1000)
         assertEquals(expected, PacerLimits.defaultSender())
         assertEquals(expected, PacerLimits.defaultRecipient())
 
         val clock = FakeClock(0L)
         val pacer = CounterJoinPacer(clockMs = clock.supplier())
-        for (i in 1..10) assertAllowed(pacer.tryConsume("s", "r"))
+        for (i in 1..20) assertAllowed(pacer.tryConsume("s", "r"))
         assertRefused("pace.minute", pacer.tryConsume("s", "r"))
         val counts = pacer.windowCounts("s", "r")
-        assertEquals(10, counts["sender.minute"])
-        assertEquals(10, counts["sender.day"])
-        assertEquals(10, counts["recipient.minute"])
-        assertEquals(10, counts["recipient.day"])
+        assertEquals(20, counts["sender.minute"])
+        assertEquals(20, counts["sender.day"])
+        assertEquals(20, counts["recipient.minute"])
+        assertEquals(20, counts["recipient.day"])
     }
 
     @Test

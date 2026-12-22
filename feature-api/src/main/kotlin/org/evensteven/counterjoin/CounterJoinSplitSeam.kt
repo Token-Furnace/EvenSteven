@@ -21,4 +21,8 @@ sealed class Plan {
     data class Refused(val reason: String) : Plan()
 }
 
-data class Analysis(val sendsAsNPieces: Int?, val insteadOfMPieces: Int, val replacement: String?)
+data class Analysis(val sendsAsNPieces: Int?, val insteadOfMPieces: Int, val replacement: String?) {
+    /** Worth asking the user: the plain text leaves in fewer pieces than a sendable original. */
+    val savesPieces: Boolean
+        get() = replacement != null && sendsAsNPieces != null && sendsAsNPieces < insteadOfMPieces
+}

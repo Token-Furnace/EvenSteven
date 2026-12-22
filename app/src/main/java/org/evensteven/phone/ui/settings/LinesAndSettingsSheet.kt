@@ -61,6 +61,7 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -84,6 +85,7 @@ import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
 import org.evensteven.phone.service.shouldShowFsiExplainer
 import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
 
@@ -160,6 +162,9 @@ fun LinesAndSettingsSheet(
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
+    onSetCaptionsEnabled: (Boolean) -> Unit = {}, // #834 live captions toggle
+    onSetCaptionsEngine: (CaptionsEngine) -> Unit = {}, // #834 captions engine choice
+    onSetTranscriptTapEnabled: (Boolean) -> Unit = {}, // NPU-transcript spike toggle
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
     featureReadModelFlow: StateFlow<FeatureReadModel>,
@@ -219,18 +224,14 @@ fun LinesAndSettingsSheet(
         if (uri != null) {
             onPickCustomRingback(uri)
                 .onSuccess { name ->
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.custom_ringback_saved, name),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    val saved = context.getString(R.string.custom_ringback_saved, name)
+                    Toast.makeText(context, saved, Toast.LENGTH_SHORT).show()
+                    EvenStevenEvents.text(kind = "toast", text = saved)
                 }
                 .onFailure {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.custom_ringback_failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    val failed = context.getString(R.string.custom_ringback_failed)
+                    Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                    EvenStevenEvents.text(kind = "toast", text = failed)
                 }
         }
     }
@@ -389,10 +390,18 @@ fun LinesAndSettingsSheet(
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushUiDelegate.currentShareableEndpoint()))
                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
+                        EvenStevenEvents.text(
+                            kind = "toast",
+                            text = context.getString(R.string.push_endpoint_copied)
+                        )
                     },
                     onTestWakeClick = {
                         app.pushUiDelegate.handleIncomingPushWake()
                         Toast.makeText(context, R.string.push_test_triggered, Toast.LENGTH_SHORT).show()
+                        EvenStevenEvents.text(
+                            kind = "toast",
+                            text = context.getString(R.string.push_test_triggered)
+                        )
                     }
                 )
             }
@@ -544,7 +553,8 @@ fun LinesAndSettingsSheet(
                         customRingbackName = settings.customRingbackName,
                         autoStartSipOnBoot = settings.autoStartSipOnBoot,
                         nothingGlyphEnabled = settings.nothingGlyphEnabled,
-                        recordingConsentEnabled = settings.recordingConsentEnabled
+                        recordingConsentEnabled = settings.recordingConsentEnabled,
+                        transcriptTapEnabled = settings.transcriptTapEnabled
                     ),
                     onSetThemeMode = onSetThemeMode,
                     onSetDialpadSkin = onSetDialpadSkin,
@@ -562,6 +572,11 @@ fun LinesAndSettingsSheet(
                     onSetAutoStartSip = onSetAutoStartSip,
                     onSetGlyphEnabled = onSetGlyphEnabled,
                     onSetRecordingConsentEnabled = onSetRecordingConsentEnabled,
+                    captionsEnabled = settings.captionsEnabled,
+                    captionsEngine = settings.captionsEngine,
+                    onSetCaptionsEnabled = onSetCaptionsEnabled,
+                    onSetCaptionsEngine = onSetCaptionsEngine,
+                    onSetTranscriptTapEnabled = onSetTranscriptTapEnabled,
                     recordings = recordings,
                     onDeleteRecording = onDeleteRecording,
                     onShowFaq = { showFaq = true },
@@ -703,7 +718,9 @@ fun LinesAndSettingsSheet(
             onSave = { save ->
                 val prevDist = settings.pushDistributorPackage
                 if (save.mode == PushMode.UNIFIED_PUSH && prevDist.isNotBlank() && prevDist != save.selectedDistributor) {
-                    app.pushUiDelegate.unregisterUnifiedPushIfNeeded(prevDist)
+                    // Fault F1 fix: begin the switch; the old distributor is
+                    // retired only after register(new) -> endpoint -> test push.
+                    app.pushUiDelegate.beginDistributorSwitch(prevDist)
                 }
                 app.settingsRepository.setPushMode(save.mode)
                 if (save.mode == PushMode.UNIFIED_PUSH) {

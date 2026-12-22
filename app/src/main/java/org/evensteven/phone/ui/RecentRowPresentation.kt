@@ -170,27 +170,40 @@ fun recentTimeCountSuffix(count: Int?): String =
 fun recentsShowLineIndicator(sims: Int, enabledSips: Int): Boolean =
     sims + enabledSips > 1
 
-/** TalkBack direction word per row kind (#846); every kind stays distinct. */
-fun recentsDirectionWordRes(direction: CallDirection): Int = when (direction) {
-    CallDirection.INCOMING -> R.string.phase_incoming
-    CallDirection.OUTGOING -> R.string.history_outgoing
-    CallDirection.MISSED -> R.string.history_missed
-    CallDirection.REJECTED -> R.string.history_declined
-    CallDirection.BLOCKED -> R.string.history_blocked
-    CallDirection.ANSWERED_ELSEWHERE -> R.string.history_elsewhere
-    CallDirection.VOICEMAIL -> R.string.history_voicemail
-    CallDirection.UNKNOWN -> R.string.history_unknown
+/**
+ * Pure scroll decision for Recents (issue #837): when a new call is
+ * prepended to the list, scroll to top only if the user is already at the
+ * very top (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0).
+ * Scrolled-down users must never be yanked.
+ *
+ * @param previousNewestKey The uniqueKey of the previously-newest row, or null if the list was empty.
+ * @param newestKey The uniqueKey of the current newest row (logs.firstOrNull()?.uniqueKey), or null if the list is empty.
+ * @param firstVisibleItemIndex The current LazyListState.firstVisibleItemIndex.
+ * @param firstVisibleItemScrollOffset The current LazyListState.firstVisibleItemScrollOffset.
+ * @return true iff a new distinct row was added at the top AND the viewport is exactly at the top.
+ */
+fun recentsShouldScrollToTop(
+    previousNewestKey: String?,
+    newestKey: String?,
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int
+): Boolean {
+    return previousNewestKey != null &&
+           newestKey != null &&
+           newestKey != previousNewestKey &&
+           firstVisibleItemIndex == 0 &&
+           firstVisibleItemScrollOffset == 0
 }
+
+/**
+ * TalkBack direction word per row kind (#846); every kind stays distinct.
+ * De-resourced #20 slice 2: [CallDirection.labelKey] -> app resolver
+ * `callDirectionLabelRes`.
+ */
 
 /**
  * Result word for the card/row (#846): answered/missed/declined/blocked, null
  * only when the outcome is unknown. Failed rows wait for the #833 mapping
- * (step 2) and are omitted entirely, never invented.
+ * (step 2) and are omitted entirely, never invented. De-resourced #20 slice 2:
+ * [CallOutcome.labelKey] -> app resolver `callOutcomeLabelRes`.
  */
-fun recentsResultWordRes(outcome: CallOutcome): Int? = when (outcome) {
-    CallOutcome.ANSWERED -> R.string.recents_result_answered
-    CallOutcome.MISSED -> R.string.recents_result_missed
-    CallOutcome.REJECTED -> R.string.history_declined
-    CallOutcome.BLOCKED -> R.string.history_blocked
-    CallOutcome.UNKNOWN -> null
-}

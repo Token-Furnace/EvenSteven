@@ -18,7 +18,7 @@ package org.evensteven.counterjoin
  * - [begin] returns SendNext(1, 0): send piece 1 immediately, after your
  *   pacer budget check.
  * - [pieceDispatched] returns AwaitFinalAnswer: arm your unanswered timer
- *   with CounterJoinPaceConfig.unansweredTimeoutMs.
+ *   (CounterJoinSender's confirmTimeoutMs).
  * - A final SENT/DELIVERED answer of piece k < m is recorded and returns
  *   Idle; the wiring's spacing timer (CounterJoinPaceConfig.spacingMs) then
  *   fires [spacingElapsed], which returns SendNext(k+1, spacingMs) once S has

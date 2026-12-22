@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,13 +39,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipLineDescriptor
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.ui.isolateLtr
 
 /**
@@ -219,7 +222,7 @@ fun LinePickerDialog(
                                         text = stringResource(
                                             R.string.line_status_format,
                                             isolateLtr("${sip.username}@${sip.domain}"),
-                                            stringResource(sip.registrationState.labelRes)
+                                            stringResource(registrationStateLabelRes(sip.registrationState.labelKey))
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -260,9 +263,12 @@ internal data class StrictRouteErrorDisplay(
     @StringRes val confirmRes: Int
 )
 
-internal fun strictRouteErrorDisplay(message: String): StrictRouteErrorDisplay =
+internal fun strictRouteErrorDisplay(
+    message: String,
+    @StringRes titleRes: Int = R.string.route_error_title,
+): StrictRouteErrorDisplay =
     StrictRouteErrorDisplay(
-        titleRes = R.string.route_error_title,
+        titleRes = titleRes,
         message = message,
         confirmRes = R.string.close
     )
@@ -270,9 +276,17 @@ internal fun strictRouteErrorDisplay(message: String): StrictRouteErrorDisplay =
 @Composable
 fun StrictRouteErrorDialog(
     message: String,
+    @StringRes titleRes: Int = R.string.route_error_title,
     onDismiss: () -> Unit
 ) {
-    val display = strictRouteErrorDisplay(message)
+    val display = strictRouteErrorDisplay(message, titleRes)
+    // Issue #489: shown-text event for the route-error banner. Only the fixed,
+    // non-personal title is emitted - the message can embed a handle, account
+    // label, number or SIP input, so it never enters the debug stream.
+    val title = stringResource(display.titleRes)
+    LaunchedEffect(title) {
+        EvenStevenEvents.text(kind = "banner", text = "route_error: $title", screen = "main")
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {

@@ -141,7 +141,9 @@ data class PacerLimits(
     companion object {
         // Provisional defaults (spec gives no numbers; a measurement slice may
         // change them). Kept as constants so they are easy to adjust in one place.
-        private const val DEFAULT_PER_MINUTE = 10
+        // One text has up to 20 pieces and 5 s spacing puts about 12 of them in a
+        // minute: a smaller limit would always stop a long text halfway.
+        private const val DEFAULT_PER_MINUTE = 20
         private const val DEFAULT_PER_TEN_MINUTE = 40
         private const val DEFAULT_PER_HOUR = 120
         private const val DEFAULT_PER_DAY = 1000

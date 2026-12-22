@@ -341,6 +341,30 @@ class CounterJoinJoinerTest {
         assertEquals("out", (items[1] as JoinItem.Message).rowId)
     }
 
+    @Test
+    fun `outgoing row inside a gap over 120s does not keep the set open`() {
+        val rows = listOf(
+            row("1", "a (1/2)", 0),
+            row("out", "x (1/2)", 100_000, incoming = false),
+            row("2", "b (2/2)", 130_000),
+        )
+        assertEquals(listOf("1", "out", "2"), joinPresentation(rows).map { (it as JoinItem.Message).rowId })
+    }
+
+    @Test
+    fun `expired leftover piece does not swallow the same piece of a new text`() {
+        val rows = listOf(
+            row("old", "x (2/3)", 0),
+            row("n2", "b (2/3)", 600_000), // new text, arriving 2,1,3
+            row("n1", "a (1/3)", 600_100),
+            row("n3", "c (3/3)", 600_200),
+        )
+        val items = joinPresentation(rows)
+        assertEquals("old", (items[0] as JoinItem.Message).rowId)
+        assertEquals("abc", (items[1] as JoinItem.Joined).set.text)
+        assertEquals(2, items.size)
+    }
+
     // ---------- hand-typed lookalikes / false positives ----------
 
     @Test

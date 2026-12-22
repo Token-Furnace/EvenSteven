@@ -2012,7 +2012,7 @@
     },
     {
       "id": "counterjoin_offer_dialog",
-      "parent": "main_activity",
+      "parent": "messages_tab",
       "kind": "dialog",
       "role": "Dialog",
       "label": {
@@ -2022,7 +2022,6 @@
         "contentDescriptionText": null
       },
       "states": [
-        "offer_pending_once_per_message_key",
         "open",
         "dismissed_without_send"
       ],
@@ -2031,17 +2030,17 @@
         "dismiss replacement: send plain-characters replacement over SIP",
         "back/outside: dismiss without sending"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt (private OfferDialogUi)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1866",
-      "dataSource": "CjOfferDialogState(sendsAsNPieces, insteadOfMPieces, onChoose) built from CounterJoinOfferState.OfferDecision.Offer (coordinator.counterJoinOfferDecision), once per message key",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1849",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt:38",
+      "dataSource": "UnifiedCallCoordinator.counterJoinOffer (Analysis)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2028",
       "enginePaths": {
-        "baresip": "Dialog itself engine-neutral; the send after choose goes through UnifiedCallCoordinator.sendSipMessage gated by the engine SIP MESSAGE capability.",
-        "linphone": "Dialog itself engine-neutral; the send after choose goes through UnifiedCallCoordinator.sendSipMessage gated by the engine SIP MESSAGE capability.",
+        "baresip": "Compose UI and pure text analysis only.",
+        "linphone": "Compose UI and pure text analysis only.",
         "parity": "engine-neutral"
       },
-      "conditions": "Hosted when cjOfferDialog != null (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1848); set only for OfferDecision.Offer in the send paths (:1669/:1768). The pending send returns the CJ_OFFER_PENDING marker Failed result (:1686/:1789) so the chosen button performs the real send once; confirmButton choose(true) = Send original, dismissButton choose(false) = Send plain characters; AlertDialog back/outside onDismissRequest dismisses without sending (:1849).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1848"
+      "conditions": "Shown before a send on a plain SIP line when plain characters save pieces; dismissing sends nothing and keeps the draft.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt:38"
     },
     {
       "id": "counterjoin_offer_sends_as",
@@ -2055,21 +2054,20 @@
         "contentDescriptionText": null
       },
       "states": [
-        "always_visible_in_offer",
-        "two_format_args_n_then_m"
+        "always_visible_in_offer"
       ],
       "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1829",
-      "dataSource": "offer.sendsAsNPieces, offer.insteadOfMPieces from OfferDecision",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1621",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt:43",
+      "dataSource": "UnifiedCallCoordinator.counterJoinOffer (Analysis)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2028",
       "enginePaths": {
-        "baresip": "Static text.",
-        "linphone": "Static text.",
+        "baresip": "Compose UI and pure text analysis only.",
+        "linphone": "Compose UI and pure text analysis only.",
         "parity": "engine-neutral"
       },
-      "conditions": "AlertDialog text; format args sendsAsNPieces then insteadOfMPieces (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1827-1833); shown for every offer.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1829"
+      "conditions": "Shown before a send on a plain SIP line when plain characters save pieces; dismissing sends nothing and keeps the draft.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt:43"
     },
     {
       "id": "counterjoin_offer_original",
@@ -2083,23 +2081,22 @@
         "contentDescriptionText": null
       },
       "states": [
-        "always_enabled",
-        "choose_once_per_message_key"
+        "always_visible_in_offer"
       ],
       "actions": [
-        "tap: record ChosenOriginal (counterJoinOfferChoose(key, true)) then send the original body over SIP; send failure shows a Toast with the reason"
+        "tap: send the text as typed"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1886",
-      "dataSource": "CjOfferDialogState.onChoose(true) -> counterJoinOfferChoose(key, original = true) then sendSipMessage(accountId, target, body, displayName)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1670",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt:52",
+      "dataSource": "UnifiedCallCoordinator.counterJoinOffer (Analysis)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2028",
       "enginePaths": {
-        "baresip": "Send after choose goes through UnifiedCallCoordinator.sendSipMessage; engine capability gates the send.",
-        "linphone": "Send after choose goes through UnifiedCallCoordinator.sendSipMessage; engine capability gates the send.",
+        "baresip": "Compose UI and pure text analysis only.",
+        "linphone": "Compose UI and pure text analysis only.",
         "parity": "engine-neutral"
       },
-      "conditions": "confirmButton of the AlertDialog; testTag counterjoin_offer_original (:1887); label Text R.string.counterjoin_offer_original (:1889); failure Toast res.reason (:1682 / :1785).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1887"
+      "conditions": "Shown before a send on a plain SIP line when plain characters save pieces; dismissing sends nothing and keeps the draft.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt:52"
     },
     {
       "id": "counterjoin_offer_replacement",
@@ -2113,23 +2110,22 @@
         "contentDescriptionText": null
       },
       "states": [
-        "always_enabled",
-        "choose_once_per_message_key"
+        "always_visible_in_offer"
       ],
       "actions": [
-        "tap: record ChosenReplacement (counterJoinOfferChoose(key, false)) then send the plain-characters replacement body over SIP; send failure shows a Toast with the reason"
+        "tap: send the text with plain characters"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1894",
-      "dataSource": "CjOfferDialogState.onChoose(false) -> counterJoinOfferChoose(key, original = false) stores the replacement choice; sendSipMessage applies effectiveBody = chosen replacement",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1769",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt:58",
+      "dataSource": "UnifiedCallCoordinator.counterJoinOffer (Analysis)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2028",
       "enginePaths": {
-        "baresip": "Send after choose goes through UnifiedCallCoordinator.sendSipMessage with the replacement body; engine capability gates the send.",
-        "linphone": "Send after choose goes through UnifiedCallCoordinator.sendSipMessage with the replacement body; engine capability gates the send.",
+        "baresip": "Compose UI and pure text analysis only.",
+        "linphone": "Compose UI and pure text analysis only.",
         "parity": "engine-neutral"
       },
-      "conditions": "dismissButton of the AlertDialog; testTag counterjoin_offer_replacement (:1895); label Text R.string.counterjoin_offer_replacement (:1897); failure Toast res.reason (:1785).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1895"
+      "conditions": "Shown before a send on a plain SIP line when plain characters save pieces; dismissing sends nothing and keeps the draft.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt:58"
     },
     {
       "id": "counterjoin_too_many_parts",
@@ -2148,20 +2144,20 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1678",
-      "dataSource": "Counter-join engagement gate: seam != null && plan is Plan.Refused (over m=20 cap or other split refusal) before any send",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1676",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1912",
+      "dataSource": "Plan.Refused from the splitter, before any send",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1912",
       "enginePaths": {
         "baresip": "Split refusal is engine-neutral and pre-dispatch; it happens before any engine send.",
         "linphone": "Split refusal is engine-neutral and pre-dispatch; it happens before any engine send.",
         "parity": "engine-neutral"
       },
-      "conditions": "Produced in sendSipMessage pre-send gate (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1674-1678); the Failed reason flows SendOutcome.Failed into the composer sendError / new-message errorText and retry paths. String resource: 'Message too long to send in parts; shorten it'.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1678"
+      "conditions": "Failed send result, shown in the composer or the new-message dialog; nothing was sent.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1912"
     },
     {
       "id": "counterjoin_pacer_refused",
-      "parent": "messages_composer",
+      "parent": "messages_message_error_detail",
       "kind": "text",
       "role": "Text",
       "label": {
@@ -2176,16 +2172,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1684",
-      "dataSource": "CounterJoinPacer.tryConsume Refused before the run (pieces >= 2) and before every piece index > 0 mid-run",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1683",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2011",
+      "dataSource": "CounterJoinProgress.Failed with StopReason.PacerRefused",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2011",
       "enginePaths": {
         "baresip": "Pacer verdict is engine-neutral; it gates piece dispatch regardless of engine.",
         "linphone": "Pacer verdict is engine-neutral; it gates piece dispatch regardless of engine.",
         "parity": "engine-neutral"
       },
-      "conditions": "Produced pre-send at app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1683-1684 and mid-run at :3686-3690 (cjStopRun PacerRefused); Failed reason flows SendOutcome.Failed into composer sendError / new-message errorText and retry paths. String resource: 'Too many message parts sent recently; try again later'.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:3690",
+      "conditions": "Error detail of the single row of the long text, after the k of m count.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2011",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:3686-3690"
     },
     {
@@ -2206,16 +2202,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:3684",
-      "dataSource": "CjRun.kSent sent of run.pieces.size total when the run stopped",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:3761",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1991",
+      "dataSource": "CounterJoinProgress kSent and m",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1991",
       "enginePaths": {
         "baresip": "Stop reasons (PacerRefused/EngineRefused/sequencer Stopped) are engine-neutral gates; the text itself is static.",
         "linphone": "Stop reasons (PacerRefused/EngineRefused/sequencer Stopped) are engine-neutral gates; the text itself is static.",
         "parity": "engine-neutral"
       },
-      "conditions": "Produced as the stopped-run send failure at app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:3683-3684 (format args run.kSent then run.pieces.size) and as errorDetail for every unsent piece that has a message id FAILED status via cjStopRun :3761-3764 (pieces without a message id are skipped, :3763); also surfaces as composer sendError / new-message errorText through SendOutcome.Failed. String resource: '%1$d of %2$d sent'.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:3764"
+      "conditions": "Error detail of the single row of the long text: FAILED, or UNKNOWN when only the last piece is unanswered.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1991"
     }
   ]
 }

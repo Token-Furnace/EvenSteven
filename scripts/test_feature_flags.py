@@ -27,6 +27,7 @@ FLAGS = (
     ("FDROID_WITHOUT_AMR", "fdroidWithoutAmr", "fdroidWithoutAmr"),
     ("SMS_ROLE_PROOF", "smsRoleProof", "smsRoleProof"),
     ("WITHOUT_EMBEDDED_TAILSCALE", "withoutEmbeddedTailscale", "withoutEmbeddedTailscale"),
+    ("MLKIT_ENGINE", "mlkitEngine", "mlkitEngine"),
 )
 
 

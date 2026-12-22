@@ -5,7 +5,8 @@ Shared calling/messaging models live in the pure-JVM `:core-model` module
 AndroidX, Compose, app `R`, or SIP-engine types. Presentation labels,
 Android resources, and Compose annotations stay in the presentation layer
 (`:app`); enums moved here are de-resourced (no `@StringRes` label), with
-labels resolved app-side.
+labels resolved app-side (#20 slice 2: the enum carries a stable `labelKey`,
+the app resolver maps it to the string resource).
 
 Direction (consumers → `:core-model`):
 
@@ -22,9 +23,10 @@ engine/app-package absence, build shape, anti-resurrection of moved types
 in `app`'s model package, and persistence pins (storage-key prefixes/golden
 keys and persisted-enum entry order).
 
-What intentionally stays in `:app`: only the app-side label extensions
-in the model package (`SipAccount.kt`/`UnifiedCall.kt` remainders:
-`labelRes`/`nameRes` mappings to app `R` strings). The data shapes
+What intentionally stays in `:app`: the app-side label resolvers that map a
+de-resourced enum `labelKey` to the app `R` string (`model/LabelRes.kt`,
+#20 slice 2; the old `labelRes`/`nameRes` extensions moved de-resourced into
+their enum homes). The data shapes
 formerly there — `SipAccount`/`AccountStatus` (#375),
 `UnifiedCallInfo`/`SecondaryCallInfo`/`UnifiedCallState` (#369), the
 `CallIdentity` cluster (#382), `resolveCallerName` (#383) and the

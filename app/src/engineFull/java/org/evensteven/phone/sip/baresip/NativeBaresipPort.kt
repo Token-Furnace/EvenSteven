@@ -292,14 +292,14 @@ class NativeBaresipPort internal constructor(
         /**
          * Exact pinned build identity reported by the staged shim
          * (`nativeRevisionString`), set only on builder receipt
-         * (scripts/build-baresip.sh, build s1-baresip44-003): baresip
+         * (scripts/build-baresip.sh, build s1-baresip44-004): baresip
          * v4.14.0 + libre v4.14.0 + OpenSSL 3.5.0. The library itself is
          * staged into the build via its feature path (never committed to
          * the base payload); until staged, every operation fails closed
          * with ERROR_LIBRARY_UNAVAILABLE and this stays the claim ceiling.
          * -003 adds the per-call media-stats getter (#754 Defect A).
          */
-        val PINNED_REVISION: String? = "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-003"
+        val PINNED_REVISION: String? = "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-004"
 
         const val ERROR_LIBRARY_UNAVAILABLE = -4301
         const val ERROR_NOT_INITIALIZED = -4302

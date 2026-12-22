@@ -1026,6 +1026,11 @@ type sipRelayInstance struct {
 	cachedResolveAt       time.Time
 }
 
+// redactedLogKey returns the relay key with the SOCKS username field redacted
+// for logcat (issue #52 diagnostics scrubbing). Callback payloads keep the raw
+// key: the app layer matches relays by it and must never log it verbatim.
+func (s *sipRelayInstance) redactedLogKey() string { return redactSocksUsername(s.key) }
+
 const maxTrackedRouteDialogs = 64
 
 type dialogRouteEntry struct {
@@ -1858,7 +1863,7 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	tlsConn, err := dialSipRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
 	if err != nil {
 		if ctx.Err() == nil {
-			emitLog("SIP relay TLS handshake failed: " + s.key + ": " + err.Error())
+			emitLog("SIP relay TLS handshake failed: " + s.redactedLogKey() + ": " + err.Error())
 		}
 		return
 	}
@@ -1902,7 +1907,7 @@ func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 			_ = ln.Close()
 			return probeErr
 		}
-		emitLog("SIP relay probe dial failed (continuing lazy): " + s.key + ": " + probeErr.Error())
+		emitLog("SIP relay probe dial failed (continuing lazy): " + s.redactedLogKey() + ": " + probeErr.Error())
 	} else {
 		_ = probeConn.Close()
 	}
@@ -1964,7 +1969,7 @@ func (s *sipRelayInstance) dialSocksRemoteOnce(ctx context.Context) (net.Conn, e
 	var d net.Dialer
 	rawConn, err := d.DialContext(dialCtx, "tcp", s.socksProxy)
 	if err != nil {
-		emitLog("SIP relay SOCKS dial failed: " + s.key + ": " + err.Error())
+		emitLog("SIP relay SOCKS dial failed: " + s.redactedLogKey() + ": " + err.Error())
 		return nil, err
 	}
 	var proxyConn net.Conn = rawConn
@@ -1972,18 +1977,18 @@ func (s *sipRelayInstance) dialSocksRemoteOnce(ctx context.Context) (net.Conn, e
 		// Verify TLS to the SOCKS5 proxy BEFORE running RFC 1928/1929 handshake.
 		proxyConn, err = dialRemoteTLS(dialCtx, rawConn, s.socksProxyHost, s.tlsRootCAs)
 		if err != nil {
-			emitLog("SIP relay SOCKS TLS handshake failed: " + s.key + ": " + err.Error())
+			emitLog("SIP relay SOCKS TLS handshake failed: " + s.redactedLogKey() + ": " + err.Error())
 			return nil, err
 		}
 	}
 	if err := socks5Connect(dialCtx, proxyConn, s.remoteHost, s.remotePort, s.socksUser, s.socksPassword); err != nil {
-		emitLog("SIP relay SOCKS handshake failed: " + s.key + ": " + err.Error())
+		emitLog("SIP relay SOCKS handshake failed: " + s.redactedLogKey() + ": " + err.Error())
 		_ = proxyConn.Close()
 		return nil, err
 	}
 	tlsConn, err := dialSipRemoteTLS(dialCtx, proxyConn, s.remoteHost, s.tlsRootCAs)
 	if err != nil {
-		emitLog("SIP relay TLS handshake failed: " + s.key + ": " + err.Error())
+		emitLog("SIP relay TLS handshake failed: " + s.redactedLogKey() + ": " + err.Error())
 		return nil, err
 	}
 	return tlsConn, nil
@@ -2924,7 +2929,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 		if ep.Audio != nil && ep.Audio.Port > 0 {
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
 			if err != nil {
-				emitLog("SOCKS+TURN audio allocate FAILED for " + s.key + ": " + err.Error())
+				emitLog("SOCKS+TURN audio allocate FAILED for " + s.redactedLogKey() + ": " + err.Error())
 				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
@@ -2959,7 +2964,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 		if ep.Video != nil && ep.Video.Port > 0 {
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, true)
 			if err != nil {
-				emitLog("SOCKS+TURN video allocate FAILED for " + s.key + ": " + err.Error())
+				emitLog("SOCKS+TURN video allocate FAILED for " + s.redactedLogKey() + ": " + err.Error())
 				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
@@ -3054,7 +3059,7 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 	}
 	hiddenHeaders, blockToClient, blockToRemote, blockReason := s.hideInboundSocksRoutes(headers, newHeaders, meta, true)
 	if blockReason != "" {
-		emitLog(fmt.Sprintf("SOCKS+TURN relay blocked inbound %s for %s", blockReason, s.key))
+		emitLog(fmt.Sprintf("SOCKS+TURN relay blocked inbound %s for %s", blockReason, s.redactedLogKey()))
 		if len(blockToClient) > 0 && meta.callID != "" && !s.callEstablished(meta.callID) {
 			s.releaseCallMediaRelays(meta.callID)
 		}
@@ -3085,14 +3090,14 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 		if ep.Audio != nil && ep.Audio.Port > 0 && ep.Audio.IP != "" {
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
 			if err != nil {
-				emitLog("SOCKS+TURN inbound audio allocate FAILED for " + s.key + ": " + err.Error())
+				emitLog("SOCKS+TURN inbound audio allocate FAILED for " + s.redactedLogKey() + ": " + err.Error())
 				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
 			}
 			if err := s.bindTurnPairRemote(ctx, pair, ep.Audio.IP, ep.Audio.Port, ep.Audio.RtcpPort); err != nil {
-				emitLog("SOCKS+TURN audio bindPeer FAILED for " + s.key + ": " + err.Error())
+				emitLog("SOCKS+TURN audio bindPeer FAILED for " + s.redactedLogKey() + ": " + err.Error())
 				return failSetup("turn-bind-failed")
 			}
 			spec.Audio = &sdpMediaRewrite{
@@ -3107,14 +3112,14 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 		if ep.Video != nil && ep.Video.Port > 0 && ep.Video.IP != "" {
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, true)
 			if err != nil {
-				emitLog("SOCKS+TURN inbound video allocate FAILED for " + s.key + ": " + err.Error())
+				emitLog("SOCKS+TURN inbound video allocate FAILED for " + s.redactedLogKey() + ": " + err.Error())
 				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
 			}
 			if err := s.bindTurnPairRemote(ctx, pair, ep.Video.IP, ep.Video.Port, ep.Video.RtcpPort); err != nil {
-				emitLog("SOCKS+TURN video bindPeer FAILED for " + s.key + ": " + err.Error())
+				emitLog("SOCKS+TURN video bindPeer FAILED for " + s.redactedLogKey() + ": " + err.Error())
 				return failSetup("turn-bind-failed")
 			}
 			spec.Video = &sdpMediaRewrite{
@@ -3195,7 +3200,7 @@ func (s *sipRelayInstance) processInboundSocksSignalingSip(raw []byte) (toClient
 	}
 	hiddenHeaders, blockToClient, blockToRemote, blockReason := s.hideInboundSocksRoutes(headers, newHeaders, meta, false)
 	if blockReason != "" {
-		emitLog(fmt.Sprintf("SOCKS relay blocked inbound %s for %s", blockReason, s.key))
+		emitLog(fmt.Sprintf("SOCKS relay blocked inbound %s for %s", blockReason, s.redactedLogKey()))
 		return blockToClient, blockToRemote
 	}
 	if viaFlipped && meta.topViaBranch != "" {
@@ -3763,19 +3768,19 @@ func (s *sipRelayInstance) onTurnAllocationFailed(pair *mediaRelayPair, reason s
 				if pair.failed.Load() && !pair.isClosed() {
 					s.removePairIfPresent(pair)
 					pair.close()
-					emitLog("SOCKS+TURN media allocation failed for " + s.key + ": " + reason)
+					emitLog("SOCKS+TURN media allocation failed for " + s.redactedLogKey() + ": " + reason)
 					emitRelayMediaFailed(s.key, reason)
 				}
 			})
 			go s.retryFailedPair(pair, turnRetryEvery)
 		}
 		s.mu.Unlock()
-		emitLog("SOCKS+TURN media allocation lost (grace before failure) for " + s.key + ": " + reason)
+		emitLog("SOCKS+TURN media allocation lost (grace before failure) for " + s.redactedLogKey() + ": " + reason)
 		return
 	}
 	if s.removePairIfPresent(pair) {
 		pair.close()
-		emitLog("SOCKS+TURN media allocation failed for " + s.key + ": " + reason)
+		emitLog("SOCKS+TURN media allocation failed for " + s.redactedLogKey() + ": " + reason)
 		emitRelayMediaFailed(s.key, reason)
 	}
 }
@@ -3956,7 +3961,7 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 			if !s.hasEstablishedPair() {
 				failed = true
 			}
-			emitLog("SOCKS+TURN rebind redial failed for " + s.key + ": " + err.Error())
+			emitLog("SOCKS+TURN rebind redial failed for " + s.redactedLogKey() + ": " + err.Error())
 		}
 		sess.dialMu.Unlock()
 	}

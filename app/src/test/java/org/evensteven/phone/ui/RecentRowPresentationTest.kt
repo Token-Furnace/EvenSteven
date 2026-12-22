@@ -2,9 +2,12 @@ package org.evensteven.phone.ui
 
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.CallOutcome
+import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -210,24 +213,24 @@ class RecentRowPresentationTest {
 
     @Test
     fun directionWordsAreDistinctPerKind() {
-        val words = CallDirection.entries.associateWith { recentsDirectionWordRes(it) }
+        val words = CallDirection.entries.associateWith { callDirectionLabelRes(it.labelKey) }
         assertEquals(CallDirection.entries.size, words.values.distinct().size)
-        assertEquals(R.string.history_declined, recentsDirectionWordRes(CallDirection.REJECTED))
-        assertEquals(R.string.history_missed, recentsDirectionWordRes(CallDirection.MISSED))
+        assertEquals(R.string.history_declined, callDirectionLabelRes(CallDirection.REJECTED.labelKey))
+        assertEquals(R.string.history_missed, callDirectionLabelRes(CallDirection.MISSED.labelKey))
     }
 
     @Test
     fun resultWordAlwaysWhenOutcomeKnown() {
         assertEquals(
             R.string.recents_result_answered,
-            recentsResultWordRes(CallOutcome.ANSWERED)
+            callOutcomeLabelRes(CallOutcome.ANSWERED.labelKey)
         )
-        assertEquals(R.string.recents_result_missed, recentsResultWordRes(CallOutcome.MISSED))
-        assertEquals(R.string.history_declined, recentsResultWordRes(CallOutcome.REJECTED))
-        assertEquals(R.string.history_blocked, recentsResultWordRes(CallOutcome.BLOCKED))
+        assertEquals(R.string.recents_result_missed, callOutcomeLabelRes(CallOutcome.MISSED.labelKey))
+        assertEquals(R.string.history_declined, callOutcomeLabelRes(CallOutcome.REJECTED.labelKey))
+        assertEquals(R.string.history_blocked, callOutcomeLabelRes(CallOutcome.BLOCKED.labelKey))
         // Unknown outcome never invents a result; failed waits for #833 (step 2)
         // and is omitted entirely, never mapped to invented wording.
-        assertNull(recentsResultWordRes(CallOutcome.UNKNOWN))
+        assertNull(callOutcomeLabelRes(CallOutcome.UNKNOWN.labelKey))
     }
 
     @Test
@@ -245,6 +248,50 @@ class RecentRowPresentationTest {
         assertTrue(recentsShowLineIndicator(1, 1))
         assertTrue(recentsShowLineIndicator(2, 0))
         assertTrue(recentsShowLineIndicator(0, 2))
+    }
+
+    // ------------------------------------------------- scroll decision (#837)
+
+    @Test
+    fun scrollToTopDecision_prevNull_false() {
+        assertFalse(recentsShouldScrollToTop(null, "new_key", 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newestNull_false() {
+        assertFalse(recentsShouldScrollToTop("old_key", null, 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_sameKey_false() {
+        assertFalse(recentsShouldScrollToTop("same_key", "same_key", 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newKeyAtTop_true() {
+        assertTrue(recentsShouldScrollToTop("old_key", "new_key", 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newKeyScrolledDown_false() {
+        // User scrolled down (index >= 1)
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 1, 0))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 2, 0))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 5, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newKeyOffsetNonZero_false() {
+        // User scrolled by offset but still at first item
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 5))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 1))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 100))
+    }
+
+    @Test
+    fun scrollToTopDecision_emptyToNewKey_false() {
+        // Empty list to non-empty: previous is null
+        assertFalse(recentsShouldScrollToTop(null, "first_key", 0, 0))
     }
 
     @Test

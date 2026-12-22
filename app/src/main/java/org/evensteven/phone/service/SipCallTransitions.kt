@@ -12,6 +12,8 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.sip.AudioOnlyProviderPolicy
+import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
+import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.parseReasonHeader
@@ -471,6 +473,34 @@ object SipCallTransitions {
         )
     }
 
+    /**
+     * #831: whether a framework (Telecom echo) route report may skip the
+     * engine dispatch because the wanted route is already the CONFIRMED
+     * route and the platform communication device agrees with it.
+     * Every dispatch re-applies devices and can restart streams, and
+     * Telecom re-delivers the same CallAudioState repeatedly (ACTIVE,
+     * mute-only flips, mask changes), so an echo for a settled route
+     * must be a no-op. A dead Bluetooth comm device never counts as
+     * active ([BluetoothAudioRoutePolicy.commDeviceMatchesRoute] is
+     * false), so D1/D4 recovery keeps dispatching; an outstanding
+     * different request or a route no longer available never skips.
+     * Pure decision — the coordinator wires it only on the
+     * framework-echo path; user taps always dispatch.
+     */
+    fun shouldSkipFrameworkRouteDispatch(
+        current: UnifiedCallInfo?,
+        wanted: AudioRoute,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean {
+        if (current == null) return false
+        val confirmed = current.confirmedAudioRoute ?: return false
+        if (wanted != confirmed) return false
+        if (wanted !in current.availableRoutes) return false
+        val requested = current.requestedAudioRoute
+        if (requested != null && requested != wanted) return false
+        return BluetoothAudioRoutePolicy.commDeviceMatchesRoute(wanted, commDeviceIsBluetooth)
+    }
+
     data class VideoStateResult(
         val info: UnifiedCallInfo?,
         val wasVideo: Boolean,
@@ -723,7 +753,7 @@ object SipCallTransitions {
      * counts code points, so truncation can never leave a lone surrogate in
      * the text handed to Telecom.
      */
-    private fun boundedSipText(text: String): String {
+    public fun boundedSipText(text: String): String {
         val clean = UNSAFE_DISPLAY_CHARS.replace(text, " ").trim()
         if (clean.codePointCount(0, clean.length) <= MAX_REASON_TEXT) return clean
         return clean.substring(0, clean.offsetByCodePoints(0, MAX_REASON_TEXT))
@@ -998,6 +1028,117 @@ object SipCallTransitions {
         if (current.phase == CallPhase.ENDED || current.phase == CallPhase.DISCONNECTING) return null
         return current.copy(phase = CallPhase.DISCONNECTING, detailBadge = label)
     }
+
+    // #833 svc-e job 2: SIP no-final-response timeout honest class wiring.
+
+    /** Advice for retrying a call that ended without a final SIP response. */
+    enum class RetryAdvice { retryNow, retryLater, doNotRetry, unknown }
+
+    /** Who is honestly to blame for a no-final-response end. */
+    enum class Blame { network, farEnd, phone, app, none }
+
+    /**
+     * #833: honest class for an outgoing SIP call that ended with no final
+     * response (3xx-6xx) ever received app-side. Fields only: wording stays
+     * with the engine slice that owns verdict wording per mapping rows.
+     */
+    data class NoFinalResponseClass(
+        val classKey: String,
+        val lastProvisionalCodes: List<Int>,
+        val waitDurationMs: Long,
+        val retryAdvice: RetryAdvice,
+        val blame: Blame,
+        val provisionalOnly: Boolean = true,
+    )
+
+    /**
+     * #833: mapping pinned from the research rows (INTERIM DRAFT per lane
+     * ruling: wording templates PENDING-SHRI-RULING via #833 comment
+     * 7924075973 - plumbing stays, wording/retry copy finalized only after
+     * the ruling; classKey/enums here are contract keys, not user wording).
+     * Observations come from app-side callbacks only (180 Ringing / 183 early
+     * media); 100 Trying alone emits no callback, so absence is honest
+     * "no ringing/early-media observed". blame is never phone/app for these
+     * classes.
+     */
+    fun noFinalResponseClass(
+        lastProvisionalCodes: List<Int>,
+        waitDurationMs: Long,
+    ): NoFinalResponseClass {
+        val known = lastProvisionalCodes.filter { it == 180 || it == 183 }
+        if (known.size != lastProvisionalCodes.size) return fallbackClass(lastProvisionalCodes, waitDurationMs)
+        val ringing180 = 180 in lastProvisionalCodes
+        val earlyMedia183 = 183 in lastProvisionalCodes
+        val verdict = when {
+            earlyMedia183 -> ClassVerdict("noFinal-earlyMedia", RetryAdvice.retryLater, Blame.network)
+            ringing180 -> ClassVerdict("noFinal-180ringing", RetryAdvice.retryLater, Blame.farEnd)
+            else -> ClassVerdict("noFinal-100only", RetryAdvice.retryLater, Blame.network)
+        }
+        return NoFinalResponseClass(
+            classKey = verdict.classKey,
+            lastProvisionalCodes = lastProvisionalCodes,
+            waitDurationMs = waitDurationMs,
+            retryAdvice = verdict.retryAdvice,
+            blame = verdict.blame,
+        )
+    }
+
+    /** Fallback class covers every detected end (acceptance: never-empty). */
+    private fun fallbackClass(lastProvisionalCodes: List<Int>, waitDurationMs: Long): NoFinalResponseClass =
+        NoFinalResponseClass(
+            classKey = "noFinal-unknown",
+            lastProvisionalCodes = lastProvisionalCodes,
+            waitDurationMs = waitDurationMs,
+            retryAdvice = RetryAdvice.retryLater,
+            blame = Blame.network,
+        )
+
+    private data class ClassVerdict(val classKey: String, val retryAdvice: RetryAdvice, val blame: Blame)
+
+    /**
+     * #833 rule 3: honest provisional-only-end detection for an outgoing SIP
+     * call. True (a class fires) iff every suppression is absent; finals
+     * (3xx-6xx from the ended-reason text or an embedded Reason header cause)
+     * are excluded, so remote declines (603/480), busy (486/600) and a remote
+     * CANCEL->487 keep their existing #532 surfacing and are never reclassified.
+     */
+    fun isProvisionalOnlyEnd(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean,
+        mediaLostEnd: Boolean,
+    ): Boolean {
+        if (info == null) return false
+        if (info.transportType != CallTransportType.SIP || info.isIncoming) return false
+        if (info.connectedAtMs != 0L) return false
+        if (locallyEnded) return false
+        if (mediaLostEnd) return false
+        val end = SipEndReason.parse(reason)
+        val finalCode = end.code?.takeIf { it in 300..699 }
+            ?: parseReasonHeader(reason)?.cause?.takeIf { it in 300..699 }
+        if (finalCode != null) return false
+        return true
+    }
+
+    /**
+     * #833 item 5 bridge: merge the class fields into the coordinator failure
+     * slot's [CauseChain] (sip-api pure chain) as mapping-row vocabulary
+     * strings. Identity stays out (no peer address, account or call id);
+     * [endedAtMs] wall-clock only.
+     */
+    fun causeChainForNoFinalResponse(
+        klass: NoFinalResponseClass,
+        endedAtMs: Long,
+    ): CauseChain = CauseChain(
+        sipStatus = klass.lastProvisionalCodes.lastOrNull(),
+        provisionalOnly = true,
+        endedAtMs = endedAtMs,
+        classKey = klass.classKey,
+        lastProvisionalCodes = klass.lastProvisionalCodes,
+        waitDurationMs = klass.waitDurationMs,
+        retryAdvice = klass.retryAdvice.rowRetryAdvice(),
+        blame = klass.blame.rowBlame(),
+    )
 }
 
 // Top-level aliases for the nested result types (same underlying types).
@@ -1006,6 +1147,23 @@ typealias EndedLog = SipCallTransitions.EndedLog
 typealias VideoStateResult = SipCallTransitions.VideoStateResult
 typealias ToggleVideoResult = SipCallTransitions.ToggleVideoResult
 typealias VideoUpgradeResult = SipCallTransitions.VideoUpgradeResult
+
+/** #833 svc-e: mapping-row retryAdvice vocabulary for the timeout class enums (INTERIM DRAFT rows, PENDING-SHRI-RULING). */
+private fun SipCallTransitions.RetryAdvice.rowRetryAdvice(): String = when (this) {
+    SipCallTransitions.RetryAdvice.retryNow -> "retry-now"
+    SipCallTransitions.RetryAdvice.retryLater -> "retry-later"
+    SipCallTransitions.RetryAdvice.doNotRetry -> "do-not-retry"
+    SipCallTransitions.RetryAdvice.unknown -> "unknown"
+}
+
+/** #833 svc-e: mapping-row blame vocabulary for the timeout class enums. */
+private fun SipCallTransitions.Blame.rowBlame(): String = when (this) {
+    SipCallTransitions.Blame.network -> "network"
+    SipCallTransitions.Blame.farEnd -> "far-end"
+    SipCallTransitions.Blame.phone -> "phone"
+    SipCallTransitions.Blame.app -> "app"
+    SipCallTransitions.Blame.none -> "none"
+}
 
 /** Last-confirmed snapshot captured when a pending local hold request is minted. */
 data class HoldBaseline(val localHold: Boolean, val remoteHold: Boolean, val phase: CallPhase)

@@ -225,37 +225,17 @@ fun resolveDeleteMessageIds(id: String): List<String> =
  * stay stored; the join is a presentation of stored rows, reversible.
  */
 fun List<VoipMessage>.toJoinPresentedItems(): List<MessageItemUi> {
-    val items = joinPresentation(toJoinRows())
-    val occurrences = LinkedHashMap<String, MutableList<VoipMessage>>()
-    for (message in this) occurrences.getOrPut(message.id) { ArrayList() }.add(message)
-    val outputIds = ArrayList<String>(items.size)
-    val bubbles = ArrayList<MessageItemUi>(items.size)
-    for (item in items) {
-        when (item) {
-            is JoinItem.Message -> {
-                val row = occurrences[item.rowId]?.removeFirstOrNull()
-                    ?: firstById(this, item.rowId)
-                outputIds.add(item.rowId)
-                bubbles.add(row.toMessageItemUi(stableKey = "")) // stableKey fixed below
-            }
-            is JoinItem.Joined -> {
-                val set: JoinedSet = item.set
-                outputIds.add(joinBubbleId(set.pieceRowIds))
-                bubbles.add(joinedMessageItemUi(set, this))
-            }
-        }
+    val sets = joinPresentation(toJoinRows()).filterIsInstance<JoinItem.Joined>().map { it.set }
+    val setByFirstPiece = sets.associateBy { it.pieceRowIds.first() }
+    val otherPieces = sets.flatMapTo(HashSet()) { it.pieceRowIds.drop(1) }
+    // Bubbles keep the stored (insertion) order of #609: joinPresentation sorts
+    // by wall clock for its time window, which must not reorder the thread.
+    val bubbles = filter { it.id !in otherPieces }.map { row ->
+        setByFirstPiece[row.id]?.let { joinedMessageItemUi(it, this) } ?: row.toMessageItemUi(stableKey = "")
     }
-    val stableKeys = stableMessageKeys(outputIds)
-    for (i in bubbles.indices) bubbles[i] = bubbles[i].copy(stableKey = stableKeys[i])
-    return bubbles
+    val stableKeys = stableMessageKeys(bubbles.map { it.id })
+    return bubbles.mapIndexed { i, bubble -> bubble.copy(stableKey = stableKeys[i]) }
 }
-
-private fun firstById(rows: List<VoipMessage>, id: String): VoipMessage =
-    rows.firstOrNull { it.id == id } ?: VoipMessage(
-        id = id, threadKey = "", accountId = "", remoteAddress = "", remoteDisplayName = "",
-        body = "", direction = VoipMessageDirection.INCOMING, status = VoipMessageStatus.RECEIVED,
-        timestampMs = 0L,
-    )
 
 private fun joinedMessageItemUi(set: JoinedSet, rows: List<VoipMessage>): MessageItemUi {
     val firstPiece = rows.firstOrNull { it.id == set.pieceRowIds.firstOrNull() }

@@ -361,6 +361,11 @@ private fun EvenStevenMainScreen(
     ) { mutableStateOf(RecentsFilter.ALL) }
     var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
+    // #834: the exact Recents row that opened the contact card (kept even when
+    // a contact matched) and the row whose transcript sheet is open.
+    var detailsRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    var transcriptRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    val transcriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
     var selectedCallForCard by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
     // (activity recreation) must not silently drop the typed query (#9).
@@ -384,10 +389,6 @@ private fun EvenStevenMainScreen(
     // The draft text itself (MessagesTab threadState) is still lost; deferred.
     var activeMessageThreadKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showNewMessageDialog by remember { mutableStateOf(false) }
-    // Counter-join offer dialog: one offer at a time, shown once per message key.
-    // The dialog performs counterJoinOfferChoose then sendSipMessage (coordinator
-    // applies effectiveBody for a chosen replacement) when a button is tapped.
-    var cjOfferDialog by remember { mutableStateOf<CjOfferDialogState?>(null) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
     var screeningRoleAction by remember {
@@ -473,6 +474,9 @@ private fun EvenStevenMainScreen(
 
     fun selectContact(contact: DeviceContact?) {
         if (contact != null) refreshContactsPermission()
+        // #834: any card opened through this path starts without a pinned
+        // "this call" record; the Recents details path sets it right after.
+        detailsRecord = null
         contactDirectoryState.onContactSelected(contact)
         selectedContactForCard = contactDirectoryState.selectedContact
     }
@@ -980,7 +984,11 @@ private fun EvenStevenMainScreen(
                             .clickable {
                                 context.startActivity(
                                     Intent(context, InCallActivity::class.java).apply {
-                                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                        // #834 D3: InCallActivity lives in its own
+                                        // (excluded-from-Recents) task; NEW_TASK is
+                                        // what routes it there.
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            Intent.FLAG_ACTIVITY_SINGLE_TOP
                                     }
                                 )
                             }
@@ -1507,6 +1515,9 @@ private fun EvenStevenMainScreen(
             onSetAutoStartSip = { app.settingsRepository.setAutoStartSipOnBoot(it) },
             onSetGlyphEnabled = { app.settingsRepository.setNothingGlyphEnabled(it) },
             onSetRecordingConsentEnabled = { app.settingsRepository.setRecordingConsentEnabled(it) }, // #60
+            onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
+            onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
+            onSetTranscriptTapEnabled = { app.settingsRepository.setTranscriptTapEnabled(it) }, // spike toggle
             featureReadModelFlow = app.featureReadModel,
             onFeatureAction = { feature, action ->
                 // Issue #13: manager ops return via its serial executor; the
@@ -1549,7 +1560,25 @@ private fun EvenStevenMainScreen(
                     FavoriteContact(name = contact.name, number = contact.number)
                 )
             },
-            onDismiss = { selectContact(null) }
+            onDismiss = { selectContact(null) },
+            detailsRecord = detailsRecord,
+            transcriptCallIds = transcriptCallIds,
+            onViewTranscript = { rec ->
+                // One sheet at a time: close the contact card, then open the
+                // transcript viewer for the exact record.
+                selectContact(null)
+                transcriptRecord = rec
+            }
+        )
+    }
+
+    // #834: transcript viewer for one call (DESIGN-C 3.4); the repository read
+    // runs on Dispatchers.IO inside the sheet.
+    transcriptRecord?.let { rec ->
+        CallTranscriptSheet(
+            record = rec,
+            onDismiss = { transcriptRecord = null },
+            loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) }
         )
     }
 
@@ -1598,6 +1627,12 @@ private fun EvenStevenMainScreen(
                 app.callLogRepository.deleteCallRecord(rec)
                 selectedCallForCard = null
             },
+            onViewTranscript = if (rec.localDbId?.let { it in transcriptCallIds } == true) {
+                {
+                    selectedCallForCard = null
+                    transcriptRecord = rec
+                }
+            } else null,
             onDismiss = { selectedCallForCard = null }
         )
     }
@@ -1656,37 +1691,7 @@ private fun EvenStevenMainScreen(
                         }.start()
                         VoipMessageSendResult.Dispatched("carrier-pending", threadKey)
                     } else {
-                        // Counter-join: offer before send. Offer -> show the dialog
-                        // once per message key; the dialog counterJoinOfferChoose then
-                        // sendSipMessage (coordinator applies effectiveBody for a
-                        // chosen replacement). ChosenOriginal / ChosenReplacement / NoOffer
-                        // proceed to sendSipMessage immediately.
-                        val trimmed = body.trim()
-                        val decision = app.callCoordinator.counterJoinOfferDecision(accountId, target, trimmed)
-                        when (decision) {
-                            is org.evensteven.counterjoin.CounterJoinOfferState.OfferDecision.Offer -> {
-                                val key = app.callCoordinator.counterJoinOfferMessageKey(accountId, target, trimmed)
-                                cjOfferDialog = CjOfferDialogState(
-                                    sendsAsNPieces = decision.sendsAsNPieces,
-                                    insteadOfMPieces = decision.insteadOfMPieces,
-                                    onChoose = { original ->
-                                        app.callCoordinator.counterJoinOfferChoose(key, original)
-                                        cjOfferDialog = null
-                                        val res = app.callCoordinator.sendSipMessage(
-                                            accountId,
-                                            target,
-                                            body,
-                                            displayName
-                                        )
-                                        if (res is VoipMessageSendResult.Failed) {
-                                            Toast.makeText(context, res.reason, Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                )
-                                VoipMessageSendResult.Failed(CJ_OFFER_PENDING)
-                            }
-                            else -> app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
-                        }
+                        app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
                     }
                 },
                 onCallPeer = { accountId, target, displayName ->
@@ -1755,41 +1760,7 @@ private fun EvenStevenMainScreen(
                             .carrierThreadKey(subId, target),
                     )
                 } else {
-                    // Counter-join: offer before send. Offer -> show the dialog
-                    // once per message key; the dialog counterJoinOfferChoose then
-                    // sendSipMessage (coordinator applies effectiveBody for a
-                    // chosen replacement). ChosenOriginal / ChosenReplacement / NoOffer
-                    // proceed to sendSipMessage immediately.
-                    val trimmed = body.trim()
-                    val decision = app.callCoordinator.counterJoinOfferDecision(accountId, target, trimmed)
-                    when (decision) {
-                        is org.evensteven.counterjoin.CounterJoinOfferState.OfferDecision.Offer -> {
-                            val key = app.callCoordinator.counterJoinOfferMessageKey(accountId, target, trimmed)
-                            cjOfferDialog = CjOfferDialogState(
-                                sendsAsNPieces = decision.sendsAsNPieces,
-                                insteadOfMPieces = decision.insteadOfMPieces,
-                                onChoose = { original ->
-                                    app.callCoordinator.counterJoinOfferChoose(key, original)
-                                    cjOfferDialog = null
-                                    val res = app.callCoordinator.sendSipMessage(accountId, target, body)
-                                    if (res is VoipMessageSendResult.Dispatched) {
-                                        showNewMessageDialog = false
-                                        applyNav(
-                                            snapshotNav().openMessageThread(
-                                                res.threadKey.ifBlank {
-                                                    VoipMessageRepository.threadKeyOf(accountId, target)
-                                                }
-                                            )
-                                        )
-                                    } else if (res is VoipMessageSendResult.Failed) {
-                                        Toast.makeText(context, res.reason, Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                            )
-                            VoipMessageSendResult.Failed(CJ_OFFER_PENDING)
-                        }
-                        else -> app.callCoordinator.sendSipMessage(accountId, target, body)
-                    }
+                    app.callCoordinator.sendSipMessage(accountId, target, body)
                 }
                 if (result is VoipMessageSendResult.Dispatched) {
                     applyNav(
@@ -1839,64 +1810,15 @@ private fun EvenStevenMainScreen(
         )
     }
 
-    if (shellPlan.showStrictError) strictError?.let { errorMsg ->
+    if (shellPlan.showStrictError) strictError?.let { err ->
         StrictRouteErrorDialog(
-            message = errorMsg,
+            message = err.message,
+            titleRes = err.titleRes,
             onDismiss = { app.callCoordinator.consumeStrictError() }
         )
-    }
-    cjOfferDialog?.let { offer ->
-        OfferDialogUi(offer = offer, onDismissRequest = { cjOfferDialog = null })
     }
 }
 
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-/** Marker result reason: a counter-join offer dialog is pending; the dialog performs the send. */
-private const val CJ_OFFER_PENDING = "counterjoin-offer-pending"
-
-private data class CjOfferDialogState(
-    val sendsAsNPieces: Int,
-    val insteadOfMPieces: Int,
-    val onChoose: (Boolean) -> Unit,
-)
-
-@Composable
-private fun OfferDialogUi(
-    offer: CjOfferDialogState,
-    onDismissRequest: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        title = {
-            Text(stringResource(R.string.counterjoin_offer_title))
-        },
-        text = {
-            Text(
-                text = stringResource(
-                    R.string.counterjoin_offer_sends_as,
-                    offer.sendsAsNPieces,
-                    offer.insteadOfMPieces
-                )
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { offer.onChoose(true) },
-                modifier = Modifier.testTag("counterjoin_offer_original"),
-            ) {
-                Text(stringResource(R.string.counterjoin_offer_original))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = { offer.onChoose(false) },
-                modifier = Modifier.testTag("counterjoin_offer_replacement"),
-            ) {
-                Text(stringResource(R.string.counterjoin_offer_replacement))
-            }
-        },
-    )
-}
 

@@ -62,6 +62,9 @@ import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.model.callDirectionLabelRes
+import org.evensteven.phone.model.callOutcomeLabelRes
+import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.ui.contacts.ContactActionMapping
 import org.evensteven.phone.ui.contacts.ContactEditAction
 import java.text.SimpleDateFormat
@@ -82,13 +85,15 @@ fun RecentsCallCardSheet(
     onStar: () -> Unit,
     onBlock: (String) -> Unit,
     onDelete: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // #834: opens the stored transcript of this call; null when the call has none.
+    onViewTranscript: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dateTimeFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
-    val directionWord = stringResource(recentsDirectionWordRes(record.direction))
-    val resultWordRes = recentsResultWordRes(record.outcome)
+    val directionWord = stringResource(callDirectionLabelRes(record.direction.labelKey))
+    val resultWordRes = callOutcomeLabelRes(record.outcome.labelKey)
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
     val existingContact = (contactMatch as? ContactMatch.Unique)?.contact
     val contactName = existingContact?.name?.takeIf { it.isNotBlank() && it != record.remoteName }
@@ -258,6 +263,17 @@ fun RecentsCallCardSheet(
             }
 
             Spacer(Modifier.height(12.dp))
+            // #834: transcript entry point kept when the Recents row tap was
+            // replaced by the single-press call card (#846).
+            onViewTranscript?.let { viewTranscript ->
+                FilledTonalButton(
+                    onClick = viewTranscript,
+                    modifier = Modifier.fillMaxWidth().testTag("recents_call_card_transcript")
+                ) {
+                    Text(stringResource(R.string.transcript_view_action))
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             OutlinedButton(
                 onClick = { onBlock(record.remoteNumber) },
                 modifier = Modifier.fillMaxWidth().testTag("recents_call_card_block")

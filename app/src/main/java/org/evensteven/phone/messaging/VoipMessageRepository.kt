@@ -173,6 +173,16 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         return update.status to update.errorDetail
     }
 
+    /** #747: progress or outcome of a long text sent as pieces; a settled row never changes. */
+    fun updatePiecesProgress(rowId: String, status: VoipMessageStatus, errorDetail: String) {
+        val changed = synchronized(statusLock) {
+            val next = getMessage(rowId)?.let { SipMessageOutcomePolicy.decidePieces(it.status, status, errorDetail) }
+            if (next != null) writeStatusLocked(rowId, next.status, next.errorDetail)
+            next != null
+        }
+        if (changed) refreshConversations()
+    }
+
     /** Row write; the caller holds [statusLock]. */
     private fun writeStatusLocked(messageId: String, status: VoipMessageStatus, errorDetail: String) {
         val values = ContentValues().apply {
@@ -197,9 +207,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      */
     private fun reconcileInterruptedSipSends() {
         val db = dbHelper.writableDatabase
-        val interrupted = mutableListOf<Pair<String, VoipMessageStatus>>()
+        val interrupted = mutableListOf<Triple<String, VoipMessageStatus, String>>()
         db.rawQuery(
-            "SELECT id, status FROM $TABLE_MESSAGES WHERE transport = ? AND status IN (?, ?)",
+            "SELECT id, status, error_detail FROM $TABLE_MESSAGES WHERE transport = ? AND status IN (?, ?)",
             arrayOf(
                 VoipMessageTransport.SIP_SIMPLE.name,
                 VoipMessageStatus.QUEUED.name,
@@ -209,14 +219,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             while (cursor.moveToNext()) {
                 val status = runCatching { VoipMessageStatus.valueOf(cursor.getString(1)) }
                     .getOrNull()
-                if (status != null) interrupted += cursor.getString(0) to status
+                if (status != null) interrupted += Triple(cursor.getString(0), status, cursor.getString(2).orEmpty())
             }
         }
-        for ((id, status) in interrupted) {
-            val update = SipMessageOutcomePolicy.decide(
-                status,
-                SipMessageOutcomePolicy.Outcome.NotConfirmed
-            ) ?: continue
+        // Same rule as Outcome.NotConfirmed; only a long text with pieces that
+        // never left is FAILED (#747).
+        for ((id, status, detail) in interrupted) {
+            val update = SipMessageOutcomePolicy.afterRestart(id, status, detail) ?: continue
             val values = ContentValues().apply {
                 put("status", update.status.name)
                 put("error_detail", update.errorDetail)
@@ -224,7 +233,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(id))
         }
         if (interrupted.isNotEmpty()) {
-            Log.w(TAG, "reconciled interrupted SIP sends count=${interrupted.size} to ${VoipMessageStatus.UNKNOWN.name}")
+            Log.w(TAG, "reconciled interrupted SIP sends count=${interrupted.size} ")
         }
     }
 
@@ -278,11 +287,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             args,
             null,
             null,
-            // #609: wall ties and cap boundaries need an explicit insert-order
-            // tiebreak; rowid is persisted at insert and stable per id (a
-            // same-id redelivery updates the row in place, see insertOrReplace),
-            // so DESC display keeps newest inserted first among equal timestamps.
-            "timestamp_ms DESC, rowid DESC",
+            // #609: rowid is the PRIMARY display key (insertion order, persisted
+            // at insert and stable per id; a same-id redelivery updates the row
+            // in place, see insertOrReplace). timestamp_ms is wall-clock and
+            // display-only: a backward wall-clock jump must never reorder a
+            // thread, so ordering is by rowid DESC, never timestamp_ms DESC.
+            "rowid DESC",
             limit.toString()
         ).use { c ->
             val names = c.columnNames
@@ -375,7 +385,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SELECT thread_key, MAX(rowid) AS max_rowid
                 FROM $TABLE_MESSAGES
                 GROUP BY thread_key
-            ) latest ON m.rowid = latest.max_rowid
+            ) latest ON m.thread_key = latest.thread_key AND m.rowid = latest.max_rowid
+            -- #609: preview row = latest INSERTED per thread (highest rowid),
+            -- wall timestamp is display-only; a backward wall-clock jump must
+            -- not make an older-stamped row win the preview. Conversation
+            -- ordering is newest inserted first by preview row's rowid.
+            GROUP BY m.thread_key
             ORDER BY m.rowid DESC
         """.trimIndent()
 
@@ -549,6 +564,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             // Existing installs get it lazily on the write path instead
             // of via a version bump (see assignMergedConversationSeqs).
             db.execSQL(CONVERSATION_SEQ_SCHEMA)
+            // #609: rowid-primary ordering (queryMessages / refreshConversations)
+            // is served by (thread_key, rowid); wall ts index kept for any
+            // wall-filtered queries. IF NOT EXISTS, no schema change, so
+            // DB_VERSION is unchanged (onUpgrade stays a no-op).
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_voip_msg_thread_rowid ON $TABLE_MESSAGES(thread_key, rowid)")
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {

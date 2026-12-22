@@ -37,9 +37,11 @@ import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 
 /**
  * Wiring layer for the Messages tab.
@@ -51,9 +53,6 @@ import org.evensteven.phone.model.labelRes
  * (MessagesThreadList / MessagesConversation / MessagesComposer /
  * MessagesNewMessageDialog), which take only pure UI models and callbacks.
  */
-
-/** Marker result reason: a counter-join offer dialog is pending; the dialog performs the send. */
-private const val CJ_OFFER_PENDING = "counterjoin-offer-pending"
 
 @Composable
 fun MessagesTab(
@@ -99,6 +98,7 @@ fun MessageThreadSheet(
 ) {
     val context = LocalContext.current
     val app = org.evensteven.phone.EvenStevenApp.instance
+    val withCounterJoinOffer = rememberCounterJoinOffer(app)
     val pictureRevision by app.providerMessages.pictureRevision.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
@@ -150,7 +150,7 @@ fun MessageThreadSheet(
     val offlineBanner = stringResource(
         R.string.route_err_sip_offline,
         account?.effectiveLabel ?: "SIP",
-        stringResource(regState.labelRes)
+        stringResource(registrationStateLabelRes(regState.labelKey))
     )
 
     ModalBottomSheet(
@@ -209,24 +209,20 @@ fun MessageThreadSheet(
                         app.providerMessages.retry(item.id)
                         return@retry
                     }
-                    // Counter-join: retry whole group via the coordinator before
-                    // falling back to the single-piece delete/send path. If the
-                    // coordinator starts a group resend (or refuses because it
-                    // cannot), never single-piece this row.
-                    val resent = app.callCoordinator.counterJoinResendWhole(item.id)
-                    if (resent) return@retry
                     if (isCarrier) {
                         // The new attempt replaces the failed bubble.
                         if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
-                    } else {
-                        onDeleteMessage(item.id)
                     }
+                    // #747: the row of a long text holds the whole text, so a
+                    // retry always resends all pieces, never one of them.
                     val res = onSend(
                         conversation.accountId,
                         conversation.remoteAddress,
                         item.body,
                         conversation.remoteDisplayName
                     )
+                    // A refused retry keeps the failed bubble and its text.
+                    if (!isCarrier && res is VoipMessageSendResult.Dispatched) onDeleteMessage(item.id)
                     threadState = reduceThreadUiState(
                         threadState,
                         ThreadUiEvent.SendOutcomeReceived(
@@ -254,11 +250,9 @@ fun MessageThreadSheet(
                                 if (sent) {
                                     threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
                                 } else {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.messages_mms_picture_not_sent),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                    Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = notSent)
                                 }
                             }
                         }.start()
@@ -318,15 +312,13 @@ fun MessageThreadSheet(
                 onSend = {
                     val text = effectiveState.draftForSendOrNull()
                     if (text != null) {
-                        val res = onSend(
-                            conversation.accountId,
-                            conversation.remoteAddress,
-                            text,
-                            conversation.remoteDisplayName
-                        )
-                        // A counter-join offer dialog was shown for this message key;
-                        // the dialog performs the actual send once the user chooses.
-                        if (!(res is VoipMessageSendResult.Failed && res.reason == CJ_OFFER_PENDING)) {
+                        withCounterJoinOffer(conversation.accountId, conversation.remoteAddress, text) { chosen ->
+                            val res = onSend(
+                                conversation.accountId,
+                                conversation.remoteAddress,
+                                chosen,
+                                conversation.remoteDisplayName
+                            )
                             threadState = reduceThreadUiState(
                                 threadState,
                                 ThreadUiEvent.SendOutcomeReceived(
@@ -349,11 +341,9 @@ fun MessageThreadSheet(
             onCopy = { item ->
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", item.body))
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.messages_copied),
-                    Toast.LENGTH_SHORT
-                ).show()
+                val copied = context.getString(R.string.messages_copied)
+                Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                EvenStevenEvents.text(kind = "toast", text = copied)
                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.ActionDismissed)
             },
             onDelete = { item ->
@@ -376,6 +366,7 @@ fun NewSipMessageDialog(
     onSend: (accountId: String, target: String, body: String) -> VoipMessageSendResult,
     onDismiss: () -> Unit
 ) {
+    val withCounterJoinOffer = rememberCounterJoinOffer(org.evensteven.phone.EvenStevenApp.instance)
     val defaultId = remember(sipAccounts, sipStatuses) { defaultAccountId(sipAccounts, sipStatuses) }
 
     var uiState by remember {
@@ -418,7 +409,7 @@ fun NewSipMessageDialog(
     val offlineWarning = stringResource(
         R.string.route_err_sip_offline,
         selectedLabel,
-        stringResource(selectedRegState.labelRes)
+        stringResource(registrationStateLabelRes(selectedRegState.labelKey))
     )
 
     NewMessageDialogUi(
@@ -431,14 +422,12 @@ fun NewSipMessageDialog(
         onSendClick = {
             val payload = effectiveState.sendPayloadOrNull()
             if (payload != null) {
-                when (val res = onSend(payload.accountId, payload.target, payload.body)) {
-                    is VoipMessageSendResult.Dispatched -> onDismiss()
-                    is VoipMessageSendResult.Failed ->
-                        // A counter-join offer dialog was shown for this message key;
-                        // the dialog performs the actual send once the user chooses.
-                        if (res.reason != CJ_OFFER_PENDING) {
+                withCounterJoinOffer(payload.accountId, payload.target, payload.body) { chosen ->
+                    when (val res = onSend(payload.accountId, payload.target, chosen)) {
+                        is VoipMessageSendResult.Dispatched -> onDismiss()
+                        is VoipMessageSendResult.Failed ->
                             uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
-                        }
+                    }
                 }
             }
         },

@@ -387,4 +387,17 @@ class JoinReceiveWiringTest {
         assertEquals(listOf(1100L, 1300L, 1500L), items.subList(2, 5).map { it.timestampMs })
         assertEquals(listOf("f1", "f2", "f3"), items.subList(2, 5).map { it.id })
     }
+
+    @Test
+    fun joinPresentationKeepsStoredOrderWhenTheClockJumpedBack() {
+        // #609: stored order is the display order; the wall clock is not.
+        val rows = listOf(
+            msg("m1", "before", 900_000),
+            msg("p1", "a (1/2)", 500_000),
+            msg("p2", "b (2/2)", 500_100),
+            msg("m2", "after", 400_000),
+        )
+        val items = rows.toJoinPresentedItems()
+        assertEquals(listOf("before", "ab", "after"), items.map { it.body })
+    }
 }

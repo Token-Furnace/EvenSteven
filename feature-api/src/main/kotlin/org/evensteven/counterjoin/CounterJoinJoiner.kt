@@ -175,6 +175,17 @@ fun joinPresentation(rows: List<JoinRow>): List<JoinItem> {
             continue
         }
 
+        // Expiry first: a stale leftover must not swallow piece n of a new text.
+        if (row.timestampMs - current.lastArrivalMs > JOIN_WINDOW_MS) {
+            // Window violated between consecutive arrivals: close unjoined,
+            // then treat this arrival as a first piece of a new set.
+            open[key] = OpenSet(
+                pieces = linkedMapOf(parsed.counter.n to JoinPiece(row, parsed.payload)),
+                lastArrivalMs = row.timestampMs,
+            )
+            continue
+        }
+
         if (current.pieces.containsKey(parsed.counter.n)) {
             if (parsed.counter.n == 1) {
                 // Piece 1 while the open set already has piece 1: this is a
@@ -195,16 +206,6 @@ fun joinPresentation(rows: List<JoinRow>): List<JoinItem> {
                 // stays an individual bubble and does not seed a new set.
                 open.remove(key)
             }
-            continue
-        }
-
-        if (row.timestampMs - current.lastArrivalMs > JOIN_WINDOW_MS) {
-            // Window violated between consecutive arrivals: close unjoined,
-            // then treat this arrival as a first piece of a new set.
-            open[key] = OpenSet(
-                pieces = linkedMapOf(parsed.counter.n to JoinPiece(row, parsed.payload)),
-                lastArrivalMs = row.timestampMs,
-            )
             continue
         }
 

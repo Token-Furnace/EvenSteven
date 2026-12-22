@@ -11,7 +11,4 @@ package org.evensteven.counterjoin
 object CounterJoinPaceConfig {
     /** Spacing S in ms between final answer of piece k and send of piece k+1. Provisional: 5 s. */
     var spacingMs: Long = 5_000
-
-    /** A dispatched piece with no final answer within this window is unanswered -> stop. Provisional. */
-    var unansweredTimeoutMs: Long = 60_000
 }
