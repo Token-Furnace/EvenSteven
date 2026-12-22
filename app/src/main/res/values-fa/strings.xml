@@ -285,6 +285,7 @@
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
     <string name="msg_err_too_large">برای ارسال از این خط بیش از حد طولانی یا بزرگ است</string>
     <string name="msg_err_store_unavailable">پیام ارسال نشد: حافظه پیام‌ها در دسترس نیست</string>
+    <string name="msg_not_saved">ذخیره نشد: حافظه پیام‌ها در دسترس نیست</string>
     <string name="msgserver_title">تصویرها و پیام‌های بلند</string>
     <string name="msgserver_off">خاموش: این خط فقط پیام‌های کوتاه می‌گیرد</string>
     <string name="msgserver_on">روشن، از طریق %1$s</string>

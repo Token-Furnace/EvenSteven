@@ -3949,7 +3949,11 @@ class UnifiedCallCoordinator(
             transport = VoipMessageTransport.SIP_SIMPLE,
             externalId = messageId
         ) ?: return
-        announceIncomingMessage(saved)
+        // This text exists nowhere else, so the notification must say that it was not kept.
+        val stored = voipMessageRepository.isWritable
+        announceIncomingMessage(
+            if (stored) saved else saved.copy(body = saved.body + "\n" + appContext.getString(R.string.msg_not_saved)),
+        )
     }
 
     /** Notification, or "read" when its thread is on screen; the same for SIP and provider messages. */

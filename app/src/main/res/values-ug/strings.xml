@@ -285,6 +285,7 @@
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
     <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
     <string name="msg_err_store_unavailable">ئۇچۇر يوللانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
+    <string name="msg_not_saved">ساقلانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
     <string name="msgserver_title">رەسىم ۋە ئۇزۇن ئۇچۇرلار</string>
     <string name="msgserver_off">تاقاق: بۇ لىنىيە پەقەت قىسقا ئۇچۇر تاپشۇرۇۋالىدۇ</string>
     <string name="msgserver_on">ئوچۇق، %1$s ئارقىلىق</string>

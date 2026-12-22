@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.eventlog.messages.ConversationSeqRow
+import org.evensteven.phone.eventlog.messages.LegacyMessagesImport
 import org.evensteven.phone.eventlog.messages.VoipMessageDao
 import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
 import org.evensteven.phone.eventlog.messages.VoipMessagesKeyManager
@@ -44,10 +45,9 @@ enum class VoipMessageStoreState {
  * the database is set aside (quarantine), never silently reset: reads return
  * empty, writes are refused with a category log, and [storeState] reports it.
  *
- * No backwards compatibility (Steve's #851 decision): the legacy plaintext
- * database and its media files are deleted on the first successful open, never
- * read or imported. Provider cursor preferences are kept (no content; they
- * stop the provider from re-importing old history into the empty store).
+ * An update imports the old plaintext database once ([LegacyMessagesImport],
+ * Steve's #851 decision of 22 December 2026). Pictures and provider cursors
+ * stay as they are, because message ids do not change.
  */
 class VoipMessageRepository(context: Context) : VoipMessageStore {
 
@@ -88,6 +88,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     init {
         openStore()
+        importLegacyStore()
         try {
             reconcileInterruptedSipSends()
             refreshConversations()
@@ -96,7 +97,36 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             // Application.onCreate: refuse the store instead of crashing every launch.
             disable(e)
         }
-        if (dao != null) LegacyVoipStoreCleanup.wipeIfPresent(appContext)
+    }
+
+    /**
+     * Brings the texts of the old plaintext database over, then removes that file.
+     * It is removed only after the encrypted store was closed, opened again with the
+     * stored key and compared. After any failure the old file stays, this store works
+     * without the old texts, and the next start tries again.
+     */
+    private fun importLegacyStore() {
+        val store = database ?: return
+        val old = LegacyMessagesImport.oldFile(appContext)
+        try {
+            LegacyMessagesImport.removeRetired(old)
+            if (!old.exists()) {
+                keyManager.markLegacySettled()
+                return
+            }
+            LegacyMessagesImport.copy(old, store, append = keyManager.isLegacySettled)
+            store.close()
+            database = null
+            dao = null
+            openStore()
+            val reopened = checkNotNull(database) { "store did not reopen" }
+            LegacyMessagesImport.verify(old, reopened)
+            keyManager.markLegacySettled()
+            check(LegacyMessagesImport.retire(old)) { "old database could not be renamed" }
+            Log.i(TAG, "old message store imported")
+        } catch (e: Exception) {
+            Log.w(TAG, "old message store kept, import retries at next start type=${e.javaClass.simpleName}")
+        }
     }
 
     /**
@@ -111,6 +141,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         )
         when (result) {
             is MessagesOpenResult.Ready -> {
+                keyManager.markOpened()
                 database = result.database
                 dao = result.database.voipMessageDao()
             }
@@ -153,8 +184,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /**
-     * Explicit destructive reset of a quarantined store: drops the set-aside
-     * copies and the old key, starts a fresh empty database. Only an explicit
+     * Explicit reset of a quarantined store: starts a fresh empty database and
+     * keeps the set-aside copies with their key under a new name. Only an explicit
      * user action may call this (not wired to UI in this PR).
      */
     fun resetQuarantined() {
@@ -167,7 +198,16 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             database = null
             dao = null
             pendingStatusUpdates.clear()
-            keyManager.reset()
+            try {
+                keyManager.reset()
+            } catch (e: Exception) {
+                Log.w(TAG, "message store reset failed type=${e.javaClass.simpleName}")
+                return
+            }
+            // The new store is empty: let the providers send what they still have.
+            providerPrefs.edit().apply {
+                providerPrefs.all.keys.filter { it.startsWith("cursor:") || it.startsWith("history:") }.forEach(::remove)
+            }.apply()
             _storeState.value = VoipMessageStoreState.OK
             openStore()
             reconcileInterruptedSipSends()

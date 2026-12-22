@@ -293,6 +293,7 @@
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
     <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
     <string name="msg_err_store_unavailable">Повідомлення не надіслано: сховище повідомлень недоступне</string>
+    <string name="msg_not_saved">Не збережено: сховище повідомлень недоступне</string>
     <string name="msgserver_title">Зображення та довгі повідомлення</string>
     <string name="msgserver_off">Вимк.: ця лінія отримує лише короткі повідомлення</string>
     <string name="msgserver_on">Увімк., через %1$s</string>

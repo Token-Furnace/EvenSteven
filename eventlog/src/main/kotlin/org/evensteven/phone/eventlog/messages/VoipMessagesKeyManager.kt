@@ -60,6 +60,13 @@ class VoipMessagesKeyManager(context: Context) {
         val dataExists = VoipMessagesDatabase.databaseFile(appContext).exists() ||
             VoipMessagesQuarantine.hasSetAside(appContext)
         val unwrapped = blob?.let(::tryUnwrap)
+        if (prefs.getBoolean(PREF_DB_OPENED, false)) {
+            // Opened before and gone now is a loss to report, not a first run.
+            if (!dataExists) return KeyLoad.Quarantined("database was opened before but is missing")
+        } else if (!dataExists) {
+            // Never opened: nothing to lose, so an interrupted first run starts again (#947).
+            return KeyLoad.Ready(unwrapped ?: createFreshKey())
+        }
         return when (KeyDecision.decide(blob != null, unwrapped != null, dataExists)) {
             EventLogKeyState.READY -> KeyLoad.Ready(unwrapped!!)
             EventLogKeyState.FIRST_RUN -> KeyLoad.Ready(createFreshKey())
@@ -81,23 +88,45 @@ class VoipMessagesKeyManager(context: Context) {
         prefs.edit().putBoolean(PREF_QUARANTINED, true).commit()
     }
 
+    /** Records that the database exists, so that a missing file is seen as a loss. */
+    @Suppress("ApplySharedPref")
+    fun markOpened() {
+        if (!prefs.getBoolean(PREF_DB_OPENED, false)) prefs.edit().putBoolean(PREF_DB_OPENED, true).commit()
+    }
+
+    /** True once the old plaintext store was imported or found absent (see [LegacyMessagesImport.copy]). */
+    val isLegacySettled: Boolean get() = prefs.getBoolean(PREF_LEGACY_SETTLED, false)
+
+    @Suppress("ApplySharedPref")
+    fun markLegacySettled() {
+        if (!isLegacySettled) prefs.edit().putBoolean(PREF_LEGACY_SETTLED, true).commit()
+    }
+
     /**
-     * Explicit destructive reset: drops the alias and the wrapped blob, removes
-     * set-aside copies of the old database and creates brand-new key material.
-     * Only an explicit user action may call this.
+     * Explicit user reset: the next [load] starts with a new key and an empty
+     * database. The set-aside files and their wrapped key are kept together under
+     * a new name, and the Keystore alias stays, so nothing readable is destroyed.
      */
-    fun reset(): ByteArray {
-        runCatching { keyStore.deleteEntry(KEY_ALIAS) }
-        prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_QUARANTINED).apply()
-        VoipMessagesQuarantine.deleteSetAside(appContext)
-        return createFreshKey()
+    @Suppress("ApplySharedPref")
+    fun reset() {
+        val stamp = System.currentTimeMillis()
+        val blob = prefs.getString(PREF_WRAPPED_KEY, null)
+        if (blob != null) check(prefs.edit().putString("$PREF_KEPT_KEY$stamp", blob).commit()) { "could not keep the old key" }
+        VoipMessagesQuarantine.keepSetAside(appContext, stamp)
+        prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_QUARANTINED).remove(PREF_DB_OPENED).commit()
     }
 
     @Suppress("ApplySharedPref") // deliberate commit(): the wrapped key must be durable before the DB is used
     private fun createFreshKey(): ByteArray {
         val databaseKey = ByteArray(DB_KEY_BYTES).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        try {
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            // This key can never open anything again, so replacing it loses nothing.
+            keyStore.deleteEntry(KEY_ALIAS)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        }
         val ciphertext = cipher.doFinal(databaseKey)
         val iv = cipher.iv
         val packed = ByteArray(1 + iv.size + ciphertext.size)
@@ -164,6 +193,9 @@ class VoipMessagesKeyManager(context: Context) {
         const val PREFS_NAME = "messages_key_store"
         const val PREF_WRAPPED_KEY = "wrapped_db_key_v1"
         const val PREF_QUARANTINED = "quarantined_v1"
+        const val PREF_DB_OPENED = "db_opened_v1"
+        const val PREF_LEGACY_SETTLED = "legacy_settled_v1"
+        const val PREF_KEPT_KEY = "kept_wrapped_db_key_"
 
         const val DB_KEY_BYTES = 32
         const val KEY_BITS = 256

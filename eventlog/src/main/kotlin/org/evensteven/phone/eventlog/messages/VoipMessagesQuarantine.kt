@@ -14,8 +14,8 @@ import java.util.TimeZone
  * recoverable state, never a silent wipe).
  *
  * The `-wal`/`-shm` companions move with the main file so a later recovery
- * attempt sees one consistent set. Deletion happens only from the explicit
- * reset path ([VoipMessagesKeyManager.reset]).
+ * attempt sees one consistent set. The explicit reset
+ * ([VoipMessagesKeyManager.reset]) renames them again; nothing deletes them.
  */
 object VoipMessagesQuarantine {
 
@@ -55,8 +55,16 @@ object VoipMessagesQuarantine {
         return moved
     }
 
-    /** Explicit reset only: removes every set-aside copy of this database. */
-    fun deleteSetAside(context: Context) {
-        setAsideFiles(context).forEach { it.delete() }
+    /**
+     * Explicit reset only: renames the set-aside copies so that they no longer
+     * block a new database. Throws when one cannot be renamed.
+     */
+    fun keepSetAside(context: Context, stamp: Long) {
+        // A file whose earlier rename failed must not be opened with the new key.
+        setAside(context, stamp)
+        check(!VoipMessagesDatabase.databaseFile(context).exists()) { "could not move the damaged database" }
+        setAsideFiles(context).forEach {
+            check(it.renameTo(File(it.parentFile, "kept-$stamp-${it.name}"))) { "could not keep a set-aside file" }
+        }
     }
 }

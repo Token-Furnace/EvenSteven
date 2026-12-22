@@ -7,6 +7,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.data.MergedSeqKey
+import org.evensteven.phone.eventlog.KeyLoad
+import org.evensteven.phone.eventlog.messages.LegacyMessagesImport
 import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
 import org.evensteven.phone.eventlog.messages.VoipMessagesKeyManager
 import org.evensteven.phone.model.VoipMessageStatus
@@ -42,8 +44,7 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     private lateinit var context: RedirectedContext
     private lateinit var root: File
     private lateinit var prefs: SharedPreferences
-    private var savedWrappedKey: String? = null
-    private var savedQuarantineMarker: Boolean = false
+    private var savedPrefs: Map<String, *> = emptyMap<String, Any>()
     private val opened = mutableListOf<VoipMessageRepository>()
 
     @Before
@@ -52,19 +53,16 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         root = File(base.cacheDir, "voip-encrypted-${System.nanoTime()}").apply { mkdirs() }
         context = RedirectedContext(base, root)
         prefs = base.getSharedPreferences(VoipMessagesKeyManager.PREFS_NAME, Context.MODE_PRIVATE)
-        savedWrappedKey = prefs.getString(VoipMessagesKeyManager.PREF_WRAPPED_KEY, null)
-        savedQuarantineMarker = prefs.getBoolean(VoipMessagesKeyManager.PREF_QUARANTINED, false)
+        savedPrefs = prefs.all.toMap()
+        prefs.edit().clear().commit()
     }
 
     @After
     fun tearDown() {
         opened.forEach { runCatching { it.close() } }
         opened.clear()
-        prefs.edit().apply {
-            if (savedWrappedKey == null) remove(VoipMessagesKeyManager.PREF_WRAPPED_KEY)
-            else putString(VoipMessagesKeyManager.PREF_WRAPPED_KEY, savedWrappedKey)
-            if (savedQuarantineMarker) putBoolean(VoipMessagesKeyManager.PREF_QUARANTINED, true)
-            else remove(VoipMessagesKeyManager.PREF_QUARANTINED)
+        prefs.edit().clear().apply {
+            savedPrefs.forEach { (name, value) -> if (value is Boolean) putBoolean(name, value) else putString(name, value as String) }
         }.commit()
         root.deleteRecursively()
     }
@@ -172,31 +170,146 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertFalse("no fresh empty database may be created", databaseFile().exists())
     }
 
-    @Test
-    fun legacyPlaintextStoreIsDeletedNotImported() {
-        val legacy = context.getDatabasePath("evensteven_voip_messages.db")
-        legacy.parentFile?.mkdirs()
-        SQLiteDatabase.openOrCreateDatabase(legacy, null).use { db ->
+    private val oldFile get() = LegacyMessagesImport.oldFile(context)
+
+    /** The table as the last plaintext release created it, one row per id, all in thread "t". */
+    private fun writeOldStore(vararg ids: String?, wal: Boolean = false) {
+        SQLiteDatabase.openOrCreateDatabase(oldFile, null).use { db ->
+            if (wal) db.enableWriteAheadLogging()
             db.execSQL(
-                "CREATE TABLE voip_messages (id TEXT PRIMARY KEY, thread_key TEXT NOT NULL, " +
+                "CREATE TABLE IF NOT EXISTS voip_messages (id TEXT PRIMARY KEY, thread_key TEXT NOT NULL, " +
                     "account_id TEXT NOT NULL, remote_address TEXT NOT NULL, remote_display_name TEXT NOT NULL, " +
                     "body TEXT NOT NULL, direction TEXT NOT NULL, status TEXT NOT NULL, transport TEXT NOT NULL, " +
                     "timestamp_ms INTEGER NOT NULL, is_read INTEGER NOT NULL DEFAULT 0, error_detail TEXT NOT NULL DEFAULT '')"
             )
             db.execSQL(
-                "INSERT INTO voip_messages VALUES ('legacy-1','t','acc','100@pbx.example','Peer','old body'," +
-                    "'INCOMING','RECEIVED','SIP_SIMPLE',1700000000000,0,'')"
+                "CREATE TABLE IF NOT EXISTS merged_conv_seq (source TEXT NOT NULL, source_id TEXT NOT NULL, " +
+                    "seq INTEGER PRIMARY KEY AUTOINCREMENT, UNIQUE(source, source_id))"
             )
+            ids.forEachIndexed { n, id ->
+                // Falling times: only the insert order gives the right order (#609).
+                db.execSQL(
+                    "INSERT INTO voip_messages VALUES (?,'t','acc','100@pbx.example','Peer',?," +
+                        "'INCOMING','RECEIVED','SIP_SIMPLE',?,0,'')",
+                    arrayOf<Any?>(id, "body $id", 1700000000000 - n),
+                )
+            }
+            ids.lastOrNull()?.let { db.execSQL("INSERT INTO merged_conv_seq (source, source_id) VALUES ('voip', ?)", arrayOf(it)) }
         }
-        val media = File(context.filesDir, "provider_media/fixture-message").apply { mkdirs() }
-        File(media, "0.data").writeBytes(byteArrayOf(1, 2, 3))
-        assertTrue(legacy.isFile)
+    }
+
+    private fun idsIn(repo: VoipMessageRepository) = repo.getMessagesForThread("t", 1000).map { it.id }
+
+    private fun storeRow(repo: VoipMessageRepository, body: String): String = repo.recordIncoming(
+        accountId = "acc", remoteAddress = "200@pbx.example", remoteDisplayName = "Peer", body = body, externalId = body,
+    ).threadKey
+
+    @Test
+    fun oldTextsAndPicturesSurviveTheUpdateAndTheOldFileGoes() {
+        writeOldStore("m1", "m2", "m3", wal = true)
+        val picture = File(context.filesDir, "provider_media/m2/0.data").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+
+        repeat(3) {
+            val repo = repository()
+            assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
+            assertEquals(listOf("m1", "m2", "m3"), idsIn(repo))
+            assertEquals("body m1", repo.getMessage("m1")?.body)
+            assertEquals(1700000000000, repo.getMessage("m1")?.timestampMs)
+            assertEquals("m3", repo.conversations.value.single().lastMessageId)
+            assertEquals(3, repo.totalUnreadCount.value)
+            assertEquals(1, repo.assignMergedConversationSeqs(emptyList()).size)
+            repo.close()
+            assertEquals(emptyList<String>(), oldFile.parentFile!!.list().orEmpty().filter { it.startsWith(oldFile.name) })
+            assertTrue(picture.isFile)
+        }
+    }
+
+    @Test
+    fun aStartKilledAfterTheCopyFinishesAtTheNextStart() {
+        repository().close()
+        prefs.edit().remove(VoipMessagesKeyManager.PREF_LEGACY_SETTLED).commit()
+        writeOldStore("m1", "m2")
+        val key = VoipMessagesKeyManager(context).load() as KeyLoad.Ready
+        VoipMessagesDatabase.open(context, key.passphrase).run {
+            LegacyMessagesImport.copy(oldFile, this, append = false)
+            LegacyMessagesImport.copy(oldFile, this, append = false)
+            close()
+        }
+        assertTrue("only a checked copy may remove the old file", oldFile.isFile)
 
         val repo = repository()
-        assertFalse("the legacy plaintext database must be deleted", legacy.exists())
-        assertFalse("its media files must be deleted", media.exists())
-        assertTrue("nothing may be imported", repo.getMessagesForThread("t").isEmpty())
-        assertTrue(repo.conversations.value.isEmpty())
+        assertEquals(listOf("m1", "m2"), idsIn(repo))
+        assertFalse(oldFile.exists())
+    }
+
+    @Test
+    fun aDamagedOldFileStaysAndIsImportedOnceReadable() {
+        prefs.edit().remove(VoipMessagesKeyManager.PREF_LEGACY_SETTLED).commit()
+        writeOldStore("m1", "m2")
+        val good = oldFile.readBytes()
+        val bad = ByteArray(8192) { 7 }
+        oldFile.writeBytes(bad)
+
+        val first = repository()
+        assertTrue(first.isWritable)
+        val newThread = storeRow(first, "new text")
+        first.close()
+        assertTrue("a damaged file must not be changed", bad.contentEquals(oldFile.readBytes()))
+
+        oldFile.writeBytes(good)
+        val second = repository()
+        assertEquals(listOf("m1", "m2"), idsIn(second))
+        assertEquals("old texts go before newer ones", listOf(newThread, "t"), second.conversations.value.map { it.threadKey })
+        assertFalse(oldFile.exists())
+    }
+
+    @Test
+    fun oneRowThatCannotBeCopiedKeepsTheWholeOldFile() {
+        writeOldStore("m1", null, "m3")
+
+        val repo = repository()
+
+        assertTrue(repo.isWritable)
+        assertEquals("the copy is all or nothing", emptyList<String>(), idsIn(repo))
+        assertTrue(oldFile.isFile)
+    }
+
+    @Test
+    fun aFileWrittenAfterARollbackIsAddedAtTheEnd() {
+        writeOldStore("m1", "m2")
+        repository().close()
+        writeOldStore("m3")
+
+        assertEquals(listOf("m1", "m2", "m3"), idsIn(repository()))
+        assertFalse(oldFile.exists())
+    }
+
+    @Test
+    fun aLostKeyLeavesTheOldFileAlone() {
+        repository().close()
+        writeOldStore("m1")
+        prefs.edit().remove(VoipMessagesKeyManager.PREF_WRAPPED_KEY).commit()
+
+        val repo = repository()
+
+        assertEquals(VoipMessageStoreState.QUARANTINED, repo.storeState.value)
+        assertTrue(oldFile.isFile)
+    }
+
+    @Test
+    fun aMissingDatabaseIsReportedAndResetKeepsTheOldCopy() {
+        repository().also { storeRow(it, "kept") }.close()
+        prefs.edit().putString(VoipMessagesKeyManager.PREF_WRAPPED_KEY, "AAAA").commit()
+        val repo = repository()
+        assertEquals(VoipMessageStoreState.QUARANTINED, repo.storeState.value)
+
+        repo.resetQuarantined()
+
+        assertTrue(repo.isWritable)
+        assertTrue(databaseFile().parentFile!!.list().orEmpty().any { it.startsWith("kept-") })
+        repo.close()
+        databaseFile().parentFile!!.listFiles().orEmpty().filter { it.name.startsWith(databaseFile().name) }.forEach { it.delete() }
+        assertEquals(VoipMessageStoreState.QUARANTINED, repository().storeState.value)
     }
 
     @Test

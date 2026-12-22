@@ -285,6 +285,7 @@
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
     <string name="msg_err_store_unavailable">Viestiä ei lähetetty: viestivarasto ei ole käytettävissä</string>
+    <string name="msg_not_saved">Ei tallennettu: viestivarasto ei ole käytettävissä</string>
     <string name="msgserver_title">Kuvat ja pitkät viestit</string>
     <string name="msgserver_off">Pois: tämä linja saa vain lyhyitä viestejä</string>
     <string name="msgserver_on">Päällä, palvelin %1$s</string>

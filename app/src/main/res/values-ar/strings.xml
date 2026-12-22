@@ -301,6 +301,7 @@
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
     <string name="msg_err_too_large">الرسالة أطول أو أكبر من أن تُرسل عبر هذا الخط</string>
     <string name="msg_err_store_unavailable">لم تُرسل الرسالة: تخزين الرسائل غير متاح</string>
+    <string name="msg_not_saved">لم تُحفظ: تخزين الرسائل غير متاح</string>
     <string name="msgserver_title">الصور والرسائل الطويلة</string>
     <string name="msgserver_off">متوقف: يستقبل هذا الخط الرسائل القصيرة فقط</string>
     <string name="msgserver_on">يعمل عبر %1$s</string>
