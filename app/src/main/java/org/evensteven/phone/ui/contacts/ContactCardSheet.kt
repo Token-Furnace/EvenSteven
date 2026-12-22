@@ -78,7 +78,8 @@ import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.UnifiedCallRecord
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.testTag
 import java.text.SimpleDateFormat
@@ -366,7 +367,7 @@ fun ContactCardSheet(
                             RegistrationState.UNREGISTERED -> MaterialTheme.colorScheme.outline
                             null -> MaterialTheme.colorScheme.outline
                         }
-                        val registrationLabel = sip.registrationState?.let { stringResource(it.labelRes) }
+                        val registrationLabel = sip.registrationState?.let { stringResource(registrationStateLabelRes(it.labelKey)) }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,

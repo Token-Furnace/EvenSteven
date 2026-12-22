@@ -22,7 +22,7 @@ class PushUiDelegateContractTest {
             state = state.copy(statusDetail = "test-wake")
         }
 
-        override fun unregisterUnifiedPushIfNeeded(previousDistributor: String) {}
+        override fun beginDistributorSwitch(previousDistributor: String) {}
 
         override fun currentDisplayEndpoint(): String = "display"
 

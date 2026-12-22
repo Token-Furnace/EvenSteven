@@ -286,6 +286,34 @@ class EventLogPureLogicTest {
     }
 
     @Test
+    fun exportMasksNumbersInsideSipReasonPhrase() {
+        // Reason phrases are server free text and can echo a number or URI.
+        val row = fullRow.copy(sipReasonPhrase = "480 Temporarily Unavailable for 5551234567")
+        val masked = EventLogExport.formatEvent(row, masked = true)
+        assertTrue(masked.contains("sip_reason_phrase=\"480 Temporarily Unavailable for *******567\""))
+        assertFalse(masked.contains("5551234567"))
+        // Codes stay verbatim: the phrase's leading code is not a number span.
+        assertTrue(masked.contains("sip_code=486"))
+        assertEquals(
+            "\"480 Temporarily Unavailable for 5551234567\"",
+            EventLogExport.formatEvent(row, masked = false)
+                .substringAfter("sip_reason_phrase=")
+                .substringBefore(" q850_cause="),
+        )
+    }
+
+    @Test
+    fun exportHeaderIsHonestPerMode() {
+        assertEquals(EventLogExport.HEADER, EventLogExport.export(listOf(fullRow)).lineSequence().first())
+        assertEquals(
+            EventLogExport.HEADER_UNMASKED,
+            EventLogExport.export(listOf(fullRow), masked = false).lineSequence().first(),
+        )
+        assertTrue(EventLogExport.HEADER_UNMASKED.contains("UNMASKED"))
+        assertFalse(EventLogExport.HEADER.contains("UNMASKED"))
+    }
+
+    @Test
     fun exportOmitsNullsAndEscapesQuotes() {
         val row = EventLogRow(tsWallMs = 1, tsElapsedMs = 2, kind = "SYSTEM", detail = "say \"hi\"")
         assertEquals(

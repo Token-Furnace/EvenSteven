@@ -65,7 +65,8 @@ import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.SipEngineKind
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.network.TailscaleMonitor
 import java.io.File
 
@@ -362,7 +363,7 @@ internal fun SipAccountCard(
                 val detailText = if (!acc.enabled) {
                     stringResource(R.string.reg_disabled)
                 } else buildString {
-                    append(stringResource(state.labelRes))
+                    append(stringResource(registrationStateLabelRes(state.labelKey)))
                     if (!status?.detail.isNullOrBlank()) {
                         append(" • ")
                         // Issue #625: a date-shaped failure detail renders the

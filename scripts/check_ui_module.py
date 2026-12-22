@@ -97,6 +97,26 @@ def kt_files(root):
     return out
 
 
+def _strip_line_comment(line):
+    """Line with any // trailing comment blanked (string-literal aware)."""
+    in_str = False
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if in_str:
+            if c == "\\":
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+        elif line.startswith("//", i):
+            return line[:i]
+        i += 1
+    return line
+
+
 def problems(root):
     root = Path(root)
     out = []
@@ -187,6 +207,34 @@ def problems(root):
         for name in names:
             if not re.search(r"(?m)\b" + re.escape(name) + r"\b", text):
                 out.append(f"{fname}: missing declaration {name!r}")
+
+    # 9 anti-reintroduction of the de-resourced labelRes extensions (#20 slice 2):
+    # the shared enums now carry a de-resourced labelKey in their home module and
+    # app-side resolvers (model/LabelRes.kt) map key -> R.string. Reintroducing an
+    # app-side `.labelRes`/`.nameRes`/`.wordRes` extension property or function for
+    # those enums recreates the app-only coupling that blocks the :ui screen moves.
+    app_main = root / "app/src/main"
+    for p in sorted(app_main.rglob("*.kt")):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        rel = str(p.relative_to(root))
+        if rel.endswith("model/LabelRes.kt"):
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            # Strip // trailing comments (string-aware enough for label
+            # lines) so comments mentioning old names stay clean, and
+            # exempt only the FailureCategory.labelRes occurrence itself —
+            # not the whole line (ccpump #892 c3 defect 2).
+            code = _strip_line_comment(line)
+            probe = code.replace("FailureCategory.labelRes", "")
+            if re.search(r"(?m)\.(labelRes|nameRes|wordRes)\b", probe):
+                out.append(f"{rel}:{n}: app-side labelRes/nameRes/wordRes reintroduction: {line.strip()[:120]}")
+            # Tolerate any Kotlin modifier/annotation prefix before fun
+            # (suspend/override/protected/tailrec/inline/@StringRes ...)
+            # (ccpump #892 c3 defect 1).
+            if re.search(r"(?m)^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]*)*(?:(?:public|private|internal|protected|override|suspend|tailrec|inline|operator|external|infix)[ \t]+)*fun[ \t]+(?:[A-Za-z_][\w.<>, ?]*\.)?\w*(LabelRes|NameRes|WordRes)\w*\(", code):
+                out.append(f"{rel}:{n}: app-side *LabelRes/*NameRes/*WordRes resolver-function reintroduction: {line.strip()[:120]}")
+            if re.search(r"(?m)\b(callLogPresentationLabelRes|recentsDirectionWordRes|recentsResultWordRes)\s*\(", code):
+                out.append(f"{rel}:{n}: removed label-mapper function still called: {line.strip()[:120]}")
     return out
 
 

@@ -210,6 +210,112 @@ class UiModuleBoundary(unittest.TestCase):
         (self.root / UI_HOME / "MainNavigationState.kt").unlink()
         self.assertNotEqual(uimod.problems(self.root), [])
 
+    # ---- #20 slice 2: de-resourced labelRes anti-reintroduction (check 9) ----
+
+    def test_labelres_extension_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval RegistrationState.labelRes: Int get() = 0\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_labelres_usage_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval sneaky = RegistrationState.UNREGISTERED.labelRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_nameres_usage_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval sneaky = preset.nameRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_wordres_usage_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval sneaky = rec.direction.wordRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_labelres_resolver_fun_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nfun sneakyLabelRes(key: String): Int = 0\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_labelres_wildcard_import_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nimport org.evensteven.phone.model.labelRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_removed_mapper_fun_call_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval sneaky = recentsDirectionWordRes(CallDirection.INCOMING)\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    # ccpump #892 c3 defects 1-2 --------------------------------------------
+    def test_suspend_resolver_fun_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\ninternal suspend fun sneakyLabelRes(key: String): Int = 0\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_override_resolver_fun_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\noverride fun sneakyLabelRes(key: String): Int = 0\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_annotation_resolver_fun_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\n@StringRes fun sneakyLabelRes(key: String): Int = 0\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_labelres_mention_in_comment_stays_clean(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\n// old: registrationState.labelRes\n", encoding="utf-8")
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_extension_receiver_resolver_fun_fails(self):
+        # ccpump #892 c3-r3: extension-function form hides the name after fun.
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\nfun RegistrationState.sneakyLabelRes(): Int = 0\n", encoding="utf-8")
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_same_line_failurecategory_bypass_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval x = FailureCategory.labelRes; val y = state.labelRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
 
 if __name__ == "__main__":
     unittest.main()
