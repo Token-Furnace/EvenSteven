@@ -3182,14 +3182,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:511",
-      "dataSource": "hasTranscript(rec) gate for the history entry (ContactCardSheet.kt:509)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:509",
+      "dataSource": "hasTranscript(rec) gate for the history entry (ContactCardSheet.kt:510)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:510",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown per history entry when hasTranscript(rec) (ContactCardSheet.kt:509); TextButton testTag contact_history_transcript (511-512), text transcript_view_action (515), no contentDescription",
+      "conditions": "Shown per history entry when hasTranscript(rec) (ContactCardSheet.kt:510); TextButton testTag contact_history_transcript (511-513), text transcript_view_action (515), no contentDescription",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:512",
       "area": "captions"
     },
@@ -3213,15 +3213,15 @@
         "tap opens transcript viewer for pinned call"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:445",
-      "dataSource": "pinnedRecord = detailsRecord?.takeIf(hasTranscript) (ContactCardSheet.kt:426)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:426",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:446",
+      "dataSource": "pinnedRecord = detailsRecord?.takeIf(hasTranscript) (ContactCardSheet.kt:427)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:427",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown when pinnedRecord != null (ContactCardSheet.kt:427), under the transcript_this_call heading (432); Surface clickable testTag contact_pinned_transcript (445-446), trailing text transcript_view_action (459), no contentDescription",
+      "conditions": "Shown when pinnedRecord != null (ContactCardSheet.kt:428), under the transcript_this_call heading (432); Surface clickable testTag contact_pinned_transcript (446-447), trailing text transcript_view_action (459), no contentDescription",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:446",
       "area": "captions"
     },
@@ -3245,14 +3245,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:432",
-      "dataSource": "pinnedRecord = detailsRecord?.takeIf(hasTranscript) (ContactCardSheet.kt:426)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:426",
+      "dataSource": "pinnedRecord = detailsRecord?.takeIf(hasTranscript) (ContactCardSheet.kt:427)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:427",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Heading above the pinned-call transcript entry in the contact card (ContactCardSheet.kt:431-437), shown when pinnedRecord != null (427); the entry action itself is contact_pinned_transcript (445)",
+      "conditions": "Heading above the pinned-call transcript entry in the contact card (ContactCardSheet.kt:432-438), shown when pinnedRecord != null (428); the entry action itself is contact_pinned_transcript (446)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:432",
       "area": "captions"
     },
@@ -15202,7 +15202,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:408",
       "dataSource": "static subtitle under the engine-row title (SettingsAppearanceSections.kt:407-411); row opens the picker via showCaptionsEnginePicker (396)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:403",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:407",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
