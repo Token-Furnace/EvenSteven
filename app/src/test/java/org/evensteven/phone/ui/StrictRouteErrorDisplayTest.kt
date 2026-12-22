@@ -63,6 +63,25 @@ class StrictRouteErrorDisplayTest {
     }
 
     @Test
+    fun bluetoothRefusalDisplay_usesNeutralTitle_andBtStringsExist() {
+        // #856: Bluetooth refusals carry their own neutral title, never the
+        // strict-routing "Call blocked" title; the default stays strict.
+        val display = strictRouteErrorDisplay("msg", R.string.route_error_title_bluetooth)
+        assertEquals(R.string.route_error_title_bluetooth, display.titleRes)
+        assertEquals(R.string.route_error_title, strictRouteErrorDisplay("msg").titleRes)
+
+        val strings = englishStrings()
+        val title = strings.getValue("route_error_title_bluetooth")
+        assertTrue(!title.isNullOrBlank())
+        assertNotEquals(title, strings.getValue("route_error_title"))
+        val notConnected = strings.getValue("route_err_bluetooth_not_connected")
+        assertEquals(
+            listOf(1),
+            placeholders(notConnected!!).map { it.first }
+        )
+    }
+
+    @Test
     fun unavailableLineTitle_isPresentAndDistinctFromMessage() {
         val strings = englishStrings()
         val title = strings.getValue("route_error_title")
