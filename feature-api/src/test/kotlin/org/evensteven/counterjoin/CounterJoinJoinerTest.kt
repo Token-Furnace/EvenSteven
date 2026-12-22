@@ -946,14 +946,14 @@ class CounterJoinJoinerTest {
 
     @Test
     fun orderingContractSortsAscendingByTimestamp() {
-        val p1 = JoinRow("p1", "s", "l", "one (1/2)", 3000)
+        val p1 = JoinRow("p1", "s", "l", "one (1/2)", 1000)
         val other = JoinRow("other", "s", "l", "plain text", 2000)
-        val p2 = JoinRow("p2", "s", "l", "two (2/2)", 1000)
-        val items = joinPresentation(listOf(p1, other, p2))
+        val p2 = JoinRow("p2", "s", "l", "two (2/2)", 3000)
+        // Newest first: without the sort piece 2 comes first and nothing joins.
+        val items = joinPresentation(listOf(p2, other, p1))
         assertEquals(2, items.size)
-        assertEquals(JoinItem.Message("other"), items[0])
-        val joined = items[1] as JoinItem.Joined
-        assertEquals(listOf("p1", "p2"), joined.set.pieceRowIds)
+        assertEquals(listOf("p1", "p2"), (items[0] as JoinItem.Joined).set.pieceRowIds)
+        assertEquals(JoinItem.Message("other"), items[1])
     }
 
     @Test
