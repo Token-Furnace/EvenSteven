@@ -241,6 +241,14 @@ class BluetoothPreselectWiringTest {
             "the connected signal must come from the headset profile (STATE_AUDIO_CONNECTED)",
             engine.contains("isAudioConnected")
         )
+        assertTrue(
+            "proxy-requested must come from getProfileProxy's return (false = retry next sample)",
+            engine.contains("bluetoothHeadsetProxyRequested = adapter.getProfileProxy(")
+        )
+        assertTrue(
+            "profile disconnect must clear the proxy and allow re-request",
+            engine.contains("bluetoothHeadsetProxyRequested = false")
+        )
         assertFalse(
             "device listings must not be the connected proof (they list while CONNECTING, S20-proven)",
             engine.contains("GET_DEVICES_OUTPUTS")

@@ -2856,8 +2856,13 @@ class LinphoneEngine(
         val adapter = (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
             ?.adapter ?: return false
         if (bluetoothHeadsetProxy == null && !bluetoothHeadsetProxyRequested) {
-            bluetoothHeadsetProxyRequested = true
-            adapter.getProfileProxy(
+            // Requested flag comes from the return value (s20-coord):
+            // getProfileProxy returns false on error (e.g. Bluetooth
+            // off) and the listener then never fires — latching true
+            // there would strand every later call at the 1.5 s limit
+            // until restart. False leaves the flag clear so the next
+            // sample retries.
+            bluetoothHeadsetProxyRequested = adapter.getProfileProxy(
                 appContext,
                 object : BluetoothProfile.ServiceListener {
                     override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
@@ -2865,7 +2870,10 @@ class LinphoneEngine(
                     }
 
                     override fun onServiceDisconnected(profile: Int) {
-                        if (profile == BluetoothProfile.HEADSET) bluetoothHeadsetProxy = null
+                        if (profile == BluetoothProfile.HEADSET) {
+                            bluetoothHeadsetProxy = null
+                            bluetoothHeadsetProxyRequested = false
+                        }
                     }
                 },
                 BluetoothProfile.HEADSET
