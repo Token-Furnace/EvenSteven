@@ -71,5 +71,9 @@ data class AppSettings(
     val smsScreeningKeywordRules: Set<String> = emptySet(),
     // One-time dismissal of the settings-only full-screen-intent explainer.
     val fsiExplainerDismissed: Boolean = false,
+    // #489/#624 event-stream master switch: OFF by default, single runtime
+    // source of truth in every build (one app, one build); the stream emits
+    // nothing until turned on.
+    val debugEventStreamEnabled: Boolean = false,
 ) {
 }

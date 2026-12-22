@@ -307,6 +307,24 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(fsiExplainerDismissed = dismissed)
     }
 
+    /**
+     * #489/#624 debug stream master switch: OFF by default, the single runtime
+     * source of truth in every variant (no build-type term). This setter is
+     * the seam for the person-at-phone toggle (uiapi) and for the
+     * authenticated-session auto-enable/auto-off (#507 pattern); it re-syncs
+     * the emitter's dispatcher flag immediately so a flip off silences the
+     * very next emission.
+     */
+    fun setDebugEventStreamEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DEBUG_EVENT_STREAM, SettingsValueEncoder.encodeBoolean(enabled)).apply()
+        _settings.value = _settings.value.copy(debugEventStreamEnabled = enabled)
+        org.evensteven.phone.diagnostics.EvenStevenEvents.setEnabled(
+            org.evensteven.phone.diagnostics.EvenStevenEvents.isGateEnabled()
+        )
+    }
+
+    fun isDebugEventStreamEnabled(): Boolean = _settings.value.debugEventStreamEnabled
+
     /** Stores the raw value verbatim; unknown strings are preserved, never mapped to a default. Null removes the key (absent). */
     fun setSipEngineChoiceRaw(raw: String?) {
         prefs.edit().putString(KEY_SIP_ENGINE_CHOICE, SettingsValueEncoder.encodeSipEngineChoiceRaw(raw)).apply()
@@ -402,6 +420,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
+        private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
     }
