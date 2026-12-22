@@ -170,27 +170,15 @@ fun recentTimeCountSuffix(count: Int?): String =
 fun recentsShowLineIndicator(sims: Int, enabledSips: Int): Boolean =
     sims + enabledSips > 1
 
-/** TalkBack direction word per row kind (#846); every kind stays distinct. */
-fun recentsDirectionWordRes(direction: CallDirection): Int = when (direction) {
-    CallDirection.INCOMING -> R.string.phase_incoming
-    CallDirection.OUTGOING -> R.string.history_outgoing
-    CallDirection.MISSED -> R.string.history_missed
-    CallDirection.REJECTED -> R.string.history_declined
-    CallDirection.BLOCKED -> R.string.history_blocked
-    CallDirection.ANSWERED_ELSEWHERE -> R.string.history_elsewhere
-    CallDirection.VOICEMAIL -> R.string.history_voicemail
-    CallDirection.UNKNOWN -> R.string.history_unknown
-}
+/**
+ * TalkBack direction word per row kind (#846); every kind stays distinct.
+ * De-resourced #20 slice 2: [CallDirection.labelKey] -> app resolver
+ * `callDirectionLabelRes`.
+ */
 
 /**
  * Result word for the card/row (#846): answered/missed/declined/blocked, null
  * only when the outcome is unknown. Failed rows wait for the #833 mapping
- * (step 2) and are omitted entirely, never invented.
+ * (step 2) and are omitted entirely, never invented. De-resourced #20 slice 2:
+ * [CallOutcome.labelKey] -> app resolver `callOutcomeLabelRes`.
  */
-fun recentsResultWordRes(outcome: CallOutcome): Int? = when (outcome) {
-    CallOutcome.ANSWERED -> R.string.recents_result_answered
-    CallOutcome.MISSED -> R.string.recents_result_missed
-    CallOutcome.REJECTED -> R.string.history_declined
-    CallOutcome.BLOCKED -> R.string.history_blocked
-    CallOutcome.UNKNOWN -> null
-}
