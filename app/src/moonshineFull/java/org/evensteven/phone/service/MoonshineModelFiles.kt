@@ -19,6 +19,15 @@ internal class MoonshineModelFiles(private val context: Context) {
 
     private val stager = MoonshineModelStager()
 
+    /**
+     * APK asset path of one model file: the Gradle staging copies the pinned
+     * set into `assets/moonshine/<MODEL_DIR_NAME>/` (app/build.gradle.kts),
+     * the same layout the F-lane proof test opened. The manifest lists bare
+     * file names, so the prefix lives here, once.
+     */
+    private fun assetPath(name: String): String =
+        "moonshine/${MoonshineModelManifest.MODEL_DIR_NAME}/$name"
+
     /** Where the ORT session reads the 8 files from. */
     val modelDir: File =
         File(context.filesDir, "models/moonshine/${MoonshineModelManifest.MODEL_DIR_NAME}")
@@ -26,16 +35,16 @@ internal class MoonshineModelFiles(private val context: Context) {
     /** True when filesDir holds a verified staging (sentinel + recorded sizes). */
     fun isStaged(): Boolean = stager.isStaged(modelDir)
 
-    /** True when this APK bundles all 8 model files as root assets. */
+    /** True when this APK bundles all 8 model files as assets. */
     fun isBundled(): Boolean =
         MoonshineModelManifest.FILES.all { name ->
-            runCatching { context.assets.open(name).close() }.isSuccess
+            runCatching { context.assets.open(assetPath(name)).close() }.isSuccess
         }
 
     /** Copies bundled assets to [modelDir] with hash verification. */
     fun stage(): MoonshineModelStager.Outcome =
         stager.stage(
-            open = { name -> runCatching { context.assets.open(name) }.getOrNull() },
+            open = { name -> runCatching { context.assets.open(assetPath(name)) }.getOrNull() },
             targetDir = modelDir,
         )
 }

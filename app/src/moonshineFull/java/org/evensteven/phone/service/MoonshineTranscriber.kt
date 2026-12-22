@@ -92,9 +92,15 @@ class MoonshineTranscriber(
 
     override fun start() {
         if (!started.compareAndSet(false, true)) return
-        // If prepare() never ran, the load starts here; decoder threads wait
-        // for it instead of blocking the caller.
-        native.startLoad()
+        // If prepare() never ran (pipeline created at connect, e.g. an
+        // outgoing call), the model is not staged yet. Stage first on the
+        // load thread - disk I/O, never the caller - then load.
+        native.startLoadAfter {
+            when (val staged = modelFiles.stage()) {
+                is MoonshineModelStager.Outcome.Failed -> staged.reason
+                is MoonshineModelStager.Outcome.Ready -> null
+            }
+        }
         core.start()
         for (direction in PcmTapDirection.entries) {
             val thread = Thread({ decoderLoop(direction) }, "moonshine-${direction.name}")

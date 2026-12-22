@@ -47,10 +47,35 @@ internal class NativeMoonshineEngine(
 
     /** Starts the background model load once; later calls are no-ops. */
     fun startLoad() {
+        startLoadAfter { null }
+    }
+
+    /**
+     * Starts the background model load once, running [prepare] first on the
+     * SAME background thread (model staging is disk I/O and must never run on
+     * the caller). [prepare] returns null on success or a failure reason that
+     * becomes the load failure.
+     */
+    fun startLoadAfter(prepare: () -> String?) {
         synchronized(lock) {
             if (state != LoadState.NEW) return
             state = LoadState.LOADING
-            val thread = Thread({ doLoad() }, "moonshine-model-load")
+            val thread = Thread({
+                val failure = runCatching { prepare() }.getOrElse {
+                    "model staging failed category=" + it.javaClass.simpleName
+                }
+                if (failure != null) {
+                    synchronized(lock) {
+                        if (state == LoadState.LOADING) {
+                            state = LoadState.FAILED
+                            failureReason = failure
+                        }
+                    }
+                    loadLatch.countDown()
+                } else {
+                    doLoad()
+                }
+            }, "moonshine-model-load")
             thread.isDaemon = true
             loadThread = thread
             thread.start()
@@ -222,10 +247,15 @@ internal class NativeMoonshineEngine(
 
         /**
          * Cheap honest probe that the native library loads on this device/ABI:
-         * touching a native entry point triggers the JNI class initializer
-         * (which tries `System.loadLibrary("moonshine-jni")`); a missing or
-         * broken library throws UnsatisfiedLinkError, caught here.
+         * the AAR loads `moonshine-jni` lazily via [ai.moonshine.voice.JNI.ensureLibraryLoaded]
+         * (no static initializer), so the probe must run that loader before
+         * touching an entry point; a missing or broken library throws (the
+         * loader wraps UnsatisfiedLinkError in a RuntimeException), caught here.
          */
-        fun libraryProbe(): Boolean = runCatching { JNI.moonshineGetVersion(); true }.getOrDefault(false)
+        fun libraryProbe(): Boolean = runCatching {
+            JNI.ensureLibraryLoaded()
+            JNI.moonshineGetVersion()
+            true
+        }.getOrDefault(false)
     }
 }
