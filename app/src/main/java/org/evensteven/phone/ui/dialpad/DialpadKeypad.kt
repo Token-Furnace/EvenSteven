@@ -193,7 +193,7 @@ private fun RowScope.DialpadKey(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .weight(1f)
-                    .height(60.dp)
+                    .height(60.dp * LocalDensity.current.fontScale.coerceIn(1f, KEY_MAX_FONT_SCALE))
                     .clip(RoundedCornerShape(28.dp))
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
                     .semantics(mergeDescendants = true) {}
