@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
+import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.data.MergedSeqKey
@@ -21,6 +23,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * #851 Store B instrumented proofs for the encrypted VoIP message store.
@@ -183,6 +186,7 @@ class VoipMessageEncryptedStoreInstrumentedTest {
                 "CREATE TABLE IF NOT EXISTS merged_conv_seq (source TEXT NOT NULL, source_id TEXT NOT NULL, " +
                     "seq INTEGER PRIMARY KEY AUTOINCREMENT, UNIQUE(source, source_id))"
             )
+            db.beginTransaction()
             ids.forEachIndexed { n, id ->
                 // Falling times: only the insert order gives the right order (#609).
                 db.execSQL(
@@ -191,6 +195,8 @@ class VoipMessageEncryptedStoreInstrumentedTest {
                     arrayOf<Any?>(id, "body $id", 1700000000000 - n),
                 )
             }
+            db.setTransactionSuccessful()
+            db.endTransaction()
             ids.lastOrNull()?.let { db.execSQL("INSERT INTO merged_conv_seq (source, source_id) VALUES ('voip', ?)", arrayOf(it)) }
         }
     }
@@ -265,6 +271,47 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertTrue(seqs.getValue(MergedSeqKey("voip", "m2")) < seqs.getValue(MergedSeqKey("voip", "new text")))
         assertFalse(second.legacyImportPending.value)
         assertFalse(oldFile.exists())
+    }
+
+    /** Prints how long 20,000 texts take: the first start after the update imports before the first screen. */
+    @Test
+    fun aLongRetryDoesNotFreezeTheMainThread() {
+        prefs.edit().remove(VoipMessagesKeyManager.PREF_LEGACY_SETTLED).commit()
+        writeOldStore(*Array(20_000) { "m$it" })
+        val good = oldFile.readBytes()
+        oldFile.writeBytes(ByteArray(8192) { 7 })
+        val repo = repository()
+        assertTrue(repo.legacyImportPending.value)
+        oldFile.writeBytes(good)
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val started = SystemClock.elapsedRealtime()
+        val retry = thread { repo.retry() }
+        var importing = false
+        while (!importing && retry.isAlive) instrumentation.runOnMainSync { importing = !repo.isWritable }
+        assertTrue("a send on the main thread is refused during the import", importing)
+        var waitedMs = 0L
+        var running = false
+        instrumentation.runOnMainSync {
+            val before = SystemClock.elapsedRealtime()
+            repo.deleteMessage("m0")
+            repo.markThreadRead("t")
+            waitedMs = SystemClock.elapsedRealtime() - before
+            running = !repo.isWritable
+        }
+        assertTrue("the import must still run for this check to mean anything", running)
+        assertTrue("the main thread waited $waitedMs ms", waitedMs < 200)
+        retry.join()
+        Log.i("EvenStevenMessages", "import of 20000 texts took ${SystemClock.elapsedRealtime() - started} ms")
+        assertFalse(repo.legacyImportPending.value)
+
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        while ((repo.getMessage("m0") != null || repo.totalUnreadCount.value != 0) && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(20)
+        }
+        assertEquals("the delete is done after the import", null, repo.getMessage("m0"))
+        assertEquals(0, repo.totalUnreadCount.value)
+        assertEquals("body m1", repo.getMessage("m1")?.body)
     }
 
     @Test

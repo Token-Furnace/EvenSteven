@@ -3936,21 +3936,34 @@ class UnifiedCallCoordinator(
         body: String,
         messageId: String
     ) {
+        val repository = voipMessageRepository ?: return
+        // During an import of old texts this waits off the main thread, and says "saved" only afterwards.
+        repository.withoutFreezing { keepAndAnnounce(repository, accountId, fromAddress, fromName, body, messageId) }
+    }
+
+    private fun keepAndAnnounce(
+        repository: VoipMessageRepository,
+        accountId: String,
+        fromAddress: String,
+        fromName: String,
+        body: String,
+        messageId: String
+    ) {
         val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(
             fromAddress,
             account?.domain.orEmpty()
         )
-        val saved = voipMessageRepository?.recordIncoming(
+        val saved = repository.recordIncoming(
             accountId = accountId,
-            remoteAddress = NanpNumber.sameContact(canonicalRemote, voipMessageRepository.remoteAddresses(accountId)),
+            remoteAddress = NanpNumber.sameContact(canonicalRemote, repository.remoteAddresses(accountId)),
             remoteDisplayName = fromName,
             body = body,
             transport = VoipMessageTransport.SIP_SIMPLE,
             externalId = messageId
-        ) ?: return
+        )
         // This text exists nowhere else, so the notification must say that it was not kept.
-        val stored = voipMessageRepository.isWritable
+        val stored = repository.isWritable
         announceIncomingMessage(
             if (stored) saved else saved.copy(body = saved.body + "\n" + appContext.getString(R.string.msg_not_saved)),
         )

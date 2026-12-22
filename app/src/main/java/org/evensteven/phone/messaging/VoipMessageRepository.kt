@@ -1,6 +1,7 @@
 package org.evensteven.phone.messaging
 
 import android.content.Context
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,7 @@ import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /** Lifecycle of the encrypted VoIP message store. */
 enum class VoipMessageStoreState {
@@ -97,6 +99,31 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private var importUnchecked = false
     private var lastAutomaticRetryMs = 0L
 
+    /** True while [retry] or [resetQuarantined] holds [statusLock] for an import, which can take seconds. */
+    @Volatile
+    private var importRunning = false
+    private val afterImport by lazy { Executors.newSingleThreadExecutor() }
+    private val mainMustNotWait: Boolean get() = importRunning && Looper.myLooper() == Looper.getMainLooper()
+
+    /**
+     * Runs [block] now, except on the main thread during an import: then it runs on a
+     * background thread, in call order, when the import is done, so the screen never freezes.
+     * If the process dies first the change is lost, as it would be if this thread waited.
+     */
+    fun withoutFreezing(block: () -> Unit) {
+        if (mainMustNotWait) afterImport.execute(block) else block()
+    }
+
+    /** The caller holds [statusLock]. */
+    private inline fun whileImporting(block: () -> Unit) {
+        importRunning = true
+        try {
+            block()
+        } finally {
+            importRunning = false
+        }
+    }
+
     init {
         start(withImport = true)
     }
@@ -121,11 +148,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /** User action: opens the store again and brings waiting old texts over. Not on the main thread. */
     fun retry() {
         synchronized(statusLock) {
-            if (_storeState.value == VoipMessageStoreState.UNAVAILABLE) {
-                start(withImport = true)
-            } else if (dao != null) {
-                importLegacyStore()
-                runCatching { refreshConversations() }.onFailure(::disable)
+            whileImporting {
+                if (_storeState.value == VoipMessageStoreState.UNAVAILABLE) {
+                    start(withImport = true)
+                } else if (dao != null) {
+                    importLegacyStore()
+                    runCatching { refreshConversations() }.onFailure(::disable)
+                }
             }
         }
     }
@@ -230,8 +259,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         Log.w(TAG, "message store quarantined category=$reason moved=${moved.size}")
     }
 
-    /** False while the store is quarantined, unavailable or closed: nothing new can be kept. */
-    val isWritable: Boolean get() = dao != null || reopen()
+    /**
+     * False while the store is quarantined, unavailable or closed: nothing new can be kept.
+     * Also false on the main thread during an import, so that a send is refused, not stuck.
+     */
+    val isWritable: Boolean get() = !mainMustNotWait && (dao != null || reopen())
 
     /**
      * The DAO for a mutating operation, or null with a category-only refusal log
@@ -270,7 +302,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 providerPrefs.all.keys.filter { it.startsWith("cursor:") || it.startsWith("history:") }.forEach(::remove)
             }.apply()
             _storeState.value = VoipMessageStoreState.OK
-            start(withImport = true)
+            whileImporting { start(withImport = true) }
         }
         Log.i(TAG, "message store reset category=explicit state=${_storeState.value}")
     }
@@ -339,7 +371,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         return msg
     }
 
-    override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) {
+    override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) =
+        withoutFreezing { applyStatus(messageId, status, errorDetail) }
+
+    private fun applyStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) {
         // An unavailable store refuses with the right category (writableDao) instead of
         // misdiagnosing the unreadable row as "not inserted yet".
         // read -> decide -> write stays inside one lock: two concurrent
@@ -443,7 +478,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
     }
 
-    override fun markThreadRead(threadKey: String) {
+    override fun markThreadRead(threadKey: String) = withoutFreezing {
         // The lock keeps this out of a running import check, here and in the deletes.
         synchronized(statusLock) { writableDao("mark_thread_read")?.markThreadRead(threadKey) }
         refreshConversations()
@@ -484,12 +519,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     fun markProviderHistoryDone(accountId: String) = providerPrefs.edit().putBoolean("history:$accountId", true).apply()
 
-    override fun deleteMessage(messageId: String) {
+    override fun deleteMessage(messageId: String) = withoutFreezing {
         synchronized(statusLock) { writableDao("delete_message")?.deleteById(messageId) }
         refreshConversations()
     }
 
-    override fun deleteThread(threadKey: String) {
+    override fun deleteThread(threadKey: String) = withoutFreezing {
         synchronized(statusLock) { writableDao("delete_thread")?.deleteThread(threadKey) }
         refreshConversations()
     }
