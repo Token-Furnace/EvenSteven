@@ -44,8 +44,13 @@ class MmsLiveBoundedReadAndTempCleanupTest {
             shrink.contains("readBounded"),
         )
         assertTrue(
-            "shrink() source read must be capped at the named source-image ceiling, not only at the output cap",
-            shrink.contains("MAX_SOURCE_IMAGE_BYTES"),
+            "a source of any size is decoded from the stream: bounds first, then sampled, never held whole in memory",
+            shrink.contains("inJustDecodeBounds") && shrink.contains("MmsRules.sampleSize(") &&
+                shrink.contains("decodeStream") && !shrink.contains("decodeByteArray"),
+        )
+        assertTrue(
+            "the byte-identical fast path must stop reading at the output cap",
+            shrink.contains("readBounded(it, cap)"),
         )
         val fetched = mmsLive
             .substringAfter("\"org.evensteven.phone.MMS_FETCHED\" ->")
@@ -63,7 +68,7 @@ class MmsLiveBoundedReadAndTempCleanupTest {
     fun fetchDeletesTempOnNoManagerAndThrowExits() {
         val fetch = mmsLive
             .substringAfter("private fun fetch(")
-            .substringBefore("private fun addrOf(")
+            .substringBefore("private fun addresses(")
         val deletes = "f.delete()".toRegex().findAll(fetch).count()
         assertTrue(
             "fetch() must delete its temp file on the no_manager exit and on the send-failure exit (was: 0 deletes, both leaked)",
@@ -73,13 +78,17 @@ class MmsLiveBoundedReadAndTempCleanupTest {
 
     @Test
     fun sendDeletesTempWhenWriteThrowsBeforeRunCatching() {
-        val send = mmsLive
-            .substringAfter("fun send(")
-            .substringBefore("private fun shrink(")
-        val deletes = "f.delete()".toRegex().findAll(send).count()
+        val transmit = mmsLive
+            .substringAfter("private fun transmit(")
+            .substringBefore("fun resend(")
+        val guarded = transmit.substringAfter("runCatching {").substringBefore("}.getOrElse")
         assertTrue(
-            "send() must delete its temp file when writeBytes/sendReq throws before the existing runCatching, as well as on send failure (was: 1 delete)",
-            deletes >= 2,
+            "writing the PDU and handing it over must share one guard, so either failure deletes the temp file",
+            guarded.contains("f.writeBytes(") && guarded.contains("sendMultimediaMessage("),
+        )
+        assertTrue(
+            "the guard must delete the temp file and leave the row FAILED",
+            transmit.substringAfter("}.getOrElse").let { it.contains("f.delete()") && it.contains("MESSAGE_BOX_FAILED") },
         )
     }
 
