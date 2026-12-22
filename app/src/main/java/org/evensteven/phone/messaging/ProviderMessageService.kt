@@ -133,6 +133,8 @@ class ProviderMessageService(
         peer = NanpNumber.digits(message.remoteAddress).orEmpty(),
         text = message.body,
         media = media.outgoing(message.id),
+        // retry() hands over the row as it was read: still failed.
+        retry = message.status == VoipMessageStatus.FAILED,
     )
 
     private fun syncAll() {
@@ -178,6 +180,9 @@ class ProviderMessageService(
             repository.getMessage(clientRef)?.takeIf { it.accountId == accountId && isOutgoing(it.id) }?.status
 
         override fun setStatus(clientRef: String, status: VoipMessageStatus) = repository.updateStatus(clientRef, status)
+
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, reason: String) =
+            repository.updateStatus(clientRef, status, reason)
 
         override fun unanswered() =
             repository.getMessagesByStatus(accountId, VoipMessageStatus.SENDING).filter { isOutgoing(it.id) }.map(::outgoing)

@@ -16,6 +16,9 @@ interface ProviderMessageStore {
     fun status(clientRef: String): VoipMessageStatus?
     fun setStatus(clientRef: String, status: VoipMessageStatus)
 
+    /** A status with the carrier's [reason] (may be empty) to show beside it. */
+    fun setStatus(clientRef: String, status: VoipMessageStatus, reason: String) = setStatus(clientRef, status)
+
     /** Messages handed to [ProviderMessagePort.send] without an answer yet. */
     fun unanswered(): List<ProviderOutgoing>
 
@@ -48,7 +51,7 @@ class ProviderMessageSync(
                 is ProviderFetch.Page -> answer
             }
             page.incoming.forEach { if (store.addIncoming(it, firstSync) && !firstSync) added += it }
-            page.statuses.forEach { apply(it.clientRef, it.status) }
+            page.statuses.forEach { apply(it.clientRef, it.status, it.reason) }
             if (page.cursor.isNotEmpty()) store.saveCursor(page.cursor)
             if (!page.more || page.cursor == before) {
                 if (firstSync) store.markHistoryDone()
@@ -68,14 +71,14 @@ class ProviderMessageSync(
 
     fun deliver(message: ProviderOutgoing) {
         when (val outcome = port.send(message)) {
-            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status)
+            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status, outcome.reason)
             ProviderSendOutcome.NoAnswer ->
                 if (port.retriesNoAnswer) Unit // stays SENDING; the next pass repeats it with the same reference
                 else apply(message.clientRef, ProviderStatus.UNKNOWN) // may have been sent; never retried, user resend only
         }
     }
 
-    private fun apply(clientRef: String, status: ProviderStatus) {
+    private fun apply(clientRef: String, status: ProviderStatus, reason: String = "") {
         val current = store.status(clientRef) ?: return
         val next = when (status) {
             ProviderStatus.PENDING -> return
@@ -91,9 +94,13 @@ class ProviderMessageSync(
         // outside this mapping — and an ambiguous UNKNOWN never overwrites
         // a proven acceptance. UNKNOWN accepting a later ACCEPTED/DELIVERED
         // report stays allowed: that is reconciliation, not regression.
-        if (current == VoipMessageStatus.DELIVERED || current == VoipMessageStatus.FAILED) return
-        if (next == VoipMessageStatus.UNKNOWN && current == VoipMessageStatus.SENT) return
-        store.setStatus(clientRef, next)
+        // Only a handset receipt corrects a failure: the carrier can call a
+        // message undelivered and still deliver it later.
+        if (current == VoipMessageStatus.DELIVERED) return
+        if (current == VoipMessageStatus.FAILED && next != VoipMessageStatus.DELIVERED) return
+        // With a reason it is not ambiguous: the carrier says it is not delivered (yet).
+        if (next == VoipMessageStatus.UNKNOWN && current == VoipMessageStatus.SENT && reason.isEmpty()) return
+        if (reason.isEmpty()) store.setStatus(clientRef, next) else store.setStatus(clientRef, next, reason)
     }
 
     private companion object {

@@ -20,7 +20,8 @@ Nothing is logged except method, path kind and result code.
   POST /v1/pair                    {"code"}: the one-time code of the QR code becomes this phone's token
   POST /v1/push                    {"endpoint"}: the phone's UnifiedPush address, woken without any content
   POST /hook/SECRET                voip.ms' alert; SECRET is in the private database and in the number's webhook address
-  POST /v1/messages                {"ref", "to", "text", "media": [{"type", "data"(base64)}]}; repeating a ref is safe
+  POST /v1/messages                {"ref", "to", "text", "media": [{"type", "data"(base64)}]}; repeating a ref is safe;
+                                   "retry": true sends an undelivered one again
 """
 import base64, calendar, hashlib, hmac, http.client, ipaddress, json, mimetypes, os, re, secrets, socket, sqlite3, ssl, sys, threading, time
 import urllib.parse, urllib.request
@@ -101,9 +102,44 @@ def media_urls(row):
 
 
 def carrier_state(row):
-    """voip.ms' own words. Only an explicit handset receipt counts as delivered. "undelivered" is not a failure: voip.ms
-    shows it first and changes it to delivered up to minutes later, so offering a retry then would send a second copy."""
-    return "delivered" if "delivered to handset" in (row.get("carrier_status") or "").lower() else "accepted"
+    """voip.ms' own words. Only an explicit handset receipt counts as delivered. "undelivered" is not a failure yet: voip.ms
+    shows it first and changes it to delivered up to minutes later, so offering a retry then would send a second copy. It is
+    "unknown" until RECEIPT_SECONDS after the send; see poll()."""
+    if "delivered to handset" in (row.get("carrier_status") or "").lower():
+        return "delivered"
+    return "unknown" if failure_reason(row) else "accepted"
+
+
+def carrier_reason(text):
+    """The carrier's own words for the phone's screen, on one short line."""
+    return " ".join(re.sub(r"[^\x20-\x7e]", " ", str(text or "")).split())[:120]
+
+
+def failure_reason(row):
+    """Why a listed message did not arrive, or "" when the list does not say that."""
+    text = carrier_reason(row.get("carrier_status"))
+    return text if re.search(r"\bundelivered\b", text.lower()) else ""
+
+
+def final_state(message):
+    """(state, reason) of the one recipient in a message.finalized alert, whose status word is final. A word that names neither
+    a delivery nor a failure ("delivery_unconfirmed") is no evidence: "unknown"."""
+    to, = message["to"]
+    word = str(to["status"]).lower()
+    if word == "delivered":
+        return "delivered", ""
+    if word not in ("undelivered", "delivery_failed", "sending_failed", "failed", "rejected", "expired"):
+        return "unknown", ""
+    errors = message.get("errors")
+    error = errors[0] if isinstance(errors, list) and errors and isinstance(errors[0], dict) else {}
+    return "undelivered", carrier_reason(error.get("detail") or error.get("title")) or carrier_reason(word.replace("_", " "))
+
+
+def told(state, reason):
+    """What the phone is told. An undelivered message is "refused" there, which every app version shows as failed; only we keep
+    the two apart, because a refused message never left and an undelivered one did."""
+    said = {"status": "refused" if state == "undelivered" else state}
+    return dict(said, reason=reason) if reason and said["status"] in ("refused", "unknown") else said
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -142,8 +178,12 @@ class Relay:
             state TEXT, provider_id TEXT, PRIMARY KEY(did, ref));
           CREATE TABLE IF NOT EXISTS pictures(did TEXT, id TEXT, n INT, url TEXT, data BLOB, tries INT, due REAL, PRIMARY KEY(did, id, n));
           CREATE TABLE IF NOT EXISTS phones(did TEXT PRIMARY KEY, token TEXT, push TEXT DEFAULT '', woken INT DEFAULT 0, tries INT DEFAULT 0, due REAL DEFAULT 0);
+          CREATE TABLE IF NOT EXISTS finals(did TEXT, id TEXT, state TEXT, reason TEXT, time REAL, PRIMARY KEY(did, id));
           CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, did TEXT, kind TEXT, key TEXT, state TEXT);
         """)
+        # An "unknown" message with a `reason`: voip.ms' list calls it undelivered, but that may still change.
+        if "reason" not in [column[1] for column in self.db.execute("PRAGMA table_info(outbox)")]:
+            self.db.execute("ALTER TABLE outbox ADD COLUMN reason TEXT DEFAULT ''")
         self.db.execute("INSERT OR IGNORE INTO meta VALUES('epoch', ?)", (secrets.token_hex(4),))
         # Alerts have a connection of their own: `lock` is held while voip.ms answers a send or a list, and an alert must not wait for that.
         own = db != ":memory:"
@@ -189,7 +229,7 @@ class Relay:
 
     def wake_phones(self):
         """One wake for everything new, after the pictures are here. A push service that is down is tried again later."""
-        new = "(SELECT COALESCE(MAX(seq), 0) FROM events e WHERE e.did=p.did AND e.kind='in')"
+        new = "(SELECT COALESCE(MAX(seq), 0) FROM events e WHERE e.did=p.did AND (e.kind='in' OR e.state='undelivered'))"
         with self.lock:
             due = self.db.execute(f"SELECT did, push, tries, {new} FROM phones p WHERE push!='' AND due<=? AND woken<{new}", (self.clock(),)).fetchall()
         for did, endpoint, tries, seq in due:
@@ -208,6 +248,8 @@ class Relay:
         Returns True when there is nothing more to do for voip.ms, also for what we do not want."""
         data = json.loads(body)["data"]
         message = data["payload"]
+        if data.get("event_type") == "message.finalized":
+            return self.finalized(did, message)
         if data.get("event_type") != "message.received" or did not in [str(t["phone_number"])[-10:] for t in message["to"]]:
             return False
         key, peer, text = str(message["id"]), re.sub(r"^\+?1(?=\d{10}$)", "", str(message["from"]["phone_number"])), message.get("text") or ""
@@ -235,6 +277,33 @@ class Relay:
         self.work.set()
         return True
 
+    def finalized(self, did, message):
+        """The outcome of a message this number sent. Stored before it is acknowledged, also when the message is not known (yet):
+        the alert can be faster than voip.ms' answer to the send."""
+        key = str(message["id"])
+        if str(message["from"]["phone_number"])[-10:] != did or not re.fullmatch(r"\d{1,20}", key):
+            return False
+        state, reason = final_state(message)
+        with self.inbox_lock:
+            self.inbox.execute("BEGIN IMMEDIATE")
+            try:   # a handset receipt is proof: no later alert takes it back
+                self.inbox.execute("INSERT INTO finals VALUES(?,?,?,?,?) ON CONFLICT DO UPDATE SET state=excluded.state, reason=excluded.reason"
+                                   " WHERE state!='delivered' AND excluded.state!='unknown'", (did, key, state, reason, self.clock()))
+                self.settle(self.inbox, did, key)
+                self.inbox.execute("COMMIT")
+            except BaseException:
+                self.inbox.execute("ROLLBACK")
+                raise
+        self.work.set()
+        return True
+
+    def settle(self, db, did, pid):
+        """Apply a stored outcome to its message, once. "unknown" only settles what voip.ms never accepted: accepted is known."""
+        final = db.execute("SELECT state, reason FROM finals WHERE did=? AND id=?", (did, pid)).fetchone()
+        found = final and db.execute("SELECT ref, state FROM outbox WHERE did=? AND provider_id=?", (did, pid)).fetchone()
+        if found and found[1] not in ("delivered", final[0]) and (final[0] != "unknown" or found[1] == "pending"):
+            self.state(did, found[0], final[0], reason=final[1], db=db)
+
     def incoming(self, db, did, key, keep):
         """voip.ms gives a message the same id in the alert and in the list, so each is stored once whatever comes first."""
         if db.execute("INSERT OR IGNORE INTO incoming VALUES(?,?,?)", (did, key, json.dumps(keep))).rowcount:
@@ -260,6 +329,7 @@ class Relay:
             self.db.execute("DELETE FROM pictures WHERE EXISTS (SELECT 1 FROM incoming i WHERE i.did=pictures.did AND i.id=pictures.id AND json_extract(i.row,'$.time')<?)", (old,))
             self.db.execute("DELETE FROM incoming WHERE json_extract(row,'$.time')<?", (old,))
             self.db.execute("DELETE FROM outbox WHERE started<?", (old,))
+            self.db.execute("DELETE FROM finals WHERE time<?", (old,))
             self.db.execute("DELETE FROM events WHERE kind='in' AND NOT EXISTS (SELECT 1 FROM incoming i WHERE i.did=events.did AND i.id=events.key)")
             self.db.execute("DELETE FROM events WHERE kind='out' AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.did=events.did AND o.ref=events.key)")
 
@@ -325,11 +395,13 @@ class Relay:
             return
         if not force:
             alerted = self.db.execute("SELECT 1 FROM meta WHERE k=?", ("alerted" + did,)).fetchone()
-            receipt = self.db.execute("SELECT 1 FROM outbox WHERE did=? AND state IN ('pending','accepted') AND started>?", (did, now - RECEIPT_SECONDS)).fetchone()
+            receipt = self.db.execute("SELECT 1 FROM outbox WHERE did=? AND (state IN ('pending','accepted') OR state='unknown' AND reason!='') AND started>?", (did, now - RECEIPT_SECONDS)).fetchone()
             if now - self.polled.get(did, 0) < (CATCH_UP_SECONDS if alerted and not receipt else POLL_SECONDS):
                 return
         saved = self.db.execute("SELECT v FROM meta WHERE k=?", ("polled" + did,)).fetchone()
-        rows = self.rows(did, float(saved[0]) if saved else now - FIRST_DAYS * 86400)
+        # Back to the oldest message still called undelivered: its correction must be seen before it counts as failed.
+        doubted = self.db.execute("SELECT MIN(started) FROM outbox WHERE did=? AND state='unknown' AND reason!=''", (did,)).fetchone()[0]
+        rows = self.rows(did, min(float(saved[0]) if saved else now - FIRST_DAYS * 86400, doubted or now))
         self.db.execute("BEGIN IMMEDIATE")
         try:
             for row in sorted(rows, key=lambda r: (r["date"], int(r["id"]))):
@@ -340,6 +412,9 @@ class Relay:
                     self.match(did, row)
             for ref, in self.db.execute("SELECT ref FROM outbox WHERE did=? AND state='pending' AND started<?", (did, now - UNKNOWN_AFTER)).fetchall():
                 self.state(did, ref, "unknown")
+            for ref, reason in self.db.execute("SELECT ref, reason FROM outbox WHERE did=? AND state='unknown' AND reason!='' AND started<?",
+                                               (did, now - RECEIPT_SECONDS)).fetchall():
+                self.state(did, ref, "undelivered", reason=reason)
             self.db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("polled" + did, str(now)))
             self.db.execute("COMMIT")
         except BaseException:
@@ -351,23 +426,28 @@ class Relay:
     def match(self, did, row):
         """An outgoing row belongs to a ref by its id, or, when the send had no answer, by being the same message."""
         pid = str(row["id"])
-        found = self.db.execute("SELECT ref, state FROM outbox WHERE did=? AND provider_id=?", (did, pid)).fetchone()
+        found = self.db.execute("SELECT ref, state, reason FROM outbox WHERE did=? AND provider_id=?", (did, pid)).fetchone()
         if not found:
             found = self.db.execute(
-                "SELECT ref, state FROM outbox WHERE did=? AND provider_id='' AND state IN ('pending','unknown') AND peer=? AND text=? AND media=?"
+                "SELECT ref, state, reason FROM outbox WHERE did=? AND provider_id='' AND state IN ('pending','unknown') AND peer=? AND text=? AND media=?"
                 " AND started<=? ORDER BY started LIMIT 1",
                 (did, str(row["contact"])[-10:], row.get("message") or "", len(media_urls(row)), utc(row["date"]) + 60)).fetchone()
             if found:
                 self.db.execute("UPDATE outbox SET provider_id=? WHERE did=? AND ref=?", (pid, did, found[0]))
-        if found and found[1] not in ("delivered", carrier_state(row)):
-            self.state(did, found[0], carrier_state(row))
+        if not found:
+            return
+        state, reason = carrier_state(row), failure_reason(row)
+        settled = found[1] == "delivered" or found[1] == "undelivered" and state != "delivered"
+        if not settled and (state, reason) != found[1:]:
+            self.state(did, found[0], state, reason=reason)
+        self.settle(self.db, did, pid)
 
     def event(self, did, kind, key, state, db=None):
         (db or self.db).execute("INSERT INTO events(did, kind, key, state) VALUES(?,?,?,?)", (did, kind, key, state))
 
-    def state(self, did, ref, state, provider_id=None):
-        self.db.execute("UPDATE outbox SET state=?, provider_id=COALESCE(?, provider_id) WHERE did=? AND ref=?", (state, provider_id, did, ref))
-        self.event(did, "out", ref, state)
+    def state(self, did, ref, state, provider_id=None, reason="", db=None):
+        (db or self.db).execute("UPDATE outbox SET state=?, reason=?, provider_id=COALESCE(?, provider_id) WHERE did=? AND ref=?", (state, reason, provider_id, did, ref))
+        self.event(did, "out", ref, state, db)
 
     def messages(self, did, after):
         with self.lock:
@@ -378,7 +458,8 @@ class Relay:
             messages, statuses = [], []
             for seq, kind, key, state in events[:PAGE]:
                 if kind == "out":
-                    statuses.append({"ref": key, "status": state})
+                    reason = self.db.execute("SELECT reason FROM outbox WHERE did=? AND ref=? AND state=?", (did, key, state)).fetchone()
+                    statuses.append({"ref": key, **told(state, reason and reason[0])})
                     continue
                 row = json.loads(self.db.execute("SELECT row FROM incoming WHERE did=? AND id=?", (did, key)).fetchone()[0])
                 row["media"] = [{"ref": f"{key}/{n}", "type": mimetypes.guess_type(urllib.parse.urlsplit(u).path)[0] or "application/octet-stream"}
@@ -401,8 +482,9 @@ class Relay:
             self.db.execute("UPDATE pictures SET data=? WHERE did=? AND id=? AND n=?", (data, did, key, n))
         return data
 
-    def send(self, did, ref, to, text, media):
-        """Returns (http code, answer). A ref is sent at most once unless voip.ms refused it."""
+    def send(self, did, ref, to, text, media, retry=False):
+        """Returns (http code, answer). A ref is sent at most once unless voip.ms refused it, or the person asks for another try
+        (`retry`) of one that was not delivered. A repeat without `retry` is only the phone asking what became of it."""
         peer = to[1:] if len(to) == 11 and to[0] == "1" else to
         sizes = [len(base64.b64decode(m["data"], validate=True)) for m in media]
         if not re.fullmatch(r"[\w.:-]{8,80}", ref) or not re.fullmatch(r"[2-9]\d{2}[2-9]\d{6}", peer):
@@ -416,19 +498,30 @@ class Relay:
             old = self.db.execute("SELECT digest, state FROM outbox WHERE did=? AND ref=?", (did, ref)).fetchone()
             if old and old[0] != digest:
                 return 409, {"error": "ref_reused"}
-            if old and old[1] != "refused":
+            if old and old[1] != "refused" and not (retry and old[1] == "undelivered"):
                 if old[1] == "pending":
                     self.poll(did, force=True)
-                return 200, {"status": self.db.execute("SELECT state FROM outbox WHERE did=? AND ref=?", (did, ref)).fetchone()[0]}
-            self.db.execute("INSERT OR REPLACE INTO outbox VALUES(?,?,?,?,?,?,?,'pending','')", (did, ref, digest, peer, text, len(media), self.clock()))
+                return 200, told(*self.db.execute("SELECT state, reason FROM outbox WHERE did=? AND ref=?", (did, ref)).fetchone())
+            # What the phone has not read of the earlier try must not be taken for the outcome of this one.
+            self.db.execute("DELETE FROM events WHERE did=? AND kind='out' AND key=?", (did, ref))
+            self.db.execute("INSERT OR REPLACE INTO outbox VALUES(?,?,?,?,?,?,?,'pending','','')", (did, ref, digest, peer, text, len(media), self.clock()))
             files = {f"media{n + 1}": f"data:{m['type']};base64,{m['data']}" for n, m in enumerate(media)}
             try:
                 answer = self.api("sendMMS", did=did, dst=peer, message=text, **files)
             except ProviderDown:
                 return 200, {"status": "pending"}
             good = answer.get("status") == "success"
-            self.state(did, ref, "accepted" if good else "refused", str(answer.get("mms") or "") if good else "")
-            return 200, {"status": "accepted"} if good else {"status": "refused", "reason": re.sub(r"[^a-z_]", "", str(answer.get("status")))[:40]}
+            reason, pid = "" if good else re.sub(r"[^a-z_]", "", str(answer.get("status")))[:40], str(answer.get("mms") or "") if good else ""
+            self.db.execute("BEGIN IMMEDIATE")   # one step for an alert, which has a connection of its own
+            try:
+                self.state(did, ref, "accepted" if good else "refused", pid, reason)
+                if pid:
+                    self.settle(self.db, did, pid)
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            return 200, told(*self.db.execute("SELECT state, reason FROM outbox WHERE did=? AND ref=?", (did, ref)).fetchone())
 
 
 class Limit:
@@ -543,7 +636,7 @@ def handler(relay, lines):
                 m = json.loads(self.rfile.read(size))
                 if url.path == "/v1/push":
                     return relay.push(did, m["endpoint"])
-                return relay.send(did, m["ref"], m["to"], m.get("text") or "", m.get("media") or [])
+                return relay.send(did, m["ref"], m["to"], m.get("text") or "", m.get("media") or [], m.get("retry") is True)
             self.serve(work)
     return Handler
 
