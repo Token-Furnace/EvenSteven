@@ -21,6 +21,7 @@ dependencies {
     api(project(":core-model"))
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
 }
 
