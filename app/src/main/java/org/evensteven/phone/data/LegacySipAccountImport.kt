@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.util.Base64
+import org.evensteven.phone.eventlog.LostKeyWatch
 import org.evensteven.phone.eventlog.accounts.LegacyAccounts
 import org.evensteven.phone.eventlog.accounts.MessageRelayRecord
 import org.json.JSONArray
@@ -36,11 +37,17 @@ internal object LegacySipAccountImport {
             .joinToString("") { "%02x".format(it) }
     }
 
-    fun read(context: Context): LegacyAccounts? {
+    /** Records in [oldKey] whether the old key is there; does nothing without old data. */
+    fun checkKey(context: Context, oldKey: LostKeyWatch) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.all.isNotEmpty()) runCatching { key(oldKey) }
+    }
+
+    fun read(context: Context, oldKey: LostKeyWatch): LegacyAccounts? {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.all.isEmpty()) return null
 
-        fun value(name: String): String? = prefs.getString(name, null)?.let(::decrypt)
+        fun value(name: String): String? = prefs.getString(name, null)?.let { decrypt(it, oldKey) }
 
         // The old app carried on when one of these no longer decrypted (its key was
         // replaced), so that one item is skipped and counted, not the whole import.
@@ -95,14 +102,21 @@ internal object LegacySipAccountImport {
 
     private class KeyMissingException : Exception("old accounts key is gone")
 
-    private fun decrypt(encoded: String): String {
+    private fun key(oldKey: LostKeyWatch): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = keyStore.getKey(KEY_ALIAS, null) as SecretKey?
         if (key == null) {
+            oldKey.missing()
             // Before API 31 null can also be a temporary Keystore error.
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { "old accounts key unavailable" }
             throw KeyMissingException()
         }
+        oldKey.found()
+        return key
+    }
+
+    private fun decrypt(encoded: String, oldKey: LostKeyWatch): String {
+        val key = key(oldKey)
         val combined = Base64.decode(encoded, Base64.NO_WRAP)
         val ivLength = combined[0].toInt() and 0xFF
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

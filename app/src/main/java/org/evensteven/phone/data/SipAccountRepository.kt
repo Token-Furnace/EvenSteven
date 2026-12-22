@@ -5,11 +5,24 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.eventlog.LostKeyWatch
+import org.evensteven.phone.eventlog.accounts.AccountsKeyManager
 import org.evensteven.phone.eventlog.accounts.MessageRelayRecord
 import org.evensteven.phone.eventlog.accounts.SipAccountsStore
 import org.evensteven.phone.messaging.MessageRelayConfig
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.push.WebPushCrypto
+
+/** Whether the saved lines can be used, and what the user can do about it. */
+enum class LineStoreState {
+    OK,
+
+    /** Possibly temporary: retry, or restart the phone. */
+    UNAVAILABLE,
+
+    /** The key or the file is gone: starting fresh is offered. */
+    LOST,
+}
 
 /**
  * Local-only SIP-accounts repository (#851 step 3, store C).
@@ -31,10 +44,22 @@ import org.evensteven.phone.push.WebPushCrypto
  */
 class SipAccountRepository(context: Context) {
 
-    private val store = SipAccountsStore.open(context).also { store ->
-        val app = context.applicationContext
-        store.importOnce(LegacySipAccountImport.fingerprint(app)) { LegacySipAccountImport.read(app) }
-    }
+    private val app = context.applicationContext
+
+    /** The key of the old preferences, apart from the key of the new store. */
+    private val oldKey = LostKeyWatch(
+        app,
+        app.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE),
+        PREF_OLD_KEY_MISSING,
+    )
+
+    /** The new store opened, but the old lines could not be brought over. */
+    private var oldImportFailed = false
+
+    @Volatile
+    private var store = open()
+    private val _storeState = MutableStateFlow(stateOf(store))
+    val storeState: StateFlow<LineStoreState> = _storeState.asStateFlow()
     private val _accounts = MutableStateFlow(store.getAccounts())
     val accounts: StateFlow<List<SipAccount>> = _accounts.asStateFlow()
 
@@ -71,16 +96,57 @@ class SipAccountRepository(context: Context) {
         return deleted
     }
 
+    /** Opens the store again after a failure and imports old lines that still wait. Not on the main thread. */
+    @Synchronized
+    fun retry(): Boolean {
+        if (store.isQuarantined) use(open())
+        return !store.isQuarantined
+    }
+
     /**
-     * Explicit destructive reset of a quarantined store (future "re-enter
-     * lines" settings action): drops the old key material and set-aside
-     * files and starts empty. Never called automatically.
+     * Explicit user action, only in [LineStoreState.LOST]: starts without the lines that cannot
+     * be read. Their files, keys and the preferences of an older version all stay on the phone.
+     * Not on the main thread. True when the store works afterwards.
      */
     @Synchronized
-    fun resetQuarantined(): Boolean {
-        val reset = store.resetQuarantined()
-        if (reset) refresh()
-        return reset
+    fun startFresh(): Boolean {
+        // The key may have come back since the notice was shown: then nothing is given up.
+        if (retry()) return true
+        if (_storeState.value != LineStoreState.LOST) return false
+        if (!oldImportFailed) {
+            if (!store.startFresh()) return false
+            // The preferences of an older version may still have the lines of the last update.
+            use(open())
+        }
+        if (oldImportFailed && oldKey.isLost) use(open(skipOld = true))
+        return !store.isQuarantined
+    }
+
+    private fun open(skipOld: Boolean = false): SipAccountsStore {
+        val opened = SipAccountsStore.open(app)
+        oldImportFailed = false
+        if (opened.isQuarantined) {
+            LegacySipAccountImport.checkKey(app, oldKey)
+        } else {
+            opened.importOnce(LegacySipAccountImport.fingerprint(app)) {
+                if (skipOld) null else LegacySipAccountImport.read(app, oldKey)
+            }
+            oldImportFailed = opened.isQuarantined
+        }
+        return opened
+    }
+
+    private fun use(opened: SipAccountsStore) {
+        store = opened
+        _storeState.value = stateOf(opened)
+        refresh()
+    }
+
+    private fun stateOf(opened: SipAccountsStore): LineStoreState = when {
+        !opened.isQuarantined -> LineStoreState.OK
+        opened.state == SipAccountsStore.State.QUARANTINED -> LineStoreState.LOST
+        opened.isKeyLost || (oldImportFailed && oldKey.isLost) -> LineStoreState.LOST
+        else -> LineStoreState.UNAVAILABLE
     }
 
     // ---- account-adjacent secrets (moved with the accounts store) ------
@@ -183,6 +249,8 @@ class SipAccountRepository(context: Context) {
 
     companion object {
         private const val TAG = "EvenStevenSipAccounts"
+
+        internal const val PREF_OLD_KEY_MISSING = "old_key_missing_boot_v1"
 
         // Logical names inside the encrypted store; never credentials.
         private const val KEY_TS_AUTH_KEY = "ts_auth_key"

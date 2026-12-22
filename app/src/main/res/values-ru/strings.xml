@@ -438,6 +438,10 @@
     <string name="privacy_policy">Политика конфиденциальности</string>
     <string name="privacy_unavailable">Ни один браузер не смог открыть политику конфиденциальности.</string>
     <string name="sip_account_store_unreadable">Не удалось прочитать сохранённые линии, поэтому изменения не были сохранены, а существующие линии остались без изменений.</string>
+    <string name="lines_store_closed">Не удаётся открыть ваши линии SIP. Они всё ещё на этом телефоне. Изменения не сохраняются.</string>
+    <string name="lines_store_restart_hint">Если повтор не помогает, перезагрузите телефон и попробуйте ещё раз.</string>
+    <string name="lines_store_start_fresh">Начать заново, сохранить старые данные</string>
+    <string name="lines_store_fresh_warning">Приложение начнёт без линий, которые не может прочитать. Их данные останутся на этом телефоне, но никто не сможет их прочитать, если их ключ действительно утерян. Вы можете ввести линии заново или восстановить их, если есть резервная копия.</string>
     <string name="history_outgoing">Исходящий вызов</string>
     <string name="history_missed">Пропущенный вызов</string>
     <string name="history_declined">Отклонён</string>

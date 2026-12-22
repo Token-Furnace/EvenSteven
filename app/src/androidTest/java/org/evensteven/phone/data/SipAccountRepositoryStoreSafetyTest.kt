@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.eventlog.accounts.AccountsKeyManager
@@ -11,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -129,11 +131,73 @@ class SipAccountRepositoryStoreSafetyTest {
             .deleteEntry(AccountsKeyManager.KEY_ALIAS)
         val reopened = SipAccountRepository(context)
         assertTrue(reopened.isStoreUnreadable)
-        assertTrue(reopened.resetQuarantined())
+        assertTrue(reopened.startFresh())
         assertFalse(reopened.isStoreUnreadable)
         assertTrue(reopened.getAccounts().isEmpty())
         assertTrue(reopened.saveAccount(synthetic("2001")))
         assertEquals(listOf("2001"), SipAccountRepository(context).getAccounts().map { it.id })
+    }
+
+    private val keyPrefs get() = context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** The Keystore then answers null for the key, as for a passing error or a lost key. */
+    private fun hideKey() = keyPrefs.edit().putString(AccountsKeyManager.PREF_KEY_ALIAS, "synthetic_missing_alias").commit()
+
+    private fun pretendPhoneRestart() {
+        val first = keyPrefs.getInt(AccountsKeyManager.PREF_KEY_MISSING, -1)
+        assertTrue("the first failure is recorded", first > 0)
+        keyPrefs.edit().putInt(AccountsKeyManager.PREF_KEY_MISSING, first - 1).commit()
+    }
+
+    @Test
+    fun aPassingKeystoreErrorIsRepairedByRetryAndNothingIsReset() {
+        assumeTrue("from API 31 a null key is certain", Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+        assertTrue(SipAccountRepository(context).saveAccount(synthetic("1001")))
+        hideKey()
+        val repo = SipAccountRepository(context)
+        assertEquals(LineStoreState.UNAVAILABLE, repo.storeState.value)
+        assertFalse(repo.retry())
+        assertFalse("no fresh start before a restart", repo.startFresh())
+        pretendPhoneRestart()
+        assertFalse(repo.retry())
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+
+        keyPrefs.edit().remove(AccountsKeyManager.PREF_KEY_ALIAS).commit()
+        assertTrue(repo.startFresh())
+
+        assertEquals(LineStoreState.OK, repo.storeState.value)
+        assertEquals("the key came back, so the line stays", listOf("1001"), repo.accounts.value.map { it.id })
+        assertFalse(keyPrefs.contains(AccountsKeyManager.PREF_KEY_MISSING))
+    }
+
+    @Test
+    fun aLostKeyStartsFreshAndTheOldLinesCanStillBeOpened() {
+        assertTrue(SipAccountRepository(context).saveAccount(synthetic("1001")))
+        hideKey()
+        val repo = SipAccountRepository(context)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            pretendPhoneRestart()
+            assertFalse(repo.retry())
+        }
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+
+        assertTrue(repo.startFresh())
+
+        assertTrue(repo.accounts.value.isEmpty())
+        assertTrue(repo.saveAccount(synthetic("2001")))
+        assertEquals(listOf("2001"), SipAccountRepository(context).getAccounts().map { it.id })
+        val database = accountsDir().listFiles()!!
+            .single { it.name.contains(".quarantine-") && !it.name.endsWith("-wal") && !it.name.endsWith("-shm") }
+        val blob = keyPrefs.all.entries.single { it.key.startsWith(AccountsKeyManager.PREF_KEPT_KEY) }.value as String
+        assertTrue(keyPrefs.getString(AccountsKeyManager.PREF_KEY_ALIAS, null)!!.startsWith(AccountsKeyManager.KEY_ALIAS + "_"))
+
+        // The old key comes back: the kept file opens with the kept wrapped key and the first alias.
+        listOf("", "-wal", "-shm").forEach {
+            File(databaseFile().path + it).delete()
+            File(database.path + it).renameTo(File(databaseFile().path + it))
+        }
+        keyPrefs.edit().putString(AccountsKeyManager.PREF_WRAPPED_KEY, blob).remove(AccountsKeyManager.PREF_KEY_ALIAS).commit()
+        assertEquals("synthetic-password-1001", SipAccountRepository(context).getAccount("1001")?.password)
     }
 
     @Test

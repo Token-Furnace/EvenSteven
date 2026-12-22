@@ -413,6 +413,10 @@
     <string name="privacy_policy">Privaatsuspoliitika</string>
     <string name="privacy_unavailable">Ükski brauser ei suutnud privaatsuspoliitikat avada.</string>
     <string name="sip_account_store_unreadable">Salvestatud ridu ei saanud lugeda, seega muudatusi ei salvestatud ja olemasolevad read jäid muutmata.</string>
+    <string name="lines_store_closed">Teie SIP-liine ei saa avada. Need on endiselt selles telefonis. Muudatusi ei salvestata.</string>
+    <string name="lines_store_restart_hint">Kui uuesti proovimine ei aita, taaskäivitage telefon ja proovige siis uuesti.</string>
+    <string name="lines_store_start_fresh">Alusta uuesti, säilita vanad andmed</string>
+    <string name="lines_store_fresh_warning">Rakendus alustab ilma liinideta, mida see ei saa lugeda. Nende andmed jäävad sellesse telefoni, kuid keegi ei saa neid lugeda, kui nende võti on tõesti kadunud. Võite liinid uuesti sisestada või taastada, kui teil on varukoopia.</string>
     <string name="history_outgoing">Väljuv kõne</string>
     <string name="history_missed">Vastamata kõne</string>
     <string name="history_declined">Tagasi lükatud</string>

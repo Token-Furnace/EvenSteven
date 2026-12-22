@@ -168,6 +168,29 @@ class SipAccountUpgradeTest {
     }
 
     @Test
+    fun aLostOldKeyOffersAFreshStartOnlyAfterARestartAndKeepsTheOldData() {
+        writeOldStore()
+        val before = oldPrefs.all.toMap()
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(LegacySipAccountImport.KEY_ALIAS)
+        val repo = SipAccountRepository(context)
+        assertEquals(LineStoreState.UNAVAILABLE, repo.storeState.value)
+        assertFalse(repo.startFresh())
+
+        val keyPrefs = context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val first = keyPrefs.getInt(SipAccountRepository.PREF_OLD_KEY_MISSING, -1)
+        assertTrue("the first failure is recorded", first > 0)
+        keyPrefs.edit().putInt(SipAccountRepository.PREF_OLD_KEY_MISSING, first - 1).commit()
+        assertFalse(repo.retry())
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+        assertTrue(repo.startFresh())
+
+        assertEquals(LineStoreState.OK, repo.storeState.value)
+        assertTrue(repo.getAccounts().isEmpty())
+        assertFalse(SipAccountRepository(context).isStoreUnreadable)
+        assertEquals(before, oldPrefs.all.toMap())
+    }
+
+    @Test
     fun twoLinesWithOneIdKeepTheFirst() {
         writeOldStore(extraLine = """,{"id":"a","username":"9","password":"synthetic-x","domain":"pbx.example.invalid"}""")
 

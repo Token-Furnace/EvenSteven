@@ -8,6 +8,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.evensteven.phone.eventlog.EventLogKeyState
 import org.evensteven.phone.eventlog.KeyDecision
+import org.evensteven.phone.eventlog.LostKeyWatch
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.BadPaddingException
@@ -42,7 +43,7 @@ sealed interface AccountsKeyLoad {
  * database with no wrapped key, is QUARANTINED - the old files are set aside
  * and writes refused. This class never deletes and recreates the alias on
  * failure (the legacy store did, which could destroy recoverable data); only
- * [reset] from an explicit user action replaces the key material.
+ * [startFresh] from an explicit user action begins with a new key and alias.
  *
  * The wrapped-key prefs file may be backed up, but the Keystore key is
  * non-exportable, so a restore unwraps nothing and lands in QUARANTINE rather
@@ -52,6 +53,11 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+
+    /** Tells a passing Keystore error from a key that is still missing after a phone restart. */
+    val lostKey = LostKeyWatch(appContext, prefs, PREF_KEY_MISSING)
+
+    private val keyAlias: String get() = prefs.getString(PREF_KEY_ALIAS, null) ?: KEY_ALIAS
 
     /**
      * True when a wrapped database key is persisted. Used to refuse the
@@ -83,14 +89,23 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
     }
 
     /**
-     * Explicit destructive reset (future "re-enter lines" settings action):
-     * drops the alias and wrapped blob, creates brand-new key material.
-     * Callers must also delete the set-aside database files.
+     * Explicit user action only: the next [load] makes a new key under a new alias. The
+     * wrapped old key and its alias stay, so that the set-aside files can still be opened
+     * if the old key comes back. [setAside] moves those files and runs before the switch.
      */
-    fun reset(): ByteArray {
-        runCatching { keyStore.deleteEntry(KEY_ALIAS) }
-        prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_DB_OPENED).apply()
-        return createFreshKey()
+    fun startFresh(setAside: () -> Unit) {
+        val stamp = System.currentTimeMillis()
+        prefs.getString(PREF_WRAPPED_KEY, null)?.let { blob ->
+            check(
+                prefs.edit().putString("$PREF_KEPT_KEY$stamp", blob).putString("$PREF_KEPT_ALIAS$stamp", keyAlias).commit()
+            ) { "could not keep the old key" }
+        }
+        setAside()
+        check(
+            prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_DB_OPENED)
+                .putString(PREF_KEY_ALIAS, "${KEY_ALIAS}_$stamp").commit()
+        ) { "could not start a new key" }
+        lostKey.found()
     }
 
     @Suppress("ApplySharedPref") // deliberate commit(): the wrapped key must be durable before the DB is used
@@ -113,11 +128,11 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
     }
 
     private fun getOrCreateKey(): SecretKey {
-        (keyStore.getKey(KEY_ALIAS, null) as SecretKey?)?.let { return it }
+        (keyStore.getKey(keyAlias, null) as SecretKey?)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
         generator.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                keyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -140,11 +155,13 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
         // Keystore error. From API 31 getKey is null only for a missing key; older
         // releases also answer null on temporary errors, so there a null is
         // "unavailable", never a lost key.
-        val secretKey = keyStore.getKey(KEY_ALIAS, null) as SecretKey?
+        val secretKey = keyStore.getKey(keyAlias, null) as SecretKey?
         if (secretKey == null) {
+            lostKey.missing()
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { "Keystore returned no key" }
             return null
         }
+        lostKey.found()
         Cipher.getInstance(TRANSFORMATION).run {
             init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
             doFinal(ciphertext)
@@ -164,6 +181,10 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
         const val PREFS_NAME = "accounts_key_store"
         const val PREF_WRAPPED_KEY = "wrapped_db_key_v1"
         const val PREF_DB_OPENED = "db_opened_v1"
+        const val PREF_KEY_ALIAS = "key_alias_v1"
+        const val PREF_KEY_MISSING = "key_missing_boot_v1"
+        const val PREF_KEPT_KEY = "kept_wrapped_db_key_"
+        const val PREF_KEPT_ALIAS = "kept_key_alias_"
 
         /** AES-256: the SQLCipher key is 32 random bytes. */
         const val DB_KEY_BYTES = 32

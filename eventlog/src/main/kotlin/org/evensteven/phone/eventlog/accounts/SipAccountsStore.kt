@@ -16,7 +16,7 @@ import java.util.concurrent.Callable
  * - **Unreadable store refuses writes**: when the key material is unusable
  *   ([State.QUARANTINED]) reads are empty and every write is refused; the
  *   database files were set aside, never deleted. Only an explicit
- *   [resetQuarantined] replaces the key.
+ *   [startFresh] begins with a new key.
  * - **One bad line never drops the good ones**: a row that cannot be mapped
  *   is moved to the `quarantined_rows` table (id + value-free reason) and the
  *   other lines load normally.
@@ -276,26 +276,26 @@ class SipAccountsStore private constructor(
             emptyList()
         }
 
+    /** True when the key is still missing after the phone was restarted. */
+    val isKeyLost: Boolean get() = state == State.UNAVAILABLE && keyManager?.lostKey?.isLost == true
+
     /**
-     * Explicit destructive reset of a QUARANTINED store (future "re-enter
-     * lines" settings action): drops the old key material and set-aside files
-     * and starts a new empty database. False when not quarantined or failed.
+     * Explicit user action for a store whose key or file is lost: the next [open] starts
+     * empty with a new key. The old files, wrapped key and alias are kept. False when this
+     * store is not lost, or when the old files could not be set aside.
      */
     @Synchronized
-    fun resetQuarantined(): Boolean {
-        if (state != State.QUARANTINED) return false
+    fun startFresh(): Boolean {
+        if (state != State.QUARANTINED && !isKeyLost) return false
         val keys = keyManager ?: return false
         return try {
-            val passphrase = keys.reset()
-            database?.close()
-            database = SipAccountsDatabase.open(context, passphrase)
-            state = State.OK
-            // Only once the new database is open is the old copy disposable:
-            // a failed open must not destroy the set-aside evidence.
-            AccountsQuarantine.deleteSetAside(context)
+            keys.startFresh {
+                AccountsQuarantine.setAside(context, System.currentTimeMillis())
+                check(!SipAccountsDatabase.databaseFile(context).exists()) { "could not set the old lines aside" }
+            }
             true
         } catch (e: Exception) {
-            Log.w(TAG, "sip_accounts_reset_failed")
+            Log.w(TAG, "sip_accounts_start_fresh_failed (${e.javaClass.simpleName})")
             false
         }
     }
@@ -333,8 +333,9 @@ class SipAccountsStore private constructor(
         /** Opens the store, quarantining (never deleting) on unusable key material. */
         fun open(context: Context): SipAccountsStore {
             val appContext = context.applicationContext
+            var keys: AccountsKeyManager? = null
             val result = openAccounts(
-                createKeys = { AccountsKeyManager(appContext) },
+                createKeys = { AccountsKeyManager(appContext).also { keys = it } },
                 databaseExists = { SipAccountsDatabase.databaseFile(appContext).exists() },
                 openDatabase = { SipAccountsDatabase.open(appContext, it) },
             )
@@ -349,7 +350,7 @@ class SipAccountsStore private constructor(
                     Log.w(
                         TAG,
                         "sip_accounts_quarantined: ${result.reason}; set aside ${moved.size} file(s); " +
-                            "writes refused until resetQuarantined()",
+                            "writes refused until startFresh()",
                     )
                     SipAccountsStore(appContext, result.keys, null, State.QUARANTINED)
                 }
@@ -357,7 +358,7 @@ class SipAccountsStore private constructor(
                 is AccountsOpenResult.Unavailable -> {
                     // Possibly temporary: nothing is moved, the next launch tries again.
                     Log.w(TAG, "sip_accounts_unavailable (${result.cause.javaClass.simpleName}); writes refused")
-                    SipAccountsStore(appContext, null, null, State.UNAVAILABLE)
+                    SipAccountsStore(appContext, keys, null, State.UNAVAILABLE)
                 }
             }
         }

@@ -413,6 +413,10 @@
     <string name="privacy_policy">Datenschutzerklärung</string>
     <string name="privacy_unavailable">Die Datenschutzerklärung konnte in keinem Browser geöffnet werden.</string>
     <string name="sip_account_store_unreadable">Gespeicherte Leitungen konnten nicht gelesen werden; Änderungen wurden daher nicht gespeichert und vorhandene Leitungen blieben unverändert.</string>
+    <string name="lines_store_closed">Deine SIP-Leitungen können nicht geöffnet werden. Sie sind noch auf diesem Telefon. Änderungen werden nicht gespeichert.</string>
+    <string name="lines_store_restart_hint">Wenn „Erneut versuchen“ nicht hilft, starte das Telefon neu und versuche es noch einmal.</string>
+    <string name="lines_store_start_fresh">Neu beginnen, alte Daten behalten</string>
+    <string name="lines_store_fresh_warning">Die App beginnt ohne die Leitungen, die sie nicht lesen kann. Ihre Daten bleiben auf diesem Telefon, aber niemand kann sie lesen, wenn ihr Schlüssel wirklich verloren ist. Du kannst deine Leitungen neu eingeben oder wiederherstellen, wenn du eine Sicherung hast.</string>
     <string name="history_outgoing">Ausgehender Anruf</string>
     <string name="history_missed">Verpasster Anruf</string>
     <string name="history_declined">Abgelehnt</string>
