@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.seam
 
 import android.content.Context
+import android.content.ContextWrapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.evensteven.remotecontrol.RemoteControlSessionIndicatorState
 import org.junit.Assert.assertEquals
@@ -16,6 +17,22 @@ import org.junit.Test
  * call because the app impl keeps its runCatching inside).
  */
 class SeamRemoteFakesTest {
+
+    /**
+     * Opaque Context double for seams that take one: unit tests cannot
+     * construct android Context (stub constructor), and the fakes never
+     * dereference it, so an instance allocated without its constructor is
+     * enough to exercise the call shape.
+     */
+    private fun stubContext(): Context {
+        val unsafeClass = Class.forName("sun.misc.Unsafe")
+        val unsafeField = unsafeClass.getDeclaredField("theUnsafe")
+        unsafeField.isAccessible = true
+        val unsafe = unsafeField.get(null)
+        val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
+        @Suppress("UNCHECKED_CAST")
+        return allocate.invoke(unsafe, ContextWrapper::class.java) as Context
+    }
 
     // ---------- fake providers ----------
 
@@ -67,7 +84,7 @@ class SeamRemoteFakesTest {
     @Test
     fun killSwitch_fakeRecordsOptInContextAndOptOut() {
         val killSwitch = FakeRemoteControlKillSwitch()
-        killSwitch.optIn(null as Context)
+        killSwitch.optIn(stubContext())
         killSwitch.optOut()
         assertEquals(1, killSwitch.optInContexts.size)
         assertEquals(1, killSwitch.optOutCalls)
@@ -76,7 +93,7 @@ class SeamRemoteFakesTest {
     @Test
     fun killSwitch_failureBranchOptInThrowsPlainCall() {
         val killSwitch = FakeRemoteControlKillSwitch(failOptIn = true)
-        val outcome = runCatching { killSwitch.optIn(null as Context) }
+        val outcome = runCatching { killSwitch.optIn(stubContext()) }
         assertTrue(outcome.isFailure)
         assertEquals(1, killSwitch.optInContexts.size)
     }
