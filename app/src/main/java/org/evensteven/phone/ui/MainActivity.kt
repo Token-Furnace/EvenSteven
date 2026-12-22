@@ -1673,22 +1673,23 @@ private fun EvenStevenMainScreen(
                 messages = threadMessages,
                 account = acc,
                 accountStatus = sipStatuses[conv.accountId],
+                simInventory = simInventory,
+                carrierSend = { accountId, target, body, displayName, onResult ->
+                    val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
+                    Thread {
+                        val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.send(app, subId, target, body)
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            carrierVersion++
+                            onResult(sent)
+                        }
+                    }.start()
+                },
                 onSend = { accountId, target, body, displayName ->
                     if (threadKey == org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
                         VoipMessageSendResult.Failed(
                             context.getString(R.string.messages_blocked_folder_no_reply),
                         )
                     } else if (isCarrier) {
-                        // Carrier send blocks on the sent-report latch:
-                        // run off-thread, optimistic dispatch now, honest
-                        // provider-row status after refresh on completion.
-                        val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
-                        Thread {
-                            org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                                .send(app, subId, target, body)
-                            android.os.Handler(android.os.Looper.getMainLooper())
-                                .post { carrierVersion++ }
-                        }.start()
                         VoipMessageSendResult.Dispatched("carrier-pending", threadKey)
                     } else {
                         app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
@@ -1771,7 +1772,18 @@ private fun EvenStevenMainScreen(
                 }
                 result
             },
-            onDismiss = { showNewMessageDialog = false }
+            onDismiss = { showNewMessageDialog = false },
+            simInventory = simInventory,
+            carrierSend = { accountId, target, body, onResult ->
+                val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
+                Thread {
+                    val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.send(app, subId, target, body)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        carrierVersion++
+                        onResult(sent)
+                    }
+                }.start()
+            }
         )
     }
 

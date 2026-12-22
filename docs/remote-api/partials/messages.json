@@ -1041,7 +1041,9 @@
         "contentDescriptionText": null,
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
-          "R.string.msg_err_empty_body"
+          "R.string.msg_err_empty_body",
+          "R.string.messages_sim_unavailable",
+          "R.string.route_err_no_line"
         ]
       },
       "states": [
@@ -1548,7 +1550,9 @@
         "contentDescriptionText": null,
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
-          "R.string.msg_err_empty_body"
+          "R.string.msg_err_empty_body",
+          "R.string.messages_sim_unavailable",
+          "R.string.route_err_no_line"
         ]
       },
       "states": [
@@ -1964,7 +1968,7 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for carrier SMS conversation; testTag messages_add_picture",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:247",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:440",
       "dataSource": "conversation.transport == CARRIER_SMS && !isBlockedThread",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:218",
       "enginePaths": {
@@ -1974,7 +1978,94 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Shown only for carrier SMS conversations that are not blocked; launches system photo picker and sends MMS picture.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:246"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:334"
+    },
+    {
+      "id": "messages_choose_line",
+      "parent": "messages_tab",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.choose_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_carrier_sms_and_sim_loss_blocked"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "TextButton(onClick = { showLinePicker = true }) for sim-loss blocked carrier thread; testTag messages_choose_line",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:590",
+      "dataSource": "isSimLossBlocked == true",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesSimLoss.kt:1",
+      "enginePaths": {
+        "baresip": "Not involved: carrier SMS only.",
+        "linphone": "Not involved: carrier SMS only.",
+        "parity": "cellular-only"
+      },
+      "conditions": "Shown only when a carrier SMS thread's chosen SIM is gone; opens LinePickerDialog to re-choose line.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:589"
+    },
+    {
+      "id": "messages_choose_line_new_message",
+      "parent": "messages_tab",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.choose_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_carrier_selected_and_sim_loss_blocked"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "TextButton(onClick = { showLinePicker = true }) for sim-loss blocked new message dialog; testTag messages_choose_line",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:852",
+      "dataSource": "isSimLossBlocked == true && selectedAccountId.startsWith('carrier:')",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesSimLoss.kt:1",
+      "enginePaths": {
+        "baresip": "Not involved: carrier SMS only.",
+        "linphone": "Not involved: carrier SMS only.",
+        "parity": "cellular-only"
+      },
+      "conditions": "Shown only when new message dialog has a carrier chip selected but that SIM is gone; opens LinePickerDialog to re-choose line.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:851"
+    },
+    {
+      "id": "line_messages_add_picture",
+      "parent": "messages_tab",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_add_picture",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_sip_conversation_ready"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for SIP conversation; testTag line_messages_add_picture",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:474",
+      "dataSource": "conversation.transport != CARRIER_SMS && providerMessages.isReady(accountId)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:363",
+      "enginePaths": {
+        "baresip": "Sends pictures via SIP MESSAGE through callCoordinator.",
+        "linphone": "Sends pictures via SIP MESSAGE through callCoordinator.",
+        "parity": "identical"
+      },
+      "conditions": "Shown only for SIP conversations when provider is ready; launches system photo picker and sends picture via SIP.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:368"
     }
   ]
 }
