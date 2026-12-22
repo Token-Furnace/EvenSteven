@@ -354,7 +354,8 @@ fun LinesAndSettingsSheet(
                         embeddedLoginUrl = embeddedTailscaleStatus.loginUrl,
                         systemInstalled = tailscaleStatus.isInstalled,
                         systemConnected = tailscaleStatus.isConnected,
-                        systemTailscaleIp = tailscaleStatus.tailscaleIp
+                        systemTailscaleIp = tailscaleStatus.tailscaleIp,
+                        restoredSignInInvalid = embeddedTailscaleStatus.restoredSignInInvalid
                     ),
                     onToggleEmbedded = onToggleEmbeddedTailscale,
                     onOpenEmbeddedLogin = onOpenEmbeddedTailscaleLogin,

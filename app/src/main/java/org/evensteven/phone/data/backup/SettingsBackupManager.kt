@@ -6,8 +6,11 @@ import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
+import org.evensteven.phone.network.EmbeddedTailscaleManager
+import org.evensteven.phone.network.TailscaleNodeState
 import org.evensteven.phone.service.SipForegroundService
 import org.json.JSONObject
+import java.util.Base64
 
 /** What a restore brought back, shown to the user afterwards. */
 data class RestoreSummary(
@@ -16,22 +19,37 @@ data class RestoreSummary(
     val tailscaleSignIn: Boolean,
     val preferences: Int,
     val credentialsIncluded: Boolean,
+    /** The restored Tailscale node sign-in itself (same device), as opposed to only its auth key. */
+    val tailscaleNodeStateIncluded: Boolean = false,
+)
+
+/** What one file would restore, checked before anything is applied (clash warning, #783). */
+data class RestoreInspection(
+    val lines: Int,
+    val tailscaleNodeState: Boolean,
 )
 
 /**
  * Settings backup and restore (issue #783). One file: all preferences, every SIP line and the
  * Built-in Tailscale settings and each line's ring settings; with a passphrase also every credential (line passwords,
- * Tailscale auth key, tokens). Credentials are re-encrypted under this install's Keystore key
- * on restore. Tailscale node state is not copied: the saved auth key signs the node in again.
+ * Tailscale auth key, tokens) and — only when this install really signed in — the Tailscale
+ * node state, so the restored phone comes back as the same Tailscale device with no new
+ * sign-in. Without a passphrase the file is plain: no credentials and no node state.
+ * Credentials are re-encrypted under this install's Keystore key on restore.
  */
 class SettingsBackupManager(
     private val settings: SettingsRepository,
     private val sip: SipAccountRepository,
     private val ring: RingSettingsRepository,
     private val sims: SimRepository,
+    private val tailscale: EmbeddedTailscaleManager? = null,
 ) {
-    /** Builds the file bytes. A non-empty [passphrase] encrypts everything including credentials; otherwise credentials are left out. */
-    fun createBackup(passphrase: CharArray?): ByteArray {
+    /**
+     * Builds the file bytes. A non-empty [passphrase] encrypts everything including credentials
+     * and (when signed in) the Tailscale node state; otherwise credentials and node state are
+     * left out.
+     */
+    suspend fun createBackup(passphrase: CharArray?): ByteArray {
         val withCredentials = passphrase != null && passphrase.isNotEmpty()
         val payload = JSONObject()
             .put("createdAt", System.currentTimeMillis())
@@ -39,55 +57,134 @@ class SettingsBackupManager(
             .put("sip", sip.exportSnapshot(includeCredentials = withCredentials))
             .put("ring", ring.exportBackup(includeSimHandles = withCredentials))
         if (withCredentials) payload.put("simNames", sims.exportCustomNames())
-        return if (withCredentials) SettingsBackupCodec.encrypt(payload, passphrase!!) else SettingsBackupCodec.plain(payload)
+        var nodeState: ByteArray? = null
+        try {
+            if (withCredentials) {
+                nodeState = tailscale?.readNodeStateForBackup()
+                nodeState?.let {
+                    payload.put(SettingsBackupCodec.NODE_STATE_FIELD, Base64.getEncoder().encodeToString(it))
+                }
+            }
+            return if (withCredentials) SettingsBackupCodec.encrypt(payload, passphrase!!) else SettingsBackupCodec.plain(payload)
+        } finally {
+            nodeState?.fill(0)
+        }
     }
 
     fun needsPassphrase(file: ByteArray): Boolean = SettingsBackupCodec.isEncrypted(file)
 
+    private class ValidatedParts(
+        val prefs: JSONObject,
+        val sipPart: JSONObject,
+        val ringPart: JSONObject?,
+        val simNames: JSONObject?,
+        /** Decoded node state when the payload carries one; caller wipes it. */
+        val nodeState: ByteArray?,
+    )
+
+    /**
+     * Decrypts and validates [file] without writing anything (throws [BackupException]).
+     * The node-state bytes of a rejected file are wiped before throwing.
+     */
+    private fun decryptAndValidate(file: ByteArray, passphrase: CharArray?): ValidatedParts {
+        val payload = SettingsBackupCodec.decrypt(file, passphrase)
+        val nodeState = if (payload.has(SettingsBackupCodec.NODE_STATE_FIELD)) {
+            val bytes = try {
+                Base64.getDecoder().decode(payload.optString(SettingsBackupCodec.NODE_STATE_FIELD))
+            } catch (_: IllegalArgumentException) {
+                throw BackupException(BackupFailure.DAMAGED)
+            }
+            if (!TailscaleNodeState.isSignedInState(bytes)) {
+                bytes.fill(0)
+                throw BackupException(BackupFailure.DAMAGED)
+            }
+            bytes
+        } else {
+            null
+        }
+        try {
+            val prefs = payload.optJSONObject("prefs")
+            val sipPart = payload.optJSONObject("sip")
+            if (prefs == null || sipPart == null || !settings.canRestorePrefs(prefs)) {
+                throw BackupException(BackupFailure.DAMAGED)
+            }
+            // Optional parts: absent in older backups and (SIM names) in files without a passphrase.
+            val ringPart = payload.optJSONObject("ring")
+            val simNames = payload.optJSONObject("simNames")
+            if (ringPart?.let(ring::canRestoreBackup) == false || simNames?.let(sims::canRestoreCustomNames) == false) {
+                throw BackupException(BackupFailure.DAMAGED)
+            }
+            return ValidatedParts(prefs, sipPart, ringPart, simNames, nodeState)
+        } catch (e: Exception) {
+            nodeState?.fill(0)
+            throw e
+        }
+    }
+
+    /** Everything [restore] would apply, without applying it. Throws [BackupException]. */
+    fun inspectRestore(file: ByteArray, passphrase: CharArray?): RestoreInspection {
+        val parts = decryptAndValidate(file, passphrase)
+        return try {
+            RestoreInspection(
+                lines = parts.sipPart.optJSONArray("sipAccounts")?.length() ?: 0,
+                tailscaleNodeState = parts.nodeState != null,
+            )
+        } finally {
+            parts.nodeState?.fill(0)
+        }
+    }
+
     /**
      * Decrypts and applies [file]. Everything is decrypted and validated before the first
      * write, so a wrong passphrase or damaged file changes nothing (throws [BackupException]).
+     * A carried Tailscale node state is applied last, through the embedded node's own
+     * ordered stop-write-start path, after the restored settings are in place.
      */
-    fun restore(file: ByteArray, passphrase: CharArray?): RestoreSummary {
-        val payload = SettingsBackupCodec.decrypt(file, passphrase)
-        val prefs = payload.optJSONObject("prefs")
-        val sipPart = payload.optJSONObject("sip")
-        if (prefs == null || sipPart == null || !settings.canRestorePrefs(prefs)) {
-            throw BackupException(BackupFailure.DAMAGED)
+    suspend fun restore(file: ByteArray, passphrase: CharArray?): RestoreSummary {
+        val parts = decryptAndValidate(file, passphrase)
+        try {
+            if (!sip.restoreSnapshot(parts.sipPart)) throw BackupException(BackupFailure.DAMAGED)
+            if (!settings.restorePrefs(parts.prefs)) throw BackupException(BackupFailure.DAMAGED)
+            parts.ringPart?.let(ring::restoreBackup)
+            parts.simNames?.let(sims::restoreCustomNames)
+            var nodeStateIncluded = false
+            if (parts.nodeState != null) {
+                val applied = tailscale?.replaceNodeStateAndRestart(parts.nodeState) ?: false
+                if (!applied) throw BackupException(BackupFailure.DAMAGED)
+                nodeStateIncluded = true
+            }
+            val cred = parts.sipPart.optJSONObject("credentials")
+            val s = settings.current
+            return RestoreSummary(
+                lines = parts.sipPart.optJSONArray("sipAccounts")?.length() ?: 0,
+                tailscaleSettings = s.embeddedTailscaleEnabled || s.embeddedTailscaleControlUrl.isNotBlank() ||
+                    parts.prefs.optJSONObject("settings")?.has("embedded_ts_hostname") == true,
+                tailscaleSignIn = cred?.optString("tailscaleAuthKey").orEmpty().isNotEmpty(),
+                preferences = (parts.prefs.optJSONObject("settings")?.length() ?: 0) + (parts.prefs.optJSONObject("smsScreening")?.length() ?: 0),
+                credentialsIncluded = cred != null,
+                tailscaleNodeStateIncluded = nodeStateIncluded,
+            )
+        } finally {
+            parts.nodeState?.fill(0)
         }
-        // Optional parts: absent in older backups and (SIM names) in files without a passphrase.
-        val ringPart = payload.optJSONObject("ring")
-        val simNames = payload.optJSONObject("simNames")
-        if (ringPart?.let(ring::canRestoreBackup) == false || simNames?.let(sims::canRestoreCustomNames) == false) {
-            throw BackupException(BackupFailure.DAMAGED)
-        }
-        if (!sip.restoreSnapshot(sipPart)) throw BackupException(BackupFailure.DAMAGED)
-        if (!settings.restorePrefs(prefs)) throw BackupException(BackupFailure.DAMAGED)
-        ringPart?.let(ring::restoreBackup)
-        simNames?.let(sims::restoreCustomNames)
-        val cred = sipPart.optJSONObject("credentials")
-        val s = settings.current
-        return RestoreSummary(
-            lines = sipPart.optJSONArray("sipAccounts")?.length() ?: 0,
-            tailscaleSettings = s.embeddedTailscaleEnabled || s.embeddedTailscaleControlUrl.isNotBlank() ||
-                prefs.optJSONObject("settings")?.has("embedded_ts_hostname") == true,
-            tailscaleSignIn = cred?.optString("tailscaleAuthKey").orEmpty().isNotEmpty(),
-            preferences = (prefs.optJSONObject("settings")?.length() ?: 0) + (prefs.optJSONObject("smsScreening")?.length() ?: 0),
-            credentialsIncluded = cred != null,
-        )
     }
 
     companion object {
         fun forApp(app: EvenStevenApp) = SettingsBackupManager(
-            app.settingsRepository, app.sipAccountRepository, app.ringSettingsRepository, app.simRepository)
+            app.settingsRepository, app.sipAccountRepository, app.ringSettingsRepository, app.simRepository,
+            app.embeddedTailscaleManager)
 
-        /** Restarts SIP registration and Built-in Tailscale from the restored state. */
-        fun restartServices(context: Context, app: EvenStevenApp) {
+        /**
+         * Restarts SIP registration and Built-in Tailscale from the restored state.
+         * [restartTailscale] is false when a node state was just applied: applying it
+         * already restarted the bridge, and restarting again would only flap it.
+         */
+        fun restartServices(context: Context, app: EvenStevenApp, restartTailscale: Boolean = true) {
             val accounts = app.sipAccountRepository.getAccounts()
             if (accounts.any { it.enabled } || app.settingsRepository.current.embeddedTailscaleEnabled) {
                 SipForegroundService.start(context)
             }
-            app.embeddedTailscaleManager.restartIfEnabled()
+            if (restartTailscale) app.embeddedTailscaleManager.restartIfEnabled()
             app.callCoordinator.syncSipAccounts(accounts)
         }
     }

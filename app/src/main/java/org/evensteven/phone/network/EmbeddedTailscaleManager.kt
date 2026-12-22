@@ -44,7 +44,9 @@ data class EmbeddedTailscaleStatus(
     val state: EmbeddedTailscaleState = EmbeddedTailscaleState.STOPPED,
     val tailscaleIp: String = "",
     val loginUrl: String = "",
-    val detail: String = ""
+    val detail: String = "",
+    /** True only when a restored node sign-in is pending and the node now NEEDS_LOGIN (issue #783). */
+    val restoredSignInInvalid: Boolean = false
 ) {
     val isRunning: Boolean
         get() = state == EmbeddedTailscaleState.RUNNING
@@ -174,12 +176,18 @@ class EmbeddedTailscaleManager(
                 state = mapped,
                 tailscaleIp = ip.orEmpty(),
                 loginUrl = loginURL.orEmpty(),
-                detail = detail.orEmpty()
+                detail = detail.orEmpty(),
+                restoredSignInInvalid = mapped == EmbeddedTailscaleState.NEEDS_LOGIN &&
+                    settingsRepository.embeddedTsRestoredSignInPending
             )
             _status.value = next
 
             when (mapped) {
                 EmbeddedTailscaleState.RUNNING -> {
+                    // The (possibly restored) sign-in works: no longer pending.
+                    if (settingsRepository.embeddedTsRestoredSignInPending) {
+                        settingsRepository.embeddedTsRestoredSignInPending = false
+                    }
                     reconnectAttempt = 0
                     reconnectJob?.cancel()
                     transientDropJob?.cancel()
@@ -464,6 +472,9 @@ class EmbeddedTailscaleManager(
     }
 
     fun logout() {
+        if (settingsRepository.embeddedTsRestoredSignInPending) {
+            settingsRepository.embeddedTsRestoredSignInPending = false
+        }
         reconnectJob?.cancel()
         transientDropJob?.cancel()
         networkRefreshJob?.cancel()
@@ -473,6 +484,60 @@ class EmbeddedTailscaleManager(
             stopBridge(logout = true)
             runCatching { stateDir.deleteRecursively() }
         }
+    }
+
+    private val nodeStateFile: File get() = File(stateDir, TailscaleNodeState.FILE_NAME)
+
+    /**
+     * Issue #783 follow-up: the current node state for a passphrase-protected backup, or
+     * null when this install never signed in (no/invalid/too-small state file). Runs on the
+     * lifecycle dispatcher so it cannot interleave a bridge start/stop. Never logs content.
+     */
+    suspend fun readNodeStateForBackup(): ByteArray? = kotlinx.coroutines.withContext(lifecycleDispatcher) {
+        val file = nodeStateFile
+        if (!file.isFile) return@withContext null
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null
+        if (TailscaleNodeState.isSignedInState(bytes)) {
+            bytes
+        } else {
+            bytes.fill(0)
+            null
+        }
+    }
+
+    /**
+     * Issue #783 follow-up: apply a restored node state as the single ordered path —
+     * cancel pending reconnects, stop the bridge, atomically write the state file, then
+     * start again from the (already restored) settings. All on the lifecycle dispatcher,
+     * so no start/reconnect can run between stop and write. On write failure the old
+     * state file is intact (atomic rename never happened), the bridge is restarted from
+     * it, and false is returned. The pending-sign-in flag is set only on success.
+     * Never logs content. Caller wipes [bytes] afterwards.
+     */
+    suspend fun replaceNodeStateAndRestart(bytes: ByteArray): Boolean =
+        kotlinx.coroutines.withContext(lifecycleDispatcher) {
+            reconnectJob?.cancel()
+            transientDropJob?.cancel()
+            networkRefreshJob?.cancel()
+            reconnectAttempt = 0
+            relayPorts.clear()
+            stopBridge()
+            if (!AtomicFileWrite.writeAtomically(nodeStateFile, bytes)) {
+                startIfEnabledNow()
+                return@withContext false
+            }
+            settingsRepository.embeddedTsRestoredSignInPending = true
+            startIfEnabledNow()
+            true
+        }
+
+    private fun startIfEnabledNow() {
+        val cfg = settingsRepository.current
+        if (!cfg.embeddedTailscaleEnabled) return
+        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
+        val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
+        startBlocking(hostname, authKey, controlUrl)
     }
 
     fun restartIfEnabled() {

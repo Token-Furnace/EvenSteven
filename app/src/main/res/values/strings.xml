@@ -639,6 +639,13 @@
     <string name="restore_offer_body">If you saved a backup of your settings, you can bring your phone lines and preferences back now.</string>
     <string name="restore_offer_yes">Choose backup file</string>
     <string name="restore_offer_no">Not now</string>
+    <string name="backup_includes_tailscale_signin">With a passphrase, the backup also includes your Built-in Tailscale sign-in itself, so the restored phone comes back as the same Tailscale device, with no new sign-in.</string>
+    <string name="backup_clash_warning">Warning: the restored phone takes over this Tailscale identity. Using the old and the new phone at the same time makes them clash — each one kicks the other off the tailnet. Turn the old phone off (or sign it out) before using the restored phone.</string>
+    <string name="restore_no_tailscale_signin">This backup does not include your Tailscale sign-in. After restoring, sign in to Built-in Tailscale again.</string>
+    <string name="restore_clash_title">Same Tailscale device</string>
+    <string name="restore_clash_confirm">Restore anyway</string>
+    <string name="restore_done_tailscale_signed_in_again">Tailscale: signed in again as the same device</string>
+    <string name="ts_restored_signin_invalid">The sign-in saved in the backup is no longer valid — the Tailscale server may have removed this device. Sign in again to use Built-in Tailscale.</string>
     <string name="transcript_tap_title">Transcript tap</string>
     <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>

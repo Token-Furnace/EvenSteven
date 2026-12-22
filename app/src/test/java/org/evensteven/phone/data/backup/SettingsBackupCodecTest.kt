@@ -157,6 +157,45 @@ class SettingsBackupCodecTest {
     }
 
     @Test
+    fun plainPayloadWithNodeStateIsRefusedOnWriteAndOnRead() {
+        val payload = JSONObject().put(SettingsBackupCodec.NODE_STATE_FIELD, "QUFBQQ==")
+        try {
+            SettingsBackupCodec.plain(payload)
+            fail("plain() must refuse a payload carrying node state")
+        } catch (_: IllegalArgumentException) {
+            // expected: node state may only ever live in a passphrase-protected file
+        }
+        // A tampered plain file built by hand must be refused on read, never honored.
+        val tampered = JSONObject()
+            .put("format", SettingsBackupCodec.FORMAT)
+            .put("version", SettingsBackupCodec.VERSION)
+            .put("encrypted", false)
+            .put("payload", payload)
+            .toString().toByteArray(UTF8)
+        assertBackupFailure(BackupFailure.DAMAGED) {
+            SettingsBackupCodec.decrypt(tampered, null)
+        }
+    }
+
+    @Test
+    fun encryptedNodeStateRoundTripsWithoutLeaking() {
+        val fakeState = "FAKE-NODE-STATE-BYTES-0123456789"
+        val payload = JSONObject()
+            .put("host", "sip.example.invalid")
+            .put(SettingsBackupCodec.NODE_STATE_FIELD, Base64.getEncoder().encodeToString(fakeState.toByteArray(UTF8)))
+        val file = SettingsBackupCodec.encrypt(payload, PASSPHRASE.toCharArray())
+
+        val fileText = String(file, UTF8)
+        assertFalse("file must not leak the fake node state", fileText.contains(fakeState))
+        assertFalse("file must not leak the base64 node state", fileText.contains(payload.getString(SettingsBackupCodec.NODE_STATE_FIELD)))
+        val restored = SettingsBackupCodec.decrypt(file, PASSPHRASE.toCharArray())
+        assertEquals(
+            payload.getString(SettingsBackupCodec.NODE_STATE_FIELD),
+            restored.getString(SettingsBackupCodec.NODE_STATE_FIELD)
+        )
+    }
+
+    @Test
     fun shortPassphraseIsRejectedOnEncrypt() {
         val tooShort = CharArray(SettingsBackupCodec.MIN_PASSPHRASE_CHARS - 1) { 'x' }
         try {

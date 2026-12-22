@@ -182,6 +182,18 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(embeddedTailscaleEnabled = enabled)
     }
 
+    /**
+     * Issue #783 follow-up: a backup restore brought back a Tailscale node sign-in.
+     * Until the node next reaches RUNNING (or the user signs in/out), a NEEDS_LOGIN
+     * means that saved sign-in is no longer valid and the UI must say so. Device-only:
+     * never exported, kept across restores (see [isDeviceOnlyKey]).
+     */
+    var embeddedTsRestoredSignInPending: Boolean
+        get() = prefs.getBoolean(KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING, value).commit()
+        }
+
     fun setEmbeddedTailscaleConfig(hostname: String, controlUrl: String) {
         val cleanHost = SettingsValueEncoder.encodeEmbeddedTailscaleHostname(hostname)
         val cleanControl = SettingsValueEncoder.encodeEmbeddedTailscaleControlUrl(controlUrl)
@@ -584,12 +596,14 @@ class SettingsRepository(context: Context) {
         private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
+        private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
         /** Not exported and kept across a restore: they describe this install, not the user's choices. */
         private val DEVICE_ONLY_KEYS = setOf(
             KEY_PUSH_UP_TOKEN,
             KEY_RINGBACK_ENABLED,
             KEY_RINGBACK_PATH,
             KEY_RINGBACK_NAME,
+            KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING,
         )
 
         private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "$KEY_PUSH_UP_TOKEN:$pkg"

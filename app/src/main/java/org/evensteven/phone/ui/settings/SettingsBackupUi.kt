@@ -53,6 +53,7 @@ object BackupTags {
     const val SAVE_WITHOUT = "backup_save_without_passwords"
     const val RESTORE_PASSPHRASE = "restore_passphrase"
     const val RESTORE_GO = "restore_go"
+    const val RESTORE_ANYWAY = "restore_anyway"
     const val DONE = "backup_done"
     const val CANCEL = "backup_cancel"
     const val RESULT = "backup_result"
@@ -78,6 +79,8 @@ private sealed interface Stage {
     data object AskBackup : Stage
     data class Saved(val withPasswords: Boolean) : Stage
     class AskRestorePassphrase(val file: ByteArray, val wrong: Boolean) : Stage
+    /** The file carries a Tailscale sign-in: warn about the identity clash before applying. */
+    class ConfirmNodeState(val file: ByteArray) : Stage
     data class Restored(val summary: RestoreSummary) : Stage
     data class Failed(val messageRes: Int) : Stage
 }
@@ -91,6 +94,8 @@ class BackupRestoreController internal constructor(
 ) {
     private var stage by mutableStateOf<Stage>(Stage.Idle)
     private var pendingPassphrase: CharArray? = null
+    /** Passphrase held between the clash warning and the confirmed restore; wiped on any exit. */
+    private var pendingRestorePassphrase: CharArray? = null
     private var saveRequested = false
 
     fun startBackup() { stage = Stage.AskBackup }
@@ -131,12 +136,41 @@ class BackupRestoreController internal constructor(
             when {
                 failure != null -> stage = Stage.Failed(failureMessage(failure))
                 needs.getOrNull() == true -> stage = Stage.AskRestorePassphrase(bytes, wrong = false)
-                else -> doRestore(bytes, null)
+                else -> applyRestore(bytes, null)
             }
         }
     }
 
+    /**
+     * Protected restore, step 1: check the passphrase and the file without applying
+     * anything. A file carrying a Tailscale sign-in stops at the clash warning first.
+     */
     private fun doRestore(file: ByteArray, pass: CharArray?) {
+        scope.launch {
+            val inspection = withContext(Dispatchers.IO) {
+                runCatching { SettingsBackupManager.forApp(EvenStevenApp.instance).inspectRestore(file, pass) }
+            }
+            val failure = (inspection.exceptionOrNull() as? BackupException)?.failure
+            when {
+                failure == BackupFailure.WRONG_PASSPHRASE -> {
+                    pass?.fill('\u0000')
+                    stage = Stage.AskRestorePassphrase(file, wrong = true)
+                }
+                failure != null -> {
+                    pass?.fill('\u0000')
+                    stage = Stage.Failed(failureMessage(failure))
+                }
+                inspection.getOrThrow().tailscaleNodeState -> {
+                    pendingRestorePassphrase = pass
+                    stage = Stage.ConfirmNodeState(file)
+                }
+                else -> applyRestore(file, pass)
+            }
+        }
+    }
+
+    /** Protected restore, step 2 (and the plain path): apply the inspected file. */
+    private fun applyRestore(file: ByteArray, pass: CharArray?) {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { SettingsBackupManager.forApp(EvenStevenApp.instance).restore(file, pass) }
@@ -145,8 +179,12 @@ class BackupRestoreController internal constructor(
             val failure = (result.exceptionOrNull() as? BackupException)?.failure
             stage = when {
                 result.isSuccess -> {
-                    SettingsBackupManager.restartServices(context, EvenStevenApp.instance)
-                    Stage.Restored(result.getOrThrow())
+                    val summary = result.getOrThrow()
+                    SettingsBackupManager.restartServices(
+                        context, EvenStevenApp.instance,
+                        restartTailscale = !summary.tailscaleNodeStateIncluded,
+                    )
+                    Stage.Restored(summary)
                 }
                 failure == BackupFailure.WRONG_PASSPHRASE -> Stage.AskRestorePassphrase(file, wrong = true)
                 else -> Stage.Failed(failureMessage(failure ?: BackupFailure.DAMAGED))
@@ -178,13 +216,41 @@ class BackupRestoreController internal constructor(
             )
             is Stage.Saved -> MessageDialog(
                 title = stringResource(R.string.backup_saved_title),
-                lines = listOf(stringResource(if (s.withPasswords) R.string.backup_saved_with_passwords else R.string.backup_saved_without_passwords)),
+                lines = buildList {
+                    add(stringResource(if (s.withPasswords) R.string.backup_saved_with_passwords else R.string.backup_saved_without_passwords))
+                    if (!s.withPasswords) add(stringResource(R.string.restore_no_tailscale_signin))
+                },
                 onDone = { stage = Stage.Idle },
             )
             is Stage.AskRestorePassphrase -> RestorePassphraseDialog(
                 wrong = s.wrong,
                 onCancel = { stage = Stage.Idle },
                 onRestore = { pass -> doRestore(s.file, pass) },
+            )
+            is Stage.ConfirmNodeState -> AlertDialog(
+                onDismissRequest = {
+                    pendingRestorePassphrase?.fill('\u0000'); pendingRestorePassphrase = null
+                    stage = Stage.Idle
+                },
+                title = { Text(stringResource(R.string.restore_clash_title)) },
+                text = { Text(stringResource(R.string.backup_clash_warning)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val pass = pendingRestorePassphrase
+                            pendingRestorePassphrase = null
+                            stage = Stage.Idle
+                            applyRestore(s.file, pass)
+                        },
+                        modifier = Modifier.testTag(BackupTags.RESTORE_ANYWAY),
+                    ) { Text(stringResource(R.string.restore_clash_confirm)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        pendingRestorePassphrase?.fill('\u0000'); pendingRestorePassphrase = null
+                        stage = Stage.Idle
+                    }) { Text(stringResource(R.string.backup_cancel)) }
+                },
             )
             is Stage.Restored -> MessageDialog(
                 title = stringResource(R.string.restore_done_title),
@@ -203,10 +269,14 @@ class BackupRestoreController internal constructor(
     @Composable
     private fun restoredLines(s: RestoreSummary): List<String> = buildList {
         add(stringResource(R.string.restore_done_lines, s.lines))
-        if (s.tailscaleSignIn) add(stringResource(R.string.restore_done_tailscale_signin))
+        if (s.tailscaleNodeStateIncluded) add(stringResource(R.string.restore_done_tailscale_signed_in_again))
+        else if (s.tailscaleSignIn) add(stringResource(R.string.restore_done_tailscale_signin))
         else if (s.tailscaleSettings) add(stringResource(R.string.restore_done_tailscale_settings))
         add(stringResource(R.string.restore_done_prefs, s.preferences))
-        if (!s.credentialsIncluded) add(stringResource(R.string.restore_done_no_passwords))
+        if (!s.credentialsIncluded) {
+            add(stringResource(R.string.restore_done_no_passwords))
+            add(stringResource(R.string.restore_no_tailscale_signin))
+        }
     }
 
     private fun suggestedName(): String =
@@ -297,6 +367,8 @@ private fun BackupPassphraseDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.backup_dialog_explain), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.backup_includes_tailscale_signin), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.backup_clash_warning), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = pass, onValueChange = { pass = it }, singleLine = true,
                     label = { Text(stringResource(R.string.backup_passphrase_label)) },
@@ -329,6 +401,7 @@ private fun BackupPassphraseDialog(
                 TextButton(onClick = onSaveWithoutPasswords, modifier = Modifier.testTag(BackupTags.SAVE_WITHOUT)) {
                     Text(stringResource(R.string.backup_without_passwords))
                 }
+                Text(stringResource(R.string.restore_no_tailscale_signin), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import kotlinx.coroutines.runBlocking
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.data.backup.BackupException
 import org.evensteven.phone.data.backup.SettingsBackupManager
@@ -38,14 +39,15 @@ class DebugSettingsBackupReceiver : BroadcastReceiver() {
                 val manager = SettingsBackupManager.forApp(app)
                 when (action) {
                     ACTION_EXPORT -> {
-                        val bytes = manager.createBackup(pass)
+                        val bytes = runBlocking { manager.createBackup(pass) }
                         file.writeBytes(bytes)
                         "OK exported bytes=${bytes.size} encrypted=${pass != null}"
                     }
                     ACTION_IMPORT -> {
-                        val s = manager.restore(file.readBytes(), pass)
-                        SettingsBackupManager.restartServices(context, app)
-                        "OK imported lines=${s.lines} tsSignIn=${s.tailscaleSignIn} prefs=${s.preferences} credentials=${s.credentialsIncluded}"
+                        val s = runBlocking { manager.restore(file.readBytes(), pass) }
+                        SettingsBackupManager.restartServices(
+                            context, app, restartTailscale = !s.tailscaleNodeStateIncluded)
+                        "OK imported lines=${s.lines} tsSignIn=${s.tailscaleSignIn} tsNode=${s.tailscaleNodeStateIncluded} prefs=${s.preferences} credentials=${s.credentialsIncluded}"
                     }
                     ACTION_SEED -> {
                         // FAKE test values only, passed by the proof tooling.
@@ -84,8 +86,13 @@ class DebugSettingsBackupReceiver : BroadcastReceiver() {
         val accounts = app.sipAccountRepository.getAccounts()
         val st = app.settingsRepository.current
         val statuses = app.callCoordinator.accountStatuses.value
+        val nodeState = runBlocking { app.embeddedTailscaleManager.readNodeStateForBackup() }
+        val tsNode = nodeState?.let {
+            MessageDigest.getInstance("SHA-256").digest(it).take(4).joinToString("") { b -> "%02x".format(b) }
+        } ?: "-"
+        nodeState?.fill(0)
         return "STATE lines=" + accounts.joinToString(",") { "${it.id}:${it.domain}:${it.username}:pw=${d(it.password)}:enabled=${it.enabled}" }.ifEmpty { "none" } +
-            " tsKey=" + d(app.sipAccountRepository.getTailscaleAuthKey()) + " tsHost=" + st.embeddedTailscaleHostname +
+            " tsKey=" + d(app.sipAccountRepository.getTailscaleAuthKey()) + " tsNode=" + tsNode + " tsHost=" + st.embeddedTailscaleHostname +
             " tsControl=" + st.embeddedTailscaleControlUrl + " theme=" + st.themeMode + " skin=" + st.dialpadSkin +
             " reg=" + statuses.entries.joinToString(",") { "${it.key}:${it.value.state}" }.ifEmpty { "none" }
     }

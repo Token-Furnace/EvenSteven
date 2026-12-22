@@ -28,6 +28,8 @@ class BackupException(val failure: BackupFailure) : Exception(failure.name)
  */
 object SettingsBackupCodec {
     const val FORMAT = "evensteven-settings-backup"
+    /** Payload field carrying the Built-in Tailscale node state (base64). Protected files only. */
+    const val NODE_STATE_FIELD = "tsNodeState"
     const val VERSION = 1
     const val KDF = "PBKDF2WithHmacSHA256"
     const val CIPHER = "AES-256-GCM"
@@ -68,8 +70,13 @@ object SettingsBackupCodec {
             .toByteArray(StandardCharsets.UTF_8))
     }
 
-    /** Plain envelope; [payload] must not contain credentials. */
-    fun plain(payload: JSONObject): ByteArray = capped(JSONObject()
+    /** Plain envelope; [payload] must not contain credentials or the Tailscale node state. */
+    fun plain(payload: JSONObject): ByteArray {
+        require(!payload.has(NODE_STATE_FIELD)) { "node state must never be in a plain backup" }
+        return plainEnvelope(payload)
+    }
+
+    private fun plainEnvelope(payload: JSONObject): ByteArray = capped(JSONObject()
         .put("format", FORMAT)
         .put("version", VERSION)
         .put("encrypted", false)
@@ -89,7 +96,10 @@ object SettingsBackupCodec {
     fun decrypt(file: ByteArray, passphrase: CharArray?): JSONObject {
         val env = parseEnvelope(file)
         if (!env.getBoolean("encrypted")) {
-            return env.optJSONObject("payload") ?: throw BackupException(BackupFailure.DAMAGED)
+            val payload = env.optJSONObject("payload") ?: throw BackupException(BackupFailure.DAMAGED)
+            // A plain file carrying node state is tampered (or wrongly made): never honor it.
+            if (payload.has(NODE_STATE_FIELD)) throw BackupException(BackupFailure.DAMAGED)
+            return payload
         }
         if (passphrase == null || passphrase.isEmpty()) throw BackupException(BackupFailure.PASSPHRASE_REQUIRED)
         try {
