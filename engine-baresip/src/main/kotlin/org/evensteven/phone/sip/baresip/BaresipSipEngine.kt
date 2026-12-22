@@ -284,6 +284,13 @@ class BaresipSipEngine(
     // Issue #755: the keepalive chain arms once (first established
     // registration) and re-arms itself from each tick while not closed.
     private var keepaliveChainArmed = false
+    // Registration retry rungs for SYNCHRONOUS non-Ok port.register results
+    // only (see scheduleRegistrationRetry). Single per-account slot: the map
+    // value is the identity token of the one rung currently queued for that
+    // account id, and registrationRetryAttempts is the per-account ladder
+    // counter reset by an establishing REGISTERED / account removal.
+    private val registrationRetrySlots = HashMap<String, Any>()
+    private val registrationRetryAttempts = HashMap<String, Int>()
     private var muted = false
 
     init {
@@ -543,6 +550,8 @@ class BaresipSipEngine(
                 )
             }
             // Invalidate old callbacks before entering native code, including on update failure.
+            // A queued registration retry belongs to the old account binding too.
+            cancelRegistrationRetry(id)
             accounts.remove(id)
             // validateAccount above refused every non-Spec route and Refused admission.
             val routeSpec = (routeResult as SignalingRoute.Spec)
@@ -696,6 +705,10 @@ class BaresipSipEngine(
         if (result !is BaresipNativePort.Result.Ok) {
             entry.attemptId = null
             reportRegistrationFailure(id, result)
+            // Only a synchronous non-Ok port result can strand the account:
+            // a REGISTER that actually launched is retried forever by native
+            // sipreg (never scheduled from Registration events below).
+            scheduleRegistrationRetry(id)
         }
     }
 
@@ -706,6 +719,69 @@ class BaresipSipEngine(
             is BaresipNativePort.Result.Unsupported -> "unsupported ${result.feature}"
         }
         listener.onRegistrationChanged(AccountStatus(id, RegistrationState.ERROR, detail))
+    }
+
+    /**
+     * Schedules the single per-account registration retry rung after a
+     * SYNCHRONOUS non-Ok `port.register(...)` result.
+     *
+     * Native-retry safety (verified against pinned baresip v4.14.0 on
+     * current main): a REGISTER that actually launched is retried forever by
+     * libre sipreg itself (`re/src/sipreg/reg.c:374` re-arms its timer; no
+     * attempt cap), so native `Event.Registration` ERROR/REGISTERING must
+     * NEVER schedule a rung here or both layers would double-REGISTER. The
+     * one permanent stop is a synchronous `ua_register` failure that returns
+     * non-Ok to Kotlin with no sipreg timer armed at any layer
+     * (`re/src/sipreg/reg.c:348-378`). In pinned baresip v4.14.0
+     * `reg_register` derefs the previous sipreg before allocating the new one
+     * (`baresip/src/reg.c:271-272`) and the sipreg destructor cancels its
+     * timer (`re/src/sipreg/reg.c:147-149`), and this shim creates exactly
+     * one registration client (no sipnat, `baresip/src/ua.c:149-151`), so
+     * after a non-Ok result from the NEW send there is no armed native retry
+     * loop for that single client — this rung is its only retry owner.
+     *
+     * Uses the shared #755/#874 policy: attempt 1 is immediate, then
+     * 3/6/12/20/30 s capped forever; deterministic per-account jitter applies
+     * after [TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS]. One log line
+     * per scheduled try, never including account credentials. The rung body
+     * re-checks closed/engineEpoch, slot ownership and account presence
+     * before calling [register].
+     */
+    private fun scheduleRegistrationRetry(id: String) {
+        if (closed) return
+        if (accounts[id] == null) return
+        // Single per-account slot: one queued rung owns the next try.
+        if (registrationRetrySlots.containsKey(id)) return
+        val attempt = (registrationRetryAttempts[id] ?: 0).coerceAtMost(Int.MAX_VALUE - 1) + 1
+        registrationRetryAttempts[id] = attempt
+        val jitterMs = baresipRecoveryJitterMs(id)
+        val delayMs = TransportLivenessPolicy.reregisterDelayMs(attempt, jitterMs)
+        listener.onSipLog(baresipRecoveryLogLine(attempt, jitterMs))
+        val token = Any()
+        registrationRetrySlots[id] = token
+        val capturedEpoch = engineEpoch.get()
+        val task = Runnable {
+            eventPoster {
+                if (closed || capturedEpoch != engineEpoch.get()) return@eventPoster
+                // Only the current slot's rung may run: cancel removes the slot.
+                if (registrationRetrySlots[id] !== token) return@eventPoster
+                registrationRetrySlots.remove(id)
+                if (accounts[id] == null) return@eventPoster
+                register(id, refresh = false, trigger = RefreshTrigger.APP_REFRESH)
+            }
+        }
+        delayedScheduler(task, delayMs)
+    }
+
+    /** Cancels a queued retry rung for [id] and resets its ladder counter. */
+    private fun cancelRegistrationRetry(id: String) {
+        registrationRetrySlots.remove(id)
+        registrationRetryAttempts.remove(id)
+    }
+
+    private fun cancelAllRegistrationRetries() {
+        registrationRetrySlots.clear()
+        registrationRetryAttempts.clear()
     }
 
     override fun refreshRegistrations() {
@@ -838,7 +914,11 @@ class BaresipSipEngine(
                     AccountStatus(id, honest, TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL),
                 )
             }
-            if (TransportLivenessPolicy.keepaliveDue(last, now)) {
+            // One retry owner: while a retry rung is queued it sends the next
+            // REGISTER; the tick keeps only the dead verdict/honest publish.
+            if (!registrationRetrySlots.containsKey(id) &&
+                TransportLivenessPolicy.keepaliveDue(last, now)
+            ) {
                 register(id, refresh = true, announce = false)
             }
         }
@@ -850,6 +930,7 @@ class BaresipSipEngine(
     private fun removeAccount(id: String) {
         // Issue #755: the app itself ends this account's transport.
         diagnostics?.accountRemoved(id)
+        cancelRegistrationRetry(id)
         accounts.remove(id)
         messageAccounts.filterValues { it == id }.keys.toList()
             .forEach { messageAccounts.remove(it) }
@@ -866,6 +947,7 @@ class BaresipSipEngine(
     }
 
     override fun removeAll() {
+        cancelAllRegistrationRetries()
         calls.keys.toList().forEach { key ->
             val entry = calls[key] ?: return@forEach
             // A synchronous CallEnded still needs the entry to notify the listener.
@@ -900,6 +982,7 @@ class BaresipSipEngine(
         // Invalidate queued-but-undelivered events first (#45 F2).
         engineEpoch.incrementAndGet()
         closed = true
+        cancelAllRegistrationRetries()
         try {
             release("detach listener") {
                 port.setEventListener { }
@@ -1659,6 +1742,9 @@ class BaresipSipEngine(
                     if (event.state == RegistrationState.REGISTERED) {
                         it.deadReported = false
                         it.lastTrafficAtMs = monotonicNowMs()
+                        // Establishing success owns recovery: drop any queued
+                        // retry rung and reset the ladder counter.
+                        cancelRegistrationRetry(event.accountId)
                         // Issue #755: the keepalive chain arms with the first
                         // established transport (before that, the initial
                         // registration/recovery paths own liveness; arming
@@ -2065,4 +2151,29 @@ class BaresipSipEngine(
         iceState = iceState,
         rtcpRecent = rtcpRecent,
     )
+}
+
+/**
+ * Deterministic per-account spread for capped registration retry rungs
+ * (same formula as `linphoneRecoveryJitterMs` in LinphoneEngine.kt, kept
+ * byte-identical without touching TransportLivenessPolicy or Linphone):
+ * stable across processes because String.hashCode is, bounded by
+ * [TransportLivenessPolicy.REREGISTER_JITTER_MS]. Pure, table-testable.
+ */
+internal fun baresipRecoveryJitterMs(accountId: String): Long =
+    (accountId.hashCode().toLong() and 0x7fffffffL) % TransportLivenessPolicy.REREGISTER_JITTER_MS
+
+/**
+ * One log line per scheduled baresip registration retry rung (#874 shape):
+ * fast rungs say `(attempt k/6)`, capped rungs say `(attempt k, capped)`,
+ * both include the delay in whole seconds. Never includes account
+ * credentials, account id, username, domain or password. Pure, table-testable.
+ */
+internal fun baresipRecoveryLogLine(attempt: Int, jitterMs: Long = 0L): String {
+    val delayS = TransportLivenessPolicy.reregisterDelayMs(attempt, jitterMs) / 1000
+    return if (attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) {
+        "evensteven: registration retry scheduled in ${delayS}s (attempt $attempt/${TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS})"
+    } else {
+        "evensteven: registration retry scheduled in ${delayS}s (attempt $attempt, capped)"
+    }
 }
