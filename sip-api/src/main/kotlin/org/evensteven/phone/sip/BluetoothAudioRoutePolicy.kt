@@ -263,8 +263,24 @@ object BluetoothAudioRoutePolicy {
      * audio can play there. No Bluetooth device at all => never gated,
      * the call sounds at once exactly as today.
      */
-    fun shouldHoldAudioForBluetooth(bluetoothWanted: Boolean, preselectApplied: Boolean): Boolean =
-        bluetoothWanted && !preselectApplied
+    fun shouldHoldAudioForBluetooth(bluetoothWanted: Boolean, bluetoothReady: Boolean): Boolean =
+        bluetoothWanted && !bluetoothReady
+
+    /**
+     * #831 defect 2: whether a drifted stream volume may be restored for
+     * THIS device. STREAM_VOICE_CALL volume is per-device (earpiece and
+     * Bluetooth carry different levels), so a snapshot taken on one
+     * device must never be written onto another: only compare/restore
+     * when the snapshot device and the current device agree.
+     */
+    fun shouldRestoreStreamVolumeForDevice(
+        snapshotIsBluetooth: Boolean,
+        currentIsBluetooth: Boolean,
+        expectedVolume: Int,
+        actualVolume: Int,
+        elapsedSinceStreamStartMs: Long
+    ): Boolean = snapshotIsBluetooth == currentIsBluetooth &&
+        shouldRestoreStreamVolume(expectedVolume, actualVolume, elapsedSinceStreamStartMs)
 
     /**
      * #831 defect 2: whether a just-measured stream volume must be

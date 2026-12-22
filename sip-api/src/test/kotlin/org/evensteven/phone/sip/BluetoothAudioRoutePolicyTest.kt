@@ -380,6 +380,50 @@ class BluetoothAudioRoutePolicyTest {
     }
 
     @Test
+    fun shouldRestoreStreamVolumeForDevice_neverCrossesDevices() {
+        // #831 defect 2: per-device levels (earpiece 1 vs Bluetooth 7
+        // measured on S20) — a snapshot from one device must never be
+        // written onto the other; same-device drift still restores.
+        val w = BluetoothAudioRoutePolicy.VOLUME_RESTORE_WINDOW_MS
+        // Same device (Bluetooth snapshot, Bluetooth now): drift restores.
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
+                snapshotIsBluetooth = true, currentIsBluetooth = true,
+                expectedVolume = 7, actualVolume = 6, elapsedSinceStreamStartMs = 100
+            )
+        )
+        // Earpiece snapshot, Bluetooth now: never restore (would write
+        // the earpiece level 1 over Bluetooth's 7).
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
+                snapshotIsBluetooth = false, currentIsBluetooth = true,
+                expectedVolume = 1, actualVolume = 7, elapsedSinceStreamStartMs = 100
+            )
+        )
+        // Bluetooth snapshot, earpiece now: never restore.
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
+                snapshotIsBluetooth = true, currentIsBluetooth = false,
+                expectedVolume = 7, actualVolume = 1, elapsedSinceStreamStartMs = 100
+            )
+        )
+        // Same device, equal levels: nothing to restore.
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
+                snapshotIsBluetooth = false, currentIsBluetooth = false,
+                expectedVolume = 3, actualVolume = 3, elapsedSinceStreamStartMs = 100
+            )
+        )
+        // Same device but past the window (user change): leave it.
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldRestoreStreamVolumeForDevice(
+                snapshotIsBluetooth = true, currentIsBluetooth = true,
+                expectedVolume = 7, actualVolume = 5, elapsedSinceStreamStartMs = w + 1
+            )
+        )
+    }
+
+    @Test
     fun shouldNotifyAudioRouteChanged_preserves576Semantics() {
         assertTrue(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.RELEASED))
         assertFalse(BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(BluetoothAudioRoutePolicy.Release.STUCK))

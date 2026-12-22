@@ -192,7 +192,7 @@ class BluetoothPreselectWiringTest {
         assertTrue(
             "local media must be held after the post-invite preselect miss",
             makeCallFn.contains(
-                "if (BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(btWantedForDial, preselectApplied)) {\n            holdLocalMedia(key)\n            scheduleBluetoothAudioGate(key, call)"
+                "if (BluetoothAudioRoutePolicy.shouldHoldAudioForBluetooth(\n                btWantedForDial, preselectApplied && bluetoothCommDeviceActive()\n            )\n        ) {\n            holdLocalMedia(key)\n            scheduleBluetoothAudioGate(key, call)"
             )
         )
         val answerFn = body(
