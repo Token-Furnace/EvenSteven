@@ -1,0 +1,150 @@
+package org.evensteven.phone.eventlog.accounts
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.evensteven.phone.eventlog.EventLogKeyState
+import org.evensteven.phone.eventlog.KeyDecision
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Result of loading the SIP-accounts SQLCipher passphrase. */
+sealed interface AccountsKeyLoad {
+    /** [passphrase] is the random 32-byte SQLCipher key; never log it. */
+    class Ready(val passphrase: ByteArray) : AccountsKeyLoad
+
+    /** Key material cannot be used; never regenerate here (see [AccountsKeyManager]). */
+    data class Quarantined(val reason: String) : AccountsKeyLoad
+}
+
+/**
+ * Android Keystore wrapper for the SIP-accounts database key (#851 step 3).
+ *
+ * Same mechanism as [org.evensteven.phone.eventlog.EventLogKeyManager] and the
+ * legacy `SipAccountRepository` (one keystore scheme, per the #851 plan), but
+ * with its own alias and prefs file so each encrypted store has its own
+ * key-loss blast radius:
+ * - alias `evensteven_accounts_key_v1` (distinct from the event log's
+ *   `evensteven_eventlog_key_v1` and the legacy `evensteven_sip_key_v1`),
+ *   AndroidKeyStore provider, AES-256-GCM.
+ * - random 32-byte database key wrapped by the Keystore key, stored as
+ *   `ivLen || iv || ciphertext`, Base64 NO_WRAP, in a dedicated prefs file.
+ *
+ * Key-loss rule (Steve's #851 decision): a blob that does not unwrap, or a
+ * database with no wrapped key, is QUARANTINED - the old files are set aside
+ * and writes refused. This class never deletes and recreates the alias on
+ * failure (the legacy store did, which could destroy recoverable data); only
+ * [reset] from an explicit user action replaces the key material.
+ *
+ * The wrapped-key prefs file may be backed up, but the Keystore key is
+ * non-exportable, so a restore unwraps nothing and lands in QUARANTINE rather
+ * than silently wiping.
+ */
+class AccountsKeyManager(context: Context) {
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+
+    /**
+     * True when a wrapped database key is persisted. Used to refuse the
+     * "key present but database missing" state (partial restore/file loss)
+     * as QUARANTINE instead of silently opening an empty database.
+     */
+    fun hasWrappedKey(): Boolean = prefs.getString(PREF_WRAPPED_KEY, null) != null
+
+    /** Loads the passphrase, creating fresh key material only on a true first run. */
+    fun load(databaseExists: Boolean): AccountsKeyLoad {
+        val blob = prefs.getString(PREF_WRAPPED_KEY, null)
+        val unwrapped = blob?.let(::tryUnwrap)
+        return when (KeyDecision.decide(blob != null, unwrapped != null, databaseExists)) {
+            EventLogKeyState.READY -> AccountsKeyLoad.Ready(unwrapped!!)
+            EventLogKeyState.FIRST_RUN -> AccountsKeyLoad.Ready(createFreshKey())
+            EventLogKeyState.QUARANTINED -> AccountsKeyLoad.Quarantined(
+                if (blob == null) "database exists but the wrapped key is missing"
+                else "wrapped key does not unwrap (keystore alias missing, key invalidated, or blob corrupt)"
+            )
+        }
+    }
+
+    /**
+     * Explicit destructive reset (future "re-enter lines" settings action):
+     * drops the alias and wrapped blob, creates brand-new key material.
+     * Callers must also delete the set-aside database files.
+     */
+    fun reset(): ByteArray {
+        runCatching { keyStore.deleteEntry(KEY_ALIAS) }
+        prefs.edit().remove(PREF_WRAPPED_KEY).apply()
+        return createFreshKey()
+    }
+
+    @Suppress("ApplySharedPref") // deliberate commit(): the wrapped key must be durable before the DB is used
+    private fun createFreshKey(): ByteArray {
+        val databaseKey = ByteArray(DB_KEY_BYTES).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val ciphertext = cipher.doFinal(databaseKey)
+        val iv = cipher.iv
+        val packed = ByteArray(1 + iv.size + ciphertext.size)
+        packed[0] = iv.size.toByte()
+        iv.copyInto(packed, destinationOffset = 1)
+        ciphertext.copyInto(packed, destinationOffset = 1 + iv.size)
+        check(
+            prefs.edit()
+                .putString(PREF_WRAPPED_KEY, Base64.encodeToString(packed, Base64.NO_WRAP))
+                .commit()
+        ) { "could not persist the wrapped accounts key" }
+        return databaseKey
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(KEY_BITS)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    /** Returns null on ANY failure - the caller quarantines, it never recreates. */
+    private fun tryUnwrap(blob: String): ByteArray? = try {
+        val packed = Base64.decode(blob, Base64.NO_WRAP)
+        require(packed.size > 1 + 12)
+        val ivLength = packed[0].toInt() and 0xFF
+        require(ivLength in 12..16 && packed.size > 1 + ivLength)
+        val iv = packed.copyOfRange(1, 1 + ivLength)
+        val ciphertext = packed.copyOfRange(1 + ivLength, packed.size)
+        val secretKey = (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+            ?: return null
+        Cipher.getInstance(TRANSFORMATION).run {
+            init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
+            doFinal(ciphertext)
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    companion object {
+        const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+        const val KEY_ALIAS = "evensteven_accounts_key_v1"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val PREFS_NAME = "accounts_key_store"
+        const val PREF_WRAPPED_KEY = "wrapped_db_key_v1"
+
+        /** AES-256: the SQLCipher key is 32 random bytes. */
+        const val DB_KEY_BYTES = 32
+        const val KEY_BITS = 256
+        const val GCM_TAG_BITS = 128
+    }
+}

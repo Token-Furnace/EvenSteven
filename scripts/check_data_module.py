@@ -2,7 +2,7 @@
 """Boundary check for :data (#15 first slice).
 
 :data is a plain JVM library holding Android-free call-history
-publication, row mapping, label/contact join, account-record codec,
+publication, row mapping, label/contact join,
 pure SIM/migration/recording helpers and the settings snapshot
 codec (AppSettings + mapper/encoder). It may depend only on
 :core-model, :feature-push (pure PushMode/PushConfigHelper/
@@ -53,7 +53,6 @@ MOVED_FILES = {
         r"^fun recordingConsentGiven\b",
         r"^const val RECORDINGS_DIR_NAME\b",
     ),
-    "SipAccountRecords.kt": (r"^class SipAccountRecords\b",),
     "SimEligibility.kt": (
         r"^data class SimDescriptor\b",
         r"^enum class SimEligibilityDecision\b",
@@ -86,7 +85,6 @@ MOVED_TESTS = (
     "CallLogMigrationTest.kt",
     "SimEligibilityTest.kt",
     "SimRevalidationTest.kt",
-    "SipAccountRecordsTest.kt",
     "SettingsSnapshotMapperTest.kt",
     "SettingsValueEncoderTest.kt",
     "SettingsScreeningConfigCodecTest.kt",

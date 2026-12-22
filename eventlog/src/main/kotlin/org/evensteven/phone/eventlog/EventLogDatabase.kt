@@ -52,25 +52,14 @@ abstract class EventLogDatabase : RoomDatabase() {
         fun databaseFile(context: Context): File =
             File(context.noBackupFilesDir, "eventlog/$FILE_NAME")
 
-        @Volatile
-        private var nativeLibraryLoaded = false
-
         /**
          * sqlcipher-android README: "prior to using any portion of the
          * SQLCipher for Android library, the native SQLCipher core library
          * must be loaded into the running application process ...
-         * System.loadLibrary("sqlcipher")". Loading twice is harmless; the
-         * flag avoids repeated JNI lookups.
+         * System.loadLibrary(\"sqlcipher\")". Shared loader: the SIP-accounts
+         * store in this module uses the same native core.
          */
-        private fun ensureNativeLibrary() {
-            if (nativeLibraryLoaded) return
-            synchronized(this) {
-                if (!nativeLibraryLoaded) {
-                    System.loadLibrary("sqlcipher")
-                    nativeLibraryLoaded = true
-                }
-            }
-        }
+        private fun ensureNativeLibrary() = ensureSqlCipherLoaded()
 
         private val OPEN_CALLBACK = object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
