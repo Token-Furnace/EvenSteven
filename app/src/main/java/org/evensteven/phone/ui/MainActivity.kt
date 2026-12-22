@@ -159,7 +159,7 @@ import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
-import org.evensteven.phone.sms.SmsRoleAction
+import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
@@ -1727,7 +1727,7 @@ private fun EvenStevenMainScreen(
             carrierOptions = remember(simInventory) {
                 if (org.evensteven.phone.sms.CarrierSmsHistoryHolder.available() &&
                     org.evensteven.phone.sms.SmsRoleSupportHolder.actionFor(app) ==
-                    org.evensteven.phone.sms.SmsRoleAction.ALREADY_HELD
+                    org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD
                 ) {
                     simInventory.bindings.mapNotNull { binding ->
                         val subId = binding.subscriptionId?.takeIf { it >= 0 }
