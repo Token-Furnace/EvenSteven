@@ -305,8 +305,8 @@ class LinphoneEngine(
     // Cleared on call end; a completed release removes the entry.
     private val bluetoothReleaseAttemptedAtByKey = HashMap<String, Long>()
 
-    // #831 defect 3: pending audio-gate poller tasks per call key (armed
-    // when audio was held in the initial offer awaiting Bluetooth).
+    // #831 defect 3: pending audio-hold poller tasks per call key (armed
+    // when local media is held awaiting Bluetooth).
     private val bluetoothAudioGateByKey = HashMap<String, Runnable>()
 
     // #831 defect 3: local media hold state per call key (mic/gain taken
@@ -1560,10 +1560,10 @@ class LinphoneEngine(
         params.mediaEncryption = toLinphoneEncryption(meta.mediaEncryption)
         params.isVideoEnabled = withVideo
         params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
-        // #831 defect 3 gate: Bluetooth wanted but SCO not up yet — keep
-        // audio out of the initial offer so the SDK cannot open the
-        // earpiece first (far-side sound waits for the poller below,
-        // bounded by AUDIO_GATE_LIMIT_MS). No-Bluetooth dials untouched.
+        // #831 defect 3: Bluetooth wanted but SCO not up yet — the local
+        // hold below (mic + playback gain) keeps far-side sound off the
+        // not-yet-BT device until the poller releases it (bounded by
+        // AUDIO_GATE_LIMIT_MS). No-Bluetooth dials untouched.
         val btWantedForDial = LabAudioRegistry.configFor(accountId) == null &&
             BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
                 permissionGranted = bluetoothConnectGrantedForReassert(),
@@ -2662,15 +2662,16 @@ class LinphoneEngine(
     }
 
     /**
-     * #831 defect 3 audio gate: while Bluetooth is wanted but not yet
-     * ready, audio stays out of the offer/answer (params.isAudioEnabled
-     * = false at INVITE/answer) so the SDK cannot open the earpiece and
-     * far-side sound cannot play there. This poller enables audio on
-     * Bluetooth-ready (cycle ON_BLUETOOTH or comm device reads BT) or
-     * at the limit, whichever first; the timeout path then applies the
-     * wanted Bluetooth route so the honest fallback publish (and the
-     * visible switch-failed state) shows where sound actually goes.
-     * No-Bluetooth calls never arm this (gate decision is false).
+     * #831 defect 3 audio hold poller: while Bluetooth is wanted but
+     * not yet ready, local media stays held (mic muted + playback gain
+     * at -80dB, applied by holdLocalMedia at INVITE/answer time) so
+     * far-side sound cannot play on the not-yet-BT device. This poller
+     * releases the hold on Bluetooth-ready (cycle ON_BLUETOOTH or comm
+     * device reads BT) or at the limit, whichever first; the timeout
+     * path then applies the wanted Bluetooth route so the honest
+     * fallback publish (and the visible switch-failed state) shows
+     * where sound actually goes. No-Bluetooth calls never arm this
+     * (gate decision is false) and hear audio at once as today.
      */
     private fun scheduleBluetoothAudioGate(key: String, call: Call) {
         cancelBluetoothAudioGate(key)
