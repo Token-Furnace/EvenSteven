@@ -218,6 +218,15 @@ class LinphoneEngine(
     // setCommunicationDevice/stream restarts while SCO negotiates.
     private val bluetoothAutoReapplyAttemptedKeys = HashSet<String>()
 
+    // #831 D5: debug-only capture probe. Armed for a call whose dialed user is
+    // the PBX recorder extension (the one-way uplink test), run once after the
+    // Bluetooth capture device is applied, and dropped with the call. The
+    // gates in CaptureProbePolicy make it a no-op in release builds and on
+    // every non-Bluetooth route; it logs integer energy only (no samples).
+    private val captureProbeArmedKeys = HashSet<String>()
+    private val captureProbeRanKeys = HashSet<String>()
+    private var captureProbeExecutor: java.util.concurrent.ExecutorService? = null
+
     // Issue #46 terminal-close state. Set LAST in shutdown() (after the
     // listener is removed and the core stopped) so call-end callbacks
     // emitted synchronously by terminateAllCalls still flow through
@@ -885,6 +894,10 @@ class LinphoneEngine(
                 keepaliveRunnable = null
             }
             runCatching { cancelBluetoothRetry() }
+            runCatching {
+                captureProbeExecutor?.shutdownNow()
+                captureProbeExecutor = null
+            }
             runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             runCatching { encryptionTerminateRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             // #845: drop any lab file audio before the core goes away and
@@ -1421,6 +1434,11 @@ class LinphoneEngine(
         // SDK's file mode when this account was configured over adb AND the
         // destination is the echo test.
         labAudioBegin(key, accountId, incoming = false, targetUser = resolvedTarget.user)
+        // #831 D5: arm the debug capture probe for the PBX recorder extension
+        // (the #831 uplink test). Release builds never arm it.
+        if (debugBuild && resolvedTarget.user == CaptureProbePolicy.RECORDER_EXTENSION) {
+            captureProbeArmedKeys.add(key)
+        }
         val modeTag = if (withVideo) "VIDEO " else ""
         val encTag = if (meta.mediaEncryption != SipMediaEncryption.NONE) " [${meta.mediaEncryption.shortLabel}]" else ""
         log("${modeTag}INVITE queued$encTag")
@@ -2489,6 +2507,7 @@ class LinphoneEngine(
                 core.inputAudioDevice = input
             }
         }
+        maybeRunCaptureProbe(key, route)
         val commDeviceIsBluetooth = bluetoothCommDeviceActive()
         val appliedIsBluetooth = toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH
         val linkUnproven = appliedIsBluetooth &&
@@ -2600,6 +2619,50 @@ class LinphoneEngine(
             if (!bluetoothConnectGrantedForReassert()) return@post
             applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
         }
+    }
+
+    /**
+     * #831 D5: run the debug capture probe once per armed call, right after
+     * the Bluetooth capture device was applied. The microphone read runs on a
+     * worker thread (never the main looper); the log lines are posted back to
+     * the main thread so the listener sees them where every other engine line
+     * is delivered. Logs integer energy only - see [CaptureEnergyProbe].
+     */
+    private fun maybeRunCaptureProbe(key: String?, route: AudioRoute) {
+        if (key == null) return
+        if (!CaptureProbePolicy.shouldProbe(
+                debugBuild = debugBuild,
+                routeIsBluetooth = route == AudioRoute.BLUETOOTH,
+                callActive = calls[key] != null && key !in endedKeys,
+                dialedUser = if (key in captureProbeArmedKeys) CaptureProbePolicy.RECORDER_EXTENSION else null,
+            )
+        ) {
+            return
+        }
+        if (!captureProbeRanKeys.add(key)) return
+        // Settle first: the first Bluetooth apply of a call lands ~200 ms before
+        // StreamsRunning, and the probe must not race the SDK's own capture open.
+        // Every guard is rechecked inside the posted block (the call can end or
+        // leave Bluetooth meanwhile), mirroring the #831 D4 posted-reapply style.
+        mainHandler.postDelayed({
+            if (closedFlag || key in endedKeys) return@postDelayed
+            val call = calls[key] ?: return@postDelayed
+            if (runCatching { call.state }.getOrNull() != Call.State.StreamsRunning) return@postDelayed
+            if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return@postDelayed
+            // SDK-side state at probe time, main thread (Core is not thread-safe).
+            // One line, no audio: the values separate a mute/gain cause from the
+            // device/rate causes the energy rows measure.
+            log(
+                "capture_probe sdk mic_enabled=${core.isMicEnabled} aec=${core.isEchoCancellationEnabled}" +
+                    " aec_filter=${core.echoCancellerFilterName ?: "none"} mic_gain_db=${core.micGainDb}"
+            )
+            val executor = captureProbeExecutor
+                ?: java.util.concurrent.Executors.newSingleThreadExecutor()
+                    .also { captureProbeExecutor = it }
+            executor.execute {
+                CaptureEnergyProbe(log = { line -> mainHandler.post { log(line) } }).run()
+            }
+        }, CAPTURE_PROBE_SETTLE_MS)
     }
 
     /**
@@ -2983,6 +3046,8 @@ class LinphoneEngine(
         labAudioEnd(key)
         bluetoothCycleByKey.remove(key)
         bluetoothAutoReapplyAttemptedKeys.remove(key)
+        captureProbeArmedKeys.remove(key)
+        captureProbeRanKeys.remove(key)
         if (!endedKeys.add(key)) return
         detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)
@@ -3108,6 +3173,9 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
+        // #831 D5: settle time before the debug capture probe reads the mic, so
+        // it starts after the SDK's own capture stream is up (StreamsRunning).
+        private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
         // Issue #755: the recovery ladder moved to TransportLivenessPolicy
         // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) and the fast
         // attempt count to .REREGISTER_FAST_ATTEMPTS (6) — one source for
