@@ -247,7 +247,9 @@ class BluetoothPreselectWiringTest {
         )
         assertTrue(
             "profile disconnect must clear the proxy and allow re-request",
-            engine.contains("bluetoothHeadsetProxyRequested = false")
+            engine.contains(
+                "bluetoothHeadsetProxy = null\n                            bluetoothHeadsetProxyRequested = false"
+            )
         )
         assertFalse(
             "device listings must not be the connected proof (they list while CONNECTING, S20-proven)",
