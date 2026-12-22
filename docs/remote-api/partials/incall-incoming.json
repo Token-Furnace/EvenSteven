@@ -3213,7 +3213,9 @@
         "stringResource": "R.string.route_error_title",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceRemoteEmergency": "R.string.route_err_remote_emergency"
+        "stringResourceRemoteEmergency": "R.string.route_err_remote_emergency",
+        "stringResourceBluetoothRefusalTitle": "R.string.route_error_title_bluetooth",
+        "stringResourceBluetoothNotConnected": "R.string.route_err_bluetooth_not_connected"
       },
       "states": [],
       "actions": [],

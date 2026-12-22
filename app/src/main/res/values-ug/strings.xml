@@ -72,6 +72,8 @@
     <string name="route_err_sim_unavailable">تاللانغان SIM «%1$s» ئىشلىمەيدۇ. باشقا لىنىيەگە ئالماشتۇرماي بىكار قىلىندى.</string>
     <string name="route_err_sim_permission">SIM تېلېفونى ئۈچۈن CALL_PHONE ئىجازىتى يوق.</string>
     <string name="route_err_bluetooth_permission">Bluetooth ئاۋاز يولى رەت قىلىندى: BLUETOOTH_CONNECT ئىجازىتى يوق.</string>
+    <string name="route_error_title_bluetooth">Bluetooth ئاۋازى ئۇلانمىغان</string>
+    <string name="route_err_bluetooth_not_connected">Bluetooth ئاۋاز يۆنىلىشى قوللىنىلمىدى (%1$s). چاقىرىق Bluetoothسىز داۋاملىشىدۇ.</string>
     <string name="route_err_sip_missing">تاللانغان SIP ھېساباتى مەۋجۇت ئەمەس. SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_sip_disabled">SIP ھېساباتى «%1$s» تاقالغان. SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_sip_offline">SIP ھېساباتى «%1$s» توردا ئەمەس (%2$s). بىكار قىلىندى — SIM غا ئۆتمەيدۇ.</string>

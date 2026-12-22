@@ -78,8 +78,12 @@ class InCallStrictErrorSurfaceTest {
             incall.contains("StrictRouteErrorDialog(")
         )
         assertTrue(
-            "dialog message must be the collected error",
-            incall.contains("message = errorMsg")
+            "dialog message must be the collected error state",
+            incall.contains("message = err.message")
+        )
+        assertTrue(
+            "dialog title must come from the collected error state (#856)",
+            incall.contains("titleRes = err.titleRes")
         )
         assertTrue(
             "dialog dismiss must consume exactly like MainActivity",
@@ -119,7 +123,7 @@ class InCallStrictErrorSurfaceTest {
         val afterScreen = incall.substringAfter(guardClose).substringBefore("if (showRecordingConsent) {")
         assertTrue(
             "strict error dialog must render after the primary==null render guard",
-            afterScreen.contains("strictError?.let { errorMsg ->")
+            afterScreen.contains("strictError?.let { err ->")
         )
         assertTrue(
             "dialog wiring must sit between screen render and consent flow",

@@ -72,6 +72,8 @@
     <string name="route_err_sim_unavailable">כרטיס ה-SIM ”%1$s“ אינו זמין. השיחה בוטלה ללא החלפת קו.</string>
     <string name="route_err_sim_permission">חסרה הרשאת CALL_PHONE לשיחות SIM.</string>
     <string name="route_err_bluetooth_permission">נתב השמע Bluetooth נדחה: חסרה הרשאת BLUETOOTH_CONNECT.</string>
+    <string name="route_error_title_bluetooth">שמע Bluetooth אינו מחובר</string>
+    <string name="route_err_bluetooth_not_connected">נתיב שמע Bluetooth לא הוחל (%1$s). השיחה ממשיכה ללא Bluetooth.</string>
     <string name="route_err_sip_missing">חשבון ה-SIP שנבחר אינו קיים עוד. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_disabled">חשבון ה-SIP ”%1$s“ מושבת. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_offline">חשבון ה-SIP ”%1$s“ אינו מחובר (%2$s). השיחה בוטלה ולא תעבור ל-SIM.</string>

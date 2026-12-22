@@ -1769,9 +1769,10 @@ private fun EvenStevenMainScreen(
         )
     }
 
-    if (shellPlan.showStrictError) strictError?.let { errorMsg ->
+    if (shellPlan.showStrictError) strictError?.let { err ->
         StrictRouteErrorDialog(
-            message = errorMsg,
+            message = err.message,
+            titleRes = err.titleRes,
             onDismiss = { app.callCoordinator.consumeStrictError() }
         )
     }

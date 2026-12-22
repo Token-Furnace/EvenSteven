@@ -72,6 +72,8 @@
     <string name="route_err_sim_unavailable">所選 SIM「%1$s」不可用或已移除。已取消通話，不會切換線路。</string>
     <string name="route_err_sim_permission">缺少 SIM 通話所需的 CALL_PHONE 權限。</string>
     <string name="route_err_bluetooth_permission">藍牙音訊路線被拒絕：缺少 BLUETOOTH_CONNECT 權限。</string>
+    <string name="route_error_title_bluetooth">藍牙音訊未連線</string>
+    <string name="route_err_bluetooth_not_connected">藍牙音訊路由未套用（%1$s）。通話將繼續進行，不使用藍牙。</string>
     <string name="route_err_sip_missing">所選 SIP 帳戶已不存在。已取消通話，不會轉用 SIM。</string>
     <string name="route_err_sip_disabled">SIP 帳戶「%1$s」已停用。已取消通話，不會轉用 SIM。</string>
     <string name="route_err_sip_offline">SIP 帳戶「%1$s」離線（%2$s）。已取消通話，絕不轉用 SIM。</string>

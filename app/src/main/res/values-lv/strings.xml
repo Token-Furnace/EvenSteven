@@ -72,6 +72,8 @@
     <string name="route_err_sim_unavailable">Izvēlētā SIM «%1$s» nav pieejama. Zvans atcelts bez līnijas maiņas.</string>
     <string name="route_err_sim_permission">Trūkst CALL_PHONE atļaujas SIM zvaniem.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio maršruts liegts: trūkst BLUETOOTH_CONNECT atļaujas.</string>
+    <string name="route_error_title_bluetooth">Bluetooth audio nav savienots</string>
+    <string name="route_err_bluetooth_not_connected">Bluetooth audio maršruts netika piemērots (%1$s). Zvans turpinās bez Bluetooth.</string>
     <string name="route_err_sip_missing">Izvēlētais SIP konts vairs neeksistē. Pārslēgšanās uz SIM ir bloķēta.</string>
     <string name="route_err_sip_disabled">SIP konts «%1$s» ir atspējots. Pārslēgšanās uz SIM ir bloķēta.</string>
     <string name="route_err_sip_offline">SIP konts «%1$s» ir bezsaistē (%2$s). Zvans atcelts — NETIKS izmantota SIM.</string>

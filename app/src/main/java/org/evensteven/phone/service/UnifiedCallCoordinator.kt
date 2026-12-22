@@ -398,8 +398,20 @@ class UnifiedCallCoordinator(
         _sipLogs.value = emptyList()
     }
 
-    private val _lastStrictError = MutableStateFlow<String?>(null)
-    val lastStrictError: StateFlow<String?> = _lastStrictError.asStateFlow()
+    /**
+     * #856: strict-error dialog state carrying its own title. The default
+     * keeps the strict-routing "Call blocked" title for route-placement
+     * failures; Bluetooth refusals pass a neutral title instead, because a
+     * refused audio-route switch neither blocks the call nor (except on the
+     * permission path) has an established cause.
+     */
+    data class StrictErrorState(
+        val titleRes: Int = R.string.route_error_title,
+        val message: String,
+    )
+
+    private val _lastStrictError = MutableStateFlow<StrictErrorState?>(null)
+    val lastStrictError: StateFlow<StrictErrorState?> = _lastStrictError.asStateFlow()
 
     // #532: single-slot summary of the most recent ended SIP call (structured
     // seen/events remainder). One value, overwritten only by a callback for a
@@ -642,7 +654,7 @@ class UnifiedCallCoordinator(
      * so the existing route_err_* strings apply unchanged.
      */
     fun reportStrictError(error: RouteError) {
-        _lastStrictError.value = formatRouteError(error)
+        _lastStrictError.value = StrictErrorState(message = formatRouteError(error))
     }
 
     /**
@@ -707,7 +719,7 @@ class UnifiedCallCoordinator(
             // Category-only log: never log the dialed number.
             onSipLog("remote emergency dial refused")
             val msg = appContext.getString(R.string.route_err_remote_emergency)
-            _lastStrictError.value = msg
+            _lastStrictError.value = StrictErrorState(message = msg)
             return CallPlacementResult.Blocked(msg)
         }
 
@@ -734,7 +746,7 @@ class UnifiedCallCoordinator(
             is RouteResult.Rejected -> {
                 val msg = formatRouteError(result.error)
                 onSipLog("STRICT ROUTE BLOCKED")
-                _lastStrictError.value = msg
+                _lastStrictError.value = StrictErrorState(message = msg)
                 CallPlacementResult.Blocked(msg)
             }
 
@@ -763,7 +775,7 @@ class UnifiedCallCoordinator(
                     != PackageManager.PERMISSION_GRANTED
                 ) {
                     val msg = appContext.getString(R.string.route_err_sim_permission)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     return CallPlacementResult.Blocked(msg)
                 }
 
@@ -774,7 +786,7 @@ class UnifiedCallCoordinator(
                 }
                 if (handle == null) {
                     val msg = appContext.getString(R.string.route_err_sim_unavailable, decision.sim.effectiveLabel)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     return CallPlacementResult.Blocked(msg)
                 }
 
@@ -802,7 +814,7 @@ class UnifiedCallCoordinator(
                     if (!accepted) {
                         crossTransportHolds.cancel(token)
                         val msg = appContext.getString(R.string.route_err_sip_busy)
-                        _lastStrictError.value = msg
+                        _lastStrictError.value = StrictErrorState(message = msg)
                         return CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -822,7 +834,7 @@ class UnifiedCallCoordinator(
                     // Dial never placed: no contingency to roll back.
                     cellularDialToken?.let { crossTransportHolds.cancel(it) }
                     val msg = appContext.getString(R.string.route_err_cellular_failed)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     CallPlacementResult.Blocked(msg)
                 }
             }
@@ -843,7 +855,7 @@ class UnifiedCallCoordinator(
                     CallPlacementResult.Placed
                 } else {
                     val msg = appContext.getString(R.string.route_err_cellular_failed)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     CallPlacementResult.Blocked(msg)
                 }
             }
@@ -868,7 +880,7 @@ class UnifiedCallCoordinator(
                 }
                 if ((activeSip != null && !stageSecondLeg) || pendingSipOutgoing.isBusy() || secondarySip != null) {
                     val msg = appContext.getString(R.string.route_err_sip_busy)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     return CallPlacementResult.Blocked(msg)
                 }
                 if (stageSecondLeg) {
@@ -877,7 +889,7 @@ class UnifiedCallCoordinator(
                     if (held) mergeStagedPrimaryCallId = activeSip!!.callId // #59 staging marker
                     if (!held) {
                         val msg = appContext.getString(R.string.route_err_sip_busy)
-                        _lastStrictError.value = msg
+                        _lastStrictError.value = StrictErrorState(message = msg)
                         return CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -935,7 +947,7 @@ class UnifiedCallCoordinator(
                             if (primaryId != null) runCatching { setSipHold(primaryId, false) }
                         }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
-                        _lastStrictError.value = msg
+                        _lastStrictError.value = StrictErrorState(message = msg)
                         CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -957,7 +969,7 @@ class UnifiedCallCoordinator(
                             onSipLog("sip_merge_stage_failed reason=second_leg_start")
                         }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
-                        _lastStrictError.value = msg
+                        _lastStrictError.value = StrictErrorState(message = msg)
                         return CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -1619,7 +1631,7 @@ class UnifiedCallCoordinator(
     private fun surfaceEngineUnavailable() {
         val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
         engineInitError = msg
-        _lastStrictError.value = msg
+        _lastStrictError.value = StrictErrorState(message = msg)
         _sipEngineError.value = msg
     }
 
@@ -1999,7 +2011,7 @@ class UnifiedCallCoordinator(
                 mergeStagedPrimaryCallId = null
                 _sipActiveCall.value?.let { runCatching { setSipHold(it.callId, false) } }
             }
-            _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
+            _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.route_err_sip_engine))
         }
         return started
     }
@@ -2230,7 +2242,7 @@ class UnifiedCallCoordinator(
         // Refusal: state unchanged, no engine call, no seq begun, so a later genuine
         // rejection callback / videoToggles sequencing is untouched.
         if (!info.localVideoEnabled && videoInitiationIsAudioOnlyProvider(info)) {
-            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.sip_video_not_available))
             onSipLog("sip_video_upgrade_rejected")
             return
         }
@@ -2267,7 +2279,7 @@ class UnifiedCallCoordinator(
         // path exists here, and a later decline or genuine rejection callback
         // is unaffected).
         if (accept && videoInitiationIsAudioOnlyProvider(info)) {
-            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.sip_video_not_available))
             onSipLog("sip_video_upgrade_rejected")
             _sipActiveCall.value = info.copy(incomingVideoOffer = false)
             return
@@ -2665,7 +2677,7 @@ class UnifiedCallCoordinator(
                     ) {
                         onSipLog("cross_transport_rollback_cellular_dial cell=${current.callId} sip_hold_unconfirmed")
                         cellularCallManager.hangup(current.callId)
-                        _lastStrictError.value = appContext.getString(R.string.route_err_sip_busy)
+                        _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.route_err_sip_busy))
                     } else {
                         onSipLog(
                             "cross_transport_rollback_cellular_dial_skipped " +
@@ -2697,7 +2709,7 @@ class UnifiedCallCoordinator(
                         val cell = cellularCallManager.snapshot.value.primary
                         if (cell?.phase == CallPhase.ON_HOLD) cellularCallManager.toggleHold()
                     }
-                    _lastStrictError.value = appContext.getString(R.string.route_err_sip_busy)
+                    _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.route_err_sip_busy))
                 }
             }
         }
@@ -2836,7 +2848,7 @@ class UnifiedCallCoordinator(
         val sdkAtLeast31 = Build.VERSION.SDK_INT >= 31
         val granted = !sdkAtLeast31 || route != AudioRoute.BLUETOOTH || bluetoothConnectGranted()
         if (!bluetoothRoutePermitted(route, sdkAtLeast31, granted)) {
-            refuseBluetoothRoute()
+            refuseBluetoothRoute(BluetoothRouteRefusal.PERMISSION_DENIED)
             return
         }
         val telecomApplied = sipConnections[info.callId]?.switchAudioRoute(route) ?: true
@@ -2844,7 +2856,7 @@ class UnifiedCallCoordinator(
             // Defense in depth: the Telecom apply failed (e.g. a platform
             // SecurityException despite granted permission). Refuse before the
             // request-state transition so nothing pending sticks on it either.
-            refuseBluetoothRoute()
+            refuseBluetoothRoute(BluetoothRouteRefusal.TELECOM_NOT_APPLIED)
             return
         }
         // #831 D2: every refusal above returned before any Telecom/engine
@@ -2875,7 +2887,7 @@ class UnifiedCallCoordinator(
                 if (now?.callId == info.callId && fresh?.callId == info.callId) {
                     _sipActiveCall.value = fresh
                 }
-                refuseBluetoothRoute()
+                refuseBluetoothRoute(BluetoothRouteRefusal.ENGINE_FAILED, e.javaClass.simpleName)
             }
         } else {
             eng?.setAudioRoute(info.callId, route)
@@ -2897,15 +2909,44 @@ class UnifiedCallCoordinator(
         ContextCompat.checkSelfPermission(appContext, Manifest.permission.BLUETOOTH_CONNECT) ==
             PackageManager.PERMISSION_GRANTED
 
+    /** #856: why a Bluetooth route switch was refused; drives the honest reason. */
+    internal enum class BluetoothRouteRefusal {
+        PERMISSION_DENIED,
+        TELECOM_NOT_APPLIED,
+        ENGINE_FAILED,
+    }
+
     /**
-     * #56 slice 7 refusal/failure surface: the existing in-call strict-error
-     * dialog (InCallActivity renders it from lastStrictError) plus a category-only
-     * SIP-log line; no exception text and no user data.
+     * #56 slice 7 + #856 refusal/failure surface: the existing in-call
+     * strict-error dialog (InCallActivity renders it from lastStrictError)
+     * plus a category-only SIP-log line; no exception text and no user data.
+     * #856: each cause states only what was actually reported, under a
+     * neutral (non-"blocked") title, with the raw value in the message and
+     * the log: permission-denied is claimed only on the permission path;
+     * the Telecom path reports its not-applied result; the engine path
+     * reports the exception type. The call itself continues unchanged.
      */
-    private fun refuseBluetoothRoute() {
-        _lastStrictError.value = appContext.getString(R.string.route_err_bluetooth_permission)
-        onSipLog("audio_route_bluetooth_refused")
-        Log.w(TAG, "bluetooth audio route refused")
+    private fun refuseBluetoothRoute(refusal: BluetoothRouteRefusal, rawCategory: String? = null) {
+        val (message, logReason) = when (refusal) {
+            BluetoothRouteRefusal.PERMISSION_DENIED -> appContext.getString(
+                R.string.route_err_bluetooth_permission
+            ) to "permission_denied"
+            BluetoothRouteRefusal.TELECOM_NOT_APPLIED -> appContext.getString(
+                R.string.route_err_bluetooth_not_connected, "telecomApplied=false"
+            ) to "telecom_not_applied"
+            BluetoothRouteRefusal.ENGINE_FAILED -> appContext.getString(
+                R.string.route_err_bluetooth_not_connected, rawCategory ?: "engine_failed"
+            ) to "engine_failed"
+        }
+        _lastStrictError.value = StrictErrorState(
+            titleRes = R.string.route_error_title_bluetooth,
+            message = message,
+        )
+        onSipLog(
+            "audio_route_bluetooth_refused reason=$logReason" +
+                (rawCategory?.let { " category=$it" } ?: "")
+        )
+        Log.w(TAG, "bluetooth audio route refused reason=$logReason")
     }
 
     /**
@@ -3332,7 +3373,7 @@ class UnifiedCallCoordinator(
             val msg = withSipReason(
                 appContext.getString(R.string.sip_video_not_supported_line), endReason
             )
-            _lastStrictError.value = msg
+            _lastStrictError.value = StrictErrorState(message = msg)
             onSipLog("sip_video_488_audio_redial")
             placeCall(
                 rawNumber = info.remoteNumber,
@@ -3343,8 +3384,10 @@ class UnifiedCallCoordinator(
         } else if (SipCallTransitions.shouldSurfaceOutgoingRejection(info, reason, locallyEnded)) {
             // #532: any other final 4xx/5xx/6xx to the initial INVITE is
             // shown with its code/phrase instead of a silent generic end.
-            _lastStrictError.value = appContext.getString(
-                R.string.sip_call_rejected, endReason.display
+            _lastStrictError.value = StrictErrorState(
+                message = appContext.getString(
+                    R.string.sip_call_rejected, endReason.display
+                )
             )
             onSipLog("sip_invite_rejected code=${endReason.code}")
         }
