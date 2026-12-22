@@ -10,6 +10,7 @@ import android.provider.Telephony
 import android.telephony.SmsMessage
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.sms.eligibility.postCarrierSendResult
 import org.evensteven.phone.sms.eligibility.smsRoleLogger
