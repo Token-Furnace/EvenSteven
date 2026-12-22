@@ -1133,14 +1133,40 @@ class LinphoneEngine(
 
         val attempt = (consecutive503Failures[id] ?: 0) + 1
         consecutive503Failures[id] = attempt
-        if (attempt > MAX_AUTO_RECOVERY_ATTEMPTS) return
 
         // Issue #755: first recovery attempt is immediate; later attempts
         // compose with the shared backoff ladder (single source:
         // TransportLivenessPolicy, historical 3/6/12/20/30s values).
-        val delayMs = TransportLivenessPolicy.reregisterDelayMs(attempt)
-        log("auto-recovering from SIP $code in ${delayMs / 1000}s (attempt $attempt/$MAX_AUTO_RECOVERY_ATTEMPTS)")
+        //
+        // Retry forever at the capped interval. Registration is soft state:
+        // RFC 3261 §10.2.4 "Each UA is responsible for refreshing the
+        // bindings that it has previously established" and "The UA then
+        // issues a REGISTER request for each of its bindings before the
+        // expiration interval has elapsed". RFC 5626 §4.4: "Keep-alives are
+        // used for refreshing NAT/firewall bindings and detecting flow
+        // failure" and "If a flow with a registration has failed, the UA
+        // follows the procedures in Section 4.2 to form a new flow to
+        // replace the failed one." Giving up after a fixed number of tries
+        // strands a cold start that has never registered (the keepalive
+        // probe is anchored on a prior success) until the user acts.
+        log(linphoneRecoveryLogLine(code, attempt, linphoneRecoveryJitterMs(id)))
+        scheduleRecovery(id, code, attempt)
+    }
 
+    /**
+     * Posts one recovery rung. The first
+     * [TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS] rungs are
+     * callback-driven (the next rung is scheduled by the next Failed
+     * callback, preserving the 0/3/6/12/20/30 s ladder). Beyond them the rung
+     * re-arms itself: a dropped callback or a throwing refresh must never end
+     * the retry chain, and a pending rung keeps the keepalive tick out of the
+     * way so the chain is the only sender. The chain re-arms every cap, even
+     * if the previous transaction is still pending (SIP Timer F 32 s), so at
+     * most one superseded REGISTER can overlap; belle-sip ignores the
+     * superseded transaction events.
+     */
+    private fun scheduleRecovery(id: String, code: Int, attempt: Int) {
+        val delayMs = TransportLivenessPolicy.reregisterDelayMs(attempt, linphoneRecoveryJitterMs(id))
         val task = Runnable {
             recoveryRunnables.remove(id)
             if (closedFlag) return@Runnable // #46 residual: no work after close.
@@ -1150,8 +1176,24 @@ class LinphoneEngine(
 
             if (core.isInBackground) runCatching { core.enterForeground() }
             if (!core.isNetworkReachable) runCatching { core.isNetworkReachable = true }
-            onTransportRecovery(currentMeta)
+            // Rebind repair: every fast rung, then one every
+            // [CAPPED_REBIND_EVERY] capped rungs (~5 min), never a relay
+            // teardown every 30 s.
+            if (linphoneShouldRebind(attempt)) {
+                onTransportRecovery(currentMeta)
+            }
             runCatching { currentAcc.refreshRegister() }
+
+            val retry = linphoneCappedRetry(
+                attempt = attempt,
+                code = currentAcc.errorInfo?.protocolCode ?: code,
+                accountPresent = accountMeta.containsKey(id),
+                coreStateIsOk = currentAcc.state == LinRegState.Ok,
+                jitterMs = linphoneRecoveryJitterMs(id),
+            ) ?: return@Runnable
+            consecutive503Failures[id] = retry.nextAttempt
+            log(retry.logLine)
+            scheduleRecovery(id, code, retry.nextAttempt)
         }
         recoveryRunnables[id] = task
         mainHandler.postDelayed(task, delayMs)
@@ -1193,6 +1235,9 @@ class LinphoneEngine(
                 nowMs = now,
                 coreStateIsOk = acc.state == LinRegState.Ok,
                 deadAlreadyReported = id in keepaliveDeadReported,
+                // One retry owner: while a recovery rung is queued it sends
+                // the REGISTER; the tick only keeps the dead verdict.
+                recoveryPending = recoveryRunnables.containsKey(id),
             )
             if (action.reportDead) {
                 keepaliveDeadReported.add(id)
@@ -1889,8 +1934,22 @@ class LinphoneEngine(
         return runCatching {
             val audio = call.audioStats
             val params = call.currentParams
+            val videoEnabled = params?.isVideoEnabled == true
             val audioPt = params?.usedAudioPayloadType
-            val videoPt = if (params?.isVideoEnabled == true) params.usedVideoPayloadType else null
+            val videoPt = if (videoEnabled) params.usedVideoPayloadType else null
+            // Issue #489: the pinned SDK exposes per-stream stats; video is read
+            // only while video is negotiated so a stale/empty stream never adds noise.
+            val video = if (videoEnabled) runCatching { call.videoStats }.getOrNull() else null
+            // Camera facts are Core-level, not part of CallStats (javap 5.4.129:
+            // Core.getVideoDevice / Core.getCurrentPreviewVideoDefinition).
+            // Each read is isolated: an SDK throw must not discard the whole snapshot.
+            val cameraDevice = if (videoEnabled) runCatching { core.videoDevice }.getOrNull() else null
+            val previewSize = if (videoEnabled) {
+                runCatching { core.currentPreviewVideoDefinition }.getOrNull()
+                    ?.let { LinphoneStatsMapping.previewSize(it.width, it.height) }
+            } else {
+                null
+            }
             val enc = fromLinphoneEncryption(params?.mediaEncryption)
             val srtpSuite = audio?.srtpSuite?.name.orEmpty()
             val encText = when {
@@ -1926,7 +1985,23 @@ class LinphoneEngine(
                 // only RTCP-received evidence the SDK exposes; the media
                 // inactivity policy reads it as "RTCP arrived recently".
                 rtcpDownloadKbps = (audio?.rtcpDownloadBandwidth ?: 0f).coerceAtLeast(0f),
-                iceState = audio?.iceState?.name ?: "unknown"
+                iceState = audio?.iceState?.name ?: "unknown",
+                // Issue #489 extensions. Only javap-verified 5.4.129 sources are
+                // read; everything the pinned SDK does not expose stays null.
+                videoDirection = LinphoneStatsMapping.directionToken(params?.videoDirection?.name),
+                bitrateKbps = LinphoneStatsMapping.aggregateBitrateKbps(
+                    audioDownloadKbps = audio?.downloadBandwidth,
+                    audioUploadKbps = audio?.uploadBandwidth,
+                    videoDownloadKbps = video?.downloadBandwidth,
+                    videoUploadKbps = video?.uploadBandwidth,
+                ),
+                packetLoss = LinphoneStatsMapping.cumulativePacketLoss(
+                    audio = audio?.rtpCumPacketLoss,
+                    video = video?.rtpCumPacketLoss,
+                ),
+                cameraFacing = LinphoneStatsMapping.cameraFacing(cameraDevice),
+                cameraWidth = previewSize?.first,
+                cameraHeight = previewSize?.second
             )
         }.getOrNull()
     }
@@ -3153,15 +3228,13 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
-        // Issue #755 E2 follow-up: 6 attempts so the full policy ladder is
-        // reachable (attempts 1..6 -> 0/3/6/12/20/30s). Total recovery
-        // window is unchanged at 71s vs the historical 3+6+12+20+30s —
-        // the first attempt is immediate instead of at 3s, and one extra
-        // capped attempt replaces the removed 3s head start.
-        private const val MAX_AUTO_RECOVERY_ATTEMPTS = 6
         // Issue #755: the recovery ladder moved to TransportLivenessPolicy
-        // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) — one source
-        // for both engines, never a second parallel table.
+        // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) and the fast
+        // attempt count to .REREGISTER_FAST_ATTEMPTS (6) — one source for
+        // both engines, never a second parallel table. Attempts after 6
+        // keep retrying at the capped 30s interval instead of stop\
+        // ping the ladder: a never-registered account has no keepalive
+        // anchor, so stopping would strand it until the user acts.
     }
 }
 
@@ -3323,17 +3396,78 @@ internal fun linphoneKeepaliveTickAction(
     nowMs: Long,
     coreStateIsOk: Boolean,
     deadAlreadyReported: Boolean,
+    recoveryPending: Boolean = false,
 ): LinphoneKeepaliveTickAction {
     if (lastSuccessfulTrafficMs <= 0L) {
         return LinphoneKeepaliveTickAction(probe = false, reportDead = false)
     }
     val liveness = TransportLivenessPolicy.liveness(lastSuccessfulTrafficMs, nowMs)
     return LinphoneKeepaliveTickAction(
-        probe = TransportLivenessPolicy.keepaliveDue(lastSuccessfulTrafficMs, nowMs),
+        probe = !recoveryPending && TransportLivenessPolicy.keepaliveDue(lastSuccessfulTrafficMs, nowMs),
         reportDead = liveness == TransportLivenessPolicy.Liveness.DEAD &&
             coreStateIsOk &&
             !deadAlreadyReported,
     )
+}
+
+/**
+ * Next self-armed rung after the fast ladder (issue #866, Refs #755):
+ * non-null only when the attempt is past
+ * [TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS], the account still
+ * exists and the core has not reached Ok. The returned [nextAttempt] walks
+ * the same [TransportLivenessPolicy.reregisterDelayMs] table, which is
+ * capped at its last value, so retries continue forever at the cap; each
+ * rung carries exactly one [logLine]. Pure, table-testable.
+ */
+internal data class LinphoneCappedRetry(val nextAttempt: Int, val logLine: String)
+
+internal fun linphoneCappedRetry(
+    attempt: Int,
+    code: Int,
+    accountPresent: Boolean,
+    coreStateIsOk: Boolean,
+    jitterMs: Long = 0L,
+): LinphoneCappedRetry? {
+    if (attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) return null
+    if (!accountPresent || coreStateIsOk) return null
+    // Clamped so the counter can never wrap into the immediate first rung.
+    val next = attempt.coerceAtMost(Int.MAX_VALUE - 1) + 1
+    return LinphoneCappedRetry(next, linphoneRecoveryLogLine(code, next, jitterMs))
+}
+
+/**
+ * Deterministic per-account spread for capped rungs (RFC 5626 §4.4
+ * randomizes keep-alive intervals): stable across processes because
+ * String.hashCode is, bounded by [TransportLivenessPolicy.REREGISTER_JITTER_MS].
+ * Pure, table-testable.
+ */
+internal fun linphoneRecoveryJitterMs(accountId: String): Long =
+    (accountId.hashCode().toLong() and 0x7fffffffL) % TransportLivenessPolicy.REREGISTER_JITTER_MS
+
+/**
+ * Rebind repair cadence for the perpetual retry chain: every fast rung
+ * (historical behavior), then one every [CAPPED_REBIND_EVERY] capped rungs
+ * (~5 min at the 30 s cap). Never every rung: a relay rebind per 30 s is a
+ * teardown loop, not a retry. Pure, table-testable.
+ */
+internal const val CAPPED_REBIND_EVERY = 10
+
+internal fun linphoneShouldRebind(attempt: Int): Boolean =
+    attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS || attempt % CAPPED_REBIND_EVERY == 0
+
+/**
+ * One log line per scheduled recovery attempt (issue #755 ladder, #866
+ * registration retry). Attempts inside the fast ladder keep the historical
+ * `(attempt k/6)` text the device evidence greps; later attempts say
+ * `capped` and stay at the ladder's last interval (plus jitter) forever.
+ */
+internal fun linphoneRecoveryLogLine(code: Int, attempt: Int, jitterMs: Long = 0L): String {
+    val delayS = TransportLivenessPolicy.reregisterDelayMs(attempt, jitterMs) / 1000
+    return if (attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) {
+        "auto-recovering from SIP $code in ${delayS}s (attempt $attempt/${TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS})"
+    } else {
+        "auto-recovering from SIP $code in ${delayS}s (attempt $attempt, capped)"
+    }
 }
 
 /** Fail-closed token gate decision (#509 HOLD). Pure, table-testable. */
@@ -3374,15 +3508,15 @@ internal fun SipAccount.linphoneRegistrationFields(
 ): List<Any> {
     val spec = SignalingRoute.resolve(this) as? SignalingRoute.Spec
     return listOf(
-    cleanUser, authUsername.trim(), password,
+    cleanUser, authUsername.trim(), secretFingerprint(password),
     spec?.identityHost ?: domain.trim(),
     spec?.routePort ?: port,
     spec?.routeHostBare ?: outboundProxy.trim(),
     signalingProxyType, signalingProxyHost.trim(),
-    signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
+    signalingProxyPort ?: 0, signalingProxyUsername.trim(), secretFingerprint(signalingProxyPassword),
     signalingProxyAuthRequired, signalingProxyTls, transport, displayName, registerExpirySec,
     useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
-    turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), turnRelayPassword,
+    turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), secretFingerprint(turnRelayPassword),
     turnRelayRealm.trim(), turnRelayTransport,
     embeddedRelayPort ?: 0, contactUriParams,
     // Caller ID name feeds the From display name (issue #516); a name-only edit
@@ -3391,3 +3525,26 @@ internal fun SipAccount.linphoneRegistrationFields(
     sanitizeCallerIdName(callerIdName)
     )
 }
+
+/**
+ * Issue #52 diagnostics scrubbing: the unchanged-account comparison list must
+ * never carry raw secrets (a future dump/toString of the map or verdict would
+ * leak them). Secrets enter as a stable fingerprint instead: rotation changes
+ * the fingerprint (re-register), the unchanged secret keeps it (no churn),
+ * and equal secrets compare equal - change-detection semantics are identical
+ * to carrying the raw value. Non-secret fields stay verbatim.
+ */
+internal fun secretFingerprint(secret: String): String {
+    if (secret.isEmpty()) return ""
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(secret.toByteArray())
+    return buildString(16) {
+        for (i in 0 until 8) {
+            val b = digest[i].toInt() and 0xFF
+            append(HEX_DIGITS[b ushr 4])
+            append(HEX_DIGITS[b and 0x0F])
+        }
+    }
+}
+
+private const val HEX_DIGITS = "0123456789abcdef"

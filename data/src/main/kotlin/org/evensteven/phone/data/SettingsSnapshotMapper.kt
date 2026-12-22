@@ -78,7 +78,8 @@ object SettingsSnapshotMapper {
         sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE),
         fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
         transcriptTapEnabled = values.boolean(KEY_TRANSCRIPT_TAP, false),
-        pushWakeChoice = pushWakeChoice
+        pushWakeChoice = pushWakeChoice,
+        debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, false)
         )
     }
 
@@ -144,4 +145,5 @@ object SettingsSnapshotMapper {
     const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
     const val KEY_FSI_EXPLAINER_DISMISSED = "fsi_explainer_dismissed"
     const val KEY_TRANSCRIPT_TAP = "transcript_tap_enabled"
+    const val KEY_DEBUG_EVENT_STREAM = "debug_event_stream_enabled"
 }

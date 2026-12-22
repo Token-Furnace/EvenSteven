@@ -259,7 +259,7 @@ tailscale-bridge/
 
 ## Building from Source
 
-Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Gradle 8.11.1**, **Go 1.27.4 & pinned `gomobile` and `gobind`** (required on a clean checkout).
+Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Gradle 8.14.9**, **Go 1.27.4 & pinned `gomobile` and `gobind`** (required on a clean checkout).
 
 ```bash
 # Build the required AAR before Gradle (also runs Go tests)

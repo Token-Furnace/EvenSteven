@@ -78,5 +78,9 @@ data class AppSettings(
     val fsiExplainerDismissed: Boolean = false,
     // NPU-transcript spike toggle: per-direction call-audio tap switch, default off.
     val transcriptTapEnabled: Boolean = false,
+    // #489/#624 event-stream master switch: OFF by default, single runtime
+    // source of truth in every build (one app, one build); the stream emits
+    // nothing until turned on.
+    val debugEventStreamEnabled: Boolean = false,
 ) {
 }

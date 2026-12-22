@@ -2,6 +2,7 @@ package org.evensteven.phone.ui.incall
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -105,9 +106,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.evensteven.phone.R
 import org.evensteven.phone.BuildConfig
+import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.diagnostics.InCallEventSites
+import org.evensteven.phone.diagnostics.InCallTags
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
@@ -121,6 +128,7 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.remotecontrol.EvenStevenTextDeduper
 
 @Composable
 internal fun PixelInCallScreen(
@@ -206,6 +214,8 @@ internal fun PixelInCallScreen(
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    // Issue #489: shown-text dedupe per surface (never floods on recomposition).
+    val eventDeduper = remember { EvenStevenTextDeduper() }
     // #489 W2: top-of-stack seen host with this screen's dialog state;
     // InCallActivity registers the base host underneath.
     RegisterRemoteControlHost(
@@ -542,6 +552,7 @@ internal fun PixelInCallScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable(enabled = call.mediaEncryption == SipMediaEncryption.ZRTP && call.zrtpSasToken.isNotBlank()) {
+                                EvenStevenEvents.press(InCallTags.ENCRYPTION_CHIP, before = "verified=$isVerified")
                                 showZrtpDialog = true
                             }
                     ) {
@@ -572,7 +583,10 @@ internal fun PixelInCallScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable { showStatsDialog = true }
+                            .clickable {
+                                EvenStevenEvents.press(InCallTags.STATS, before = "phase=${call.phase.name}")
+                                showStatsDialog = true
+                            }
                             .testTag("incall_stats_button")
                     ) {
                         Box(
@@ -604,7 +618,11 @@ internal fun PixelInCallScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { showZrtpDialog = true }
+                        .testTag(InCallTags.ZRTP_BANNER)
+                        .clickable {
+                            EvenStevenEvents.press(InCallTags.ZRTP_BANNER)
+                            showZrtpDialog = true
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -623,7 +641,10 @@ internal fun PixelInCallScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = { showZrtpDialog = true }) {
+                        TextButton(onClick = {
+                            EvenStevenEvents.press(InCallTags.ZRTP_VERIFY_ACTION)
+                            showZrtpDialog = true
+                        }) {
                             Text(stringResource(R.string.zrtp_verify_action))
                         }
                     }
@@ -658,10 +679,16 @@ internal fun PixelInCallScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = { onRespondVideoUpgrade(false) }) {
+                        TextButton(onClick = {
+                            EvenStevenEvents.press(InCallTags.VIDEO_UPGRADE_DECLINE)
+                            onRespondVideoUpgrade(false)
+                        }) {
                             Text(stringResource(R.string.decline))
                         }
-                        TextButton(onClick = { onRespondVideoUpgrade(true) }) {
+                        TextButton(onClick = {
+                            EvenStevenEvents.press(InCallTags.VIDEO_UPGRADE_ANSWER)
+                            onRespondVideoUpgrade(true)
+                        }) {
                             Text(stringResource(R.string.answer))
                         }
                     }
@@ -685,7 +712,11 @@ internal fun PixelInCallScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable { onSwap() }
+                        .testTag(InCallTags.SECONDARY_BANNER)
+                        .clickable {
+                            EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
+                            onSwap()
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -709,7 +740,10 @@ internal fun PixelInCallScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        TextButton(onClick = onSwap) {
+                        TextButton(onClick = {
+                            EvenStevenEvents.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
+                            onSwap()
+                        }) {
                             Icon(Icons.Rounded.SwapCalls, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.swap))
@@ -802,7 +836,10 @@ internal fun PixelInCallScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     TextButton(
-                        onClick = { onEndParticipant(control.callId) },
+                        onClick = {
+                            EvenStevenEvents.press(InCallTags.PARTICIPANT_HANGUP, before = "canEnd=${control.canEnd}")
+                            onEndParticipant(control.callId)
+                        },
                         enabled = control.canEnd
                     ) {
                         Text(stringResource(R.string.hangup))
@@ -828,7 +865,13 @@ internal fun PixelInCallScreen(
                         if (recordingActive) R.string.access_state_on else R.string.access_state_off
                     )
                     TextButton(
-                        onClick = onToggleRecording,
+                        onClick = {
+                            EvenStevenEvents.press(
+                                InCallTags.RECORDING,
+                                before = "active=$recordingActive;enabled=$recordingEnabled"
+                            )
+                            onToggleRecording()
+                        },
                         enabled = recordingActive || recordingEnabled,
                         modifier = Modifier.testTag("incall_recording_button")
                             .semantics(mergeDescendants = true) {
@@ -975,6 +1018,8 @@ internal fun PixelInCallScreen(
                 )
                 InCallDtmfKeypad(
                     onDigit = { ch ->
+                        // Issue #489: one press event per DTMF key, digit never included.
+                        InCallEventSites.pressDtmf(EvenStevenEvents.dispatcher)
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         onDtmfDigit(ch)
                     }
@@ -1003,6 +1048,7 @@ internal fun PixelInCallScreen(
                     if (call.transportType == CallTransportType.SIP && call.incomingVideoOffer) {
                         Button(
                             onClick = {
+                                EvenStevenEvents.press(InCallTags.ANSWER_VIDEO, before = "phase=${call.phase.name}")
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 onAnswerVideo()
                             },
@@ -1035,6 +1081,7 @@ internal fun PixelInCallScreen(
                     ) {
                         Button(
                             onClick = {
+                                EvenStevenEvents.press(InCallTags.DECLINE, before = "phase=${call.phase.name}")
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 onDecline()
                             },
@@ -1062,6 +1109,7 @@ internal fun PixelInCallScreen(
 
                         Button(
                             onClick = {
+                                EvenStevenEvents.press(InCallTags.ANSWER, before = "phase=${call.phase.name}")
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 onAnswer()
                             },
@@ -1243,6 +1291,10 @@ internal fun PixelInCallScreen(
                         Button(
                             onClick = {
                                 noteControlsInteraction()
+                                EvenStevenEvents.press(
+                                    InCallTags.HANGUP,
+                                    before = "phase=${call.phase.name};conference=${call.isConference}"
+                                )
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 onHangup()
                             },
@@ -1280,11 +1332,16 @@ internal fun PixelInCallScreen(
                     .padding(top = 64.dp, end = 16.dp)
                     .size(width = 104.dp, height = 148.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .clickable(enabled = call.canSwitchCamera) { onSwitchCamera() }
+                    .clickable(enabled = call.canSwitchCamera) {
+                        EvenStevenEvents.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
+                        onSwitchCamera()
+                    }
             ) {
                 AndroidView(
                     factory = { ctx ->
-                        TextureView(ctx).also { previewTextureView = it }
+                        TextureView(ctx).also {
+                            previewTextureView = it
+                        }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1293,6 +1350,16 @@ internal fun PixelInCallScreen(
     }
 
     if (showZrtpDialog && call.zrtpSasToken.isNotBlank()) {
+        // Issue #489: dialog shown event from an effect, never from composition.
+        // Body text only (static explanation); the SAS token itself is not emitted.
+        val zrtpTitle = stringResource(R.string.zrtp_dialog_title)
+        val zrtpBody = stringResource(R.string.zrtp_dialog_body)
+        LaunchedEffect(showZrtpDialog, zrtpTitle) {
+            InCallEventSites.textShown(
+                EvenStevenEvents.dispatcher, eventDeduper, "zrtp_dialog", "dialog",
+                "$zrtpTitle: $zrtpBody"
+            )
+        }
         AlertDialog(
             onDismissRequest = { showZrtpDialog = false },
             icon = {
@@ -1331,6 +1398,10 @@ internal fun PixelInCallScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        EvenStevenEvents.press(
+                            InCallTags.ZRTP_DIALOG_CONFIRM,
+                            before = "verified=${call.encryptionVerified}"
+                        )
                         onVerifyZrtp(true)
                         showZrtpDialog = false
                     }
@@ -1341,6 +1412,10 @@ internal fun PixelInCallScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
+                        EvenStevenEvents.press(
+                            InCallTags.ZRTP_DIALOG_REJECT,
+                            before = "verified=${call.encryptionVerified}"
+                        )
                         onVerifyZrtp(false)
                         showZrtpDialog = false
                     }
@@ -1353,6 +1428,18 @@ internal fun PixelInCallScreen(
 
     if (showStatsDialog && call.transportType == CallTransportType.SIP) {
         val st = liveStats
+        // Issue #489: stable, non-personal summary only - the peer SIP URI and
+        // Call-ID shown in the dialog are deliberately never emitted, and the
+        // per-second counter churn is deduped by the stable field set.
+        val statsTitle = stringResource(R.string.call_stats_title)
+        LaunchedEffect(showStatsDialog, st != null) {
+            if (st != null) {
+                InCallEventSites.textShown(
+                    EvenStevenEvents.dispatcher, eventDeduper, "stats_dialog", "dialog",
+                    "$statsTitle: codec=${st.audioCodec};enc=${st.encryption};video=${st.videoCodec}"
+                )
+            }
+        }
         AlertDialog(
             onDismissRequest = { showStatsDialog = false },
             icon = { Icon(Icons.Rounded.Info, contentDescription = null) },
@@ -1422,7 +1509,13 @@ internal fun PixelInCallScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showStatsDialog = false }, modifier = Modifier.testTag("incall_call_stats_close")) {
+                TextButton(
+                    onClick = {
+                        EvenStevenEvents.press(InCallTags.STATS_DIALOG_CLOSE)
+                        showStatsDialog = false
+                    },
+                    modifier = Modifier.testTag("incall_call_stats_close")
+                ) {
                     Text(stringResource(R.string.close))
                 }
             }
@@ -1430,6 +1523,12 @@ internal fun PixelInCallScreen(
     }
 
     if (showAudioDialog) {
+        val audioTitle = stringResource(R.string.audio_route_title)
+        LaunchedEffect(showAudioDialog, audioTitle) {
+            InCallEventSites.textShown(
+                EvenStevenEvents.dispatcher, eventDeduper, "audio_dialog", "dialog", audioTitle
+            )
+        }
         AlertDialog(
             onDismissRequest = { showAudioDialog = false },
             title = { Text(stringResource(R.string.audio_route_title)) },
@@ -1448,6 +1547,10 @@ internal fun PixelInCallScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable {
+                                    EvenStevenEvents.press(
+                                        InCallTags.AUDIO_ROUTE_ROW,
+                                        before = "route=${route.name};selected=$selected"
+                                    )
                                     onSelectAudioRoute(route)
                                     showAudioDialog = false
                                 }
@@ -1483,7 +1586,13 @@ internal fun PixelInCallScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showAudioDialog = false }, modifier = Modifier.testTag("incall_audio_route_close")) {
+                TextButton(
+                    onClick = {
+                        EvenStevenEvents.press(InCallTags.AUDIO_DIALOG_CLOSE)
+                        showAudioDialog = false
+                    },
+                    modifier = Modifier.testTag("incall_audio_route_close")
+                ) {
                     Text(stringResource(R.string.close))
                 }
             }
@@ -1572,6 +1681,12 @@ private fun CallStatusTimerText(
         phase == CallPhase.ON_HOLD && connectedAtMs > 0L ->
             "${stringResource(R.string.phase_on_hold)} • ${InCallLogic.formatDuration(elapsedSec)}"
         else -> stringResource(phase.labelRes)
+    }
+    // Issue #489: emit the PHASE LABEL only, on distinct change - never the
+    // 500 ms timer digits. Keyed by call so a new call re-announces its phase.
+    val phaseLabel = stringResource(phase.labelRes)
+    LaunchedEffect(callId, phaseLabel) {
+        EvenStevenEvents.text(kind = "status_line", text = phaseLabel, screen = InCallEventSites.SCREEN)
     }
     Text(
         text = statusLine,
