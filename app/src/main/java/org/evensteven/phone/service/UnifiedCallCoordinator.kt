@@ -3443,8 +3443,7 @@ class UnifiedCallCoordinator(
                 identityOf = { screeningIdentity(appContext, it) },
                 homeCountry = homeCountry(appContext),
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
-                onBlockingSpamList = spamListHit(appContext, phoneNumber)?.block == true,
-            )
+            ).let { it.copy(onBlockingSpamList = spamListHit(appContext, it.number)?.block == true) }
         )
     }
 
