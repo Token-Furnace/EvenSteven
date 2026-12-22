@@ -495,6 +495,14 @@ private fun EvenStevenMainScreen(
         app.callLogRepository.refreshAll()
     }
 
+    // #981: an "Allow" button must never do nothing.
+    val requestOrOpenAppInfo = rememberPermissionOrAppInfo {
+        refreshContactsPermission()
+        hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
+        app.simRepository.refreshSims()
+        app.callLogRepository.refreshAll()
+    }
+
     val defaultDialerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
@@ -1289,9 +1297,7 @@ private fun EvenStevenMainScreen(
                         hasPhone = hasPhonePermission
                     ),
                     onRequestPermission = {
-                        permissionsLauncher.launch(
-                            MainPermissionDecisions.contactsTabPermissions().toTypedArray()
-                        )
+                        requestOrOpenAppInfo(MainPermissionDecisions.contactsTabPermissions().toTypedArray())
                     },
                     onOpenContactCard = { contact -> selectContact(contact) },
                     onQuickCall = { contact ->
@@ -1467,6 +1473,9 @@ private fun EvenStevenMainScreen(
             },
             onSetSmsSavedSendersOnly = { savedSendersOnly ->
                 app.settingsRepository.setSmsSavedSendersOnly(savedSendersOnly)
+            },
+            onAllowSimAccess = {
+                requestOrOpenAppInfo(arrayOf(Manifest.permission.READ_PHONE_STATE))
             },
             onRenameSim = { id, newName ->
                 app.simRepository.setCustomName(id, newName)
