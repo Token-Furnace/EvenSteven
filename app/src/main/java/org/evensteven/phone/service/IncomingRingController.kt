@@ -11,6 +11,7 @@ import android.app.NotificationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -23,6 +24,8 @@ import org.evensteven.phone.ring.RingDecision
 import org.evensteven.phone.ring.RingEnvironment
 import org.evensteven.phone.ring.RingMode
 import org.evensteven.phone.ring.RingPolicy
+import org.evensteven.phone.ring.RingSilenceEcho
+import org.evensteven.phone.ring.RingSilenceRetries
 import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.ring.RingerMode
@@ -34,10 +37,14 @@ import java.io.File
  * per-account policy, plays the tone looped and/or vibrates, and stops on
  * answer/decline/end.
  *
- * This replaces the notification-channel sound for SIP calls (#843) and
- * silences Telecom's SIM ringtone before taking over when a SIM account has a
- * non-default policy. One owner token at a time: a new incoming call stops the
- * previous alert, so the two transports can never ring over each other.
+ * This replaces the notification-channel sound for SIP calls (#843) and for
+ * SIM calls silences Telecom's ringtone before alerting per account policy.
+ * EvenStevenInCallService declares `IN_CALL_SERVICE_RINGING`, so the platform
+ * leaves ringing to the app and a SIM with the default policy rings here too;
+ * because OEMs (Samsung, S25 evidence) can start their own player anyway the
+ * silence request is retried on a bounded schedule while the call rings. One
+ * owner token at a time: a new incoming call stops the previous alert, so the
+ * two transports can never ring over each other.
  *
  * All methods run on the main thread (Telecom/coordinator callbacks) and are
  * synchronized defensively.
@@ -70,14 +77,27 @@ class IncomingRingController(
     // ring engine owns the ring and this controller starts nothing.
     private var labWavRingEngineActive = false
 
+    // #844 S25 SIM-ring fix: bounded silenceRinger() retries while the call
+    // rings (see RingSilenceRetries), on the same main-thread handler as the
+    // vibration re-assert. All on the main thread like the rest.
+    private var silenceAttempts = 0
+    private var silenceOwner: String? = null
+    private val silenceRetry = Runnable { attemptPlatformSilence() }
+
+    // #844: our own silenceRinger() request echoes back as
+    // InCallService.onSilenceRinger (AOSP: TelecomServiceImpl ->
+    // InCallController.silenceRinger -> inCallService.silenceRinger()). Each
+    // request re-arms the echo window for its call token (RingSilenceEcho).
+    private var selfSilence: RingSilenceEcho.Request? = null
+
     /**
      * Starts (or keeps) ringing for [callOwner]. Idempotent for the same
      * owner; a different owner replaces the previous alert.
      *
-     * For a SIM with a non-default policy Telecom's own ringtone is silenced
-     * first (it may already have started - see the race note below). If the
-     * silence request is refused we still run the vibrator but skip our tone:
-     * two ringtones at once is worse than the platform's one.
+     * For a SIM, Telecom's own ringtone is silenced first and then retried
+     * while the call rings (it may already have started, or start late - see
+     * the S25 race note below). The per-account decision alerts for every SIM
+     * policy, the default one included.
      */
     @Synchronized
     fun start(callOwner: String, transport: RingTransport, ringAccountKey: String, lineLabel: String) {
@@ -113,37 +133,21 @@ class IncomingRingController(
         } ?: true
         val decision = RingPolicy.resolve(settings, environment, systemDefaultUri, customFileExists)
 
-        // SIM in the pure default state: Telecom already rings with the system
-        // ringtone and vibrates per system settings. Do nothing extra.
-        if (transport == RingTransport.CELLULAR && settings.isSystemDefault) {
-            owner = callOwner
-            accountKey = ringAccountKey
-            Log.i(
-                TAG,
-                "ring_decision account=$ringAccountKey transport=$transport label=$lineLabel " +
-                    "mode=PLATFORM tone=platform vibrate=platform fallback=false " +
-                    "ringer=${environment.ringerMode} dnd=${environment.interruptionFilter} " +
-                    "platform_silenced=n/a tone_started=false"
-            )
-            return
-        }
-
-        // SIM: Telecom rings the system ringtone. For anything but the pure
-        // default policy ask it to silence, as early as this callback allows.
-        // Race: Telecom may have started the ringtone before InCallService is
-        // bound, so a brief system ring is possible before it stops - we
-        // cannot remove that window from a dialer, only shrink it.
-        var platformSilenced = true
-        if (transport == RingTransport.CELLULAR && RingPolicy.needsPlatformSilencing(settings)) {
-            platformSilenced = silencePlatformRinger()
-        }
-
         owner = callOwner
         accountKey = ringAccountKey
 
-        val wantsTone = decision.tone != null &&
-            (transport == RingTransport.SIP || platformSilenced)
-        val toneStarted = if (wantsTone) startTone(decision.tone!!) else false
+        // #844 S25 fix: EvenStevenInCallService declares
+        // IN_CALL_SERVICE_RINGING, so Telecom should leave ringing to us for
+        // EVERY SIM policy, the default one included. The platform ringer is
+        // still silenced (bounded retries) because OEMs can start their own
+        // player anyway. Race: Telecom may start it before InCallService is
+        // bound, or ~0.6 s after our first request (S25 evidence) - the retries
+        // shrink that window; a dialer cannot remove it completely.
+        if (RingPolicy.needsPlatformSilencing(transport)) schedulePlatformSilence(callOwner)
+
+        val toneStarted = decision.tone?.let { startTone(it) } ?: false
+        // #910's delayed + re-asserted vibration; the policy (including the
+        // follow-phone ringer rule, #917) is the resolver's decision.
         if (decision.vibrate) armVibration(callOwner)
 
         Log.i(
@@ -151,7 +155,8 @@ class IncomingRingController(
             "ring_decision account=$ringAccountKey transport=$transport label=$lineLabel " +
                 "mode=${decision.mode} tone=${toneToken(decision)} vibrate=${decision.vibrate} " +
                 "fallback=${decision.fallbackToDefault} ringer=${environment.ringerMode} " +
-                "dnd=${environment.interruptionFilter} platform_silenced=$platformSilenced " +
+                "dnd=${environment.interruptionFilter} " +
+                "platform_silence=${if (RingPolicy.needsPlatformSilencing(transport)) "owned" else "n/a"} " +
                 "tone_started=$toneStarted"
         )
         if (decision.mode == RingMode.SILENT && !decision.hasAlert) {
@@ -167,6 +172,29 @@ class IncomingRingController(
     fun stop(callOwner: String? = null) {
         if (callOwner != null && callOwner != owner) return
         stopLocked()
+    }
+
+    /**
+     * #844: the InCallService silence callback (volume-down or the system call
+     * UI). Our own [silencePlatformRinger] request echoes back here 40-170 ms
+     * later (S25 evidence), so a callback for the same call token within
+     * [RingSilenceEcho.ECHO_WINDOW_MS] of our request is ignored and the
+     * app-owned ring keeps playing; anything else is a real silence and latches
+     * the owner.
+     *
+     * Returns false only for an echo, so the caller keeps its owner token.
+     */
+    @Synchronized
+    fun onPlatformSilenceRequested(callOwner: String? = null): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val request = selfSilence
+        if (RingSilenceEcho.classify(callOwner, request, now) == RingSilenceEcho.Verdict.ECHO) {
+            val ageMs = now - (request?.requestedAtMs ?: now)
+            Log.i(TAG, "ring_silence_ignored reason=echo_of_own_silence token=$callOwner age_ms=$ageMs")
+            return false
+        }
+        silence(callOwner)
+        return true
     }
 
     /**
@@ -207,6 +235,11 @@ class IncomingRingController(
     fun isRingingFor(callOwner: String): Boolean = owner == callOwner && (mediaPlayer != null || vibrator != null)
 
     private fun stopLocked() {
+        // #844: answer/decline/end/silence/new owner all land here - the
+        // platform-silence retries must never outlive the ringing call.
+        mainHandler.removeCallbacks(silenceRetry)
+        silenceOwner = null
+        silenceAttempts = 0
         val stoppedOwner = owner
         val stoppedAccount = accountKey
         cancelVibrationTasks()
@@ -355,6 +388,33 @@ class IncomingRingController(
     }
 
     /**
+     * Starts the bounded [RingSilenceRetries] schedule for [callOwner]. The
+     * next attempt runs only while this controller still owns that same
+     * ringing call; [stopLocked] cancels the schedule on every stop path.
+     */
+    private fun schedulePlatformSilence(callOwner: String) {
+        mainHandler.removeCallbacks(silenceRetry)
+        silenceOwner = callOwner
+        silenceAttempts = 0
+        attemptPlatformSilence()
+    }
+
+    @Synchronized
+    private fun attemptPlatformSilence() {
+        val expectedOwner = silenceOwner ?: return
+        if (owner != expectedOwner) return
+        silenceAttempts += 1
+        val attempt = silenceAttempts
+        silencePlatformRinger(attempt, expectedOwner)
+        val next = RingSilenceRetries.delayAfter(attempt)
+        if (next == null) {
+            Log.i(TAG, "ring_platform_silence done attempts=$attempt")
+        } else {
+            mainHandler.postDelayed(silenceRetry, next)
+        }
+    }
+
+    /**
      * Asks Telecom to stop the SIM ringtone. The default dialer is allowed to
      * call this even though the public API is annotated MODIFY_PHONE_STATE
      * (TelecomServiceImpl uses enforcePermissionOrPrivilegedDialer); a
@@ -366,16 +426,23 @@ class IncomingRingController(
      * wrapped so a refusal cannot crash. Lint cannot see the role check.
      */
     @SuppressLint("MissingPermission")
-    private fun silencePlatformRinger(): Boolean {
-        val tm = telecomManager ?: return false
+    private fun silencePlatformRinger(attempt: Int, callToken: String): Boolean {
+        val tm = telecomManager
+        if (tm == null) {
+            Log.w(TAG, "ring_platform_silence attempt=$attempt result=no-telecom")
+            return false
+        }
+        // The echo of this request arrives as onSilenceRinger: see
+        // onPlatformSilenceRequested and RingSilenceEcho.
+        selfSilence = RingSilenceEcho.Request(callToken, SystemClock.elapsedRealtime())
         val result = runCatching { tm.silenceRinger() }
         return result.fold(
             onSuccess = {
-                Log.i(TAG, "ring_platform_silence result=ok")
+                Log.i(TAG, "ring_platform_silence attempt=$attempt result=ok")
                 true
             },
             onFailure = {
-                Log.w(TAG, "ring_platform_silence result=refused category=${it.javaClass.simpleName}")
+                Log.w(TAG, "ring_platform_silence attempt=$attempt result=refused category=${it.javaClass.simpleName}")
                 false
             }
         )

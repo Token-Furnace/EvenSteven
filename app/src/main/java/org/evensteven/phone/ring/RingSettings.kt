@@ -22,8 +22,9 @@ data class AccountRingSettings(
 ) {
     /**
      * Exactly the platform's own behaviour: system default tone, no silent,
-     * no vibration override. A SIM in this state is left entirely to Telecom,
-     * which rings normally.
+     * no vibration override. Describes the SETTING only: the incoming alert
+     * itself is always app-owned now ([org.evensteven.phone.service.IncomingRingController]),
+     * a SIM in this state rings with the system default tone through the app.
      */
     val isSystemDefault: Boolean
         get() = tone == RingTone.SystemDefault && !silent && !vibrate && !vibrateOnly
@@ -155,11 +156,38 @@ object RingPolicy {
     }
 
     /**
-     * True when this account is not in the platform's default state, so a SIM
-     * call's Telecom ringtone must be silenced before we alert (#844): only an
-     * untouched default is left to Telecom.
+     * True when Telecom's own ringer must be silenced because the app owns the
+     * incoming ring for this transport (#844): EvenStevenInCallService declares
+     * `IN_CALL_SERVICE_RINGING`, so every SIM ring is app-owned whatever the
+     * account policy - the platform ringer is always silenced (and retried,
+     * see [RingSilenceRetries]). SIP is self-managed: there is no platform
+     * ringer to silence.
      */
-    fun needsPlatformSilencing(settings: AccountRingSettings): Boolean = !settings.isSystemDefault
+    fun needsPlatformSilencing(transport: RingTransport): Boolean =
+        transport == RingTransport.CELLULAR
+}
+
+/**
+ * Bounded retry schedule for the platform-ringer silence request while a SIM
+ * call rings (#844). S25 evidence (issue #844, 2026-12-22): one
+ * `silenceRinger()` 0.6 s before Samsung's own ringtone player started was a
+ * no-op, so the request is repeated while the call is still ringing.
+ *
+ * Attempt 1 is immediate. Each later attempt runs only if the controller still
+ * owns the same ringing call: answer, decline, end, silence or a newer call
+ * cancels the schedule (see IncomingRingController.stopLocked). On a compliant
+ * Telecom the platform never rings and the retries are no-ops; on an OEM that
+ * ignores `IN_CALL_SERVICE_RINGING` they stop its player.
+ */
+object RingSilenceRetries {
+    /** Delay after attempt N before attempt N+1; its length bounds the retries. */
+    private val DELAYS_AFTER_MS = longArrayOf(700L, 1500L)
+
+    /** One immediate attempt plus one per entry in [DELAYS_AFTER_MS]. */
+    val MAX_ATTEMPTS: Int = 1 + DELAYS_AFTER_MS.size
+
+    /** Delay in ms to wait after [attempt] before the next one, or null when done. */
+    fun delayAfter(attempt: Int): Long? = DELAYS_AFTER_MS.getOrNull(attempt - 1)
 }
 
 /**

@@ -664,7 +664,7 @@ class CellularCallManager(
         callDisconnectCauses.clear() // #833 svc-e R5: teardown clears capture entries.
         CustomRingbackManager.stop()
         // #844: no incoming call survives service teardown.
-        onSilenceRingerRequested()
+        stopIncomingRing()
         glyphManager.stop()
         cancelCellularNotification()
         _snapshot.value = CellularCallsSnapshot()
@@ -687,7 +687,7 @@ class CellularCallManager(
         stopRingback = { CustomRingbackManager.stop() },
     ) { target, operation ->
         // #844: answering/declining/hanging up a ringing call ends its ring now.
-        onSilenceRingerRequested()
+        stopIncomingRing()
         when (operation) {
             CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
             CellularAction.DECLINE -> target.reject(false, null)
@@ -841,8 +841,10 @@ class CellularCallManager(
         _snapshot.value = CellularCallsSnapshot(primary = primaryInfo, secondary = secondaryInfo)
 
         // #844: start/stop the per-account ring from the same state that drives
-        // the incoming UI. A non-default SIM policy silences Telecom here
-        // (as early as InCallService knows about the call) before we alert.
+        // the incoming UI. Since EvenStevenInCallService declares
+        // IN_CALL_SERVICE_RINGING every SIM policy is app-owned, so Telecom's
+        // ringer is silenced here (as early as InCallService knows the call)
+        // and the controller keeps retrying while the call rings.
         syncIncomingRing()
 
         if (primaryInfo != null) {
@@ -854,9 +856,11 @@ class CellularCallManager(
     }
 
     /**
-     * #844: app ring for SIM calls. Default policy is left entirely to
-     * Telecom; anything else asks the platform ringer to stop first (best
-     * effort - a brief system ring before this callback is unavoidable).
+     * #844: app ring for SIM calls. Every policy, the default one included,
+     * is app-owned (IN_CALL_SERVICE_RINGING is declared), so the platform
+     * ringer is silenced first and then retried while the call rings (S25
+     * evidence: one early request was a no-op). A brief system ring before
+     * the first retry is still possible and documented in the controller.
      * The key is the subscription id from the bound SIM line, falling back to
      * slot index / handle id when the subscription id is unavailable.
      */
@@ -891,7 +895,14 @@ class CellularCallManager(
 
     /** #844: the platform asked to silence the ringer (volume-down/system UI). */
     fun onSilenceRingerRequested() {
-        cellRingOwner?.let { incomingRing.silence(it) }
+        val owner = cellRingOwner ?: return
+        // An echo of our own silenceRinger() request must not cancel the ring.
+        if (incomingRing.onPlatformSilenceRequested(owner)) cellRingOwner = null
+    }
+
+    /** #844: answer/decline/hangup/teardown ends the app-owned ring at once. */
+    private fun stopIncomingRing() {
+        cellRingOwner?.let { incomingRing.stop(it) }
         cellRingOwner = null
     }
 
