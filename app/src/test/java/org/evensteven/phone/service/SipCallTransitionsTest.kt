@@ -1308,6 +1308,115 @@ class SipCallTransitionsTest {
         assertNull(updated?.confirmedCaptureAudioRoute)
     }
 
+    // ------------------------------------------------- #831 echo dedupe
+
+    private fun settledCall(
+        route: AudioRoute,
+        requested: AudioRoute? = route,
+        available: Set<AudioRoute> = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH)
+    ): UnifiedCallInfo = sipCall().copy(
+        availableRoutes = available,
+        requestedAudioRoute = requested,
+        confirmedAudioRoute = route,
+        confirmedCaptureAudioRoute = route
+    )
+
+    @Test
+    fun shouldSkipFrameworkRouteDispatch_sameRouteRepeatedly_skipsEveryEcho() {
+        // #831 (a): Android reports the settled route several times; the
+        // engine must be asked once — every repeat evaluates to skip.
+        val settled = settledCall(AudioRoute.BLUETOOTH)
+        for (echo in 1..3) {
+            assertTrue(
+                "echo=$echo",
+                SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                    settled, AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+                )
+            )
+        }
+        // Non-Bluetooth settled route with a matching (non-BT) comm device.
+        assertTrue(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.EARPIECE), AudioRoute.EARPIECE, commDeviceIsBluetooth = false
+            )
+        )
+        // No recorded request yet (null requested) still skips when confirmed.
+        assertTrue(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.BLUETOOTH, requested = null), AudioRoute.BLUETOOTH,
+                commDeviceIsBluetooth = true
+            )
+        )
+    }
+
+    @Test
+    fun shouldSkipFrameworkRouteDispatch_realChange_askedEachTime() {
+        // #831 (b): Bluetooth -> earpiece -> Bluetooth dispatches each step.
+        val onBluetooth = settledCall(AudioRoute.BLUETOOTH)
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                onBluetooth, AudioRoute.EARPIECE, commDeviceIsBluetooth = true
+            )
+        )
+        val onEarpiece = settledCall(AudioRoute.EARPIECE)
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                onEarpiece, AudioRoute.BLUETOOTH, commDeviceIsBluetooth = false
+            )
+        )
+    }
+
+    @Test
+    fun shouldSkipFrameworkRouteDispatch_unconfirmedOrDeadComm_askedAgain() {
+        // #831 (c): wanted but NOT confirmed -> dispatch (recovery path).
+        val requestedOnly = sipCall().copy(
+            availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH),
+            requestedAudioRoute = AudioRoute.BLUETOOTH
+        )
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                requestedOnly, AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+            )
+        )
+        // Dead Bluetooth comm device: confirmed on paper, comm says no —
+        // a dead BT route must never be taken for "already active".
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.BLUETOOTH), AudioRoute.BLUETOOTH, commDeviceIsBluetooth = false
+            )
+        )
+        // Stuck comm device in the other direction: earpiece confirmed but
+        // comm device still Bluetooth — the echo must still dispatch.
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.EARPIECE), AudioRoute.EARPIECE, commDeviceIsBluetooth = true
+            )
+        )
+        // Outstanding different request: a late echo for the old route is
+        // not the settled state of the current request.
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.BLUETOOTH, requested = AudioRoute.SPEAKER),
+                AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+            )
+        )
+        // Confirmed route no longer available (device lost): dispatch.
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(
+                    AudioRoute.BLUETOOTH,
+                    available = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+                ),
+                AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+            )
+        )
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                null, AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+            )
+        )
+    }
+
     @Test
     fun audioRouteSequence_requestConfirmFallbackReconfirm() {
         var call: UnifiedCallInfo? = sipCall().copy(
