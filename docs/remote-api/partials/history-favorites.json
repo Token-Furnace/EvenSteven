@@ -108,9 +108,9 @@
         "tap -> onClearSelection: clear selected keys and leave selection mode"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:93",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:127",
       "dataSource": "none (static icon action)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:93",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:127",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -118,7 +118,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "rendered only inside recents_selection_bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:93",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:127",
       "stringRef": "app/src/main/res/values/strings.xml:50 (cancel)"
     },
     {
@@ -231,7 +231,7 @@
         "horizontal scroll of chips in compact placement"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:102",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:166",
       "dataSource": "MainNavigationState.recentsFilter",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:39",
       "enginePaths": {
@@ -241,7 +241,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "shown only when not in selection mode",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:102"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:166"
     },
     {
       "id": "recents_filter_all_chip",
@@ -463,7 +463,7 @@
         "parity": "identical",
         "parityNote": "identical record model and rendering"
       },
-      "conditions": "rendered once per record, LazyColumn key = uniqueKey; combinedClickable host is the outer Column (:262); row single TalkBack description via semantics(mergeDescendants=true)",
+      "conditions": "rendered once per record, LazyColumn key = uniqueKey; combinedClickable host is the outer Column (:287); row single TalkBack description via semantics(mergeDescendants=true)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:297"
     },
     {
@@ -518,7 +518,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:229",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:330",
       "dataSource": "recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:110",
       "enginePaths": {
@@ -526,7 +526,7 @@
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
-      "conditions": "semantics(mergeDescendants = true) at :259-261",
+      "conditions": "semantics(mergeDescendants = true) at :294-296",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:110"
     },
     {

@@ -104,10 +104,10 @@ internal fun RecentsTab(
                 firstVisibleItemIndex = listState.firstVisibleItemIndex,
                 firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset
             )
+            previousNewestKey.value = newestKey
             if (shouldScroll) {
                 listState.animateScrollToItem(0)
             }
-            previousNewestKey.value = newestKey
         }
     }
 
