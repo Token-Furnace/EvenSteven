@@ -58,6 +58,12 @@ jobs:
       - name: Check sip-api boundary
         run: python3 scripts/check_sip_api.py --root .
 
+      - name: Check extracted #20 screens stay out of MainActivity
+        run: python3 scripts/check_ui_screens.py --root .
+
+      - name: Check :ui module boundary (#20)
+        run: python3 scripts/check_ui_module.py --root .
+
       - name: Check engine-free build boundary (#25)
         run: python3 scripts/check_engine_free.py --root .
 
@@ -136,7 +142,7 @@ jobs:
           bash .github/ci/stage-json.sh
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
             testDebugUnitTest :core-model:test :data:test :screening-core:test :core-routing:test :sms-persistence:test \
-            :sms-provider:test :sms-inbound:test :feature-api:test \
+            :sms-provider:test :sms-inbound:test :feature-api:test :ui:testDebugUnitTest \
             :core-messaging:test :telecom-sim:test :sip-api:test :feature-push:test :engine-baresip:test :engine-linphone:test --no-daemon --console=plain
 
       - name: Upload Android unit test results

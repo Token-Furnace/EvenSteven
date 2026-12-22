@@ -1,0 +1,133 @@
+"""Tests for check_ui_module.py (#20 boundary guard).
+
+Hermetic: tempfile copies of the real :ui module and app ui package are
+mutated only inside the copy; the real tree is also checked read-only.
+Mutation cases must genuinely fail `problems`.
+"""
+
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(HERE))
+import check_ui_module as uimod  # noqa: E402
+
+UI_HOME = "ui/src/main/java/org/evensteven/phone/ui"
+APP_UI = "app/src/main/java/org/evensteven/phone/ui"
+
+
+def copy_tree(dest):
+    dest = Path(dest)
+    shutil.copytree(ROOT / "ui", dest / "ui")
+    shutil.copytree(ROOT / "app/src/main/java/org/evensteven/phone/ui", dest / APP_UI)
+    for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / rel, target)
+    return dest
+
+
+class UiModuleBoundary(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="uimod-")
+        self.root = copy_tree(self.tmp)
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def mutate(self, rel, old, new):
+        p = self.root / rel
+        text = p.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def test_real_tree_clean(self):
+        self.assertEqual(uimod.problems(ROOT), [])
+
+    def test_app_only_import_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainNavigationState.kt",
+            "import org.evensteven.phone.model.LineTransportKind",
+            "import org.evensteven.phone.model.LineTransportKind\nimport org.evensteven.phone.diagnostics.EvenStevenEvents",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_app_symbol_import_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainPermissionDecisions.kt",
+            "package org.evensteven.phone.ui",
+            "package org.evensteven.phone.ui\nimport org.evensteven.phone.EvenStevenApp",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_outside_allowlist_org_import_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainIntentRouting.kt",
+            "package org.evensteven.phone.ui",
+            "package org.evensteven.phone.ui\nimport org.evensteven.feature.FeatureAction",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_sip_sdk_import_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainNavigationState.kt",
+            "import org.evensteven.phone.model.LineTransportKind",
+            "import org.evensteven.phone.model.LineTransportKind\nimport org.linphone.core.LinphoneCore",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_baresip_import_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainNavigationState.kt",
+            "import org.evensteven.phone.model.LineTransportKind",
+            "import org.evensteven.phone.model.LineTransportKind\nimport org.evensteven.phone.sip.baresip.BaresipSipEngine",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_project_dep_outside_allowlist_fails(self):
+        self.mutate("ui/build.gradle.kts", 'api(project(":core-model"))', 'api(project(":data"))')
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_engine_artifact_fails(self):
+        self.mutate(
+            "ui/build.gradle.kts",
+            "testImplementation(libs.junit)",
+            'testImplementation(libs.junit)\n    implementation(libs.linphone.sdk)',
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_unwired_module_fails(self):
+        self.mutate("app/build.gradle.kts", 'implementation(project(":ui"))', '// implementation(project(":ui"))')
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_settings_include_removed_fails(self):
+        self.mutate("settings.gradle.kts", '":ui")', '":ui-x")')
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_resurrection_fails(self):
+        p = self.root / APP_UI / "MainActivity.kt"
+        text = p.read_text(encoding="utf-8")
+        marker = "private fun hasPermission("
+        self.assertIn(marker, text)
+        p.write_text(
+            text.replace(
+                marker,
+                "data class MainNavigationState(\n    val tab: Int = 0\n)\n\n" + marker,
+                1,
+            ),
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_missing_home_file_fails(self):
+        (self.root / UI_HOME / "MainNavigationState.kt").unlink()
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
