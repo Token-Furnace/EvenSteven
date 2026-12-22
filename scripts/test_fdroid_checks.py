@@ -19,6 +19,7 @@ def make_tree(dst):
     for sub, src in [
         ("fdroid", REAL / "fdroid/org.evensteven.phone.yml"),
         ("app", REAL / "app/build.gradle.kts"),
+        ("engine-linphone", REAL / "engine-linphone/build.gradle.kts"),
         (".github/workflows", REAL / ".github/workflows/android-ci.yml"),
         ("scripts", REAL / "scripts/build-tailscale-bridge.sh"),
     ]:
@@ -252,9 +253,58 @@ class MutationTests(Case):
 
     def test_gradle_gms_exclude_missing(self):
         self.mutate(
-            "app/build.gradle.kts",
+            "engine-linphone/build.gradle.kts",
             'exclude(group = "com.google.android.gms")',
             "",
+        )
+        self.fails("gradle_excludes_firebase_gms")
+
+    def test_gradle_exclude_nested_comment_fail(self):
+        # ccpump #813 bc2191e3: Kotlin block comments nest.
+        self.mutate(
+            "engine-linphone/build.gradle.kts",
+            'exclude(group = "com.google.firebase")',
+            '/* outer /* inner */ exclude(group = "com.google.firebase") */',
+        )
+        self.fails("gradle_excludes_firebase_gms")
+
+    def test_gradle_exclude_in_raw_string_fail(self):
+        self.mutate(
+            "engine-linphone/build.gradle.kts",
+            'exclude(group = "com.google.firebase")',
+            'val note = """exclude(group = "com.google.firebase")"""',
+        )
+        self.fails("gradle_excludes_firebase_gms")
+
+    def test_missing_bridge_script_fails(self):
+        (self.root / "scripts/build-tailscale-bridge.sh").unlink()
+        self.fails("exists:scripts/build-tailscale-bridge.sh")
+
+    def test_char_literal_escape_does_not_desync_spans(self):
+        # ccpump #813 c2-r2 defect 4: escaped char literals must not
+        # desynchronise span tracking for later needles.
+        from fdroid_checks import _comment_string_spans, _needle_outside_spans
+
+        text = (
+            "val a = '\\''\n"
+            "val b = \"\\\\\"\n"
+            'exclude(group = "com.google.firebase")\n'
+            "/* outer /* inner */ exclude(group = \"com.google.android.gms\") */\n"
+        )
+        spans = _comment_string_spans(text)
+        self.assertTrue(
+            _needle_outside_spans(text, 'exclude(group = "com.google.firebase")', spans)
+        )
+        self.assertFalse(
+            _needle_outside_spans(text, 'exclude(group = "com.google.android.gms")', spans)
+        )
+
+    def test_gradle_excludes_commented_out_fail(self):
+        # ccpump #813 c2: commented-out excludes must not satisfy the check.
+        self.mutate(
+            "engine-linphone/build.gradle.kts",
+            'exclude(group = "com.google.firebase")',
+            '// exclude(group = "com.google.firebase")',
         )
         self.fails("gradle_excludes_firebase_gms")
 

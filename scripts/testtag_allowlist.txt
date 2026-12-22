@@ -14,15 +14,7 @@ untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:Ico
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:IconButton(onClick=onDeleteSelected){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:TextButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:TextButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:IconButton(onClick={showLabelDialog=true}){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:IconButton(onClick={onOpenDetails(rec)}){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:IconButton(onClick={onAddFavorite(rec)}){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:IconButton(onClick={onCall(rec)}){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:.combinedClickable( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:OutlinedTextField( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:Button( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:TextButton(onClick=onRemove){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:TextButton(onClick=onDismiss){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:.clickable{onSelectLine(sim.id)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:.clickable{onSelectLine(sip.id)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:TextButton(onClick=onDismiss){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
@@ -191,3 +183,4 @@ untagged-interactive unmapped_sip_circle_action_button_button SipCircleActionBut
 untagged-interactive sip_engine_radio_{expr} SipEngineSection|call:RadioButton|onClick={onSelect(kind)} sites=1 values=linphone,baresip # 772 radio rows catalogued (Refs #47): if-expr literals sip_engine_radio_linphone / sip_engine_radio_baresip map to catalog ids sip_engine_radio_linphone + sip_engine_radio_baresip via template sip_engine_radio_{expr}; presence-match '<expr>' site app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:434 (fingerprint recomputed on this tree)
 untagged-interactive main_dismiss_default_banner snapshotNav|call:IconButton|onClick={dismissDefaultBanner=true} sites=2 # const-tagged (TAG_MAIN_DISMISS_DEFAULT_BANNER), two banner layouts
 untagged-interactive main_set_default_dialer_button snapshotNav|call:TextButton|onClick=requestDefaultDialer sites=2 # const-tagged (TAG_MAIN_SET_DEFAULT_DIALER_BUTTON), two banner layouts
+untagged-interactive recents_call_card_action_circle CardActionCircle|mod:clickable|onClick=onClick sites=1 # #846 call-card circles: per-instance testTag params, catalog ids recents_call_card_call_back|message|copy|star

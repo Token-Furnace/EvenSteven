@@ -82,13 +82,16 @@ class DepGuardTests(unittest.TestCase):
         self.assert_pass(self.run_guard(self.make_tree()))
 
     def test_full_app_engine_dep_is_informational_note(self):
-        # :app's legitimate Linphone dep is reported, not hidden, and does
-        # not fail the :shell base guard (see module docstring).
+        # :app's legitimate engine deps (:engine-baresip / :engine-linphone)
+        # are reported, not hidden, and do not fail the :shell base guard
+        # (see module docstring).
         out = self.run_guard(ROOT).stdout
         lines = (ROOT / "app/build.gradle.kts").read_text().splitlines()
         engine_lines = [
             n for n, line in enumerate(lines, 1)
-            if 'project(":engine-baresip")' in line or "libs.linphone.sdk" in line
+            if 'project(":engine-baresip")' in line
+            or 'project(":engine-linphone")' in line
+            or "libs.linphone.sdk" in line
         ]
         self.assertEqual(len(engine_lines), 2, engine_lines)
         for line in engine_lines:

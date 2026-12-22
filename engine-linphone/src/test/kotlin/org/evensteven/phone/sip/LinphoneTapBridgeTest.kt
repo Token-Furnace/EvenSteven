@@ -12,7 +12,7 @@ import org.junit.Test
  */
 class LinphoneTapBridgeTest {
 
-    private class FakeTapNative : LinphoneTapBridge.TapNative {
+    private class FakeTapNative : PcmTapNative {
         val names = ArrayDeque<String?>()
         var currentName: String? = "MSWebRTCAEC"
         var nextSlot = 0

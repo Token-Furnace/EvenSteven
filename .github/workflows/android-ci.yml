@@ -61,6 +61,9 @@ jobs:
       - name: Check engine-free build boundary (#25)
         run: python3 scripts/check_engine_free.py --root .
 
+      - name: Check engine-linphone module boundary (#22)
+        run: python3 scripts/check_engine_linphone.py --root .
+
       - name: Check testTags on interactive elements (#489 slice A)
         run: python3 scripts/check_testtags.py --root .
 
@@ -131,7 +134,7 @@ jobs:
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
             testDebugUnitTest :core-model:test :data:test :screening-core:test :core-routing:test :sms-persistence:test \
             :sms-provider:test :sms-inbound:test :feature-api:test \
-            :core-messaging:test :telecom-sim:test :sip-api:test :feature-push:test :engine-baresip:test --no-daemon --console=plain
+            :core-messaging:test :telecom-sim:test :sip-api:test :feature-push:test :engine-baresip:test :engine-linphone:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'

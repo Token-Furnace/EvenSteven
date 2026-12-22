@@ -42,9 +42,11 @@ object TransportLivenessPolicy {
      * Justification: one quarter of the 120s registration expiry (three probe
      * chances before expiry) and below typical NAT idle timeouts. The
      * engine-native warm keepalives stay below it — Linphone SDK keepalive
-     * (`keepalive_period` 15s, CRLF-level) and the baresip per-account
-     * `keepAliveIntervalSec` (default 25s) — this interval schedules the
-     * end-to-end proof and the dead verdict, not the warm pings.
+     * (`keepalive_period` 15s, CRLF-level) — this interval schedules the
+     * end-to-end proof and the dead verdict, not the warm pings. The baresip
+     * per-account `keepAliveIntervalSec` (default 25s) is carried to the
+     * native shim but discarded there (pinned baresip 4.14.0 exposes no
+     * per-UA keepalive setter), so baresip liveness rests on this chain.
      */
     const val KEEPALIVE_INTERVAL_MS = 30_000L
 

@@ -556,6 +556,7 @@ dependencies {
     implementation(project(":sip-api"))
     if (!engineFree) {
         implementation(project(":engine-baresip"))
+        implementation(project(":engine-linphone"))
     }
     implementation(project(":shell-ui"))
     if (smsRoleProof) {
@@ -573,12 +574,6 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
-    if (!engineFree) {
-        implementation(libs.linphone.sdk) {
-            exclude(group = "com.google.firebase")
-            exclude(group = "com.google.android.gms")
-        }
-    }
     implementation(files("libs/tailscale-bridge.aar"))
     if (moonshineEngine) {
         // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only

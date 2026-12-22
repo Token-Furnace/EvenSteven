@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip
 
+import java.util.ServiceLoader
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
@@ -20,7 +21,7 @@ import java.util.concurrent.TimeUnit
  * frames are delivered and the engine keeps running unchanged.
  */
 internal class LinphoneTapBridge(
-    private val tap: TapNative,
+    private val tap: PcmTapNative,
     /** False in unit tests so only the test thread drains. */
     private val autoStartDrain: Boolean = true,
     /** Category-only diagnostics (counters, no call identity, no content). */
@@ -298,24 +299,6 @@ internal class LinphoneTapBridge(
         }
     }
 
-    /** The narrow native surface; the real one is [LinphoneTapNative], tests fake it. */
-    internal interface TapNative {
-        fun register(corePtr: Long): Boolean
-        fun setEchoCancellerName(name: String)
-        fun echoCancellerName(): String?
-        fun bind(callPtr: Long, callKey: String): Int
-        fun unbind(callKey: String)
-        fun drain(slot: Int, generation: Int, direction: Int, out: ShortArray): Int
-        fun takeDropped(slot: Int, generation: Int, direction: Int): Long
-        fun rate(slot: Int, generation: Int): Int
-        fun generation(slot: Int): Int
-        fun setPaused(slot: Int, generation: Int, paused: Boolean)
-        fun setNearMuted(slot: Int, generation: Int, muted: Boolean)
-        fun stats(slot: Int, out: LongArray)
-        fun forceSoftwareEc(callPtr: Long): Int
-        fun reset()
-    }
-
     companion object {
         const val FILTER_NAME = "EvenStevenTap"
         const val STOCK_EC_NAME = "MSWebRTCAEC"
@@ -337,15 +320,50 @@ internal class LinphoneTapBridge(
             if (direction == PcmTapDirection.NEAR) 0 else 1
 
         /**
-         * Creates a bridge when the native tap library is present in this
-         * build and the filter registers on [corePtr]'s factory; null
-         * otherwise (callers keep the stock behavior).
+         * Creates a bridge when the host app provides a native tap
+         * implementation (ServiceLoader, #813 boundary: the JNI library
+         * belongs to the app, this module never loads native code) and the
+         * filter registers on [corePtr]'s factory; null otherwise (callers
+         * keep the stock behavior).
          */
         fun create(corePtr: Long, logger: (String) -> Unit = {}): LinphoneTapBridge? {
-            if (!LinphoneTapNative.available) return null
-            val native = LinphoneTapNative()
+            val native = ServiceLoader.load(PcmTapNativeFactory::class.java)
+                .firstOrNull()?.create() ?: return null
             if (!native.register(corePtr)) return null
             return LinphoneTapBridge(native, logger = logger)
         }
     }
+}
+
+/**
+ * #834: the narrow native surface of the Linphone PCM tap. The implementation
+ * lives in the app (JNI to the app-owned `libevensteven_tap.so`), because
+ * :engine-linphone never loads native code (#813 boundary). Tests fake it.
+ */
+interface PcmTapNative {
+    fun register(corePtr: Long): Boolean
+    fun setEchoCancellerName(name: String)
+    fun echoCancellerName(): String?
+    fun bind(callPtr: Long, callKey: String): Int
+    fun unbind(callKey: String)
+    fun drain(slot: Int, generation: Int, direction: Int, out: ShortArray): Int
+    fun takeDropped(slot: Int, generation: Int, direction: Int): Long
+    fun rate(slot: Int, generation: Int): Int
+    fun generation(slot: Int): Int
+    fun setPaused(slot: Int, generation: Int, paused: Boolean)
+    fun setNearMuted(slot: Int, generation: Int, muted: Boolean)
+    fun stats(slot: Int, out: LongArray)
+    fun forceSoftwareEc(callPtr: Long): Int
+    fun reset()
+}
+
+/**
+ * #834: host-app registration for the native tap, discovered by
+ * [LinphoneTapBridge.create] via [java.util.ServiceLoader]. The app registers
+ * it in `app/src/engineFull/resources/META-INF/services`; a build without the
+ * native library simply has no implementation (tap stays off, stock EC).
+ */
+interface PcmTapNativeFactory {
+    /** A usable native implementation, or null when the library is absent. */
+    fun create(): PcmTapNative?
 }

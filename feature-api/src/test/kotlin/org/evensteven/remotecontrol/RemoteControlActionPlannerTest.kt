@@ -189,6 +189,9 @@ class RemoteControlActionPlannerTest {
             // swipe violations
             """{"op":"swipe","fromRef":"a"}""",
             """{"op":"swipe","fromRef":"a","toRef":"b","direction":"sideways"}""",
+            """{"op":"swipe","fromRef":"a","toRef":"","direction":"up"}""",
+            """{"op":"swipe","fromRef":"a","toRef":"b"}""",
+            """{"op":"swipe","fromRef":"","toRef":"b","direction":"up"}""",
         )
         for (json in rejected) {
             assertNull("expected reject: $json", RemoteControlActionPayload.parse(json))
@@ -342,14 +345,158 @@ class RemoteControlActionPlannerTest {
             RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.UNSUPPORTED_ACTION),
             plan(RemoteControlActionRequest(RemoteControlActionKind.LONG_PRESS, targetId = "some_text")),
         )
+        // SWIPE is planned now (headless-scroll fallback): the unknown ref
+        // below folds into TARGET_NOT_FOUND instead of UNSUPPORTED_ACTION.
         assertEquals(
-            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.UNSUPPORTED_ACTION),
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.TARGET_NOT_FOUND),
             plan(
                 RemoteControlActionRequest(
                     RemoteControlActionKind.SWIPE,
-                    targetId = "a",
+                    targetId = "missing_ref",
                     text = "b",
                     key = "up",
+                ),
+            ),
+        )
+    }
+
+    // ---------------------------------------------------------------
+    // Swipe planner (headless-scroll fallback, #502 action.swipe)
+    // ---------------------------------------------------------------
+
+    @Test
+    fun plannerPlansSwipeByTestTagNodeIdAndDefaultDirection() {
+        val snap = snapshotWith(
+            node("recents_list", "recents_list"),
+            node("untagged_scroll", testTag = null),
+        )
+        assertEquals(
+            RemoteControlActionPlan.Swipe("recents_list", "up"),
+            RemoteControlActionPlanner.plan(
+                snap,
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.SWIPE,
+                    targetId = "recents_list",
+                    text = "dialpad_sheet",
+                    key = "up",
+                ),
+            ),
+        )
+        // Untagged node resolved through findByNodeId fallback.
+        assertEquals(
+            RemoteControlActionPlan.Swipe("untagged_scroll", "down"),
+            RemoteControlActionPlanner.plan(
+                snap,
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.SWIPE,
+                    targetId = "untagged_scroll",
+                    text = "x",
+                    key = "down",
+                ),
+            ),
+        )
+        // Null direction defaults to "up" (payload writer default).
+        assertEquals(
+            RemoteControlActionPlan.Swipe("recents_list", "up"),
+            RemoteControlActionPlanner.plan(
+                snap,
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.SWIPE,
+                    targetId = "recents_list",
+                    text = "x",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun plannerRefusesMalformedSwipe() {
+        val snap = snapshotWith(node("recents_list", "recents_list"))
+        fun plan(req: RemoteControlActionRequest) = RemoteControlActionPlanner.plan(snap, req)
+        fun swipe(
+            targetId: String? = "recents_list",
+            text: String? = "to_ref",
+            key: String? = "up",
+        ) = RemoteControlActionRequest(RemoteControlActionKind.SWIPE, targetId = targetId, text = text, key = key)
+
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST),
+            plan(swipe(targetId = "  ")),
+        )
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST),
+            plan(swipe(targetId = null)),
+        )
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST),
+            plan(swipe(key = "sideways")),
+        )
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST),
+            plan(swipe(key = "")),
+        )
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST),
+            plan(swipe(text = null)),
+        )
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST),
+            plan(swipe(text = "  ")),
+        )
+        // Shape checks precede the tree walk: bad direction on an unknown
+        // ref is INVALID_REQUEST, not TARGET_NOT_FOUND.
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST),
+            plan(swipe(targetId = "missing", key = "sideways")),
+        )
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.TARGET_NOT_FOUND),
+            plan(swipe(targetId = "missing")),
+        )
+    }
+
+    @Test
+    fun plannerSwipeNeverArmsDialpadButEnvelopeTargetStillBlocks() {
+        val armed = dialerSnapshot("911")
+        // Swipe on the call button itself must NOT arm the dialpad-value
+        // block (a swipe never places a call).
+        assertEquals(
+            RemoteControlActionPlan.Swipe("dialpad_single_pill_call_button", "down"),
+            RemoteControlActionPlanner.plan(
+                armed,
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.SWIPE,
+                    targetId = "dialpad_single_pill_call_button",
+                    text = "somewhere",
+                    key = "down",
+                ),
+            ),
+        )
+        // Emergency digit content in toRef is not field content: not blocked
+        // (rule (a) is TEXT-kind only).
+        assertEquals(
+            RemoteControlActionPlan.Swipe("main_lines_settings_button", "up"),
+            RemoteControlActionPlanner.plan(
+                armed,
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.SWIPE,
+                    targetId = "main_lines_settings_button",
+                    text = "911",
+                    key = "up",
+                ),
+            ),
+        )
+        // The envelope targetNumber block still applies to swipe.
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.EMERGENCY_NUMBER),
+            RemoteControlActionPlanner.plan(
+                armed,
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.SWIPE,
+                    targetId = "main_lines_settings_button",
+                    text = "x",
+                    key = "up",
+                    targetNumber = "911",
                 ),
             ),
         )
@@ -382,6 +529,13 @@ class RemoteControlActionPlannerTest {
             RemoteControlActionRequest(
                 RemoteControlActionKind.LONG_PRESS,
                 targetId = "main_lines_settings_button",
+                targetNumber = "911",
+            ),
+            RemoteControlActionRequest(
+                RemoteControlActionKind.SWIPE,
+                targetId = "main_lines_settings_button",
+                text = "x",
+                key = "up",
                 targetNumber = "911",
             ),
         )) {
@@ -568,6 +722,20 @@ class RemoteControlActionPlannerTest {
             RemoteControlAuditOutcome.REJECTED_CONFLICT,
             RemoteControlActionAudit.auditOutcomeFor(
                 RemoteControlActionPlan.Tap("x"),
+                dispatched = false,
+            ),
+        )
+        assertEquals(
+            RemoteControlAuditOutcome.ACCEPTED,
+            RemoteControlActionAudit.auditOutcomeFor(
+                RemoteControlActionPlan.Swipe("x", "up"),
+                dispatched = true,
+            ),
+        )
+        assertEquals(
+            RemoteControlAuditOutcome.REJECTED_CONFLICT,
+            RemoteControlActionAudit.auditOutcomeFor(
+                RemoteControlActionPlan.Swipe("x", "up"),
                 dispatched = false,
             ),
         )

@@ -1,15 +1,19 @@
 package org.evensteven.phone.sip
 
 /**
- * #834: the real [LinphoneTapBridge.TapNative] over the engineFull-only
- * native library `libevensteven_tap.so` (app/src/main/cpp).
+ * #834: the real [PcmTapNative] over the engineFull-only native library
+ * `libevensteven_tap.so` (app/src/main/cpp).
  *
  * The library is an optional native payload: when it is not part of the
  * build, [available] is false and the engine keeps the stock echo canceller.
- * Every call here is a plain JNI call into that library; the bridge owns all
- * threading and fail-closed logic.
+ * Every call here is a plain JNI call into that library; [LinphoneTapBridge]
+ * (in :engine-linphone) owns all threading and fail-closed logic.
+ *
+ * #813 boundary: the JNI class and the library loading stay in the app - the
+ * engine module never sees native code. It discovers this implementation
+ * through [PcmTapNativeFactory] (ServiceLoader).
  */
-internal class LinphoneTapNative : LinphoneTapBridge.TapNative {
+internal class LinphoneJniTapNative : PcmTapNative {
 
     companion object {
         /** True when the native tap library is packaged in this build. */
@@ -51,4 +55,14 @@ internal class LinphoneTapNative : LinphoneTapBridge.TapNative {
     override fun stats(slot: Int, out: LongArray) = nativeStats(slot, out)
     override fun forceSoftwareEc(callPtr: Long): Int = nativeForceSoftwareEc(callPtr)
     override fun reset() = nativeReset()
+}
+
+/**
+ * #834: ServiceLoader entry (public, no-arg constructor is the requirement).
+ * Registered in `app/src/engineFull/resources/META-INF/services`; null when
+ * the native tap library is not packaged, so the engine keeps the stock EC.
+ */
+class LinphoneJniTapNativeFactory : PcmTapNativeFactory {
+    override fun create(): PcmTapNative? =
+        if (LinphoneJniTapNative.available) LinphoneJniTapNative() else null
 }

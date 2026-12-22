@@ -24,7 +24,7 @@ class DiagnosticsFactoryForwardingContractTest {
     @Test
     fun bothProductionFactoriesForwardTheSharedRecorder() {
         val linphone = source(
-            "src/engineFull/java/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt",
+            "../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt",
         )
         assertTrue(
             "Linphone factory must forward context.diagnostics",
