@@ -83,9 +83,9 @@ class UiBoundaryFakeProviderExercisesTest {
     private class FakeHistoryProvider {
         fun record(number: String = "+15550101", durationSec: Long = 30L): UnifiedCallRecord = UnifiedCallRecord(
             uniqueKey = "rec-1",
-            transportType = CallTransportType.SIP,
-            lineId = CallLineId.Sip("sip-1"),
-            lineLabel = "PBX",
+            transportType = CallTransportType.CELLULAR,
+            lineId = null,
+            lineLabel = "SIM 1",
             remoteNumber = number,
             remoteName = "Remote",
             direction = CallDirection.INCOMING,
