@@ -99,10 +99,11 @@ internal fun SipAccountEditorDialog(
     }
     var authUsername by remember(existing) { mutableStateOf(existing?.authUsername ?: "") }
     var outboundProxy by remember(existing) { mutableStateOf(existing?.outboundProxy ?: "") }
-    // Required SOCKS5 signaling proxy (issues #51/#52): surface only. No
-    // dialer exists yet, so both engines refuse accounts that require it;
-    // the subtitle says so. Fields are kept when the switch is off, so
-    // toggling off and on in a later edit restores them verbatim.
+    // Required SOCKS5 signaling proxy (issue #52): enabling it routes signaling
+    // through the configured proxy over verified TLS (SOCKS5 plugin below both
+    // engines); registration refuses fail-closed, never direct, when the proxy
+    // is unavailable. Fields are kept when the switch is off, so toggling off
+    // and on in a later edit restores them verbatim.
     var signalingProxyEnabled by remember(existing) {
         mutableStateOf(existing?.signalingProxyType == SignalingProxyType.SOCKS5)
     }

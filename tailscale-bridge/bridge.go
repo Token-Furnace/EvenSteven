@@ -20,6 +20,30 @@ import (
 	"tailscale.com/tsnet"
 )
 
+// redactSocksUsername returns key with the SOCKS username field replaced by
+// "<redacted>" for logging (issue #52 diagnostics scrubbing): Slice-A
+// signaling-only relay keys carry the raw username (per-account profile
+// binding), but logs must never expose it. Keys without the
+// socks:host:port:user->remote:port shape (e.g. hashed socksturn: keys) pass
+// through unchanged.
+func redactSocksUsername(key string) string {
+	const prefix = "socks:"
+	if !strings.HasPrefix(key, prefix) {
+		return key
+	}
+	rest := strings.TrimPrefix(key, prefix)
+	arrow := strings.Index(rest, "->")
+	if arrow < 0 {
+		return key
+	}
+	left, right := rest[:arrow], rest[arrow:]
+	// left = host:port:user ; the username is the last colon field.
+	last := strings.LastIndex(left, ":")
+	if last < 0 {
+		return key
+	}
+	return prefix + left[:last+1] + "<redacted>" + right
+}
 // StatusCallback is implemented on the Android/Kotlin side to receive live Tailscale state updates.
 type StatusCallback interface {
 	OnStateChanged(state string, ip string, loginURL string, detail string)
@@ -774,7 +798,7 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
-		emitLog("SOCKS SIP relay error for " + key + ": " + err.Error())
+		emitLog("SOCKS SIP relay error for " + redactSocksUsername(key) + ": " + err.Error())
 		return relayTLSDateFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)

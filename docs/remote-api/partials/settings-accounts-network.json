@@ -682,7 +682,7 @@
         "linphone": "same plugin gate (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:485-506)",
         "parity": "identical"
       },
-      "conditions": "Off saves SignalingProxyType.NONE; on saves SOCKS5 and reveals host/port/username/password/auth fields. Subtitle sip_signaling_proxy_subtitle says the path is not yet available and never falls back to direct. Fields are preserved when toggled off.",
+      "conditions": "Off saves SignalingProxyType.NONE; on saves SOCKS5 and reveals host/port/username/password/auth fields. Signaling is carried over the proxy with verified TLS; registration refuses fail-closed (never direct) when the proxy is unavailable. Fields are preserved when toggled off.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:371"
     },
     {
