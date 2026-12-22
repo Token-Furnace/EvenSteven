@@ -217,6 +217,29 @@ class BluetoothPreselectWiringTest {
     }
 
     @Test
+    fun audioGate_readyNeedsStreamSeenOnBluetooth() {
+        // #831 defect 3: comm-device alone flips ~0.3s before SCO/stream
+        // actually move — release requires all three signals.
+        val gateFn = body(
+            engine,
+            "private fun scheduleBluetoothAudioGate(key: String, call: Call) {",
+            "\n    private fun cancelBluetoothAudioGate("
+        )
+        assertTrue(
+            "ready must require the SDK stream seen on a Bluetooth device",
+            gateFn.contains("key in bluetoothStreamSeenByKey")
+        )
+        assertTrue(
+            "ready must require the comm device reading Bluetooth",
+            gateFn.contains("bluetoothCommDeviceActive()")
+        )
+        assertTrue(
+            "ready must require the Bluetooth cycle latched",
+            gateFn.contains("BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH")
+        )
+    }
+
+    @Test
     fun preselect_incomingRunsBeforeAcceptWithParams() {
         val answerFn = body(
             engine,
