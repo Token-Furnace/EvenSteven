@@ -645,7 +645,7 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
     // ---------------------------------------------------------------- utils
 
     private fun defaultSmsPackageChangedAction(): String =
-        // Value of Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED (the constant's own
+        // Value of the platform constant ACTION_DEFAULT_SMS_PACKAGE_CHANGED (the constant's own
         // name is not what the platform broadcasts).
         "android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED"
 }
