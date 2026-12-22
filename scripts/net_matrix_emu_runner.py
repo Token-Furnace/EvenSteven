@@ -24,6 +24,7 @@ Python 3 standard library only.
 from __future__ import annotations
 
 import argparse
+import atexit
 import base64
 import json
 import os
@@ -244,6 +245,10 @@ class EmuRunner:
         self.env = os.environ.copy()
         if shim_dir is not None:
             self.env["PATH"] = str(shim_dir) + os.pathsep + self.env.get("PATH", "")
+            # Same import pattern as the shims: the mock backend module lives
+            # in the shim dir and owns the backend process lifecycle helpers.
+            if str(shim_dir) not in sys.path:
+                sys.path.insert(0, str(shim_dir))
         self.env["ES_RUNNER_SHIM"] = str(run_dir)
         self.all_secrets = dict(secrets)
         # effective config items: --config plus secret/env-derived settings
@@ -307,6 +312,19 @@ class EmuRunner:
         proc = self.adb("forward", "--remove", f"tcp:{local_port}")
         self.note(f"adb -s {self.serial} forward --remove tcp:{local_port}", proc.returncode,
                   proc.stdout.decode("utf-8", "replace"), proc.stderr.decode("utf-8", "replace"))
+
+    def stop_backend(self) -> bool:
+        """Stop the mock backend this runner started (shim mode only; idempotent)."""
+        if self.shim_dir is None:
+            return False
+        try:
+            import mock_backend
+        except Exception:
+            return False
+        try:
+            return bool(mock_backend.stop_backend(self.run_dir))
+        except Exception:
+            return False
 
     # -- per-cell driver ---------------------------------------------------
     def run_cell(self, cell: MatrixCell) -> dict[str, Any]:
@@ -673,13 +691,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         transcript_dir=transcript_dir,
         timeout=args.timeout,
     )
-    for cell in cells:
-        try:
-            runner.run_cell(cell)
-        except Exception as e:
-            print(f"runner_emu: cell {cell.cell_id} raised: {e}", file=sys.stderr)
-            row = runner.result(cell, "BLOCKED", "-", "-", "-", f"driver error: {e}")
-            runner.results.append(row)
+    atexit.register(runner.stop_backend)
+    try:
+        for cell in cells:
+            try:
+                runner.run_cell(cell)
+            except Exception as e:
+                print(f"runner_emu: cell {cell.cell_id} raised: {e}", file=sys.stderr)
+                row = runner.result(cell, "BLOCKED", "-", "-", "-", f"driver error: {e}")
+                runner.results.append(row)
+    finally:
+        runner.stop_backend()
+        atexit.unregister(runner.stop_backend)
     rows = [r if isinstance(r, dict) else r.to_dict() for r in runner.results]
     if args.out:
         Path(args.out).write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
