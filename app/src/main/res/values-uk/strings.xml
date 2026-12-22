@@ -590,7 +590,7 @@
     <string name="remote_control_banner_subtitle">Керування через %1$s</string>
     <string name="remote_control_banner_tap_to_end">Торкніться, щоб завершити сеанс</string>
     <string name="remote_control_banner_cd">Дистанційне керування активне. Торкніться, щоб завершити сеанс.</string>
-    <string name="remote_control_settings_title">Дистанційне керування (#489)</string>
+    <string name="remote_control_settings_title">Дистанційне керування</string>
     <string name="remote_control_settings_subtitle">Коли увімкнено, сполучений контролер може читати та керувати цим застосунком. Сеанси завершуються після 5 хвилин бездіяльності. Вимкнення завершує будь-який активний сеанс.</string>
     <string name="remote_control_paired_keys">Сполучені ключі контролера: %1$d</string>
     <string name="transcript_tap_title">Transcript tap</string>

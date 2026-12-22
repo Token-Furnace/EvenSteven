@@ -424,13 +424,17 @@ internal fun AppearanceSettingsSection(
 
     // NPU-transcript spike: developer toggle for the call-audio tap. Default
     // off; while off the tap performs no I/O at all (see TranscriptTap).
-    SettingsSwitchRow(
-        title = stringResource(R.string.transcript_tap_title),
-        subtitle = stringResource(R.string.transcript_tap_subtitle),
-        checked = state.transcriptTapEnabled,
-        onCheckedChange = onSetTranscriptTapEnabled,
-        testTag = "settings_transcript_tap_switch"
-    )
+    // #984: developer toggle, debug/lab builds only. A build that already has
+    // it on keeps the row so it can be switched off.
+    if (showDeveloperToggle(BuildConfig.DEBUG, state.transcriptTapEnabled)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.transcript_tap_title),
+            subtitle = stringResource(R.string.transcript_tap_subtitle),
+            checked = state.transcriptTapEnabled,
+            onCheckedChange = onSetTranscriptTapEnabled,
+            testTag = "settings_transcript_tap_switch"
+        )
+    }
 
     RecordingsSettingsSection(recordings = recordings, onDeleteRecording = onDeleteRecording)
 
@@ -781,4 +785,6 @@ private fun captionsEngineStatusText(
 private fun CaptionsEngine.isMlKit(): Boolean =
     this == CaptionsEngine.MLKIT_BASIC || this == CaptionsEngine.MLKIT_ADVANCED
 
-
+/** #984: developer-only switches are hidden from release builds. */
+internal fun showDeveloperToggle(debugBuild: Boolean, alreadyOn: Boolean): Boolean =
+    debugBuild || alreadyOn
