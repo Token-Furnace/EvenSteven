@@ -1,6 +1,8 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.util.Base64
 import org.evensteven.phone.eventlog.accounts.LegacyAccounts
 import org.evensteven.phone.eventlog.accounts.MessageRelayRecord
@@ -8,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.security.KeyStore
+import java.security.MessageDigest
 import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
@@ -25,6 +28,14 @@ internal object LegacySipAccountImport {
     const val PREFS_NAME = "evensteven_sip_accounts"
     const val KEY_ALIAS = "evensteven_sip_key_v1"
 
+    /** Hash of the raw old file: it changes when an older app version writes to it. */
+    fun fingerprint(context: Context): String {
+        val all = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).all.toSortedMap()
+        return MessageDigest.getInstance("SHA-256")
+            .digest(all.entries.joinToString("\n") { "${it.key}=${it.value}" }.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+
     fun read(context: Context): LegacyAccounts? {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.all.isEmpty()) return null
@@ -39,7 +50,8 @@ internal object LegacySipAccountImport {
             item()
         } catch (e: Exception) {
             val permanent = e is BadPaddingException || e is JSONException ||
-                e is IllegalArgumentException || e is IndexOutOfBoundsException
+                e is IllegalArgumentException || e is IndexOutOfBoundsException ||
+                e is KeyPermanentlyInvalidatedException || e is KeyMissingException
             if (!permanent) throw e
             lost++
             null
@@ -81,9 +93,16 @@ internal object LegacySipAccountImport {
         )
     }
 
+    private class KeyMissingException : Exception("old accounts key is gone")
+
     private fun decrypt(encoded: String): String {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val key = checkNotNull(keyStore.getKey(KEY_ALIAS, null) as SecretKey?) { "old accounts key unavailable" }
+        val key = keyStore.getKey(KEY_ALIAS, null) as SecretKey?
+        if (key == null) {
+            // Before API 31 null can also be a temporary Keystore error.
+            check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { "old accounts key unavailable" }
+            throw KeyMissingException()
+        }
         val combined = Base64.decode(encoded, Base64.NO_WRAP)
         val ivLength = combined[0].toInt() and 0xFF
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

@@ -62,15 +62,17 @@ class SipAccountUpgradeTest {
         return generator.generateKey()
     }
 
-    private fun writeOldStore() {
-        val key = oldKey()
+    private fun writeOldStore(passwordOfA: String = "synthetic-a", extraLine: String = "") {
+        val existing = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            .getKey(LegacySipAccountImport.KEY_ALIAS, null) as SecretKey?
+        val key = existing ?: oldKey()
         fun seal(text: String): String {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
             val bytes = byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + cipher.doFinal(text.toByteArray())
             return Base64.encodeToString(bytes, Base64.NO_WRAP)
         }
-        val accounts = """[{"id":"a","username":"1001","password":"synthetic-a","domain":"pbx.example.invalid"},
-            {"id":"b","username":"1002","password":"synthetic-b","domain":"pbx.example.invalid","transport":"SOMETHING_NEW"}]"""
+        val accounts = """[{"id":"a","username":"1001","password":"$passwordOfA","domain":"pbx.example.invalid"},
+            {"id":"b","username":"1002","password":"synthetic-b","domain":"pbx.example.invalid","transport":"SOMETHING_NEW"}$extraLine]"""
         oldPrefs.edit()
             .putString("accounts_enc", seal(accounts))
             .putString("message_relays_enc", seal("""{"a":{"url":"https://relay.example.invalid","token":"relay-t","cert":""}}"""))
@@ -134,5 +136,41 @@ class SipAccountUpgradeTest {
         assertEquals(listOf("a", "b"), repo.getAccounts().map { it.id })
         assertEquals("", repo.getTailscaleAuthKey())
         assertEquals("ntfy-t", repo.getNtfyAuthToken())
+    }
+
+    @Test
+    fun changesMadeInTheOldVersionAfterARollbackComeAlong() {
+        writeOldStore()
+        SipAccountRepository(context).run {
+            assertTrue(deleteAccount("b"))
+            setNtfyAuthToken("newer-ntfy")
+        }
+        writeOldStore(
+            passwordOfA = "synthetic-changed",
+            extraLine = """,{"id":"c","username":"1003","password":"synthetic-c","domain":"pbx.example.invalid"}""",
+        )
+
+        repeat(2) {
+            val repo = SipAccountRepository(context)
+            assertEquals(setOf("a", "c"), repo.getAccounts().map { it.id }.toSet())
+            assertEquals("synthetic-changed", repo.getAccount("a")?.password)
+            assertEquals("newer-ntfy", repo.getNtfyAuthToken())
+        }
+    }
+
+    @Test
+    fun aLostKeyWithoutLinesDoesNotLockTheStore() {
+        writeOldStore()
+        oldPrefs.edit().remove("accounts_enc").commit()
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(LegacySipAccountImport.KEY_ALIAS)
+
+        assertFalse(SipAccountRepository(context).isStoreUnreadable)
+    }
+
+    @Test
+    fun twoLinesWithOneIdKeepTheFirst() {
+        writeOldStore(extraLine = """,{"id":"a","username":"9","password":"synthetic-x","domain":"pbx.example.invalid"}""")
+
+        assertEquals("synthetic-a", SipAccountRepository(context).getAccount("a")?.password)
     }
 }

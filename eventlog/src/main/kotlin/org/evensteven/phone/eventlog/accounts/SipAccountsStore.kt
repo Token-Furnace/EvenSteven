@@ -189,20 +189,25 @@ class SipAccountsStore private constructor(
     // ---- upgrade -------------------------------------------------------
 
     /**
-     * Copies the old store into this one, once, in one transaction. Everything is
-     * read back before the done marker is written; rows already here are kept.
-     * If [read] or any write fails, nothing is kept and the store refuses writes
-     * for this process, so the next launch tries again over an untouched old file.
+     * Copies the old store into this one, in one transaction. Everything is read
+     * back before the done marker is written. If [read] or any write fails, nothing
+     * is kept and the store refuses writes for this process, so the next launch
+     * tries again over an untouched old file.
+     *
+     * [fingerprint] is a hash of the raw old file. It changes only when an older app
+     * version wrote to that file after a rollback; then the items that differ from
+     * the last import are taken over, and all others stay as they are here, so a
+     * line that was deleted or edited in this version is not reset.
      */
-    fun importOnce(read: () -> LegacyAccounts?) {
+    fun importOnce(fingerprint: String, read: () -> LegacyAccounts?) {
         val db = database ?: return
         try {
             val dao = db.accountsDao()
-            if (dao.kv(KEY_IMPORTED) != null) return
+            if (dao.kv(KEY_IMPORTED) == fingerprint) return
             val old = read()
             db.runInTransaction(Callable {
                 if (old != null) copy(dao, old)
-                dao.putKv(AccountKvRow(KEY_IMPORTED, "1"))
+                dao.putKv(AccountKvRow(KEY_IMPORTED, fingerprint))
                 Unit
             })
         } catch (e: Exception) {
@@ -213,27 +218,43 @@ class SipAccountsStore private constructor(
     }
 
     private fun copy(dao: SipAccountsDao, old: LegacyAccounts) {
-        val present = dao.accounts().map { it.id }.toSet()
-        val rows = old.accounts.filterNot { it.id in present }.map { it.toImportRow() }
-        rows.forEach(dao::upsertAccount)
-        val relays = dao.relays().map { it.accountId }.toSet()
-        old.relays.filterKeys { it !in relays }.forEach { (id, r) ->
-            dao.upsertRelay(MessageRelayRow(id, r.url, r.token, r.certSha256))
+        val earlier = dao.kv(KEY_IMPORTED_ITEMS).orEmpty().lines().toSet()
+        // The first import keeps what is already here; a later one brings newer values.
+        val first = dao.kv(KEY_IMPORTED) == null
+        val seen = mutableListOf<String>()
+
+        fun <T : Any> take(kind: String, id: String, value: T, present: T?, write: (T) -> Unit, readBack: () -> T?) {
+            val item = importItemHash(kind, id, value.toString())
+            seen += item
+            if (item in earlier || (first && present != null)) return
+            write(value)
+            check(readBack() == value) { "an imported $kind does not read back" }
         }
-        val tokens = dao.voipMsTokens().map { it.accountId }.toSet()
-        old.voipMsTokens.filterKeys { it !in tokens }.forEach { (id, t) -> dao.upsertVoipMsToken(VoipMsTokenRow(id, t)) }
-        val dids = dao.voipMsDids().map { it.accountId }.toSet()
-        old.voipMsDids.filterKeys { it !in dids }.forEach { (id, d) -> dao.upsertVoipMsDid(VoipMsDidRow(id, d)) }
-        old.values.forEach { (key, value) -> if (dao.kv(key) == null) dao.putKv(AccountKvRow(key, value)) }
+
+        fun line(id: String) = dao.accounts().firstOrNull { it.id == id }
+        fun relay(id: String) = dao.relays().firstOrNull { it.accountId == id }
+        fun token(id: String) = dao.voipMsTokens().firstOrNull { it.accountId == id }
+        fun did(id: String) = dao.voipMsDids().firstOrNull { it.accountId == id }
+
+        // The old app used the first of two lines with the same id.
+        old.accounts.distinctBy { it.id }.forEach { account ->
+            val id = account.id
+            take("line", id, account.toImportRow(), line(id), dao::upsertAccount) { line(id) }
+        }
+        old.relays.forEach { (id, r) ->
+            take("relay", id, MessageRelayRow(id, r.url, r.token, r.certSha256), relay(id), dao::upsertRelay) { relay(id) }
+        }
+        old.voipMsTokens.forEach { (id, t) ->
+            take("token", id, VoipMsTokenRow(id, t), token(id), dao::upsertVoipMsToken) { token(id) }
+        }
+        old.voipMsDids.forEach { (id, d) ->
+            take("number", id, VoipMsDidRow(id, d), did(id), dao::upsertVoipMsDid) { did(id) }
+        }
+        old.values.forEach { (key, value) ->
+            take("value", key, value, dao.kv(key), { dao.putKv(AccountKvRow(key, it)) }) { dao.kv(key) }
+        }
         repeat(old.unreadableRows) { dao.putQuarantined(QuarantinedRow("old-$it", "unreadable_before_update")) }
-        val stored = dao.accounts().associateBy { it.id }
-        check(rows.all { stored[it.id] == it }) { "imported lines do not read back" }
-        check(old.accounts.all { it.id in stored }) { "an old line is missing" }
-        // Every relay, token, number and value must be there too, or the import is rolled back.
-        check(dao.relays().map { it.accountId }.containsAll(old.relays.keys)) { "a relay is missing" }
-        check(dao.voipMsTokens().map { it.accountId }.containsAll(old.voipMsTokens.keys)) { "a token is missing" }
-        check(dao.voipMsDids().map { it.accountId }.containsAll(old.voipMsDids.keys)) { "a number is missing" }
-        check(old.values.keys.all { dao.kv(it) != null }) { "a value is missing" }
+        dao.putKv(AccountKvRow(KEY_IMPORTED_ITEMS, seen.joinToString("\n")))
     }
 
     // ---- quarantine ----------------------------------------------------
@@ -302,6 +323,7 @@ class SipAccountsStore private constructor(
     companion object {
         private const val TAG = "EvenStevenSipAccounts"
         private const val KEY_IMPORTED = "legacy_import_done"
+        private const val KEY_IMPORTED_ITEMS = "legacy_import_items"
 
         /** Opens the store, quarantining (never deleting) on unusable key material. */
         fun open(context: Context): SipAccountsStore {

@@ -1,6 +1,7 @@
 package org.evensteven.phone.eventlog.accounts
 
 import org.evensteven.phone.model.SipAccount
+import java.security.MessageDigest
 
 /** Everything read from the pre-#851 store, handed to [SipAccountsStore.importOnce]. */
 data class LegacyAccounts(
@@ -21,3 +22,8 @@ data class LegacyAccounts(
  */
 internal fun SipAccount.toImportRow(): SipAccountRow =
     if (requiresPolicyReview) toRow().copy(transport = "REVIEW", enabled = false) else toRow()
+
+/** One line of the list of imported items; kept inside the encrypted database only. */
+internal fun importItemHash(kind: String, id: String, content: String): String =
+    MessageDigest.getInstance("SHA-256").digest("$kind\u0000$id\u0000$content".toByteArray())
+        .joinToString("") { "%02x".format(it) }

@@ -32,7 +32,8 @@ import org.evensteven.phone.push.WebPushCrypto
 class SipAccountRepository(context: Context) {
 
     private val store = SipAccountsStore.open(context).also { store ->
-        store.importOnce { LegacySipAccountImport.read(context.applicationContext) }
+        val app = context.applicationContext
+        store.importOnce(LegacySipAccountImport.fingerprint(app)) { LegacySipAccountImport.read(app) }
     }
     private val _accounts = MutableStateFlow(store.getAccounts())
     val accounts: StateFlow<List<SipAccount>> = _accounts.asStateFlow()
