@@ -225,6 +225,88 @@ class CaptionPipelineTest {
         }
     }
 
+    /**
+     * #834 K19 bar: captions OFF mid-call stops recording AT ONCE - even a
+     * backend that mints its key at emit time (current generation) can add no
+     * visible segment, no partial, no gap, and no persisted segment - and the
+     * next ON resumes cleanly under a new generation without resurrecting the
+     * post-off text.
+     */
+    @Test
+    fun offMidCallStopsRecordingAtOnceAndOnResumesCleanly() {
+        val h = harness()
+        h.pipeline.start()
+        try {
+            feedTone(h.pipeline, PcmTapDirection.NEAR, 1600)
+            waitUntil { h.pipeline.snapshotCaptions().segments.isNotEmpty() }
+            val segmentsBeforeOff = h.pipeline.snapshotCaptions().segments.size
+            // OFF, in the coordinator's order: new generation, then the gate.
+            h.pipeline.setGeneration(99L)
+            h.pipeline.setCaptionsOn(false)
+            Thread.sleep(50)
+            val pushedAtOff = h.backend.pushed.get()
+            // Worst-case backend: emits with the CURRENT generation after off.
+            h.store.onPartial(CaptionKey(99L, PcmTapDirection.NEAR, 9001L, 0, 0L), "post-off partial")
+            h.store.onFinal(CaptionKey(99L, PcmTapDirection.NEAR, 9002L, 0, 0L), "post-off speech")
+            h.store.onGap(CaptionKey(99L, PcmTapDirection.FAR, 0L, 0, 0L), "overflow")
+            val afterOff = h.pipeline.snapshotCaptions()
+            assertEquals("no new segment after off", segmentsBeforeOff, afterOff.segments.size)
+            assertTrue("no partial survives off", afterOff.partials.isEmpty())
+            assertTrue(afterOff.segments.none { it.text.contains("post-off") })
+            val liveUpdatesAtOff = h.live.size
+            // No new PCM reaches the backend either (the drain keeps running
+            // only for the WAV tap).
+            repeat(4) { feedTone(h.pipeline, PcmTapDirection.NEAR, 800) }
+            Thread.sleep(80)
+            assertEquals("backend must see no PCM after off", pushedAtOff, h.backend.pushed.get())
+            // ON again: fresh generation, captions flow, nothing old returns.
+            h.pipeline.setGeneration(100L)
+            h.pipeline.setCaptionsOn(true)
+            // Reused engine utterance id (100 was the fake's first NEAR id):
+            // generation-scoped maps give it a NEW local id instead of
+            // dropping it as already-closed.
+            h.store.onPartial(CaptionKey(100L, PcmTapDirection.NEAR, 100L, 0, 0L), "resume reused id")
+            assertTrue(
+                "resume reused id",
+                h.pipeline.snapshotCaptions().partials.values.any { it.text == "resume reused id" },
+            )
+            repeat(6) { feedTone(h.pipeline, PcmTapDirection.NEAR, 800) }
+            waitUntil { h.pipeline.snapshotCaptions().segments.size > segmentsBeforeOff }
+            assertTrue(h.pipeline.snapshotCaptions().segments.none { it.text.contains("post-off") })
+            assertTrue("UI updates resume after on", h.live.size > liveUpdatesAtOff)
+        } finally {
+            close(h)
+        }
+        val persisted = h.finalized.single()?.segments.orEmpty()
+        assertTrue("persisted transcript must not carry post-off text",
+            persisted.none { it.text.contains("post-off") })
+        assertTrue("pre-off and resumed finals are persisted", persisted.isNotEmpty())
+    }
+
+    /**
+     * #834 K19 interplay: with captions OFF but the debug WAV tap ON, PCM
+     * still drains to the WAV sink while the caption store stays closed.
+     */
+    @Test
+    fun offKeepsTheDebugWavTapAliveWithoutStoringCaptions() {
+        val wavChunks = CopyOnWriteArrayList<PcmChunk>()
+        val h = harness(wav = { chunk -> wavChunks.add(chunk) })
+        h.pipeline.start()
+        try {
+            h.pipeline.setGeneration(99L)
+            h.pipeline.setCaptionsOn(false)
+            feedTone(h.pipeline, PcmTapDirection.NEAR, 1600)
+            waitUntil { h.pipeline.telemetry(PcmTapDirection.NEAR).consumedSamples >= 1600 }
+            waitUntil { wavChunks.isNotEmpty() }
+            assertTrue(
+                "captions off must store nothing even while the WAV tap drains",
+                h.pipeline.snapshotCaptions().segments.isEmpty(),
+            )
+        } finally {
+            close(h)
+        }
+    }
+
     @Test
     fun stopClosesPipelineAndDropsEverythingAfter() {
         val h = harness()

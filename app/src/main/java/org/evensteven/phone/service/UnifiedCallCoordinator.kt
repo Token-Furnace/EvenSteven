@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -539,6 +541,18 @@ class UnifiedCallCoordinator(
             LabAudioRegistry.active.collect { active ->
                 incomingRing.setLabWavRingEngineActive(active != null)
             }
+        }
+        // #834 K19: the captions / WAV-tap switches apply to the LIVE call at
+        // once. The first emission is only the value already in force at
+        // startup, so it is dropped; every later change goes through one
+        // function that gates the store, detaches/reattaches the engine tap
+        // and toggles the native filter.
+        scope.launch {
+            settingsRepository.settings
+                .map { it.captionsEnabled to it.transcriptTapEnabled }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { applyCaptionsSettings() }
         }
         // #56: actual audio-device sampling follows SIP call publication.
         // It starts when the first leg appears (the same _sipActiveCall /
@@ -1628,6 +1642,53 @@ class UnifiedCallCoordinator(
     /** #834: whether a call's captions pipeline (or the debug WAV tap) wants PCM. */
     private fun captionsTapWanted(): Boolean =
         settingsRepository.isCaptionsEnabled() || settingsRepository.isTranscriptTapEnabled()
+
+    /**
+     * #834 K19: applies a captions / WAV-tap switch change to the LIVE call.
+     *
+     * OFF is a hard stop for transcript capture: the store gate closes first
+     * (every in-flight partial/final/gap from already-decoded audio dies at
+     * the one choke point), the generation is bumped (old keys stay dead even
+     * if a backend re-emits), the engine sink is detached and, when the WAV
+     * tap is off too, the native tap filter is disabled. The pipeline stays
+     * alive so the pre-off transcript is still persisted at call end. ON
+     * starts a new generation; a call that never had a pipeline gets one.
+     *
+     * The WAV tap follows its OWN switch: with captions off but the tap on,
+     * PCM keeps flowing only to the WAV sink (the pipeline's drain does not
+     * push to the backend and closes an open PULL pipe).
+     */
+    private fun applyCaptionsSettings() {
+        val captionsOn = settingsRepository.isCaptionsEnabled()
+        val wavOn = settingsRepository.isTranscriptTapEnabled()
+        val wanted = captionsOn || wavOn
+        val callKey = _sipActiveCall.value?.callId ?: _sipSecondaryLeg.value?.callId
+        val connected = (_sipActiveCall.value?.callId == callKey &&
+            (_sipActiveCall.value?.connectedAtMs ?: 0L) > 0L) ||
+            (_sipSecondaryLeg.value?.callId == callKey &&
+                (_sipSecondaryLeg.value?.connectedAtMs ?: 0L) > 0L)
+        if (callKey != null && wanted && connected && captionPipelines[callKey] == null) {
+            startCaptionPipeline(callKey)
+        }
+        val pipeline = callKey?.let { captionPipelines[it] }
+        if (callKey != null && pipeline != null) {
+            // Bump on every switch: a resumed pipeline never accepts a key
+            // minted before the toggle.
+            pipeline.setGeneration(captionGeneration.incrementAndGet())
+            pipeline.setCaptionsOn(captionsOn)
+            if (!captionsOn) {
+                _liveCaptions.value = null
+                _captionsActive.value = false
+            }
+            if (!wanted) engine?.setPcmTapSink(callKey, null)
+            engine?.setPcmTapEnabled(wanted)
+            if (wanted && connected) engine?.setPcmTapSink(callKey, pipeline)
+            if (wavOn) transcriptTap.tapStarted(callKey) else transcriptTap.tapStopped(callKey)
+            _transcriptTapActive.value = wavOn
+        } else {
+            engine?.setPcmTapEnabled(wanted)
+        }
+    }
 
     private fun surfaceEngineUnavailable() {
         val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
@@ -3741,6 +3802,8 @@ class UnifiedCallCoordinator(
         val debugWav = settingsRepository.isTranscriptTapEnabled()
         // Product captions decide persistence and the notification marker; the
         // debug WAV tap alone must never write a transcript or claim a marker.
+        // #834 K19: this is only the value at creation - the switch can change
+        // mid-call and the pipeline's own gate follows it.
         val productCaptions = settingsRepository.isCaptionsEnabled()
         val generation = captionGeneration.incrementAndGet()
         // Completed exactly once after the bounded end-of-call drain: the
@@ -3768,10 +3831,12 @@ class UnifiedCallCoordinator(
             requested = requestedCaptionBackend(),
             onLiveCaptions = { live ->
                 val isPrimaryCall = _sipActiveCall.value?.callId == callKey
-                if (isPrimaryCall && productCaptions) {
+                // #834 K19: the switch is read at event time, not captured, so
+                // a mid-call change applies to this pipeline immediately.
+                if (isPrimaryCall && settingsRepository.isCaptionsEnabled()) {
                     _liveCaptions.value = live
                     _captionsActive.value = live.state == CaptionsState.LIVE
-                } else if (!productCaptions) {
+                } else {
                     // The debug WAV tap alone never claims the product UI.
                     _liveCaptions.value = null
                 }
@@ -3788,18 +3853,15 @@ class UnifiedCallCoordinator(
             onGap = { gap -> Log.d(TAG, "captions gap direction=${gap.direction} reason=${gap.reason}") },
             nowMs = { SystemClock.elapsedRealtime() },
             debugWavSink = transcriptTap.takeIf { debugWav },
+            // #834 K19: the pipeline already gates this on "captions were on
+            // at some point" and emptiness (debug WAV tap alone writes no row).
+            initialCaptionsOn = productCaptions,
             onFinalized = { transcript ->
                 // Call end is a generation boundary: late callbacks from this
                 // call are dropped by the store's key check (the store is
                 // already closed here, after the drain).
                 captionGeneration.incrementAndGet()
-                // Persist only when captions were on for this call and
-                // something was captured (speech or a gap). An empty meta row
-                // would advertise a transcript the sheet cannot show, and the
-                // debug WAV tap must never write history.
-                finalized.complete(
-                    transcript?.takeIf { productCaptions && it.segments.isNotEmpty() }
-                )
+                finalized.complete(transcript)
             },
         )
         captionPipelines[callKey] = pipeline

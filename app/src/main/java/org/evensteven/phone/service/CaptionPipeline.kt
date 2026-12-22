@@ -81,6 +81,8 @@ class CaptionPipeline(
     private val drainPollMs: Long = 10,
     /** Bound for the end-of-call drain (DESIGN-C 5.3: buffer + chunk + 250 ms). */
     private val stopDrainBoundMs: Long = 2000,
+    /** Initial state of the captions off-switch (#834 K19). */
+    private val initialCaptionsOn: Boolean = true,
     /**
      * #834 durable-sink completion: called exactly once after the bounded
      * end-of-call drain closed the backend and store. The transcript carries
@@ -94,6 +96,15 @@ class CaptionPipeline(
     private val running = AtomicBoolean(false)
     private val startedOnce = AtomicBoolean(false)
     private val drainDeadline = AtomicLong(Long.MAX_VALUE)
+
+    /**
+     * #834 K19 off-switch: while false the drain feeds only the debug WAV sink
+     * (no backend push, no PULL writer, no caption store event) and the store
+     * itself refuses caption events. [captionsEverOn] latches so a call that
+     * had captions at any point still persists its transcript at call end.
+     */
+    private val captionsOn = AtomicBoolean(initialCaptionsOn)
+    private val captionsEverOn = AtomicBoolean(initialCaptionsOn)
 
     private val queue = PcmTapQueue(callKey, capacityMs = capacityMs, nowMs = nowMs)
 
@@ -139,6 +150,12 @@ class CaptionPipeline(
         listener,
         requested,
     )
+
+    init {
+        // #834 K19: a call that begins with captions off (debug WAV tap only)
+        // starts with the store gate closed; setCaptionsOn opens it.
+        if (!initialCaptionsOn) store.setAccepting(false)
+    }
 
     private val threads = ArrayList<Thread>(2)
     private val legsRunning = AtomicInteger(0)
@@ -263,6 +280,22 @@ class CaptionPipeline(
         queue.setGeneration(value)
     }
 
+    /**
+     * #834 K19: apply the captions switch mid-call. OFF closes the store gate
+     * first (late finals from already-decoded audio die there), stops feeding
+     * the backend and closes an open PULL pipe; the debug WAV sink and the tap
+     * queue keep running for their own switch. ON resumes under the caller's
+     * new generation - callers bump it before re-enabling.
+     */
+    fun setCaptionsOn(on: Boolean) {
+        captionsOn.set(on)
+        if (on) captionsEverOn.set(true)
+        store.setAccepting(on)
+    }
+
+    /** True when captions were on at any point of this call (persistence gate). */
+    fun captionsWereOn(): Boolean = captionsEverOn.get()
+
     /** Decoder state for the live UI skeleton; a can't-keep-up pause is a generation boundary. */
     fun setCaptionState(state: CaptionsState) {
         if (state == CaptionsState.PAUSED_CANT_KEEP_UP) {
@@ -305,27 +338,41 @@ class CaptionPipeline(
         val stream = queue.leg(direction)
         val sink = PcmChunkSink { chunk ->
             debugWavSink?.onChunk(chunk)
-            engine.pushPcm(chunk)
+            if (captionsOn.get()) engine.pushPcm(chunk)
         }
         stream.setGapListener { gap ->
             onGap(gap)
-            store.onGap(
-                CaptionKey(
-                    callGeneration = generation.get(),
-                    direction = gap.direction,
-                    engineUtteranceId = 0L,
-                    revision = 0,
-                    capturedAtMs = gap.wallTimeMs,
-                ),
-                category = gap.reason.name,
-                spanMs = gap.droppedMs,
-            )
+            if (captionsOn.get()) {
+                store.onGap(
+                    CaptionKey(
+                        callGeneration = generation.get(),
+                        direction = gap.direction,
+                        engineUtteranceId = 0L,
+                        revision = 0,
+                        capturedAtMs = gap.wallTimeMs,
+                    ),
+                    category = gap.reason.name,
+                    spanMs = gap.droppedMs,
+                )
+            }
         }
         var writer: LegPcmWriter? = null
         try {
             while (true) {
                 val stopping = !running.get()
-                val current = writer ?: engine.legWriter(callKey, direction).also { writer = it }
+                val captionsLive = captionsOn.get()
+                if (!captionsLive && writer != null) {
+                    // Off mid-call: EOF the PULL session so no collector thread
+                    // keeps decoding already-written audio; a fresh session
+                    // opens only after the switch is back on.
+                    runCatching { writer?.closeForCallEnd() }
+                    writer = null
+                }
+                val current = if (captionsLive) {
+                    writer ?: engine.legWriter(callKey, direction).also { writer = it }
+                } else {
+                    null
+                }
                 val result = if (current != null) {
                     stream.drainToWriter(current, maxSamples = 2048)
                 } else {
@@ -373,7 +420,12 @@ class CaptionPipeline(
         }.getOrNull()
         runCatching { engine.stop() }
         runCatching { store.close() }
+        // #834 K19: persist only when captions were on at some point of this
+        // call - the debug WAV tap alone never writes a transcript, and a
+        // mid-call off leaves only the pre-off segments in the store. An empty
+        // transcript is not a row either (the sheet could not show it).
         val transcript = runCatching { buildTranscript(actualId, evidence) }.getOrNull()
+            ?.takeIf { captionsEverOn.get() && it.segments.isNotEmpty() }
         // Consumers (the call-history row write) see the finished transcript
         // before awaiters unblock.
         runCatching { onFinalized(transcript) }

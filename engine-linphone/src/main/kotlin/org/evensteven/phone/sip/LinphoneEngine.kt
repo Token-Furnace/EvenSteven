@@ -3071,8 +3071,9 @@ class LinphoneEngine(
             val bridge = tapBridge ?: return
             bridge.disable()
             tapBridge = null
-            tapSinks.clear()
-            tapRunningKeys.clear()
+            // K19: keep tapSinks/tapRunningKeys. The native bindings are gone
+            // with disable(), but the calls are still live: a re-enable must
+            // replay them (clearing here made the replay loop below dead).
             log("tap disabled engine=linphone category=tap")
             return
         }

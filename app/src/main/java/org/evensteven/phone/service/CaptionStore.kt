@@ -46,6 +46,17 @@ class CaptionStore(
 
     private var closed = false
 
+    /**
+     * #834 K19 off-switch: while false every caption event is dropped at this
+     * choke point - no UI update and no durable segment - no matter which
+     * backend, drain thread or native path produced it. Re-enabled when the
+     * captions switch goes back on (under a new generation). Guarded by [lock].
+     */
+    private var accepting = true
+
+    /** Last generation whose per-generation utterance maps were initialised. */
+    private var eventGeneration: Long? = null
+
     /** Monotonically increasing per-direction utterance id counter. */
     private var nextUtteranceIdByDirection: MutableMap<CaptionDirection, Long> =
         mutableMapOf(CaptionDirection.NEAR to 1, CaptionDirection.FAR to 1)
@@ -115,8 +126,9 @@ class CaptionStore(
      * Replace-in-place per (generation, direction, utteranceId).
      */
     override fun onPartial(key: CaptionKey, text: String) = mutate {
-        if (closed) return@mutate null
+        if (closed || !accepting) return@mutate null
         if (key.callGeneration != currentGeneration()) return@mutate null
+        enterGenerationLocked(key.callGeneration)
         if (text.isBlank()) return@mutate null
 
         val dir = directionFromPcmTap(key.direction)
@@ -145,8 +157,9 @@ class CaptionStore(
      * Terminal for the utterance; later partials for it are dropped.
      */
     override fun onFinal(key: CaptionKey, text: String) = mutate {
-        if (closed) return@mutate null
+        if (closed || !accepting) return@mutate null
         if (key.callGeneration != currentGeneration()) return@mutate null
+        enterGenerationLocked(key.callGeneration)
         if (text.isBlank()) return@mutate null
 
         val dir = directionFromPcmTap(key.direction)
@@ -187,8 +200,9 @@ class CaptionStore(
 
     /** Gap with an explicit lost-audio span in ms (seam gaps know their span). */
     fun onGap(key: CaptionKey, category: String, spanMs: Long) = mutate {
-        if (closed) return@mutate null
+        if (closed || !accepting) return@mutate null
         if (key.callGeneration != currentGeneration()) return@mutate null
+        enterGenerationLocked(key.callGeneration)
 
         val dir = directionFromPcmTap(key.direction)
         val tMs = clampTMs(key.capturedAtMs)
@@ -227,6 +241,20 @@ class CaptionStore(
     /** Drops one direction's live partial (mute privacy); finals are kept. */
     fun clearPartial(direction: org.evensteven.phone.model.CaptionDirection) = mutate {
         if (partials.remove(direction) != null) snapshotLocked() else null
+    }
+
+    /**
+     * #834 K19: the captions off-switch. While false every caption event
+     * (partial/final/gap) is dropped before it can reach the UI or the durable
+     * sink, whichever backend or thread produced it; live partials are cleared
+     * so no stale line survives. [close] and [setState] keep working - call
+     * teardown must never depend on the switch.
+     */
+    fun setAccepting(value: Boolean) {
+        synchronized(lock) {
+            accepting = value
+            if (!value) partials.clear()
+        }
     }
 
     fun close() = mutate {
@@ -296,10 +324,28 @@ class CaptionStore(
     // ---- mapping -----------------------------------------------------------
 
     /**
+     * A new call generation (re-enable after off, hold boundary, rebind) must
+     * not reuse old local utterance ids or keep old engineUtteranceId ->
+     * closed-id mappings. nextUtteranceIdByDirection and nextSeq stay
+     * monotonic for the whole call; old-generation events are rejected by the
+     * caller's currentGeneration() check before this runs.
+     */
+    private fun enterGenerationLocked(callGeneration: Long) {
+        if (eventGeneration == callGeneration) return
+        eventGeneration = callGeneration
+        for (dir in CaptionDirection.values()) {
+            engineToUtteranceId.getValue(dir).clear()
+            closedUtteranceIds.getValue(dir).clear()
+            partials.remove(dir)
+            lastTMs[dir] = 0L
+            lastGapInfo[dir] = null
+        }
+    }
+
+    /**
      * Maps an engine-owned opaque utterance id to a local monotonic id.
      */
-    private fun ensureUtteranceId(dir: CaptionDirection, engineUtteranceId: Long): Long {
-        val map = engineToUtteranceId.getValue(dir)
+    private fun ensureUtteranceId(dir: CaptionDirection, engineUtteranceId: Long): Long {        val map = engineToUtteranceId.getValue(dir)
         map[engineUtteranceId]?.let { return it }
         val next = nextUtteranceIdByDirection.getValue(dir)
         nextUtteranceIdByDirection[dir] = next + 1
