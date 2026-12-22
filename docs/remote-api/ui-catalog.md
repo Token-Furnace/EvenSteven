@@ -64,12 +64,12 @@ Entries: 704
 
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
-| `country_picker_ISO` | checkbox/country |  | toggle -> tick or untick one country | identical |
 | `country_picker_clear_all` | button/clear_all | R.string.screening_countries_clear_all | click -> untick every country | identical |
 | `country_picker_close` | button/dismiss | R.string.cancel | click -> close without saving | identical |
-| `country_picker_group_NAME` | checkbox/tri_state_group | R.string.screening_countries_count | click -> tick or untick the whole group | identical |
-| `country_picker_open_NAME` | button/expand |  | click -> show or hide the countries of the group | identical |
-| `country_picker_preset_N` | chip/preset | R.string.screening_countries_everywhere; R.string.screening_countries_count; R.string.screening_countries_note; R.string.screening_countries_pick_one | click -> tick exactly the preset countries | identical |
+| `country_picker_country` | checkbox/country |  | toggle -> tick or untick one country | identical |
+| `country_picker_group` | checkbox/tri_state_group | R.string.screening_countries_count | click -> tick or untick the whole group | identical |
+| `country_picker_group_open` | button/expand |  | click -> show or hide the countries of the group | identical |
+| `country_picker_preset` | chip/preset | R.string.screening_countries_everywhere; R.string.screening_countries_count; R.string.screening_countries_note; R.string.screening_countries_pick_one | click -> tick exactly the preset countries | identical |
 | `country_picker_preset_custom` | chip/preset | R.string.screening_countries_custom | click -> clear search, expand home continent | identical |
 | `country_picker_save` | button/save | R.string.save | click -> onSetScreeningCountries; off while no country is ticked | identical |
 | `country_picker_scam_switch` | settings_row/toggle | R.string.screening_scam_title; R.string.screening_scam_subtitle | toggle -> CountryChoice.blockScamCodes; shows the code list | identical |

@@ -2092,7 +2092,7 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:106"
     },
     {
-      "id": "country_picker_preset_N",
+      "id": "country_picker_preset",
       "parent": "CountryPickerDialog",
       "kind": "chip",
       "role": "preset",
@@ -2247,7 +2247,7 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:167"
     },
     {
-      "id": "country_picker_group_NAME",
+      "id": "country_picker_group",
       "parent": "CountryPickerDialog",
       "kind": "checkbox",
       "role": "tri_state_group",
@@ -2278,7 +2278,7 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:239"
     },
     {
-      "id": "country_picker_open_NAME",
+      "id": "country_picker_group_open",
       "parent": "CountryPickerDialog",
       "kind": "button",
       "role": "expand",
@@ -2309,7 +2309,7 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:253"
     },
     {
-      "id": "country_picker_ISO",
+      "id": "country_picker_country",
       "parent": "CountryPickerDialog",
       "kind": "checkbox",
       "role": "country",

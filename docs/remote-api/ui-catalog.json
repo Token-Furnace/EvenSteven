@@ -1053,38 +1053,6 @@
       "area": "notifications-onboarding-screening"
     },
     {
-      "id": "country_picker_ISO",
-      "parent": "CountryPickerDialog",
-      "kind": "checkbox",
-      "role": "country",
-      "label": {
-        "text": null,
-        "stringResource": null,
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "picker is open"
-      ],
-      "actions": [
-        "toggle -> tick or untick one country"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:262",
-      "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:262",
-      "enginePaths": {
-        "baresip": "shared",
-        "linphone": "shared",
-        "parity": "identical",
-        "parityNote": "same"
-      },
-      "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:262",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:262",
-      "area": "notifications-onboarding-screening"
-    },
-    {
       "id": "country_picker_clear_all",
       "parent": "CountryPickerDialog",
       "kind": "button",
@@ -1149,7 +1117,39 @@
       "area": "notifications-onboarding-screening"
     },
     {
-      "id": "country_picker_group_NAME",
+      "id": "country_picker_country",
+      "parent": "CountryPickerDialog",
+      "kind": "checkbox",
+      "role": "country",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "picker is open"
+      ],
+      "actions": [
+        "toggle -> tick or untick one country"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:262",
+      "dataSource": "CountryChoice",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:262",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "picker is open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:262",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:262",
+      "area": "notifications-onboarding-screening"
+    },
+    {
+      "id": "country_picker_group",
       "parent": "CountryPickerDialog",
       "kind": "checkbox",
       "role": "tri_state_group",
@@ -1181,7 +1181,7 @@
       "area": "notifications-onboarding-screening"
     },
     {
-      "id": "country_picker_open_NAME",
+      "id": "country_picker_group_open",
       "parent": "CountryPickerDialog",
       "kind": "button",
       "role": "expand",
@@ -1213,7 +1213,7 @@
       "area": "notifications-onboarding-screening"
     },
     {
-      "id": "country_picker_preset_N",
+      "id": "country_picker_preset",
       "parent": "CountryPickerDialog",
       "kind": "chip",
       "role": "preset",
