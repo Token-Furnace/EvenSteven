@@ -136,7 +136,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // Without a row an unconfirmed text would be shown nowhere, so it does
         // not go out: a definite failure, and the composer keeps the text.
         if (row == null) return VoipMessageSendResult.Failed("not_stored")
-        row.lastPathSegment?.toLongOrNull()?.let(inFlight::add)
+        row.lastPathSegment?.toLongOrNull()?.let {
+            inFlight.add(it)
+            takenForRetry.rowInserted(it)
+        }
         cache = null; blockedCache = null
         // Strictly one at a time, in the order the user pressed Send.
         sendLock.lock()
@@ -182,7 +185,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                     it.getInt(1) != ERROR_UNCONFIRMED
             }
         }.getOrNull() ?: false
-        val removed = retryable && takenForRetry.add(id)
+        val removed = retryable && takenForRetry.take(id)
         if (removed) runCatching { context.contentResolver.delete(uri, null, null) }
         cache = null; blockedCache = null
         return removed
@@ -528,7 +531,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
 
         // Fair lock: queued sends leave in the order they were requested.
         val sendLock = java.util.concurrent.locks.ReentrantLock(true)
-        val takenForRetry: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        val takenForRetry = CarrierRetryClaims()
         val inFlight: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         val outboxChecked = java.util.concurrent.atomic.AtomicBoolean(false)
     }

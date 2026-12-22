@@ -302,6 +302,17 @@
     <string name="messages_to_hint">SIP URI или номер (напр. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Сообщение</string>
     <string name="messages_send">Отправить</string>
+    <string name="messages_composer_characters">Символов: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Символов: %1$d, SMS: %2$d</item>
+        <item quantity="few">Символов: %1$d, SMS: %2$d</item>
+        <item quantity="many">Символов: %1$d, SMS: %2$d</item>
+        <item quantity="other">Символов: %1$d, SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Особые символы: 70 на SMS</string>
+    <string name="messages_composer_bytes">Байт: %1$d из %2$d</string>
+    <string name="messages_composer_too_long">Слишком длинное для этой линии</string>
+    <string name="messages_composer_picture">отправляется одним сообщением с картинкой</string>
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
     <string name="msg_err_too_large">Слишком длинное или большое для отправки по этой линии</string>

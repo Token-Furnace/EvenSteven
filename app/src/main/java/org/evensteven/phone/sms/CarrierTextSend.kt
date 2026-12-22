@@ -3,6 +3,7 @@ package org.evensteven.phone.sms
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.smsprovider.OutgoingSmsPart
 import org.evensteven.smsprovider.OutgoingSmsPartState
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Whether a settled carrier message may have reached the network, at least in
@@ -28,6 +29,24 @@ inline fun carrierSendOutcome(
     } catch (e: Exception) {
         log(e.javaClass.simpleName)
         VoipMessageSendResult.Failed("carrier_send_error", mayHaveLeft = mayHaveLeft)
+    }
+}
+
+/**
+ * Failed rows whose retry was already taken, so a double press sends once.
+ * Android gives the row id of a deleted newest row to the next one (SQLite
+ * "INTEGER PRIMARY KEY" without AUTOINCREMENT), so a claim ends when a new row
+ * gets its id: otherwise the retry of that new row would do nothing.
+ */
+class CarrierRetryClaims {
+    private val taken: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
+    /** True for the first press only. */
+    fun take(rowId: Long): Boolean = taken.add(rowId)
+
+    /** A new text was just stored under [rowId]. */
+    fun rowInserted(rowId: Long) {
+        taken.remove(rowId)
     }
 }
 
