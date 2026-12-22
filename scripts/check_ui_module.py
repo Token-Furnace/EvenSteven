@@ -187,6 +187,24 @@ def problems(root):
         for name in names:
             if not re.search(r"(?m)\b" + re.escape(name) + r"\b", text):
                 out.append(f"{fname}: missing declaration {name!r}")
+
+    # 9 anti-reintroduction of the de-resourced labelRes extensions (#20 slice 2):
+    # the shared enums now carry a de-resourced labelKey in their home module and
+    # app-side resolvers (model/LabelRes.kt) map key -> R.string. Reintroducing an
+    # app-side `.labelRes`/`.nameRes`/`.wordRes` extension property or function for
+    # those enums recreates the app-only coupling that blocks the :ui screen moves.
+    app_main = root / "app/src/main"
+    for p in sorted(app_main.rglob("*.kt")):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        rel = str(p.relative_to(root))
+        if rel.endswith("model/LabelRes.kt"):
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if re.search(r"(?m)\.(labelRes|nameRes|wordRes)\b", line) and \
+                    "FailureCategory.labelRes" not in line:
+                out.append(f"{rel}:{n}: app-side labelRes/nameRes/wordRes reintroduction: {line.strip()[:120]}")
+            if re.search(r"(?m)^[ \t]*(?:private |internal |public )?fun \w*(LabelRes|NameRes|WordRes)\w*\(", line):
+                out.append(f"{rel}:{n}: app-side *LabelRes/*NameRes/*WordRes resolver-function reintroduction: {line.strip()[:120]}")
     return out
 
 

@@ -13,7 +13,7 @@ import androidx.compose.runtime.Immutable
  * in the order they are given. Nothing here sorts by timestamp or key.
  */
 
-/** Android-free mirror of `RegistrationState` (which carries a `@StringRes labelRes`). */
+/** Android-free mirror of `RegistrationState` (which carries a de-resourced `labelKey`, resolved app-side #20 slice 2). */
 enum class RegistrationKind {
     UNREGISTERED,
     REGISTERING,

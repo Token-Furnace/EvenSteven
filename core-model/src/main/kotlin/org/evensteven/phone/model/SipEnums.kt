@@ -37,7 +37,7 @@ val RegistrationState.labelKey: String get() = name
  * only until a TURN surface exists. [RELAY_ONLY] means media must use a
  * relay and direct media must never fall back; with no TURN configured
  * (today: always, no endpoint field exists) engines refuse the account.
- * Deliberately no label resources: no UI consumes this yet.
+ * Labels resolve app-side via [MediaRelayPolicy.labelKey] (#20 slice 2).
  */
 enum class MediaRelayPolicy {
     OFF,

@@ -210,6 +210,62 @@ class UiModuleBoundary(unittest.TestCase):
         (self.root / UI_HOME / "MainNavigationState.kt").unlink()
         self.assertNotEqual(uimod.problems(self.root), [])
 
+    # ---- #20 slice 2: de-resourced labelRes anti-reintroduction (check 9) ----
+
+    def test_labelres_extension_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval RegistrationState.labelRes: Int get() = 0\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_labelres_usage_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval sneaky = RegistrationState.UNREGISTERED.labelRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_nameres_usage_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval sneaky = preset.nameRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_wordres_usage_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nval sneaky = rec.direction.wordRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_labelres_resolver_fun_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nfun sneakyLabelRes(key: String): Int = 0\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_labelres_wildcard_import_reintroduction_fails(self):
+        p = self.root / APP_UI / "RecentsTab.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\nimport org.evensteven.phone.model.labelRes\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
 
 if __name__ == "__main__":
     unittest.main()
