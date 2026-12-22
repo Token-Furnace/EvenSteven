@@ -4103,6 +4103,8 @@ class UnifiedCallCoordinator(
             CaptionsEngine.MLKIT_BASIC -> TranscriptionBackendId.MLKIT_BASIC
             CaptionsEngine.MLKIT_ADVANCED -> TranscriptionBackendId.MLKIT_ADVANCED
         }
+
+    /**
      * Caches the sanitized terminal reason for the coming ENDED event. The
      * cause becomes a fixed label; the SIP code stays numeric; the engine's
      * raw text (phrase, server, exception message) never enters the stream.
