@@ -502,7 +502,7 @@
     <string name="sms_role_action">إعداد الرسائل النصية</string>
     <string name="screening_section_title">فحص المكالمات</string>
     <string name="screening_enable_title">فحص المكالمات الواردة</string>
-    <string name="screening_enable_subtitle">يساعد في تحديد المكالمات الخلوية الواردة التي ترن.</string>
+    <string name="screening_enable_subtitle">المساعدة في تحديد المكالمات الواردة التي ترن.</string>
     <string name="screening_contacts_only_title">جهات الاتصال فقط</string>
     <string name="screening_contacts_only_subtitle">رفض المكالمات ممن ليسوا في جهات الاتصال بصمت.</string>
     <string name="screening_reject_withheld_title">رفض الأرقام المحجوبة</string>
@@ -512,7 +512,23 @@
     <string name="screening_allow_number">السماح بالرقم</string>
     <string name="screening_blocked_title">الأرقام المحظورة</string>
     <string name="screening_allowed_title">الأرقام المسموحة</string>
-    <string name="screening_disclaimer">يفحص المكالمات الخلوية الواردة التي يسلمها Android إلى EvenSteven. قد ترن المكالمات رغم ذلك عند عدم توفر الوصول إلى جهات الاتصال أو دور الفحص أو تفاصيل المتصل. مكالمات SIP والصادرة لا تُفحص.</string>
+    <string name="screening_disclaimer">يفحص مكالمات SIP والمكالمات الخلوية التي يسلّمها Android إلى EvenSteven. قد ترن المكالمات رغم ذلك عند عدم توفر الوصول إلى جهات الاتصال أو دور الفحص أو تفاصيل المتصل. ينطبق خيار جهات الاتصال فقط على المكالمات الخلوية. لا يتم فحص المكالمات الصادرة. ترن جميع المكالمات لمدة 48 ساعة بعد مكالمة طوارئ.</string>
+    <string name="screening_countries_title">الدول المسموح لها بالرنين</string>
+    <string name="screening_countries_everywhere">كل الدول</string>
+    <string name="screening_countries_custom">مخصص</string>
+    <string name="screening_countries_count">%1$d من %2$d</string>
+    <string name="screening_countries_select_all">تحديد الكل</string>
+    <string name="screening_countries_clear_all">مسح الكل</string>
+    <string name="screening_countries_search">البحث عن دول</string>
+    <string name="screening_countries_note">يتم حظر الدول غير المحددة. جهات الاتصال والأرقام المسموح بها والمتصلون الذين لا تُعرف دولتهم يرنّون دائمًا.</string>
+    <string name="screening_countries_pick_one">حدّد دولة واحدة على الأقل للحفظ.</string>
+    <string name="screening_scam_title">حظر رموز احتيال الرنّة الواحدة</string>
+    <string name="screening_scam_subtitle">يرنّون مرة واحدة على أمل أن تعاود الاتصال برقم مكلف. هذه رموز احتيال وليست دولًا. المصدر: لجنة التجارة الفيدرالية الأمريكية.</string>
+    <string name="screening_reason_withheld">محظورة: الرقم مخفي</string>
+    <string name="screening_reason_country">محظورة: الدولة غير مسموح بها</string>
+    <string name="screening_reason_scam">محظورة: رمز احتيال الرنّة الواحدة</string>
+    <string name="screening_reason_number">محظورة: في قائمة الحظر لديك</string>
+    <string name="screening_reason_contacts">محظورة: ليس في جهات الاتصال</string>
 
     <string name="sms_screening_section_title">فحص الرسائل النصية</string>
     <string name="sms_screening_enable_title">فحص الرسائل النصية الواردة</string>

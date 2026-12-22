@@ -63,6 +63,7 @@ import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
+import org.evensteven.phone.model.blockReasonLabelRes
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.ui.contacts.ContactActionMapping
@@ -93,7 +94,7 @@ fun RecentsCallCardSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dateTimeFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
     val directionWord = stringResource(callDirectionLabelRes(record.direction.labelKey))
-    val resultWordRes = callOutcomeLabelRes(record.outcome.labelKey)
+    val resultWordRes = blockReasonLabelRes(record.blockReason) ?: callOutcomeLabelRes(record.outcome.labelKey)
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
     val existingContact = (contactMatch as? ContactMatch.Unique)?.contact
     val contactName = existingContact?.name?.takeIf { it.isNotBlank() && it != record.remoteName }

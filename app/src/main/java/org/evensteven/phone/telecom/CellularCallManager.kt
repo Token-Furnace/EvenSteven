@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.evensteven.phone.R
+import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
@@ -116,6 +117,7 @@ class CellularCallManager(
     private val captureLingerCallbacks = HashMap<Call, Call.Callback>()
     // #833 svc-e R4 bound: delayed final capture attempt per call.
     private val finalCaptureTasks = HashMap<Call, Runnable>()
+    private val emergencyDetector = AndroidEmergencyDetector(context)
     private val contacts = CallContacts<Call, ResolvedContact>()
     // Generation guard for async contact lookups: confined to the same
     // Telecom-callback/main-handler thread as the rest of this manager state.
@@ -212,6 +214,8 @@ class CellularCallManager(
         ensureNotificationChannels()
 
         if (calls.contains(call)) return
+        // Also covers emergency calls dialed outside our dial pad (lock screen, SOS).
+        if (isOutgoingEmergencyCall(call)) settingsRepository.noteEmergencyCall()
         if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
@@ -1116,6 +1120,15 @@ class CellularCallManager(
             ?: context.getString(R.string.history_unknown)
     }
 
+    private fun isOutgoingEmergencyCall(call: Call): Boolean {
+        val details = call.details ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            details.callDirection == Call.Details.DIRECTION_INCOMING
+        ) return false
+        if (call.state == Call.STATE_RINGING) return false
+        return details.handle?.schemeSpecificPart?.let(emergencyDetector::isEmergencyNumber) == true
+    }
+
     private fun canReadContacts() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
             PackageManager.PERMISSION_GRANTED
@@ -1192,30 +1205,8 @@ class CellularCallManager(
 
     private fun lookupContact(phoneNumber: String): ResolvedContact? {
         if (!canReadContacts()) return null
-        return runCatching {
-            val lookupUri = Uri.withAppendedPath(
-                ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
-                Uri.encode(phoneNumber)
-            )
-            context.contentResolver.query(
-                lookupUri,
-                arrayOf(
-                    ContactsContract.PhoneLookup.DISPLAY_NAME,
-                    ContactsContract.PhoneLookup.PHOTO_URI
-                ),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val name = cursor.getString(0).orEmpty()
-                    val photo = cursor.getString(1)
-                    if (name.isNotBlank() || photo != null) {
-                        ResolvedContact(name = name, photoUri = photo)
-                    } else null
-                } else null
-            }
-        }.getOrNull()
+        return findContact(context, phoneNumber).getOrNull()
+            ?.takeIf { it.name.isNotBlank() || it.photoUri != null }
     }
 
     private fun launchInCallScreenIfNeeded(isIncoming: Boolean) {

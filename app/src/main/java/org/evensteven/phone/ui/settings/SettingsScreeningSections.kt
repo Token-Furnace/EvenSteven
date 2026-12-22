@@ -1,5 +1,9 @@
 package org.evensteven.phone.ui.settings
 
+import org.evensteven.phone.telecom.homeCountry
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,7 +45,10 @@ internal data class ScreeningSectionState(
     val rejectUnknown: Boolean,
     val rejectWithheld: Boolean,
     val explicitDeny: Set<String>,
-    val explicitAllow: Set<String>
+    val explicitAllow: Set<String>,
+    val allowedCountries: Set<String> = emptySet(),
+    val rejectScamCodes: Boolean = false,
+    val scamCodeExceptions: Set<String> = emptySet()
 )
 
 /**
@@ -68,7 +75,8 @@ internal fun ScreeningSettingsSection(
     onSetScreeningEnabled: (Boolean) -> Unit,
     onSetScreeningRejectUnknown: (Boolean) -> Unit,
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
-    onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit
+    onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
+    onSetScreeningCountries: (CountryChoice) -> Unit
 ) {
     var numberText by remember { mutableStateOf("") }
 
@@ -139,6 +147,35 @@ internal fun ScreeningSettingsSection(
             checked = state.rejectWithheld,
             onCheckedChange = onSetScreeningRejectWithheld
         )
+        var pickingCountries by remember { mutableStateOf(false) }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable { pickingCountries = true }
+                .testTag("screening_countries_row")
+                .padding(vertical = 10.dp)
+        ) {
+            Text(stringResource(R.string.screening_countries_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = countryChoiceSummary(state.allowedCountries),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (pickingCountries) {
+            val context = LocalContext.current
+            CountryPickerDialog(
+                initial = CountryChoice.fromStored(
+                    state.allowedCountries, state.rejectScamCodes, state.scamCodeExceptions
+                ),
+                homeCountry = remember(context) { homeCountry(context) },
+                onSave = {
+                    onSetScreeningCountries(it)
+                    pickingCountries = false
+                },
+                onDismiss = { pickingCountries = false }
+            )
+        }
 
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(

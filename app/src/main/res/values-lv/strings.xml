@@ -484,7 +484,7 @@
     <string name="sms_role_action">Iestatīt īsziņas</string>
     <string name="screening_section_title">Zvanu filtrēšana</string>
     <string name="screening_enable_title">Filtrēt ienākošos zvanus</string>
-    <string name="screening_enable_subtitle">Palīdz izlemt, kuri ienākošie mobilie zvani zvanīs.</string>
+    <string name="screening_enable_subtitle">Palīdz izlemt, kuri ienākošie zvani zvana.</string>
     <string name="screening_contacts_only_title">Tik kontakti</string>
     <string name="screening_contacts_only_subtitle">Klusi noraidīt zvanus no nesaglabātajiem kontaktiem.</string>
     <string name="screening_reject_withheld_title">Noraidīt slēptos numurus</string>
@@ -494,7 +494,23 @@
     <string name="screening_allow_number">Atļaut numuru</string>
     <string name="screening_blocked_title">Bloķētie numuri</string>
     <string name="screening_allowed_title">Atļautie numuri</string>
-    <string name="screening_disclaimer">Filtrē ienākošos mobilos zvanus, ko Android piegādā EvenSteven. Zvani joprojām var zvanīt, ja nav piekļuves kontaktiem, filtrēšanas lomas vai zvanītāja informācijas. SIP un izejošie zvani netiek filtrēti.</string>
+    <string name="screening_disclaimer">Pārbauda SIP zvanus un mobilos zvanus, ko Android nodod EvenSteven. Zvani joprojām var zvanīt, ja nav pieejama piekļuve kontaktiem, pārbaudes loma vai zvanītāja dati. Tikai kontakti attiecas uz mobilajiem zvaniem. Izejošie zvani netiek pārbaudīti. Pēc ārkārtas zvana 48 stundas zvana visi zvani.</string>
+    <string name="screening_countries_title">Valstis, no kurām drīkst zvanīt</string>
+    <string name="screening_countries_everywhere">Visur</string>
+    <string name="screening_countries_custom">Pielāgots</string>
+    <string name="screening_countries_count">%1$d no %2$d</string>
+    <string name="screening_countries_select_all">Atlasīt visu</string>
+    <string name="screening_countries_clear_all">Notīrīt visu</string>
+    <string name="screening_countries_search">Meklēt valstis</string>
+    <string name="screening_countries_note">Neatzīmētās valstis tiek bloķētas. Kontaktpersonas, atļautie numuri un zvanītāji, kuru valsts nav skaidra, vienmēr zvana.</string>
+    <string name="screening_countries_pick_one">Lai saglabātu, atzīmējiet vismaz vienu valsti.</string>
+    <string name="screening_scam_title">Bloķēt viena zvana krāpnieku kodus</string>
+    <string name="screening_scam_subtitle">Tie piezvana vienreiz un cer, ka atzvanīsiet uz dārgu numuru. Tie ir krāpnieku kodi, nevis valstis. Avots: ASV Federālā tirdzniecības komisija.</string>
+    <string name="screening_reason_withheld">Bloķēts: numurs slēpts</string>
+    <string name="screening_reason_country">Bloķēts: valsts nav atļauta</string>
+    <string name="screening_reason_scam">Bloķēts: viena zvana krāpnieku kods</string>
+    <string name="screening_reason_number">Bloķēts: jūsu bloķēto sarakstā</string>
+    <string name="screening_reason_contacts">Bloķēts: nav kontaktos</string>
 
     <string name="sms_screening_section_title">SMS filtrēšana</string>
     <string name="sms_screening_enable_title">Filtrēt ienākošos tekstus</string>

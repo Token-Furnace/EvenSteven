@@ -478,7 +478,7 @@
     <string name="sms_role_action">ئۇچۇرلارنى تەڭشەش</string>
     <string name="screening_section_title">تېلېفون سۈزۈش</string>
     <string name="screening_enable_title">كىرىش تېلېفونلىرىنى سۈزۈش</string>
-    <string name="screening_enable_subtitle">قايسى كىرىش ئۇيال تېلېفونلىرىنىڭ جاراڭلاشلىقىنى بېكىتىشكە ياردەم بېرىدۇ.</string>
+    <string name="screening_enable_subtitle">قايسى كەلگەن چاقىرىقلارنىڭ جىرىڭلايدىغانلىقىنى بەلگىلەشكە ياردەم بېرىدۇ.</string>
     <string name="screening_contacts_only_title">ئالاقىچىلارلا</string>
     <string name="screening_contacts_only_subtitle">ساقلانمغان ئالاقىچىلاردىن كەلگەن تېلېفونلارنى جىمجىت رەت قىلىڭ.</string>
     <string name="screening_reject_withheld_title">يوشۇرۇن نومۇرلارنى رەت قىلىش</string>
@@ -488,7 +488,23 @@
     <string name="screening_allow_number">نومۇرغا يول قويۇش</string>
     <string name="screening_blocked_title">توسۇلغان نومۇرلار</string>
     <string name="screening_allowed_title">يول قويۇلغان نومۇرلار</string>
-    <string name="screening_disclaimer">Android نىڭ EvenSteven غا يەتكۈزگەن كىرىش ئۇيال تېلېفونلىرىنى سۈزۈيدۇ. ئالاقىچىلارغا ئېرىشەلمىسە، سۈزۈش رولى بولمىسا ياكى چاقىرغۇچى ئۇچۇرلىرى يوق بولسا تېلېفونلار يەنىلا جاراڭلاپ قېلىشى مۇمكىن. SIP ۋە چىقىش تېلېفونلىرى سۈزۈلمەيدۇ.</string>
+    <string name="screening_disclaimer">SIP چاقىرىقلىرى ۋە Android EvenSteven غا يەتكۈزگەن كۆچمە چاقىرىقلارنى سۈزىدۇ. ئالاقىداش زىيارىتى، سۈزۈش رولى ياكى چاقىرغۇچى ئۇچۇرى بولمىسا چاقىرىقلار يەنىلا جىرىڭلىشى مۇمكىن. «پەقەت ئالاقىداشلار» كۆچمە چاقىرىقلارغىلا قوللىنىلىدۇ. چىققان چاقىرىقلار سۈزۈلمەيدۇ. جىددىي چاقىرىقتىن كېيىن 48 سائەت ھەممە چاقىرىق جىرىڭلايدۇ.</string>
+    <string name="screening_countries_title">جىرىڭلىسا بولىدىغان دۆلەتلەر</string>
+    <string name="screening_countries_everywhere">ھەممە دۆلەت</string>
+    <string name="screening_countries_custom">ئىختىيارى</string>
+    <string name="screening_countries_count">%1$d / %2$d</string>
+    <string name="screening_countries_select_all">ھەممىنى تاللاش</string>
+    <string name="screening_countries_clear_all">ھەممىنى تازىلاش</string>
+    <string name="screening_countries_search">دۆلەت ئىزدەش</string>
+    <string name="screening_countries_note">بەلگە قويۇلمىغان دۆلەتلەر توسۇلىدۇ. ئالاقىداشلار، رۇخسەت قىلىنغان نومۇرلار ۋە دۆلىتى ئېنىق بولمىغان چاقىرىقلار ھەمىشە جىرىڭلايدۇ.</string>
+    <string name="screening_countries_pick_one">ساقلاش ئۈچۈن كەم دېگەندە بىر دۆلەتنى تاللاڭ.</string>
+    <string name="screening_scam_title">بىر قېتىم جىرىڭلاش ئالدامچىلىق كودلىرىنى توسۇش</string>
+    <string name="screening_scam_subtitle">ئۇلار بىر قېتىم جىرىڭلىتىپ، قىممەت نومۇرغا قايتۇرۇپ تېلېفون قىلىشىڭىزنى كۈتىدۇ. بۇلار ئالدامچىلىق كودى، دۆلەت ئەمەس. مەنبە: ئامېرىكا فېدېراتسىيە سودا كومىتېتى.</string>
+    <string name="screening_reason_withheld">توسۇلدى: نومۇر يوشۇرۇن</string>
+    <string name="screening_reason_country">توسۇلدى: دۆلەتكە رۇخسەت يوق</string>
+    <string name="screening_reason_scam">توسۇلدى: بىر قېتىم جىرىڭلاش ئالدامچىلىق كودى</string>
+    <string name="screening_reason_number">توسۇلدى: توسۇش تىزىملىكىڭىزدە</string>
+    <string name="screening_reason_contacts">توسۇلدى: ئالاقىداشلاردا يوق</string>
 
     <string name="sms_screening_section_title">SMS سۈزۈش</string>
     <string name="sms_screening_enable_title">كىرگەن تېكىستلەرنى سۈزمەك</string>

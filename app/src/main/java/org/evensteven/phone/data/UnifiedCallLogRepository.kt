@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionDirection
@@ -116,6 +117,7 @@ class UnifiedCallLogRepository(
         )
         db.execSQL(CALLER_LABELS_SCHEMA)
         db.execSQL(MERGED_CALL_SEQ_SCHEMA)
+        db.execSQL(SCREENED_CALLS_SCHEMA)
         db.execSQL(SIP_CALL_TRANSCRIPT_META_SCHEMA)
         db.execSQL(SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
     }
@@ -170,7 +172,7 @@ class UnifiedCallLogRepository(
                     // and wall reorders under clock jumps, so sort by the
                     // persisted unified seq (failure: empty map, wall-only
                     // for this publication).
-                    val encounter = sipLogs + readSystemCellularLogs(gen)
+                    val encounter = withBlockReasons(sipLogs + readSystemCellularLogs(gen), readScreenedCalls())
                     val seqs = runCatching { assignMergedCallSeqs(encounter) }
                         .getOrDefault(emptyMap())
                     sortMergedCallRecords(encounter, seqs).take(300)
@@ -228,7 +230,8 @@ class UnifiedCallLogRepository(
         // #834: optional finished transcript. The row, meta and segments
         // commit in ONE transaction after the bounded end-of-call drain
         // (DESIGN-C 3.3/5.3). Rejected/missed calls pass none.
-        transcript: ClosedTranscript? = null
+        transcript: ClosedTranscript? = null,
+        blockReason: RejectReason? = null
     ) {
         // Captured on the caller thread: a delete/clear scheduled after this
         // point bumps the epoch and rejects the transcript (the call row is
@@ -251,6 +254,7 @@ class UnifiedCallLogRepository(
                 try {
                     val rowId = db.insert("sip_call_logs", null, values)
                     check(rowId != -1L) { "sip_call_logs insert failed" }
+                    blockReason?.let { insertScreenedCall(db, CallTransportType.SIP, timestampMs, it) }
                     if (transcript != null && transcriptWriteGuard.mayWrite(rowId, capturedEpoch)) {
                         writeTranscriptRows(db, rowId, transcript)
                     }
@@ -391,6 +395,7 @@ class UnifiedCallLogRepository(
                     db.delete("sip_call_transcript_segments", null, null)
                     db.delete("sip_call_transcript_meta", null, null)
                     db.delete("sip_call_logs", null, null)
+                    db.delete("screened_calls", "transport = ?", arrayOf(CallTransportType.SIP.name))
                     // #609 merged seq: a history wipe drops its seq rows too, so a
                     // repopulated history reseeds instead of inheriting stale seqs.
                     db.delete(
@@ -842,6 +847,38 @@ class UnifiedCallLogRepository(
         return list
     }
 
+    /** Records why Android was told to block a SIM call that started at [startedMs]. */
+    fun recordScreenedSimCall(startedMs: Long, reason: RejectReason) {
+        ioScope.launch {
+            historyWriteMutex.withLock {
+                runCatching { insertScreenedCall(writableDatabase, CallTransportType.CELLULAR, startedMs, reason) }
+            }
+            refreshAll()
+        }
+    }
+
+    private fun insertScreenedCall(
+        db: SQLiteDatabase, transport: CallTransportType, startedMs: Long, reason: RejectReason
+    ) {
+        db.insertOrThrow("screened_calls", null, ContentValues().apply {
+            put("transport", transport.name)
+            put("timestamp_ms", startedMs)
+            put("reason", reason.name)
+        })
+        db.execSQL(
+            "DELETE FROM screened_calls WHERE id NOT IN " +
+                "(SELECT id FROM screened_calls ORDER BY id DESC LIMIT $MAX_SCREENED_CALLS)"
+        )
+    }
+
+    private fun readScreenedCalls(): List<ScreenedCall> = runCatching {
+        readableDatabase.rawQuery("SELECT transport, timestamp_ms, reason FROM screened_calls", null).use { c ->
+            buildList {
+                while (c.moveToNext()) add(ScreenedCall(c.getString(0), c.getLong(1), c.getString(2)))
+            }
+        }
+    }.getOrDefault(emptyList())
+
     private fun readCallerLabels(): Map<String, String> {
         val labels = HashMap<String, String>()
         runCatching {
@@ -861,7 +898,19 @@ class UnifiedCallLogRepository(
 
     companion object {
         private const val DB_NAME = "evensteven.db"
-        private const val DB_VERSION = 5
+        private const val DB_VERSION = 6
+
+        // #957: why a call was blocked, matched to its history row by transport
+        // and start time. The caller's number is deliberately not stored.
+        private val SCREENED_CALLS_SCHEMA = """
+            CREATE TABLE screened_calls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                transport TEXT NOT NULL,
+                timestamp_ms INTEGER NOT NULL,
+                reason TEXT NOT NULL
+            )
+        """.trimIndent()
+        private const val MAX_SCREENED_CALLS = 500
 
         private val CALLER_LABELS_SCHEMA = """
             CREATE TABLE caller_labels (
@@ -938,7 +987,8 @@ class UnifiedCallLogRepository(
             1 to listOf(CALLER_LABELS_SCHEMA),
             2 to listOf(SIP_NAME_SOURCE_ALTER),
             3 to listOf(MERGED_CALL_SEQ_SCHEMA),
-            4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
+            4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA),
+            5 to listOf(SCREENED_CALLS_SCHEMA)
         )
 
     }

@@ -138,6 +138,7 @@ fun LinesAndSettingsSheet(
     onSetScreeningRejectUnknown: (Boolean) -> Unit,
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
+    onSetScreeningCountries: (CountryChoice) -> Unit,
     onSetSmsScreeningEnabled: (Boolean) -> Unit,
     onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
     onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
@@ -517,12 +518,16 @@ fun LinesAndSettingsSheet(
                         rejectUnknown = settings.screeningRejectUnknown,
                         rejectWithheld = settings.screeningRejectWithheld,
                         explicitDeny = settings.screeningExplicitDeny,
-                        explicitAllow = settings.screeningExplicitAllow
+                        explicitAllow = settings.screeningExplicitAllow,
+                        allowedCountries = settings.screeningAllowedCountries,
+                        rejectScamCodes = settings.screeningRejectScamCodes,
+                        scamCodeExceptions = settings.screeningScamCodeExceptions
                     ),
                     onSetScreeningEnabled = onSetScreeningEnabled,
                     onSetScreeningRejectUnknown = onSetScreeningRejectUnknown,
                     onSetScreeningRejectWithheld = onSetScreeningRejectWithheld,
-                    onSetScreeningRules = onSetScreeningRules
+                    onSetScreeningRules = onSetScreeningRules,
+                    onSetScreeningCountries = onSetScreeningCountries
                 )
             }
 

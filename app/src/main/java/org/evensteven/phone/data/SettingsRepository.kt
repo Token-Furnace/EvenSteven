@@ -15,6 +15,7 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.routing.RoutingPolicy
+import org.evensteven.phone.screening.EmergencyCallbackWindow
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.shell.settings.ShellPreferences
@@ -35,6 +36,9 @@ import java.util.UUID
             foreignPrefixes = screeningForeignPrefixes,
             explicitDeny = screeningExplicitDeny,
             explicitAllow = screeningExplicitAllow,
+            allowedCountries = screeningAllowedCountries,
+            rejectScamCodes = screeningRejectScamCodes,
+            scamCodeExceptions = screeningScamCodeExceptions,
         )
 
     val AppSettings.smsScreeningConfig: SmsScreeningConfig
@@ -80,6 +84,9 @@ class SettingsRepository(context: Context) {
             screeningForeignPrefixes = screening.foreignPrefixes,
             screeningExplicitDeny = screening.explicitDeny,
             screeningExplicitAllow = screening.explicitAllow,
+            screeningAllowedCountries = screening.allowedCountries,
+            screeningRejectScamCodes = screening.rejectScamCodes,
+            screeningScamCodeExceptions = screening.scamCodeExceptions,
             smsScreeningEnabled = sms.enabled,
             smsScreeningRejectUnknown = sms.rejectUnknown,
             smsScreeningRejectWithheld = sms.rejectWithheld,
@@ -386,6 +393,14 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(sipEngineChoiceRaw = raw)
     }
 
+    /** Remembers when an emergency call was made, never its number. */
+    fun noteEmergencyCall(nowMs: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_LAST_EMERGENCY_CALL_MS, nowMs).apply()
+    }
+
+    fun isAfterEmergencyCall(nowMs: Long = System.currentTimeMillis()): Boolean =
+        EmergencyCallbackWindow.isOpen(prefs.getLong(KEY_LAST_EMERGENCY_CALL_MS, 0L), nowMs)
+
     fun setScreeningConfig(config: ScreeningConfig) {
         val encoded = ScreeningConfigCodec.encode(config)
         prefs.edit()
@@ -395,6 +410,9 @@ class SettingsRepository(context: Context) {
             .putString(ScreeningConfigCodec.KEY_FOREIGN_PREFIXES, encoded[ScreeningConfigCodec.KEY_FOREIGN_PREFIXES] as String)
             .putString(ScreeningConfigCodec.KEY_EXPLICIT_DENY, encoded[ScreeningConfigCodec.KEY_EXPLICIT_DENY] as String)
             .putString(ScreeningConfigCodec.KEY_EXPLICIT_ALLOW, encoded[ScreeningConfigCodec.KEY_EXPLICIT_ALLOW] as String)
+            .putString(ScreeningConfigCodec.KEY_ALLOWED_COUNTRIES, encoded[ScreeningConfigCodec.KEY_ALLOWED_COUNTRIES] as String)
+            .putBoolean(ScreeningConfigCodec.KEY_REJECT_SCAM_CODES, encoded[ScreeningConfigCodec.KEY_REJECT_SCAM_CODES] as Boolean)
+            .putString(ScreeningConfigCodec.KEY_SCAM_CODE_EXCEPTIONS, encoded[ScreeningConfigCodec.KEY_SCAM_CODE_EXCEPTIONS] as String)
             .apply()
         // Re-decode to normalize (trim/drop blanks) exactly as persisted.
         val normalized = ScreeningConfigCodec.decode(encoded)
@@ -405,6 +423,9 @@ class SettingsRepository(context: Context) {
             screeningForeignPrefixes = normalized.foreignPrefixes,
             screeningExplicitDeny = normalized.explicitDeny,
             screeningExplicitAllow = normalized.explicitAllow,
+            screeningAllowedCountries = normalized.allowedCountries,
+            screeningRejectScamCodes = normalized.rejectScamCodes,
+            screeningScamCodeExceptions = normalized.scamCodeExceptions,
         )
     }
 
@@ -467,6 +488,7 @@ class SettingsRepository(context: Context) {
     companion object {
         private const val PREFS_NAME = "evensteven_settings"
         private const val SMS_PREFS_NAME = "evensteven_sms_screening"
+        private const val KEY_LAST_EMERGENCY_CALL_MS = "last_emergency_call_ms"
         private const val KEY_DYNAMIC_COLOR = SettingsSnapshotMapper.KEY_DYNAMIC_COLOR
         private const val KEY_FORCE_EMERGENCY_SIM = SettingsSnapshotMapper.KEY_FORCE_EMERGENCY_SIM
         private const val KEY_LIST_TAP_BEHAVIOR = SettingsSnapshotMapper.KEY_LIST_TAP_BEHAVIOR

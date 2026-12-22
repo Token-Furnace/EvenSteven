@@ -443,11 +443,10 @@ class CallLogRealSqliteMigrationTest {
         val conn = db()
         val seen = mutableListOf<String>()
 
-        // DB_VERSION is now 5 (#834 added the 4 -> 5 transcript step), so a
-        // version 5 database opened by this build has no step 5: fail before
-        // writing. (This previously asserted the missing 3 -> 4 / 4 -> 5 step.)
+        // DB_VERSION is now 6 (#957 added the 5 -> 6 screened_calls step), so a
+        // version 6 database opened by this build has no step 6: fail before writing.
         assertThrows(IllegalStateException::class.java) {
-            migrateCallLog(5, 6, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
+            migrateCallLog(6, 7, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
         }
         // A future database is never downgraded in place.
         assertThrows(IllegalArgumentException::class.java) {
@@ -708,5 +707,17 @@ class CallLogRealSqliteMigrationTest {
             directions,
         )
     }
-}
 
+    @Test
+    fun `version 6 adds block reasons and keeps the call history`() {
+        val conn = db()
+        upgrade(conn, from = 1, to = 5, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        val before = sipLogs(conn)
+
+        upgrade(conn, from = 5, to = 6, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+
+        assertEquals(6, userVersion(conn))
+        assertEquals(before, sipLogs(conn))
+        assertEquals(0, count(conn, "screened_calls"))
+    }
+}

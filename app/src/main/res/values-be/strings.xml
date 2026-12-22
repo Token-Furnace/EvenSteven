@@ -490,7 +490,7 @@
     <string name="sms_role_action">Наладзіць паведамленні</string>
     <string name="screening_section_title">Фільтрацыя званкоў</string>
     <string name="screening_enable_title">Фільтраваць уваходныя званкі</string>
-    <string name="screening_enable_subtitle">Дапамагае вырашаць, якія ўваходныя мабільныя званкі павінны званіць.</string>
+    <string name="screening_enable_subtitle">Дапамагае вырашыць, якія ўваходныя званкі будуць званіць.</string>
     <string name="screening_contacts_only_title">Толькі кантакты</string>
     <string name="screening_contacts_only_subtitle">Ціха адхіляць выклікі ад тых, каго няма сярод захаваных кантактаў.</string>
     <string name="screening_reject_withheld_title">Адхіляць схаваныя нумары</string>
@@ -500,7 +500,23 @@
     <string name="screening_allow_number">Дазволіць нумар</string>
     <string name="screening_blocked_title">Заблакаваныя нумары</string>
     <string name="screening_allowed_title">Дазволеныя нумары</string>
-    <string name="screening_disclaimer">Фільтруе ўваходныя мабільныя званкі, якія Android перадае EvenSteven. Званкі ўсё яшчэ могуць званіць, калі недаступны доступ да кантактаў, роля фільтрацыі або звесткі пра выклікаючага. Званкі SIP і зыходныя не фільтруюцца.</string>
+    <string name="screening_disclaimer">Фільтруе званкі SIP і мабільныя званкі, якія Android перадае ў EvenSteven. Званкі ўсё роўна могуць званіць, калі недаступныя кантакты, роля фільтрацыі або звесткі пра абанента. «Толькі кантакты» дзейнічае для мабільных званкоў. Выходныя званкі не фільтруюцца. Пасля экстраннага выкліку 48 гадзін праходзяць усе званкі.</string>
+    <string name="screening_countries_title">Краіны, з якіх можна званіць</string>
+    <string name="screening_countries_everywhere">Усе краіны</string>
+    <string name="screening_countries_custom">Свой выбар</string>
+    <string name="screening_countries_count">%1$d з %2$d</string>
+    <string name="screening_countries_select_all">Выбраць усё</string>
+    <string name="screening_countries_clear_all">Зняць усё</string>
+    <string name="screening_countries_search">Пошук краін</string>
+    <string name="screening_countries_note">Неадзначаныя краіны блакуюцца. Кантакты, дазволеныя нумары і званкі, краіна якіх невядомая, праходзяць заўсёды.</string>
+    <string name="screening_countries_pick_one">Каб захаваць, адзначце хаця б адну краіну.</string>
+    <string name="screening_scam_title">Блакаваць коды махляроў «адзін гудок»</string>
+    <string name="screening_scam_subtitle">Яны звоняць адзін раз і чакаюць, што вы ператэлефануеце на дарагі нумар. Гэта коды махляроў, а не краіны. Крыніца: Федэральная гандлёвая камісія ЗША.</string>
+    <string name="screening_reason_withheld">Заблакіравана: нумар схаваны</string>
+    <string name="screening_reason_country">Заблакіравана: краіна не дазволена</string>
+    <string name="screening_reason_scam">Заблакіравана: код махляроў «адзін гудок»</string>
+    <string name="screening_reason_number">Заблакіравана: у вашым спісе блакіроўкі</string>
+    <string name="screening_reason_contacts">Заблакіравана: няма ў кантактах</string>
 
     <string name="sms_screening_section_title">Фільтрацыя SMS</string>
     <string name="sms_screening_enable_title">Фільтраваць уваходныя SMS</string>

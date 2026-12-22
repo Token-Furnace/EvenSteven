@@ -490,7 +490,7 @@
     <string name="sms_role_action">Nustatyti žinutes</string>
     <string name="screening_section_title">Skambučių filtravimas</string>
     <string name="screening_enable_title">Filtruoti gaunamus skambučius</string>
-    <string name="screening_enable_subtitle">Padeda nuspręsti, kurie gaunami mobilieji skambučiai skambės.</string>
+    <string name="screening_enable_subtitle">Padeda nuspręsti, kurie gaunami skambučiai skamba.</string>
     <string name="screening_contacts_only_title">Tik kontaktai</string>
     <string name="screening_contacts_only_subtitle">Tyliai atmesti skambučius iš neišsaugotų kontaktų.</string>
     <string name="screening_reject_withheld_title">Atmesti paslėptus numerius</string>
@@ -500,7 +500,23 @@
     <string name="screening_allow_number">Leisti numerį</string>
     <string name="screening_blocked_title">Užblokuoti numeriai</string>
     <string name="screening_allowed_title">Leisti numeriai</string>
-    <string name="screening_disclaimer">Filtruojami gaunami mobilieji skambučiai, kuriuos Android perduoda EvenSteven. Skambučiai vis tiek gali skambėti, jei nėra kontaktų prieigos, filtravimo vaidmens arba skambinančiojo duomenų. SIP ir išeinantys skambučiai nefiltruojami.</string>
+    <string name="screening_disclaimer">Tikrina SIP skambučius ir mobiliuosius skambučius, kuriuos „Android“ perduoda „EvenSteven“. Skambučiai vis tiek gali skambėti, jei nėra prieigos prie kontaktų, tikrinimo vaidmens ar skambintojo duomenų. Tik kontaktai taikoma mobiliesiems skambučiams. Siunčiami skambučiai netikrinami. Po skubios pagalbos skambučio 48 valandas skamba visi skambučiai.</string>
+    <string name="screening_countries_title">Šalys, iš kurių gali skambėti</string>
+    <string name="screening_countries_everywhere">Visur</string>
+    <string name="screening_countries_custom">Pasirinktinai</string>
+    <string name="screening_countries_count">%1$d iš %2$d</string>
+    <string name="screening_countries_select_all">Pažymėti viską</string>
+    <string name="screening_countries_clear_all">Išvalyti viską</string>
+    <string name="screening_countries_search">Ieškoti šalių</string>
+    <string name="screening_countries_note">Nepažymėtos šalys blokuojamos. Kontaktai, leidžiami numeriai ir skambintojai, kurių šalis neaiški, visada skamba.</string>
+    <string name="screening_countries_pick_one">Kad išsaugotumėte, pažymėkite bent vieną šalį.</string>
+    <string name="screening_scam_title">Blokuoti vieno skambučio sukčių kodus</string>
+    <string name="screening_scam_subtitle">Jie paskambina vieną kartą ir tikisi, kad perskambinsite brangiu numeriu. Tai sukčių kodai, o ne šalys. Šaltinis: JAV federalinė prekybos komisija.</string>
+    <string name="screening_reason_withheld">Užblokuota: numeris paslėptas</string>
+    <string name="screening_reason_country">Užblokuota: šalis neleidžiama</string>
+    <string name="screening_reason_scam">Užblokuota: vieno skambučio sukčių kodas</string>
+    <string name="screening_reason_number">Užblokuota: jūsų blokavimo sąraše</string>
+    <string name="screening_reason_contacts">Užblokuota: nėra kontaktuose</string>
 
     <string name="sms_screening_section_title">SMS filtravimas</string>
     <string name="sms_screening_enable_title">Filtruoti gaunamus tekstus</string>

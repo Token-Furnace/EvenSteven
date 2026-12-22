@@ -37,6 +37,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
@@ -100,6 +101,13 @@ import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
+import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.phone.screening.IncomingCall
+import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.telecom.homeCountry
+import org.evensteven.phone.telecom.screeningIdentity
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
@@ -811,6 +819,10 @@ class UnifiedCallCoordinator(
             val msg = appContext.getString(R.string.route_err_remote_emergency)
             _lastStrictError.value = StrictErrorState(message = msg)
             return CallPlacementResult.Blocked(msg)
+        }
+        // Any line counts, a PBX included: its emergency centre calls back too.
+        if (shouldRefuseRemoteEmergency(rawNumber, true) { emergencyDetector.isEmergencyNumber(it) }) {
+            settingsRepository.noteEmergencyCall()
         }
 
         // Prevent accidental rapid double-tap duplicate calls within 800ms
@@ -3348,6 +3360,22 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP rejected: account not usable")
             return
         }
+        val blockReason = sipBlockReason(number, name)
+        if (blockReason != null) {
+            onSipLog("Incoming SIP blocked by screening: $blockReason")
+            engine?.decline(callKey)
+            callLogRepository.addSipCallRecord(
+                remoteNumber = number,
+                remoteName = name.ifBlank { number },
+                accountId = accountId,
+                accountLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel.orEmpty(),
+                direction = CallDirection.BLOCKED,
+                timestampMs = System.currentTimeMillis(),
+                durationSec = 0L,
+                blockReason = blockReason,
+            )
+            return
+        }
         val callInfo = UnifiedCallInfo(
             callId = callKey,
             transportType = CallTransportType.SIP,
@@ -3402,6 +3430,27 @@ class UnifiedCallCoordinator(
      * account was chosen. Make the refusal visible: unconditional log plus a
      * history row with no account, instead of the previous silent decline.
      */
+    /**
+     * SIP never passes through Android's call screening (that covers only calls
+     * Telecom itself rings), so the same rules are applied here before ringing.
+     */
+    private fun sipBlockReason(address: String, displayName: String): RejectReason? {
+        if (!settingsRepository.current.screeningEnabled) return null
+        val hidden = SipCaller.isAnonymous(address) ||
+            (address.isBlank() && displayName.equals("Anonymous", ignoreCase = true))
+        val phoneNumber = SipCaller.phoneNumber(address)
+        return EvenStevenApp.instance.screeningCoordinator.sipBlockReason(
+            IncomingCall(
+                number = phoneNumber,
+                presentation = if (hidden) CallerPresentation.WITHHELD else CallerPresentation.ALLOWED,
+                identity = phoneNumber?.let { screeningIdentity(appContext, it) }
+                    ?: CallerIdentity.ContactsUnavailable,
+                homeCountry = homeCountry(appContext),
+                afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
+            )
+        )
+    }
+
     override fun onIncomingRejected(
         callKey: String,
         number: String,

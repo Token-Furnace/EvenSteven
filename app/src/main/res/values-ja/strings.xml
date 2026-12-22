@@ -472,7 +472,7 @@
     <string name="sms_role_action">テキストメッセージを設定</string>
     <string name="screening_section_title">通話選別</string>
     <string name="screening_enable_title">着信通話を選別</string>
-    <string name="screening_enable_subtitle">着信する携帯通話を判断するのに役立ちます。</string>
+    <string name="screening_enable_subtitle">どの着信を鳴らすかを判断します。</string>
     <string name="screening_contacts_only_title">連絡先のみ</string>
     <string name="screening_contacts_only_subtitle">保存されていない連絡先からの通話を無音で拒否します。</string>
     <string name="screening_reject_withheld_title">非通知番号を拒否</string>
@@ -482,7 +482,23 @@
     <string name="screening_allow_number">番号を許可</string>
     <string name="screening_blocked_title">ブロックした番号</string>
     <string name="screening_allowed_title">許可した番号</string>
-    <string name="screening_disclaimer">AndroidがEvenStevenに届ける着信携帯通話を選別します。連絡先へのアクセス、選別ロール、発信者情報が利用できない場合、通話が着信することがあります。SIP通話と発信通話は選別されません。</string>
+    <string name="screening_disclaimer">SIP 通話と、Android が EvenSteven に渡すモバイル通話をスクリーニングします。連絡先へのアクセス、スクリーニングの役割、発信者情報が利用できない場合は着信することがあります。「連絡先のみ」はモバイル通話に適用されます。発信はスクリーニングされません。緊急通報後の48時間はすべての着信が鳴ります。</string>
+    <string name="screening_countries_title">着信を許可する国</string>
+    <string name="screening_countries_everywhere">すべての国</string>
+    <string name="screening_countries_custom">カスタム</string>
+    <string name="screening_countries_count">%1$d / %2$d</string>
+    <string name="screening_countries_select_all">すべて選択</string>
+    <string name="screening_countries_clear_all">すべて解除</string>
+    <string name="screening_countries_search">国を検索</string>
+    <string name="screening_countries_note">チェックのない国はブロックされます。連絡先、許可した番号、国が不明な発信者は常に着信します。</string>
+    <string name="screening_countries_pick_one">保存するには国を1つ以上選択してください。</string>
+    <string name="screening_scam_title">ワン切り詐欺の番号をブロック</string>
+    <string name="screening_scam_subtitle">1回だけ鳴らし、高額な番号への折り返しを狙います。これは詐欺の番号であり、国ではありません。出典: 米国連邦取引委員会。</string>
+    <string name="screening_reason_withheld">ブロック: 番号非通知</string>
+    <string name="screening_reason_country">ブロック: 許可されていない国</string>
+    <string name="screening_reason_scam">ブロック: ワン切り詐欺の番号</string>
+    <string name="screening_reason_number">ブロック: ブロックリストの番号</string>
+    <string name="screening_reason_contacts">ブロック: 連絡先にない番号</string>
 
     <string name="sms_screening_section_title">SMS選別</string>
     <string name="sms_screening_enable_title">受信テキストを選別</string>

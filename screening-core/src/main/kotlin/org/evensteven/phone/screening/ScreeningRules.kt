@@ -34,6 +34,11 @@ data class ScreeningConfig(
     val foreignPrefixes: Set<String> = emptySet(),
     val explicitDeny: Set<String> = emptySet(),
     val explicitAllow: Set<String> = emptySet(),
+    /** ISO codes of the only countries that may ring; empty means everywhere. */
+    val allowedCountries: Set<String> = emptySet(),
+    val rejectScamCodes: Boolean = false,
+    /** Entries of [OneRingScamCodes] the user unticked. */
+    val scamCodeExceptions: Set<String> = emptySet(),
 )
 
 enum class CallerPresentation { ALLOWED, WITHHELD, UNKNOWN, UNAVAILABLE }
@@ -53,6 +58,10 @@ data class IncomingCall(
     val number: String?,
     val presentation: CallerPresentation = CallerPresentation.ALLOWED,
     val identity: CallerIdentity = CallerIdentity.Unsaved,
+    /** ISO country of this phone, needed to read numbers without a `+`. */
+    val homeCountry: String? = null,
+    /** True while [EmergencyCallbackWindow] is open. */
+    val afterEmergencyCall: Boolean = false,
 )
 
 /**
@@ -106,7 +115,7 @@ sealed interface KeywordMatch {
 
 enum class KeywordAction { SILENT_REJECT, REJECT_TO_FOLDER }
 
-enum class RejectReason { EXPLICIT_DENY, UNKNOWN, WITHHELD, FOREIGN }
+enum class RejectReason { EXPLICIT_DENY, UNKNOWN, WITHHELD, FOREIGN, SCAM_CODE }
 
 sealed interface ScreeningDecision {
     data object AllowRing : ScreeningDecision
@@ -143,6 +152,9 @@ object ScreeningRules {
 
     fun decide(call: IncomingCall, config: ScreeningConfig): ScreeningDecision {
         if (!config.enabled) return ScreeningDecision.AllowRing
+        // Before every other rule, the block list included: a missed callback
+        // from the emergency centre is worse than any unwanted call.
+        if (call.afterEmergencyCall) return ScreeningDecision.AllowRing
 
         if (call.presentation == CallerPresentation.WITHHELD) {
             return if (config.rejectWithheld) ScreeningDecision.SilentReject(RejectReason.WITHHELD)
@@ -184,6 +196,17 @@ object ScreeningRules {
             }
         ) {
             return ScreeningDecision.Reject(RejectReason.FOREIGN)
+        }
+        val scamCode = if (config.rejectScamCodes) OneRingScamCodes.of(call.number, call.homeCountry) else null
+        if (scamCode != null && scamCode !in config.scamCodeExceptions) {
+            return ScreeningDecision.Reject(RejectReason.SCAM_CODE)
+        }
+        if (config.allowedCountries.isNotEmpty()) {
+            val country = CallerCountry.of(call.number, call.homeCountry)
+            // A country that cannot be told is never a reason to block.
+            if (country != null && country !in config.allowedCountries) {
+                return ScreeningDecision.Reject(RejectReason.FOREIGN)
+            }
         }
 
         return ScreeningDecision.AllowRing

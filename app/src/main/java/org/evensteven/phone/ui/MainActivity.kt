@@ -1431,6 +1431,15 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
+            onSetScreeningCountries = { choice ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        allowedCountries = choice.storedCountries,
+                        rejectScamCodes = choice.blockScamCodes,
+                        scamCodeExceptions = choice.scamCodeExceptions
+                    )
+                )
+            },
             onSetScreeningRejectWithheld = { rejectWithheld ->
                 app.settingsRepository.setScreeningConfig(
                     app.settingsRepository.current.screeningConfig.copy(

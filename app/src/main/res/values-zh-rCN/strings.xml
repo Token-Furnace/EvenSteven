@@ -482,7 +482,23 @@
     <string name="screening_allow_number">允许号码</string>
     <string name="screening_blocked_title">已屏蔽号码</string>
     <string name="screening_allowed_title">已允许号码</string>
-    <string name="screening_disclaimer">筛选 Android 传递给 EvenSteven 的来电。如果无法访问联系人、筛选角色或来电者信息，来电仍可能响铃。SIP 和拨出通话不进行筛选。</string>
+    <string name="screening_disclaimer">筛选 SIP 来电以及 Android 交给 EvenSteven 的移动来电。如果没有联系人权限、筛选角色或来电者信息，来电仍可能响铃。“仅限联系人”只适用于移动来电。不筛选去电。拨打紧急电话后的 48 小时内，所有来电都会响铃。</string>
+    <string name="screening_countries_title">允许响铃的国家/地区</string>
+    <string name="screening_countries_everywhere">所有国家/地区</string>
+    <string name="screening_countries_custom">自定义</string>
+    <string name="screening_countries_count">%1$d / %2$d</string>
+    <string name="screening_countries_select_all">全选</string>
+    <string name="screening_countries_clear_all">全部清除</string>
+    <string name="screening_countries_search">搜索国家/地区</string>
+    <string name="screening_countries_note">未勾选的国家/地区会被拦截。联系人、允许的号码以及无法判断国家/地区的来电始终响铃。</string>
+    <string name="screening_countries_pick_one">请至少勾选一个国家/地区再保存。</string>
+    <string name="screening_scam_title">拦截“响一声”诈骗区号</string>
+    <string name="screening_scam_subtitle">对方只响一声，希望您回拨高价号码。这些是诈骗区号，不是国家/地区。来源：美国联邦贸易委员会。</string>
+    <string name="screening_reason_withheld">已拦截：号码隐藏</string>
+    <string name="screening_reason_country">已拦截：国家/地区不允许</string>
+    <string name="screening_reason_scam">已拦截：“响一声”诈骗区号</string>
+    <string name="screening_reason_number">已拦截：在您的黑名单中</string>
+    <string name="screening_reason_contacts">已拦截：不在联系人中</string>
 
     <string name="sms_screening_section_title">SMS筛选</string>
     <string name="sms_screening_enable_title">筛选收到的短信</string>

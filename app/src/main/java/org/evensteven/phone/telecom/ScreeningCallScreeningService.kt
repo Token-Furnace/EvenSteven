@@ -1,7 +1,7 @@
 package org.evensteven.phone.telecom
 
 import android.Manifest
-import android.content.pm.PackageManager
+import android.content.Context
 import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
@@ -60,12 +60,18 @@ class ScreeningCallScreeningService : CallScreeningService() {
             callerAvailability = { callDetails.callerAvailability() },
             incomingCall = {
                 callDetails.toIncomingCall(
-                    contactsPermissionGranted =
-                        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) ==
-                            PackageManager.PERMISSION_GRANTED
+                    context = this,
+                    afterEmergencyCall = EvenStevenApp.instance.settingsRepository.isAfterEmergencyCall(),
                 )
             },
-            coordinator = { EvenStevenApp.instance.screeningCoordinator.onIncomingCall(it) },
+            coordinator = { call ->
+                EvenStevenApp.instance.screeningCoordinator.onIncomingCall(call).also { outcome ->
+                    outcome.blockReason?.let { reason ->
+                        EvenStevenApp.instance.callLogRepository
+                            .recordScreenedSimCall(callDetails.creationTimeMillis, reason)
+                    }
+                }
+            },
             toResponse = { it.toPlatformCallResponse() },
             respond = { response ->
                 if (duplicateGuard.tryClaim(callDetails.screeningCallKey())) {
@@ -107,20 +113,21 @@ internal fun callerIdentity(
  * ContentResolver would be blocking IO inside onScreenCall and is therefore
  * not done here; identity attribution follows [callerIdentity].
  */
-internal fun Call.Details.toIncomingCall(contactsPermissionGranted: Boolean): IncomingCall {
-    val displayName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        contactDisplayName
-    } else {
-        null
-    }
+internal fun Call.Details.toIncomingCall(context: Context, afterEmergencyCall: Boolean): IncomingCall {
+    val number = handle?.schemeSpecificPart
+    val telecomName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) contactDisplayName else null
     return IncomingCall(
-        number = handle?.schemeSpecificPart,
+        number = number,
         presentation = handlePresentation.toScreeningPresentation(),
-        identity = callerIdentity(
-            displayName = displayName,
-            sdkInt = Build.VERSION.SDK_INT,
-            contactsPermissionGranted = contactsPermissionGranted,
-        ),
+        // Telecom does not promise a contact name here, and has none below API
+        // 30, so a missing name is checked in Contacts before it counts.
+        identity = when {
+            !telecomName.isNullOrBlank() -> CallerIdentity.Saved(telecomName)
+            number.isNullOrBlank() -> CallerIdentity.ContactsUnavailable
+            else -> screeningIdentity(context, number)
+        },
+        homeCountry = homeCountry(context),
+        afterEmergencyCall = afterEmergencyCall,
     )
 }
 
