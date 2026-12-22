@@ -233,7 +233,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(id))
         }
         if (interrupted.isNotEmpty()) {
-            Log.w(TAG, "reconciled interrupted SIP sends count=${interrupted.size} ")
+            Log.w(TAG, "reconciled interrupted SIP sends count=${interrupted.size}")
         }
     }
 
