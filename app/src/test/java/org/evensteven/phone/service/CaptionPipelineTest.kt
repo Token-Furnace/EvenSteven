@@ -266,4 +266,30 @@ class CaptionPipelineTest {
         // seq is re-based in capture order.
         assertEquals(transcript.segments.indices.map { it.toLong() }, transcript.segments.map { it.seq })
     }
+
+    // #834: the one engine-identity log line is category-only and honest
+    // about test doubles - a fake never claims a product engine name.
+    @Test
+    fun engineLogNameIsHonestForRealFakeAndAbsentBackends() {
+        class FakeNamedTranscriber : Transcriber {
+            override val id: TranscriptionBackendId = TranscriptionBackendId.MOONSHINE
+            override fun isAvailable(): BackendAvailability = BackendAvailability(id, true, null)
+            override fun start() {}
+            override fun stop() {}
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+
+        assertEquals("NONE", captionEngineLogName(null))
+        // A test double named *Fake* reports FAKE, not the id it declares.
+        assertEquals("FAKE", captionEngineLogName(FakeNamedTranscriber()))
+        // A production backend reports its real backend id.
+        val real = object : Transcriber {
+            override val id: TranscriptionBackendId = TranscriptionBackendId.MLKIT_BASIC
+            override fun isAvailable(): BackendAvailability = BackendAvailability(id, true, null)
+            override fun start() {}
+            override fun stop() {}
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        assertEquals("MLKIT_BASIC", captionEngineLogName(real))
+    }
 }

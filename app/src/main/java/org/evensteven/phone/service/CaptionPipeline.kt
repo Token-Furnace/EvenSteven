@@ -1,5 +1,6 @@
 package org.evensteven.phone.service
 
+import android.util.Log
 import org.evensteven.phone.data.TranscriptSanitizer
 import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.CaptionsState
@@ -212,6 +213,11 @@ class CaptionPipeline(
         startedOnce.set(true)
         tapStarted(callKey)
         engine.start()
+        // #834: ONE engine-identity line per call, at the single choke point
+        // every backend goes through (Moonshine, ML Kit, spike stubs, test
+        // fakes). Category-only: backend identity, never transcript text and
+        // never the call key.
+        logLine("captions engine=${captionEngineLogName(engine.activeBackend())} started")
         val hasConsumer = engine.activeBackend() != null || debugWavSink != null
         if (!hasConsumer) {
             // Nothing consumes the ring: no drain threads, honest no-op.
@@ -416,3 +422,25 @@ class CaptionPipeline(
         private const val LEGACY_UTTERANCE = -1L
     }
 }
+
+private const val CAPTION_LOG_TAG = "CaptionPipeline"
+
+/**
+ * #834 category-only logcat line. Wrapped: logging must never break the call
+ * path, and JVM unit tests have no android.util.Log implementation.
+ */
+private fun logLine(line: String) {
+    runCatching { Log.d(CAPTION_LOG_TAG, line) }
+}
+
+/**
+ * #834: engine identity for the one category-only log line per call. Test
+ * doubles declare real backend ids, so a class named *Fake* is reported as
+ * FAKE instead of claiming a product engine; no backend bound is NONE.
+ */
+internal fun captionEngineLogName(backend: Transcriber?): String =
+    when {
+        backend == null -> "NONE"
+        backend::class.simpleName?.contains("Fake", ignoreCase = true) == true -> "FAKE"
+        else -> backend.id.name
+    }

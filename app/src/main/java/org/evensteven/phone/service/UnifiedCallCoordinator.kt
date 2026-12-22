@@ -108,6 +108,7 @@ import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionEngine
+import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
@@ -3685,7 +3686,15 @@ class UnifiedCallCoordinator(
                     _liveCaptions.value = null
                 }
             },
-            onUnavailable = { reason -> Log.d(TAG, "captions unavailable reason=$reason") },
+            onUnavailable = { reason ->
+                // Category-only, backend-identified: never transcript text.
+                when (reason) {
+                    is UnavailableReason.Backend ->
+                        Log.d(TAG, "captions unavailable engine=${reason.backend.name} reason=${reason.reason}")
+                    UnavailableReason.AllBackends ->
+                        Log.d(TAG, "captions unavailable engine=NONE reason=all_backends")
+                }
+            },
             onGap = { gap -> Log.d(TAG, "captions gap direction=${gap.direction} reason=${gap.reason}") },
             nowMs = { SystemClock.elapsedRealtime() },
             debugWavSink = transcriptTap.takeIf { debugWav },
