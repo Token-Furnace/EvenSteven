@@ -132,6 +132,30 @@ class TransportLivenessPolicyTest {
     }
 
     @Test
+    fun jitterOnlySpreadsCappedAttempts() {
+        // Historical ladder untouched...
+        assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(6, jitterMs = 5_000L))
+        // ...capped attempts add the clamped spread.
+        assertEquals(35_000L, TransportLivenessPolicy.reregisterDelayMs(7, jitterMs = 5_000L))
+        assertEquals(35_000L, TransportLivenessPolicy.reregisterDelayMs(1_000, jitterMs = 99_999L))
+        assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(7))
+    }
+
+    @Test
+    fun fastAttemptsCoverTheWholeLadderPlusTheImmediateFirstTry() {
+        // Attempts 1..N are 0s then every ladder rung; the last rung is the
+        // permanent cap for every later attempt.
+        assertEquals(
+            TransportLivenessPolicy.REREGISTER_BACKOFF_MS.size + 1,
+            TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS,
+        )
+        assertEquals(
+            TransportLivenessPolicy.REREGISTER_BACKOFF_MS.last(),
+            TransportLivenessPolicy.reregisterDelayMs(TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS),
+        )
+    }
+
+    @Test
     fun backoffTableMatchesHistoricalRecoveryValues() {
         // One source for both engines: the table IS the historical
         // LinphoneEngine RECOVERY_BACKOFF_MS ladder (#755 consolidation).
