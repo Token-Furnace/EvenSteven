@@ -21,6 +21,10 @@ import java.util.concurrent.ConcurrentHashMap
  * - requestId is idempotent for identical payloads and conflicts on different payloads.
  * - Emergency-number targets are unconditionally hard-blocked before dispatch.
  * - toString() redacts PII/sensitive material (target, payload, signature).
+ * - Cross-restart (#854): when a [HandledCommandStore] is wired, handled-command
+ *   identifiers persist on accept and a fresh guard seeds from the store, so a
+ *   byte-identical envelope is refused (not re-executed) after a restart inside
+ *   the TTL. Reply bodies are never persisted.
  *
  * Clock domains (#689): two injected clocks, never mixed.
  * - [clockMs] is the WALL clock (`System.currentTimeMillis()` by default). It is used
@@ -229,23 +233,36 @@ class RemoteControlEnvelopeGuard(
      * with a default so existing positional/named callers keep compiling unchanged.
      */
     private val elapsedMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    /**
+     * Optional persisted handled-command ledger store (#854). When null (default),
+     * ledgers stay purely in-memory: a restart re-executes a byte-identical
+     * envelope once (pre-#854 semantics). When supplied, accepted commands
+     * persist their ledger identifiers and a fresh guard seeds from the store,
+     * so cross-restart replays inside the TTL are refused.
+     */
+    private val handledCommandStore: HandledCommandStore? = null,
 ) {
-    init {
-        require(maxSkewMs >= 0) { "maxSkewMs must not be negative" }
-        require(nonceTtlMs >= 0) { "nonceTtlMs must not be negative" }
-        require(idempotencyTtlMs >= 0) { "idempotencyTtlMs must not be negative" }
-        require(maxNonceEntries > 0) { "maxNonceEntries must be positive" }
-        require(maxIdempotencyEntries > 0) { "maxIdempotencyEntries must be positive" }
-    }
-
     // Expiries are in the MONOTONIC (elapsedMs) domain, never wall time.
-    private data class NonceEntry(val keyId: String, val nonce: String, val expiresAtMonoMs: Long)
+    // expiresAtWallMs is the WALL-clock expiry written at record time, used only to
+    // persist/seed the ledger across restart (the monotonic clock resets); in-process
+    // expiry is always driven by expiresAtMonoMs (#689, #854).
+    private data class NonceEntry(
+        val keyId: String,
+        val nonce: String,
+        val expiresAtMonoMs: Long,
+        val expiresAtWallMs: Long,
+    )
+
     private data class IdempotencyEntry(
         val key: String,
+        val keyId: String,
         val requestId: String,
         val fingerprint: String,
         val outcome: GuardOutcome,
         val expiresAtMonoMs: Long,
+        val expiresAtWallMs: Long,
+        /** SHA-256 hex of [fingerprint]; lets a store-seeded entry match without raw payload. */
+        val fingerprintDigest: String? = null,
     )
 
     // Access synchronized on this guard instance for deterministic eviction.
@@ -253,6 +270,17 @@ class RemoteControlEnvelopeGuard(
     private val nonceSet = HashSet<String>()
     private val idempotencyOrder = ArrayDeque<IdempotencyEntry>()
     private val idempotencyMap = LinkedHashMap<String, IdempotencyEntry>()
+
+    init {
+        require(maxSkewMs >= 0) { "maxSkewMs must not be negative" }
+        require(nonceTtlMs >= 0) { "nonceTtlMs must not be negative" }
+        require(idempotencyTtlMs >= 0) { "idempotencyTtlMs must not be negative" }
+        require(maxNonceEntries > 0) { "maxNonceEntries must be positive" }
+        require(maxIdempotencyEntries > 0) { "maxIdempotencyEntries must be positive" }
+        // Seed cross-restart ledger identifiers (expired dropped) so replay
+        // protection survives a process restart (#854).
+        handledCommandStore?.let { seedFromStore(it) }
+    }
 
     /**
      * Validate and reserve an envelope for dispatch.
@@ -285,7 +313,7 @@ class RemoteControlEnvelopeGuard(
         val fingerprint = idempotencyFingerprint(envelope)
         val existing = idempotencyMap[nonceKey(envelope.keyId, envelope.requestId)]
         if (existing != null) {
-            return if (existing.fingerprint == fingerprint) {
+            return if (fingerprintsEqual(existing, fingerprint)) {
                 GuardOutcome.DuplicateIdempotent(envelope.requestId, existing.outcome)
             } else {
                 GuardOutcome.IdempotencyConflict(envelope.requestId)
@@ -307,18 +335,34 @@ class RemoteControlEnvelopeGuard(
         }
 
         // Reserve nonce only after successful verification (invalid signatures don't burn nonces).
-        val nonceEntry = NonceEntry(envelope.keyId, envelope.nonce, safeAddMono(monoNow, nonceTtlMs))
+        val nonceEntry = NonceEntry(
+            envelope.keyId,
+            envelope.nonce,
+            safeAddMono(monoNow, nonceTtlMs),
+            safeAddWall(now, nonceTtlMs),
+        )
         nonceOrder.addLast(nonceEntry)
         nonceSet.add(nonceKey)
         evictNonceOverflow()
 
         val accepted = GuardOutcome.Accepted(envelope)
         val idemKey = nonceKey(envelope.keyId, envelope.requestId)
-        val idemEntry = IdempotencyEntry(idemKey, envelope.requestId, fingerprint, accepted, safeAddMono(monoNow, idempotencyTtlMs))
+        val idemEntry = IdempotencyEntry(
+            idemKey,
+            envelope.keyId,
+            envelope.requestId,
+            fingerprint,
+            accepted,
+            safeAddMono(monoNow, idempotencyTtlMs),
+            safeAddWall(now, idempotencyTtlMs),
+            sha256Hex(fingerprint),
+        )
         idempotencyOrder.addLast(idemEntry)
         idempotencyMap[idemKey] = idemEntry
         evictIdempotencyOverflow()
 
+        // Persist handled-command identifiers so a restart seeds the ledgers (#854).
+        persistLedger()
         return accepted
     }
 
@@ -393,6 +437,117 @@ class RemoteControlEnvelopeGuard(
                 idempotencyMap.remove(head.key)
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    // #854 cross-restart handled-command ledger (identifiers only)
+    // ------------------------------------------------------------------
+
+    /** Saturating wall-clock add for persisted expiries (mirrors safeAddMono). */
+    private fun safeAddWall(now: Long, ttlMs: Long): Long {
+        val r = now + ttlMs
+        return if (ttlMs > 0 && r < now) Long.MAX_VALUE else r
+    }
+
+    /** Lowercase SHA-256 hex of [s]; null when the digest is unavailable (fail-closed: no match). */
+    private fun sha256Hex(s: String): String? = runCatching {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val bytes = md.digest(s.toByteArray(Charsets.UTF_8))
+        bytes.joinToString("") { it.toInt().and(0xFF).toString(16).padStart(2, '0') }
+    }.getOrNull()
+
+    private fun fingerprintsEqual(existing: IdempotencyEntry, freshRaw: String): Boolean =
+        existing.fingerprint == freshRaw ||
+            (existing.fingerprintDigest != null && existing.fingerprintDigest == sha256Hex(freshRaw))
+
+    /**
+     * Seed ledgers from the persisted store (#854). Expired records (wall clock
+     * past [expiresAtWallMs]) are dropped; survivors are re-armed in the MONOTONIC
+     * domain for the remaining wall TTL, clamped to the configured TTL so a backward
+     * wall jump cannot extend the replay window beyond it. Best-effort: a store
+     * failure seeds nothing (in-memory-only restart semantics).
+     */
+    private fun seedFromStore(store: HandledCommandStore) {
+        val records = runCatching { store.loadRecords() }.getOrElse { emptyList() }
+        val wallNow = clockMs()
+        val monoNow = elapsedMs()
+
+        val liveNonces = records
+            .filter { it.kind == HandledCommandKind.NONCE && it.expiresAtWallMs > wallNow }
+            .sortedBy { it.expiresAtWallMs }
+        val nonceSeen = HashSet<String>()
+        val nonceDeduped = ArrayList<HandledCommandRecord>()
+        for (r in liveNonces) {
+            if (nonceSeen.add(nonceKey(r.keyId, r.id))) nonceDeduped += r
+        }
+        // Cap: drop oldest-expiry excess (mirrors evictNonceOverflow keeping the newest).
+        val nonceKeep = nonceDeduped.drop((nonceDeduped.size - maxNonceEntries).coerceAtLeast(0))
+        for (r in nonceKeep) {
+            val remaining = (r.expiresAtWallMs - wallNow).coerceIn(0, nonceTtlMs)
+            nonceOrder.addLast(NonceEntry(r.keyId, r.id, safeAddMono(monoNow, remaining), r.expiresAtWallMs))
+            nonceSet.add(nonceKey(r.keyId, r.id))
+        }
+
+        val liveIdem = records
+            .filter { it.kind == HandledCommandKind.IDEM && it.expiresAtWallMs > wallNow }
+            .sortedBy { it.expiresAtWallMs }
+        val idemSeen = HashSet<String>()
+        val idemDeduped = ArrayList<HandledCommandRecord>()
+        for (r in liveIdem) {
+            if (idemSeen.add(nonceKey(r.keyId, r.id))) idemDeduped += r
+        }
+        val idemKeep = idemDeduped.drop((idemDeduped.size - maxIdempotencyEntries).coerceAtLeast(0))
+        for (r in idemKeep) {
+            val remaining = (r.expiresAtWallMs - wallNow).coerceIn(0, idempotencyTtlMs)
+            val stubEnvelope = RemoteControlEnvelope(
+                requestId = r.id,
+                timestampMs = 0L,
+                nonce = "",
+                keyId = r.keyId,
+                action = "",
+                targetNumber = null,
+                payloadCanonicalJson = "",
+                signatureBase64 = "",
+            )
+            val key = nonceKey(r.keyId, r.id)
+            val entry = IdempotencyEntry(
+                key,
+                r.keyId,
+                r.id,
+                r.fingerprintDigest ?: "",
+                GuardOutcome.Accepted(stubEnvelope),
+                safeAddMono(monoNow, remaining),
+                r.expiresAtWallMs,
+                r.fingerprintDigest,
+            )
+            idempotencyOrder.addLast(entry)
+            idempotencyMap[key] = entry
+        }
+    }
+
+    /**
+     * Atomically replace the persisted ledger with the current handled-command
+     * identifiers (#854). Called once per accepted command inside the guard lock;
+     * best-effort (a store failure never breaks dispatch; in-process ledgers stay armed).
+     */
+    private fun persistLedger() {
+        val store = handledCommandStore ?: return
+        val records = ArrayList<HandledCommandRecord>(nonceOrder.size + idempotencyMap.size)
+        for (e in nonceOrder) {
+            records += HandledCommandRecord(HandledCommandKind.NONCE, e.keyId, e.nonce, null, e.expiresAtWallMs)
+        }
+        val idemValues = idempotencyMap.values.toList()
+        val idemCapped = idemValues.drop((idemValues.size - maxIdempotencyEntries).coerceAtLeast(0))
+        for (e in idemCapped) {
+            records += HandledCommandRecord(
+                HandledCommandKind.IDEM,
+                e.keyId,
+                e.requestId,
+                e.fingerprintDigest ?: sha256Hex(e.fingerprint),
+                e.expiresAtWallMs,
+            )
+        }
+        runCatching { store.saveRecords(records) }
     }
 
     companion object {
