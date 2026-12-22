@@ -1724,6 +1724,8 @@ private fun EvenStevenMainScreen(
         NewSipMessageDialog(
             sipAccounts = sipAccounts,
             sipStatuses = sipStatuses,
+            lastUsedSenderId = settings.lastMessageSenderId,
+            onSenderUsed = app.settingsRepository::setLastMessageSender,
             carrierOptions = remember(simInventory) {
                 if (org.evensteven.phone.sms.CarrierSmsHistoryHolder.available() &&
                     org.evensteven.phone.sms.SmsRoleSupportHolder.actionFor(app) ==

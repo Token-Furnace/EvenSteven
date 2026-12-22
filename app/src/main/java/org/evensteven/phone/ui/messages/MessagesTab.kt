@@ -346,48 +346,45 @@ fun NewSipMessageDialog(
     sipStatuses: Map<String, AccountStatus>,
     initialTarget: String = "",
     carrierOptions: List<AccountOptionUi> = emptyList(),
+    lastUsedSenderId: String? = null,
+    onSenderUsed: (senderId: String) -> Unit = {},
     onSend: (accountId: String, target: String, body: String) -> VoipMessageSendResult,
     onDismiss: () -> Unit
 ) {
-    val defaultId = remember(sipAccounts, sipStatuses) { defaultAccountId(sipAccounts, sipStatuses) }
+    // Carrier (SIM) options have no SIP registration: the role gate at send
+    // time is authoritative, so they present as REGISTERED for canSend.
+    val senderOptions = remember(sipAccounts, sipStatuses, carrierOptions) {
+        sipAccounts.toEnabledAccountOptions(sipStatuses) + carrierOptions
+    }
+    val senderId = composerSenderId(
+        lastUsedId = lastUsedSenderId,
+        options = senderOptions,
+        defaultId = defaultAccountId(sipAccounts, sipStatuses)
+    )
 
     var uiState by remember {
-        mutableStateOf(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget))
+        mutableStateOf(
+            withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget), senderId)
+        )
     }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     LaunchedEffect(initialTarget) {
         uiState = uiState.copy(target = initialTarget)
     }
-    // Original: selected account was remember(defaultAccountId) — reset when the
-    // default changes, target/body/error kept.
-    LaunchedEffect(defaultId) {
-        if (uiState.selectedAccountId != defaultId) {
-            uiState = uiState.copy(
-                selectedAccountId = defaultId,
-                selectedRegistration = accountRegistrationKind(sipStatuses, defaultId)
-            )
-        }
+    LaunchedEffect(senderId) {
+        uiState = withComposerSender(uiState, senderId)
     }
 
     // Registration resolved fresh each composition, as the original derived it.
-    // Carrier (SIM) options have no SIP registration: the role gate at send
-    // time is authoritative, so they present as REGISTERED for canSend.
     val effectiveState = uiState.copy(
-        selectedRegistration = if (uiState.selectedAccountId.startsWith("carrier:")) {
-            RegistrationKind.REGISTERED
-        } else {
-            accountRegistrationKind(sipStatuses, uiState.selectedAccountId)
-        }
+        selectedRegistration = senderRegistrationKind(senderOptions, uiState.selectedAccountId)
     )
-    val accountOptions = remember(sipAccounts, sipStatuses, uiState.selectedAccountId, carrierOptions) {
-        sipAccounts.toEnabledAccountOptions(sipStatuses, selectedAccountId = uiState.selectedAccountId) +
-            carrierOptions.map { it.copy(isSelected = it.id == uiState.selectedAccountId) }
-    }
+    val accountOptions = senderOptions.map { it.copy(isSelected = it.id == uiState.selectedAccountId) }
 
-    val selectedRegState = sipStatuses[effectiveState.selectedAccountId]?.state
+    val selectedOption = accountOptions.firstOrNull { it.isSelected }
+    val selectedRegState = selectedOption?.let { sipStatuses[it.id]?.state }
         ?: RegistrationState.UNREGISTERED
-    val selectedLabel = accountOptions.firstOrNull { it.id == effectiveState.selectedAccountId }?.label
-        ?: "SIP"
+    val selectedLabel = selectedOption?.label ?: "SIP"
     val offlineWarning = stringResource(
         R.string.route_err_sip_offline,
         selectedLabel,
@@ -400,12 +397,16 @@ fun NewSipMessageDialog(
         offlineWarningText = if (effectiveState.showOfflineWarning) offlineWarning else null,
         onEvent = { event ->
             uiState = reduceNewMessageUiState(uiState, event)
+            if (event is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)
         },
         onSendClick = {
             val payload = effectiveState.sendPayloadOrNull()
             if (payload != null) {
                 when (val res = onSend(payload.accountId, payload.target, payload.body)) {
-                    is VoipMessageSendResult.Dispatched -> onDismiss()
+                    is VoipMessageSendResult.Dispatched -> {
+                        onSenderUsed(payload.accountId)
+                        onDismiss()
+                    }
                     is VoipMessageSendResult.Failed ->
                         uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
                 }

@@ -287,4 +287,16 @@ class SettingsSnapshotMapperTest {
             SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "NOT_AN_ENGINE")).captionsEngine
         )
     }
+
+    @Test
+    fun `last message sender survives a reload and is separate from the call line`() {
+        val stored = mapOf(
+            SettingsValueEncoder.KEY_LAST_MESSAGE_SENDER to SettingsValueEncoder.encodeString("carrier:2"),
+            SettingsValueEncoder.KEY_SELECTED_LINE to "sip:acc-1"
+        )
+        val settings = SettingsSnapshotMapper.map(stored)
+        assertEquals("carrier:2", settings.lastMessageSenderId)
+        assertEquals(CallLineId.Sip("acc-1"), settings.selectedLineId)
+        assertEquals(null, SettingsSnapshotMapper.map(emptyMap()).lastMessageSenderId)
+    }
 }
