@@ -21,6 +21,8 @@ import org.linphone.core.ChatRoom
 import org.linphone.core.Core
 import org.linphone.core.CoreListenerStub
 import org.linphone.core.Factory
+import org.linphone.core.LogLevel
+import org.linphone.core.LoggingServiceListener
 import org.linphone.core.MediaDirection
 import org.linphone.core.MediaEncryption
 import org.linphone.core.PayloadType
@@ -45,6 +47,7 @@ import org.evensteven.phone.lab.LabAudioStage
 import org.evensteven.phone.lab.LabAudioStep
 import org.evensteven.phone.lab.LabWav
 import org.evensteven.phone.lab.labAudioSteps
+import org.evensteven.phone.lab.labAudioSdkDiagLine
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.sip.AudioDeviceKind
 import org.evensteven.phone.sip.AudioOnlyProviderPolicy
@@ -218,6 +221,9 @@ class LinphoneEngine(
     private var labAudioAccount: String? = null
     private var labAudioConfig: LabAudioConfig? = null
     private var labAudioStop: Runnable? = null
+    private var labAudioDiagTick: Runnable? = null
+    private var labAudioSdkLogs: LoggingServiceListener? = null
+    private var labAudioSdkLogMask: Int? = null
     private val labAudioResyncedKeys = HashSet<String>()
 
     private var lastBluetoothDeviceRefresh: Long? = null
@@ -2292,7 +2298,69 @@ class LinphoneEngine(
                 "record=${config.recordPath ?: "-"} loop=${config.loop} active=true"
         )
         scheduleLabAudioOneShot(config)
+        startLabAudioDiag(key)
         return true
+    }
+
+    /**
+     * #845 diagnosis: once a second, the values that separate "the file player
+     * feeds zeros" from "the send gain or mute zeroes good samples".
+     * recordVolume is metered in MSVolume before the gain is applied
+     * (`msvolume.c` volume_process: update_energy, then apply_gain).
+     */
+    private fun startLabAudioDiag(callKey: String) {
+        if (!BuildConfig.DEBUG) return
+        stopLabAudioDiag()
+        startLabAudioSdkLogs()
+        val tick = object : Runnable {
+            override fun run() {
+                if (labAudioDiagTick !== this || labAudioKey != callKey) return
+                runCatching {
+                    val call = calls[callKey]
+                    val playName = core.playFile?.let { File(it).name } ?: "-"
+                    log(
+                        "lab_audio_diag state=${call?.state} recordVolume=${call?.recordVolume} " +
+                            "playVolume=${call?.playVolume} micEnabled=${core.isMicEnabled} " +
+                            "callMuted=${call?.microphoneMuted} micGainDb=${core.micGainDb} " +
+                            "useFiles=${core.useFiles} playFile=$playName"
+                    )
+                }.onFailure { err -> log("lab_audio_diag failed: ${err.javaClass.simpleName}") }
+                mainHandler.postDelayed(this, LAB_AUDIO_DIAG_INTERVAL_MS)
+            }
+        }
+        labAudioDiagTick = tick
+        mainHandler.post(tick)
+    }
+
+    /**
+     * The SDK log level is raised only for the lab call. Logcat output of the
+     * SDK stays off, so nothing but [labAudioSdkDiagLine] lines gets out. The
+     * callback runs on SDK threads: filter there, log on the main thread.
+     */
+    private fun startLabAudioSdkLogs() {
+        runCatching {
+            val service = factory.loggingService
+            val sdkLogs = LoggingServiceListener { _, _, _, text ->
+                labAudioSdkDiagLine(text)?.let { line ->
+                    mainHandler.post { log("lab_audio_diag sdk $line") }
+                }
+            }
+            factory.enableLogcatLogs(false)
+            labAudioSdkLogMask = service.logLevelMask
+            labAudioSdkLogs = sdkLogs
+            service.addListener(sdkLogs)
+            service.setLogLevel(LogLevel.Message)
+        }.onFailure { err -> log("lab_audio_diag sdk logs failed: ${err.javaClass.simpleName}") }
+    }
+
+    private fun stopLabAudioDiag() {
+        labAudioDiagTick?.let(mainHandler::removeCallbacks)
+        labAudioDiagTick = null
+        val sdkLogs = labAudioSdkLogs ?: return
+        labAudioSdkLogs = null
+        runCatching { labAudioSdkLogMask?.let { factory.loggingService.logLevelMask = it } }
+        runCatching { factory.loggingService.removeListener(sdkLogs) }
+        labAudioSdkLogMask = null
     }
 
     /** #845: the SDK file player always loops; a one-shot source is cut by swapping in silence. */
@@ -2360,6 +2428,7 @@ class LinphoneEngine(
     /** #845: restores the microphone/speaker path; no-op for calls without lab audio. */
     private fun labAudioEnd(key: String) {
         if (labAudioKey != key) return
+        stopLabAudioDiag()
         labAudioStop?.let(mainHandler::removeCallbacks)
         labAudioStop = null
         labAudioResyncedKeys.remove(key)
@@ -3528,6 +3597,7 @@ class LinphoneEngine(
 
     companion object {
         private const val TAG = "EvenStevenSip"
+        private const val LAB_AUDIO_DIAG_INTERVAL_MS = 1_000L
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
         // #831 D5: settle time before the debug capture probe reads the mic, so
         // it starts after the SDK's own capture stream is up (StreamsRunning).

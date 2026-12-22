@@ -72,6 +72,24 @@ fun labAudioSteps(stage: LabAudioStage, recordPath: String?): List<LabAudioStep>
     }
 }
 
+private val LAB_AUDIO_SDK_TOKENS =
+    listOf("MSFilePlayer", "MSVolume", "MSResourceFile", "to mic gain", "wav header")
+private val LAB_AUDIO_SDK_PRIVATE =
+    Regex("""@|\bsips?:|\btel:|\b\d{1,3}(\.\d{1,3}){3}\b""", RegexOption.IGNORE_CASE)
+private val LAB_AUDIO_SDK_DIR = Regex("""/(?:[^/\s]+/)+""")
+private const val LAB_AUDIO_SDK_MAX = 300
+
+/**
+ * #845 diagnosis: the SDK log lines about the file player and the volume
+ * filter, or null for every other line. Anything with an address is dropped,
+ * and file paths are cut to the file name.
+ */
+fun labAudioSdkDiagLine(text: String): String? {
+    if (LAB_AUDIO_SDK_TOKENS.none { it in text }) return null
+    if (LAB_AUDIO_SDK_PRIVATE.containsMatchIn(text)) return null
+    return text.replace(LAB_AUDIO_SDK_DIR, "").replace('\n', ' ').take(LAB_AUDIO_SDK_MAX)
+}
+
 /** Why a lab audio command was refused. Names are safe to log. */
 enum class LabAudioRejection {
     /** Release/user build: the whole feature is debug-only. */
