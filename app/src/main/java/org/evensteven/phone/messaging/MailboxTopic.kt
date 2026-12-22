@@ -15,7 +15,7 @@ object MailboxTopic {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
-    /** `https://host[:port]` only: no path, query, fragment or user-info. Null when not usable. */
+    /** An https address with host and optional port only: no path, query, fragment or user-info. Null when not usable. */
     fun url(server: String, topic: String): String? {
         if (!TOPIC.matches(topic)) return null
         if (server.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) return null

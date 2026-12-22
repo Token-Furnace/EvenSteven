@@ -74,7 +74,7 @@ class NtfyMailboxPort(
     init {
         val trimmed = topicUrl.trim()
         val uri = runCatching { URI(trimmed) }.getOrNull()
-        require(uri != null && isAllowedTopicUri(uri)) { "topicUrl must be https://server/topic" }
+        require(uri != null && isAllowedTopicUri(uri)) { "topicUrl must be an https address of a server and one topic" }
         topic = uri
         base = trimmed.trimEnd('/')
     }
