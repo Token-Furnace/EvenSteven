@@ -356,7 +356,7 @@ Entries: 686
 
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
-| `incall_audio_route` | tile/audio_output_cycle | audioRouteLabelRes(routeDisplay.primary.labelKey) (R.string.audio_earpiece | audio_speaker | audio_bluetooth | audio_headset) | tap | cellular-only |
+| `incall_audio_route` | tile/audio_output_cycle | audioRouteLabelRes(routeDisplay.primary.labelKey) (R.string.audio_earpiece | audio_speaker | audio_bluetooth | audio_headset) | R.string.audio_route_switch_failed | tap | cellular-only |
 | `incall_control_state_description` | state_description/toggle_state_announcement | R.string.access_state_on |  | identical |
 | `incall_hangup_button` | button/end_call |  | tap | identical |
 | `incall_hold` | toggle_tile/toggle_hold_resume | R.string.hold | tap | identical |
