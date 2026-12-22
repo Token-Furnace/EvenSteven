@@ -353,3 +353,29 @@ androidComponents.onVariants { variant ->
     }
     variant.lifecycleTasks.registerPreBuild(verifyTask)
 }
+
+// Capture-probe self-targeting (probe branch only): AGP's
+// processDebugAndroidTestManifest rewrites the instrumentation
+// android:targetPackage to the app id after manifest merge, overriding
+// the self-target declared in src/androidTest/AndroidManifest.xml
+// (tools:replace). Restore the self-target on the merged text manifest
+// so the Uri.decode probe runs in its own test-package process.
+tasks.configureEach {
+    if (name == "processDebugAndroidTestManifest") {
+        doLast {
+            layout.buildDirectory.get().asFile.walkTopDown()
+                .filter { it.name == "AndroidManifest.xml" && it.path.replace('\\', '/').contains("androidTest") }
+                .forEach { f ->
+                    val text = f.readText()
+                    val fixed = text.replace(
+                        "android:targetPackage=\"org.evensteven.phone\"",
+                        "android:targetPackage=\"org.evensteven.phone.test\""
+                    )
+                    if (fixed != text) {
+                        f.writeText(fixed)
+                        logger.lifecycle("uri-probe self-target: patched ${f.path}")
+                    }
+                }
+        }
+    }
+}
