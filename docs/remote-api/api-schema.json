@@ -70,7 +70,7 @@
           "format": "uuid"
         },
         "result": {
-          "description": "Present on success; shape depends on action (seen.get -> seenTree, events.poll -> eventPage, action.* -> actionResult, session.status -> sessionStatus)."
+          "description": "Present on success; shape depends on action (seen.get -> seenTree, action.* -> actionResult, session.status -> sessionStatus)."
         },
         "error": {
           "$ref": "#/definitions/errorBody"
