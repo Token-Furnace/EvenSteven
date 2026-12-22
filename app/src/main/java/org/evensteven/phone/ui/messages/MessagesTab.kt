@@ -1,5 +1,10 @@
 package org.evensteven.phone.ui.messages
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -145,6 +150,15 @@ fun MessageThreadSheet(
         }
     }
 
+    // #973: the keyboard shrinks the list; keep the newest message in view.
+    val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(imeShown) {
+        if (imeShown && messageItems.isNotEmpty()) {
+            kotlinx.coroutines.delay(300)
+            listState.scrollToItem(messageItems.lastIndex, Int.MAX_VALUE / 2)
+        }
+    }
+
     val regState = accountStatus?.state ?: RegistrationState.UNREGISTERED
     val offlineBanner = stringResource(
         R.string.route_err_sip_offline,
@@ -260,6 +274,8 @@ fun MessageThreadSheet(
             }
 
             val sendAttached = attached@{ picked: android.net.Uri ->
+                // A second tap before recomposition must not send twice.
+                if (threadState.sendingPicture) return@attached
                 val words = effectiveState.draftForSendOrNull().orEmpty()
                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendStarted)
                 if (simPictures) {
@@ -284,7 +300,8 @@ fun MessageThreadSheet(
                         }
                     }.start()
                 } else {
-                    scope.launch {
+                    // Closing the sheet after Send must not drop the picture.
+                    scope.launch(NonCancellable, start = CoroutineStart.UNDISPATCHED) {
                         val picture = withContext(Dispatchers.IO) { readPictureForSending(context, picked) }
                         val res = app.callCoordinator.sendPictures(
                             conversation.accountId, conversation.remoteAddress, words,

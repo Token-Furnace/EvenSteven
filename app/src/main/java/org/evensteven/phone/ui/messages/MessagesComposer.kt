@@ -1,7 +1,11 @@
 package org.evensteven.phone.ui.messages
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.remember
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.Image
@@ -113,15 +117,18 @@ fun MessageComposer(
 @Composable
 private fun AttachedPicture(uri: String, removable: Boolean, onRemove: () -> Unit) {
     val context = LocalContext.current
-    val image = remember(uri) { decodeBoundedUri(context, Uri.parse(uri), maxSide = PREVIEW_PIXELS) }
+    val image by produceState<ImageBitmap?>(null, uri) {
+        value = withContext(Dispatchers.IO) { decodeBoundedUri(context, Uri.parse(uri), maxSide = PREVIEW_PIXELS) }
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(bottom = 6.dp).testTag("messages_attached_picture")
     ) {
-        if (image != null) {
+        val shown = image
+        if (shown != null) {
             Image(
-                bitmap = image,
+                bitmap = shown,
                 contentDescription = stringResource(R.string.messages_mms_picture_attached),
                 modifier = Modifier.size(72.dp)
             )
