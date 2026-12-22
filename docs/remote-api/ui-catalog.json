@@ -340,7 +340,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:254",
       "dataSource": "ContactActionMapping.copyAction(contact)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -402,7 +402,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:268",
       "dataSource": "FavoriteContact(name, number)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:54",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:54",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -432,7 +432,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:238",
       "dataSource": "ContactActionMapping.smsAction(contact)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:49",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:49",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -463,7 +463,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:219",
       "dataSource": "ContactActionMapping.editAction(contact) as AddNew",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:38",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:38",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -525,7 +525,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:189",
       "dataSource": "ContactActionMapping.editAction(contact)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:33",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:33",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -555,7 +555,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:273",
       "dataSource": "context.getString(add_to_favorites)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:54",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:54",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -586,7 +586,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:425",
       "dataSource": "ContactHistoryEntry(record, showDuration)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt:103",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt:103",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -642,7 +642,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:167",
       "dataSource": "ContactCardUiState.displayName",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt:89",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt:89",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -671,7 +671,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:178",
       "dataSource": "ContactCardUiState.displayNumber",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt:90",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt:90",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -795,7 +795,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:288",
       "dataSource": "ContactCardUiState.showLineSection",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt:99",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt:99",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -825,7 +825,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:261",
       "dataSource": "context.getString(contact_number_copied)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -915,7 +915,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:71",
       "dataSource": "filteredContacts",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactDirectoryState.kt:38",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactDirectoryState.kt:38",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -946,7 +946,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:79",
       "dataSource": "filteredContacts keyed by DeviceContact.id",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactDirectoryState.kt:13",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactDirectoryState.kt:13",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -976,7 +976,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:63",
       "dataSource": "MainPermissionDecisions.contactsTabPermissions()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:37",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:37",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1004,7 +1004,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:57",
       "dataSource": "hasContactsPermission && hasPhonePermission",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:43",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:43",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1032,7 +1032,7 @@
       "actions": [
         "Allow -> permissionsLauncher.launch(contactsTabPermissions())"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49",
       "dataSource": "hasContactsPermission/hasPhonePermission from PackageManager",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49",
@@ -1044,7 +1044,7 @@
       },
       "conditions": "ContactsTab is composed with hasPermission = canShowContactsContent(hasContacts, hasPhone) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1266-1280).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1266-1280; app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49-67; app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:37-44; app/src/main/res/values/strings.xml:42-43",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1266-1280; app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49-67; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:37-44; app/src/main/res/values/strings.xml:42-43",
       "dataRefAlso": "READ_CONTACTS, READ_PHONE_STATE",
       "area": "notifications-onboarding-screening"
     },
@@ -1485,10 +1485,10 @@
       "actions": [
         "allow / don't allow (system dialog)"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:13",
+      "codePath": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:13",
       "dataSource": "MainPermissionDecisions.startupPermissions",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:13",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:13",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1496,8 +1496,8 @@
         "parityNote": "same"
       },
       "conditions": "Bundled into the startup RequestMultiplePermissions launch; no separate rationale UI exists.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:12",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:12-14; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:453-457; app/src/main/AndroidManifest.xml:15",
+      "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:12",
+      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:12-14; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:453-457; app/src/main/AndroidManifest.xml:15",
       "dataRefAlso": "Manifest.permission.POST_NOTIFICATIONS",
       "area": "notifications-onboarding-screening"
     },
@@ -1520,10 +1520,10 @@
       "actions": [
         "grant / deny (system dialog)"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
+      "codeRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23",
       "dataSource": "MainPermissionDecisions + DefaultDialerHelper.isDefaultDialer",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1531,8 +1531,8 @@
         "parityNote": "same"
       },
       "conditions": "Launched from the defaultDialerLauncher result callback (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:368-386) only when the role is held and permissions are missing.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23-35; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:368-386; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:28-34; app/src/main/AndroidManifest.xml:23-24",
+      "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23",
+      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23-35; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:368-386; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:28-34; app/src/main/AndroidManifest.xml:23-24",
       "dataRefAlso": "isDefaultDialer, granted READ_CALL_LOG/WRITE_CALL_LOG",
       "area": "notifications-onboarding-screening"
     },
@@ -1555,7 +1555,7 @@
         "grant -> place the pending video call",
         "deny -> pending action cleared"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:431",
       "dataSource": "MainPermissionDecisions.needsCameraPermissionForCall",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:431",
@@ -1566,8 +1566,8 @@
         "parityNote": "same"
       },
       "conditions": "Requested from placeCallAndCloseDialpad before the call is placed (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:417-439,406-414).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:48",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:48-49; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:407-439; app/src/main/AndroidManifest.xml:10",
+      "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:48",
+      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:48-49; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:407-439; app/src/main/AndroidManifest.xml:10",
       "dataRefAlso": "withVideo, hasCamera (Manifest.permission.CAMERA)",
       "area": "notifications-onboarding-screening"
     },
@@ -1593,10 +1593,10 @@
         "grant / deny / grant subset (system dialog)",
         "result callback -> refreshContactsPermission, hasPhonePermission, simRepository.refreshSims, callLogRepository.refreshAll"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
+      "codeRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6",
       "dataSource": "MainPermissionDecisions + PackageManager.checkSelfPermission",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1604,8 +1604,8 @@
         "parityNote": "same"
       },
       "conditions": "Requested from LaunchedEffect(Unit) in MainActivity (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:453-457) through ActivityResultContracts.RequestMultiplePermissions (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:358-365).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6-21; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:358-365,451-457; app/src/main/AndroidManifest.xml:7-25",
+      "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6",
+      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6-21; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:358-365,451-457; app/src/main/AndroidManifest.xml:7-25",
       "dataRefAlso": "startupPermissions(sdkInt), missingPermissions",
       "area": "notifications-onboarding-screening"
     },
@@ -8597,7 +8597,7 @@
       "codePath": "FloatingActionButton onClick { showNewMessageDialog = true }",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1134",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -8627,7 +8627,7 @@
       "codePath": "FloatingActionButton onClick → applyNav(snapshotNav().openDialpad())",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1150",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -8662,16 +8662,16 @@
       ],
       "actions": [],
       "codePath": "MainIntentRouter.route/routeNullable → toEvent → IncomingIntentEvent → LaunchedEffect applyNav(applyIncomingEvent(event)) (+ markThreadRead)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:74",
+      "codeRef": "ui/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:74",
       "dataSource": "Intent extras EXTRA_OPEN_MESSAGE_THREAD / EXTRA_INITIAL_NUMBER / EXTRA_OPEN_LINE_PICKER and data scheme/schemeSpecificPart",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:27",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:27",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "MainActivity.onCreate/onNewIntent parseIntent",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:42",
+      "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:42",
       "area": "dialer-shell"
     },
     {
@@ -11764,7 +11764,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:170",
       "dataSource": "ContactActionMapping.editAction",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:33",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:33",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -11792,7 +11792,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:227",
       "dataSource": "ContactActionMapping.copyAction",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -11885,7 +11885,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:209",
       "dataSource": "ContactActionMapping.smsAction",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:49",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:49",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -11977,7 +11977,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:117",
       "dataSource": "MainNavigationState.recentsFilter",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -12010,7 +12010,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:122",
       "dataSource": "MainNavigationState.recentsFilter",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -12043,7 +12043,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:149",
       "dataSource": "MainNavigationState.recentsFilter",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -12458,7 +12458,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:78",
       "dataSource": "selectedKeys.size",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:40",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:40",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -12616,7 +12616,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:102",
       "dataSource": "MainNavigationState.recentsFilter",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:39",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:39",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -12678,7 +12678,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:64",
       "dataSource": "MainNavigationState.selectedRecentKeys",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:40",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:40",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",

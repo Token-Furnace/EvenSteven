@@ -27,7 +27,10 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "EvenSteven"
-include(":shell", ":shell-ui", ":shell-settings", ":core-model")
+// :ui owns the reusable main-screen presentation state, events and navigation
+// extracted from :app's ui package (#20); screens that still reach app-only
+// packages stay app-side until those packages move down (see docs/UI-SPLIT.md).
+include(":shell", ":shell-ui", ":shell-settings", ":core-model", ":ui")
 include(":core-routing")
 include(":core-messaging")
 include(":feature-push")

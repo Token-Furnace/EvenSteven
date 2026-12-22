@@ -80,7 +80,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:64",
       "dataSource": "MainNavigationState.selectedRecentKeys",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:40",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:40",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -140,7 +140,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:78",
       "dataSource": "selectedKeys.size",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:40",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:40",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -233,7 +233,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:102",
       "dataSource": "MainNavigationState.recentsFilter",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:39",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:39",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -264,7 +264,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:117",
       "dataSource": "MainNavigationState.recentsFilter",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -296,7 +296,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:122",
       "dataSource": "MainNavigationState.recentsFilter",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -328,7 +328,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:149",
       "dataSource": "MainNavigationState.recentsFilter",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:62",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -1115,7 +1115,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:170",
       "dataSource": "ContactActionMapping.editAction",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:33",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:33",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -1171,7 +1171,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:209",
       "dataSource": "ContactActionMapping.smsAction",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:49",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:49",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -1198,7 +1198,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:227",
       "dataSource": "ContactActionMapping.copyAction",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",

@@ -287,7 +287,7 @@
       "codePath": "FloatingActionButton onClick → applyNav(snapshotNav().openDialpad())",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1150",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -316,7 +316,7 @@
       "codePath": "FloatingActionButton onClick { showNewMessageDialog = true }",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1134",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -709,16 +709,16 @@
       ],
       "actions": [],
       "codePath": "MainIntentRouter.route/routeNullable → toEvent → IncomingIntentEvent → LaunchedEffect applyNav(applyIncomingEvent(event)) (+ markThreadRead)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:74",
+      "codeRef": "ui/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:74",
       "dataSource": "Intent extras EXTRA_OPEN_MESSAGE_THREAD / EXTRA_INITIAL_NUMBER / EXTRA_OPEN_LINE_PICKER and data scheme/schemeSpecificPart",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:27",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:27",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "MainActivity.onCreate/onNewIntent parseIntent",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:42"
+      "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:42"
     },
     {
       "id": "favorite_name_field",

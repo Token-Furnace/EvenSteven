@@ -1,13 +1,13 @@
 package org.evensteven.phone.ui
 
-internal data class IncomingIntentEvent(
+data class IncomingIntentEvent(
     val id: Long = System.nanoTime(),
     val dialNumber: String = "",
     val openLinePicker: Boolean = false,
     val openMessageThreadKey: String = ""
 )
 
-internal data class MainIntentSnapshot(
+data class MainIntentSnapshot(
     val openMessageThreadKey: String? = null,
     val initialNumber: String? = null,
     val openLinePicker: Boolean = false,
@@ -15,7 +15,7 @@ internal data class MainIntentSnapshot(
     val dataSchemeSpecificPart: String? = null
 )
 
-internal sealed interface MainIntentRoute {
+sealed interface MainIntentRoute {
     data object None : MainIntentRoute
 
     data class OpenMessageThread(val key: String) : MainIntentRoute
@@ -23,7 +23,7 @@ internal sealed interface MainIntentRoute {
     data class Dial(val number: String, val openLinePicker: Boolean) : MainIntentRoute
 }
 
-internal object MainIntentRouter {
+object MainIntentRouter {
     fun route(
         snapshot: MainIntentSnapshot,
         decodeTel: (String) -> String
