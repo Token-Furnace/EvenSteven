@@ -20,6 +20,8 @@ import android.telephony.SubscriptionManager
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
+import androidx.annotation.RequiresApi
+import org.evensteven.flightrecorder.FlightCaps
 import java.io.File
 
 /**
@@ -119,14 +121,16 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
         else object : TelephonyCallback(), TelephonyCallback.ServiceStateListener,
             TelephonyCallback.DisplayInfoListener {
             override fun onServiceStateChanged(state: ServiceState) {
-                telephonyDelegate?.onServiceStateChanged(toSummary(state), toRegInfos(state))
+                deliverServiceState(state)
             }
             override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
                 telephonyDelegate?.onDisplayInfoChanged(
                     FlightDisplayInfo(
                         networkType = info.networkType,
                         overrideNetworkType = info.overrideNetworkType,
-                        roaming = info.isRoaming,
+                        // TelephonyDisplayInfo.isRoaming is API 34; below it ServiceState answers.
+                        roaming = if (Build.VERSION.SDK_INT >= 34) info.isRoaming
+                            else lastServiceState?.roaming ?: false,
                     )
                 )
             }
@@ -159,7 +163,7 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
                 try {
                     val fallback = object : android.telephony.PhoneStateListener() {
                         override fun onServiceStateChanged(state: ServiceState) {
-                            telephonyDelegate?.onServiceStateChanged(toSummary(state), toRegInfos(state))
+                            deliverServiceState(state)
                         }
                     }
                     phoneStateFallback = fallback
@@ -176,6 +180,7 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
     @Suppress("DEPRECATION")
     override fun unregisterTelephonyCallback(listener: HooksTelephonyCallback) {
         telephonyDelegate = null
+        lastServiceState = null
         val tm = telephony
         if (Build.VERSION.SDK_INT >= 31) {
             val cb = telephonyListener
@@ -187,6 +192,31 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
         }
     }
 
+    /**
+     * Last ServiceState the platform delivered. It delivers the current one on registration
+     * and every change after that, so the 60 s snapshot reads this copy: polling
+     * TelephonyManager.getServiceState() needs a location permission this app does not hold.
+     */
+    @Volatile private var lastServiceState: ServiceState? = null
+
+    private fun deliverServiceState(state: ServiceState) {
+        val delegate = telephonyDelegate ?: return
+        lastServiceState = state
+        delegate.onServiceStateChanged(toSummary(state), toRegInfos(state))
+    }
+
+    /** isNetworkRegistered is API 34; isRegistered is the same answer on API 30-33. */
+    @RequiresApi(30)
+    @Suppress("DEPRECATION")
+    private fun registeredOf(nri: NetworkRegistrationInfo): Boolean =
+        if (Build.VERSION.SDK_INT >= 34) nri.isNetworkRegistered else nri.isRegistered
+
+    /** isNetworkRoaming is API 34; isRoaming is the same answer on API 30-33. */
+    @RequiresApi(30)
+    @Suppress("DEPRECATION")
+    private fun roamingOf(nri: NetworkRegistrationInfo): Boolean =
+        if (Build.VERSION.SDK_INT >= 34) nri.isNetworkRoaming else nri.isRoaming
+
     private fun toSummary(state: ServiceState?): FlightServiceSummary {
         val s = state ?: return FlightServiceSummary()
         if (Build.VERSION.SDK_INT < 30) {
@@ -196,13 +226,15 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
         val ps = s.getNetworkRegistrationInfoList().firstOrNull { it.domain == NetworkRegistrationInfo.DOMAIN_PS }
         val cs = s.getNetworkRegistrationInfoList().firstOrNull { it.domain == NetworkRegistrationInfo.DOMAIN_CS }
         return FlightServiceSummary(
-            voiceRegistered = cs?.isNetworkRegistered ?: (s.state == ServiceState.STATE_IN_SERVICE),
-            dataRegistered = ps?.isNetworkRegistered,
+            voiceRegistered = cs?.let { registeredOf(it) } ?: (s.state == ServiceState.STATE_IN_SERVICE),
+            dataRegistered = ps?.let { registeredOf(it) },
             rat = ps?.accessNetworkTechnology ?: -1,
             smsAvailable = ps?.availableServices?.contains(NetworkRegistrationInfo.SERVICE_TYPE_SMS) ?: false,
-            roaming = ps?.isNetworkRoaming ?: s.roaming,
+            roaming = ps?.let { roamingOf(it) } ?: s.roaming,
             rejectCause = if (Build.VERSION.SDK_INT >= 35) ps?.rejectCause else null,
-            operatorNumeric = s.operatorNumeric?.takeIf { it.isNotBlank() },
+            // ServiceState.operatorNumeric is blanked without a location permission;
+            // networkOperator is the same MCC+MNC and needs none.
+            operatorNumeric = telephony?.networkOperator?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -212,18 +244,17 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
             FlightRegInfo(
                 domain = nri.domain,
                 transport = nri.transportType,
-                registered = nri.isNetworkRegistered,
+                registered = registeredOf(nri),
                 rat = nri.accessNetworkTechnology,
                 services = nri.availableServices ?: emptyList(),
                 rejectCause = if (Build.VERSION.SDK_INT >= 35) nri.rejectCause else -1,
-                cellIdentity = if (Build.VERSION.SDK_INT >= 30) {
-                    runCatching { nri.cellIdentity?.let(::cellIdentityOf) }.getOrNull()
-                } else null,
+                cellIdentity = runCatching { nri.cellIdentity?.let { cellIdentityOf(it) } }.getOrNull(),
             )
         }
     }
 
     /** Cell identity from ServiceState without any CellInfo request; null when fine location is not granted (spec B.6). */
+    @RequiresApi(30)
     @Suppress("DEPRECATION")
     private fun cellIdentityOf(ci: android.telephony.CellIdentity): FlightCellIdentity {
         val type = ci.javaClass.simpleName
@@ -233,7 +264,7 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
         var tac: Int? = null
         var id: String? = null
         when {
-            Build.VERSION.SDK_INT >= 29 && ci is android.telephony.CellIdentityNr -> {
+            ci is android.telephony.CellIdentityNr -> {
                 mcc = ci.mccString; mnc = ci.mncString; pci = ci.pci; tac = ci.tac
                 id = "nci=${ci.nci}"
             }
@@ -260,8 +291,8 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
         return FlightCellIdentity(type = type, mcc = mcc, mnc = mnc, pci = pci, tac = tac, id = id)
     }
 
-    override fun serviceStateSnapshot(): FlightServiceSummary = toSummary(telephony?.serviceState)
-    override fun regInfoSnapshot(): List<FlightRegInfo> = toRegInfos(telephony?.serviceState)
+    override fun serviceStateSnapshot(): FlightServiceSummary = toSummary(lastServiceState)
+    override fun regInfoSnapshot(): List<FlightRegInfo> = toRegInfos(lastServiceState)
 
     // ------------------------------------------------------------- networks
 
@@ -413,14 +444,24 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
         }
         val def = runCatching { SubscriptionManager.getDefaultDataSubscriptionId() }.getOrDefault(-1)
         if (def < 0) return -1
-        val active = runCatching { subscriptions?.activeSubscriptionInfoList.orEmpty() }.getOrDefault(emptyList())
+        val active = activeSubscriptions()
         return if (active.any { it.subscriptionId == def }) def else -1
     }
 
     override fun activeSubs(): List<FlightSubInfo> =
-        (subscriptions?.activeSubscriptionInfoList ?: emptyList()).map {
-            FlightSubInfo(it.subscriptionId, it.carrierName?.toString())
+        activeSubscriptions().map { FlightSubInfo(it.subscriptionId, it.carrierName?.toString()) }
+
+    /** Empty until the user grants READ_PHONE_STATE, which can also be revoked between check and call. */
+    private fun activeSubscriptions(): List<android.telephony.SubscriptionInfo> {
+        if (context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return emptyList()
+        return try {
+            subscriptions?.activeSubscriptionInfoList ?: emptyList()
+        } catch (e: SecurityException) {
+            emptyList()
         }
+    }
 
     // ------------------------------------------------------------- receivers
 
@@ -553,11 +594,13 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
     // ------------------------------------------------------- process history
 
     override fun exitInfos(): List<FlightExitInfo> {
+        // ApplicationExitInfo is API 30+; older systems keep no exit history.
+        if (Build.VERSION.SDK_INT < 30) return emptyList()
         val am = activity ?: return emptyList()
         val list = runCatching { am.getHistoricalProcessExitReasons(packageName, 0, 0) }
             .getOrDefault(emptyList()) ?: emptyList()
         return list.map { info ->
-            val trace = runCatching { info.traceInputStream?.readBytes() }.getOrNull()
+            val trace = runCatching { info.traceInputStream?.use(::readTrace) }.getOrNull()
             FlightExitInfo(
                 reason = info.reason,
                 description = info.description,
@@ -570,6 +613,18 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
                 traceBytes = trace,
             )
         }
+    }
+
+    /** At most [FlightCaps.Companion.TRACE_MAX_BYTES]: up to 16 traces are held in memory at once. */
+    private fun readTrace(input: java.io.InputStream): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (out.size() < FlightCaps.TRACE_MAX_BYTES) {
+            val n = input.read(buf, 0, minOf(buf.size, FlightCaps.TRACE_MAX_BYTES - out.size()))
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
     }
 
     override fun startInfos(): List<FlightStartInfo> {
@@ -590,5 +645,7 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
     // ---------------------------------------------------------------- utils
 
     private fun defaultSmsPackageChangedAction(): String =
-        "android.provider.Telephony." + "Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED"
+        // Value of Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED (the constant's own
+        // name is not what the platform broadcasts).
+        "android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED"
 }

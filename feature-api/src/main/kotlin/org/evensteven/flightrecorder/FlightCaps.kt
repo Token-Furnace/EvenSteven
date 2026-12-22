@@ -37,5 +37,8 @@ data class FlightCaps(
 
         /** Saved ANR/tombstone traces together hold at most 8 MiB, counted into the total cap. */
         const val TRACES_MAX_BYTES: Long = 8L * 1024 * 1024
+
+        /** One saved trace is cut at 1 MiB, so one large ANR cannot use up memory or push out the others. */
+        const val TRACE_MAX_BYTES: Int = 1024 * 1024
     }
 }
