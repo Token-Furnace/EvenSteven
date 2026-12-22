@@ -16,8 +16,10 @@ import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.ui.messages.AccountOptionUi
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
+import org.evensteven.phone.ui.messages.RegistrationKind
 import org.junit.Rule
 import org.junit.Test
 
@@ -66,6 +68,8 @@ class MessagingUiStateTest {
             NewSipMessageDialog(
                 sipAccounts = emptyList(),
                 sipStatuses = emptyMap(),
+                // With no line at all the dialog shows only a hint, no fields.
+                carrierOptions = listOf(AccountOptionUi("carrier:1", "SIM", RegistrationKind.REGISTERED)),
                 onSend = { _, _, _ -> VoipMessageSendResult.Failed("unused") },
                 onDismiss = {}
             )
