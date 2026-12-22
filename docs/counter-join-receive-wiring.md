@@ -57,7 +57,8 @@ of the stored rows and can be recomputed at any time.
 - A candidate ends with ` ?(n/m)`, 1 <= n <= m <= 20 and m >= 2.
 - Only incoming `SIP_SIMPLE` rows of the same sender, line and m can join, each
   n exactly once, at most 120 s between consecutive pieces.
-- A second piece 1 starts a new set. Any other duplicate closes the set.
+- Pieces join only in the order 1, 2 ... m. Piece 1 always starts a new set. A
+  piece out of order or twice closes the set; its pieces stay separate.
 - A set that never completes stays as separate bubbles with visible counters.
 - The text is not trimmed or normalised.
 
@@ -65,9 +66,10 @@ of the stored rows and can be recomputed at any time.
 
 - The composer trims whitespace at the start and end of a text before it is
   split. Inside the text every character is kept.
-- Pieces carry no message id. If two texts with the same m from one sender both
-  lose pieces within 120 s, the rest can form a wrong set. This follows from
-  the wire format in the spec.
+- Pieces carry no message id. If text A loses its end and the next text B with
+  the same m loses its start, all within 120 s, the start of A can still join
+  the end of B. So can two texts sent at the same time from two devices of one
+  sender. One lost piece alone cannot cause a wrong join.
 - The app takes no wake lock for a running text. If the phone sleeps between
   pieces, the gap can pass 120 s and the receiver then shows separate pieces.
   Not measured.

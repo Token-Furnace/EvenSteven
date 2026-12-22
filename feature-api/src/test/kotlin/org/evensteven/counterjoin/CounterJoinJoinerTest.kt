@@ -31,6 +31,10 @@ class CounterJoinJoinerTest {
     private fun joinedTexts(items: List<JoinItem>): List<String> =
         items.filterIsInstance<JoinItem.Joined>().map { it.set.text }
 
+    /** Every row stays its own bubble, in arrival order: nothing joined, nothing dropped. */
+    private fun assertAllSeparate(rows: List<JoinRow>) =
+        assertEquals(rows.map { JoinItem.Message(it.id) }, joinPresentation(rows))
+
     // ---------- parser / split / suffix ----------
 
     @Test
@@ -109,31 +113,64 @@ class CounterJoinJoinerTest {
     }
 
     @Test
-    fun `out-of-order arrival still joins in n order at piece1 position`() {
-        val rows = listOf(
+    fun `piece 2 before piece 1 stays separate`() = assertAllSeparate(
+        listOf(
             row("2", "world (2/2)", 1000),
             row("1", "hello (1/2)", 2000),
         )
-        val items = joinPresentation(rows)
-        assertEquals(1, items.size)
-        val j = items[0] as JoinItem.Joined
-        assertEquals(listOf("1", "2"), j.set.pieceRowIds)
-        assertEquals("helloworld", j.set.text)
-        assertEquals(2000L, j.set.timestampMs) // piece-1 row timestamp
-    }
+    )
 
     @Test
-    fun `gap within window and out of order joins`() {
-        val rows = listOf(
+    fun `piece 3 before piece 2 stays separate`() = assertAllSeparate(
+        listOf(
             row("1", "a (1/3)", 0),
             row("3", "c (3/3)", 119_000),
             row("2", "b (2/3)", 119_500),
         )
-        val items = joinPresentation(rows)
-        assertEquals(1, items.size)
-        val j = items[0] as JoinItem.Joined
-        assertEquals(listOf("1", "2", "3"), j.set.pieceRowIds)
-        assertEquals("abc", j.set.text)
+    )
+
+    @Test
+    fun `lost piece 1 never lets the next text take over the leftover piece`() = assertAllSeparate(
+        // Review of PR #927: A1 is lost, then text B follows within the window.
+        // Joining B1 with A2 would show a text nobody wrote.
+        listOf(
+            row("A2", "end of A (2/2)", 0),
+            row("B1", "start of B (1/2)", 5_000),
+        )
+    )
+
+    @Test
+    fun `text after a lost piece 1 joins with its own pieces only`() {
+        val items = joinPresentation(
+            listOf(
+                row("A2", "end of A (2/2)", 0),
+                row("B1", "start of B, (1/2)", 5_000),
+                row("B2", "end of B (2/2)", 10_000),
+            )
+        )
+        assertEquals(JoinItem.Message("A2"), items[0])
+        assertEquals(listOf(listOf("B1", "B2")), joinedIds(items))
+        assertEquals(listOf("start of B,end of B"), joinedTexts(items))
+        assertEquals(2, items.size)
+    }
+
+    @Test
+    fun `leftover after a duplicate never joins the next text`() {
+        // Review of PR #927: A2 arrives twice, which closes A; A3 is a leftover.
+        val items = joinPresentation(
+            listOf(
+                row("A1", "a1 (1/3)", 0),
+                row("A2", "a2 (2/3)", 5_000),
+                row("A2dup", "a2 (2/3)", 6_000),
+                row("A3", "a3 (3/3)", 10_000),
+                row("B1", "b1 (1/3)", 15_000),
+                row("B2", "b2 (2/3)", 20_000),
+                row("B3", "b3 (3/3)", 25_000),
+            )
+        )
+        assertEquals(listOf("A1", "A2", "A2dup", "A3").map { JoinItem.Message(it) }, items.take(4))
+        assertEquals(listOf(listOf("B1", "B2", "B3")), joinedIds(items))
+        assertEquals(5, items.size)
     }
 
     @Test
@@ -355,8 +392,8 @@ class CounterJoinJoinerTest {
     fun `expired leftover piece does not swallow the same piece of a new text`() {
         val rows = listOf(
             row("old", "x (2/3)", 0),
-            row("n2", "b (2/3)", 600_000), // new text, arriving 2,1,3
-            row("n1", "a (1/3)", 600_100),
+            row("n2", "b (2/3)", 600_100),
+            row("n1", "a (1/3)", 600_000), // new text; rows are sorted by timestamp
             row("n3", "c (3/3)", 600_200),
         )
         val items = joinPresentation(rows)
@@ -461,19 +498,13 @@ class CounterJoinJoinerTest {
     }
 
     @Test
-    fun `piece 1 late joins with its own timestamp and n order`() {
-        val rows = listOf(
+    fun `piece 1 last stays separate`() = assertAllSeparate(
+        listOf(
             row("2", "two (2/3)", 1000),
             row("3", "three (3/3)", 2000),
             row("1", "one (1/3)", 3000),
         )
-        val items = joinPresentation(rows)
-        assertEquals(1, items.size)
-        val j = items[0] as JoinItem.Joined
-        assertEquals(listOf("1", "2", "3"), j.set.pieceRowIds)
-        assertEquals("onetwothree", j.set.text)
-        assertEquals(3000L, j.set.timestampMs)
-    }
+    )
 
     @Test
     fun `rows list is not mutated and output follows timestamp order`() {
@@ -602,61 +633,15 @@ class CounterJoinJoinerTest {
     }
 
     @Test
-    fun `explicit rules line 14 arrival 2 1 3 joins`() {
-        val rows = listOf(
+    fun `arrival 2 1 3 stays separate`() = assertAllSeparate(
+        // Changed rule: this used to join. A piece 1 cannot be told apart from
+        // the start of the next text, so it always starts a new set.
+        listOf(
             row("2", "b (2/3)", 0),
             row("1", "a (1/3)", 100),
             row("3", "c (3/3)", 200),
         )
-        val items = joinPresentation(rows)
-        assertEquals(1, items.size)
-        val j = items[0] as JoinItem.Joined
-        assertEquals(listOf("1", "2", "3"), j.set.pieceRowIds)
-        assertEquals("abc", j.set.text)
-        assertEquals(100L, j.set.timestampMs)
-    }
-
-    // ==================================================================
-    // Cases ported from repaired-tests-CounterJoinJoinerTest.kt that the
-    // impl suite lacks, under the ADOPTED OUT-OF-ORDER PIN (RULES.md):
-    //   - arrival 2,1,3 JOINS (piece 1 into an open set lacking piece 1 is added)
-    //   - duplicate piece 1 while the open set already contains piece 1 closes
-    //     that set unjoined and starts a new set at piece 1
-    // The old pin (2,1,3 does NOT join / rule 2a strict) is NOT carried.
-    // ==================================================================
-
-    @Test
-    fun `adopted pin arrival 2 1 3 joins bodies in order at piece 1`() {
-        // piece 2 arrives first (seeds), then piece 1 arrives into an open set
-        // that LACKS piece 1 -> added (out-of-order pin), then piece 3 completes.
-        val rows = listOf(
-            row("2", "b (2/3)", 0),
-            row("1", "a (1/3)", 100),
-            row("3", "c (3/3)", 200),
-        )
-        val items = joinPresentation(rows)
-        assertEquals(1, items.size)
-        val j = items[0] as JoinItem.Joined
-        assertEquals(listOf("1", "2", "3"), j.set.pieceRowIds)
-        assertEquals("abc", j.set.text)
-        assertEquals(100L, j.set.timestampMs) // piece 1's timestamp
-    }
-
-    @Test
-    fun `adopted pin arrival 1 3 2 also joins bodies in order`() {
-        // both out-of-order directions join under the adopted pin.
-        val rows = listOf(
-            row("1", "a (1/3)", 100),
-            row("3", "c (3/3)", 200),
-            row("2", "b (2/3)", 300),
-        )
-        val items = joinPresentation(rows)
-        assertEquals(1, items.size)
-        val j = items[0] as JoinItem.Joined
-        assertEquals(listOf("1", "2", "3"), j.set.pieceRowIds)
-        assertEquals("abc", j.set.text)
-        assertEquals(100L, j.set.timestampMs)
-    }
+    )
 
     @Test
     fun `duplicate piece 1 while open closes unjoined and reseeds at piece 1`() {
@@ -783,15 +768,19 @@ class CounterJoinJoinerTest {
     // ==================================================================
 
     @Test
-    fun `every permutation of 1 to m joins in n order with exact text`() {
+    fun `only the arrival order 1 to m joins`() {
         val rng = Random(747)
         for (m in 2..20) {
             for (trial in 0 until 30) {
                 val payloads = payloadsFor(m, rng)
-                val order = shuffled(m, rng)
+                val order = if (trial == 0) (1..m).toList() else shuffled(m, rng)
                 val bodies = bodies(payloads)
                 val rows = order.mapIndexed { idx, n ->
                     row("p$n", bodies[n - 1], idx.toLong() * 1000L)
+                }
+                if (order != (1..m).toList()) {
+                    assertAllSeparate(rows)
+                    continue
                 }
                 val items = joinPresentation(rows)
                 assertEquals("m=$m trial=$trial order=$order", 1, items.size)

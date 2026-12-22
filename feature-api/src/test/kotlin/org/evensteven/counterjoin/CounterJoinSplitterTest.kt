@@ -200,6 +200,7 @@ class CounterJoinSplitterTest {
 
     private fun suffixCost(n: Int, m: Int, gsm: Boolean): Int {
         // suffix = space + "(" + n + "/" + m + ")" => 1+1+digits(n)+1+digits(m)+1 = 4 + digits(n)+digits(m)
+        if (m == 1) return 0 // a text that fits one SMS is sent without a counter
         val digitsN = n.toString().length
         val digitsM = m.toString().length
         val chars = 1 + 1 + digitsN + 1 + digitsM + 1 // space,(,n,/,m,)
@@ -326,7 +327,7 @@ class CounterJoinSplitterTest {
             assertEquals("single extension char '$ch' should be 1 piece", 1, r.pieces.size)
             val p = r.pieces[0]
             assertTrue("payload must be the char", p.payload == ch)
-            // payload septets = 2, suffix for (1/1) is 6 chars = 6 septets -> total 8
+            // payload septets = 2, no counter for a single piece
             val septets = Gsm7.septets(p.payload)
             assertEquals("extension char '$ch' must cost 2 septets", 2, septets)
             assertFitsBudget(p)
@@ -335,20 +336,19 @@ class CounterJoinSplitterTest {
 
     @Test
     fun gsm7ExtensionChar_exactFit_160Budget() {
-        // suffix for (1/1) = 6 septets. So payload budget = 154 septets.
-        // Use 152 'a' (152) + 1 extension char (2) = 154 septets payload. Total 160. Fits exactly.
-        val payload = "a".repeat(152) + "^"
+        // No counter for a single piece: 158 'a' + 1 extension char (2) = 160 septets.
+        val payload = "a".repeat(158) + "^"
         val r = ok(payload)
         assertEquals(1, r.pieces.size)
         assertEquals(payload, r.pieces[0].payload)
-        assertEquals(154, Gsm7.septets(payload))
+        assertEquals(160, Gsm7.septets(payload))
         assertRoundTripByteIdentical(payload)
     }
 
     @Test
     fun gsm7ExtensionChar_oneOver_160Budget_splits() {
-        // 153 'a' + 1 extension char '^' = 155 septets payload + 6 suffix = 161 -> must split
-        val payload = "a".repeat(153) + "^"
+        // 159 'a' + 1 extension char '^' = 161 septets -> must split
+        val payload = "a".repeat(159) + "^"
         val r = ok(payload)
         assertTrue("one-over must split into >=2 pieces", r.pieces.size >= 2)
         assertRoundTripByteIdentical(payload)
@@ -364,18 +364,17 @@ class CounterJoinSplitterTest {
         assertEquals(9, ext9.length)
         val p152 = "a".repeat(134) + ext9 // 134 + 18 = 152 septets
         assertEquals(152, Gsm7.septets(p152))
-        // need 154 for exact fit with (1/1)
-        val p154 = "aa" + p152 // 2 + 152 = 154
-        assertEquals(154, Gsm7.septets(p154))
-        val r = ok(p154)
+        val p160 = "a".repeat(8) + p152 // 8 + 152 = 160
+        assertEquals(160, Gsm7.septets(p160))
+        val r = ok(p160)
         assertEquals("exact fit should be 1 piece", 1, r.pieces.size)
-        assertRoundTripByteIdentical(p154)
+        assertRoundTripByteIdentical(p160)
 
-        val p155 = "a" + p154 // 155 septets payload => 161 total
-        assertEquals(155, Gsm7.septets(p155))
-        val r2 = ok(p155)
+        val p161 = "a" + p160
+        assertEquals(161, Gsm7.septets(p161))
+        val r2 = ok(p161)
         assertTrue("one-over should split", r2.pieces.size >= 2)
-        assertRoundTripByteIdentical(p155)
+        assertRoundTripByteIdentical(p161)
     }
 
     // ---------------------------------------------------------------
@@ -394,11 +393,10 @@ class CounterJoinSplitterTest {
 
     @Test
     fun ucs2_exactFit_70Units() {
-        // suffix (1/1) = 6 UTF-16 units. payload budget = 64 units.
-        // Use 63 ASCII 'a' (63 units) + 1 non-GSM char 'А' (U+0410, 1 UTF-16 unit, non-GSM) = 64 units
-        val payload = "a".repeat(63) + "А"
+        // 69 ASCII + 1 non-GSM char 'А' (U+0410, 1 UTF-16 unit) = 70 units, no counter
+        val payload = "a".repeat(69) + "А"
         assertFalse(Gsm7.isGsm7Encodable(payload))
-        assertEquals(64, Utf16.units(payload))
+        assertEquals(70, Utf16.units(payload))
         val r = ok(payload)
         assertEquals(1, r.pieces.size)
         assertRoundTripByteIdentical(payload)
@@ -406,10 +404,10 @@ class CounterJoinSplitterTest {
 
     @Test
     fun ucs2_oneOver_70Units_splits() {
-        // 64 ASCII + 1 non-GSM 'А' = 65 units payload + 6 suffix = 71 -> split
-        val payload = "a".repeat(64) + "А"
+        // 70 ASCII + 1 non-GSM 'А' = 71 units -> split
+        val payload = "a".repeat(70) + "А"
         assertFalse(Gsm7.isGsm7Encodable(payload))
-        assertEquals(65, Utf16.units(payload))
+        assertEquals(71, Utf16.units(payload))
         val r = ok(payload)
         assertTrue(r.pieces.size >= 2)
         assertRoundTripByteIdentical(payload)
@@ -418,13 +416,13 @@ class CounterJoinSplitterTest {
     @Test
     fun ucs2_cyrillic_exactAndOneOver() {
         // Cyrillic 'А' (U+0410) is non-GSM, 1 UTF-16 unit.
-        val exact = "А".repeat(64) // 64 units, +6 suffix = 70
-        assertEquals(64, Utf16.units(exact))
+        val exact = "А".repeat(70)
+        assertEquals(70, Utf16.units(exact))
         val r1 = ok(exact)
         assertEquals(1, r1.pieces.size)
         assertRoundTripByteIdentical(exact)
 
-        val over = "А".repeat(65) // 65 + 6 = 71
+        val over = "А".repeat(71)
         val r2 = ok(over)
         assertTrue(r2.pieces.size >= 2)
         assertRoundTripByteIdentical(over)
@@ -453,9 +451,9 @@ class CounterJoinSplitterTest {
 
     @Test
     fun emoji_exactFit_ucs2_boundary() {
-        // 62 ASCII + 😀 (2 units) = 64 units payload, +6 suffix = 70 exact fit
-        val payload = "a".repeat(62) + "😀"
-        assertEquals(64, Utf16.units(payload))
+        // 68 ASCII + 😀 (2 units) = 70 units, exact fit
+        val payload = "a".repeat(68) + "😀"
+        assertEquals(70, Utf16.units(payload))
         val r = ok(payload)
         assertEquals(1, r.pieces.size)
         assertRoundTripByteIdentical(payload)
@@ -463,9 +461,9 @@ class CounterJoinSplitterTest {
 
     @Test
     fun emoji_oneOver_ucs2_boundary_forcesSplit() {
-        // 63 ASCII + 😀 (2 units) = 65 units payload, +6 = 71 one over
-        val payload = "a".repeat(63) + "😀"
-        assertEquals(65, Utf16.units(payload))
+        // 69 ASCII + 😀 (2 units) = 71 units, one over
+        val payload = "a".repeat(69) + "😀"
+        assertEquals(71, Utf16.units(payload))
         val r = ok(payload)
         assertTrue(r.pieces.size >= 2)
         for (p in r.pieces) assertNoBrokenSurrogate(p.payload, "emoji boundary")
@@ -484,8 +482,8 @@ class CounterJoinSplitterTest {
         // Force a split near the combining sequence
         // UCS-2 mode (has combining mark? U+0301 is non-GSM -> UCS-2)
         assertFalse(Gsm7.isGsm7Encodable(combining))
-        // prefix of 63 'a' + combining (2 units) = 65 units -> would be one over for single piece
-        val text = "a".repeat(63) + combining + "bbb"
+        // 69 'a' + combining (2 units) = 71 units -> one over for a single piece
+        val text = "a".repeat(69) + combining + "bbb"
         val r = ok(text)
         assertTrue(r.pieces.size >= 2)
         // The combining mark must not be separated from base
@@ -507,9 +505,9 @@ class CounterJoinSplitterTest {
 
     @Test
     fun combiningMark_exactFit_keepsClusterTogether() {
-        // 62 'a' + é (2 units) = 64 units, exact fit for (1/1)
-        val payload = "a".repeat(62) + "e\u0301"
-        assertEquals(64, Utf16.units(payload))
+        // 68 'a' + é (2 units) = 70 units, exact fit
+        val payload = "a".repeat(68) + "e\u0301"
+        assertEquals(70, Utf16.units(payload))
         val r = ok(payload)
         assertEquals(1, r.pieces.size)
         assertEquals(payload, r.pieces[0].payload)
@@ -557,8 +555,8 @@ class CounterJoinSplitterTest {
 
     @Test
     fun gsm_exactlyAtLimit_singlePiece() {
-        // (1/1) suffix = 6 septets. 154 payload septets => total 160.
-        val text = makeGsmText(154)
+        // A single piece has no counter: all 160 septets are text.
+        val text = makeGsmText(160)
         val r = ok(text)
         assertEquals(1, r.pieces.size)
         assertEquals(160, Gsm7.septets(text)!! + suffixCost(1, 1, true))
@@ -567,8 +565,8 @@ class CounterJoinSplitterTest {
 
     @Test
     fun gsm_oneOverLimit_splitsToTwo() {
-        // 155 payload septets + 6 = 161 > 160 => must split
-        val text = makeGsmText(155)
+        // 161 > 160 => must split
+        val text = makeGsmText(161)
         val r = ok(text)
         assertTrue("one over limit must split", r.pieces.size >= 2)
         assertRoundTripByteIdentical(text)
@@ -865,8 +863,8 @@ class CounterJoinSplitterTest {
 
     @Test
     fun ucs2_exactlyAtLimit_singlePiece() {
-        val payload = "a".repeat(63) + "А" // 64 units + 6 suffix = 70
-        assertEquals(64, Utf16.units(payload))
+        val payload = "a".repeat(69) + "А" // 70 units
+        assertEquals(70, Utf16.units(payload))
         val r = ok(payload)
         assertEquals(1, r.pieces.size)
         assertRoundTripByteIdentical(payload)
@@ -874,7 +872,7 @@ class CounterJoinSplitterTest {
 
     @Test
     fun ucs2_oneOverLimit_splits() {
-        val payload = "a".repeat(64) + "А" // 65 + 6 = 71
+        val payload = "a".repeat(70) + "А" // 71 units
         val r = ok(payload)
         assertTrue(r.pieces.size >= 2)
         assertRoundTripByteIdentical(payload)

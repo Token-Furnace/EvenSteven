@@ -15,8 +15,8 @@ package org.evensteven.counterjoin
  *    suffix; any other whitespace before the counter is payload).
  *  - [joinPresentation] processes incoming rows in stable ascending `timestampMs`
  *    order (ties keep input order), keyed by (sender, line, m).
- *  - A set completes when pieces 1..m are present exactly once and every
- *    consecutive arrival is within 120000 ms.  It then becomes one [JoinItem.Joined]
+ *  - A set completes when pieces 1..m arrive in order, exactly once each, and
+ *    every consecutive arrival is within 120000 ms.  It then becomes one [JoinItem.Joined]
  *    at the piece-1 row's position, with byte-identical text = concatenation of
  *    the piece payloads in n order and the piece-1 timestamp.
  *  - Incomplete sets never join; their pieces stay individual, counters visible.
@@ -135,14 +135,16 @@ private const val JOIN_WINDOW_MS = 120_000L
  * Incoming rows are processed in stable ascending `timestampMs` order (ties keep
  * input order); non-candidate rows and rows with [JoinRow.incoming] == false
  * never open or join a set and stay individual [JoinItem.Message]s.  For each
- * (sender, line, m) key, pieces are accumulated.  A piece 1 arriving while the
- * open set already contains piece 1 closes that set unjoined and starts a new
- * one (duplicate 1 / second set); a piece 1 arriving into an open set that
- * lacks piece 1 is added to that set so an out-of-order 2,1,3 still joins
- * (spec lines 15-16).  A duplicate n > 1 closes the open set unjoined (and the
- * duplicate row stays individual, without seeding a new set), and a gap greater
- * than 120000 ms between consecutive arrivals closes the open set unjoined
- * before the new arrival starts a fresh set.
+ * (sender, line, m) key, at most one
+ * set is open.  Rules (#747: "Join ONLY ... pieces 1..m exactly once each", "Never guess"):
+ *  - Piece 1 always starts a new set; a set that was still open stays unjoined.
+ *  - Every other piece joins only as the direct successor of the last piece, at
+ *    most 120000 ms after it. Anything else (out of order, duplicate, late, or
+ *    no open set) closes the open set, and all its pieces stay individual.
+ *
+ * The wire format has no message id, so a piece that arrives out of order can
+ * just as well belong to another text. Showing pieces separately is safe;
+ * joining the wrong ones would show a text nobody wrote.
  *
  * When a set holds exactly pieces 1..m once, it is removed from the open sets
  * and emitted later as one [JoinItem.Joined] placed at the piece-1 row's
@@ -163,63 +165,31 @@ fun joinPresentation(rows: List<JoinRow>): List<JoinItem> {
         if (!row.incoming) continue
 
         val parsed = parseCounter(row.body) ?: continue
-        val key = SetKey(row.sender, row.line, parsed.counter.m)
-        val current = open[key]
+        val (n, m) = parsed.counter
+        val key = SetKey(row.sender, row.line, m)
+        val piece = JoinPiece(row, parsed.payload)
 
-        if (current == null) {
-            // Seed a new set with this piece (out-of-order first piece is fine).
-            open[key] = OpenSet(
-                pieces = linkedMapOf(parsed.counter.n to JoinPiece(row, parsed.payload)),
-                lastArrivalMs = row.timestampMs,
-            )
+        if (n == 1) {
+            open[key] = OpenSet(linkedMapOf(1 to piece), row.timestampMs)
             continue
         }
 
-        // Expiry first: a stale leftover must not swallow piece n of a new text.
-        if (row.timestampMs - current.lastArrivalMs > JOIN_WINDOW_MS) {
-            // Window violated between consecutive arrivals: close unjoined,
-            // then treat this arrival as a first piece of a new set.
-            open[key] = OpenSet(
-                pieces = linkedMapOf(parsed.counter.n to JoinPiece(row, parsed.payload)),
-                lastArrivalMs = row.timestampMs,
-            )
+        val current = open[key] ?: continue
+        val isNext = n == current.pieces.size + 1
+        if (!isNext || row.timestampMs - current.lastArrivalMs > JOIN_WINDOW_MS) {
+            open.remove(key)
             continue
         }
 
-        if (current.pieces.containsKey(parsed.counter.n)) {
-            if (parsed.counter.n == 1) {
-                // Piece 1 while the open set already has piece 1: this is a
-                // duplicate 1 / a second set starting at piece 1.  Close the
-                // open set unjoined and seed a new one with this row.
-                //
-                // NOTE: RULES line 14 says "arrival 2,1,3 joins", so a piece 1
-                // arriving into an open set that does NOT yet contain piece 1 is
-                // the missing piece of that same set (out-of-order join per
-                // spec line 15/16), not a new set.  Only when piece 1 is already
-                // present is the open set closed and replaced.
-                open[key] = OpenSet(
-                    pieces = linkedMapOf(1 to JoinPiece(row, parsed.payload)),
-                    lastArrivalMs = row.timestampMs,
-                )
-            } else {
-                // Duplicate n (n > 1): close the open set unjoined; this row
-                // stays an individual bubble and does not seed a new set.
-                open.remove(key)
-            }
-            continue
-        }
-
-        current.pieces[parsed.counter.n] = JoinPiece(row, parsed.payload)
+        current.pieces[n] = piece
         current.lastArrivalMs = row.timestampMs
 
-        val m = parsed.counter.m
-        if (current.pieces.size == m && (1..m).all { current.pieces.containsKey(it) }) {
+        if (n == m) {
             val ids = ArrayList<String>(m)
             val text = StringBuilder()
-            for (n in 1..m) {
-                val piece = current.pieces[n]!!
-                ids.add(piece.row.id)
-                text.append(piece.payload)
+            for (part in current.pieces.values) {
+                ids.add(part.row.id)
+                text.append(part.payload)
             }
             completed.add(
                 JoinedSet(

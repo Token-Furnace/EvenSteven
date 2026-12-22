@@ -171,7 +171,7 @@ class RoundTripTest {
     }
 
     private fun assertBodyFits(p: Piece, m: Int) {
-        val suffixCost = 4 + digitCount(p.n) + digitCount(m) // ' ' + '(' + ')' + '/' + digits
+        val suffixCost = if (m == 1) 0 else 4 + digitCount(p.n) + digitCount(m) // ' ' + '(' + ')' + '/' + digits
         val fits = if (Gsm7.isGsm7Encodable(p.payload)) {
             val septets = Gsm7.septets(p.payload) ?: error("I2: Gsm7.septets returned null for GSM-7-encodable payload")
             septets + suffixCost <= 160 // GSM-7 budget
@@ -224,7 +224,7 @@ class RoundTripTest {
             val span = text.substring(start, end)
             bounds.forEachIndexed { idx, (s, p) ->
                 if (p > start && p < end) { // cut inside this span
-                    val suffix = 4 + (idx + 1).toString().length + m.toString().length
+                    val suffix = if (m == 1) 0 else 4 + (idx + 1).toString().length + m.toString().length
                     val em = eMaxApprox(s, suffix)
                     val fitsPiece = start >= s && end <= em
                     assertFalse(
@@ -292,14 +292,14 @@ class RoundTripTest {
     }
 
     @Test fun roundTripExactFit160SeptetsM1() {
-        // 154 GSM septets of payload + " (1/1)" (6 septets) = 160 exactly, m = 1
-        val text = "A".repeat(154)
+        // 160 GSM septets, m = 1, no counter
+        val text = "A".repeat(160)
         checkRoundTrip(text)
     }
 
     @Test fun roundTripOneOver160ForcesM2() {
-        // 155 + 6 = 161 > 160: one over the GSM limit forces m = 2
-        val text = "A".repeat(155)
+        // 161 > 160: one over the GSM limit forces m = 2
+        val text = "A".repeat(161)
         checkRoundTrip(text)
     }
 
@@ -445,7 +445,7 @@ private fun wsRunOverCapacity(text: String, cut: Int, piece: Piece): Boolean {
     if (e <= s) return false
     val runText = text.substring(s, e)
     val budget = if (Gsm7.isGsm7Encodable(runText)) 160 else 70
-    val suffixChars = 4 + piece.n.toString().length + piece.m.toString().length
+    val suffixChars = if (piece.m == 1) 0 else 4 + piece.n.toString().length + piece.m.toString().length
     val capacity = budget - suffixChars
     val units = Gsm7.septets(runText) ?: Utf16.units(runText)
     return units > capacity

@@ -15,6 +15,7 @@ data class Piece(val payload: String, val n: Int, val m: Int) {
     /**
      * On-the-wire piece body: payload + " " + counter.
      * Exactly one U+0020 separates payload and counter (spec lines 9, 26-28).
+     * For m = 1 the caller sends the text itself, without this counter.
      */
     val body: String get() = payload + " " + counter
 }
@@ -47,7 +48,7 @@ sealed interface SplitResult {
  *   of its payload is GSM-7 encodable (counter is ASCII, always GSM-7). GSM mode budget
  *   is 160 septets total for payload+counter; UCS-2 mode budget is 70 UTF-16 code units
  *   total for payload+counter.
- * - suffixCost(n,m) = 4 + digits(n) + digits(m) (space + '(' + '/' + ')' + digits),
+ * - suffixCost(n,1) = 0 (no counter is sent); otherwise 4 + digits(n) + digits(m) (space + '(' + '/' + ')' + digits),
  *   counted in septets for GSM mode / UTF-16 units for UCS-2 mode (spec line 13).
  * - Cuts prefer whitespace-run ends inside last-20-units window scanning downward from
  *   the max fitting end; never split inside a URL that fits whole in the piece; fallback
@@ -450,13 +451,14 @@ class CounterJoinSplitter {
     // ---------------------------------------------------------------------
 
     /**
-     * suffixCost(n,m) = 4 + digits(n) + digits(m).
+     * suffixCost(n,m) = 4 + digits(n) + digits(m); 0 for m = 1, because a text
+     * that fits one SMS is sent without a counter.
      *
      * Components: space (1) + '(' (1) + digits(n) + '/' (1) + digits(m) + ')' (1) = 4 + digits.
      * Counted in septets for GSM mode / UTF-16 code units for UCS-2 mode (ASCII chars are
      * 1 in both). Spec line 13.
      */
-    private fun suffixCost(n: Int, m: Int): Int = 4 + digits(n) + digits(m)
+    private fun suffixCost(n: Int, m: Int): Int = if (m == 1) 0 else 4 + digits(n) + digits(m)
 
     private fun digits(x: Int): Int {
         require(x >= 0) { "digits of negative not supported: $x" }
