@@ -12,7 +12,7 @@ import org.evensteven.phone.ui.seam.notificationTarget
 // older call can never act on the current one.
 internal fun sipActionUri(id: String): String = "evensteven:sip/$id"
 
-internal fun Intent.notificationTarget(): NotificationTarget? = notificationTarget(
+fun Intent.notificationTarget(): NotificationTarget? = notificationTarget(
     getStringExtra(CallActionReceiver.EXTRA_CALL_ID),
     getStringExtra(CallActionReceiver.EXTRA_TRANSPORT),
     dataString,
