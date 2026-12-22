@@ -33,6 +33,22 @@ class CarrierTextSendTest {
     )
 
     @Test
+    fun `a retried text whose new row reuses the old id can be retried again`() {
+        val claims = CarrierRetryClaims()
+        val failedRows = mutableSetOf<Long>()
+        // Like Android's sms table: the next id is the highest one present plus one.
+        fun sendAndFail(): Long = ((failedRows.maxOrNull() ?: 0L) + 1).also { failedRows += it; claims.rowInserted(it) }
+        fun retry(id: Long): Boolean = claims.take(id).also { if (it) failedRows -= id }
+
+        val first = sendAndFail()
+        assertTrue(retry(first))
+        assertFalse("a double press sends once", retry(first))
+        val second = sendAndFail()
+        assertEquals(first, second)
+        assertTrue("the second Retry must not silently do nothing", retry(second))
+    }
+
+    @Test
     fun `nothing is reported before the radio has answered`() {
         var work: (() -> Unit)? = null
         sendCarrierText({ work = it }, { it() }, { it.reason }, { notices += it }, { results += it; true }) {

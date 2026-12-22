@@ -73,7 +73,7 @@ class ProviderMessageServiceFailureSurfaceTest {
     @Test
     fun vanishedPortFinalizesQueuedMessage() {
         val window = deliverWindow()
-        val portLookup = window.indexOf("portOf(message.accountId)")
+        val portLookup = window.indexOf("cachedPortOf(message.accountId)")
         assertTrue("deliver(): port lookup missing", portLookup >= 0)
         val afterLookup = window.substring(portLookup)
         assertTrue(

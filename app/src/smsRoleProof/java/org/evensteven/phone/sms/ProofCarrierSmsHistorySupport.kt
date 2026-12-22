@@ -140,7 +140,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         inFlight.add(rowId)
         // The provider reuses the id of a deleted newest row: what was recorded
         // for that older text must not speak for this one.
-        takenForRetry.remove(rowId)
+        takenForRetry.rowInserted(rowId)
         val reports = SmsReports.of(context)
         reports.forget(rowId)
         cache = null; blockedCache = null
@@ -184,7 +184,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                     it.getInt(1) != ERROR_UNCONFIRMED
             }
         }.getOrNull() ?: false
-        val removed = retryable && takenForRetry.add(id)
+        val removed = retryable && takenForRetry.take(id)
         if (removed) {
             SmsReports.of(context).forget(id)
             runCatching { context.contentResolver.delete(uri, null, null) }
@@ -512,7 +512,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
 
         // Fair lock: queued sends leave in the order they were requested.
         val sendLock = java.util.concurrent.locks.ReentrantLock(true)
-        val takenForRetry: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        val takenForRetry = CarrierRetryClaims()
         val inFlight: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         val outboxChecked = java.util.concurrent.atomic.AtomicBoolean(false)
     }

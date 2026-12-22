@@ -289,6 +289,16 @@
     <string name="messages_to_hint">כתובת SIP URI או מספר (למשל sip:100@pbx.local)</string>
     <string name="messages_input_hint">הודעה</string>
     <string name="messages_send">שלח</string>
+    <string name="messages_composer_characters">תווים: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">תווים: %1$d, הודעות SMS: %2$d</item>
+        <item quantity="two">תווים: %1$d, הודעות SMS: %2$d</item>
+        <item quantity="other">תווים: %1$d, הודעות SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">תווים מיוחדים: 70 לכל SMS</string>
+    <string name="messages_composer_bytes">%1$d מתוך %2$d בייטים</string>
+    <string name="messages_composer_too_long">ארוך מדי עבור קו זה</string>
+    <string name="messages_composer_picture">נשלח כהודעת תמונה אחת</string>
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
     <string name="msg_err_too_large">ארוך או גדול מדי לשליחה בקו הזה</string>

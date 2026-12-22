@@ -277,6 +277,14 @@
     <string name="messages_to_hint">SIP URIまたは番号 (例: sip:100@pbx.local)</string>
     <string name="messages_input_hint">メッセージ</string>
     <string name="messages_send">送信</string>
+    <string name="messages_composer_characters">%1$d文字</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="other">%1$d文字、SMS %2$d通で送信</item>
+    </plurals>
+    <string name="messages_composer_special_characters">特殊文字: SMS 1通あたり70文字</string>
+    <string name="messages_composer_bytes">%1$d / %2$dバイト</string>
+    <string name="messages_composer_too_long">この回線には長すぎます</string>
+    <string name="messages_composer_picture">1通の画像メッセージとして送信</string>
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
     <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
