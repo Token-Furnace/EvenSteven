@@ -30,13 +30,14 @@ class SipAccountsStore private constructor(
     initialState: State,
 ) {
     /** Lifecycle of the encrypted store. */
-    enum class State { OK, QUARANTINED }
+    enum class State { OK, QUARANTINED, UNAVAILABLE }
 
     @Volatile
     var state: State = initialState
         private set
 
-    val isQuarantined: Boolean get() = state == State.QUARANTINED
+    /** True when the stored lines cannot be read or written. */
+    val isQuarantined: Boolean get() = state != State.OK
 
     private val dao: SipAccountsDao? get() = database?.accountsDao()
 
@@ -254,46 +255,32 @@ class SipAccountsStore private constructor(
         /** Opens the store, quarantining (never deleting) on unusable key material. */
         fun open(context: Context): SipAccountsStore {
             val appContext = context.applicationContext
-            val keyManager = try {
-                AccountsKeyManager(appContext)
-            } catch (e: Exception) {
-                Log.w(TAG, "sip_accounts_keystore_unavailable")
-                return SipAccountsStore(appContext, null, null, State.QUARANTINED)
-            }
-            val databaseFile = SipAccountsDatabase.databaseFile(appContext)
-            return try {
-                // A wrapped key without its database means a partial restore
-                // or file loss: never treat that as a healthy empty store.
-                val load = if (keyManager.hasWrappedKey() && !databaseFile.exists()) {
-                    AccountsKeyLoad.Quarantined("wrapped key exists but the database is missing")
-                } else {
-                    keyManager.load(databaseFile.exists())
-                }
-                when (load) {
-                    is AccountsKeyLoad.Ready -> SipAccountsStore(
-                        appContext, keyManager,
-                        SipAccountsDatabase.open(appContext, load.passphrase),
-                        State.OK,
-                    )
+            val result = openAccounts(
+                createKeys = { AccountsKeyManager(appContext) },
+                databaseExists = { SipAccountsDatabase.databaseFile(appContext).exists() },
+                openDatabase = { SipAccountsDatabase.open(appContext, it) },
+            )
+            return when (result) {
+                is AccountsOpenResult.Ready ->
+                    SipAccountsStore(appContext, result.keys, result.database, State.OK)
 
-                    is AccountsKeyLoad.Quarantined -> {
-                        val moved = AccountsQuarantine.setAside(appContext, System.currentTimeMillis())
-                        Log.w(
-                            TAG,
-                            "sip_accounts_quarantined: ${load.reason}; set aside ${moved.size} file(s); " +
-                                "writes refused until resetQuarantined()",
-                        )
-                        SipAccountsStore(appContext, keyManager, null, State.QUARANTINED)
-                    }
+                is AccountsOpenResult.Quarantined -> {
+                    // Marked first: the next launch must not read the moved file as a first run.
+                    result.keys.markOpened()
+                    val moved = AccountsQuarantine.setAside(appContext, System.currentTimeMillis())
+                    Log.w(
+                        TAG,
+                        "sip_accounts_quarantined: ${result.reason}; set aside ${moved.size} file(s); " +
+                            "writes refused until resetQuarantined()",
+                    )
+                    SipAccountsStore(appContext, result.keys, null, State.QUARANTINED)
                 }
-            } catch (e: Exception) {
-                // Keystore/native/open failure: degrade honestly (no DB, no
-                // writes) instead of crashing the app on startup.
-                if (databaseFile.exists()) {
-                    AccountsQuarantine.setAside(appContext, System.currentTimeMillis())
+
+                is AccountsOpenResult.Unavailable -> {
+                    // Possibly temporary: nothing is moved, the next launch tries again.
+                    Log.w(TAG, "sip_accounts_unavailable (${result.cause.javaClass.simpleName}); writes refused")
+                    SipAccountsStore(appContext, null, null, State.UNAVAILABLE)
                 }
-                Log.w(TAG, "sip_accounts_unavailable (${e.javaClass.simpleName}); writes refused")
-                SipAccountsStore(appContext, keyManager, null, State.QUARANTINED)
             }
         }
     }

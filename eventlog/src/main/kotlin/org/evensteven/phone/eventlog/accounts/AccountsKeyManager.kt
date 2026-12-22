@@ -2,12 +2,14 @@ package org.evensteven.phone.eventlog.accounts
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.evensteven.phone.eventlog.EventLogKeyState
 import org.evensteven.phone.eventlog.KeyDecision
 import java.security.KeyStore
 import java.security.SecureRandom
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -45,7 +47,7 @@ sealed interface AccountsKeyLoad {
  * non-exportable, so a restore unwraps nothing and lands in QUARANTINE rather
  * than silently wiping.
  */
-class AccountsKeyManager(context: Context) {
+class AccountsKeyManager(context: Context) : AccountsKeys {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
@@ -58,9 +60,17 @@ class AccountsKeyManager(context: Context) {
     fun hasWrappedKey(): Boolean = prefs.getString(PREF_WRAPPED_KEY, null) != null
 
     /** Loads the passphrase, creating fresh key material only on a true first run. */
-    fun load(databaseExists: Boolean): AccountsKeyLoad {
+    override fun wasOpened(): Boolean = prefs.getBoolean(PREF_DB_OPENED, false)
+
+    override fun markOpened() {
+        if (!wasOpened()) prefs.edit().putBoolean(PREF_DB_OPENED, true).commit()
+    }
+
+    override fun load(databaseExists: Boolean): AccountsKeyLoad {
         val blob = prefs.getString(PREF_WRAPPED_KEY, null)
         val unwrapped = blob?.let(::tryUnwrap)
+        // Never opened and no file: nothing to lose, so an interrupted first run starts again (#947).
+        if (!databaseExists && !wasOpened()) return AccountsKeyLoad.Ready(unwrapped ?: createFreshKey())
         return when (KeyDecision.decide(blob != null, unwrapped != null, databaseExists)) {
             EventLogKeyState.READY -> AccountsKeyLoad.Ready(unwrapped!!)
             EventLogKeyState.FIRST_RUN -> AccountsKeyLoad.Ready(createFreshKey())
@@ -78,7 +88,7 @@ class AccountsKeyManager(context: Context) {
      */
     fun reset(): ByteArray {
         runCatching { keyStore.deleteEntry(KEY_ALIAS) }
-        prefs.edit().remove(PREF_WRAPPED_KEY).apply()
+        prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_DB_OPENED).apply()
         return createFreshKey()
     }
 
@@ -131,7 +141,11 @@ class AccountsKeyManager(context: Context) {
             init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
             doFinal(ciphertext)
         }
-    } catch (e: Exception) {
+    } catch (e: BadPaddingException) {
+        null // wrong or corrupt blob; other Keystore errors propagate as "unavailable"
+    } catch (e: IllegalArgumentException) {
+        null
+    } catch (e: KeyPermanentlyInvalidatedException) {
         null
     }
 
@@ -141,6 +155,7 @@ class AccountsKeyManager(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val PREFS_NAME = "accounts_key_store"
         const val PREF_WRAPPED_KEY = "wrapped_db_key_v1"
+        const val PREF_DB_OPENED = "db_opened_v1"
 
         /** AES-256: the SQLCipher key is 32 random bytes. */
         const val DB_KEY_BYTES = 32

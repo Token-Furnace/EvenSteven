@@ -58,7 +58,7 @@ abstract class SipAccountsDatabase : RoomDatabase() {
             ensureSqlCipherLoaded()
             val file = databaseFile(context)
             file.parentFile?.mkdirs()
-            return Room.databaseBuilder(
+            val database = Room.databaseBuilder(
                 context.applicationContext,
                 SipAccountsDatabase::class.java,
                 file.absolutePath,
@@ -67,6 +67,14 @@ abstract class SipAccountsDatabase : RoomDatabase() {
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .allowMainThreadQueries()
                 .build()
+            // Room opens lazily; open now so a failure is seen here and the file exists (#947).
+            try {
+                database.openHelper.writableDatabase
+            } catch (e: Throwable) {
+                database.close()
+                throw e
+            }
+            return database
         }
     }
 }
