@@ -23,6 +23,8 @@ class FakeFlightPlatform(
     val loopThreadName = "flightrecorder-hooks"
     val loops = mutableListOf<FlightRecorderLoop>()
 
+    /** False: behaves like a release build, which has no SMS state reader. */
+    var smsStateReadable = true
     var roleHeld = false
     var defaultPkg: String? = null
     var imsUpPoll = false
@@ -96,8 +98,8 @@ class FakeFlightPlatform(
     }
     override fun unregisterDefaultSmsPackageReceiver(receiver: HooksBroadcastReceiver) { registry.remove("smsPackageReceiver"); smsPackageReceiverRef = null }
 
-    override fun roleHeldSms(): Boolean = roleHeld
-    override fun defaultSmsPackage(): String? = defaultPkg
+    override fun roleHeldSms(): Boolean? = if (smsStateReadable) roleHeld else null
+    override fun defaultSmsPackage(): FlightSmsPackage? = if (smsStateReadable) FlightSmsPackage(defaultPkg) else null
     override fun defaultSmsSubId(): Int = 1
     override fun activeDataSubId(): Int = 1
     override fun activeSubs(): List<FlightSubInfo> = subs

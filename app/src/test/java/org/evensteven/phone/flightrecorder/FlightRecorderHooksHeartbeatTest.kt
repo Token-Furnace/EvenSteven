@@ -91,6 +91,47 @@ class FlightRecorderHooksHeartbeatTest {
         }
     }
 
+    /** Release builds have no SMS state reader: say "unavailable", never "role not held". */
+    @Test
+    fun unreadableSmsStateIsRecordedAsUnavailable() {
+        val root = File("/var/tmp/opencode/flight-unavailable-${System.nanoTime()}").apply { mkdirs() }
+        val fake = FakeFlightPlatform(root)
+        fake.smsStateReadable = false
+        fake.raw = FlightRawSnapshot.UNAVAILABLE
+        FlightRecorderHooks.testPlatform = fake
+        try {
+            FlightRecorderHooks.start(null)
+            emitMark(fake)
+            FlightRecorderHooks.beat()
+            FlightRecorderHooks.stop()
+            val recs = records(root)
+            val beats = heartbeats(recs)
+            assertTrue("state records written", beats.size >= 2)
+            for (beat in beats) {
+                val f = beat.getJSONObject("f")
+                assertEquals("unavailable", f.get("role_held"))
+                assertEquals("unavailable", f.get("default_sms_package"))
+                assertTrue("raw_rows is not a false zero", f.isNull("raw_rows"))
+                assertEquals("unavailable", f.get("raw_error"))
+            }
+            val codes = recs.map { it.getString("code") }
+            for (code in listOf("ROLE_LOST", "ROLE_HELD", "DEFAULT_SMS_PACKAGE_CHANGED")) {
+                assertFalse("no $code without an answer", codes.contains(code))
+            }
+        } finally {
+            FlightRecorderHooks.stop()
+            FlightRecorderHooks.testPlatform = null
+            FlightRecorderHooks.recording = false
+        }
+    }
+
+    /** The reader is compiled into smsRoleProof builds and into no other build. */
+    @Test
+    fun smsStateReaderExistsOnlyInProofBuilds() {
+        val reader = FlightSmsStateReader.load(javaClass.classLoader)
+        assertEquals(org.evensteven.phone.BuildConfig.SMS_ROLE_PROOF, reader != null)
+    }
+
     @Test
     fun gapMsIsSincePreviousBeatAndStateFieldsTracked() {
         val root = File("/var/tmp/opencode/flight-gap-${System.nanoTime()}").apply { mkdirs() }

@@ -85,11 +85,16 @@ data class FlightStartInfo(
     val timestamps: Map<Int, Long>,
 )
 
+/** [rows] is null when the table was not read; [error] then says why. */
 data class FlightRawSnapshot(
-    val rows: Int,
+    val rows: Int?,
     val oldestAgeMs: Long?,
     val error: String? = null,
-)
+) {
+    companion object {
+        val UNAVAILABLE = FlightRawSnapshot(null, null, FlightSmsStateReader.UNAVAILABLE)
+    }
+}
 
 data class FlightLinkSnapshot(
     val interfaceName: String?,
@@ -168,8 +173,10 @@ interface FlightPlatform {
     fun unregisterDefaultSmsPackageReceiver(receiver: HooksBroadcastReceiver)
 
     // polls
-    fun roleHeldSms(): Boolean
-    fun defaultSmsPackage(): String?
+    /** Null when this build cannot read the SMS role (never reported as "not held"). */
+    fun roleHeldSms(): Boolean?
+    /** Null when this build cannot read it; [FlightSmsPackage.name] null when no default app is set. */
+    fun defaultSmsPackage(): FlightSmsPackage?
     fun defaultSmsSubId(): Int
     fun activeDataSubId(): Int
     fun activeSubs(): List<FlightSubInfo>

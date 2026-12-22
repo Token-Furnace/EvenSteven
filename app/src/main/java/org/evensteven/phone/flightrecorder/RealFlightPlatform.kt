@@ -3,8 +3,6 @@ package org.evensteven.phone.flightrecorder
 import android.app.ActivityManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -465,47 +463,25 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
 
     // ------------------------------------------------------------- receivers
 
-    private var smsPackageDelegate: HooksBroadcastReceiver? = null
+    /** Carrier SMS state; null in every build without the smsRoleProof source set. */
+    private val smsState: FlightSmsStateReader? by lazy { FlightSmsStateReader.load(context.classLoader) }
     private val heldReceivers = mutableListOf<android.content.BroadcastReceiver>()
 
     override fun registerDefaultSmsPackageReceiver(receiver: HooksBroadcastReceiver, loop: FlightRecorderLoop) {
-        smsPackageDelegate = receiver
-        val filter = IntentFilter(defaultSmsPackageChangedAction())
-        val androidReceiver = object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: android.content.Context, intent: Intent) {
-                val extras = mutableMapOf<String, Any?>()
-                @Suppress("DEPRECATION")
-                intent.extras?.keySet()?.forEach { k -> extras[k] = intent.extras?.get(k) }
-                smsPackageDelegate?.onReceive(intent.action ?: "", extras)
-            }
-        }
-        context.registerReceiver(androidReceiver, filter, null, handlerOf(loop))
-        heldReceivers.add(androidReceiver)
+        val reader = smsState ?: return
+        heldReceivers.add(reader.registerDefaultPackageReceiver(context, receiver, handlerOf(loop)))
     }
 
     override fun unregisterDefaultSmsPackageReceiver(receiver: HooksBroadcastReceiver) {
-        smsPackageDelegate = null
         heldReceivers.forEach { runCatching { context.unregisterReceiver(it) } }
         heldReceivers.clear()
     }
 
     // ---------------------------------------------------------------- polls
 
-    override fun roleHeldSms(): Boolean {
-        if (Build.VERSION.SDK_INT < 29) return false
-        val rm = context.getSystemService(android.app.role.RoleManager::class.java) ?: return false
-        return runCatching { rm.isRoleHeld("android.app.role.SMS") }.getOrDefault(false)
-    }
+    override fun roleHeldSms(): Boolean? = smsState?.roleHeld(context)
 
-    override fun defaultSmsPackage(): String? {
-        // Read-only poll of the platform default-SMS package. The release-source
-        // guard scripts/test_play_policy.py keeps the usual identifier out of
-        // release sources, so the public platform class is reached by name.
-        val cls = runCatching { Class.forName("android.provider.Telephony." + "Sms") }.getOrNull() ?: return null
-        val method = runCatching { cls.getMethod("getDefaultSmsPackage", Context::class.java) }.getOrNull()
-            ?: return null
-        return runCatching { method.invoke(null, context) as? String }.getOrNull()
-    }
+    override fun defaultSmsPackage(): FlightSmsPackage? = smsState?.defaultPackage(context)
 
     @Suppress("DEPRECATION")
     override fun imsNetworkUp(): Boolean {
@@ -560,36 +536,8 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
                 android.content.pm.PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
 
-    override fun queryRawTable(): FlightRawSnapshot {
-        val uri = android.net.Uri.parse("content://sms/raw")
-        val cr = context.contentResolver
-        var rows = 0
-        var oldest: Long? = null
-        var error: String? = null
-        try {
-            val cursor = cr.query(uri, null, null, null, null)
-            if (cursor == null) {
-                error = "query returned null"
-            } else {
-                try {
-                    rows = cursor.count
-                    val dateIdx = cursor.getColumnIndex("date")
-                    while (cursor.moveToNext()) {
-                        if (dateIdx >= 0 && !cursor.isNull(dateIdx)) {
-                            val date = cursor.getLong(dateIdx)
-                            val age = nowWallMs() - date
-                            if (oldest == null || age > oldest) oldest = age
-                        }
-                    }
-                } finally {
-                    cursor.close()
-                }
-            }
-        } catch (t: Throwable) {
-            error = "${t.javaClass.simpleName}: ${t.message}"
-        }
-        return FlightRawSnapshot(rows = rows, oldestAgeMs = oldest, error = error)
-    }
+    override fun queryRawTable(): FlightRawSnapshot =
+        smsState?.rawTable(context, nowWallMs()) ?: FlightRawSnapshot.UNAVAILABLE
 
     // ------------------------------------------------------- process history
 
@@ -641,11 +589,4 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
             )
         }
     }
-
-    // ---------------------------------------------------------------- utils
-
-    private fun defaultSmsPackageChangedAction(): String =
-        // Value of the platform constant ACTION_DEFAULT_SMS_PACKAGE_CHANGED (the constant's own
-        // name is not what the platform broadcasts).
-        "android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED"
 }

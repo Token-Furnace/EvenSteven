@@ -155,7 +155,8 @@ object FlightSmsRxRecorder {
 
     fun processImportance(): Int = FlightRecorderHooks.snapshotProcImportance()
 
-    fun roleHeld(context: Context?): Boolean = FlightRecorderHooks.snapshotRoleHeld()
+    fun roleHeld(context: Context?): Any =
+        FlightRecorderHooks.snapshotRoleHeld() ?: org.evensteven.phone.flightrecorder.FlightSmsStateReader.UNAVAILABLE
 
     // ------------------------------------------------------------- PDU fields
 

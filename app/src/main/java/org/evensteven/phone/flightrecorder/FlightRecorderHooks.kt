@@ -154,15 +154,15 @@ object FlightRecorderHooks {
     private val smsPackageReceiver = object : HooksBroadcastReceiver {
         override fun onReceive(action: String, extras: Map<String, Any?>) {
             refreshSnapshot()
-            val pkg = extras["android.telephony.extra.PACKAGE_NAME"] as? String
+            val pkg = stateSnapshot?.defaultSmsPackage
             lastDefaultSmsPackage = pkg
             emit(
                 src = FlightSource.ROLE,
                 code = RoleCode.DEFAULT_SMS_PACKAGE_CHANGED,
                 f = mapOf(
                     "action" to action,
-                    "package" to pkg,
-                    "is_default_sms_app" to extras["android.telephony.extra.IS_DEFAULT_SMS_APP"],
+                    "package" to recorded(pkg),
+                    "is_default_sms_app" to extras[FlightSmsStateReader.KEY_IS_DEFAULT_APP],
                     "extra_names" to extras.keys.toList(),
                 ),
             )
@@ -177,7 +177,7 @@ object FlightRecorderHooks {
     @Volatile private var lastDefaultSmsSub: Int = -2
     @Volatile private var lastActiveDataSub: Int = -2
     @Volatile private var lastRoleHeld: Boolean? = null
-    @Volatile private var lastDefaultSmsPackage: String? = null
+    @Volatile private var lastDefaultSmsPackage: FlightSmsPackage? = null
     @Volatile private var lastRegInfos: List<FlightRegInfo>? = null
     @Volatile private var lastRxMonoMs: Long? = null
     @Volatile private var lastTxOkMonoMs: Long? = null
@@ -199,8 +199,9 @@ object FlightRecorderHooks {
     @Volatile private var stateSnapshot: StateSnapshot? = null
 
     private data class StateSnapshot(
-        val roleHeld: Boolean = false,
-        val defaultSmsPackage: String? = null,
+        /** Null: this build or platform cannot say; recorded as unavailable, not as "not held". */
+        val roleHeld: Boolean? = null,
+        val defaultSmsPackage: FlightSmsPackage? = null,
         val defaultSmsSub: Int = -1,
         val activeDataSub: Int = -1,
         val activeSubs: List<FlightSubInfo> = emptyList(),
@@ -215,7 +216,7 @@ object FlightRecorderHooks {
         val exemptBatteryOpt: Boolean = false,
         val procImportance: Int = -1,
         val airplane: Boolean = false,
-        val raw: FlightRawSnapshot = FlightRawSnapshot(0, null),
+        val raw: FlightRawSnapshot = FlightRawSnapshot.UNAVAILABLE,
         val procStartMonoMs: Long? = null,
         val coldStart: Boolean = false,
         val fineLocation: Boolean = false,
@@ -232,7 +233,7 @@ object FlightRecorderHooks {
     private fun refreshSnapshot() {
         val p = platform ?: return
         val snap = StateSnapshot(
-            roleHeld = poll { p.roleHeldSms() } ?: false,
+            roleHeld = poll { p.roleHeldSms() },
             defaultSmsPackage = poll { p.defaultSmsPackage() },
             defaultSmsSub = poll { p.defaultSmsSubId() } ?: -1,
             activeDataSub = poll { p.activeDataSubId() } ?: -1,
@@ -248,7 +249,7 @@ object FlightRecorderHooks {
             exemptBatteryOpt = poll { p.ignoringBatteryOptimizations() } ?: false,
             procImportance = poll { p.processImportance() } ?: -1,
             airplane = poll { p.airplaneMode() } ?: false,
-            raw = poll { p.queryRawTable() } ?: FlightRawSnapshot(0, null, "poll failed"),
+            raw = poll { p.queryRawTable() } ?: FlightRawSnapshot(null, null, "poll failed"),
             fineLocation = poll { p.fineLocationGranted() } ?: false,
             procStartMonoMs = procStartMonoFrom(p),
             coldStart = coldStartFrom(p),
@@ -355,8 +356,11 @@ object FlightRecorderHooks {
         )
     }
 
-    /** Cached role held. */
-    fun snapshotRoleHeld(): Boolean = stateSnapshot?.roleHeld ?: false
+    /** Cached role held; null when unavailable. */
+    fun snapshotRoleHeld(): Boolean? = stateSnapshot?.roleHeld
+
+    private fun recorded(pkg: FlightSmsPackage?): String? =
+        if (pkg == null) FlightSmsStateReader.UNAVAILABLE else pkg.name
 
     // ------------------------------------------------------------- lifecycle
 
@@ -617,7 +621,7 @@ object FlightRecorderHooks {
 
     // ------------------------------------------------------------- heartbeat
 
-    private fun beat() {
+    internal fun beat() {
         if (!recording) return
         refreshSnapshot()
         rolePollAtHeartbeat()
@@ -631,7 +635,8 @@ object FlightRecorderHooks {
         val p = platform ?: return
         val snap = stateSnapshot ?: return
         val held = snap.roleHeld
-        if (held != lastRoleHeld) {
+        // Unavailable is not a role change: no ROLE_LOST without an actual answer.
+        if (held != null && held != lastRoleHeld) {
             lastRoleHeld = held
             emit(
                 src = FlightSource.ROLE,
@@ -640,12 +645,12 @@ object FlightRecorderHooks {
             )
         }
         val pkg = snap.defaultSmsPackage
-        if (pkg != lastDefaultSmsPackage) {
+        if (pkg != null && pkg != lastDefaultSmsPackage) {
             lastDefaultSmsPackage = pkg
             emit(
                 src = FlightSource.ROLE,
                 code = RoleCode.DEFAULT_SMS_PACKAGE_CHANGED,
-                f = mapOf("package" to pkg, "is_self" to (pkg == p.packageName)),
+                f = mapOf("package" to pkg.name, "is_self" to (pkg.name == p.packageName)),
             )
         }
     }
@@ -674,9 +679,9 @@ object FlightRecorderHooks {
             "rat" to ps.rat,
             "sms_service" to ps.smsAvailable,
             "ims_up" to ims,
-            "role_held" to snap.roleHeld,
+            "role_held" to (snap.roleHeld ?: FlightSmsStateReader.UNAVAILABLE),
             "default_sms_sub" to snap.defaultSmsSub,
-            "default_sms_package" to snap.defaultSmsPackage,
+            "default_sms_package" to recorded(snap.defaultSmsPackage),
             "doze_deep" to snap.dozeDeep,
             "doze_light" to snap.dozeLight,
             "battery_saver" to snap.batterySaver,
