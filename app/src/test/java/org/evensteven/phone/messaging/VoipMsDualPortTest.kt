@@ -5,6 +5,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -234,13 +235,13 @@ class VoipMsDualPortTest {
     }
 
     @Test
-    @Suppress("USELESS_IS_CHECK")
     fun `the composite is not a VoipMsDirectPort so the deliver switch cannot reroute it`() {
         // ProviderMessageService.deliver tests `port is VoipMsDirectPort && body > 160 && pictures.isEmpty()`
         // before handing over to the relay. The composite must not match that type test: its own
         // send() already routes (and a refused direct answer must not be sent again over the relay).
-        assertFalse(port is VoipMsDirectPort)
-        assertTrue("a token-only line is still a direct port", directPort is VoipMsDirectPort)
+        // Class-identity assertions avoid statically-useless `is` checks under warnings-as-errors.
+        assertNotEquals(VoipMsDirectPort::class, port::class)
+        assertEquals(VoipMsDirectPort::class, directPort::class)
     }
 
     @Test
