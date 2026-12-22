@@ -296,7 +296,7 @@ def _check_build(root):
     ):
         if required not in text:
             out.append(f"{BUILD}: missing {required!r}")
-    if 'jvmTarget = "17"' not in text:
+    if "JvmTarget.JVM_17" not in text:
         out.append(f"{BUILD}: must target JVM 17")
     lowered = text.lower()
     for forbidden in ("compose", "com.android.application", "linphone"):
@@ -311,7 +311,11 @@ def _check_build(root):
             f"{BUILD}: project dependencies {project_deps} != [':feature-push']"
         )
     code_deps = _dependencies_block(code)
-    if "testImplementation" in code_deps or "androidTestImplementation" in code_deps:
+    # Test-scoped junit is allowed (it never ships in the AAR/APK); any
+    # other test dependency - project smuggling, other coordinates, or
+    # androidTest scope - still fails the boundary (v1.2.0 J2).
+    test_deps = re.findall(r"testImplementation\s*\(([^)]*)\)", code_deps)
+    if any(d.strip() != "libs.junit" for d in test_deps) or "androidTestImplementation" in code_deps:
         out.append(f"{BUILD}: unexpected test dependency in the adapter module")
     return out
 

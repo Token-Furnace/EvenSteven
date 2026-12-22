@@ -1,0 +1,80 @@
+package org.evensteven.phone.sip.baresip
+
+import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.VoipEngineListener
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Proves the adapter is written against the real EvenSteven interfaces, not
+ * parallel types: exact method sets, no extras, and a real subtype check.
+ */
+class RealInterfaceConformanceTest {
+
+    private val operations = setOf(
+        "getAudioCodecs", "applyAudioCodecPreferences", "sendSipMessage", "syncAccounts",
+        "refreshRegistrations", "onAppForeground", "onNetworkAvailable", "onPushWake",
+        "removeAll", "shutdown", "makeCall", "answer", "setVideoWindows", "setVideoEnabled",
+        "respondToRemoteVideoUpgrade", "switchCamera", "canSwitchCamera", "verifyZrtpSas",
+        "decline", "hangup", "hasCall", "reconcileEnd", "getCallStats", "setMute", "setHold", "canHold", "sendDtmf",
+        "setAudioRoute", "availableRoutes", "availableCaptureRoutes", "currentRoute",
+        "canRecordCall", "startRecording", "stopRecording",
+        "mergeIntoConference", "removeParticipant", "canConference", // #59 capability
+        "isLiveIncomingCall", // #55 live gate
+        "reinviteActiveRelayCalls", "terminateRelayCallsOnFailure", // #52/#53 SOCKS+TURN relay lifecycle
+        "canNativeRelay", // #53 engine-level relay capability
+        "setPcmTapSink", // #834 G1 PCM tap attach/detach
+        "setPcmTapEnabled", // #834 G2 PCM tap engine-level enable
+    )
+
+    private val callbacks = setOf(
+        "onRegistrationChanged", "onIncomingCall", "onCallRinging", "onCallConnected",
+        "onCallEnded", "onRemoteHoldChanged", "onSipLocalHoldChanged", "onCallEncryptionChanged",
+        "onCallVideoStateChanged", "onAudioDevicesChanged", "onAudioRouteReported", "onSipLog",
+        "onSipMessageReceived", "onSipMessageStateChanged",
+        "onIncomingRejected", // #49 visible refusal
+        "onSipVideoUpgradeRejected", // #532 upgrade-rejection surfacing
+        "onSipCameraNotWorking", "onSipVideoDisplayError", // media item (b)
+    )
+
+    private fun names(type: Class<*>): Set<String> {
+        val objectMethods = setOf(
+            "equals", "hashCode", "toString", "getClass", "notify", "notifyAll", "wait",
+        )
+        fun usable(name: String) =
+            name != "<clinit>" && name !in objectMethods && !name.endsWith("\$default")
+        val direct = type.methods
+            .filter { !it.isSynthetic && usable(it.name) }
+            .map { it.name }
+        val defaults = runCatching {
+            Class.forName(type.name + "\$DefaultImpls").methods
+                .filter { !it.isSynthetic && usable(it.name) }
+                .map { it.name }
+        }.getOrDefault(emptyList())
+        return (direct + defaults).toSet()
+    }
+
+    @Test
+    fun adapterImplementsTheRealSipEngine() {
+        assertTrue(SipEngine::class.java.isAssignableFrom(BaresipSipEngine::class.java))
+    }
+
+    @Test
+    fun realEngineSurfaceIsExactlyThe43Operations() {
+        // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
+        // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
+        // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2) = 43.
+        assertEquals(43, operations.size)
+        assertEquals(operations, names(SipEngine::class.java))
+    }
+
+    @Test
+    fun realListenerSurfaceIsExactlyThe18Callbacks() {
+        // 14 original callbacks + onIncomingRejected (#49)
+        // + onSipVideoUpgradeRejected (#532)
+        // + onSipCameraNotWorking/onSipVideoDisplayError (media item b) = 18.
+        assertEquals(18, callbacks.size)
+        assertEquals(callbacks, names(VoipEngineListener::class.java))
+    }
+}

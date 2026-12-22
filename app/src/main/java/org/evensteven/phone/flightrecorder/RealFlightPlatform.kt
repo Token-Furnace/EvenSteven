@@ -64,7 +64,16 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
     private val loops = mutableMapOf<String, HandlerThread>()
 
     override fun createRecorderLoop(name: String): FlightRecorderLoop {
-        val thread = HandlerThread(name).apply { start() }
+        // Framework callbacks and receivers run directly on this looper. Without its own
+        // handler, one unexpected throw there would take the whole app down (and any text
+        // being received with it); here it only ends the recording.
+        val thread = HandlerThread(name).apply {
+            setUncaughtExceptionHandler { _, e ->
+                FlightRecorderHooks.recording = false
+                android.util.Log.w("FlightRecorder", "RECORDER_LOOP_FAILED error=${e.javaClass.simpleName}")
+            }
+            start()
+        }
         loops[name] = thread
         val handler = Handler(thread.looper)
         return object : FlightRecorderLoop {
@@ -193,7 +202,7 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
             smsAvailable = ps?.availableServices?.contains(NetworkRegistrationInfo.SERVICE_TYPE_SMS) ?: false,
             roaming = ps?.isNetworkRoaming ?: s.roaming,
             rejectCause = if (Build.VERSION.SDK_INT >= 35) ps?.rejectCause else null,
-            operatorNumeric = s.operatorNumeric.takeIf { it.isNotBlank() },
+            operatorNumeric = s.operatorNumeric?.takeIf { it.isNotBlank() },
         )
     }
 

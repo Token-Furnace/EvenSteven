@@ -2,6 +2,7 @@ package org.evensteven.phone.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.evensteven.phone.model.AudioOnlyProviderPolicy
 import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
@@ -107,6 +108,7 @@ private fun writeAccount(acc: SipAccount, base: JSONObject? = null): JSONObject 
     put("transport", acc.transport.name)
     put("preset", acc.preset.name)
     put("enabled", acc.enabled)
+    put("videoEnabled", acc.videoEnabled)
     put("useEmbeddedTailscale", acc.useEmbeddedTailscale)
     put("mediaEncryption", acc.mediaEncryption.name)
     put("mediaEncryptionMandatory", acc.mediaEncryptionMandatory)
@@ -169,9 +171,22 @@ private fun readAccount(obj: JSONObject): SipAccount {
     val turnRelayTransport = if (obj.has("turnRelayTransport")) {
         TurnRelayTransport.entries.singleOrNull { it.name == obj.opt("turnRelayTransport") }
     } else TurnRelayTransport.TLS
+    val domain = obj.getString("domain")
+    // #750 Part B: explicit "videoEnabled" wins (a non-Boolean value takes
+    // the same policy-review path as other explicit unknowns: never
+    // silently opt in). A MISSING key is a legacy row: default on read via
+    // the single audio-only classifier -- voip.ms -> false, every other or
+    // blank/unknown domain -> true (keep today's "Video enabled" behavior).
+    // No one-time migration pass or marker: untouched rows stay unrewritten,
+    // and the first explicit write saves the key so it can never flip back.
+    val videoEnabled = if (obj.has("videoEnabled")) {
+        obj.opt("videoEnabled") as? Boolean
+    } else {
+        !AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)
+    }
     val review = transport == null || media == null || mandatory == null || signalingProxyType == null ||
         signalingProxyTls == null || mediaRelayPolicy == null || turnRelayTransport == null ||
-        (mandatory && media == SipMediaEncryption.NONE)
+        videoEnabled == null || (mandatory && media == SipMediaEncryption.NONE)
     return SipAccount(
         id = obj.getString("id"),
         displayName = obj.optString("displayName", ""),
@@ -179,7 +194,7 @@ private fun readAccount(obj: JSONObject): SipAccount {
         username = obj.getString("username"),
         authUsername = obj.optString("authUsername", ""),
         password = obj.getString("password"),
-        domain = obj.getString("domain"),
+        domain = domain,
         port = obj.optInt("port", 5060),
         outboundProxy = obj.optString("outboundProxy", ""),
         signalingProxyType = signalingProxyType ?: SignalingProxyType.NONE,
@@ -194,6 +209,7 @@ private fun readAccount(obj: JSONObject): SipAccount {
             ProviderPreset.valueOf(obj.optString("preset", "CUSTOM"))
         }.getOrDefault(ProviderPreset.CUSTOM),
         enabled = !review && obj.optBoolean("enabled", true),
+        videoEnabled = videoEnabled ?: false,
         requiresPolicyReview = review,
         useEmbeddedTailscale = obj.optBoolean("useEmbeddedTailscale", false),
         mediaEncryption = media ?: SipMediaEncryption.NONE,

@@ -78,6 +78,20 @@ class EngineBaresipBoundary(unittest.TestCase):
         self.append(PORT, "\nimport org.evensteven.phone.telecom.CellularCallManager\n")
         self.assert_problem("app-layer import")
 
+    def test_indented_android_import_fails(self):
+        # ccpump #793 r2: indented imports are legal Kotlin and must not
+        # evade the ^-anchored import guards.
+        self.append(PORT, "\n\timport android.content.Context\n")
+        self.assert_problem("Android import")
+
+    def test_space_indented_app_layer_import_fails(self):
+        self.append(PORT, "\n    import org.evensteven.phone.telecom.CellularCallManager\n")
+        self.assert_problem("app-layer import")
+
+    def test_indented_androidx_import_fails(self):
+        self.append(PORT, "\n\timport androidx.compose.ui.Modifier\n")
+        self.assert_problem("AndroidX import")
+
     def test_unwhitelisted_project_dependency_fails(self):
         self.append(
             "engine-baresip/build.gradle.kts",
@@ -120,6 +134,42 @@ class EngineBaresipBoundary(unittest.TestCase):
         p = self.root / PORT
         p.write_text(p.read_text().replace("interface BaresipNativePort", "interface BaresipNativePortRemoved"))
         self.assert_problem("no longer declares")
+
+    # --- issue #21 acceptance B regression shapes (scripts/check_engine_baresip.py) ---
+
+    def test_system_load_call_in_module_kotlin_fails(self):
+        self.append(PORT, '\nval l = System.load("/tmp/libbaresip.so")\n')
+        self.assert_problem("System.load(")
+
+    def test_system_load_library_not_matched_by_system_load_call(self):
+        self.append(PORT, '\nval l = System.loadLibrary("baresip")\n')
+        found = eng.problems(self.root)
+        self.assertFalse(any("'System.load('" in p for p in found), found)
+
+    def test_linphone_token_in_module_cpp_fails(self):
+        leak = self.root / "engine-baresip/src/main/cpp/leak_probe.c"
+        leak.write_text('#include <stdio.h>\n// org.linphone.core.Factory leak\n', encoding="utf-8")
+        self.assert_problem("engine/native reference 'org.linphone'")
+
+    def test_tutpro_token_in_module_cpp_header_fails(self):
+        leak = self.root / "engine-baresip/src/main/cpp/leak_probe.h"
+        leak.write_text('#include <com.tutpro.evil.h>\n', encoding="utf-8")
+        self.assert_problem("engine/native reference 'com.tutpro'")
+
+    def test_native_dsl_externalnativebuild_in_module_build_fails(self):
+        b = self.root / "engine-baresip/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\nexternalNativeBuild { cmake { } }\n", encoding="utf-8")
+        self.assert_problem("native DSL 'externalNativeBuild'")
+
+    def test_native_dsl_ndkbuild_in_module_build_fails(self):
+        b = self.root / "engine-baresip/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\nndkBuild { path = 'x' }\n", encoding="utf-8")
+        self.assert_problem("native DSL 'ndkBuild'")
+
+    def test_native_dsl_prefab_in_module_build_fails(self):
+        b = self.root / "engine-baresip/build.gradle.kts"
+        b.write_text(b.read_text(encoding="utf-8") + "\nprefab { }\n", encoding="utf-8")
+        self.assert_problem("native DSL 'prefab'")
 
 
 if __name__ == "__main__":

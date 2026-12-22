@@ -1,6 +1,11 @@
 plugins {
     `java-library`
     alias(libs.plugins.kotlin.jvm)
+    jacoco
+}
+
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
 }
 
 java {
@@ -15,8 +20,16 @@ kotlin {
 }
 
 dependencies {
-    implementation(libs.kotlinx.coroutines.core.jvm)
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
     // Test-only JSON parsing for the #489 KAT vector file (runtime stays dependency-free).
     testImplementation("org.json:json:20240303")
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
 }

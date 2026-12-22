@@ -77,12 +77,21 @@ def nm(e):
 
 def check_deps(path, bad):
     report = path.read_text(errors="replace")
-    projects = set(re.findall(r"project (:[\w:-]+)", report))
-    if projects != {":shell-ui", ":shell-settings", ":core-model"} or "FAILED" in report:
+    # Gradle 8.14 prints "> Configure project :x" log lines on stdout before the
+    # dependency tree (Gradle 8.11 did not). They are build log, not
+    # dependencies: keep only the report lines so the project set below is the
+    # real graph.
+    tree = "\n".join(
+        line
+        for line in report.splitlines()
+        if not line.startswith("> Configure project ")
+    )
+    projects = set(re.findall(r"project (:[\w:-]+)", tree))
+    if projects != {":shell-ui", ":shell-settings", ":core-model"} or "FAILED" in tree:
         bad.append(
             f"Unexpected or unresolved shell dependency graph: {sorted(projects)}"
         )
-    for n, line in enumerate(report.splitlines(), 1):
+    for n, line in enumerate(tree.splitlines(), 1):
         for tok in BAD_DEPS:
             if tok in line:
                 bad.append(f"deps {path}:{n}: forbidden {tok!r}: {line.strip()}")

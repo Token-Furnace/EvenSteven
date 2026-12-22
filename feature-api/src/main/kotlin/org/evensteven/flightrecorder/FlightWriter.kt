@@ -57,7 +57,12 @@ class FlightWriter(
     /** Latch counted down exactly when this call's barrier marker was consumed. */
     private val awaitMarkerLatch = AtomicReference<CountDownLatch?>(null)
     /** id -> on-disk seq, filled at write time (spec B.2 seq is part of event identity). */
-    private val writtenSeqById = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val writtenSeqById: MutableMap<String, Long> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, Long>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>): Boolean =
+                size > MAX_SEQ_IDS
+        },
+    )
 
     @Volatile
     private var running = false
@@ -84,7 +89,13 @@ class FlightWriter(
         if (running) return
         running = true
         lastFlushMs = clock.nowMs()
-        thread = Thread({ runLoop() }, "flightrecorder").apply { isDaemon = true; start() }
+        thread = Thread({ runLoop() }, "flightrecorder").apply {
+            isDaemon = true
+            // The writer may die (disk full, out of memory) but must not take the app with it;
+            // offer() then fills the bounded queue and counts drops.
+            setUncaughtExceptionHandler { _, _ -> }
+            start()
+        }
     }
 
     /**
@@ -364,6 +375,9 @@ class FlightWriter(
         const val DEFAULT_QUEUE_CAPACITY: Int = 4096
         const val DEFAULT_FLUSH_INTERVAL_MS: Long = 5000
         const val DEFAULT_FLUSH_EVENT_COUNT: Int = 64
+
+        /** Newest ids kept for [seqWrittenFor]; older ones are forgotten so memory stays bounded. */
+        internal const val MAX_SEQ_IDS: Int = 1024
 
         private const val AWAKE_POLL_MS: Long = 100
 

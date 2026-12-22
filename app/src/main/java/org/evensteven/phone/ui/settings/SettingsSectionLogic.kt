@@ -11,9 +11,15 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.model.AudioOnlyProviderPolicy
 import org.evensteven.phone.sip.EngineSelection
+import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sip.VideoCapability
+import org.evensteven.phone.sip.VideoCapabilityPolicy
 import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.ring.AccountRingSettings
+import org.evensteven.phone.ring.RingTone
 
 /**
  * Pure, Compose-free derivations extracted from `LinesAndSettingsSheet.kt`.
@@ -205,7 +211,11 @@ data class SipPresetApplication(
     val portText: String,
     val transport: SipTransport,
     val useEmbeddedTailscale: Boolean,
-    val displayName: String
+    val displayName: String,
+    // Issue #750 Part B: video default for a NEW account under this preset,
+    // from the effective domain's catalogue capability (see
+    // defaultVideoEnabledForNewAccount).
+    val videoEnabledDefault: Boolean
 )
 
 /** Applies [preset] to the current editor [currentDomain]/[currentDisplayName] values. */
@@ -213,18 +223,88 @@ fun applySipPreset(
     preset: ProviderPreset,
     currentDomain: String,
     currentDisplayName: String
-): SipPresetApplication = SipPresetApplication(
-    preset = preset,
-    domain = if (preset.defaultDomain.isNotEmpty()) preset.defaultDomain else currentDomain,
-    portText = preset.defaultPort.toString(),
-    transport = preset.defaultTransport,
-    useEmbeddedTailscale = preset == ProviderPreset.TAILSCALE_PBX,
-    displayName = if (currentDisplayName.isBlank() && preset != ProviderPreset.CUSTOM) {
-        preset.brandName
-    } else {
-        currentDisplayName
-    }
+): SipPresetApplication {
+    val effectiveDomain = if (preset.defaultDomain.isNotEmpty()) preset.defaultDomain else currentDomain
+    return SipPresetApplication(
+        preset = preset,
+        domain = effectiveDomain,
+        portText = preset.defaultPort.toString(),
+        transport = preset.defaultTransport,
+        useEmbeddedTailscale = preset == ProviderPreset.TAILSCALE_PBX,
+        displayName = if (currentDisplayName.isBlank() && preset != ProviderPreset.CUSTOM) {
+            preset.brandName
+        } else {
+            currentDisplayName
+        },
+        videoEnabledDefault = defaultVideoEnabledForNewAccount(
+            VideoCapabilityPolicy.videoCapability(effectiveDomain)
+        )
+    )
+}
+
+/**
+ * Issue #750 Part B: editor presentation of the per-account video control.
+ * [savedVideoEnabled] is what Save writes before any user toggle (the
+ * editor's form state starts at [checkboxChecked]).
+ */
+data class SipVideoControlPresentation(
+    val showCheckbox: Boolean,
+    val showInfoButton: Boolean,
+    val checkboxChecked: Boolean,
+    val savedVideoEnabled: Boolean
 )
+
+/** New-account video default by catalogue capability: SUPPORTED on, else off. */
+fun defaultVideoEnabledForNewAccount(capability: VideoCapability): Boolean =
+    capability == VideoCapability.SUPPORTED
+
+/**
+ * Editor rule for the video control (issue #750 Part B):
+ * - UNSUPPORTED (new or existing, any stored value): info button only, no
+ *   checkbox, Save always writes false;
+ * - otherwise checkbox shown: new accounts start at
+ *   [defaultVideoEnabledForNewAccount], existing accounts keep stored.
+ */
+fun sipVideoControlPresentation(
+    capability: VideoCapability,
+    isNewAccount: Boolean,
+    storedVideoEnabled: Boolean
+): SipVideoControlPresentation {
+    if (capability == VideoCapability.UNSUPPORTED) {
+        return SipVideoControlPresentation(
+            showCheckbox = false,
+            showInfoButton = true,
+            checkboxChecked = false,
+            savedVideoEnabled = false
+        )
+    }
+    val initial = if (isNewAccount) {
+        defaultVideoEnabledForNewAccount(capability)
+    } else {
+        storedVideoEnabled
+    }
+    return SipVideoControlPresentation(
+        showCheckbox = true,
+        showInfoButton = false,
+        checkboxChecked = initial,
+        savedVideoEnabled = initial
+    )
+}
+
+/**
+ * Display name for a known video-unsupported provider domain, or null when
+ * the domain is not a recorded audio-only provider. The classifier is the
+ * single [AudioOnlyProviderPolicy] rule shared with persistence/engines.
+ */
+fun unsupportedVideoProviderName(domain: String?): String? =
+    if (AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)) "VoIP.ms" else null
+
+/**
+ * The recorded provider answer shown in the "Why no video?" sheet: the
+ * engine-neutral SIP display form of the 488 media rejection.
+ */
+fun recordedVideoRejectionAnswer(): String =
+    SipEndReason(code = 488, phrase = "Not Acceptable Here", server = null, raw = "").display
 
 /** Digits-only filter applied to every port text-field change. */
 fun filterPortInput(input: String): String = input.filter { ch -> ch in '0'..'9' }
@@ -470,3 +550,81 @@ fun sipEngineLabel(kind: SipEngineKind): String =
  */
 fun sipEngineDefaultKind(available: Set<SipEngineKind>): SipEngineKind? =
     EngineSelection.currentKind.takeIf { it in available }
+
+// ---------------------------------------------------------------------------------------------
+// Per-account ring settings (#844)
+// ---------------------------------------------------------------------------------------------
+
+/** #844: what a line card's ring summary says. Mapped to string resources by Compose. */
+enum class RingSummaryKind {
+    DEFAULT,
+    TONE,
+    CUSTOM,
+    CUSTOM_MISSING,
+    SILENT,
+    VIBRATE_ONLY
+}
+
+/**
+ * #844: one line card's ring summary. [extraVibrate] is vibration on top of a
+ * tone; silent and vibrate-only summaries already say it themselves.
+ */
+data class RingSummaryState(val kind: RingSummaryKind, val extraVibrate: Boolean)
+
+/**
+ * #844: maps an account's stored ring settings (plus whether its custom tone
+ * file still exists) to what the card summary shows. A vanished custom file is
+ * reported as [RingSummaryKind.CUSTOM_MISSING]: the ring resolver falls back to
+ * the system default at call time, so the card must not claim a working custom
+ * tone. Silent/vibrate-only win over the tone choice exactly like
+ * [org.evensteven.phone.ring.RingPolicy] does (silent + vibrate is vibration
+ * alone, same as vibrate-only).
+ */
+fun ringSummaryState(settings: AccountRingSettings, customFileExists: Boolean): RingSummaryState {
+    val kind = when {
+        // Vibrate-only and silent+vibrate both end as vibration alone
+        // (RingPolicy: wantsVibrate = vibrateOnly || vibrate), so the card
+        // says the outcome instead of two different words for the same ring.
+        settings.vibrateOnly || (settings.silent && settings.vibrate) -> RingSummaryKind.VIBRATE_ONLY
+        settings.silent -> RingSummaryKind.SILENT
+        settings.tone is RingTone.Custom ->
+            if (customFileExists) RingSummaryKind.CUSTOM else RingSummaryKind.CUSTOM_MISSING
+        settings.tone is RingTone.Preinstalled -> RingSummaryKind.TONE
+        else -> RingSummaryKind.DEFAULT
+    }
+    val extraVibrate = settings.vibrate &&
+        kind != RingSummaryKind.SILENT && kind != RingSummaryKind.VIBRATE_ONLY
+    return RingSummaryState(kind, extraVibrate)
+}
+
+/** #844: the three switches of the ring editor. */
+enum class RingToggle { SILENT, VIBRATE, VIBRATE_ONLY }
+
+/** #844: editable switch state of the ring editor. */
+data class RingToggleState(
+    val silent: Boolean,
+    val vibrate: Boolean,
+    val vibrateOnly: Boolean
+) {
+    /** #844: the settings to persist for [tone] with the current switches. */
+    fun toSettings(tone: RingTone): AccountRingSettings =
+        AccountRingSettings(tone = tone, silent = silent, vibrate = vibrate, vibrateOnly = vibrateOnly)
+
+    companion object {
+        fun of(settings: AccountRingSettings): RingToggleState =
+            RingToggleState(settings.silent, settings.vibrate, settings.vibrateOnly)
+    }
+}
+
+/**
+ * #844: applies one switch change. Silent and vibrate-only are mutually
+ * exclusive (the resolver gives vibrate-only precedence, but the editor never
+ * shows both on). Vibration is not copied into [RingToggleState.vibrate] when
+ * vibrate-only turns on: the resolver already forces vibration then, so turning
+ * vibrate-only off restores the user's own vibrate choice.
+ */
+fun RingToggleState.withToggle(toggle: RingToggle, on: Boolean): RingToggleState = when (toggle) {
+    RingToggle.SILENT -> copy(silent = on, vibrateOnly = if (on) false else vibrateOnly)
+    RingToggle.VIBRATE -> copy(vibrate = on)
+    RingToggle.VIBRATE_ONLY -> copy(vibrateOnly = on, silent = if (on) false else silent)
+}

@@ -252,4 +252,32 @@ class FlightWriterTest {
         assertEquals("one segment still open and appending", 1, segs.size)
     }
 
+    @Test
+    fun a_dying_writer_thread_never_reaches_the_process_crash_handler() {
+        val escaped = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val saved = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> escaped.set(e) }
+        try {
+            val fatal = object : SequenceStore {
+                override fun next(): Long = throw OutOfMemoryError("disk or memory gone")
+            }
+            val w = FlightWriter(dir("dying"), 7L, 99, fatal)
+            w.start()
+            w.offer(ev("a"))
+            w.stop()
+            assertEquals(null, escaped.get())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(saved)
+        }
+    }
+
+    @Test
+    fun remembered_ids_are_bounded() {
+        val w = FlightWriter(dir("ids"), 7L, 99, IncStore(), fsync = CountingFsync())
+        w.start()
+        repeat(FlightWriter.MAX_SEQ_IDS + 1) { w.offer(ev("id-$it")) }
+        w.stop()
+        assertEquals(null, w.seqWrittenFor("id-0"))
+        assertEquals(FlightWriter.MAX_SEQ_IDS + 1L, w.seqWrittenFor("id-${FlightWriter.MAX_SEQ_IDS}"))
+    }
 }

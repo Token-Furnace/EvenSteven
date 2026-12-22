@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -29,6 +30,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,6 +39,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
+import org.evensteven.phone.data.RingSettingsRepository
+import org.evensteven.phone.diagnostics.EvenStevenCallEventStream
+import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.diagnostics.EvenStevenEventStreamGate
 import org.evensteven.phone.data.routingPolicy
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.SimRepository
@@ -50,10 +57,16 @@ import org.evensteven.phone.data.recordingConsentGiven
 import org.evensteven.phone.data.recordingDeleteTarget
 import org.evensteven.phone.data.recordingFileName
 import org.evensteven.phone.data.recordingPartialName
+import org.evensteven.phone.diagnostics.EvenStevenCallDiff
+import org.evensteven.phone.diagnostics.EvenStevenCallSignal
+import org.evensteven.phone.diagnostics.EvenStevenEndReason
+import org.evensteven.phone.lab.LabAudioPolicy
+import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.ProviderSendPolicy
+import org.evensteven.phone.messaging.SipMessageOutcomePolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
@@ -69,6 +82,9 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CaptionsEngine
+import org.evensteven.phone.model.CaptionsState
+import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
@@ -78,7 +94,11 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.resolveLegacy
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
+import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
@@ -87,7 +107,9 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
+import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.DtmfPolicy
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
@@ -99,6 +121,10 @@ import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sip.TranscriptionBackendId
+import org.evensteven.phone.sip.Transcriber
+import org.evensteven.phone.sip.TranscriptionEngine
+import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
@@ -107,10 +133,14 @@ import org.evensteven.phone.telecom.VoipConnection
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
+import org.evensteven.remotecontrol.EvenStevenEventDispatcher
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 sealed class CallPlacementResult {
     data object Placed : CallPlacementResult()
@@ -148,6 +178,7 @@ class UnifiedCallCoordinator(
     private val simRepository: SimRepository,
     private val sipAccountRepository: SipAccountRepository,
     private val settingsRepository: SettingsRepository,
+    private val ringSettingsRepository: RingSettingsRepository,
     private val callLogRepository: UnifiedCallLogRepository,
     val glyphManager: NothingGlyphManager,
     private val voipMessageRepository: VoipMessageRepository? = null,
@@ -174,17 +205,70 @@ class UnifiedCallCoordinator(
     val emergencyDetector = AndroidEmergencyDetector(appContext)
     val sipTelecomHelper = SipTelecomHelper(appContext)
 
+    /**
+     * #844: the single incoming-ring owner for both transports. Plays the
+     * per-account tone/vibration resolved by the pure RingPolicy and is
+     * stopped on answer/decline/end. Declared before the cellular manager
+     * because that manager receives it.
+     */
+    val incomingRing = IncomingRingController(appContext, ringSettingsRepository)
+
     val cellularCallManager = CellularCallManager(
         context = appContext,
         simRepository = simRepository,
         settingsRepository = settingsRepository,
+        incomingRing = incomingRing,
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
         onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
         onMergeRefused = {
             val transportName = CallTransportType.CELLULAR.name
             onSipLog("mergeConference refused: transport=" + transportName)
+        },
+        onCellularCallFailure = { chain ->
+            // Category-only log: transport only, no codes/text here (codes
+            // are logged at the capture boundary in CellularCallManager).
+            onSipLog("cellular_call_failure transport=CELLULAR")
+            // One slot, process-lifetime most-recent; never cleared on new
+            // call. Consumers order by endedAtMs.
+            _lastCallFailure.value = chain
         }
+    )
+
+    // #834: per-call captions pipelines (per-leg queue + drain threads +
+    // active backend + store). Empty and untouched while captions and the
+    // debug tap are off: the default-off path stays byte-identical.
+    private val captionPipelines = ConcurrentHashMap<String, CaptionPipeline>()
+
+    // #834: call-epoch generation shared by every captions pipeline. Bumped on
+    // connect, hold/resume boundaries, engine rebind and call end; the queue
+    // tags chunks with it and the store drops stale generations.
+    private val captionGeneration = AtomicLong(0L)
+
+    // #834: coordinator-owned live captions model for the in-call screen
+    // (DESIGN-C 2.3). null = captions inactive for the primary call. It is a
+    // separate StateFlow, never a UnifiedCallInfo field: partials change
+    // word-by-word and must not recompose the whole call-state tree; the
+    // coordinator is process-scoped so the model survives lock/background.
+    private val _liveCaptions = MutableStateFlow<LiveCaptions?>(null)
+    val liveCaptions: StateFlow<LiveCaptions?> = _liveCaptions.asStateFlow()
+
+    // #834: phase-aware captions marker for the ongoing-call notification
+    // (DESIGN-C 5.5). Never carries transcript text.
+    private val _captionsActive = MutableStateFlow(false)
+    val captionsActive: StateFlow<Boolean> = _captionsActive.asStateFlow()
+
+    // #834: bounded end-of-call drain completion per call, consumed by the
+    // call-history row write so the row lands with its finished transcript.
+    private val captionFinalizeFutures = ConcurrentHashMap<String, CompletableFuture<ClosedTranscript?>>()
+
+    // NPU-transcript spike debug WAV sink above the port; inert unless the dev
+    // toggle is on (no file I/O while disabled). Kept as a separate debug-WAV
+    // toggle from the product captions setting: it is an offline audio aid,
+    // not a user-facing feature.
+    private val transcriptTap = TranscriptTap(
+        storageDir = File(appContext.filesDir, "transcript_tap"),
+        enabled = { settingsRepository.isTranscriptTapEnabled() }
     )
 
     private var engine: SipEngine? = null
@@ -230,6 +314,19 @@ class UnifiedCallCoordinator(
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
 
+    // #489 T3/#624 HOLD rework: runtime master switch (pref, OFF by default) is
+    // the single source of truth, consulted before every emission (see
+    // EvenStevenCallEventStream) in every variant. One Stats line per second
+    // while a SIP call is non-idle, frame watchdog polled every 500 ms while
+    // video is active.
+    private val evenStevenEventDispatcher = EvenStevenEvents.dispatcher
+    private val evenStevenEventStream = EvenStevenCallEventStream(
+        dispatcher = evenStevenEventDispatcher,
+        isEnabled = {
+            EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
+        },
+    )
+
     // #532: an engine may report a refused video upgrade synchronously inside
     // the toggle call (baresip port error, linphone update rc). The sequence
     // token lets the post-call optimistic commit detect that the rejection
@@ -269,6 +366,14 @@ class UnifiedCallCoordinator(
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
+    // Issue #489 debug event stream: last snapshots seen by the diff collectors
+    // and the sanitized terminal reason of a call that is about to leave the
+    // model (the reason itself is transient, never part of UnifiedCallInfo).
+    private var debugLastPrimaryCall: UnifiedCallInfo? = null
+    private var debugLastSecondaryCall: UnifiedCallInfo? = null
+    private var debugLastEngineKind: SipEngineKind? = null
+    private val debugEndReasons = LinkedHashMap<String, String>()
+
     // #56: the route Android actually selected for the live voice stream,
     // sampled from AudioManager device state while a SIP call exists. Null
     // sides mean "unknown" and keep the engine-confirmed value in the display.
@@ -290,6 +395,33 @@ class UnifiedCallCoordinator(
 
     /** Read-only observation stamp for the in-call UI age computation (#56 slice 6). */
     val actualRoutesObservedAtElapsedMsStamp: Long? get() = actualRoutesObservedAtElapsedMs
+
+    // #831 D2: monotonic stamp (SystemClock.elapsedRealtime) of the newest
+    // engine audio-route report ACCEPTED by this coordinator (onAudioRouteReported
+    // past its dropped-report early return), so the UI can tell a fresh
+    // confirmation from a pre-switch actual sample. Null before any accepted
+    // report keeps the unstamped legacy display behaviour.
+    private var audioRouteReportedAtElapsedMs: Long? = null
+
+    /** Read-only report stamp for the in-call UI precedence rules (#831 D2). */
+    val audioRouteReportedAtElapsedMsStamp: Long? get() = audioRouteReportedAtElapsedMs
+
+    // #831 D2: monotonic stamp (SystemClock.elapsedRealtime) of the newest
+    // audio-route request dispatch (selectSipAudioRoute / onSipAudioRouteUpdated),
+    // so the confirmation-gap display can tell a fresh request from a stale echo.
+    // Plumbing only: carried to the UI alongside the report stamp.
+    private var audioRouteRequestedAtElapsedMs: Long? = null
+
+    /** Read-only request-dispatch stamp for the in-call UI precedence rules (#831 D2). */
+    val audioRouteRequestedAtElapsedMsStamp: Long? get() = audioRouteRequestedAtElapsedMs
+
+    // #831 D2: whether the newest ACCEPTED engine report published UNAVAILABLE
+    // (playback == null && capture == null, e.g. a stuck Bluetooth communication
+    // device), which cleared confirmation. False before any accepted report.
+    private var lastReportUnavailable: Boolean = false
+
+    /** Read-only UNAVAILABLE flag of the newest accepted report (#831 D2). */
+    val lastEngineReportUnavailable: Boolean get() = lastReportUnavailable
 
     private val actualRouteProvider = ActualAudioRouteProvider(
         audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -327,8 +459,29 @@ class UnifiedCallCoordinator(
         _sipLogs.value = emptyList()
     }
 
-    private val _lastStrictError = MutableStateFlow<String?>(null)
-    val lastStrictError: StateFlow<String?> = _lastStrictError.asStateFlow()
+    /**
+     * #856: strict-error dialog state carrying its own title. The default
+     * keeps the strict-routing "Call blocked" title for route-placement
+     * failures; Bluetooth refusals pass a neutral title instead, because a
+     * refused audio-route switch neither blocks the call nor (except on the
+     * permission path) has an established cause.
+     */
+    data class StrictErrorState(
+        val titleRes: Int = R.string.route_error_title,
+        val message: String,
+    )
+
+    private val _lastStrictError = MutableStateFlow<StrictErrorState?>(null)
+    val lastStrictError: StateFlow<StrictErrorState?> = _lastStrictError.asStateFlow()
+
+    // #833: single-slot summary of the most recent cellular call failure.
+    // One value, overwritten only by the cellular capture callback - not a
+    // second logger and not live call state. Process-lifetime most-recent
+    // (never cleared when a new call starts); the SIP side (job 2) publishes
+    // its own ends into the same shared slot, overwrite-only. Consumers
+    // order by endedAtMs.
+    private val _lastCallFailure = MutableStateFlow<CauseChain?>(null)
+    val lastCallFailure: StateFlow<CauseChain?> = _lastCallFailure.asStateFlow()
 
     // #532: single-slot summary of the most recent ended SIP call (structured
     // seen/events remainder). One value, overwritten only by a callback for a
@@ -416,6 +569,51 @@ class UnifiedCallCoordinator(
     )
 
     init {
+        // #844: one ring owner for SIP. Ring while the active SIP call is an
+        // incoming INVITE; stop on answer/decline/end (the phase changes) via
+        // the owner token. Cellular ringing is handled in CellularCallManager
+        // with the same controller.
+        scope.launch {
+            var ringOwner: String? = null
+            _sipActiveCall.collect { call ->
+                if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING) {
+                    val accountId = (call.lineId as? CallLineId.Sip)?.accountId.orEmpty()
+                    val owner = SIP_RING_OWNER_PREFIX + call.callId
+                    ringOwner = owner
+                    incomingRing.start(
+                        callOwner = owner,
+                        transport = RingTransport.SIP,
+                        ringAccountKey = RingAccountKeys.sip(accountId),
+                        lineLabel = call.lineLabel,
+                    )
+                } else {
+                    ringOwner?.let { incomingRing.stop(it) }
+                    ringOwner = null
+                }
+            }
+        }
+        // #845/#844: while the lab WAV engine's file mode is active
+        // (Core.useFiles is process-global) it is the single ring owner. The
+        // toggle follows the registry's engine-confirmed active marker, so
+        // every labAudioEnd path (finishCall, shutdown, apply failure) clears
+        // it - no second ring decision at the call site.
+        scope.launch {
+            LabAudioRegistry.active.collect { active ->
+                incomingRing.setLabWavRingEngineActive(active != null)
+            }
+        }
+        // #834 K19: the captions / WAV-tap switches apply to the LIVE call at
+        // once. The first emission is only the value already in force at
+        // startup, so it is dropped; every later change goes through one
+        // function that gates the store, detaches/reattaches the engine tap
+        // and toggles the native filter.
+        scope.launch {
+            settingsRepository.settings
+                .map { it.captionsEnabled to it.transcriptTapEnabled }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { applyCaptionsSettings() }
+        }
         // #56: actual audio-device sampling follows SIP call publication.
         // It starts when the first leg appears (the same _sipActiveCall /
         // _sipSecondaryLeg state that route reports update) and is released
@@ -482,10 +680,60 @@ class UnifiedCallCoordinator(
                 }
             }
         }
+        // Issue #489 debug event stream (#624 HOLD rework: one app, one build -
+        // collectors register in every variant; the runtime master switch,
+        // OFF by default, silences every emission while off).
+        scope.launch {
+            _sipActiveCall.collect { current ->
+                emitDebugCallSignals(EvenStevenCallSignal.LEG_PRIMARY, debugLastPrimaryCall, current)
+                debugLastPrimaryCall = current
+            }
+        }
+        scope.launch {
+            _sipSecondaryLeg.collect { current ->
+                emitDebugCallSignals(EvenStevenCallSignal.LEG_SECONDARY, debugLastSecondaryCall, current)
+                debugLastSecondaryCall = current
+            }
+        }
+        scope.launch {
+            _activeEngineKind.collect { kind ->
+                val previous = debugLastEngineKind
+                debugLastEngineKind = kind
+                val info = _sipActiveCall.value
+                if (previous != kind && kind != null && info != null &&
+                    EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
+                ) {
+                    EvenStevenEvents.dispatcher.callState(
+                        phase = info.phase.name,
+                        changed = "engine",
+                        engine = debugEngineToken(),
+                        screen = debugScreen(EvenStevenCallSignal.LEG_PRIMARY),
+                    )
+                }
+            }
+        }
+        // #489 T3: figures ticker + frame watchdog drive on the existing Main
+        // scope, in every variant; toggle-gated per emission inside the stream
+        // (runtime master switch, OFF by default) so nothing emits while off.
+        evenStevenEventStream.bind(
+            scope = scope,
+            calls = _sipActiveCall,
+            secondaryCalls = _sipSecondaryLeg,
+            engineLabel = { _activeEngineKind.value?.name },
+            snapshot = { callId -> getSipCallStats(callId) },
+        )
     }
 
     fun consumeStrictError() {
         _lastStrictError.value = null
+    }
+
+    fun consumeLastCallFailure() {
+        _lastCallFailure.value = null
+    }
+
+    fun reportCallFailure(chain: CauseChain) {
+        _lastCallFailure.value = chain
     }
 
     /**
@@ -496,7 +744,7 @@ class UnifiedCallCoordinator(
      * so the existing route_err_* strings apply unchanged.
      */
     fun reportStrictError(error: RouteError) {
-        _lastStrictError.value = formatRouteError(error)
+        _lastStrictError.value = StrictErrorState(message = formatRouteError(error))
     }
 
     /**
@@ -561,7 +809,7 @@ class UnifiedCallCoordinator(
             // Category-only log: never log the dialed number.
             onSipLog("remote emergency dial refused")
             val msg = appContext.getString(R.string.route_err_remote_emergency)
-            _lastStrictError.value = msg
+            _lastStrictError.value = StrictErrorState(message = msg)
             return CallPlacementResult.Blocked(msg)
         }
 
@@ -588,7 +836,7 @@ class UnifiedCallCoordinator(
             is RouteResult.Rejected -> {
                 val msg = formatRouteError(result.error)
                 onSipLog("STRICT ROUTE BLOCKED")
-                _lastStrictError.value = msg
+                _lastStrictError.value = StrictErrorState(message = msg)
                 CallPlacementResult.Blocked(msg)
             }
 
@@ -617,7 +865,7 @@ class UnifiedCallCoordinator(
                     != PackageManager.PERMISSION_GRANTED
                 ) {
                     val msg = appContext.getString(R.string.route_err_sim_permission)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     return CallPlacementResult.Blocked(msg)
                 }
 
@@ -628,7 +876,7 @@ class UnifiedCallCoordinator(
                 }
                 if (handle == null) {
                     val msg = appContext.getString(R.string.route_err_sim_unavailable, decision.sim.effectiveLabel)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     return CallPlacementResult.Blocked(msg)
                 }
 
@@ -656,7 +904,7 @@ class UnifiedCallCoordinator(
                     if (!accepted) {
                         crossTransportHolds.cancel(token)
                         val msg = appContext.getString(R.string.route_err_sip_busy)
-                        _lastStrictError.value = msg
+                        _lastStrictError.value = StrictErrorState(message = msg)
                         return CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -676,7 +924,7 @@ class UnifiedCallCoordinator(
                     // Dial never placed: no contingency to roll back.
                     cellularDialToken?.let { crossTransportHolds.cancel(it) }
                     val msg = appContext.getString(R.string.route_err_cellular_failed)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     CallPlacementResult.Blocked(msg)
                 }
             }
@@ -697,7 +945,7 @@ class UnifiedCallCoordinator(
                     CallPlacementResult.Placed
                 } else {
                     val msg = appContext.getString(R.string.route_err_cellular_failed)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     CallPlacementResult.Blocked(msg)
                 }
             }
@@ -722,7 +970,7 @@ class UnifiedCallCoordinator(
                 }
                 if ((activeSip != null && !stageSecondLeg) || pendingSipOutgoing.isBusy() || secondarySip != null) {
                     val msg = appContext.getString(R.string.route_err_sip_busy)
-                    _lastStrictError.value = msg
+                    _lastStrictError.value = StrictErrorState(message = msg)
                     return CallPlacementResult.Blocked(msg)
                 }
                 if (stageSecondLeg) {
@@ -731,7 +979,7 @@ class UnifiedCallCoordinator(
                     if (held) mergeStagedPrimaryCallId = activeSip!!.callId // #59 staging marker
                     if (!held) {
                         val msg = appContext.getString(R.string.route_err_sip_busy)
-                        _lastStrictError.value = msg
+                        _lastStrictError.value = StrictErrorState(message = msg)
                         return CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -789,7 +1037,7 @@ class UnifiedCallCoordinator(
                             if (primaryId != null) runCatching { setSipHold(primaryId, false) }
                         }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
-                        _lastStrictError.value = msg
+                        _lastStrictError.value = StrictErrorState(message = msg)
                         CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -811,7 +1059,7 @@ class UnifiedCallCoordinator(
                             onSipLog("sip_merge_stage_failed reason=second_leg_start")
                         }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
-                        _lastStrictError.value = msg
+                        _lastStrictError.value = StrictErrorState(message = msg)
                         return CallPlacementResult.Blocked(msg)
                     }
                 }
@@ -832,7 +1080,7 @@ class UnifiedCallCoordinator(
         is RouteError.SipAccountDisabled ->
             appContext.getString(R.string.route_err_sip_disabled, error.accountLabel)
         is RouteError.SipAccountNotOnline -> {
-            val stateLabel = appContext.getString(error.state.labelRes)
+            val stateLabel = appContext.getString(registrationStateLabelRes(error.state.labelKey))
             // Issue #625: a date-shaped registration failure detail renders the
             // localized clock-skew hint with the underlying short error instead
             // of the bare TLS error; verification stays fully on.
@@ -1012,7 +1260,11 @@ class UnifiedCallCoordinator(
     // State follows the engine-confirmed start/stop results, never the tap.
     private val _sipRecordingActive = MutableStateFlow(false)
     val sipRecordingActive: StateFlow<Boolean> = _sipRecordingActive.asStateFlow()
-
+    // NPU-transcript spike indicator: true while the debug PCM tap is tapped
+    // onto at least one live SIP call with the dev toggle on. The product
+    // captions marker (DESIGN-C 5.5) is slice I; this stays the debug-WAV one.
+    private val _transcriptTapActive = MutableStateFlow(false)
+    val transcriptTapActive: StateFlow<Boolean> = _transcriptTapActive.asStateFlow()
     // #60 slice C follow-up: re-post the ongoing notification whenever the
     // recording state transitions, so its marker never goes stale mid-call.
     // Declared here (after _sipRecordingActive above), NOT inside the init
@@ -1021,6 +1273,17 @@ class UnifiedCallCoordinator(
     // construction, dereferencing this flow before it is initialized.
     private val recordingNotificationRepostJob = scope.launch {
         _sipRecordingActive.collect {
+            _sipActiveCall.value?.let { call ->
+                SipForegroundService.showOngoingCallNotification(appContext, call)
+            }
+        }
+    }
+
+    // #834: same re-post rule for the captions marker (DESIGN-C 5.5): the
+    // notification follows LIVE/PAUSED transitions, never "a tapped call
+    // exists", and carries no transcript text.
+    private val captionsNotificationRepostJob = scope.launch {
+        _captionsActive.collect {
             _sipActiveCall.value?.let { call ->
                 SipForegroundService.showOngoingCallNotification(appContext, call)
             }
@@ -1266,6 +1529,11 @@ class UnifiedCallCoordinator(
                 onSipLog("sip_merge_failed reason=engine_rejected")
                 return
             }
+            // #834 (DESIGN-C 5.2): a conference merge ends captions for both
+            // legs. Their bounded drains finalize in the background and the
+            // call-history rows consume the transcripts at call end.
+            stopCaptionPipeline(primarySip.callId)
+            stopCaptionPipeline(secondarySip.callId)
             // Engine accepted: record both legs on the primary conference snapshot.
             // Secondary slot retained (no dedicated conference-call-id / per-participant model).
             _sipActiveCall.value = SipCallTransitions.conferenceMerged(
@@ -1338,6 +1606,11 @@ class UnifiedCallCoordinator(
     @Synchronized
     private fun ensureEngine(): SipEngine? {
         val existing = engine
+        // #834: keep the PCM tap availability in step with the captions
+        // settings on every resolution (no-op on engines without a tap). The
+        // EC filter name must be installed before a call's audio stream is
+        // created, so a settings change applies to the next call.
+        existing?.setPcmTapEnabled(captionsTapWanted())
         if (existing != null) {
             val availableEngines = engineFactoryRegistry.availableKinds
             val rawChoice = settingsRepository.current.sipEngineChoiceRaw
@@ -1391,6 +1664,11 @@ class UnifiedCallCoordinator(
                 if (!canReplace || !disposeEngine("engineSwitch")) {
                     return existing
                 }
+                // #834: an engine rebind is a caption generation boundary.
+                // No live call can exist here (canReplace above), so no
+                // pipeline is running; the bump only poisons future stale
+                // callbacks from the old engine instance.
+                captionGeneration.incrementAndGet()
                 // Old instance is terminally closed and its listener binding
                 // invalidated: fall through and install the replacement below.
             } else {
@@ -1425,6 +1703,7 @@ class UnifiedCallCoordinator(
             is SipEngineFactoryRegistry.CreateResult.Created -> {
                 val instance = created.engine
                 createdInstance = instance
+                instance.setPcmTapEnabled(captionsTapWanted())
                 engine = instance
                 _activeEngineKind.value = created.kind
                 engineInitError = null
@@ -1470,10 +1749,61 @@ class UnifiedCallCoordinator(
      * every consumer (strict routing error, engine-init status, settings UI).
      * Sanitized by construction: never the raw stored value or throwable text.
      */
+    /** #834: whether a call's captions pipeline (or the debug WAV tap) wants PCM. */
+    private fun captionsTapWanted(): Boolean =
+        settingsRepository.isCaptionsEnabled() || settingsRepository.isTranscriptTapEnabled()
+
+    /**
+     * #834 K19: applies a captions / WAV-tap switch change to the LIVE call.
+     *
+     * OFF is a hard stop for transcript capture: the store gate closes first
+     * (every in-flight partial/final/gap from already-decoded audio dies at
+     * the one choke point), the generation is bumped (old keys stay dead even
+     * if a backend re-emits), the engine sink is detached and, when the WAV
+     * tap is off too, the native tap filter is disabled. The pipeline stays
+     * alive so the pre-off transcript is still persisted at call end. ON
+     * starts a new generation; a call that never had a pipeline gets one.
+     *
+     * The WAV tap follows its OWN switch: with captions off but the tap on,
+     * PCM keeps flowing only to the WAV sink (the pipeline's drain does not
+     * push to the backend and closes an open PULL pipe).
+     */
+    private fun applyCaptionsSettings() {
+        val captionsOn = settingsRepository.isCaptionsEnabled()
+        val wavOn = settingsRepository.isTranscriptTapEnabled()
+        val wanted = captionsOn || wavOn
+        val callKey = _sipActiveCall.value?.callId ?: _sipSecondaryLeg.value?.callId
+        val connected = (_sipActiveCall.value?.callId == callKey &&
+            (_sipActiveCall.value?.connectedAtMs ?: 0L) > 0L) ||
+            (_sipSecondaryLeg.value?.callId == callKey &&
+                (_sipSecondaryLeg.value?.connectedAtMs ?: 0L) > 0L)
+        if (callKey != null && wanted && connected && captionPipelines[callKey] == null) {
+            startCaptionPipeline(callKey)
+        }
+        val pipeline = callKey?.let { captionPipelines[it] }
+        if (callKey != null && pipeline != null) {
+            // Bump on every switch: a resumed pipeline never accepts a key
+            // minted before the toggle.
+            pipeline.setGeneration(captionGeneration.incrementAndGet())
+            pipeline.setCaptionsOn(captionsOn)
+            if (!captionsOn) {
+                _liveCaptions.value = null
+                _captionsActive.value = false
+            }
+            if (!wanted) engine?.setPcmTapSink(callKey, null)
+            engine?.setPcmTapEnabled(wanted)
+            if (wanted && connected) engine?.setPcmTapSink(callKey, pipeline)
+            if (wavOn) transcriptTap.tapStarted(callKey) else transcriptTap.tapStopped(callKey)
+            _transcriptTapActive.value = wavOn
+        } else {
+            engine?.setPcmTapEnabled(wanted)
+        }
+    }
+
     private fun surfaceEngineUnavailable() {
         val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
         engineInitError = msg
-        _lastStrictError.value = msg
+        _lastStrictError.value = StrictErrorState(message = msg)
         _sipEngineError.value = msg
     }
 
@@ -1534,7 +1864,7 @@ class UnifiedCallCoordinator(
                 appContext.getString(R.string.route_err_sip_disabled, account!!.effectiveLabel)
             )
             is SipCallGuards.MessageAccountGate.NotOnline -> {
-                val stateLabel = appContext.getString(gate.state.labelRes)
+                val stateLabel = appContext.getString(registrationStateLabelRes(gate.state.labelKey))
                 val detailSuffix = if (gate.detail.isNotBlank()) {
                     if (CertDateClockSkew.isClockSkewText(gate.detail)) {
                         " — ${appContext.getString(R.string.cert_date_wrong)} (${gate.detail})"
@@ -1574,9 +1904,10 @@ class UnifiedCallCoordinator(
                 transport = VoipMessageTransport.SIP_SIMPLE,
                 externalId = msgId
             )
+            armSipMessageDeadline(msgId)
             VoipMessageSendResult.Dispatched(msgId, canonicalThreadKey)
         } else {
-            val stateLabel = appContext.getString((registeredStatus.state).labelRes)
+            val stateLabel = appContext.getString(registrationStateLabelRes(registeredStatus.state.labelKey))
             val err = appContext.getString(R.string.route_err_sip_offline, usableAccount.effectiveLabel, stateLabel)
             voipMessageRepository?.recordOutgoing(
                 accountId = accountId,
@@ -1711,6 +2042,9 @@ class UnifiedCallCoordinator(
     }
 
     fun stopAllSip() {
+        // #834: service teardown closes every captions pipeline (per-call end
+        // hooks may not run on abrupt teardown).
+        captionPipelines.keys.toList().forEach { stopCaptionPipeline(it) }
         engine?.removeAll()
         _accountStatuses.value = emptyMap()
     }
@@ -1852,7 +2186,7 @@ class UnifiedCallCoordinator(
                 mergeStagedPrimaryCallId = null
                 _sipActiveCall.value?.let { runCatching { setSipHold(it.callId, false) } }
             }
-            _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
+            _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.route_err_sip_engine))
         }
         return started
     }
@@ -1899,6 +2233,8 @@ class UnifiedCallCoordinator(
             !SipCallTransitions.isAudioOnlyProviderDomain(account.domain) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val key = eng.makeCall(account.id, number, withVideo = canVideo) { id ->
+            // #833 item 2: INVITE start stamp for the timeout class wait duration.
+            noteInviteStart(id)
             if (conn != null) {
                 conn.sipCallId = id
                 sipConnections[id] = conn
@@ -1931,7 +2267,18 @@ class UnifiedCallCoordinator(
                 onSipLog("sip_merge_stage_started")
             } else {
                 _sipActiveCall.value = outgoingInfo
-                CustomRingbackManager.startIfEnabled(appContext, settingsRepository)
+                // #845 lab: a file-to-file call must not open a local
+                // playback device. The SDK's own ringback is dropped by
+                // use_files; the app's custom ringback MediaPlayer is here.
+                // Same resolved-user normalization as the engine
+                // (SipTarget), so tel:600 and sip:600@host match too.
+                if (LabAudioRegistry.configFor(account.id) != null &&
+                    LabAudioPolicy.isPbxEchoDialed(number, account.domain)
+                ) {
+                    Log.i(TAG, "lab_audio_ring_suppressed account=${account.id} where=ringback")
+                } else {
+                    CustomRingbackManager.startIfEnabled(appContext, settingsRepository)
+                }
             }
             launchInCallActivity()
         }
@@ -1999,6 +2346,15 @@ class UnifiedCallCoordinator(
 
     // ---------------------------------------------------------------- SIP Call Control
 
+    /**
+     * #844: the platform asked to silence the ringer for [callId] (volume-down
+     * or the system call UI). Stops only that call's app ringtone/vibration.
+     */
+    fun onSipRingSilenced(callId: String?) {
+        if (callId.isNullOrBlank()) return
+        incomingRing.silence(SIP_RING_OWNER_PREFIX + callId)
+    }
+
     // #49/#706: single seam for the mid-call/answer audio-only verdict. Pinned
     // verdict wins (legacyDomain lambda never evaluated); only pin-null legacy
     // incoming/outgoing reads the live account domain. Pin-null has no INVITE
@@ -2015,6 +2371,8 @@ class UnifiedCallCoordinator(
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
+        // #844: the ring belongs to the INVITE; answering always ends it.
+        onSipRingSilenced(callId)
         // #55: never publish CONNECTING for an incoming call the engine no
         // longer holds live (remote cancelled / answered elsewhere but the
         // callback has not been processed into the snapshot yet).
@@ -2049,6 +2407,9 @@ class UnifiedCallCoordinator(
 
     fun setSipVideoWindows(remoteView: Any?, previewView: Any?) {
         engine?.setVideoWindows(remoteView, previewView)
+        // #489 T3: renderer texture updates are the only true frame evidence;
+        // feed them to the watchdog while the stream is switched on (no surface ownership).
+        evenStevenEventStream.attachRendererWindows(remote = remoteView, preview = previewView)
     }
 
     fun toggleSipVideo() {
@@ -2058,7 +2419,7 @@ class UnifiedCallCoordinator(
         // Refusal: state unchanged, no engine call, no seq begun, so a later genuine
         // rejection callback / videoToggles sequencing is untouched.
         if (!info.localVideoEnabled && videoInitiationIsAudioOnlyProvider(info)) {
-            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.sip_video_not_available))
             onSipLog("sip_video_upgrade_rejected")
             return
         }
@@ -2095,7 +2456,7 @@ class UnifiedCallCoordinator(
         // path exists here, and a later decline or genuine rejection callback
         // is unaffected).
         if (accept && videoInitiationIsAudioOnlyProvider(info)) {
-            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.sip_video_not_available))
             onSipLog("sip_video_upgrade_rejected")
             _sipActiveCall.value = info.copy(incomingVideoOffer = false)
             return
@@ -2179,8 +2540,16 @@ class UnifiedCallCoordinator(
             mediaHealth.resume(nowMs)
             mediaWatchdogPaused = false
         }
-        val sample = engine?.getCallStats(callKey)?.toMediaActivitySample()
+        val snapshot = engine?.getCallStats(callKey)
+        val sample = snapshot?.toMediaActivitySample()
         val state = mediaHealth.onSample(nowMs, sample)
+        // #831 G1: one sampler line per tick through the existing MediaHealthMonitor
+        // log surface (onSipLog, same gating as the sip_media_* state lines), plus
+        // a DEBUG logcat mirror under EvenStevenSip: the ring alone evicts these
+        // lines in ~60s, so coordinator logcat captures would miss them.
+        val debugFigureLine = mediaHealth.onDebugSnapshot(snapshot).render()
+        onSipLog(debugFigureLine)
+        if (EvenStevenEvents.isGateEnabled()) Log.i("EvenStevenSip", debugFigureLine)
         if (state != mediaLastState) {
             when (state) {
                 MediaHealthState.MEDIA_INTERRUPTED -> onSipLog("sip_media_interrupted")
@@ -2252,8 +2621,50 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #833 svc-e job 2 items 1-2: provisional observations per outgoing SIP
+    // callKey. onCallRinging(false) = 180 Ringing, onCallRinging(true) = early
+    // media 183; 100 Trying alone emits no app-side callback, so absence is
+    // honest "no ringing/early-media observed". inviteStartAtMs stamps the
+    // INVITE send at makeCall (onCreated lambda). Small bounded map, cleaned
+    // on end. Raw SIP text is never logged from these records.
+    private data class ProvisionalTracking(
+        var ringing180: Boolean = false,
+        var earlyMedia183: Boolean = false,
+        val provisionalCodes: MutableList<Int> = mutableListOf(),
+        var firstProvisionalAtMs: Long = 0L,
+        var inviteStartAtMs: Long = 0L,
+    )
+
+    private val sipProvisional = mutableMapOf<String, ProvisionalTracking>()
+
+    private fun trimProvisional() {
+        while (sipProvisional.size > 64) sipProvisional.remove(sipProvisional.keys.firstOrNull())
+    }
+
+    private fun noteInviteStart(callKey: String) {
+        val t = sipProvisional.getOrPut(callKey) { ProvisionalTracking() }
+        if (t.inviteStartAtMs == 0L) t.inviteStartAtMs = SystemClock.elapsedRealtime()
+        trimProvisional()
+    }
+
+    private fun noteProvisional(callKey: String, earlyMedia: Boolean) {
+        val t = sipProvisional.getOrPut(callKey) { ProvisionalTracking() }
+        val code = if (earlyMedia) 183 else 180
+        if (earlyMedia) t.earlyMedia183 = true else t.ringing180 = true
+        if (!t.provisionalCodes.contains(code)) t.provisionalCodes.add(code)
+        if (t.firstProvisionalAtMs == 0L) t.firstProvisionalAtMs = SystemClock.elapsedRealtime()
+        trimProvisional()
+    }
+
+    private fun clearProvisional(callKey: String) {
+        sipProvisional.remove(callKey)
+    }
+
     private fun requestSipEnd(callId: String, cause: Int, reasonText: String? = null) {
         val owner = engine ?: return
+        // #844: a decline/hangup of a ringing INVITE stops the ring at once;
+        // waiting for the engine's end callback would keep it ringing.
+        onSipRingSilenced(callId)
         val connection = sipConnections[callId]
         sipEnds.request(
             callId, cause,
@@ -2277,10 +2688,17 @@ class UnifiedCallCoordinator(
                     )) {
                     glyphManager.stop()
                 }
+                // Bound label/text to 120 chars (SipCallTransitions.boundedSipText)
+                // so markDisconnected never stores unbounded free text; blank
+                // collapses to null so the single-arg DisconnectCause path is
+                // unchanged when reasonText is null/blank.
+                val bounded = SipCallTransitions.boundedSipText(reasonText.orEmpty())
+                val boundedText = bounded.takeIf { it.isNotBlank() }
                 sipConnections.remove(callId)?.markDisconnected(
                     cause = cause,
-                    description = reasonText,
-                    reason = reasonText
+                    label = boundedText,
+                    description = boundedText,
+                    reason = boundedText,
                 )
                 clearSipActiveCall(callId)
             },
@@ -2316,7 +2734,19 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
-        engine?.setMute(updated.isMuted)
+        // #834 mute privacy gate (K3 ordering): on MUTE close the queue gate
+        // FIRST, then the engine/capture gate - anything drained in between is
+        // classified muted and dropped. On UNMUTE open the queue gate LAST:
+        // the engine has already re-enabled capture, and the drainer discards
+        // its pre-gate backlog before forwarding.
+        val pipeline = captionPipelines[updated.callId]
+        if (muted) {
+            pipeline?.setNearMuted(true)
+            engine?.setMute(updated.isMuted)
+        } else {
+            engine?.setMute(updated.isMuted)
+            pipeline?.setNearMuted(false)
+        }
     }
 
     /**
@@ -2482,7 +2912,7 @@ class UnifiedCallCoordinator(
                     ) {
                         onSipLog("cross_transport_rollback_cellular_dial cell=${current.callId} sip_hold_unconfirmed")
                         cellularCallManager.hangup(current.callId)
-                        _lastStrictError.value = appContext.getString(R.string.route_err_sip_busy)
+                        _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.route_err_sip_busy))
                     } else {
                         onSipLog(
                             "cross_transport_rollback_cellular_dial_skipped " +
@@ -2514,7 +2944,7 @@ class UnifiedCallCoordinator(
                         val cell = cellularCallManager.snapshot.value.primary
                         if (cell?.phase == CallPhase.ON_HOLD) cellularCallManager.toggleHold()
                     }
-                    _lastStrictError.value = appContext.getString(R.string.route_err_sip_busy)
+                    _lastStrictError.value = StrictErrorState(message = appContext.getString(R.string.route_err_sip_busy))
                 }
             }
         }
@@ -2594,6 +3024,14 @@ class UnifiedCallCoordinator(
                 // callback uses the same shared stop path).
                 if (signal.hold) stopRecordingForHold(callKey)
                 publishConfirmedLocalHold(callKey, signal.hold, late = signal.late)
+                // #834: hold/resume is a captions pause boundary and a
+                // generation boundary (DESIGN-C 5.2/5.4).
+                captionPipelines[callKey]?.let { pipeline ->
+                    pipeline.setPaused(signal.hold)
+                    pipeline.setGeneration(captionGeneration.incrementAndGet())
+                    // The notification marker follows the phase, not "a call exists".
+                    if (signal.hold) _captionsActive.value = false
+                }
                 // #449/#462: cross-transport continuations wait for this
                 // confirmation before touching the other transport. A late
                 // confirmation after expiry finds no registration (no-op).
@@ -2653,7 +3091,7 @@ class UnifiedCallCoordinator(
         val sdkAtLeast31 = Build.VERSION.SDK_INT >= 31
         val granted = !sdkAtLeast31 || route != AudioRoute.BLUETOOTH || bluetoothConnectGranted()
         if (!bluetoothRoutePermitted(route, sdkAtLeast31, granted)) {
-            refuseBluetoothRoute()
+            refuseBluetoothRoute(BluetoothRouteRefusal.PERMISSION_DENIED)
             return
         }
         val telecomApplied = sipConnections[info.callId]?.switchAudioRoute(route) ?: true
@@ -2661,9 +3099,13 @@ class UnifiedCallCoordinator(
             // Defense in depth: the Telecom apply failed (e.g. a platform
             // SecurityException despite granted permission). Refuse before the
             // request-state transition so nothing pending sticks on it either.
-            refuseBluetoothRoute()
+            refuseBluetoothRoute(BluetoothRouteRefusal.TELECOM_NOT_APPLIED)
             return
         }
+        // #831 D2: every refusal above returned before any Telecom/engine
+        // dispatch, so reaching here means the request left for Telecom (and
+        // the engine below); stamp it as the newest request dispatch.
+        audioRouteRequestedAtElapsedMs = SystemClock.elapsedRealtime()
         // #178 defect 2: record the request BEFORE the engine call, re-reading
         // fresh state, so a synchronous engine confirmation published during
         // setAudioRoute is not nulled afterwards by audioRouteRequested for
@@ -2688,7 +3130,7 @@ class UnifiedCallCoordinator(
                 if (now?.callId == info.callId && fresh?.callId == info.callId) {
                     _sipActiveCall.value = fresh
                 }
-                refuseBluetoothRoute()
+                refuseBluetoothRoute(BluetoothRouteRefusal.ENGINE_FAILED, e.javaClass.simpleName)
             }
         } else {
             eng?.setAudioRoute(info.callId, route)
@@ -2710,15 +3152,44 @@ class UnifiedCallCoordinator(
         ContextCompat.checkSelfPermission(appContext, Manifest.permission.BLUETOOTH_CONNECT) ==
             PackageManager.PERMISSION_GRANTED
 
+    /** #856: why a Bluetooth route switch was refused; drives the honest reason. */
+    internal enum class BluetoothRouteRefusal {
+        PERMISSION_DENIED,
+        TELECOM_NOT_APPLIED,
+        ENGINE_FAILED,
+    }
+
     /**
-     * #56 slice 7 refusal/failure surface: the existing in-call strict-error
-     * dialog (InCallActivity renders it from lastStrictError) plus a category-only
-     * SIP-log line; no exception text and no user data.
+     * #56 slice 7 + #856 refusal/failure surface: the existing in-call
+     * strict-error dialog (InCallActivity renders it from lastStrictError)
+     * plus a category-only SIP-log line; no exception text and no user data.
+     * #856: each cause states only what was actually reported, under a
+     * neutral (non-"blocked") title, with the raw value in the message and
+     * the log: permission-denied is claimed only on the permission path;
+     * the Telecom path reports its not-applied result; the engine path
+     * reports the exception type. The call itself continues unchanged.
      */
-    private fun refuseBluetoothRoute() {
-        _lastStrictError.value = appContext.getString(R.string.route_err_bluetooth_permission)
-        onSipLog("audio_route_bluetooth_refused")
-        Log.w(TAG, "bluetooth audio route refused")
+    private fun refuseBluetoothRoute(refusal: BluetoothRouteRefusal, rawCategory: String? = null) {
+        val (message, logReason) = when (refusal) {
+            BluetoothRouteRefusal.PERMISSION_DENIED -> appContext.getString(
+                R.string.route_err_bluetooth_permission
+            ) to "permission_denied"
+            BluetoothRouteRefusal.TELECOM_NOT_APPLIED -> appContext.getString(
+                R.string.route_err_bluetooth_not_connected, "telecomApplied=false"
+            ) to "telecom_not_applied"
+            BluetoothRouteRefusal.ENGINE_FAILED -> appContext.getString(
+                R.string.route_err_bluetooth_not_connected, rawCategory ?: "engine_failed"
+            ) to "engine_failed"
+        }
+        _lastStrictError.value = StrictErrorState(
+            titleRes = R.string.route_error_title_bluetooth,
+            message = message,
+        )
+        onSipLog(
+            "audio_route_bluetooth_refused reason=$logReason" +
+                (rawCategory?.let { " category=$it" } ?: "")
+        )
+        Log.w(TAG, "bluetooth audio route refused reason=$logReason")
     }
 
     /**
@@ -2750,6 +3221,24 @@ class UnifiedCallCoordinator(
 
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {
         val info = _sipActiveCall.value ?: return
+        // #831 dedupe: a framework echo for the route that is already
+        // CONFIRMED (and whose comm device agrees) must not re-dispatch
+        // the engine — every dispatch re-applies devices and can restart
+        // streams. Skipping BEFORE the request stamp below keeps the
+        // confirmed sides intact (audioRouteRequested would clear them)
+        // and does not renew the dispatch stamp. A dead Bluetooth comm
+        // device never skips (decision reads it live), so the D1/D4
+        // recovery dispatches keep firing. Tap path is unaffected.
+        val liveNow = _sipActiveCall.value
+        if (liveNow?.callId == info.callId && engine != null &&
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(liveNow, current, bluetoothCommDeviceActiveNow())
+        ) {
+            Log.i(
+                "EvenStevenSip",
+                "audio_route_dedupe_skip wanted=${current.name} confirmed=${liveNow.confirmedAudioRoute?.name}"
+            )
+            return
+        }
         // #178 residual F1 (second site, mirrors selectSipAudioRoute): record
         // the framework route as the current request BEFORE the engine call,
         // so a synchronous engine report for this route is accepted instead
@@ -2759,6 +3248,9 @@ class UnifiedCallCoordinator(
         if (fresh?.callId == info.callId) {
             SipCallTransitions.audioRouteRequested(fresh, current)?.let { _sipActiveCall.value = it }
         }
+        // #831 D2: the framework route update is dispatched to the engine below,
+        // so stamp it as the newest request dispatch.
+        audioRouteRequestedAtElapsedMs = SystemClock.elapsedRealtime()
         engine?.setAudioRoute(info.callId, current)
         val engRoutes = engine?.availableRoutes().orEmpty()
         val after = _sipActiveCall.value
@@ -2773,6 +3265,25 @@ class UnifiedCallCoordinator(
             }
         }
     }
+
+    /**
+     * #831 dedupe input: live platform comm-device read at decision
+     * time, mirroring the engine-side helper of the same shape
+     * (API 31+: TYPE_BLUETOOTH_SCO/TYPE_BLE_HEADSET, else legacy
+     * isBluetoothScoOn; unreadable reads false). Synchronous read —
+     * the provider's sampled snapshot can lag a just-cleared device,
+     * and a dead BT route must never be taken for "already active".
+     */
+    private fun bluetoothCommDeviceActiveNow(): Boolean = runCatching {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        } else {
+            @Suppress("DEPRECATION") am.isBluetoothScoOn
+        }
+    }.getOrDefault(false)
 
     // ---------------------------------------------------------------- VoipEngineListener
 
@@ -2870,7 +3381,15 @@ class UnifiedCallCoordinator(
         if (!SipForegroundService.start(appContext)) {
             Log.w(TAG, "fgs_start_denied state=incoming")
         }
-        glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
+        // #845 lab: an armed lab account must not ring or vibrate. The
+        // notification channel is silenced in SipForegroundService as well;
+        // this guard covers the glyph/vibration path. The incoming screen
+        // still shows (silence, not suppression of the call).
+        if (LabAudioPolicy.incomingRingSuppressed(LabAudioRegistry.isArmedFor(accountId))) {
+            Log.i(TAG, "lab_audio_ring_suppressed account=$accountId where=glyph")
+        } else {
+            glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
+        }
 
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
@@ -2903,6 +3422,10 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
+        // #833 item 1: provisional observation tracking (180 Ringing /
+        // early media 183). 100 Trying alone emits no callback - absence is
+        // honest "no ringing/early-media observed". No raw SIP text logged.
+        noteProvisional(callKey, earlyMedia)
         val secondary = _sipSecondaryLeg.value
         val current = if (secondary?.callId == callKey) secondary else _sipActiveCall.value
         val result = SipCallTransitions.ringing(current, callKey, earlyMedia)
@@ -2913,6 +3436,9 @@ class UnifiedCallCoordinator(
         result.info?.let { updated ->
             if (secondary?.callId == callKey) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
         }
+        // #834: preload the caption model while the call is still ringing
+        // (Moonshine load is 2.9-6.8 s measured - never start it mid-speech).
+        prepareCaptionPipeline(callKey)
     }
 
     override fun onCallConnected(callKey: String, codecName: String) {
@@ -2935,6 +3461,11 @@ class UnifiedCallCoordinator(
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
             sipConnections[callKey]?.setActive()
         }
+        // #834: start the captions pipeline when captions (product) or the
+        // debug WAV tap is on. Off by default: no pipeline, no threads, no I/O.
+        if (settingsRepository.isCaptionsEnabled() || settingsRepository.isTranscriptTapEnabled()) {
+            startCaptionPipeline(callKey)
+        }
         if (isSecondary) {
             _sipSecondaryLeg.value = updated
             // Keep primary notification/state authoritative; secondary is surfaced via composer only.
@@ -2947,8 +3478,41 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /**
+     * #833 item 5: publish the no-final-response timeout class into the
+     * coordinator failure slot when detection fires. Existing #532 flows are
+     * untouched; this only adds the honest class publish, exactly once per
+     * end (paths are exclusive; [gate] holds endSummaryTarget's gating
+     * pattern captured before cleanup). Identity stays out of the chain.
+     */
+    private fun publishNoFinalResponseClass(
+        callKey: String,
+        info: UnifiedCallInfo?,
+        reason: String,
+        gate: Boolean,
+        locallyEnded: Boolean,
+        mediaLostEnd: Boolean,
+    ) {
+        val tracking = sipProvisional.remove(callKey)
+        if (!gate) return
+        if (!SipCallTransitions.isProvisionalOnlyEnd(info, reason, locallyEnded, mediaLostEnd)) return
+        val codes = tracking?.provisionalCodes?.toList() ?: emptyList()
+        val inviteStart = tracking?.inviteStartAtMs ?: 0L
+        val endedElapsed = SystemClock.elapsedRealtime()
+        val waitMs =
+            if (inviteStart > 0L && endedElapsed >= inviteStart) endedElapsed - inviteStart else 0L
+        val klass = SipCallTransitions.noFinalResponseClass(codes, waitMs)
+        _lastCallFailure.value = SipCallTransitions.causeChainForNoFinalResponse(
+            klass, endedAtMs = System.currentTimeMillis()
+        )
+    }
+
     override fun onCallEnded(callKey: String, reason: String) {
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
+        // #834: stop this call's captions pipeline (bounded drain runs on its
+        // drain threads, never here); the finished transcript goes with the
+        // call-history row written below.
+        val transcriptFuture = stopCaptionPipeline(callKey)
         // #754: a pending local end may carry its own user-visible reason
         // ("connection lost") when the engine's ended text is generic.
         val pendingEnd = sipEnds.ended(callKey)
@@ -2958,6 +3522,8 @@ class UnifiedCallCoordinator(
         // engines report code+phrase in it when they have one; it is null
         // for generic ends ("Call ended", "local hangup").
         val endReason = SipEndReason.parse(reason)
+        // Issue #489: sanitized terminal reason for the debug ENDED event.
+        recordDebugEndReason(callKey, cause, endReason.code)
         // #532: one-slot structured summary for the seen/events telemetry.
         // Only a callback matching the call the coordinator actually tracks
         // may update it: a late/duplicate end for an already-cleared call
@@ -2971,6 +3537,15 @@ class UnifiedCallCoordinator(
             _sipActiveCall.value,
             _sipSecondaryLeg.value,
         )
+        // #833 item 5: media-lost local ends keep their existing lostText path
+        // (never the timeout class). The publish gate is captured here, before
+        // any cleanup, mirroring endSummaryTarget's gating pattern so a
+        // late/duplicate end for an already-cleared call cannot overwrite a
+        // newer failure slot value with older facts.
+        val mediaLostEnd = pendingEnd?.cause == DisconnectCause.ERROR
+        val failureGate = endedInfo != null ||
+            (_sipActiveCall.value?.isConference == true &&
+                _sipActiveCall.value?.conferenceLegs?.any { it.callId == callKey } == true)
         if (endedInfo != null) {
             _lastSipEnd.value = SipCallTransitions.callEndSummary(
                 info = endedInfo,
@@ -3031,16 +3606,19 @@ class UnifiedCallCoordinator(
                     }
                 }
             }
-            callLogRepository.addSipCallRecord(
-                remoteNumber = secondaryInfo.remoteNumber,
-                remoteName = secondaryInfo.remoteName,
-                accountId = accountId,
-                accountLabel = secondaryInfo.lineLabel,
-                direction = ended.direction,
-                timestampMs = nowMs,
-                durationSec = ended.durationSec,
-                nameSource = secondaryInfo.nameSource
-            )
+            withTranscript(callKey, transcriptFuture) { transcript ->
+                callLogRepository.addSipCallRecord(
+                    remoteNumber = secondaryInfo.remoteNumber,
+                    remoteName = secondaryInfo.remoteName,
+                    accountId = accountId,
+                    accountLabel = secondaryInfo.lineLabel,
+                    direction = ended.direction,
+                    timestampMs = nowMs,
+                    durationSec = ended.durationSec,
+                    nameSource = secondaryInfo.nameSource,
+                    transcript = transcript
+                )
+            }
             clearSipActiveCall(callKey)
             // Issue #59: if this leg was staged for a merge that now cannot
             // happen (rejected/ended before merging), resume the primary
@@ -3064,10 +3642,17 @@ class UnifiedCallCoordinator(
                 )) {
                 glyphManager.stop()
             }
+            // #833 item 5: secondary-leg end path publishes after the #532 flow.
+            publishNoFinalResponseClass(
+                callKey, secondaryInfo, reason, failureGate, locallyEnded, mediaLostEnd
+            )
             return
         }
         val info = _sipActiveCall.value
-        if (info == null || info.callId != callKey) return
+        if (info == null || info.callId != callKey) {
+            clearProvisional(callKey)
+            return
+        }
         stopCustomRingbackIfCellularIdle()
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
                 callKey, _sipActiveCall.value, _sipSecondaryLeg.value
@@ -3083,15 +3668,18 @@ class UnifiedCallCoordinator(
             elapsedEndMs = SystemClock.elapsedRealtime()
         )
 
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()
         if (ended.isMissed) {
+            // #878: the missed notice follows the line's ring setting, so the
+            // line's ring key travels with it (blank/unknown stays legacy).
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 info.lineLabel,
-                info.remoteName.ifBlank { info.remoteNumber }
+                info.remoteName.ifBlank { info.remoteNumber },
+                accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip)
             )
         }
 
-        val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()
         // Issue #532: 488 to a never-connected outgoing VIDEO invite ->
         // one automatic AUDIO redial (same account via normal placement,
         // so encryption policy is unchanged). Decided here from the
@@ -3102,16 +3690,19 @@ class UnifiedCallCoordinator(
         // (locallyEnded is computed once, above, and also gates Telecom text).
         val audioRedial = !info.isConference &&
             SipCallTransitions.shouldRedialAudioAfterVideoReject(info, reason, locallyEnded)
-        callLogRepository.addSipCallRecord(
-            remoteNumber = info.remoteNumber,
-            remoteName = info.remoteName,
-            accountId = accountId,
-            accountLabel = info.lineLabel,
-            direction = ended.direction,
-            timestampMs = nowMs,
-            durationSec = ended.durationSec,
-            nameSource = info.nameSource
-        )
+        withTranscript(callKey, transcriptFuture) { transcript ->
+            callLogRepository.addSipCallRecord(
+                remoteNumber = info.remoteNumber,
+                remoteName = info.remoteName,
+                accountId = accountId,
+                accountLabel = info.lineLabel,
+                direction = ended.direction,
+                timestampMs = nowMs,
+                durationSec = ended.durationSec,
+                nameSource = info.nameSource,
+                transcript = transcript
+            )
+        }
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
             val updatedPrimary = SipCallTransitions.conferenceLegEnded(info, callKey, callKey)
             val hasLiveLegs = updatedPrimary?.conferenceLegs?.any { !it.ended } == true
@@ -3121,6 +3712,10 @@ class UnifiedCallCoordinator(
                 if (SipCallTransitions.shouldResetIncomingUiShown(incomingSipUiShownForCallId, callKey)) {
                     incomingSipUiShownForCallId = null
                 }
+                // #833 item 5: conference-leg end path publishes before the early return.
+                publishNoFinalResponseClass(
+                    callKey, info, reason, failureGate, locallyEnded, mediaLostEnd
+                )
                 return
             }
             if (updatedPrimary != null) {
@@ -3132,7 +3727,7 @@ class UnifiedCallCoordinator(
             val msg = withSipReason(
                 appContext.getString(R.string.sip_video_not_supported_line), endReason
             )
-            _lastStrictError.value = msg
+            _lastStrictError.value = StrictErrorState(message = msg)
             onSipLog("sip_video_488_audio_redial")
             placeCall(
                 rawNumber = info.remoteNumber,
@@ -3143,11 +3738,19 @@ class UnifiedCallCoordinator(
         } else if (SipCallTransitions.shouldSurfaceOutgoingRejection(info, reason, locallyEnded)) {
             // #532: any other final 4xx/5xx/6xx to the initial INVITE is
             // shown with its code/phrase instead of a silent generic end.
-            _lastStrictError.value = appContext.getString(
-                R.string.sip_call_rejected, endReason.display
+            _lastStrictError.value = StrictErrorState(
+                message = appContext.getString(
+                    R.string.sip_call_rejected, endReason.display
+                )
             )
             onSipLog("sip_invite_rejected code=${endReason.code}")
         }
+        // #833 item 5: primary end (incl. rejection/redial region) publishes
+        // after the existing #532 flow; finals/locally-ended/media-lost are
+        // suppressed inside detection, so nothing existing is reclassified.
+        publishNoFinalResponseClass(
+            callKey, info, reason, failureGate, locallyEnded, mediaLostEnd
+        )
     }
 
     /** #532: append the engine's SIP code/phrase to a user-facing base message. */
@@ -3186,6 +3789,13 @@ class UnifiedCallCoordinator(
         // (publish only on an engine-confirmed stop) before the phase leaves
         // ACTIVE. A remote resume never restarts it.
         if (onHold) stopRecordingForHold(callKey)
+        // #834: remote hold/resume pauses/resumes captions on the same terms
+        // as a local hold (generation boundary included).
+        captionPipelines[callKey]?.let { pipeline ->
+            pipeline.setPaused(onHold)
+            pipeline.setGeneration(captionGeneration.incrementAndGet())
+            if (onHold) _captionsActive.value = false
+        }
         updateSipCallById(callKey) { current -> SipCallTransitions.remoteHold(current, callKey, onHold) }
     }
 
@@ -3290,6 +3900,11 @@ class UnifiedCallCoordinator(
             target, callKey, requested, playback, capture
         ) ?: return
         if (isSecondary) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
+        // #831 D2: stamp the accepted report as the newest confirmation and
+        // remember whether it published UNAVAILABLE (playback == null &&
+        // capture == null clears both confirmed sides).
+        audioRouteReportedAtElapsedMs = SystemClock.elapsedRealtime()
+        lastReportUnavailable = playback == null && capture == null
         // #56 slice 5: the report was accepted and applied to call state (the
         // early return above already dropped superseded/unknown-call reports),
         // so Android's actual routes may have settled on the reported devices
@@ -3333,13 +3948,17 @@ class UnifiedCallCoordinator(
         if (activeMessageThreadKey == saved.threadKey) {
             voipMessageRepository?.markThreadRead(saved.threadKey)
         } else {
-            val lineLabel = sipAccountRepository.getAccount(saved.accountId)?.effectiveLabel ?: "SIP"
+            val account = sipAccountRepository.getAccount(saved.accountId)
+            val lineLabel = account?.effectiveLabel ?: "SIP"
+            // #878: only a real SIP account has a ring key; carrier/provider
+            // rows without one keep the legacy channel.
             SipForegroundService.showIncomingMessageNotification(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
                 body = saved.body.ifBlank { appContext.getString(R.string.messages_mms_picture_message) },
-                threadKey = saved.threadKey
+                threadKey = saved.threadKey,
+                accountKey = account?.let { RingAccountKeys.sip(it.id) }
             )
         }
     }
@@ -3349,7 +3968,48 @@ class UnifiedCallCoordinator(
         status: VoipMessageStatus,
         errorDetail: String
     ) {
-        voipMessageRepository?.updateStatus(messageId, status, errorDetail)
+        val repo = voipMessageRepository ?: return
+        val outcome = when (status) {
+            VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED ->
+                SipMessageOutcomePolicy.Outcome.Accepted
+            VoipMessageStatus.FAILED ->
+                SipMessageOutcomePolicy.Outcome.Failed(errorDetail)
+            VoipMessageStatus.UNKNOWN ->
+                SipMessageOutcomePolicy.Outcome.NotConfirmed
+            // SENDING/QUEUED/RECEIVED carry no verdict to settle.
+            else -> return
+        }
+        // A callback can beat the row insert (engine thread vs this call);
+        // the repository holds the status for the unknown id and applies it
+        // on insert, so never drop it here.
+        val current = repo.getMessage(messageId)?.status ?: VoipMessageStatus.SENDING
+        val update = SipMessageOutcomePolicy.decide(current, outcome)
+        if (update == null) {
+            onSipLog("sip_message_status_settled status=$current")
+            return
+        }
+        repo.updateStatus(messageId, update.status, update.errorDetail)
+    }
+
+    /**
+     * NETLOSS-5: a dispatched SIP MESSAGE can miss its terminal engine event
+     * (lost final response, engine teardown, listener loss). The row must not
+     * stay SENDING forever: after the confirm window it becomes UNKNOWN
+     * ("Not confirmed") - never SENT, never retryable. A late engine verdict
+     * still reconciles it through [SipMessageOutcomePolicy].
+     */
+    private fun armSipMessageDeadline(messageId: String) {
+        scope.launch {
+            delay(SIP_MESSAGE_CONFIRM_TIMEOUT_MS)
+            val repo = voipMessageRepository ?: return@launch
+            val row = repo.getMessage(messageId) ?: return@launch
+            val update = SipMessageOutcomePolicy.decide(
+                row.status,
+                SipMessageOutcomePolicy.Outcome.NotConfirmed
+            ) ?: return@launch
+            onSipLog("sip_message_no_verdict status=${row.status}")
+            repo.updateStatus(messageId, update.status, update.errorDetail)
+        }
     }
 
     private fun sipMergeDescriptor(info: UnifiedCallInfo): MergeLegDescriptor = MergeLegDescriptor(
@@ -3438,6 +4098,265 @@ class UnifiedCallCoordinator(
         SipForegroundService.clearCallNotification(appContext)
     }
 
+    // #834 captions: one pipeline per call, created when captions (product) or
+    // the debug WAV tap is enabled and prepared at ringing (the Moonshine model
+    // load takes seconds - it must never start mid-speech), started on
+    // connect, stopped at call end. Nothing is created on the default-off path.
+    private fun ensureCaptionPipeline(callKey: String): CaptionPipeline? {
+        captionPipelines[callKey]?.let { return it }
+        val debugWav = settingsRepository.isTranscriptTapEnabled()
+        // Product captions decide persistence and the notification marker; the
+        // debug WAV tap alone must never write a transcript or claim a marker.
+        // #834 K19: this is only the value at creation - the switch can change
+        // mid-call and the pipeline's own gate follows it.
+        val productCaptions = settingsRepository.isCaptionsEnabled()
+        val generation = captionGeneration.incrementAndGet()
+        // Completed exactly once after the bounded end-of-call drain: the
+        // call-history row is written with the finished transcript (DESIGN-C
+        // 5.3), without ever blocking the engine/call thread.
+        val finalized = CompletableFuture<ClosedTranscript?>()
+        captionFinalizeFutures[callKey] = finalized
+        val pipeline = CaptionPipeline(
+            callKey = callKey,
+            connectElapsedMs = SystemClock.elapsedRealtime(),
+            initialGeneration = generation,
+            // Spike stub backends stay for the legacy fallback order. Each
+            // engine catalog is empty in builds without its property (stub
+            // twin): Moonshine adds its PUSH backend with -PmoonshineEngine,
+            // ML Kit adds one PULL backend per mode with -PmlkitEngine.
+            backendFactory = { backendContext ->
+                captionBackends(backendContext.sink) +
+                    mlKitBackends(
+                        context = appContext,
+                        sink = backendContext.sink,
+                        listener = backendContext.listener,
+                        generation = backendContext.generation,
+                    )
+            },
+            requested = requestedCaptionBackend(),
+            onLiveCaptions = { live ->
+                val isPrimaryCall = _sipActiveCall.value?.callId == callKey
+                // #834 K19: the switch is read at event time, not captured, so
+                // a mid-call change applies to this pipeline immediately.
+                if (isPrimaryCall && settingsRepository.isCaptionsEnabled()) {
+                    _liveCaptions.value = live
+                    _captionsActive.value = live.state == CaptionsState.LIVE
+                } else {
+                    // The debug WAV tap alone never claims the product UI.
+                    _liveCaptions.value = null
+                }
+            },
+            onUnavailable = { reason ->
+                // Category-only, backend-identified: never transcript text.
+                when (reason) {
+                    is UnavailableReason.Backend ->
+                        Log.d(TAG, "captions unavailable engine=${reason.backend.name} reason=${reason.reason}")
+                    UnavailableReason.AllBackends ->
+                        Log.d(TAG, "captions unavailable engine=NONE reason=all_backends")
+                }
+            },
+            onGap = { gap -> Log.d(TAG, "captions gap direction=${gap.direction} reason=${gap.reason}") },
+            nowMs = { SystemClock.elapsedRealtime() },
+            debugWavSink = transcriptTap.takeIf { debugWav },
+            // #834 K19: the pipeline already gates this on "captions were on
+            // at some point" and emptiness (debug WAV tap alone writes no row).
+            initialCaptionsOn = productCaptions,
+            onFinalized = { transcript ->
+                // Call end is a generation boundary: late callbacks from this
+                // call are dropped by the store's key check (the store is
+                // already closed here, after the drain).
+                captionGeneration.incrementAndGet()
+                finalized.complete(transcript)
+            },
+        )
+        captionPipelines[callKey] = pipeline
+        return pipeline
+    }
+
+    /**
+     * Candidate caption backends. The spike stubs stay as the legacy floor;
+     * the real engines are appended by their own opt-in catalogs, so a build
+     * without them behaves exactly as before (the stub catalog is empty).
+     */
+    private fun captionBackends(sink: CaptionSink): List<Transcriber> =
+        listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
+            moonshineBackends(appContext, sink)
+
+    /** Preloads the caption model on a background thread while the call rings. */
+    private fun prepareCaptionPipeline(callKey: String) {
+        if (!settingsRepository.isCaptionsEnabled() && !settingsRepository.isTranscriptTapEnabled()) return
+        val pipeline = ensureCaptionPipeline(callKey) ?: return
+        scope.launch(Dispatchers.Default) { pipeline.prepare() }
+    }
+
+    private fun startCaptionPipeline(callKey: String) {
+        if (!settingsRepository.isCaptionsEnabled() && !settingsRepository.isTranscriptTapEnabled()) return
+        val pipeline = ensureCaptionPipeline(callKey) ?: return
+        // #834 K5: the pipeline was created at ringing for prepare(); the
+        // caption clock origin is CONNECT, so re-anchor before the first frame.
+        pipeline.reanchorConnect(SystemClock.elapsedRealtime())
+        val debugWav = settingsRepository.isTranscriptTapEnabled()
+        if (debugWav) transcriptTap.tapStarted(callKey)
+        pipeline.start()
+        // #834 G: hand the pipeline to the engine that owns this call; the
+        // engine adapter pulls decoded NEAR/FAR frames into the queue. A
+        // default-off engine ignores this (SipEngine default no-op), so the
+        // existing engines and the engineFree build are untouched.
+        engine?.setPcmTapSink(callKey, pipeline)
+        // The spike marker tracks the DEBUG WAV tap only, not product captions.
+        _transcriptTapActive.value = debugWav
+    }
+
+    /**
+     * Stops [callKey]'s pipeline (the bounded drain keeps running on its own
+     * threads) and returns the future completed with the finished transcript,
+     * or null when the call never had a pipeline. Callers that write a call
+     * history row chain on it instead of blocking.
+     */
+    private fun stopCaptionPipeline(callKey: String): CompletableFuture<ClosedTranscript?>? {
+        val pipeline = captionPipelines.remove(callKey)
+        if (pipeline != null) {
+            // Detach the engine first so no frame arrives after the stop
+            // request; the pipeline's bounded drain still runs on its own
+            // drain threads. The generation bump is a call-end boundary and
+            // happens in onFinalized AFTER the drain (I's design: bumping
+            // before would drop the buffered audio's finals).
+            engine?.setPcmTapSink(callKey, null)
+            pipeline.stop()
+            transcriptTap.tapStopped(callKey)
+            if (captionPipelines.isEmpty()) {
+                _transcriptTapActive.value = false
+                _captionsActive.value = false
+                _liveCaptions.value = null
+            }
+        }
+        return captionFinalizeFutures[callKey]
+    }
+
+    /**
+     * Runs [write] with the finished transcript once the bounded drain for
+     * [callKey] completes; when no pipeline exists it writes immediately with
+     * no transcript. The continuation runs on the drain thread (or inline
+     * when already finalized), never on the engine thread for a pending drain.
+     */
+    private fun withTranscript(
+        callKey: String,
+        transcriptFuture: CompletableFuture<ClosedTranscript?>?,
+        write: (ClosedTranscript?) -> Unit
+    ) {
+        if (transcriptFuture == null) {
+            write(null)
+            return
+        }
+        transcriptFuture.thenAccept { transcript ->
+            captionFinalizeFutures.remove(callKey)
+            write(transcript)
+        }
+    }
+
+    // ---------------------------------------------------------------- Issue #489 debug events
+
+    private fun debugEngineToken(): String? = _activeEngineKind.value?.name?.lowercase(Locale.US)
+
+    /**
+     * Mute CAPABILITY, not measured state: Linphone applies
+     * `core.setMicEnabled`, while the production baresip port returns
+     * Unsupported for setMute. Neither port has a mute getter, so this is the
+     * app's request state plus what the engine can do with it.
+     */
+    private fun debugMicAvailable(): Boolean? = when (_activeEngineKind.value) {
+        // Port identity, not a kind branch above the port: the bundled Linphone
+        // port applies core.setMicEnabled while the production baresip port
+        // returns Unsupported for setMute, and neither port has a mute getter,
+        // so the debug stream reads the capability off the port's own bundled
+        // constant until a port capability lands. null engine -> null fact.
+        EngineSelection.currentKind -> true
+        null -> null
+        else -> false
+    }
+
+    private fun debugScreen(leg: String): String =
+        if (leg == EvenStevenCallSignal.LEG_PRIMARY) DEBUG_SCREEN_PRIMARY else DEBUG_SCREEN_SECONDARY
+
+    /** Turns one model diff into sanitized event lines; never values, only field names and enums. */
+    private fun emitDebugCallSignals(leg: String, previous: UnifiedCallInfo?, current: UnifiedCallInfo?) {
+        if (!EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)) {
+            return
+        }
+        val signals = EvenStevenCallDiff.diff(leg, previous, current, micAvailable = debugMicAvailable())
+        for (signal in signals) {
+            when (signal) {
+                is EvenStevenCallSignal.State -> {
+                    // The end reason is transient: consume it exactly once when the
+                    // call leaves the model, never for ordinary field updates.
+                    val reason = if (signal.phase == EvenStevenCallSignal.PHASE_ENDED) {
+                        previous?.callId?.let { debugEndReasons.remove(it) }
+                    } else {
+                        null
+                    }
+                    EvenStevenEvents.dispatcher.callState(
+                        phase = signal.phase,
+                        previousPhase = signal.previousPhase,
+                        changed = signal.changed,
+                        reason = reason,
+                        engine = debugEngineToken(),
+                        screen = debugScreen(leg),
+                    )
+                }
+
+                is EvenStevenCallSignal.Route -> EvenStevenEvents.dispatcher.audioRoute(
+                    requested = signal.requested,
+                    playback = signal.playback,
+                    capture = signal.capture,
+                    screen = debugScreen(leg),
+                )
+
+                is EvenStevenCallSignal.Mic -> EvenStevenEvents.dispatcher.mic(
+                    muted = signal.muted,
+                    available = signal.available,
+                    screen = debugScreen(leg),
+                )
+            }
+        }
+    }
+
+    /**
+     * Explicit settings engine choice mapped to a backend id; AUTO keeps the
+     * engine's own resolution order (null). No real ASR engine is bundled in
+     * the foundation slice, so a concrete choice resolves honestly
+     * unavailable instead of being silently replaced.
+     */
+    private fun requestedCaptionBackend(): TranscriptionBackendId? =
+        when (settingsRepository.captionsEngine()) {
+            CaptionsEngine.AUTO -> null
+            CaptionsEngine.MOONSHINE -> TranscriptionBackendId.MOONSHINE
+            CaptionsEngine.MLKIT_BASIC -> TranscriptionBackendId.MLKIT_BASIC
+            CaptionsEngine.MLKIT_ADVANCED -> TranscriptionBackendId.MLKIT_ADVANCED
+        }
+
+    /**
+     * Caches the sanitized terminal reason for the coming ENDED event. The
+     * cause becomes a fixed label; the SIP code stays numeric; the engine's
+     * raw text (phrase, server, exception message) never enters the stream.
+     */
+    private fun recordDebugEndReason(callKey: String, cause: Int, sipCode: Int?) {
+        if (!EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)) return
+        if (debugEndReasons.size >= DEBUG_END_REASON_CAP) debugEndReasons.clear()
+        debugEndReasons[callKey] = EvenStevenEndReason.label(debugCauseLabel(cause), sipCode)
+    }
+
+    private fun debugCauseLabel(cause: Int): String = when (cause) {
+        DisconnectCause.LOCAL -> "local"
+        DisconnectCause.REMOTE -> "remote"
+        DisconnectCause.REJECTED -> "rejected"
+        DisconnectCause.BUSY -> "busy"
+        DisconnectCause.CANCELED -> "canceled"
+        DisconnectCause.MISSED -> "missed"
+        DisconnectCause.ERROR -> "error"
+        DisconnectCause.RESTRICTED -> "restricted"
+        else -> "other"
+    }
+
     private fun launchInCallActivity() {
         val result = runCatching {
             val intent = Intent(appContext, InCallActivity::class.java).apply {
@@ -3453,10 +4372,29 @@ class UnifiedCallCoordinator(
     private companion object {
         const val TAG = "UnifiedCallCoordinator"
 
+        /** #844: owner-token prefix for the SIP incoming ring. */
+        const val SIP_RING_OWNER_PREFIX = "sip:"
+
         /** #55: ended-call tombstones retained (FIFO) to block resurrection. */
         const val ENDED_SIP_CALL_KEY_CAP = 64
 
         /** Issue #60: refuse recording start below this free-space floor. */
         const val RECORDING_MIN_FREE_BYTES = 1_000_000L
+
+        /** Issue #489: debug stream screens, leg-qualified (never a call id or number). */
+        const val DEBUG_SCREEN_PRIMARY = "coordinator"
+        const val DEBUG_SCREEN_SECONDARY = "coordinator:leg2"
+
+        /** Issue #489: bounded end-reason cache (a conference leg may never consume its entry). */
+        const val DEBUG_END_REASON_CAP = 16
+
+        /**
+         * NETLOSS-5: how long a dispatched SIP MESSAGE may stay without a
+         * terminal engine verdict before its row is marked UNKNOWN. Longer
+         * than the RFC 3261 non-INVITE transaction timeout (64*T1 = 32 s)
+         * and the engine's 10 s transport timeout, so a real engine verdict
+         * always wins the race; this only catches a lost event.
+         */
+        const val SIP_MESSAGE_CONFIRM_TIMEOUT_MS = 90_000L
     }
 }

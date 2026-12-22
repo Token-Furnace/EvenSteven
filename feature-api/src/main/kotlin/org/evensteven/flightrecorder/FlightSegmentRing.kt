@@ -56,10 +56,11 @@ class FlightSegmentRing(
      * becomes deletable like any other.
      */
     fun enforceCaps(protected: File? = null) {
+        enforceTraceCaps()
         while (true) {
             val segs = segments()
             if (segs.isEmpty()) return
-            val total = segs.sumOf { it.length() }
+            val total = segs.sumOf { it.length() } + traces().sumOf { it.length() }
             val oldest = segs.first()
             val age = clock.nowMs() - (lastTouch[oldest] ?: oldest.lastModified())
             if (total <= caps.maxTotalBytes && age <= caps.maxSegmentAgeMs) return
@@ -67,6 +68,20 @@ class FlightSegmentRing(
             oldest.delete()
             lastTouch.remove(oldest)
             currentFile?.takeIf { it == oldest }?.let { currentFile = null }
+        }
+    }
+
+    /** Exit traces (`exit-<timestamp>-<pid>.trace`) saved beside the segments, oldest first. */
+    fun traces(): List<File> = directory.listFiles().orEmpty()
+        .filter { it.name.startsWith("exit-") && it.name.endsWith(".trace") }
+        .sortedBy { it.lastModified() }
+
+    /** Traces share the age cap and have their own byte cap, so they can never crowd out the records. */
+    private fun enforceTraceCaps() {
+        val files = traces().toMutableList()
+        while (files.isNotEmpty() && (files.sumOf { it.length() } > FlightCaps.TRACES_MAX_BYTES ||
+                clock.nowMs() - files.first().lastModified() > caps.maxSegmentAgeMs)) {
+            files.removeAt(0).delete()
         }
     }
 
@@ -87,6 +102,7 @@ class FlightSegmentRing(
             f.delete()
             lastTouch.remove(f)
         }
+        traces().forEach { it.delete() }
         currentFile = null
         currentBoot = null
     }

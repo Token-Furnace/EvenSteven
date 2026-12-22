@@ -91,4 +91,22 @@ class FlightSegmentRingTest {
         assertTrue(ring.segments().isEmpty())
         assertTrue((d.listFiles() ?: emptyArray()).none { it.name.endsWith(".jsonl") })
     }
+
+    @Test
+    fun exit_traces_are_bounded_by_bytes_and_age() {
+        val d = dir("traces")
+        val now = 1_000_000_000_000L
+        val ring = FlightSegmentRing(d, FakeClock(now))
+        repeat(5) { i ->
+            java.io.File(d, "exit-$i-9.trace").apply {
+                writeBytes(ByteArray(3 * 1024 * 1024))
+                setLastModified(now - 60_000L + i * 1000L)
+            }
+        }
+        ring.enforceCaps()
+        assertEquals(listOf("exit-3-9.trace", "exit-4-9.trace"), ring.traces().map { it.name })
+        ring.traces().forEach { it.setLastModified(now - FlightCaps.MAX_AGE_MS_DEFAULT - 60_000L) }
+        ring.enforceCaps()
+        assertEquals(0, ring.traces().size)
+    }
 }

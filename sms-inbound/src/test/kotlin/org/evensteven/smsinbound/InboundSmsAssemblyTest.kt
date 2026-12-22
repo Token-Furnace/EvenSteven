@@ -202,7 +202,7 @@ class InboundSmsAssemblyTest {
         val threads = (0 until 4).map {
             thread { parts.forEach { part -> assembler.submit(part) } }
         }
-        threads.forEach { it.join() }
+        threads.forEach { it.join(10_000); check(!it.isAlive) }
         val saved = assembler.saved()
         assertEquals(40, saved.size)
         assertEquals((0 until 40).map { "[$it:0][$it:1][$it:2]" }.toSet(),

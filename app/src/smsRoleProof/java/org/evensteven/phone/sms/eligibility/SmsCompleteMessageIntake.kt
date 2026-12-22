@@ -79,7 +79,7 @@ internal open class SmsCompleteMessageIntake(
         }
         val entryGate = role.checkHeldWithError("intake", log)
         if (entryGate.check != GateCheck.HELD) {
-            FlightSmsRxRecorder.emitRoleGateExit(entryGate, SmsRxCode.EXIT_ROLE_LOST, "intake")
+            FlightSmsRxRecorder.emitRoleGateExit(entryGate, SmsRxCode.EXIT_ROLE_LOST, "intake", log = log)
             return clearPending()
         }
         val midwayGate = role.checkHeldWithError("intake", log)
@@ -397,12 +397,15 @@ class SmsDeliveryEligibilityReceiver internal constructor(
         val queuedMono = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
         // Snapshot at queue time, the job itself included (spec B.5 QUEUED queue length).
         val queuedLength = deliveryWorker.queue.size + 1
-        // The caller offers QUEUED only after execute() accepted the job; the worker
-        // waits for that offer so the file order is QUEUED before WORKER_START (spec B.5).
-        val queuedOffered = java.util.concurrent.CountDownLatch(1)
+        // QUEUED is offered before execute(), so it precedes WORKER_START in the file without
+        // the worker ever waiting on the recorder: recording must not delay a text.
+        FlightSmsRxRecorder.emit(
+            SmsRxCode.QUEUED,
+            f = mapOf("queue_length" to queuedLength),
+            id = rxId,
+        )
         try {
             deliveryWorker.execute {
-                queuedOffered.await()
                 FlightSmsRxRecorder.bindRxId(rxId)
                 FlightSmsRxRecorder.bindDeliverMono(deliverMono)
                 val waitMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - queuedMono
@@ -411,6 +414,8 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                     val complete = receive(context, intent, durable = true) as? IntakeOutcome.Complete
                     if (complete != null) delivery(context, complete)
                 } catch (e: Throwable) {
+                    // The failure category is recorded (docs/SMS-ROLE-DUTIES.md), never the payload.
+                    log.logSafely("RECEIVER_EXCEPTION category=receiver error=${e.javaClass.simpleName}")
                     FlightSmsRxRecorder.emit(
                         SmsRxCode.EXIT_EXCEPTION,
                         f = FlightSmsRxRecorder.exceptionFields(e),
@@ -434,19 +439,13 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                     pending?.finish()
                 }
             }
-            // The job was accepted and is queued: QUEUED on the caller, then release the
-            // worker (spec B.5 QUEUED row: written when the job is queued, queue length
-            // snapshot including the job itself).
-            FlightSmsRxRecorder.emit(
-                SmsRxCode.QUEUED,
-                f = mapOf("queue_length" to queuedLength),
-                id = rxId,
-            )
-        } catch (_: RejectedExecutionException) {
-            // Rejected before the job ever queued: no QUEUED, only the terminal (spec B.5).
+        } catch (e: RejectedExecutionException) {
+            // The intake is dropped, recorded by category; the terminal follows QUEUED (spec B.5).
+            log.logSafely("RECEIVER_REJECTED category=receiver error=${e.javaClass.simpleName}")
             FlightSmsRxRecorder.emit(SmsRxCode.EXIT_EXECUTOR_REJECTED, id = rxId)
             finishPending(pending, intent, rxId, deliverMono)
         } catch (e: Throwable) {
+            log.logSafely("RECEIVER_EXCEPTION category=receiver error=${e.javaClass.simpleName}")
             // Any other unexpected throw after goAsync() (e.g. executor refuse of another
             // kind or a scheduling failure): still one terminal, FINISHED last and
             // pending.finish() so the broadcast window never leaks (spec B.5).
@@ -456,8 +455,6 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                 id = rxId,
             )
             finishPending(pending, intent, rxId, deliverMono)
-        } finally {
-            queuedOffered.countDown()
         }
         // This thread's delivery is over: drop its id/terminal state so the next
         // main-thread delivery starts clean (spec B.5).

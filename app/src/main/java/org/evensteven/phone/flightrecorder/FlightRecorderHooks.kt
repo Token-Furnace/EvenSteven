@@ -360,6 +360,20 @@ object FlightRecorderHooks {
 
     // ------------------------------------------------------------- lifecycle
 
+    /**
+     * Mode switch for the app wiring. A recorder that cannot start (full disk, damaged
+     * seq store) is a lost recording, never a lost process: an exception escaping here
+     * would kill the app, and with it the receipt of texts, on every start.
+     */
+    fun setMode(on: Boolean, context: Context?) {
+        try {
+            if (on) start(context) else stop()
+        } catch (e: Exception) {
+            runCatching { android.util.Log.w("FlightRecorder", "RECORDER_MODE_FAILED on=$on error=${e.javaClass.simpleName}") }
+            if (on) runCatching { stop() }
+        }
+    }
+
     fun start(context: Context?) {
         if (recording) return
         this.context = context

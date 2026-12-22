@@ -38,3 +38,31 @@ class BaseModuleTests(unittest.TestCase):
 
     def test_apk(self):
         self.assertEqual(1, self.check_entries("lib/armeabi-v7a/liblinphone.so", suffix=".apk"))
+
+    def test_sqlcipher_allowed_in_base(self):
+        # #851: the encrypted event log is base storage, so its native core is
+        # allowlisted for the shipped base ABIs (reviewed in the :eventlog PR).
+        self.assertEqual(
+            2,
+            self.check_entries("base/lib/arm64-v8a/libsqlcipher.so",
+                               "base/lib/armeabi-v7a/libsqlcipher.so"),
+        )
+
+    def check_required_cellular(self, *paths):
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "app.aab"
+            with ZipFile(artifact, "w") as archive:
+                for path in paths:
+                    archive.writestr(path, b"placeholder")
+            return check(artifact, require_cellular_base=True)
+
+    def test_sqlcipher_is_not_optional_network_code(self):
+        # --require-cellular-base exists to keep optional SIP/embedded
+        # networking out of the cellular base; SQLCipher is storage, so the
+        # allowlist entry must not turn it into a rejected offender...
+        self.assertEqual(1, self.check_required_cellular("base/lib/arm64-v8a/libsqlcipher.so"))
+
+    def test_require_cellular_base_still_rejects_sip(self):
+        # ...while the mode keeps rejecting SIP libraries.
+        with self.assertRaisesRegex(ValueError, "Cellular base"):
+            self.check_required_cellular("base/lib/arm64-v8a/liblinphone.so")

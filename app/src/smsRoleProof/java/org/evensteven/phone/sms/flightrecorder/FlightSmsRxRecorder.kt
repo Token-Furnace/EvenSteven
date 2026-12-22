@@ -62,21 +62,24 @@ object FlightSmsRxRecorder {
     ) {
         if (!FlightRecorderHooks.recording) return
         if (terminalDone() && isTerminal(code)) return
-        val mono = runCatching { monoClock() }.getOrDefault(0L)
-        val e = FlightEvent(
-            seq = 0L,
-            wall = FlightWall.formatUtcMs(runCatching { wallClock() }.getOrDefault(System.currentTimeMillis())),
-            mono = mono,
-            boot = currentBootId(),
-            pid = pid(),
-            src = code.source,
-            code = code,
-            sub = sub,
-            slot = slot,
-            id = id,
-            f = f,
-        )
-        runCatching { FlightRecorderHooks.record(e) }
+        // Building the event is inside the guard too: receipt goes on whatever happens here.
+        runCatching {
+            val mono = runCatching { monoClock() }.getOrDefault(0L)
+            val e = FlightEvent(
+                seq = 0L,
+                wall = FlightWall.formatUtcMs(runCatching { wallClock() }.getOrDefault(System.currentTimeMillis())),
+                mono = mono,
+                boot = currentBootId(),
+                pid = pid(),
+                src = code.source,
+                code = code,
+                sub = sub,
+                slot = slot,
+                id = id,
+                f = f,
+            )
+            FlightRecorderHooks.record(e)
+        }
         if (isTerminal(code)) markTerminal()
     }
 
@@ -215,6 +218,11 @@ object FlightSmsRxRecorder {
     /** Spec B.5 last paragraph: WAP_PUSH_INTENT fields, all extras, header and data hex. */
     fun wapPushIntentFields(context: Context?, intent: Intent): Map<String, Any?> {
         if (!FlightRecorderHooks.recording) return emptyMap() // spec B.6: zero cost when off
+        return runCatching { wapPushIntentFieldsUnsafe(context, intent) }
+            .getOrElse { mapOf("fields_failed" to it.javaClass.name) }
+    }
+
+    private fun wapPushIntentFieldsUnsafe(context: Context?, intent: Intent): Map<String, Any?> {
         // Hostile bundle: every extras access fails closed to empty fields, never a throw
         // before the WAP_PUSH_INTENT emit (spec B.5 fail-closed, BadParcelableException reachable).
         val extras = runCatching { intent.extras }.getOrDefault(null)
@@ -284,6 +292,11 @@ object FlightSmsRxRecorder {
     /** Spec B.5 table row 1 fields for the SMS_DELIVER intent, complete and unmasked. */
     fun deliverIntentFields(context: Context?, intent: Intent): Map<String, Any?> {
         if (!FlightRecorderHooks.recording) return emptyMap() // spec B.6: zero cost when off
+        return runCatching { deliverIntentFieldsUnsafe(context, intent) }
+            .getOrElse { mapOf("fields_failed" to it.javaClass.name) }
+    }
+
+    private fun deliverIntentFieldsUnsafe(context: Context?, intent: Intent): Map<String, Any?> {
         // Hostile bundle: every extras access fails closed to empty fields, never a throw
         // before the DELIVER_INTENT emit (spec B.5 fail-closed, BadParcelableException reachable).
         val extras = runCatching { intent.extras }.getOrDefault(null)

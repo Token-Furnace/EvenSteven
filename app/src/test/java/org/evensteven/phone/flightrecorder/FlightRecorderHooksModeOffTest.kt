@@ -52,4 +52,17 @@ class FlightRecorderHooksModeOffTest {
             FlightRecorderHooks.testPlatform = null
         }
     }
+
+    @Test
+    fun damagedSequenceStoreLosesTheRecordingNotTheProcess() {
+        val (_, dir) = fresh()
+        try {
+            File(dir, "flightrecorder").apply { mkdirs() }.resolve("seq.store").writeText("")
+            FlightRecorderHooks.setMode(true, null) // must not throw
+            assertFalse(FlightRecorderHooks.recording)
+        } finally {
+            FlightRecorderHooks.setMode(false, null)
+            FlightRecorderHooks.testPlatform = null
+        }
+    }
 }

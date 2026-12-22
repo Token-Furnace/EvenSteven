@@ -34,5 +34,8 @@ data class FlightCaps(
 
         /** One segment file holds at most 1 MiB (spec B.3). */
         const val SEGMENT_MAX_BYTES: Int = 1024 * 1024
+
+        /** Saved ANR/tombstone traces together hold at most 8 MiB, counted into the total cap. */
+        const val TRACES_MAX_BYTES: Long = 8L * 1024 * 1024
     }
 }
