@@ -924,30 +924,31 @@ class CounterJoinJoinerTest {
         }
         return pieces
     }
-}
 
-// ------------------------------------------------------------------
-// Ordering contract (review #832 defect 3): the joiner must process rows in
-// stable ascending timestampMs order (ties keep input order). Deleting the
-// sort, or reversing tie order, must turn these red.
-// ------------------------------------------------------------------
+    // ------------------------------------------------------------------
+    // Ordering contract (review #832 defect 3): the joiner must process rows in
+    // stable ascending timestampMs order (ties keep input order). Deleting the
+    // sort, or reversing tie order, must turn these red.
+    // ------------------------------------------------------------------
 
-@Test
-fun orderingContractSortsAscendingByTimestamp() {
-    val p1 = JoinRow("p1", "s", "l", "one (1/2)", 3000)
-    val other = JoinRow("other", "s", "l", "plain text", 2000)
-    val p2 = JoinRow("p2", "s", "l", "two (2/2)", 1000)
-    val items = joinPresentation(listOf(p1, other, p2))
-    assertEquals(2, items.size)
-    assertEquals(JoinItem.Message("other"), items[0])
-    val joined = items[1] as JoinItem.Joined
-    assertEquals(listOf("p1", "p2"), joined.set.pieceRowIds)
-}
+    @Test
+    fun orderingContractSortsAscendingByTimestamp() {
+        val p1 = JoinRow("p1", "s", "l", "one (1/2)", 3000)
+        val other = JoinRow("other", "s", "l", "plain text", 2000)
+        val p2 = JoinRow("p2", "s", "l", "two (2/2)", 1000)
+        val items = joinPresentation(listOf(p1, other, p2))
+        assertEquals(2, items.size)
+        assertEquals(JoinItem.Message("other"), items[0])
+        val joined = items[1] as JoinItem.Joined
+        assertEquals(listOf("p1", "p2"), joined.set.pieceRowIds)
+    }
 
-@Test
-fun orderingContractTiesKeepInputOrder() {
-    val m1 = JoinRow("m1", "s", "l", "hello", 5000)
-    val m2 = JoinRow("m2", "s", "l", "world", 5000)
-    val items = joinPresentation(listOf(m1, m2))
-    assertEquals(listOf(JoinItem.Message("m1"), JoinItem.Message("m2")), items)
+    @Test
+    fun orderingContractTiesKeepInputOrder() {
+        val m1 = JoinRow("m1", "s", "l", "hello", 5000)
+        val m2 = JoinRow("m2", "s", "l", "world", 5000)
+        val items = joinPresentation(listOf(m1, m2))
+        assertEquals(listOf(JoinItem.Message("m1"), JoinItem.Message("m2")), items)
+    }
+
 }
