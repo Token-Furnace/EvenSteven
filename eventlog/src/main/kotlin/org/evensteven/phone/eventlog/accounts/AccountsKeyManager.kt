@@ -1,6 +1,7 @@
 package org.evensteven.phone.eventlog.accounts
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -112,7 +113,7 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
     }
 
     private fun getOrCreateKey(): SecretKey {
-        (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        (keyStore.getKey(KEY_ALIAS, null) as SecretKey?)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
         generator.init(
             KeyGenParameterSpec.Builder(
@@ -135,8 +136,15 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
         require(ivLength in 12..16 && packed.size > 1 + ivLength)
         val iv = packed.copyOfRange(1, 1 + ivLength)
         val ciphertext = packed.copyOfRange(1 + ivLength, packed.size)
-        val secretKey = (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
-            ?: return null
+        // getKey, not getEntry: AndroidKeyStore's getEntry answers null for any
+        // Keystore error. From API 31 getKey is null only for a missing key; older
+        // releases also answer null on temporary errors, so there a null is
+        // "unavailable", never a lost key.
+        val secretKey = keyStore.getKey(KEY_ALIAS, null) as SecretKey?
+        if (secretKey == null) {
+            check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { "Keystore returned no key" }
+            return null
+        }
         Cipher.getInstance(TRANSFORMATION).run {
             init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
             doFinal(ciphertext)
