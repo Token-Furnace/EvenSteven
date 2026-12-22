@@ -61,6 +61,7 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -161,6 +162,9 @@ fun LinesAndSettingsSheet(
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
+    onSetCaptionsEnabled: (Boolean) -> Unit = {}, // #834 live captions toggle
+    onSetCaptionsEngine: (CaptionsEngine) -> Unit = {}, // #834 captions engine choice
+    onSetTranscriptTapEnabled: (Boolean) -> Unit = {}, // NPU-transcript spike toggle
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
     featureReadModelFlow: StateFlow<FeatureReadModel>,
@@ -549,7 +553,8 @@ fun LinesAndSettingsSheet(
                         customRingbackName = settings.customRingbackName,
                         autoStartSipOnBoot = settings.autoStartSipOnBoot,
                         nothingGlyphEnabled = settings.nothingGlyphEnabled,
-                        recordingConsentEnabled = settings.recordingConsentEnabled
+                        recordingConsentEnabled = settings.recordingConsentEnabled,
+                        transcriptTapEnabled = settings.transcriptTapEnabled
                     ),
                     onSetThemeMode = onSetThemeMode,
                     onSetDialpadSkin = onSetDialpadSkin,
@@ -567,6 +572,11 @@ fun LinesAndSettingsSheet(
                     onSetAutoStartSip = onSetAutoStartSip,
                     onSetGlyphEnabled = onSetGlyphEnabled,
                     onSetRecordingConsentEnabled = onSetRecordingConsentEnabled,
+                    captionsEnabled = settings.captionsEnabled,
+                    captionsEngine = settings.captionsEngine,
+                    onSetCaptionsEnabled = onSetCaptionsEnabled,
+                    onSetCaptionsEngine = onSetCaptionsEngine,
+                    onSetTranscriptTapEnabled = onSetTranscriptTapEnabled,
                     recordings = recordings,
                     onDeleteRecording = onDeleteRecording,
                     onShowFaq = { showFaq = true },

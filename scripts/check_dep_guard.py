@@ -123,7 +123,7 @@ except ImportError:  # pragma: no cover - regex fallback below
 
 DEFAULT_BASES = (":shell",)
 STRONG_ENGINE_WORDS = ("linphone", "baresip")
-GOOGLE_GROUPS = ("com.google.firebase", "com.google.android.gms")
+GOOGLE_GROUPS = ("com.google.firebase", "com.google.android.gms", "com.google.mlkit")
 # Broad Google push tokens (union of the two slice-7 guard proposals): the
 # free/default build must contain none of them. Google push is an OPTIONAL
 # module that only a Google build variant may put on its classpath.
@@ -131,10 +131,13 @@ GOOGLE_PUSH_TOKENS = (
     "com.google.firebase",      # all Firebase, incl. firebase-messaging
     "com.google.android.gms",    # Play services / GMS
     "com.google.android.gcm",    # legacy GCM
+    "com.google.mlkit",         # ML Kit (GenAI ASR engine, #834)
     "firebase",                 # local aar/file names, bare module names
     "play-services",
     "embedded-fcm", "embedded_fcm",  # UnifiedPush's FCM-backed distributor
     "google-push",
+    "mlkit",                    # module/alias/file spellings of ML Kit
+    "genai-speech-recognition",
 )
 KNOWN_DECL = {
     "implementation", "api", "runtimeonly", "runtime", "compileonly",
@@ -244,7 +247,7 @@ def is_google_push_module(path):
     """True when a project path names a Google push module."""
     for part in (p for p in path.split(":") if p):
         low = part.lower()
-        if any(w in low for w in ("firebase", "gms", "fcm")):
+        if any(w in low for w in ("firebase", "gms", "fcm", "mlkit")):
             return True
         if "google" in low and "push" in low:
             return True
@@ -1093,6 +1096,100 @@ def check_tree(root, bases):
                 "(googlePush ON + fdroidWithoutAmr=true) missing, weakened "
                 "or not throwing (#708): F-Droid builds must not bundle "
                 "Firebase/GMS")
+
+    # #834 ML Kit combo guards: settings.gradle.kts must reject -PmlkitEngine
+    # together with -PengineFree and with -PfdroidWithoutAmr=true (F-Droid
+    # forbids Google ML Kit). Brace-scoped extraction keeps the googlePush
+    # throw above from satisfying these checks, and the check only runs while
+    # the feature is referenced (settings text or any app declaration), so a
+    # catalog-only orphan still fails closed.
+    app_build_trigger_path = root / "app/build.gradle.kts"
+    app_build_trigger = (
+        app_build_trigger_path.read_text(errors="replace")
+        if app_build_trigger_path.is_file() else ""
+    )
+    if "mlkit" in settings_text.lower() or "mlkit" in app_build_trigger.lower():
+        mlkit_pairs = (
+            (
+                r'if\s*\(\s*mlkitEngine\s*&&\s*providers\.gradleProperty\("engineFree"\)\.isPresent\s*\)',
+                "-PmlkitEngine is incompatible with -PengineFree",
+            ),
+            (
+                r'if\s*\(\s*mlkitEngine\s*&&\s*providers\.gradleProperty\("fdroidWithoutAmr"\)\.orNull\s*==\s*"true"\s*\)',
+                "-PmlkitEngine is incompatible with -PfdroidWithoutAmr=true",
+            ),
+        )
+        for pattern, needle in mlkit_pairs:
+            combo_ok = False
+            m = re.search(pattern, settings_text)
+            if m:
+                i = settings_text.find("{", m.end())
+                if i >= 0:
+                    depth, j = 0, i
+                    while j < len(settings_text):
+                        if settings_text[j] == "{":
+                            depth += 1
+                        elif settings_text[j] == "}":
+                            depth -= 1
+                            if depth == 0:
+                                break
+                        j += 1
+                    body = settings_text[i:j]
+                    combo_ok = (
+                        re.search(r"throw\s+org\.gradle\.api\.GradleException\s*\(", body)
+                        is not None
+                        and needle in body
+                    )
+            if not combo_ok:
+                result["violations"].append(
+                    f"VIOLATION settings.gradle.kts: ML Kit combo guard ({needle}) "
+                    "missing, weakened or not throwing (#834): F-Droid/engineFree "
+                    "builds must not bundle Google ML Kit"
+                )
+
+    # #834 K11: Moonshine confinement combo guards. The review showed no
+    # guard script mentioned Moonshine at all, so moving the AAR out of its
+    # guard stayed green everywhere. Mirror the ML Kit block: the exact
+    # condition text plus a throw inside its braces, so a flipped or weakened
+    # condition is a VIOLATION. (Both guards live in app/build.gradle.kts.)
+    if "moonshine" in settings_text.lower() or "moonshine" in app_build_trigger.lower():
+        moonshine_pairs = (
+            (
+                r'if\s*\(\s*moonshineEngine\s*&&\s*engineFree\s*\)',
+                "-PmoonshineEngine is incompatible with -PengineFree",
+            ),
+            (
+                r'if\s*\(\s*moonshineEngine\s*&&\s*fdroidWithoutAmr\s*\)',
+                "-PmoonshineEngine is incompatible with -PfdroidWithoutAmr=true",
+            ),
+        )
+        for pattern, needle in moonshine_pairs:
+            combo_ok = False
+            m = re.search(pattern, app_build_trigger)
+            if m:
+                i = app_build_trigger.find("{", m.end())
+                if i >= 0:
+                    depth, j = 0, i
+                    while j < len(app_build_trigger):
+                        if app_build_trigger[j] == "{":
+                            depth += 1
+                        elif app_build_trigger[j] == "}":
+                            depth -= 1
+                            if depth == 0:
+                                break
+                        j += 1
+                    body = app_build_trigger[i:j]
+                    combo_ok = (
+                        re.search(r"throw\s+org\.gradle\.api\.GradleException\s*\(", body)
+                        is not None
+                        and needle in body
+                    )
+            if not combo_ok:
+                result["violations"].append(
+                    f"VIOLATION app/build.gradle.kts: Moonshine combo guard ({needle}) "
+                    "missing, weakened or not throwing (#834): F-Droid builds must "
+                    "not bundle the Moonshine AAR"
+                )
 
     # Root subprojects{}/allprojects{} declarations apply to every
     # module, the base included: shipping ones with engine/unknown

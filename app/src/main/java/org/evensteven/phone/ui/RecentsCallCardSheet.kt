@@ -82,7 +82,9 @@ fun RecentsCallCardSheet(
     onStar: () -> Unit,
     onBlock: (String) -> Unit,
     onDelete: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // #834: opens the stored transcript of this call; null when the call has none.
+    onViewTranscript: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -258,6 +260,17 @@ fun RecentsCallCardSheet(
             }
 
             Spacer(Modifier.height(12.dp))
+            // #834: transcript entry point kept when the Recents row tap was
+            // replaced by the single-press call card (#846).
+            onViewTranscript?.let { viewTranscript ->
+                FilledTonalButton(
+                    onClick = viewTranscript,
+                    modifier = Modifier.fillMaxWidth().testTag("recents_call_card_transcript")
+                ) {
+                    Text(stringResource(R.string.transcript_view_action))
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             OutlinedButton(
                 onClick = { onBlock(record.remoteNumber) },
                 modifier = Modifier.fillMaxWidth().testTag("recents_call_card_block")

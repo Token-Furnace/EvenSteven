@@ -32,7 +32,98 @@ val engineFree = providers.gradleProperty("engineFree").isPresent
 // engine-free build never reads it.
 val baresipNative = providers.gradleProperty("baresipNative").isPresent
 
+// #834: opt-in staging of the Linphone PCM tap native library
+// (app/src/main/cpp). Like baresipNative this is an optional native payload:
+// the default and engine-free builds never configure CMake, and the engine
+// tap is simply unavailable at runtime (fail-closed).
+val linphoneTapNative = providers.gradleProperty("linphoneTapNative").isPresent
+// Issue #834: opt-in ML Kit speech engine (lab/proof builds only). The Google
+// genai-speech-recognition AAR and the real PULL backend sources are compiled
+// in ONLY when -PmlkitEngine is set (presence semantics, like engineFree /
+// baresipNative / moonshineEngine); the default, engineFree and F-Droid builds
+// put the stub catalog on the source path (empty backend list) and never
+// resolve the AAR. scripts/check_dep_guard.py proves the confinement and
+// scripts/check_engine_free.py the stub/full split.
+val mlkitEngine = providers.gradleProperty("mlkitEngine").isPresent
+if (mlkitEngine && engineFree) {
+    throw org.gradle.api.GradleException(
+        "-PmlkitEngine is incompatible with -PengineFree: an engine-free build carries no Google deps"
+    )
+}
+if (mlkitEngine && fdroidWithoutAmr) {
+    throw org.gradle.api.GradleException(
+        "-PmlkitEngine is incompatible with -PfdroidWithoutAmr=true: " +
+            "F-Droid builds must not bundle Google ML Kit"
+    )
+}
+
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
+
+// Issue #834: opt-in Moonshine captions engine (lab/proof builds only). The
+// moonshine-voice AAR and the real backend sources are compiled in ONLY when
+// -PmoonshineEngine is set; the default, engineFree and F-Droid builds use the
+// stub catalog (empty backend list) and never resolve the AAR.
+// -PmoonshineModelsDir stages the 8 pinned model files as APK assets
+// (assets/moonshine/medium-streaming-en/) for lab builds; it requires the engine.
+// -PmoonshineEmulatorAbi=x86_64 re-enables x86_64 packaging for emulator runs
+// (the proof branch's lab-only ABI change, same gating).
+val moonshineEngine = providers.gradleProperty("moonshineEngine").isPresent
+val moonshineModelsDir = providers.gradleProperty("moonshineModelsDir").orNull
+    ?.trim()?.takeIf { it.isNotEmpty() }
+val moonshineEmulatorAbi = providers.gradleProperty("moonshineEmulatorAbi").orNull
+    ?.trim()?.takeIf { it.isNotEmpty() } == "x86_64"
+if (moonshineEngine && engineFree) {
+    throw org.gradle.api.GradleException(
+        "-PmoonshineEngine is incompatible with -PengineFree (no SIP engine, no captions engine)"
+    )
+}
+if (moonshineEngine && fdroidWithoutAmr) {
+    throw org.gradle.api.GradleException(
+        "-PmoonshineEngine is incompatible with -PfdroidWithoutAmr=true: " +
+            "F-Droid builds must not bundle the Moonshine AAR"
+    )
+}
+// #834 K23: the tap payloads belong to an engine build; fail fast instead of
+// silently dropping the property (mirrors the ML Kit/Moonshine pairs).
+if (engineFree && linphoneTapNative) {
+    throw org.gradle.api.GradleException(
+        "-PlinphoneTapNative is incompatible with -PengineFree: an engine-free build has no tap seam"
+    )
+}
+if (engineFree && baresipNative) {
+    throw org.gradle.api.GradleException(
+        "-PbaresipNative is incompatible with -PengineFree: an engine-free build has no baresip"
+    )
+}
+if (moonshineModelsDir != null && !moonshineEngine) {
+    throw org.gradle.api.GradleException(
+        "-PmoonshineModelsDir requires -PmoonshineEngine"
+    )
+}
+if (moonshineEmulatorAbi && !moonshineEngine) {
+    throw org.gradle.api.GradleException(
+        "-PmoonshineEmulatorAbi requires -PmoonshineEngine"
+    )
+}
+// Issue #834: the pinned model set is staged as assets/moonshine/medium-streaming-en/
+// (DESIGN-B 4 asset layout) by a Sync task; only the 8 canonical files are copied,
+// so an extra SHA256SUMS or unrelated file in the source dir can never leak into the APK.
+val moonshineAssetsDir = layout.buildDirectory.dir("generated/moonshineAssets")
+val moonshineAssetFiles = listOf(
+    "adapter.ort", "cross_kv.ort", "decoder_kv.ort", "encoder.ort",
+    "frontend.model.ort", "frontend.weights.ort", "streaming_config.json", "tokenizer.bin",
+)
+// K28: gate the whole pinned set, not just streaming_config.json - a missing
+// model file must fail here, not as a runtime engine failure.
+if (moonshineEngine && moonshineModelsDir != null) {
+    val missing = moonshineAssetFiles.filterNot { File(moonshineModelsDir, it).isFile }
+    if (missing.isNotEmpty()) {
+        throw org.gradle.api.GradleException(
+            "-PmoonshineModelsDir '$moonshineModelsDir' is missing ${missing.joinToString()} " +
+                "(the 8-file Medium Streaming EN model set)"
+        )
+    }
+}
 
 // Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
 // enables the smsRoleProof *release* variant for GitHub/F-Droid-style distribution.
@@ -70,7 +161,14 @@ val googlePush = when {
 }
 
 // APK splits and the pre-build check must agree on the ABIs we ship.
-val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
+// Issue #834: a Moonshine emulator build ships x86_64 only (lab/proof builds;
+// the same ABI change the Moonshine proof branch ran). Default builds keep the
+// phone ABIs.
+val shippedAbis = if (moonshineEngine && moonshineEmulatorAbi) {
+    listOf("x86_64")
+} else {
+    listOf("arm64-v8a", "armeabi-v7a")
+}
 
 // Build commit identity (fresh-1 ask): versionName carries the source
 // commit so installed builds can name what they are (es-ship fresh
@@ -170,6 +268,8 @@ android {
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
         buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
         buildConfigField("boolean", "GOOGLE_PUSH", googlePush.toString())
+        // Issue #834: runtime mirror of -PmlkitEngine (presence).
+        buildConfigField("boolean", "MLKIT_ENGINE", mlkitEngine.toString())
         // Mirrors -PversionSuffix=off so tests can skip suffix-carry
         // assertions on opt-out (exact-match release/F-Droid) builds.
         buildConfigField("boolean", "VERSION_SUFFIX_ENABLED", versionSuffixEnabled.toString())
@@ -183,6 +283,18 @@ android {
         if (!enableAbiSplits) {
             ndk {
                 abiFilters += shippedAbis
+            }
+        }
+        if (!engineFree && linphoneTapNative) {
+            externalNativeBuild {
+                cmake {
+                    // Follow shippedAbis, including the debug x86_64 overlay
+                    // that rewrites the shippedAbis literal on the builder.
+                    abiFilters += shippedAbis
+                    // Pure C sources: no STL is linked, so AGP does not add a
+                    // second libc++_shared.so next to the AAR's copy.
+                    arguments += "-DANDROID_STL=none"
+                }
             }
         }
     }
@@ -263,6 +375,27 @@ android {
                 // must stay .so-free (AGENTS.md, #44 dep-guard).
                 jniLibs.srcDir("../engine-baresip/src/main/jniLibs")
             }
+            // Issue #834: exactly one Moonshine catalog is on the source path.
+            // Full: real PUSH backend (imports ai.moonshine.*, AAR present).
+            // Stub: same function, empty list, no AAR import - so the default
+            // and engineFree builds compile and stay byte-identical.
+            if (moonshineEngine) {
+                java.srcDir("src/moonshineFull/java")
+                if (moonshineModelsDir != null) {
+                    assets.srcDir(moonshineAssetsDir)
+                }
+            } else {
+                java.srcDir("src/moonshineStub/java")
+            }
+            // Issue #834: exactly one ML Kit catalog is on the source path.
+            // Full: real PULL backend over the ML Kit AAR. Stub: same
+            // functions, empty list, no Google import - so the default and
+            // engineFree builds compile and stay behavior-identical.
+            if (mlkitEngine) {
+                java.srcDir("src/mlkitFull/java")
+            } else {
+                java.srcDir("src/mlkitStub/java")
+            }
         }
         getByName("test") {
             if (!engineFree) {
@@ -270,6 +403,52 @@ android {
                 // an engine-free build has neither the classes nor modules
                 // they compile against.
                 java.srcDir("src/engineFullTest/java")
+            }
+            // Issue #834: ML Kit unit tests import the engine classes, so
+            // they exist only in builds that carry them.
+            if (mlkitEngine) {
+                java.srcDir("src/testMlkit/java")
+            }
+        }
+        getByName("androidTest") {
+            // Issue #834: the ML Kit instrumented tests import the AAR.
+            if (mlkitEngine) {
+                java.srcDir("src/androidTestMlkit/java")
+            }
+        }
+        getByName("androidTest") {
+            // Issue #834: the Moonshine instrumented tests import the AAR, so
+            // they exist only in builds that carry it.
+            if (moonshineEngine) {
+                java.srcDir("src/androidTestMoonshine/java")
+                assets.srcDir("src/androidTestMoonshine/assets")
+            }
+        }
+    }
+
+    if (!engineFree && linphoneTapNative) {
+        // #834: the only Gradle-built native module. The property is the
+        // single switch: without it AGP's C++ model never activates.
+        // The NDK comes from the environment both on the builder (es-ship
+        // sources the versioned SDK) and in CI (ANDROID_NDK_HOME is exported
+        // for the Go bridge). ndkPath and ndkVersion must agree, so the
+        // version is read from the NDK's own source.properties.
+        val ndkHome = System.getenv("ANDROID_NDK_HOME")
+        if (!ndkHome.isNullOrBlank()) {
+            ndkPath = ndkHome
+            val revision = file("$ndkHome/source.properties")
+                .takeIf { it.isFile }
+                ?.readLines()
+                ?.firstOrNull { it.startsWith("Pkg.Revision") }
+                ?.substringAfter("=")
+                ?.trim()
+            if (!revision.isNullOrBlank()) ndkVersion = revision
+        }
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                // The versioned builder SDK ships CMake 3.31.6.
+                version = "3.31.6"
             }
         }
     }
@@ -319,7 +498,14 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+            // Issue #834: emulator builds keep x86_64 packaged (the proof
+            // branch's lab-only change, same gating); every other build
+            // excludes both 32-bit x86 and x86_64 as before.
+            excludes += if (moonshineEngine && moonshineEmulatorAbi) {
+                listOf("lib/x86/**")
+            } else {
+                listOf("lib/x86/**", "lib/x86_64/**")
+            }
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -335,7 +521,7 @@ if (enableAbiSplits) {
     val abiCodes = mapOf(
         "armeabi-v7a" to 1,
         "arm64-v8a" to 2
-    )
+    ) + if (moonshineEngine && moonshineEmulatorAbi) mapOf("x86_64" to 4) else emptyMap()
     androidComponents {
         onVariants { variant ->
             val baseCode = android.defaultConfig.versionCode ?: 12
@@ -398,6 +584,20 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
     implementation(files("libs/tailscale-bridge.aar"))
+    if (moonshineEngine) {
+        // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only
+        // ONNX Runtime. Lab/proof builds only - the default, engineFree and
+        // F-Droid builds never resolve it (the stub catalog has no import).
+        implementation("ai.moonshine:moonshine-voice:0.1.6")
+        androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")
+    }
+    if (mlkitEngine) {
+        // Issue #834: ML Kit GenAI speech recognition (Basic + Advanced share
+        // this one BETA artifact). Only this guarded block may name it; the
+        // default/engineFree/F-Droid builds never resolve it.
+        implementation(libs.mlkit.genai.speech.recognition)
+        androidTestImplementation(libs.mlkit.genai.speech.recognition)
+    }
 
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
@@ -431,9 +631,10 @@ androidComponents.beforeVariants { variant ->
 //
 // Boundary: libraries *generated during* the build (externalNativeBuild
 // outputs, custom transforms that synthesise .so files) do not exist before
-// compilation and cannot be inspected here; this repo has none. Those stay
-// covered by the final APK gate (scripts/verify-16k-apk.py) wired as a
-// required job in .github/workflows/android-ci.yml.
+// compilation and cannot be inspected here; the #834 Linphone tap .so
+// (-PlinphoneTapNative) is such an output. Those stay covered by the final
+// APK gate (scripts/verify-16k-apk.py) wired as a required job in
+// .github/workflows/android-ci.yml.
 // ---------------------------------------------------------------------------
 androidComponents.onVariants { variant ->
     if (engineFree) {
@@ -480,6 +681,24 @@ androidComponents.onVariants { variant ->
         }
     }
     variant.lifecycleTasks.registerPreBuild(verifyTask)
+}
+
+// ---------------------------------------------------------------------------
+// Issue #834: stage the pinned Moonshine model set into the generated assets
+// tree (assets/moonshine/medium-streaming-en/<8 files>) before AGP merges
+// assets. Incremental Sync: only the 8 canonical files are copied.
+// ---------------------------------------------------------------------------
+if (moonshineEngine && moonshineModelsDir != null) {
+    val modelsDir = moonshineModelsDir
+    val stageMoonshineModels = tasks.register<Sync>("stageMoonshineModels") {
+        from(modelsDir) { include(moonshineAssetFiles) }
+        // Eager dir resolution: buildDirectory is fixed at configuration time
+        // and Sync.into does not take a Provider on every supported Gradle.
+        into(moonshineAssetsDir.get().dir("moonshine/medium-streaming-en"))
+    }
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
+        .configureEach { dependsOn(stageMoonshineModels) }
+    tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(stageMoonshineModels) }
 }
 
 kotlin {

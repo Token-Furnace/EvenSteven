@@ -119,6 +119,7 @@ import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
@@ -197,7 +198,13 @@ internal fun PixelInCallScreen(
      * like the staged caller-source label, and the contact-photo decode.
      * Required (fail-closed): the sole caller passes the carried decision.
      */
-    presentationAllowsName: Boolean
+    presentationAllowsName: Boolean,
+    /**
+     * #834: live captions snapshot for the primary call, owned by the
+     * coordinator; null = captions off for this call and the region composes
+     * nothing. Defaulted so non-call hosts and tests stay unchanged.
+     */
+    captions: LiveCaptions? = null,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -1019,6 +1026,11 @@ internal fun PixelInCallScreen(
                 )
                 if (!heldLandscape) Spacer(Modifier.weight(1f))
             }
+
+            // #834: live captions region (DESIGN-C 2.2) - inside the deck's
+            // vertical flow, after the keypad block and before the controls.
+            // Composes nothing when captions are off for this call.
+            InCallCaptions(captions = captions)
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================
             if (call.phase == CallPhase.INCOMING) {

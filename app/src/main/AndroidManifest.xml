@@ -137,6 +137,7 @@
             android:screenOrientation="fullSensor"
             android:showOnLockScreen="true"
             android:showWhenLocked="true"
+            android:taskAffinity="org.evensteven.phone.incall"
             android:turnScreenOn="true" />
 
         <!-- Default Phone App InCallService (GSM / VoLTE / VoWiFi / CDMA) -->

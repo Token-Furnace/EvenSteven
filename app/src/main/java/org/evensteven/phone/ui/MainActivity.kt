@@ -361,6 +361,11 @@ private fun EvenStevenMainScreen(
     ) { mutableStateOf(RecentsFilter.ALL) }
     var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
+    // #834: the exact Recents row that opened the contact card (kept even when
+    // a contact matched) and the row whose transcript sheet is open.
+    var detailsRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    var transcriptRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
+    val transcriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
     var selectedCallForCard by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
     // (activity recreation) must not silently drop the typed query (#9).
@@ -469,6 +474,9 @@ private fun EvenStevenMainScreen(
 
     fun selectContact(contact: DeviceContact?) {
         if (contact != null) refreshContactsPermission()
+        // #834: any card opened through this path starts without a pinned
+        // "this call" record; the Recents details path sets it right after.
+        detailsRecord = null
         contactDirectoryState.onContactSelected(contact)
         selectedContactForCard = contactDirectoryState.selectedContact
     }
@@ -976,7 +984,11 @@ private fun EvenStevenMainScreen(
                             .clickable {
                                 context.startActivity(
                                     Intent(context, InCallActivity::class.java).apply {
-                                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                        // #834 D3: InCallActivity lives in its own
+                                        // (excluded-from-Recents) task; NEW_TASK is
+                                        // what routes it there.
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            Intent.FLAG_ACTIVITY_SINGLE_TOP
                                     }
                                 )
                             }
@@ -1503,6 +1515,9 @@ private fun EvenStevenMainScreen(
             onSetAutoStartSip = { app.settingsRepository.setAutoStartSipOnBoot(it) },
             onSetGlyphEnabled = { app.settingsRepository.setNothingGlyphEnabled(it) },
             onSetRecordingConsentEnabled = { app.settingsRepository.setRecordingConsentEnabled(it) }, // #60
+            onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
+            onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
+            onSetTranscriptTapEnabled = { app.settingsRepository.setTranscriptTapEnabled(it) }, // spike toggle
             featureReadModelFlow = app.featureReadModel,
             onFeatureAction = { feature, action ->
                 // Issue #13: manager ops return via its serial executor; the
@@ -1545,7 +1560,25 @@ private fun EvenStevenMainScreen(
                     FavoriteContact(name = contact.name, number = contact.number)
                 )
             },
-            onDismiss = { selectContact(null) }
+            onDismiss = { selectContact(null) },
+            detailsRecord = detailsRecord,
+            transcriptCallIds = transcriptCallIds,
+            onViewTranscript = { rec ->
+                // One sheet at a time: close the contact card, then open the
+                // transcript viewer for the exact record.
+                selectContact(null)
+                transcriptRecord = rec
+            }
+        )
+    }
+
+    // #834: transcript viewer for one call (DESIGN-C 3.4); the repository read
+    // runs on Dispatchers.IO inside the sheet.
+    transcriptRecord?.let { rec ->
+        CallTranscriptSheet(
+            record = rec,
+            onDismiss = { transcriptRecord = null },
+            loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) }
         )
     }
 
@@ -1594,6 +1627,12 @@ private fun EvenStevenMainScreen(
                 app.callLogRepository.deleteCallRecord(rec)
                 selectedCallForCard = null
             },
+            onViewTranscript = if (rec.localDbId?.let { it in transcriptCallIds } == true) {
+                {
+                    selectedCallForCard = null
+                    transcriptRecord = rec
+                }
+            } else null,
             onDismiss = { selectedCallForCard = null }
         )
     }

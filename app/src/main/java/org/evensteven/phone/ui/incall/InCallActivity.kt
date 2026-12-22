@@ -60,6 +60,13 @@ class InCallActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // #834 D3: even if the task ever joins another one again, the Recents
+        // overview must never render this screen (#846 card would leak call UI
+        // and captions). FLAG_SECURE blanks every snapshot/thumbnail path the
+        // screenshot switch does not cover (measured: the live card of the
+        // foreground task still rendered without it).
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         enableEdgeToEdge()
         configureLockScreenFlags()
         if (savedInstanceState == null) handleActionIntent(intent)
@@ -69,6 +76,9 @@ class InCallActivity : ComponentActivity() {
             val settings by app.settingsRepository.settings.collectAsState()
             val callState by app.callCoordinator.callState.collectAsState()
             val sipRecordingActive by app.callCoordinator.sipRecordingActive.collectAsState()
+            // #834: coordinator-owned live captions (process-scoped, so it
+            // survives lock/background/rotation); filtered to the primary call.
+            val liveCaptions by app.callCoordinator.liveCaptions.collectAsState()
             // #56: actual Android audio route sampled while a SIP call exists;
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
@@ -402,7 +412,8 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
-                        presentationAllowsName = primary.callerNameAllowsName
+                        presentationAllowsName = primary.callerNameAllowsName,
+                        captions = liveCaptions?.takeIf { it.callKey == primary.callId }
                     )
                 }
 
