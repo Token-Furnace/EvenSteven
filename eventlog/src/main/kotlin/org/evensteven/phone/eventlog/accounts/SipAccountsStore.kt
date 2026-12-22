@@ -191,8 +191,8 @@ class SipAccountsStore private constructor(
     /**
      * Copies the old store into this one, in one transaction. Everything is read
      * back before the done marker is written. If [read] or any write fails, nothing
-     * is kept and the store refuses writes for this process, so the next launch
-     * tries again over an untouched old file.
+     * is kept and the next launch tries again over an untouched old file. Until the
+     * first import has succeeded the store refuses writes.
      *
      * [fingerprint] is a hash of the raw old file. It changes only when an older app
      * version wrote to that file after a rollback; then the items that differ from
@@ -211,6 +211,11 @@ class SipAccountsStore private constructor(
                 Unit
             })
         } catch (e: Exception) {
+            // After a rollback the lines are already here: keep them usable, try again next launch.
+            if (runCatching { db.accountsDao().kv(KEY_IMPORTED) }.getOrNull() != null) {
+                Log.w(TAG, "sip_accounts_reimport_failed (${e.javaClass.simpleName})")
+                return
+            }
             Log.w(TAG, "sip_accounts_import_failed (${e.javaClass.simpleName}); writes refused")
             close()
             state = State.UNAVAILABLE
