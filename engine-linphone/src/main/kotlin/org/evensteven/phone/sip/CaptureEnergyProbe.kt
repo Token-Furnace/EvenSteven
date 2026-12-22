@@ -1,9 +1,14 @@
 package org.evensteven.phone.sip
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.annotation.SuppressLint
 import android.media.MediaRecorder
+import android.os.Build
 
 /**
  * #831 D5 debug capture probe for the S25 Bluetooth-uplink zeros.
@@ -30,6 +35,7 @@ import android.media.MediaRecorder
  * or the stream cannot be opened/read: that is INCONCLUSIVE, not evidence.
  */
 internal class CaptureEnergyProbe(
+    private val context: Context,
     private val log: (String) -> Unit,
     private val readMillis: Int = READ_MILLIS,
 ) {
@@ -52,8 +58,21 @@ internal class CaptureEnergyProbe(
         log("capture_probe verdict=${CaptureProbePolicy.verdict(observations).name}")
     }
 
-    private fun measure(config: CaptureProbePolicy.ProbeConfig): CaptureProbePolicy.Observation? =
-        runCatching {
+    // MissingPermission: same justification as openRecord — the runtime
+    // checkSelfPermission guard at the top of this function (plus the
+    // surrounding runCatching) is the enforcement; lint's flow analysis
+    // does not track it through the injected Context property.
+    @SuppressLint("MissingPermission")
+    private fun measure(config: CaptureProbePolicy.ProbeConfig): CaptureProbePolicy.Observation? {
+        // Debug probe only ever arms inside a live call whose audio path
+        // already required RECORD_AUDIO; if it was revoked mid-call the
+        // row is unavailable (INCONCLUSIVE), never reported as silence.
+        // Guard lives outside the runCatching below so lint sees the
+        // permission check dominating every AudioRecord call in measure().
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return null
+        return runCatching {
             val source = when (config.source) {
                 CaptureProbePolicy.Source.VOICE_COMMUNICATION ->
                     MediaRecorder.AudioSource.VOICE_COMMUNICATION
@@ -67,13 +86,8 @@ internal class CaptureEnergyProbe(
             if (minBytes <= 0) return@runCatching null
             val frames = config.rateHz * readMillis / 1000
             val bufferBytes = maxOf(minBytes * 2, frames * 2)
-            val record = AudioRecord(
-                source,
-                config.rateHz,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                bufferBytes
-            )
+            val record = openRecord(source, config.rateHz, bufferBytes)
+                ?: return@runCatching null
             try {
                 if (record.state != AudioRecord.STATE_INITIALIZED) return@runCatching null
                 record.startRecording()
@@ -86,9 +100,13 @@ internal class CaptureEnergyProbe(
                     if (n <= 0) break
                     read += n
                 }
-                val silenced = runCatching {
-                    record.activeRecordingConfiguration?.isClientSilenced ?: false
-                }.getOrDefault(false)
+                // isClientSilenced needs API 29; below it the platform has no
+                // client-silenced concept, so the row is judged on energy.
+                val silenced = if (Build.VERSION.SDK_INT >= 29) {
+                    runCatching {
+                        record.activeRecordingConfiguration?.isClientSilenced ?: false
+                    }.getOrDefault(false)
+                } else false
                 if (silenced) {
                     log("capture_probe src=${config.source.name.lowercase()} rate=${config.rateHz} silenced=true dropped")
                     return@runCatching null
@@ -106,6 +124,35 @@ internal class CaptureEnergyProbe(
                 record.release()
             }
         }.getOrNull()
+    }
+
+    /**
+     * Opens the probe [AudioRecord] only when RECORD_AUDIO is currently
+     * granted (checked in this function so lint's permission flow sees the
+     * guard dominating the constructor). Denied/unavailable returns null:
+     * the row is dropped as unavailable, never reported as silence.
+     */
+    // MissingPermission: lint does not track the checkSelfPermission guard
+    // on the injected Context through to the constructor below; the guard
+    // plus the SecurityException catch are the runtime enforcement (denied
+    // permission drops the row as unavailable, never as silence).
+    @SuppressLint("MissingPermission")
+    private fun openRecord(source: Int, rateHz: Int, bufferBytes: Int): AudioRecord? {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return null
+        return try {
+            AudioRecord(
+                source,
+                rateHz,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bufferBytes
+            )
+        } catch (e: SecurityException) {
+            null
+        }
+    }
 
     /** Privacy-safe class of the device the probe actually got (type only, never id/address). */
     private fun routedDeviceOf(record: AudioRecord): CaptureProbePolicy.RoutedDevice {

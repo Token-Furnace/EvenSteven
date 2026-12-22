@@ -2660,7 +2660,10 @@ class LinphoneEngine(
                 ?: java.util.concurrent.Executors.newSingleThreadExecutor()
                     .also { captureProbeExecutor = it }
             executor.execute {
-                CaptureEnergyProbe(log = { line -> mainHandler.post { log(line) } }).run()
+                CaptureEnergyProbe(
+                    context = appContext,
+                    log = { line -> mainHandler.post { log(line) } },
+                ).run()
             }
         }, CAPTURE_PROBE_SETTLE_MS)
     }
