@@ -1638,11 +1638,11 @@
         "contentDescriptionText": null
       },
       "states": [
-        "NOT rendered by any UI at this base: screening-core vocab label (model/CallerPresentationLabels.kt:38-44 maps ScreeningCallerPresentation.WITHHELD) with no production consumer of ScreeningCallerPresentation.labelRes — catalogued so the string resource is accounted for; do not treat as visible"
+        "NOT rendered by any UI at this base: screening-core vocab label (app resolver screeningCallerPresentationLabelRes WITHHELD branch app/src/main/java/org/evensteven/phone/model/LabelRes.kt:96 maps ScreeningCallerPresentation.WITHHELD) with no production consumer of screeningCallerPresentationLabelRes — catalogued so the string resource is accounted for; do not treat as visible"
       ],
       "actions": [],
-      "codePath": "No UI call site at this base; mapping defined in CallerPresentationLabels.kt (ScreeningCallerPresentation.labelRes)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/CallerPresentationLabels.kt:41",
+      "codePath": "No UI call site at this base; mapping defined by the app resolver screeningCallerPresentationLabelRes (app/src/main/java/org/evensteven/phone/model/LabelRes.kt:96)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:96",
       "dataSource": "screening-core CallerPresentation.WITHHELD enum",
       "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:39",
       "enginePaths": {
@@ -1650,8 +1650,8 @@
         "linphone": "none (no rendering site)",
         "parity": "engine-neutral"
       },
-      "conditions": "never visible at this base; would label a withheld-number caller only if a future consumer renders ScreeningCallerPresentation.labelRes",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/model/CallerPresentationLabels.kt:41",
+      "conditions": "never visible at this base; would label a withheld-number caller only if a future consumer renders screeningCallerPresentationLabelRes",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:96",
       "stringRef": "app/src/main/res/values/strings.xml:379"
     },
     {

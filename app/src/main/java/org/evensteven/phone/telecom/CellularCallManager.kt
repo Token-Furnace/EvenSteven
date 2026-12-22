@@ -38,7 +38,8 @@ import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallerPresentationDecision
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.callerPresentationLabelRes
+import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.CallPhase
@@ -793,7 +794,8 @@ class CellularCallManager(
     private fun noIdentityLabel(details: Call.Details): String {
         val winning =
             noIdentityLabelPresentation(details.handlePresentation, details.callerDisplayNamePresentation)
-        return winning?.labelRes?.let { context.getString(it) }
+        val label = winning?.labelKey?.let { callerPresentationLabelRes(it) }
+        return label?.let { context.getString(it) }
             ?: context.getString(R.string.history_unknown)
     }
 

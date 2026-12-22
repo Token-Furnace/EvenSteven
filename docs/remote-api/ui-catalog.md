@@ -356,7 +356,7 @@ Entries: 686
 
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
-| `incall_audio_route` | tile/audio_output_cycle | routeDisplay.primary.labelRes (R.string.audio_earpiece | audio_speaker | audio_bluetooth | audio_headset) | tap | cellular-only |
+| `incall_audio_route` | tile/audio_output_cycle | audioRouteLabelRes(routeDisplay.primary.labelKey) (R.string.audio_earpiece | audio_speaker | audio_bluetooth | audio_headset) | tap | cellular-only |
 | `incall_control_state_description` | state_description/toggle_state_announcement | R.string.access_state_on |  | identical |
 | `incall_hangup_button` | button/end_call |  | tap | identical |
 | `incall_hold` | toggle_tile/toggle_hold_resume | R.string.hold | tap | identical |
@@ -436,7 +436,7 @@ Entries: 686
 | `incall_remote_video_stage` | video_surface/remote_video |  |  | sip-only |
 | `incall_secondary_call_banner` | banner/secondary_or_held_call_swap | secondaryInfo.remoteName.ifBlank { secondaryInfo.remoteNumber } | tap | engine-neutral |
 | `incall_stats_button` | icon_button/open_call_statistics |  | tap | sip-only |
-| `incall_status_timer` | text/call_status_and_duration | phase.labelRes (fallback); R.string.phase_on_hold prefix |  | identical |
+| `incall_status_timer` | text/call_status_and_duration | callPhaseLabelRes(phase.labelKey) (fallback via CallPhase.labelKey); R.string.phase_on_hold prefix |  | identical |
 | `incall_video_upgrade_banner` | banner/remote_video_upgrade_request | R.string.video_upgrade_request |  | sip-only |
 | `incall_zrtp_banner` | banner/zrtp_sas_verification_prompt | R.string.zrtp_sas_banner | tap | sip-only |
 | `incall_zrtp_dialog` | dialog/zrtp_sas_verification | R.string.zrtp_dialog_title |  | sip-only |
@@ -488,7 +488,7 @@ Entries: 686
 | `line_picker_empty_message` | text/no_lines_message | R.string.sip_uri_needs_sip_line |  | engine-neutral |
 | `line_picker_sim_row` | list_item/sim_line_option | sim.effectiveLabel; sub = systemLabel • phoneNumber | tap | engine-neutral |
 | `line_picker_sim_section_header` | text/sim_section_header | R.string.section_sim_cards |  | engine-neutral |
-| `line_picker_sip_row` | list_item/sip_line_option | sip.effectiveLabel; sub = username@domain • registrationState.labelRes | tap | engine-neutral |
+| `line_picker_sip_row` | list_item/sip_line_option | sip.effectiveLabel; sub = username@domain • registrationStateLabelRes(sip.registrationState.labelKey) | tap | engine-neutral |
 | `line_picker_sip_section_header` | text/sip_section_header | R.string.section_sip_accounts |  | engine-neutral |
 | `line_picker_target_text` | text/target_number_display | R.string.choose_line_for_number |  | engine-neutral |
 

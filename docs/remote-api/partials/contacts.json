@@ -524,7 +524,7 @@
         "text": null,
         "stringResource": "R.string.reg_registered | R.string.reg_registering | R.string.reg_error | R.string.reg_unregistered",
         "contentDescriptionResource": null,
-        "contentDescriptionText": "registrationLabel from RegistrationState.labelRes"
+        "contentDescriptionText": "registrationLabel from registrationStateLabelRes(sip.registrationState.labelKey)"
       },
       "states": [
         "REGISTERED -> reg_registered",
@@ -537,14 +537,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:391",
       "dataSource": "SipLineDescriptor.registrationState",
-      "dataRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:24",
+      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:17",
       "enginePaths": {
         "baresip": "same UI; state provided per SIP account",
         "linphone": "same UI; state provided per SIP account",
         "parity": "identical"
       },
       "conditions": "9dp colored dot; label only when registrationState is non-null; reg_registering/reg_error/reg_unregistered are alternate labels of this same indicator",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:348"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:370"
     },
     {
       "id": "contact_card_history_header",

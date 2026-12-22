@@ -29,7 +29,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.TranscriptMeta
-import org.evensteven.phone.model.callLogPresentationLabelRes
+import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.R
@@ -737,7 +737,7 @@ class UnifiedCallLogRepository(
                             // and with the generic unknown label otherwise.
                             // The :data mapper stays Android-free: the label
                             // is resolved here and injected.
-                            noIdentityLabel = callLogPresentationLabelRes(numberPresentation)
+                            noIdentityLabel = callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(numberPresentation))
                                 ?.let { appContext.getString(it) }
                                 ?: appContext.getString(R.string.history_unknown),
                         )

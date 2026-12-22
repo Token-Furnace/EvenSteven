@@ -126,7 +126,9 @@ import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.audioRouteLabelRes
+import org.evensteven.phone.model.callPhaseLabelRes
+import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.remotecontrol.EvenStevenTextDeduper
 
@@ -733,7 +735,7 @@ internal fun PixelInCallScreen(
                             Text(
                                 text = stringResource(
                                     R.string.line_status_format,
-                                    stringResource(secondaryInfo.phase.labelRes),
+                                    stringResource(callPhaseLabelRes(secondaryInfo.phase.labelKey)),
                                     secondaryInfo.lineLabel
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
@@ -1195,7 +1197,7 @@ internal fun PixelInCallScreen(
                             if (controlsShown) {
                                 PixelControlTile(
                                     icon = audioRouteIcon(routeDisplay.primary),
-                                    label = stringResource(routeDisplay.primary.labelRes),
+                                    label = stringResource(audioRouteLabelRes(routeDisplay.primary.labelKey)),
                                     active = routeDisplay.primary != AudioRoute.EARPIECE,
                                     // #56 slice 2: while the requested playback
                                     // route is still unconfirmed/unobserved the
@@ -1563,7 +1565,7 @@ internal fun PixelInCallScreen(
                                 Icon(audioRouteIcon(route), contentDescription = null)
                                 Spacer(Modifier.width(12.dp))
                                 Text(
-                                    text = stringResource(route.labelRes),
+                                    text = stringResource(audioRouteLabelRes(route.labelKey)),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
@@ -1577,7 +1579,7 @@ internal fun PixelInCallScreen(
                         Text(
                             text = stringResource(
                                 R.string.audio_route_microphone,
-                                stringResource(captureRoute.labelRes)
+                                stringResource(audioRouteLabelRes(captureRoute.labelKey))
                             ),
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -1680,11 +1682,11 @@ private fun CallStatusTimerText(
         phase == CallPhase.ACTIVE && connectedAtMs > 0L -> InCallLogic.formatDuration(elapsedSec)
         phase == CallPhase.ON_HOLD && connectedAtMs > 0L ->
             "${stringResource(R.string.phase_on_hold)} • ${InCallLogic.formatDuration(elapsedSec)}"
-        else -> stringResource(phase.labelRes)
+        else -> stringResource(callPhaseLabelRes(phase.labelKey))
     }
     // Issue #489: emit the PHASE LABEL only, on distinct change - never the
     // 500 ms timer digits. Keyed by call so a new call re-announces its phase.
-    val phaseLabel = stringResource(phase.labelRes)
+    val phaseLabel = stringResource(callPhaseLabelRes(phase.labelKey))
     LaunchedEffect(callId, phaseLabel) {
         EvenStevenEvents.text(kind = "status_line", text = phaseLabel, screen = InCallEventSites.SCREEN)
     }
