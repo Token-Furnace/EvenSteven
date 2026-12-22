@@ -1595,6 +1595,13 @@ class LinphoneEngine(
             // on an idle phone — release it like any non-Bluetooth leave.
             if (assertedForDial) {
                 releaseBluetoothCommDeviceIfNeeded(AudioRoute.EARPIECE, key)
+                // The release above may have written per-key bluetooth
+                // state for a key that never entered calls[]; drop it so
+                // repeated failed dials cannot accumulate dead entries.
+                bluetoothCycleByKey.remove(key)
+                bluetoothReleaseAttemptedAtByKey.remove(key)
+                bluetoothReleaseAttemptsByKey.remove(key)
+                cancelBluetoothReleaseRetry(key)
             }
             log("Call failed: INVITE did not create a live call")
             return null

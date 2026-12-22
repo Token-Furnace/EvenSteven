@@ -1012,6 +1012,23 @@ class ReportedRouteDisplayTest {
     }
 
     @Test
+    fun `switch failed reads raw actual even when expired`() {
+        // Raw (pre-expiry) actual counts for switchFailed even after the
+        // settle window nulls the effective actual (Q2 pattern).
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = AudioRoute.BLUETOOTH,
+            actualAgeMs = 60_000L,
+            engineReportUnavailable = true
+        )
+        assertTrue(display.switchFailed)
+    }
+
+    @Test
     fun `fresh confirmed newer than pre-switch actual within grace wins`() {
         val display = reportedRouteDisplay(
             requested = AudioRoute.EARPIECE,
