@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.eventlog.accounts.AccountsKeyManager
+import org.evensteven.phone.eventlog.accounts.SipAccountsStore
 import org.evensteven.phone.messaging.MessageRelayConfig
 import org.evensteven.phone.model.SipAccount
 import org.junit.After
@@ -17,6 +18,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.RandomAccessFile
 import java.security.KeyStore
 
 /**
@@ -136,6 +138,27 @@ class SipAccountRepositoryStoreSafetyTest {
         assertTrue(reopened.getAccounts().isEmpty())
         assertTrue(reopened.saveAccount(synthetic("2001")))
         assertEquals(listOf("2001"), SipAccountRepository(context).getAccounts().map { it.id })
+    }
+
+    @Test
+    fun damageInsideTheFileIsReportedAndOffersAFreshStart() {
+        val store = SipAccountsStore.open(context)
+        repeat(80) { assertTrue(store.saveAccount(synthetic("line-$it"))) }
+        store.close()
+        RandomAccessFile(databaseFile(), "rw").use { file ->
+            val from = file.length() / 2 / 4096 * 4096
+            file.seek(from)
+            file.write(ByteArray((file.length() - from).toInt()) { 0x42 })
+        }
+
+        val repo = SipAccountRepository(context)
+
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+        assertFalse(repo.saveAccount(synthetic("new")))
+        assertTrue(repo.startFresh())
+        assertTrue(repo.saveAccount(synthetic("new")))
+        assertEquals(listOf("new"), SipAccountRepository(context).getAccounts().map { it.id })
+        assertTrue(accountsDir().listFiles()!!.any { it.name.contains(".quarantine-") && it.length() > 0 })
     }
 
     private val keyPrefs get() = context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE)

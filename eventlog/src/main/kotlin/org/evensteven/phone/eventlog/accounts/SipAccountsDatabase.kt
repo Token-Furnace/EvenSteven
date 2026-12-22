@@ -39,6 +39,15 @@ abstract class SipAccountsDatabase : RoomDatabase() {
     abstract fun accountsDao(): SipAccountsDao
 
     companion object {
+        private fun SipAccountsDao.readEverything() {
+            accounts()
+            allKv()
+            relays()
+            voipMsTokens()
+            voipMsDids()
+            quarantined()
+        }
+
         const val FILE_NAME = "accounts.db"
 
         fun databaseFile(context: Context): File =
@@ -68,8 +77,11 @@ abstract class SipAccountsDatabase : RoomDatabase() {
                 .allowMainThreadQueries()
                 .build()
             // Room opens lazily; open now so a failure is seen here and the file exists (#947).
+            // Opening reads only the first pages. Read every table too, or damage further in
+            // would show the user an empty line list without a notice.
             try {
                 database.openHelper.writableDatabase
+                database.accountsDao().readEverything()
             } catch (e: Throwable) {
                 database.close()
                 throw e

@@ -42,8 +42,11 @@ class SipAccountsStore private constructor(
 
     private val dao: SipAccountsDao? get() = database?.accountsDao()
 
-    /** Lines in insertion order; empty while quarantined. */
-    fun getAccounts(): List<SipAccount> {
+    /** Lines in insertion order; empty while quarantined or when the read fails. */
+    fun getAccounts(): List<SipAccount> = readAccounts().orEmpty()
+
+    /** Like [getAccounts], but null when the read fails: that is not the same as having no lines. */
+    fun readAccounts(): List<SipAccount>? {
         val db = database ?: return emptyList()
         val dao = db.accountsDao()
         return try {
@@ -60,7 +63,7 @@ class SipAccountsStore private constructor(
             // A read failure cannot wipe anything: writes are per-row upserts,
             // never a whole-store rewrite.
             Log.w(TAG, "sip_accounts_read_failed")
-            emptyList()
+            null
         }
     }
 
@@ -226,7 +229,8 @@ class SipAccountsStore private constructor(
     private fun copy(dao: SipAccountsDao, old: LegacyAccounts) {
         val earlier = dao.kv(KEY_IMPORTED_ITEMS).orEmpty().lines().toSet()
         // The first import keeps what is already here; a later one brings newer values.
-        val first = dao.kv(KEY_IMPORTED) == null
+        // Early test builds wrote no item list: without it nobody knows which side is newer.
+        val first = dao.kv(KEY_IMPORTED_ITEMS) == null
         val seen = mutableListOf<String>()
 
         fun <T : Any> take(kind: String, id: String, value: T, present: T?, write: (T) -> Unit, readBack: () -> T?) {

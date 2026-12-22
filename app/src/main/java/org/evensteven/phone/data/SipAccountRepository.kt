@@ -249,7 +249,8 @@ class SipAccountRepository(context: Context) {
             .joinToString(".") { WebPushCrypto.b64(it) }
 
     private fun refresh() {
-        _accounts.value = store.getAccounts()
+        // A failed read keeps the lines already shown instead of showing none.
+        store.readAccounts()?.let { _accounts.value = it }
     }
 
     companion object {

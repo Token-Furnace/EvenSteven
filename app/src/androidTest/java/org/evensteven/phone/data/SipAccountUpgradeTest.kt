@@ -8,6 +8,7 @@ import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.eventlog.accounts.AccountsKeyManager
+import org.evensteven.phone.eventlog.accounts.SipAccountsStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,6 +112,20 @@ class SipAccountUpgradeTest {
         assertTrue(SipAccountRepository(context).deleteAccount("a"))
 
         assertEquals(listOf("b"), SipAccountRepository(context).getAccounts().map { it.id })
+    }
+
+    /** Early test builds of #920 wrote the marker "1" and no list of imported items. */
+    @Test
+    fun aMarkerOfAnEarlyTestBuildDoesNotUndoLaterEdits() {
+        writeOldStore()
+        SipAccountRepository(context).setTailscaleAuthKey("edited")
+        SipAccountsStore.open(context).run {
+            assertTrue(setValue("legacy_import_done", "1"))
+            assertTrue(setValue("legacy_import_items", null))
+            close()
+        }
+
+        assertEquals("edited", SipAccountRepository(context).getTailscaleAuthKey())
     }
 
     @Test

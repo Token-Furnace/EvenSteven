@@ -30,6 +30,9 @@ interface SipAccountsDao {
     @Query("SELECT kv_value FROM account_kv WHERE kv_key = :key")
     fun kv(key: String): String?
 
+    @Query("SELECT * FROM account_kv")
+    fun allKv(): List<AccountKvRow>
+
     @Upsert
     fun putKv(row: AccountKvRow)
 
