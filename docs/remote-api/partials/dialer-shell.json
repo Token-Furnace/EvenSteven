@@ -122,7 +122,7 @@
         "sim_only",
         "no_lines",
         "hidden_when_compact",
-        "composite badgeLabel (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:645-647 hardcoded format): '<n> SIM • SIP' when SIMs and enabled SIPs exist, '<n> SIM' SIM-only, else R.string.sip_badge / R.string.lines_badge; device-verified on S25, S20 (no SIM) shows 'SIP'"
+        "composite badgeLabel (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:645-650 hardcoded format): '<n> SIM • SIP' when SIMs and enabled SIPs exist, '<n> SIM' SIM-only, else R.string.sip_badge / R.string.lines_badge; device-verified on S25, S20 (no SIM) shows 'SIP'"
       ],
       "actions": [],
       "codePath": "Text(badgeLabel) inside the lines/settings pill",
@@ -189,16 +189,16 @@
         "tap"
       ],
       "codePath": "Surface clickable → context.startActivity(InCallActivity, FLAG_ACTIVITY_SINGLE_TOP)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:994",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:996",
       "dataSource": "callState.primaryCall (remoteName, remoteNumber)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:985",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:987",
       "enginePaths": {
         "baresip": "call state via UnifiedCallCoordinator",
         "linphone": "call state via UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callState.primaryCall != null",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:993"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:995"
     },
     {
       "id": "main_set_default_dialer_button",
@@ -252,20 +252,20 @@
         "tap"
       ],
       "codePath": "IconButton onClick { dismissDefaultBanner = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1088",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1096",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1087",
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1134"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1095",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1143"
       ],
       "dataSource": "dismissDefaultBanner",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:403",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:408",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Inside main_default_dialer_banner (second instance at line 1131 in the wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1088"
+      "conditions": "Inside main_default_dialer_banner (second instance at line 1139 in the wide layout)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1096"
     },
     {
       "id": "main_fab_open_dialpad",
@@ -510,7 +510,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showSettingsSheet (opened from main_lines_settings_button)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1469"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1460"
     },
     {
       "id": "contact_card_sheet",
