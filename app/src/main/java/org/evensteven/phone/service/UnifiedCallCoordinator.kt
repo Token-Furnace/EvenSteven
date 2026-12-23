@@ -111,6 +111,7 @@ import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.DtmfPolicy
+import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
@@ -3418,7 +3419,17 @@ class UnifiedCallCoordinator(
         tier: String,
         candidates: Int
     ) {
-        onSipLog("Incoming SIP refused: $tier local account (candidates=$candidates)")
+        if (tier == EncryptionGuard.REJECTED_UNPROTECTED_OFFER) {
+            // Issue #50: say why the call never rang.
+            onSipLog("Incoming SIP refused: line requires encryption, caller offered none")
+            _lastCallError.value = StrictErrorState(
+                message = appContext.getString(
+                    R.string.sip_incoming_unencrypted_refused, name.ifBlank { number }
+                )
+            )
+        } else {
+            onSipLog("Incoming SIP refused: $tier local account (candidates=$candidates)")
+        }
         callLogRepository.addSipCallRecord(
             remoteNumber = number,
             remoteName = name.ifBlank { number },

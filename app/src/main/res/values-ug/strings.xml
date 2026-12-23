@@ -88,6 +88,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
     <string name="sip_call_rejected">چاقىرىق رەت قىلىندى: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">%1$s نىڭ چاقىرىقى رەت قىلىندى: بۇ لىنىيە شىفىرلاشنى تەلەپ قىلىدۇ، چاقىرغۇچى ئۇنى تەمىنلىمىدى.</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
     <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
     <string name="dialpad_line_offline">%1$s توردا ئەمەس</string>

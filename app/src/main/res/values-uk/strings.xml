@@ -88,6 +88,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Доступ до камери заборонено — відео не розпочалося</string>
     <string name="sip_call_rejected">Виклик відхилено: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">Виклик від %1$s відхилено: ця лінія вимагає шифрування, а абонент його не запропонував.</string>
     <string name="route_err_cellular_failed">Не вдалося здійснити дзвінок через SIM в Android Telecom.</string>
     <string name="route_err_remote_emergency">Екстрені виклики заблоковано під час віддаленого керування. Зателефонуйте з цього пристрою.</string>
     <string name="dialpad_line_offline">%1$s не в мережі</string>

@@ -3228,16 +3228,17 @@
         "stringResourceSipEngineUnavailable": "R.string.route_err_sip_engine_unavailable",
         "stringResourceSipMissing": "R.string.route_err_sip_missing",
         "stringResourceSipOffline": "R.string.route_err_sip_offline",
-        "stringResourceBluetoothNotConnected": "R.string.route_err_bluetooth_not_connected"
+        "stringResourceBluetoothNotConnected": "R.string.route_err_bluetooth_not_connected",
+        "stringResourceIncomingUnencryptedRefused": "R.string.sip_incoming_unencrypted_refused"
       },
       "states": [
         "visible_when_lastCallError_present"
       ],
       "actions": [],
       "codePath": "InCallNoticeBanner(message, onDismiss -> callCoordinator.consumeCallError())",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:557",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:447",
       "dataSource": "coordinator lastCallError (UnifiedCallCoordinator.formatRouteError)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:557",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:94",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -3245,7 +3246,7 @@
         "parityNote": "dismiss consumes the shared notice once; no surface re-shows it"
       },
       "conditions": "Non-modal inline notice replacing the removed strict-route dialog (#750, follow-up to #532).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:557"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:590"
     },
     {
       "id": "in_call_notice_close",

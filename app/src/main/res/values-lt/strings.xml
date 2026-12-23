@@ -88,6 +88,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameros leidimas atmestas – vaizdo įrašas nepradėtas</string>
     <string name="sip_call_rejected">Skambutis atmestas: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">Skambutis iš %1$s atmestas: šiai linijai būtinas šifravimas, o skambinantysis jo nepasiūlė.</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
     <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
     <string name="dialpad_line_offline">%1$s neprisijungusi</string>
