@@ -276,7 +276,6 @@ class SemanticsRegressionTest {
                     dtmfTyped = "",
                     onDtmfDigit = onDtmfDigit,
                     presentationAllowsName = true,
-                    eventsSink = AppSeamEvenStevenEventSink
                 )
             }
         }
