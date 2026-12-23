@@ -73,4 +73,21 @@ class LinphoneStatsMappingTest {
         assertNull(LinphoneStatsMapping.previewSize(640, 0))
         assertNull(LinphoneStatsMapping.previewSize(-2, -2))
     }
+
+    @Test
+    fun videoStatsLineReportsFrozenDecoderAsZero() {
+        assertEquals(
+            "Video stats: codec=H264 decoded_fps=0.0 sent_fps=14.9 received=unknown " +
+                "sent=640x480 decoder=a encoder=b",
+            LinphoneStatsMapping.videoStatsLine("H264", 0f, 14.94f, null, 640 to 480, "a", "b"),
+        )
+    }
+
+    @Test
+    fun onlyH26xMapsToMediaCodec() {
+        assertEquals("video/avc", LinphoneStatsMapping.mediaCodecMime("h264"))
+        assertEquals("video/hevc", LinphoneStatsMapping.mediaCodecMime("H265"))
+        assertNull(LinphoneStatsMapping.mediaCodecMime("VP8"))
+        assertNull(LinphoneStatsMapping.mediaCodecMime("AV1"))
+    }
 }
