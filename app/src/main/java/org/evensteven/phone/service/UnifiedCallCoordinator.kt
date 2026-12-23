@@ -144,7 +144,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 sealed class CallPlacementResult {
     data object Placed : CallPlacementResult()
-    data class Blocked(val message: String) : CallPlacementResult()
+    /** [message] is ready to show. [lineOffline]: the line was not registered at that moment. */
+    data class Blocked(val message: String, val lineOffline: Boolean = false) : CallPlacementResult()
 }
 
 /**
@@ -836,7 +837,7 @@ class UnifiedCallCoordinator(
                 val msg = formatRouteError(result.error)
                 onSipLog("STRICT ROUTE BLOCKED")
                 _lastCallError.value = StrictErrorState(message = msg)
-                CallPlacementResult.Blocked(msg)
+                CallPlacementResult.Blocked(msg, lineOffline = result.error is RouteError.SipAccountNotOnline)
             }
 
             is RouteResult.Proceed -> {

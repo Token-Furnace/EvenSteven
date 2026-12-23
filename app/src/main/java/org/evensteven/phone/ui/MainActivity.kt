@@ -393,10 +393,10 @@ private fun EvenStevenMainScreen(
     // #9: String? is Bundle-saveable, so the open thread survives recreation.
     // The draft text itself (MessagesTab threadState) is still lost; deferred.
     var activeMessageThreadKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var showNewMessageDialog by remember { mutableStateOf(false) }
+    var showNewMessageDialog by rememberSaveable { mutableStateOf(false) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     // #750: refused dial -> inline reason under the dialpad (no modal).
-    var dialpadCallFailureLabel by remember { mutableStateOf<String?>(null) }
+    var dialpadCallFailure by remember { mutableStateOf<String?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
     var screeningRoleAction by remember {
         mutableStateOf(
@@ -544,7 +544,13 @@ private fun EvenStevenMainScreen(
     ) { granted ->
         val action = pendingCameraAction
         pendingCameraAction = null
-        if (granted) action?.invoke()
+        if (granted) {
+            action?.invoke()
+        } else if (action != null) {
+            // #970: after two denials Android answers without a dialog, so a
+            // silent return leaves the Video button looking dead.
+            Toast.makeText(context, R.string.in_call_camera_permission_denied, Toast.LENGTH_SHORT).show()
+        }
     }
 
     val placeCallAndCloseDialpad: (String, CallLineId?, String, Boolean) -> Unit =
@@ -559,18 +565,20 @@ private fun EvenStevenMainScreen(
                 when (result) {
                     CallPlacementResult.Placed -> {
                         app.callCoordinator.consumeCallError()
-                        dialpadCallFailureLabel = null
+                        dialpadCallFailure = null
                         applyNav(snapshotNav().closeDialpad())
                     }
                     is CallPlacementResult.Blocked -> {
                         // #750 race: no modal, no call screen. Keep the dialpad
                         // open, grey its buttons and show the inline reason
-                        // naming the line that refused. The shared notice flow
+                        // with the real cause. The shared notice flow
                         // is only for in-call surfaces, so consume it here.
                         app.callCoordinator.consumeCallError()
-                        dialpadCallFailureLabel = availableLines.labelFor(lineId) ?: when (lineId) {
-                            is CallLineId.Sim -> context.getString(R.string.sim_badge)
-                            else -> context.getString(R.string.sip_badge)
+                        dialpadCallFailure = if (result.lineOffline) {
+                            val label = availableLines.labelFor(lineId) ?: context.getString(R.string.sip_badge)
+                            context.getString(R.string.dialpad_call_failed_offline, isolateLtr(label))
+                        } else {
+                            result.message
                         }
                     }
                 }
@@ -603,11 +611,15 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #982: ask once per task, not again each time the activity is recreated.
+    var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
-        if (missing.isNotEmpty()) {
+        if (missing.isNotEmpty() && !startupPermissionsAsked) {
+            startupPermissionsAsked = true
             permissionsLauncher.launch(missing.toTypedArray())
         }
         if (MainPermissionDecisions.shouldStartSipForegroundService(
@@ -1365,17 +1377,17 @@ private fun EvenStevenMainScreen(
             emergencyDetector = app.callCoordinator.emergencyDetector,
             contacts = deviceContacts,
             onSelectLine = { app.settingsRepository.setSelectedLine(it, markAsUserChosen = true) },
-            dialpadCallFailureLabel = dialpadCallFailureLabel,
-            onClearCallFailure = { dialpadCallFailureLabel = null },
+            dialpadCallFailure = dialpadCallFailure,
+            onClearCallFailure = { dialpadCallFailure = null },
             onCall = { number, lineId, displayName, withVideo ->
-                dialpadCallFailureLabel = null
+                dialpadCallFailure = null
                 placeCallAndCloseDialpad(number, lineId, displayName, withVideo)
             },
             onAskLine = { number, displayName, filterKind, withVideo ->
                 pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
             },
             onDismiss = {
-                dialpadCallFailureLabel = null
+                dialpadCallFailure = null
                 applyNav(snapshotNav().closeDialpad())
             }
         )
