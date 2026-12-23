@@ -668,9 +668,9 @@ class UnifiedCallComposerTest {
     }
 
     @Test
-    fun planSwap_sipSip_none() {
+    fun planSwap_sipSip_sipSwap() {
         assertEquals(
-            SwapAction.NONE,
+            SwapAction.SIP_SWAP,
             UnifiedCallActionPlanner.planSwap(CallTransportType.SIP, CallTransportType.SIP)
         )
     }

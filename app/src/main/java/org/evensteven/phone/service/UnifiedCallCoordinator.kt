@@ -917,6 +917,7 @@ class UnifiedCallCoordinator(
                 // and reentrant ConfirmedWhileInFlight) and the inbound expiry
                 // (resolveHoldExpiry) are scoped to this dial; on expiry the
                 // placed cellular leg rolls back instead of overlapping SIP.
+                crossTransportHolds.cancelSipSwaps()
                 val sipToHold = _sipActiveCall.value
                 var cellularDialToken: Long? = null
                 if (!decision.isEmergency && sipToHold != null &&
@@ -960,6 +961,7 @@ class UnifiedCallCoordinator(
             }
 
             is RouteDecision.PlaceEmergencyCellular -> {
+                crossTransportHolds.cancelSipSwaps()
                 val placed = runCatching {
                     val uri = Uri.fromParts("tel", decision.number, null)
                     val extras = Bundle()
@@ -1190,6 +1192,16 @@ class UnifiedCallCoordinator(
                 // not-yet-published display state.
                 val pending = pendingHolds.pendingFor(primary.callId)
                 val target = if (pending != null) !pending.targetHold else !primary.isOnHold
+                // #1056: resuming while the other SIP call is being talked on is a swap.
+                // Never resume beside a call that talks or whose hold is not confirmed yet.
+                if (!target && pending == null) {
+                    if (swapSipCalls(resumeOnly = primary.callId)) return
+                    val other = _sipSecondaryLeg.value
+                    if (!primary.isConference && !UnifiedCallActionPlanner.SipSwapPolicy.mayResumeBeside(other)) {
+                        onSipLog("sip_resume_refused other=${other?.localHold}")
+                        return
+                    }
+                }
                 setSipHold(primary.callId, target)
             }
         }
@@ -1205,6 +1217,7 @@ class UnifiedCallCoordinator(
             )
         ) {
             UnifiedCallActionPlanner.SwapAction.SWITCH_RINGING -> ringingFrontCallId.value = secondary.callId
+            UnifiedCallActionPlanner.SwapAction.SIP_SWAP -> swapSipCalls()
             UnifiedCallActionPlanner.SwapAction.CELLULAR_SWAP -> cellularCallManager.swapCalls()
             UnifiedCallActionPlanner.SwapAction.CELLULAR_HOLD_SIP_UNHOLD -> {
                 // #449/#462: hold cellular first; resume SIP only once Telecom reports
@@ -1266,6 +1279,74 @@ class UnifiedCallCoordinator(
             }
             UnifiedCallActionPlanner.SwapAction.NONE -> Unit
         }
+    }
+
+    /**
+     * #1056: holds the SIP call being talked on and resumes the other one, never
+     * both talking at once: the resume waits until the hold is confirmed.
+     *
+     * RFC 3264 section 8.4: "If a party in a call wants to put the other party
+     * 'on hold', i.e., request that it temporarily stops sending one or more
+     * unicast media streams, a party offers the other an updated SDP." The hold
+     * is therefore confirmed only once the other side has answered that offer.
+     *
+     * With [resumeOnly] it acts only when that call is the one to resume.
+     * Returns false when nothing was done.
+     */
+    private fun swapSipCalls(resumeOnly: String? = null): Boolean {
+        val front = _sipActiveCall.value ?: return false
+        val other = _sipSecondaryLeg.value ?: return false
+        val plan = UnifiedCallActionPlanner.SipSwapPolicy.plan(front, other)
+        if (plan == null) {
+            onSipLog("sip_swap_skipped front=${front.localHold} other=${other.localHold}")
+            return false
+        }
+        if (resumeOnly != null && plan.resumeCallId != resumeOnly) return false
+        // The user now decides who is on hold: no automatic resume for a failed merge.
+        mergeStagedPrimaryCallId = null
+        if (plan.holdCallId == null) {
+            resumeSwappedSipCall(plan.resumeCallId)
+            return true
+        }
+        // Register first: the engine may confirm the hold inside setSipHold.
+        val token = crossTransportHolds.register(
+            kind = CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_SIP_RESUME,
+            sipCallId = plan.holdCallId,
+            cellularCallId = null,
+            resumeSipCallId = plan.resumeCallId
+        )
+        scheduleCrossTransportTimeout(token)
+        if (!setSipHold(plan.holdCallId, true)) {
+            crossTransportHolds.cancel(token)
+            return false
+        }
+        return true
+    }
+
+    /** Second half of a SIP swap: the resumed call comes to the front, then talks. */
+    private fun resumeSwappedSipCall(callId: String) {
+        bringSipCallToFront(callId)
+        val accepted = setSipHold(callId, false)
+        onSipLog("sip_swap_resume accepted=$accepted")
+    }
+
+    /**
+     * Mute, keypad, audio route, recording and hang-up act on [_sipActiveCall], so
+     * the call the user talks on has to be that one. Both calls are held here.
+     */
+    private fun bringSipCallToFront(callId: String) {
+        val front = _sipActiveCall.value ?: return
+        val next = _sipSecondaryLeg.value?.takeIf { it.callId == callId } ?: return
+        // The engines mute the microphone for all calls: the mute stays as it is,
+        // and the captions of the promoted call follow it.
+        val promoted = next.copy(isMuted = front.isMuted)
+        captionPipelines[callId]?.setNearMuted(front.isMuted)
+        _sipActiveCall.value = promoted
+        _sipSecondaryLeg.value = front
+        onAudioDevicesChanged()
+        SipForegroundService.showOngoingCallNotification(appContext, _sipActiveCall.value ?: promoted)
+        // #754: the media watchdog belongs to the front call; it pauses while held.
+        startMediaWatchdog(callId)
     }
 
     /**
@@ -2947,6 +3028,16 @@ class UnifiedCallCoordinator(
                 CrossTransportHoldTracker.ActionKind.RESUME_SIP -> {
                     action.sipCallId?.let { setSipHold(it, false) }
                 }
+                CrossTransportHoldTracker.ActionKind.RESUME_OTHER_SIP -> {
+                    val target = action.resumeSipCallId?.takeIf { sipCallById(it) != null }
+                    if (target != null) {
+                        resumeSwappedSipCall(target)
+                    } else {
+                        // The other call ended meanwhile: go back to the one just held.
+                        onSipLog("sip_swap_target_gone")
+                        action.sipCallId?.let { setSipHold(it, false) }
+                    }
+                }
                 CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL -> {
                     // Revalidate the target: the contingent cellular leg may
                     // have ended or been replaced between the dial and this
@@ -3138,6 +3229,7 @@ class UnifiedCallCoordinator(
         }
 
     private fun pauseActiveSipCallIfAny() {
+        crossTransportHolds.cancelSipSwaps()
         val sip = _sipActiveCall.value ?: return
         if (UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(sip.phase, sip.isOnHold)) {
             // A second SIM call can come in before our own hold for the first is confirmed.
