@@ -942,4 +942,8 @@
     <string name="exit_prompt_title">EvenSteven неожиданно остановился</string>
     <string name="exit_prompt_body">Короткий отчёт поможет это исправить. Вы сможете прочитать его до отправки.</string>
     <string name="exit_prompt_not_now">Не сейчас</string>
+    <string name="channel_incoming_unavailable">Входящие вызовы недоступны</string>
+    <string name="notif_incoming_off_title">Вы не можете принимать интернет-вызовы</string>
+    <string name="notif_incoming_off_start_blocked">Android не позволил EvenSteven продолжить работу в фоне. Откройте приложение, чтобы переподключиться.</string>
+    <string name="notif_incoming_off_time_limit">Достигнут лимит времени фоновой работы Android. Откройте приложение, чтобы переподключиться.</string>
 </resources>
