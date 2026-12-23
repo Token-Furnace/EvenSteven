@@ -49,7 +49,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.data.TextsChoice
 import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.CountryGroup
-import org.evensteven.phone.sms.SmsRoleAction
+import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.spamlist.AddOutcome
 import org.evensteven.phone.spamlist.OfferPlacement
