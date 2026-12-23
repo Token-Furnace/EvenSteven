@@ -61,7 +61,10 @@ of the stored rows and can be recomputed at any time.
   of arrival. Pieces that came as 1, 2 ... m go first; piece 1 starts a new set.
 - A set that came out of order joins only without a competitor: another piece of
   the same sender, line and m within 120 s before or after it keeps it separate,
-  except a piece 1 after it (the next text) or a set joined in order.
+  except a piece 1 after it (the next text) or a set joined in order — and except
+  when the chunk itself starts with a piece 1: a following piece 1 then makes
+  the parse ambiguous (the next text may be complete out of order with pieces
+  already inside this chunk), so the run stays separate.
 - In an open thread the pieces slide into order and grow into one bubble
   (`rememberJoinStages`). With animations off in Android they join at once.
 - Long press on a joined bubble shows the original pieces (`originalPiecesOf`).
@@ -80,6 +83,12 @@ of the stored rows and can be recomputed at any time.
   m, the two look like one text that came out of order and show joined until the
   next piece of B arrives, which takes them apart. If that piece is lost too, the
   wrong join stays. The original pieces can always be opened.
+- A chunk that starts with piece 1 and is followed within 120 s by another
+  piece 1 of the same sender, line and m never joins out of order, even when
+  both texts are complete: the overlapping windows cannot be told apart. Two
+  back-to-back out-of-order texts that both start with piece 1 therefore stay
+  as separate pieces (no wrong text is shown). Once the following text
+  completes in order it breaks the run and the first text can join.
 - A wake lock with a time limit is held between pieces, so that a sleeping phone
   does not stretch the gap past 120 s. If Android stops the app, the row shows
   "k of m sent" as failed at the next start.

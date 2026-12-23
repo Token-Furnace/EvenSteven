@@ -137,8 +137,13 @@ private const val JOIN_WINDOW_MS = 120_000L
  * m. A run is a stretch of [pieces] with no gap over 120000 ms and no set that
  * was joined in order inside it. From the start of a run, m pieces join when
  * they are 1..m exactly once each and the next piece of the run, if any, is a
- * piece 1. Any other neighbour could belong to the same text, so from there on
- * the run stays individual.
+ * piece 1 — unless the chunk itself starts with a piece 1. A chunk that starts
+ * with piece 1 and is immediately followed by another piece 1 is ambiguous:
+ * the following piece 1 may belong to a complete out-of-order next text whose
+ * other pieces are already inside the chunk (for example A loses its middle
+ * piece and B arrives as 2, 1, 3, which would otherwise join permanently as
+ * A's first piece, B's second and A's last). Any other neighbour could belong
+ * to the same text, so from there on the run stays individual.
  */
 private fun joinOutOfOrder(pieces: List<JoinPiece>, m: Int, complete: (List<JoinPiece>) -> Unit) {
     val runs = mutableListOf<MutableList<JoinPiece>>()
@@ -156,7 +161,9 @@ private fun joinOutOfOrder(pieces: List<JoinPiece>, m: Int, complete: (List<Join
         while (from + m <= run.size) {
             val set = run.subList(from, from + m)
             val next = run.getOrNull(from + m)
-            if (set.distinctBy { it.n }.size != m || (next != null && next.n != 1)) break
+            if (set.distinctBy { it.n }.size != m ||
+                (next != null && (next.n != 1 || set.first().n == 1))
+            ) break
             complete(set)
             from += m
         }

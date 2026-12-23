@@ -188,6 +188,69 @@ class CounterJoinJoinerTest {
     }
 
     @Test
+    fun `lost middle piece plus complete out of order next text never joins`() {
+        // A loses A2; B is complete but arrives out of order (B2, B1, B3). The
+        // first complete window [A1, A3, B2] is followed by B1: it starts with
+        // piece 1 and another piece 1 follows, so the parse is ambiguous and
+        // nothing may join (the old code joined it forever as "a1b2a3").
+        assertAllSeparate(
+            listOf(
+                row("A1", "a1 (1/3)", 0),
+                row("A3", "a3 (3/3)", 5_000),
+                row("B2", "b2 (2/3)", 10_000),
+                row("B1", "b1 (1/3)", 15_000),
+                row("B3", "b3 (3/3)", 20_000),
+            )
+        )
+    }
+
+    @Test
+    fun `chunk starting with piece 1 followed by another piece 1 stays separate`() {
+        assertAllSeparate(
+            listOf(
+                row("A1", "a1 (1/3)", 0),
+                row("B3", "b3 (3/3)", 5_000),
+                row("B2", "b2 (2/3)", 10_000),
+                row("B1", "b1 (1/3)", 15_000),
+            )
+        )
+    }
+
+    @Test
+    fun `out of order text starting with piece 1 joins before an in order next text`() {
+        // The in-order next text breaks the run, so the first text has no
+        // following piece 1 competing with it and still joins.
+        val items = joinPresentation(
+            listOf(
+                row("A1", "a1 (1/3)", 0),
+                row("A3", "a3 (3/3)", 5_000),
+                row("A2", "a2 (2/3)", 10_000),
+                row("B1", "b1 (1/3)", 15_000),
+                row("B2", "b2 (2/3)", 20_000),
+                row("B3", "b3 (3/3)", 25_000),
+            )
+        )
+        assertEquals(2, items.size)
+        assertEquals(setOf("a1a2a3", "b1b2b3"), joinedTexts(items).toSet())
+    }
+
+    @Test
+    fun `two out of order texts both starting with piece 1 stay separate`() {
+        // Ambiguous overlapping windows: neither text may join, pieces stay
+        // individual and openable instead of showing a fabricated text.
+        assertAllSeparate(
+            listOf(
+                row("A1", "a1 (1/3)", 0),
+                row("A3", "a3 (3/3)", 5_000),
+                row("A2", "a2 (2/3)", 10_000),
+                row("B1", "b1 (1/3)", 15_000),
+                row("B3", "b3 (3/3)", 20_000),
+                row("B2", "b2 (2/3)", 25_000),
+            )
+        )
+    }
+
+    @Test
     fun `exactly 120s between arrivals is allowed`() {
         val rows = listOf(
             row("1", "a (1/2)", 0),
