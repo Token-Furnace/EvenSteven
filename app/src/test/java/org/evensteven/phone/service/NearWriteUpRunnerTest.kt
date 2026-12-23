@@ -1,6 +1,9 @@
 package org.evensteven.phone.service
 
 import org.evensteven.phone.data.TranscriptSanitizer
+import org.evensteven.phone.model.CaptionDirection
+import org.evensteven.phone.model.CaptionKind
+import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.TranscriptMeta
@@ -238,5 +241,16 @@ class NearWriteUpRunnerTest {
         assertFalse(runner.run { false })
         assertTrue(runner.run { false })
         assertEquals(NearWriteUp.DONE, state(late))
+    }
+
+    @Test
+    fun `the same part is saved only once`() = with(fixture) {
+        val id = savedCall(1, 2)
+        val entry = tables.pending(id)!!
+        val near = listOf(CaptionSegment(0, CaptionDirection.NEAR, CaptionKind.FINAL, "w1", 0))
+        assertTrue(tables.addPart(entry, nextFrame = 1, resumeMs = 1000, near = near, last = false))
+        assertFalse(tables.addPart(entry, nextFrame = 1, resumeMs = 1000, near = near, last = false))
+        assertEquals(listOf("NEAR 0 w1"), lines(id))
+        assertEquals(1, tables.pending(id)!!.nextFrame)
     }
 }
