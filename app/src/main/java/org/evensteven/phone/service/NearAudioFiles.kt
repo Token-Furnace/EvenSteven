@@ -170,6 +170,8 @@ internal class NearAudioFiles(
                 runCatching { out.close() }
                 recording.remove(id)
             }
+            // The call can have been deleted since it was bound, when this file still counted as in use.
+            runCatching { sweep() }
             onQueued()
         }
 

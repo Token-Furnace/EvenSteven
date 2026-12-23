@@ -226,4 +226,16 @@ class NearAudioFilesTest {
         writer!!.speak(1)
         assertTrue(audio().isEmpty())
     }
+
+    @Test
+    fun `a call deleted before its audio was closed keeps no audio`() = with(fixture) {
+        val writer = files.open("call")!!
+        writer.speak(1)
+        val id = addCall()
+        writer.bind(id)
+        deleteCall(id)
+        files.sweep()
+        writer.commit(id)
+        assertTrue(audio().isEmpty())
+    }
 }
