@@ -811,6 +811,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">未能迁移以前的通话记录</string>
+    <string name="legacy_history_message">无法将以前的通话记录、收藏和来电者标签迁移到新的加密存储。没有删除任何内容：旧副本仍在此手机上。EvenSteven 每次启动时都会重试。</string>
     <string name="spam_list_license_callshield">代码采用 MIT；上游数据规则因来源而异 — 请参阅发布者的 README</string>
     <string name="spam_list_license_opencallshield">项目采用 MIT；分享时请保留声明</string>
     <string name="spam_list_license_spamchile">列表采用 GPL-2.0；请保留声明，并在 GPL 下分享修改</string>
