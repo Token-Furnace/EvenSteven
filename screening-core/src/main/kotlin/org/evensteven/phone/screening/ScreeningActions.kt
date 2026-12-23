@@ -31,8 +31,7 @@ enum class CallAction(val key: String) {
 }
 
 /** A row of the "set per line" screen. */
-@JvmInline
-value class CallRule(val key: String) {
+data class CallRule(val key: String) {
     companion object {
         val HIDDEN = CallRule("hidden")
         val SCAM_CODE = CallRule("scam_code")
@@ -92,6 +91,11 @@ data class ScreeningActions(
         val row = choices[line].orEmpty().let { if (action == null) it - rule else it + (rule to action) }
         return ScreeningActions(if (row.isEmpty()) choices - line else choices + (line to row))
     }
+
+    /** What [other] says about its lines, on top of these choices. */
+    operator fun plus(other: ScreeningActions) = ScreeningActions(choices + other.choices)
+
+    fun filterLines(keep: (String) -> Boolean) = ScreeningActions(choices.filterKeys(keep))
 
     /** One choice per line of text: line, rule and action, separated by tabs. */
     fun encode(): String = choices.toSortedMap().flatMap { (line, row) ->

@@ -79,6 +79,7 @@ import org.evensteven.phone.push.PushRuntimeState
 import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
+import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.ring.AccountRingSettings
 import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingTone
@@ -520,12 +521,12 @@ fun LinesAndSettingsSheet(
                 ScreeningSettingsSection(
                     state = ScreeningSectionState(
                         enabled = settings.screeningEnabled,
-                        rejectUnknown = settings.screeningRejectUnknown,
-                        rejectWithheld = settings.screeningRejectWithheld,
+                        rejectUnknown = settings.screeningActions.rejectsOnAllLines(CallRule.NOT_CONTACT),
+                        rejectWithheld = settings.screeningActions.rejectsOnAllLines(CallRule.HIDDEN),
                         explicitDeny = settings.screeningExplicitDeny,
                         explicitAllow = settings.screeningExplicitAllow,
                         allowedCountries = settings.screeningAllowedCountries,
-                        rejectScamCodes = settings.screeningRejectScamCodes,
+                        rejectScamCodes = settings.screeningActions.rejectsOnAllLines(CallRule.SCAM_CODE),
                         scamCodeExceptions = settings.screeningScamCodeExceptions
                     ),
                     onSetScreeningEnabled = onSetScreeningEnabled,
@@ -673,7 +674,7 @@ fun LinesAndSettingsSheet(
         CountryPickerDialog(
             initial = CountryChoice.fromStored(
                 settings.screeningAllowedCountries,
-                settings.screeningRejectScamCodes,
+                settings.screeningActions.rejectsOnAllLines(CallRule.SCAM_CODE),
                 settings.screeningScamCodeExceptions
             ),
             homeCountry = remember(context) { homeCountry(context) },

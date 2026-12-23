@@ -88,10 +88,11 @@ class ScreeningUiWiring(unittest.TestCase):
         writes = re.findall(
             r"setScreeningConfig\(\s*app\.settingsRepository\.current\.screeningConfig\.copy\(",
             MAIN)
-        self.assertGreaterEqual(len(writes), 4)
+        self.assertGreaterEqual(len(writes), 3)
         self.assertIn("copy(enabled = enabled)", MAIN)
-        self.assertIn("rejectUnknown = rejectUnknown", MAIN)
-        self.assertIn("rejectWithheld = rejectWithheld", MAIN)
+        for rule, value in (("NOT_CONTACT", "rejectUnknown"), ("HIDDEN", "rejectWithheld")):
+            self.assertIn(
+                f"app.settingsRepository.current.screeningConfig.rejectingOnAllLines(CallRule.{rule}, {value})", MAIN)
         self.assertIn("explicitDeny = deny", MAIN)
         self.assertIn("explicitAllow = allow", MAIN)
 
@@ -140,8 +141,8 @@ class ScreeningUiWiring(unittest.TestCase):
     def test_policy_section_wiring(self):
         self.assertIn("ScreeningSettingsSection(", SHEET)
         self.assertIn("settings.screeningEnabled", SHEET)
-        self.assertIn("settings.screeningRejectUnknown", SHEET)
-        self.assertIn("settings.screeningRejectWithheld", SHEET)
+        self.assertIn("settings.screeningActions.rejectsOnAllLines(CallRule.NOT_CONTACT)", SHEET)
+        self.assertIn("settings.screeningActions.rejectsOnAllLines(CallRule.HIDDEN)", SHEET)
         self.assertIn("settings.screeningExplicitDeny", SHEET)
         self.assertIn("settings.screeningExplicitAllow", SHEET)
         self.assertIn("R.string.screening_disclaimer", SCREENING_UI)

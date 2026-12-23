@@ -468,9 +468,11 @@ class SettingsRepository(context: Context) {
      * Settings backup (issue #783): every preference of the settings and SMS-screening files
      * as typed entries, minus values that only make sense on this install (push token,
      * custom ringback file). Secrets never live here (they are in SipAccountRepository).
+     * A line key holding a SIM handle id (can be the ICCID) only goes into a
+     * passphrase-protected file ([includeSimHandles]), as in [RingSettingsRepository.exportBackup].
      */
-    fun exportPrefs(): JSONObject = JSONObject()
-        .put("settings", typedPrefs(prefs.all))
+    fun exportPrefs(includeSimHandles: Boolean): JSONObject = JSONObject()
+        .put("settings", typedPrefs(if (includeSimHandles) prefs.all else withoutSimHandles(prefs.all)))
         .put("smsScreening", typedPrefs(smsPrefs.all))
 
     /** True when [backup] parses completely; used to validate before any write. */
@@ -495,11 +497,14 @@ class SettingsRepository(context: Context) {
     /**
      * Replaces both preference files with [backup] (from [exportPrefs]) and reloads state. False
      * when it is unusable or a write failed; the caller then undoes it with [checkpoint].
+     * A file without a passphrase carries no SIM handles, so with [keepSimHandles] the call
+     * screening choices for the ones on this phone stay.
      */
-    fun restorePrefs(backup: JSONObject): Boolean {
+    fun restorePrefs(backup: JSONObject, keepSimHandles: Boolean): Boolean {
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
-        val mainOps = try { parseTyped(main) } catch (_: Exception) { return false }
+        val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
+        val mainOps = if (keepSimHandles) withSimHandleChoices(parsed, current.screeningActions) else parsed
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
         if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false

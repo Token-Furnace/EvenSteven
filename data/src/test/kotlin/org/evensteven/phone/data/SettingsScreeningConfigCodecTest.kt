@@ -71,8 +71,7 @@ class SettingsScreeningConfigCodecTest {
         val encoded = ScreeningConfigCodec.encode(config)
 
         assertEquals(false, encoded[ScreeningConfigCodec.KEY_ENABLED])
-        assertEquals(false, encoded[ScreeningConfigCodec.KEY_REJECT_UNKNOWN])
-        assertEquals(true, encoded[ScreeningConfigCodec.KEY_REJECT_WITHHELD])
+        assertEquals(config.actions, ScreeningActions.decode(encoded[ScreeningConfigCodec.KEY_ACTIONS] as String))
         // Set iteration order is preserved for linked/preserved sets from our encode;
         // accept either order by checking decoded form as well.
         val prefixes = (encoded[ScreeningConfigCodec.KEY_FOREIGN_PREFIXES] as String)
@@ -137,6 +136,7 @@ class SettingsScreeningConfigCodecTest {
     /** All settings keys owned by [ScreeningConfigCodec]. */
     private fun screeningKeys(): Set<String> = setOf(
         ScreeningConfigCodec.KEY_ENABLED,
+        ScreeningConfigCodec.KEY_ACTIONS,
         ScreeningConfigCodec.KEY_REJECT_UNKNOWN,
         ScreeningConfigCodec.KEY_REJECT_WITHHELD,
         ScreeningConfigCodec.KEY_FOREIGN_PREFIXES,
@@ -166,7 +166,7 @@ class SettingsScreeningConfigCodecTest {
             setOf("sms_saved_senders_only"),
             messagingKeys(),
         )
-        assertEquals(9, screeningKeys().size)
+        assertEquals(10, screeningKeys().size)
         assertTrue(
             "overlap=${screeningKeys().intersect(messagingKeys())}",
             screeningKeys().intersect(messagingKeys()).isEmpty(),

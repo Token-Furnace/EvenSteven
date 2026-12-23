@@ -46,7 +46,7 @@ class RecentlyDialledTest {
     }
 
     @Test fun `reject unknown lets login codes through`() {
-        val strict = SmsScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT), foreignPrefixes = setOf("44"))
+        val strict = SmsScreeningConfig(enabled = true, rejectUnknown = true, foreignPrefixes = setOf("44"))
         fun decide(sender: String, config: SmsScreeningConfig = strict) =
             ScreeningRules.decideSms(IncomingSms(sender), config)
         for (code in listOf("729", "44398", "262966", "19000123", "Auth0")) {

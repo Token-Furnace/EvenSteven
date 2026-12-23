@@ -179,7 +179,9 @@ import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.ui.settings.rejectingOnAllLines
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
@@ -1469,25 +1471,21 @@ private fun EvenStevenMainScreen(
             },
             onSetScreeningRejectUnknown = { rejectUnknown ->
                 app.settingsRepository.setScreeningConfig(
-                    app.settingsRepository.current.screeningConfig.copy(
-                        rejectUnknown = rejectUnknown
-                    )
+                    app.settingsRepository.current.screeningConfig.rejectingOnAllLines(CallRule.NOT_CONTACT, rejectUnknown)
                 )
             },
             onSetScreeningCountries = { choice ->
                 app.settingsRepository.setScreeningConfig(
                     app.settingsRepository.current.screeningConfig.copy(
                         allowedCountries = choice.storedCountries,
-                        rejectScamCodes = choice.blockScamCodes,
                         scamCodeExceptions = choice.scamCodeExceptions
-                    )
+                    ).rejectingOnAllLines(CallRule.SCAM_CODE, choice.blockScamCodes)
+                        .rejectingOnAllLines(CallRule.COUNTRY, choice.storedCountries.isNotEmpty())
                 )
             },
             onSetScreeningRejectWithheld = { rejectWithheld ->
                 app.settingsRepository.setScreeningConfig(
-                    app.settingsRepository.current.screeningConfig.copy(
-                        rejectWithheld = rejectWithheld
-                    )
+                    app.settingsRepository.current.screeningConfig.rejectingOnAllLines(CallRule.HIDDEN, rejectWithheld)
                 )
             },
             onSetScreeningRules = { deny, allow ->

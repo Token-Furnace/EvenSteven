@@ -75,9 +75,10 @@ class CountryAndScamRuleTest {
             override fun snapshot(nowMs: Long): RoleSnapshot = error("SIP must not read the role")
         }
         fun reason(address: String, name: String, config: ScreeningConfig) =
-            ScreeningCoordinator(noRole, { config }, { 0L }).sipBlockReason(
-                SipCaller.incomingCall(address, name, { CallerIdentity.Unsaved }, "CA", false)
-            )
+            ScreeningCoordinator(noRole, { config }, { 0L }).decideSip(
+                SipCaller.incomingCall(address, name, { CallerIdentity.Unsaved }, "CA", false),
+                "sip:office",
+            ).let { it as? ScreeningDecision.Reject }?.reason
         val strict = ScreeningConfig(enabled = true, actions = rejecting(CallRule.HIDDEN), allowedCountries = setOf("CA"))
         assertEquals(RejectReason.WITHHELD, reason("anonymous", "Anonymous", strict))
         assertEquals(RejectReason.WITHHELD, reason("", "Anonymous", strict))

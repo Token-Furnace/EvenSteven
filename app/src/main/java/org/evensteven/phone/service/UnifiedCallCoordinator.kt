@@ -104,7 +104,7 @@ import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.LookupBudget
-import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
@@ -3365,7 +3365,7 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP rejected: account not usable")
             return
         }
-        val blockReason = sipBlockReason(number, name)
+        val blockReason = (screenSipCall(number, name, accountId) as? ScreeningDecision.Reject)?.reason
         if (blockReason != null) {
             onSipLog("Incoming SIP blocked by screening: $blockReason")
             // 486, not 603: this block speaks for this phone only, and the same
@@ -3452,12 +3452,12 @@ class UnifiedCallCoordinator(
      * SIP never passes through Android's call screening (that covers only calls
      * Telecom itself rings), so the same rules are applied here before ringing.
      */
-    private fun sipBlockReason(address: String, displayName: String): RejectReason? {
+    private fun screenSipCall(address: String, displayName: String, accountId: String): ScreeningDecision {
         // The user's own block list applies even while screening is off.
         val config = settingsRepository.current.screeningConfig
-        if (!config.enabled && config.explicitDeny.isEmpty()) return null
+        if (!config.enabled && config.explicitDeny.isEmpty()) return ScreeningDecision.AllowRing
         val lookups = LookupBudget()
-        return EvenStevenApp.instance.screeningCoordinator.sipBlockReason(
+        return EvenStevenApp.instance.screeningCoordinator.decideSip(
             SipCaller.incomingCall(
                 address = address,
                 displayName = displayName,
@@ -3474,7 +3474,8 @@ class UnifiedCallCoordinator(
                 recentlyDialled = {
                     config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
                 },
-            )
+            ),
+            RingAccountKeys.sip(accountId),
         )
     }
 
