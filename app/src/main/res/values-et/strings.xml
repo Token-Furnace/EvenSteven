@@ -312,6 +312,8 @@
     <string name="msgserver_confirm">Kas tuua numbri %1$s pildid ja pikad sõnumid serveri %2$s kaudu?</string>
     <string name="msgserver_bad">See ei ole sidumiskood</string>
     <string name="msgserver_failed">Sidumine ebaõnnestus. Kuva uus kood ja proovi uuesti.</string>
+    <string name="mailbox_no_number">Siia ei saa veel sõnumeid saabuda: sisesta üleval selle liini 10-kohaline telefoninumber (DID).</string>
+    <string name="mailbox_other_number">Saabus sõnumeid teisele numbrile ja neid ei kuvatud. Kontrolli üleval 10-kohalist telefoninumbrit (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -596,6 +598,8 @@
     <string name="messages_mms_group_reply_sender_only">Rühmasõnum, kuid sinu enda number pole teada. Vastus läheb ainult saatjale.</string>
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
+    <string name="messages_unreadable_sender">Tundmatu saatja</string>
+    <string name="messages_unreadable_body">Saabus tekstsõnum, kuid seda ei saanud lugeda. See võib olla veel näha teenusepakkuja veebisaidil.</string>
     <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>
     <string name="messages_mms_picture_description">Pilt %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Manus</string>
