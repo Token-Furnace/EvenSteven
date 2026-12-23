@@ -99,6 +99,16 @@ class BaresipCloseSemanticsTest {
     }
 
     @Test
+    fun queuedStartRetryIsDroppedByRemoveAll() {
+        engine = engineWhilePreviousShutsDown()
+        engine.syncAccounts(listOf(account()))
+        engine.removeAll()
+        port.initResult = BaresipNativePort.Result.Ok()
+        scheduled.removeAt(0).run()
+        assertTrue(port.added.isEmpty())
+    }
+
+    @Test
     fun closeContinuesAfterNativeReleaseFailures() {
         val native = object : BaresipNativePort by port {
             override fun hangup(callId: String, epoch: Long): BaresipNativePort.Result {

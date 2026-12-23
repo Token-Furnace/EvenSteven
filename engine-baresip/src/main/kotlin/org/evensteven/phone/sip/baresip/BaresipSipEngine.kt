@@ -967,6 +967,7 @@ class BaresipSipEngine(
 
     override fun removeAll() {
         cancelAllRegistrationRetries()
+        initRetryToken = null // stopping all lines also drops a queued start
         calls.keys.toList().forEach { key ->
             val entry = calls[key] ?: return@forEach
             // A synchronous CallEnded still needs the entry to notify the listener.
