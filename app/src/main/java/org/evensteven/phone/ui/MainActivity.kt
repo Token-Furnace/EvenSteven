@@ -192,7 +192,10 @@ import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.ui.settings.rejectingOnAllLines
+import org.evensteven.phone.ui.settings.withCountries
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.settings.ReportProblemDialog
 import org.evensteven.phone.report.CrashPromptState
@@ -1441,11 +1444,13 @@ private fun EvenStevenMainScreen(
                     },
                     onDeleteConversation = { key ->
                         applyNav(snapshotNav().onConversationDeleted(key))
-                        // Carrier rows are system-provider-owned; deletion is
-                        // out of scope for the history merge (close-only).
                         val conv = conversations.firstOrNull { it.threadKey == key }
                         if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
                             app.deleteMessageThread(key)
+                        } else {
+                            deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
+                                org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteThread(app, key)
+                            }
                         }
                     },
                     onComposeNew = { showNewMessageDialog = true }
@@ -1584,25 +1589,28 @@ private fun EvenStevenMainScreen(
             },
             onSetScreeningRejectUnknown = { rejectUnknown ->
                 app.settingsRepository.setScreeningConfig(
-                    app.settingsRepository.current.screeningConfig.copy(
-                        rejectUnknown = rejectUnknown
-                    )
+                    app.settingsRepository.current.screeningConfig.rejectingOnAllLines(CallRule.NOT_CONTACT, rejectUnknown)
                 )
             },
             onSetScreeningCountries = { choice ->
                 app.settingsRepository.setScreeningConfig(
-                    app.settingsRepository.current.screeningConfig.copy(
-                        allowedCountries = choice.storedCountries,
-                        rejectScamCodes = choice.blockScamCodes,
-                        scamCodeExceptions = choice.scamCodeExceptions
-                    )
+                    app.settingsRepository.current.screeningConfig.withCountries(choice)
                 )
+            },
+            onSetScreeningAction = { line, rule, action ->
+                if (rule.isSpamList) {
+                    // Writes a file, so not on the main thread.
+                    kotlin.concurrent.thread { app.spamLists.setAction(rule, line, action) }
+                } else {
+                    val config = app.settingsRepository.current.screeningConfig
+                    app.settingsRepository.setScreeningConfig(
+                        config.copy(actions = config.actions.with(line, rule, action))
+                    )
+                }
             },
             onSetScreeningRejectWithheld = { rejectWithheld ->
                 app.settingsRepository.setScreeningConfig(
-                    app.settingsRepository.current.screeningConfig.copy(
-                        rejectWithheld = rejectWithheld
-                    )
+                    app.settingsRepository.current.screeningConfig.rejectingOnAllLines(CallRule.HIDDEN, rejectWithheld)
                 )
             },
             onSetScreeningRules = { deny, allow ->
@@ -1894,11 +1902,13 @@ private fun EvenStevenMainScreen(
                     app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
                 },
                 onDeleteMessage = { msgId ->
-                    // Carrier rows are provider-owned; deletion is out of
-                    // scope for the history merge (no-op, close-only UI).
                     if (!isCarrier) {
                         app.voipMessageRepository.deleteMessage(msgId)
                         app.providerMessages.forget(listOf(msgId))
+                    } else {
+                        deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteMessage(app, msgId)
+                        }
                     }
                 },
                 onDeleteThread = {
@@ -1906,6 +1916,10 @@ private fun EvenStevenMainScreen(
                     composerStore.clear(threadKey)
                     if (!isCarrier) {
                         app.deleteMessageThread(threadKey)
+                    } else {
+                        deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteThread(app, threadKey)
+                        }
                     }
                 },
                 onActiveThreadChanged = { openKey ->
@@ -2199,3 +2213,17 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
 
 /** #983: largest font scale at which four tab labels fit a 360 dp screen. */
 internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost(1.15f)
+
+/** Runs a SIM text deletion off the main thread; anything left behind is said, never shown as done. */
+private fun deleteCarrierTexts(context: android.content.Context, onDone: () -> Unit, delete: () -> Boolean) {
+    val app = context.applicationContext
+    Thread {
+        val done = runCatching(delete).getOrDefault(false)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            onDone()
+            if (!done) {
+                android.widget.Toast.makeText(app, R.string.messages_delete_failed, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }.start()
+}

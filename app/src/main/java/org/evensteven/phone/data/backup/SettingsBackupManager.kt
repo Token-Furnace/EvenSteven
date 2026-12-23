@@ -89,7 +89,7 @@ class SettingsBackupManager internal constructor(
         val withCredentials = passphrase != null && passphrase.isNotEmpty()
         val payload = JSONObject()
             .put("createdAt", System.currentTimeMillis())
-            .put("prefs", settings.exportPrefs())
+            .put("prefs", settings.exportPrefs(includeSimHandles = withCredentials))
             .put("sip", sip.exportSnapshot(includeCredentials = withCredentials))
             .put("ring", ring.exportBackup(includeSimHandles = withCredentials))
             .put("spamLists", spamLists.exportBackup(includePrivate = withCredentials))
@@ -230,8 +230,9 @@ class SettingsBackupManager internal constructor(
      */
     private fun restorePrefs(parts: ValidatedParts): Boolean {
         val before = settings.current
-        if (!settings.restorePrefs(parts.prefs)) return false
-        if (parts.sipPart.optJSONObject("credentials") != null) return true
+        val withCredentials = parts.sipPart.optJSONObject("credentials") != null
+        if (!settings.restorePrefs(parts.prefs, keepSimHandles = !withCredentials)) return false
+        if (withCredentials) return true
         val after = settings.current
         if (after.embeddedTailscaleControlUrl != before.embeddedTailscaleControlUrl) sip.setTailscaleAuthKey("")
         if (after.pushNtfyServerUrl != before.pushNtfyServerUrl) sip.setNtfyAuthToken("")

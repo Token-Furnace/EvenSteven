@@ -1,5 +1,9 @@
 package org.evensteven.phone.spamlist
 
+import org.evensteven.phone.ui.ring.RingAccountKeys
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.screening.ScreeningActions
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -35,7 +39,8 @@ internal data class SubscribedSpamList(
     val id: String,
     val offer: SpamListOffer,
     val termsAcceptedMs: Long,
-    val block: Boolean = false,
+    /** What the user chose per line, by ring-settings key or [ScreeningActions.ALL_LINES]. */
+    val actions: Map<String, CallAction> = emptyMap(),
     val count: Int = 0,
     val updatedMs: Long = 0,
     val etag: String? = null,
@@ -49,7 +54,14 @@ internal data class SubscribedSpamList(
     val coveredCount: Long = 0,
     /** False while this phone has no readable copy, so no caller is matched. Not stored. */
     val hasCopy: Boolean = true,
-)
+) {
+    val rule: CallRule get() = CallRule.spamList(id)
+
+    /** What a caller on this list gets on a line without a choice of its own. */
+    val actionOnAllLines: CallAction get() = actions[ScreeningActions.ALL_LINES] ?: rule.defaultAction
+
+    val block: Boolean get() = actionOnAllLines == CallAction.REJECT
+}
 
 /** A validated but not yet installed snapshot for a new list (#958). */
 internal data class PendingAdd(
@@ -74,8 +86,6 @@ internal sealed interface AddOutcome {
 
 /** Why an accepted list cannot be added. */
 internal enum class SpamListRefusal { DUPLICATE, FULL }
-
-internal data class SpamListHit(val listName: String, val block: Boolean)
 
 internal class SpamListResponse(val code: Int, val body: ByteArray?, val etag: String?, val lastModified: String?)
 
@@ -160,8 +170,11 @@ internal class SpamListStore(
         if (loaded.count > 0) load()
         return JSONArray(_lists.value.filter { includePrivate || !isPrivate(it.offer.url) }.map {
             JSONObject()
+                .put("id", it.id).put("offOnSim", it.actions.isOffOnSim())
                 .put("url", it.offer.url).putOpt("countryCode", it.offer.countryCode)
                 .put("termsAcceptedMs", it.termsAcceptedMs).put("block", it.block)
+                // A SIM handle names the SIM card, so it is left out of a readable file, as for the other rules.
+                .put("actions", actionsJson(it.actions.filterKeys { line -> includePrivate || !isSimHandle(line) }))
                 .put("count", it.count).put("coveredCount", it.coveredCount)
         })
     }
@@ -189,9 +202,9 @@ internal class SpamListStore(
      * Makes the lists match a backup; [refreshMissing] then downloads the new ones. A file
      * without a passphrase carries no typed addresses and is not authenticated: with
      * [withPrivate] false such entries are ignored, no list this phone has is removed and
-     * a list that is new to this phone does not block, and a list this phone already has keeps
-     * its own block choice, so restoring the same file again changes nothing. A list new to this phone whose entry
-     * carries no terms acceptance is left out: it would be downloaded without one.
+     * a list that is new to this phone neither refuses nor silences a call. A list this phone
+     * already has keeps its own choices, so restoring the same file again changes nothing. A list new
+     * to this phone whose entry carries no terms acceptance is left out: it would be downloaded without one.
      * False when nothing could be written.
      */
     @Synchronized
@@ -205,13 +218,14 @@ internal class SpamListStore(
             val offer = SpamListCatalog.offers.firstOrNull { it.url == url }
                 ?: SpamListCatalog.fromAddress(url, code)?.takeIf { withPrivate }
                 ?: return@mapNotNull null
-            val block = o.optBoolean("block")
             val accepted = o.optLong("termsAcceptedMs")
             val own = before.firstOrNull { it.offer.url == offer.url }
+            val chosen = if (own != null && !withPrivate) own.actions else restoredActions(o, own?.actions.orEmpty())
             // This phone's own acceptance stays when the file has none.
-            own?.copy(block = if (withPrivate) block else own.block, termsAcceptedMs = if (accepted > 0) accepted else own.termsAcceptedMs)
+            own?.copy(actions = chosen, termsAcceptedMs = if (accepted > 0) accepted else own.termsAcceptedMs)
                 ?: if (accepted <= 0) null else SubscribedSpamList(
-                    UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted, block = block && withPrivate,
+                    UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted,
+                    actions = chosen.filterValues { withPrivate || it < CallAction.SILENT_NOTIFY },
                     count = o.optInt("count"), coveredCount = o.optLong("coveredCount"),
                     scopeCountries = offer.scopeCountries, hasCopy = false,
                 )
@@ -235,8 +249,42 @@ internal class SpamListStore(
         val ids = lists.map { it.id }.toSet()
         before.filterNot { it.id in ids }.forEach { copyOf(it.id).delete() }
         numbers = numbers.filterKeys { it in ids }
+        val idsByUrl = lists.associate { it.offer.url to it.id }
+        restoredIds = (0 until saved.length()).mapNotNull { i ->
+            val o = saved.getJSONObject(i)
+            idsByUrl[o.getString("url")]?.let { here -> o.optString("id").ifEmpty { null }?.to(here) }
+        }.toMap()
         return true
     }
+
+    /**
+     * The last restored file's list ids, each with the id that list has on this phone. Ids are
+     * made up per phone, so a choice stored by list id elsewhere has to be moved with this.
+     * A list missing here was not restored, or its file is from before ids were saved.
+     */
+    @Volatile
+    var restoredIds: Map<String, String> = emptyMap()
+        private set
+
+    /**
+     * The choices in the backup entry [o] for a list with the choices [mine] on this phone.
+     * The same SIM can have another name here, and another SIM the same name. So a list that a
+     * SIM had switched off must not come back through "all lines": unless this phone's own SIM
+     * has it off, it is off for all lines. It then stays so when the file is restored again,
+     * because the SIM's entry may be one an earlier restore brought. What a SIM here has off stays off when the file does
+     * not name that SIM.
+     */
+    private fun restoredActions(o: JSONObject, mine: Map<String, CallAction>): Map<String, CallAction> {
+        val inFile = readActions(o)
+        val kept = mine.filter { (line, action) ->
+            RingAccountKeys.isSim(line) && action == CallAction.OFF && line !in inFile
+        }
+        val offOnSim = o.optBoolean("offOnSim") || inFile.isOffOnSim()
+        val offForAll = offOnSim && (!mine.isOffOnSim() || mine[ScreeningActions.ALL_LINES] == CallAction.OFF)
+        return inFile + kept + if (offForAll) mapOf(ScreeningActions.ALL_LINES to CallAction.OFF) else emptyMap()
+    }
+
+    private fun Map<String, CallAction>.isOffOnSim() = any { (line, action) -> RingAccountKeys.isSim(line) && action == CallAction.OFF }
 
     /** Called only after the user accepted the publisher's terms. Null when [refusal] applies. */
     @Synchronized
@@ -401,8 +449,18 @@ internal class SpamListStore(
     }
 
     fun setBlock(id: String, block: Boolean) {
-        update(id) { it.copy(block = block) }
+        setAction(CallRule.spamList(id), ScreeningActions.ALL_LINES, if (block) CallAction.REJECT else CallAction.WARN)
     }
+
+    /** [action] null means "same as all lines", or the default when [line] is all lines. */
+    fun setAction(rule: CallRule, line: String, action: CallAction?) {
+        val id = _lists.value.firstOrNull { it.rule == rule }?.id ?: return
+        update(id) { it.copy(actions = if (action == null) it.actions - line else it.actions + (line to action)) }
+    }
+
+    /** [others] with the choices for every list. They are kept here, so a removed list leaves none behind. */
+    fun withListActions(others: ScreeningActions): ScreeningActions =
+        _lists.value.fold(others) { all, list -> all.withRule(list.rule, list.actions) }
 
     /**
      * [userAsked] is for a refresh the user started: the list may really have
@@ -468,13 +526,11 @@ internal class SpamListStore(
 
     fun refreshAll() = _lists.value.forEach { refresh(it.id) }
 
-    /** The first list naming this number; a list that blocks goes before one that warns. */
-    fun find(number: String?, homeCountryCode: String?): SpamListHit? {
-        val digits = SpamListParser.internationalDigits(number ?: return null, homeCountryCode) ?: return null
+    /** Every list naming this number. */
+    fun find(number: String?, homeCountryCode: String?): List<SubscribedSpamList> {
+        val digits = SpamListParser.internationalDigits(number ?: return emptyList(), homeCountryCode) ?: return emptyList()
         val loaded = numbers
-        return _lists.value.sortedByDescending { it.block }
-            .firstOrNull { loaded[it.id]?.contains(digits) == true }
-            ?.let { SpamListHit(it.offer.name, it.block) }
+        return _lists.value.filter { loaded[it.id]?.contains(digits) == true }
     }
 
     /** Scope of a list saved before scopes were recorded: what the catalog declares for that address. */
@@ -562,10 +618,23 @@ internal class SpamListStore(
         .put("id", l.id).put("name", l.offer.name).put("url", l.offer.url)
         .put("termsUrl", l.offer.termsUrl).put("termsAcceptedMs", l.termsAcceptedMs)
         .putOpt("license", l.offer.license).putOpt("countryCode", l.offer.countryCode)
-        .put("block", l.block).put("count", l.count).put("updatedMs", l.updatedMs)
+        .put("block", l.block).put("actions", actionsJson(l.actions)).put("count", l.count).put("updatedMs", l.updatedMs)
         .putOpt("etag", l.etag).putOpt("lastModified", l.lastModified).putOpt("error", l.error?.name)
         .put("scopeCountries", l.scopeCountries.joinToString(","))
         .put("skipped", l.skipped).put("coveredCount", l.coveredCount)
+
+    private fun actionsJson(actions: Map<String, CallAction>) =
+        JSONObject().apply { actions.forEach { (line, action) -> put(line, action.key) } }
+
+    /** Before there were actions per line, "block" was the whole choice. An unknown action is dropped. */
+    private fun readActions(o: JSONObject): Map<String, CallAction> {
+        val saved = o.optJSONObject("actions")
+            ?: return if (o.optBoolean("block")) mapOf(ScreeningActions.ALL_LINES to CallAction.REJECT) else emptyMap()
+        return saved.keys().asSequence()
+            .mapNotNull { line -> CallAction.of(saved.optString(line))?.let { line to it } }.toMap()
+    }
+
+    private fun isSimHandle(line: String) = line.startsWith(RingAccountKeys.SIM_HANDLE_PREFIX)
 
     private fun fromJson(o: JSONObject): SubscribedSpamList {
         fun text(key: String) = if (o.has(key)) o.getString(key) else null
@@ -579,7 +648,7 @@ internal class SpamListStore(
                 license = text("license"), countryCode = text("countryCode"),
             ),
             termsAcceptedMs = o.getLong("termsAcceptedMs"),
-            block = o.getBoolean("block"), count = o.getInt("count"), updatedMs = o.getLong("updatedMs"),
+            actions = readActions(o), count = o.getInt("count"), updatedMs = o.getLong("updatedMs"),
             etag = text("etag"), lastModified = text("lastModified"),
             error = SpamListError.entries.firstOrNull { it.name == text("error") },
             scopeCountries = text("scopeCountries")?.split(',')?.filter { it.isNotEmpty() }?.toSet()

@@ -24,6 +24,7 @@ class SpamListChoiceFlowTest {
     private var fetches = 0
     private var answer: () -> SpamListResponse = { ok("+12025550143\n+12025550144\n") }
     private fun ok(text: String) = SpamListResponse(200, text.toByteArray(), "\"v1\"", null)
+    private fun SpamListStore.hit(number: String?, home: String?) = find(number, home).maxByOrNull { it.block }
     private fun open() = SpamListStore(folder.root, { fetches++; answer() }, { 1_000L }).apply { load() }
 
     @Test fun cleanListInstallsInOneStepWithOneFetch() {
@@ -34,7 +35,7 @@ class SpamListChoiceFlowTest {
         assertEquals(2, installed.count)
         assertEquals(1_000L, installed.termsAcceptedMs)
         assertEquals(1, open().lists.value.size)
-        assertTrue(store.find("+12025550143", null) != null)
+        assertTrue(store.hit("+12025550143", null) != null)
     }
 
     @Test fun invalidRowsHoldChoiceWithNothingPersisted() {
@@ -51,8 +52,8 @@ class SpamListChoiceFlowTest {
         val installed = store.confirmAddValid(pending)!!
         assertEquals(1, fetches) // confirm must not fetch again
         assertEquals(2, installed.count)
-        assertTrue(store.find("+14165550143", null) != null)
-        assertNull(store.find("+19995550143", null))
+        assertTrue(store.hit("+14165550143", null) != null)
+        assertNull(store.hit("+19995550143", null))
     }
 
     @Test fun dismissingChoiceInstallsNothing() {
@@ -93,8 +94,8 @@ class SpamListChoiceFlowTest {
         assertEquals(1, refreshed.skipped)
         assertNull(refreshed.error)
         assertNull(store.pendingAdd.value)
-        assertTrue(store.find("+12025550199", null) != null)
-        assertNull(store.find("+12025550143", null))
+        assertTrue(store.hit("+12025550199", null) != null)
+        assertNull(store.hit("+12025550143", null))
         // The skipped count survives a restart.
         assertEquals(1, open().lists.value.single().skipped)
     }
@@ -133,7 +134,7 @@ class SpamListChoiceFlowTest {
             answer = { ok(page) }
             store.refresh(id, userAsked = true)
             assertEquals(SpamListError.NOT_A_LIST, store.lists.value.single().error)
-            assertTrue(store.find("+12025550100", null) != null)
+            assertTrue(store.hit("+12025550100", null) != null)
         }
     }
 

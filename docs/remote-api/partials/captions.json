@@ -24,7 +24,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:172",
       "dataSource": "InCallCaptionsLogic.showJumpToLive (InCallCaptionsLogic.kt:123)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptionsLogic.kt:123",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptionsLogic.kt:131",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -299,16 +299,16 @@
         "display captions status"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:591",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:603",
       "dataSource": "captionsActive StateFlow from the call coordinator (SipForegroundService.kt:588)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:589",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title fragment: added to markerTexts when captionsActive (SipForegroundService.kt:589-593) and combined into the title via call_notification_title_with_markers (601); category only, never transcript text",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:591"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:603"
     },
     {
       "id": "captions_engine_auto",
@@ -475,16 +475,16 @@
         "display call notification"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:602",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:618",
       "dataSource": "markerSuffix (SipForegroundService.kt:594-596) and displayName = remoteName.ifBlank { remoteNumber } (597)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:595",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:607",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title when markerSuffix is non-empty: getString(call_notification_title_with_markers, displayName, markerSuffix) (SipForegroundService.kt:598-602); plain displayName is used when there are no markers",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:602"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:618"
     },
     {
       "id": "captions_engine_mlkit_unavailable",
@@ -656,14 +656,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:192",
-      "dataSource": "line.isGap CaptionLine (InCallCaptions.kt:189)",
+      "dataSource": "line.isGap CaptionLine (InCallCaptions.kt:185)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:189",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Visible gap Text in a caption line when line.isGap (InCallCaptions.kt:189-201); text captions_gap (176), semantics contentDescription = captions_gap_description (174,183), testTag incall_captions_gap (184); same captions_gap string is nested in the transcript gap stamp (CallTranscriptSheet.kt:179)",
+      "conditions": "Visible gap Text in a caption line when line.isGap (InCallCaptions.kt:185-197); text captions_gap (176), semantics contentDescription = captions_gap_description (174,183), testTag incall_captions_gap (184); same captions_gap string is nested in the transcript gap stamp (CallTranscriptSheet.kt:179)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:192",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:179"
     },
@@ -686,14 +686,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:190",
-      "dataSource": "gapDescription val used as the gap Text semantics contentDescription (InCallCaptions.kt:190,183)",
+      "dataSource": "gapDescription val used as the gap Text semantics contentDescription (InCallCaptions.kt:186,183)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:199",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Accessibility text for the gap row: val gapDescription = stringResource(captions_gap_description) (InCallCaptions.kt:190), applied as semantics contentDescription on the captions_gap Text (183); not visible text",
+      "conditions": "Accessibility text for the gap row: val gapDescription = stringResource(captions_gap_description) (InCallCaptions.kt:186), applied as semantics contentDescription on the captions_gap Text (183); not visible text",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:190"
     },
     {
@@ -716,14 +716,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:99",
-      "dataSource": "ui.locked from InCallCaptionsLogic.reduce(captions, locked) (InCallCaptions.kt:81,93)",
+      "dataSource": "ui.locked from InCallCaptionsLogic.reduce(captions, locked) (InCallCaptions.kt:77,93)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:97",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown instead of the caption list while the keyguard is locked (InCallCaptions.kt:97-104); testTag incall_captions_locked (98); no caption text is composed while locked",
+      "conditions": "Shown instead of the caption list while the keyguard is locked (InCallCaptions.kt:93-100); testTag incall_captions_locked (98); no caption text is composed while locked",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:99"
     },
     {
@@ -746,14 +746,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:109",
-      "dataSource": "ui.paused (InCallCaptions.kt:106)",
+      "dataSource": "ui.paused (InCallCaptions.kt:102)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:106",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Shown above the caption list when ui.paused (InCallCaptions.kt:106-128); testTag incall_captions_paused (111)",
+      "conditions": "Shown above the caption list when ui.paused (InCallCaptions.kt:102-124); testTag incall_captions_paused (111)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:109"
     },
     {
@@ -776,14 +776,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:212",
-      "dataSource": "speaker stringResource branch on line.direction (InCallCaptions.kt:210-213)",
+      "dataSource": "speaker stringResource branch on line.direction (InCallCaptions.kt:200-203)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:210",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Speaker label when direction != NEAR: else branch at InCallCaptions.kt:212, interpolated into captions_speaker_line (192); same branch in the transcript sheet at CallTranscriptSheet.kt:165",
+      "conditions": "Speaker label when direction != NEAR: else branch at InCallCaptions.kt:202, interpolated into captions_speaker_line (192); same branch in the transcript sheet at CallTranscriptSheet.kt:165",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:212",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:165"
     },
@@ -808,14 +808,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:214",
-      "dataSource": "spoken = stringResource(captions_speaker_line, speaker, line.text) (InCallCaptions.kt:214)",
+      "dataSource": "spoken = stringResource(captions_speaker_line, speaker, line.text) (InCallCaptions.kt:204)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:214",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Formatted spoken line '%1$s: %2$s' with the direction speaker label and the caption text (InCallCaptions.kt:214), used as the Text (193-194) and as semantics contentDescription spoken (204)",
+      "conditions": "Formatted spoken line '%1$s: %2$s' with the direction speaker label and the caption text (InCallCaptions.kt:204), used as the Text (193-194) and as semantics contentDescription spoken (204)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:214"
     },
     {
@@ -838,14 +838,14 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:211",
-      "dataSource": "speaker stringResource branch on line.direction (InCallCaptions.kt:210-213)",
+      "dataSource": "speaker stringResource branch on line.direction (InCallCaptions.kt:200-203)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:210",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Speaker label when direction == NEAR (InCallCaptions.kt:211), interpolated into captions_speaker_line (192); same branch in the transcript sheet at CallTranscriptSheet.kt:164",
+      "conditions": "Speaker label when direction == NEAR (InCallCaptions.kt:201), interpolated into captions_speaker_line (192); same branch in the transcript sheet at CallTranscriptSheet.kt:164",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt:211",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:164"
     },
@@ -1079,16 +1079,16 @@
         "tap transcript"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:593",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:605",
       "dataSource": "tapActive StateFlow (SipForegroundService.kt:584)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:585",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:597",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title fragment: added to markerTexts when tapActive (SipForegroundService.kt:589-593) and combined via call_notification_title_with_markers (601)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:593"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:605"
     },
     {
       "id": "transcript_tap_subtitle",

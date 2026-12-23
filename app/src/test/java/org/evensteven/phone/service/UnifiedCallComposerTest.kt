@@ -6,11 +6,13 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.ScreeningNote
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.screening.CallAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -1200,5 +1202,18 @@ class UnifiedCallComposerTest {
     @Test
     fun canAcceptIncoming_enabledAccount_true() {
         assertTrue(SipCallGuards.canAcceptIncoming("acc-1", sipAccount(enabled = true).enabled))
+    }
+
+    @Test fun `a quietly ringing call is never primary over another call`() {
+        val quiet = ScreeningNote(CallAction.SILENT_NOTIFY.key, "WITHHELD")
+        val quietCell = cellCall(phase = CallPhase.INCOMING, isIncoming = true).copy(screening = quiet)
+        val quietSip = sipCall(phase = CallPhase.INCOMING, isIncoming = true).copy(screening = quiet)
+        for (phase in listOf(CallPhase.INCOMING, CallPhase.ACTIVE, CallPhase.ON_HOLD)) {
+            val incoming = phase == CallPhase.INCOMING
+            val sip = sipCall(phase = phase, isIncoming = incoming)
+            assertEquals("sip-1", UnifiedCallComposer.compose(quietCell, null, sip).primaryCall?.callId)
+            val cell = cellCall(phase = phase, isIncoming = incoming)
+            assertEquals("cell-1", UnifiedCallComposer.compose(cell, null, quietSip).primaryCall?.callId)
+        }
     }
 }
