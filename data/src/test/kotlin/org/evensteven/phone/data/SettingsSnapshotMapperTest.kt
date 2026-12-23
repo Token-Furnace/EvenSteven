@@ -1,5 +1,7 @@
 package org.evensteven.phone.data
 
+import org.evensteven.phone.model.SlowPhoneCaptions
+import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CaptionsEngine
@@ -298,5 +300,34 @@ class SettingsSnapshotMapperTest {
         assertEquals("carrier:2", settings.lastMessageSenderId)
         assertEquals(CallLineId.Sip("acc-1"), settings.selectedLineId)
         assertEquals(null, SettingsSnapshotMapper.map(emptyMap()).lastMessageSenderId)
+    }
+
+    @Test
+    fun slowPhoneCaptions_everyNameRoundTrips_andAnythingElseAsksAgain() {
+        fun read(raw: Any?) =
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS to raw)).slowPhoneCaptions
+        SlowPhoneCaptions.entries.forEach { assertEquals(it, read(it.name)) }
+        listOf(null, "", "my_side_later", "SOMETHING_NEW", 1, true).forEach {
+            assertEquals(SlowPhoneCaptions.ASK, read(it))
+        }
+    }
+
+    @Test
+    fun captionSpeed_readsResultWithItsEngineKey_unknownByDefault() {
+        assertEquals(CaptionSpeed.UNKNOWN, SettingsSnapshotMapper.map(emptyMap()).captionSpeed)
+        val stored = SettingsSnapshotMapper.map(
+            mapOf(
+                SettingsSnapshotMapper.KEY_CAPTION_SPEED to "SLOW",
+                SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY to "engine-1",
+                SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND to 2,
+            )
+        )
+        assertEquals(CaptionSpeed.SLOW, stored.captionSpeed)
+        assertEquals("engine-1", stored.captionSpeedKey)
+        assertEquals(2, stored.captionCallsBehind)
+        assertEquals(
+            CaptionSpeed.UNKNOWN,
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTION_SPEED to "TURBO")).captionSpeed
+        )
     }
 }

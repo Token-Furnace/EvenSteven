@@ -1,5 +1,6 @@
 package org.evensteven.phone.service.moonshine
 
+import java.util.concurrent.atomic.AtomicBoolean
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmTapDirection
@@ -29,8 +30,21 @@ class MoonshineBackendCore(
                 decoder = decoderFactory(direction),
                 config = config,
                 nowMs = nowMs,
+                onFallingBehind = ::onLegFallingBehind,
             )
         }
+
+    private val fallingBehindTold = AtomicBoolean(false)
+
+    /** One side alone too slow says nothing about both: only then is the speed judged again. */
+    private fun onLegFallingBehind() {
+        if (legs.values.all { it.isDecoding() } && fallingBehindTold.compareAndSet(false, true)) {
+            sink.onFallingBehind()
+        }
+    }
+
+    /** Any thread: switches one side off or on, see [LegDecoderCore.setDecoding]. */
+    fun setDecoding(direction: PcmTapDirection, on: Boolean) = leg(direction).setDecoding(on)
 
     fun leg(direction: PcmTapDirection): LegDecoderCore = legs.getValue(direction)
 
