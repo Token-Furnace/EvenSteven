@@ -116,6 +116,9 @@ class CallHistoryStore(context: Context) {
         return try {
             runCatching { helper?.close() }
             helper = null
+            // An UNAVAILABLE store still has its file in place, which the new key
+            // cannot open: set it aside first so reset() removes it with the rest.
+            EncryptedStoreQuarantine.setAside(databaseFile(appContext), System.currentTimeMillis())
             passphrase = keyManager.reset()
             EncryptedStoreQuarantine.deleteSetAside(databaseFile(appContext))
             state = State.OK
