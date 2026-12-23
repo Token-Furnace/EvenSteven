@@ -65,6 +65,9 @@ data class AppSettings(
     val screeningForeignPrefixes: Set<String> = emptySet(),
     val screeningExplicitDeny: Set<String> = emptySet(),
     val screeningExplicitAllow: Set<String> = emptySet(),
+    val screeningAllowedCountries: Set<String> = emptySet(),
+    val screeningRejectScamCodes: Boolean = false,
+    val screeningScamCodeExceptions: Set<String> = emptySet(),
     // Local SMS screening policy (#448). Defaults are fail-open: disabled and
     // no rules unless explicitly enabled. Persisted through the separate
     // evensteven_sms_screening prefs file via SmsScreeningConfigCodec; the
