@@ -1438,13 +1438,18 @@ func (s *sipRelayInstance) untrackInboundSession(sess *inboundFramedSession) {
 }
 
 // adoptPeekGrace bounds how long a peeking handler waits for the
-// engine's first frame before dialing anyway (idle pre-connect). A
-// real engine writes its first frame (REGISTER or an answer)
-// immediately after connecting, so the peek normally returns at once;
-// the grace only matters for engines that open a connection and send
-// nothing first — those get their remote leg after the grace, with
-// any partially-read bytes replayed byte-exactly.
-var adoptPeekGrace = 250 * time.Millisecond
+// engine's first frame before dialing anyway (idle pre-connect). The
+// peek returns as soon as the frame is there; the grace only matters for
+// engines that open a connection and send nothing first — those get their
+// remote leg after the grace, with any partially-read bytes replayed
+// byte-exactly.
+//
+// The engine connects in one pass of its main loop and writes in a later
+// one. While the app shows an incoming call that loop is busy: on an
+// emulator the 100 Trying came 611 ms after the connect (#1020). An answer
+// that misses the grace is not adopted and the token gate refuses it, so
+// the grace must be well above such a stall.
+var adoptPeekGrace = 5 * time.Second
 
 // recordingConn tees every byte read from the underlying connection
 // so a timed-out peek can replay the exact prefix later.
@@ -1880,8 +1885,7 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	// Peek the engine's first frame before dialing: if it answers an
 	// inbound request delivered on another session, splice it onto
 	// that session instead of dialing a reply-only remote leg (the
-	// 32s inbound-break cure). Engines write their first frame
-	// (REGISTER or an answer) immediately after connecting; a
+	// 32s inbound-break cure). A
 	// connection that sends nothing within adoptPeekGrace is dialed
 	// anyway with its recorded bytes replayed (see peekFirstFrame).
 	clientReader, firstFrame, err := peekFirstFrame(clientConn)

@@ -17,6 +17,15 @@ const (
 	engineVia = "SIP/2.0/TCP 203.0.113.9:5061;received=127.0.0.1;branch=z9hG4bK-in-1;alias;rport=5060"
 )
 
+// engineRegister is the engine's first message on its own connection. The relay
+// reads it before it dials the PBX.
+const engineRegister = "REGISTER sip:pbx.example SIP/2.0\r\n" +
+	"Via: SIP/2.0/TCP 127.0.0.1:40000;branch=z9hG4bK-reg-1\r\n" +
+	"From: <sip:101@pbx.example>;tag=e1\r\nTo: <sip:101@pbx.example>\r\n" +
+	"Call-ID: reg-1\r\nCSeq: 1 REGISTER\r\n" +
+	"Contact: <sip:101@127.0.0.1:40000;transport=tcp;xev=" + inboundAnswerToken + ">\r\n" +
+	"Content-Length: 0\r\n\r\n"
+
 // inboundCallFixture is one relay with a registered engine connection and the
 // PBX end of the TLS leg behind the SOCKS5 proxy.
 type inboundCallFixture struct {
@@ -71,8 +80,10 @@ func newInboundCallFixture(t *testing.T, turn bool) *inboundCallFixture {
 	mu.Unlock()
 	t.Cleanup(StopAllRelays)
 	f.engine = f.connect(t)
+	sendSip(t, f.engine, engineRegister)
 	f.pbx = f.nextDial(t)
 	f.pbxIn = bufio.NewReader(f.pbx)
+	readSip(t, f.pbx, f.pbxIn, "REGISTER ")
 	return f
 }
 
@@ -152,6 +163,9 @@ func TestInboundCallRingsAndCancels(t *testing.T) {
 			}
 
 			answers := f.connect(t)
+			// The app's main loop is busy with the incoming call screen: measured
+			// 611 ms between its connect and its first byte.
+			time.Sleep(700 * time.Millisecond)
 			for _, status := range []string{"SIP/2.0 100 Trying", "SIP/2.0 180 Ringing"} {
 				sendSip(t, answers, inboundMsg(status, engineVia, "INVITE", ""))
 				got := readSip(t, f.pbx, f.pbxIn, status)
