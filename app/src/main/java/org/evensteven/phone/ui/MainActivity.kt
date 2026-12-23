@@ -1469,8 +1469,7 @@ private fun EvenStevenMainScreen(
                             }
                         }
                     },
-                    onComposeNew = { showNewMessageDialog = true },
-                    eventsSink = AppSeamEvenStevenEventSink
+                    onComposeNew = { showNewMessageDialog = true }
                 )
             }
         }
