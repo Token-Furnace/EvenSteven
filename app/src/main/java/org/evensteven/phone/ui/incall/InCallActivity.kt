@@ -193,6 +193,9 @@ class InCallActivity : ComponentActivity() {
                         )
                     }
                 } else {
+                    // A quick second tap: Android refuses a second prompt at once, which
+                    // would look like a denial before the user has chosen.
+                    if (pendingVideoAction?.canRunFor(call.callId, call.transportType) == true) return
                     pendingVideoAction = PendingVideoRequest(call.callId, call.transportType, action)
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
