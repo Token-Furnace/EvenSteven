@@ -500,7 +500,7 @@
     <string name="screening_allow_number">Дозволити номер</string>
     <string name="screening_blocked_title">Заблоковані номери</string>
     <string name="screening_allowed_title">Дозволені номери</string>
-    <string name="screening_disclaimer">Фільтрує дзвінки SIP і мобільні дзвінки, які Android передає в EvenSteven.\nДзвінки все одно можуть дзвонити, якщо недоступні контакти, роль фільтрування або дані абонента.\n«Лише контакти» діє для мобільних дзвінків.\nВихідні дзвінки не фільтруються.\nПісля екстреного виклику 48 годин проходять усі дзвінки.</string>
+    <string name="screening_disclaimer">Фільтрує дзвінки SIP і мобільні дзвінки, які Android передає в EvenSteven.\nДзвінки все одно можуть дзвонити, якщо недоступні контакти, роль фільтрування або дані абонента.\n«Лише контакти» діє для мобільних дзвінків.\nВихідні дзвінки не фільтруються.\nПісля екстреного виклику через EvenSteven 48 годин проходять усі дзвінки.</string>
     <string name="screening_role_missing">Стільникові виклики ще не фільтруються.</string>
     <string name="screening_countries_none">Країни не знайдено</string>
     <string name="screening_countries_show">Показати країни: %1$s</string>

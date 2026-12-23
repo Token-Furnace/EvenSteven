@@ -500,7 +500,7 @@
     <string name="screening_allow_number">Leisti numerį</string>
     <string name="screening_blocked_title">Užblokuoti numeriai</string>
     <string name="screening_allowed_title">Leisti numeriai</string>
-    <string name="screening_disclaimer">Tikrina SIP skambučius ir mobiliuosius skambučius, kuriuos „Android“ perduoda „EvenSteven“.\nSkambučiai vis tiek gali skambėti, jei nėra prieigos prie kontaktų, tikrinimo vaidmens ar skambintojo duomenų.\nTik kontaktai taikoma mobiliesiems skambučiams.\nSiunčiami skambučiai netikrinami.\nPo skubios pagalbos skambučio 48 valandas skamba visi skambučiai.</string>
+    <string name="screening_disclaimer">Tikrina SIP skambučius ir mobiliuosius skambučius, kuriuos „Android“ perduoda „EvenSteven“.\nSkambučiai vis tiek gali skambėti, jei nėra prieigos prie kontaktų, tikrinimo vaidmens ar skambintojo duomenų.\nTik kontaktai taikoma mobiliesiems skambučiams.\nSiunčiami skambučiai netikrinami.\nPo skubios pagalbos skambučio per „EvenSteven“ 48 valandas skamba visi skambučiai.</string>
     <string name="screening_role_missing">Korinio ryšio skambučiai dar netikrinami.</string>
     <string name="screening_countries_none">Šalių nerasta</string>
     <string name="screening_countries_show">Rodyti šalis: %1$s</string>

@@ -30,7 +30,7 @@ DISCLAIMER = (
     r"Calls may still ring when contacts access, the screening role, or "
     r"caller details are unavailable.\nContacts only applies to cellular calls.\n"
     r"Outgoing calls are not screened.\nAll calls ring for 48 hours after an "
-    r"emergency call."
+    r"emergency call made with EvenSteven."
 )
 
 

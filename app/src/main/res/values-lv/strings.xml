@@ -494,7 +494,7 @@
     <string name="screening_allow_number">Atļaut numuru</string>
     <string name="screening_blocked_title">Bloķētie numuri</string>
     <string name="screening_allowed_title">Atļautie numuri</string>
-    <string name="screening_disclaimer">Pārbauda SIP zvanus un mobilos zvanus, ko Android nodod EvenSteven.\nZvani joprojām var zvanīt, ja nav pieejama piekļuve kontaktiem, pārbaudes loma vai zvanītāja dati.\nTikai kontakti attiecas uz mobilajiem zvaniem.\nIzejošie zvani netiek pārbaudīti.\nPēc ārkārtas zvana 48 stundas zvana visi zvani.</string>
+    <string name="screening_disclaimer">Pārbauda SIP zvanus un mobilos zvanus, ko Android nodod EvenSteven.\nZvani joprojām var zvanīt, ja nav pieejama piekļuve kontaktiem, pārbaudes loma vai zvanītāja dati.\nTikai kontakti attiecas uz mobilajiem zvaniem.\nIzejošie zvani netiek pārbaudīti.\nPēc ārkārtas zvana no EvenSteven 48 stundas zvana visi zvani.</string>
     <string name="screening_role_missing">Mobilā tīkla zvani vēl netiek pārbaudīti.</string>
     <string name="screening_countries_none">Valstis nav atrastas</string>
     <string name="screening_countries_show">Rādīt valstis: %1$s</string>

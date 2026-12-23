@@ -513,7 +513,7 @@
     <string name="screening_allow_number">Allow number</string>
     <string name="screening_blocked_title">Blocked numbers</string>
     <string name="screening_allowed_title">Allowed numbers</string>
-    <string name="screening_disclaimer">Screens SIP calls, and cellular calls that Android passes to EvenSteven.\nCalls may still ring when contacts access, the screening role, or caller details are unavailable.\nContacts only applies to cellular calls.\nOutgoing calls are not screened.\nAll calls ring for 48 hours after an emergency call.</string>
+    <string name="screening_disclaimer">Screens SIP calls, and cellular calls that Android passes to EvenSteven.\nCalls may still ring when contacts access, the screening role, or caller details are unavailable.\nContacts only applies to cellular calls.\nOutgoing calls are not screened.\nAll calls ring for 48 hours after an emergency call made with EvenSteven.</string>
     <string name="screening_role_missing">Cellular calls are not screened yet.</string>
     <string name="screening_countries_none">No countries found</string>
     <string name="screening_countries_show">Show countries in %1$s</string>

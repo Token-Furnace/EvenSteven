@@ -512,7 +512,7 @@
     <string name="screening_allow_number">السماح بالرقم</string>
     <string name="screening_blocked_title">الأرقام المحظورة</string>
     <string name="screening_allowed_title">الأرقام المسموحة</string>
-    <string name="screening_disclaimer">يفحص مكالمات SIP والمكالمات الخلوية التي يسلّمها Android إلى EvenSteven.\nقد ترن المكالمات رغم ذلك عند عدم توفر الوصول إلى جهات الاتصال أو دور الفحص أو تفاصيل المتصل.\nينطبق خيار جهات الاتصال فقط على المكالمات الخلوية.\nلا يتم فحص المكالمات الصادرة.\nترن جميع المكالمات لمدة 48 ساعة بعد مكالمة طوارئ.</string>
+    <string name="screening_disclaimer">يفحص مكالمات SIP والمكالمات الخلوية التي يسلّمها Android إلى EvenSteven.\nقد ترن المكالمات رغم ذلك عند عدم توفر الوصول إلى جهات الاتصال أو دور الفحص أو تفاصيل المتصل.\nينطبق خيار جهات الاتصال فقط على المكالمات الخلوية.\nلا يتم فحص المكالمات الصادرة.\nترن جميع المكالمات لمدة 48 ساعة بعد مكالمة طوارئ أُجريت عبر EvenSteven.</string>
     <string name="screening_role_missing">لا تتم تصفية المكالمات الخلوية بعد.</string>
     <string name="screening_countries_none">لم يتم العثور على دول</string>
     <string name="screening_countries_show">إظهار الدول في %1$s</string>

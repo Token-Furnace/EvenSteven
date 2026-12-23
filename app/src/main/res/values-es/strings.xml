@@ -488,7 +488,7 @@
     <string name="screening_allow_number">Permitir número</string>
     <string name="screening_blocked_title">Números bloqueados</string>
     <string name="screening_allowed_title">Números permitidos</string>
-    <string name="screening_disclaimer">Filtra las llamadas SIP y las llamadas móviles que Android entrega a EvenSteven.\nLas llamadas pueden seguir sonando si no hay acceso a contactos, rol de filtrado o datos del llamante.\nSolo contactos se aplica a las llamadas móviles.\nLas llamadas salientes no se filtran.\nTodas las llamadas suenan durante 48 horas tras una llamada de emergencia.</string>
+    <string name="screening_disclaimer">Filtra las llamadas SIP y las llamadas móviles que Android entrega a EvenSteven.\nLas llamadas pueden seguir sonando si no hay acceso a contactos, rol de filtrado o datos del llamante.\nSolo contactos se aplica a las llamadas móviles.\nLas llamadas salientes no se filtran.\nTodas las llamadas suenan durante 48 horas tras una llamada de emergencia hecha con EvenSteven.</string>
     <string name="screening_role_missing">Las llamadas móviles aún no se filtran.</string>
     <string name="screening_countries_none">No se encontraron países</string>
     <string name="screening_countries_show">Mostrar países de %1$s</string>

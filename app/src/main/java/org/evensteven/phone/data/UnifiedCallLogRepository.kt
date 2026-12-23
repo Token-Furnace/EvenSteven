@@ -5,8 +5,11 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.os.Handler
+import android.os.Looper
 import android.provider.CallLog
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
@@ -36,6 +39,7 @@ import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.R
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -77,8 +81,32 @@ class UnifiedCallLogRepository(
     private val _favorites = MutableStateFlow<List<FavoriteContact>>(emptyList())
     val favorites: StateFlow<List<FavoriteContact>> = _favorites.asStateFlow()
 
+    /**
+     * Android writes a blocked SIM call to its log some time after the screening
+     * answer, and no call of ours ends then, so only this tells us to show it (#957).
+     */
+    private val systemCallLogObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        private val handler = Handler(Looper.getMainLooper())
+        private val refresh = Runnable { refreshAll() }
+
+        override fun onChange(selfChange: Boolean) {
+            handler.removeCallbacks(refresh)
+            handler.postDelayed(refresh, CALL_LOG_CHANGE_DELAY_MS)
+        }
+    }
+    private val observingSystemCallLog = AtomicBoolean(false)
+
     init {
         refreshAll()
+    }
+
+    /** Every permission or role change ends in [refreshAll], so access gained later is noticed. */
+    private fun observeSystemCallLog() {
+        if (!DefaultDialerHelper.hasCallLogAccess(appContext)) return
+        if (!observingSystemCallLog.compareAndSet(false, true)) return
+        runCatching {
+            appContext.contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, systemCallLogObserver)
+        }.onFailure { observingSystemCallLog.set(false) }
     }
 
     // Called on the main thread from resume and the dialer-change receiver.
@@ -138,6 +166,7 @@ class UnifiedCallLogRepository(
     }
 
     fun refreshAll() {
+        observeSystemCallLog()
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
             // Serialize refreshes (#34 step 4): warm role-loss bursts (resume +
@@ -854,30 +883,39 @@ class UnifiedCallLogRepository(
     /**
      * True when the user dialled [number] within [RecentlyDialled.WINDOW_MS], on any
      * line. Reads the stored history, because a call can be what starts the app and
-     * [callLogs] is still empty then. A source that cannot be read adds nothing.
+     * [callLogs] is still empty then. A failed read throws, so that the caller can
+     * let the call ring instead of taking the number for never dialled.
      */
     fun wasRecentlyDialled(number: String, nowMs: Long = System.currentTimeMillis()): Boolean {
         val since = (nowMs - RecentlyDialled.WINDOW_MS).toString()
-        return RecentlyDialled.contains(sipNumbersDialledSince(since), number) ||
-            RecentlyDialled.contains(simNumbersDialledSince(since), number)
+        return dialledLately(
+            number,
+            sipNumbers = { sipNumbersDialledSince(since) },
+            simNumbers = { simNumbersDialledSince(since) },
+            simHistoryAllowed = ContextCompat.checkSelfPermission(
+                appContext, Manifest.permission.READ_CALL_LOG
+            ) == PackageManager.PERMISSION_GRANTED,
+        )
     }
 
-    private fun sipNumbersDialledSince(sinceMs: String): List<String> = runCatching {
+    private fun sipNumbersDialledSince(sinceMs: String): List<String> =
         readableDatabase.rawQuery(
             "SELECT remote_number FROM sip_call_logs WHERE direction = ? AND timestamp_ms >= ?",
             arrayOf(CallDirection.OUTGOING.name, sinceMs)
         ).use { c -> buildList { while (c.moveToNext()) SipCaller.dialledNumber(c.getString(0))?.let(::add) } }
-    }.getOrDefault(emptyList())
 
-    private fun simNumbersDialledSince(sinceMs: String): List<String> = runCatching {
-        appContext.contentResolver.query(
+    private fun simNumbersDialledSince(sinceMs: String): List<String> {
+        val cursor = appContext.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
             arrayOf(CallLog.Calls.NUMBER),
             "${CallLog.Calls.TYPE} = ? AND ${CallLog.Calls.DATE} >= ?",
             arrayOf(CallLog.Calls.OUTGOING_TYPE.toString(), sinceMs),
             null
-        )?.use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }
-    }.getOrNull().orEmpty()
+        )
+        // A null cursor means the provider died, which is not an empty history.
+        return checkNotNull(cursor) { "call log not readable" }
+            .use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }
+    }
 
     /** Records why Android was told to block a SIM call that started at [startedMs]. */
     fun recordScreenedSimCall(startedMs: Long, reason: RejectReason) {
@@ -943,6 +981,9 @@ class UnifiedCallLogRepository(
             )
         """.trimIndent()
         private const val MAX_SCREENED_CALLS = 500
+
+        /** One call can change several log columns in a row; one refresh is enough. */
+        private const val CALL_LOG_CHANGE_DELAY_MS = 180L
 
         private val CALLER_LABELS_SCHEMA = """
             CREATE TABLE caller_labels (
