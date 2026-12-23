@@ -133,11 +133,14 @@ class RelayMessagePortTest {
         body = """{"error": "ref_reused"}""".toByteArray()
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "ref_reused"), port.send(message))
         code = 400
-        for (auth in listOf(401, 403)) {
-            code = auth
-            body = """{"error": "unauthorized"}""".toByteArray()
-            assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "unauthorized"), port.send(message))
-        }
+        code = 403
+        body = """{"error": "forbidden_line"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "forbidden_line"), port.send(message))
+        // The desktop JDK drops the error body of a 401 to a streamed POST (Android keeps it),
+        // so only the refusal itself can be checked here.
+        code = 401
+        body = """{"error": "unauthorized"}""".toByteArray()
+        assertEquals(ProviderStatus.REFUSED, (port.send(message) as ProviderSendOutcome.Answered).status)
         code = 400
         body = """{"error": "bad_request"}""".toByteArray()
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "bad_request"), port.send(message))
