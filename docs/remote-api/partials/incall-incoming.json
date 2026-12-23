@@ -1923,6 +1923,8 @@
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
         "stringResourceVideoDisplayFailed": "R.string.in_call_video_display_failed",
+        "stringResourceVideoNoHardware": "R.string.in_call_video_no_hardware",
+        "stringResourceVideoNoSharedCodec": "R.string.in_call_video_no_shared_codec",
         "stringResourceVideoNotAvailable": "R.string.sip_video_not_available"
       },
       "states": [
