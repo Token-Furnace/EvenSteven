@@ -42,6 +42,12 @@ manifest content, app/src/main/kotlin resurrection):
   13. screen-event-sink seam: migrated screens (app ui package, comment-stripped)
       carry no direct EvenStevenEvents reference; emission goes through the
       injected EvenStevenEventSinkSeam (#20 slice 4)
+  14. EvenStevenApp provider seam: migrated settings-family screens (app ui
+      package, comment-stripped) carry no EvenStevenApp reference; the provider
+      seam impls are injected at the composition root. Hosts keep
+      EvenStevenApp.instance (composition-root ownership) and are exempt:
+      MainActivity.kt, incall/InCallActivity.kt, CallIntentActivity.kt;
+      messages/MessagesTab.kt stays an out-of-scope blocker this slice.
 
 Usage: python3 scripts/check_ui_module.py [--root ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -101,6 +107,15 @@ SEAM_IFACES = (
     "RemoteControlKillSwitch",
     "RemoteControlSessionSeam",
     "EvenStevenEventSinkSeam",
+    "SipAccountSeam",
+    "ProviderMessagesSeam",
+    "SettingsSeam",
+    "PushUiSeam",
+    "RingSettingsSeam",
+    "CallCoordinatorSeam",
+    "RemoteControlKeySeam",
+    "SpamListsSeam",
+    "BackupSeam",
 )
 # Pure decls moved into :ui alongside the seams (ring/sms/call placement/
 # notification target); funs (customToneLabel, notificationTarget,
@@ -133,6 +148,9 @@ SEAM_RESURRECT_EXEMPT = {
 APP_ONLY_FQ_RE = re.compile(
     r"(?<!\w)org\.evensteven\.phone\.(?:diagnostics|service|remote|ring|sms|i18n)"
     r"\.[A-Za-z_$][\w.$]*")
+
+# #20 slice 6 check 14 hosts: composition-root activities keep EvenStevenApp.
+ALLOWED_HOSTS = ("MainActivity.kt", "InCallActivity.kt", "CallIntentActivity.kt")
 
 MOVED = {
     "MainNavigationState.kt": (
@@ -406,6 +424,31 @@ def problems(root):
                     events_refs.append(
                         f"{rel}:{n}: direct EvenStevenEvents reference in migrated screen: {line.strip()[:120]}")
     out += events_refs[:20]
+
+    # 14 EvenStevenApp provider seam (#20 slice 6): the settings-family screens
+    # reach providers only through the injected seams; a direct EvenStevenApp
+    # reference (import, fully-qualified or simple name, comment-stripped so
+    # KDoc stays exempt) resurrects the app coupling this slice cuts. Hosts
+    # keep EvenStevenApp.instance (composition root) and are exempt; the
+    # out-of-scope MessagesTab blocker is exempt this slice.
+    app_refs = []
+    app_token = re.compile(r"(?<!\w)EvenStevenApp(?!\w)")
+    for appui in (root / APP_UI_JAVA, root / APP_UI_KOTLIN):
+        if not appui.is_dir():
+            continue
+        for p in sorted(appui.rglob("*.kt")):
+            rel = str(p.relative_to(root))
+            base = p.name
+            if base in ALLOWED_HOSTS or rel.endswith("/messages/MessagesTab.kt"):
+                continue
+            text = p.read_text(encoding="utf-8", errors="replace")
+            stripped = _strip_block_comments(text)
+            for n, line in enumerate(stripped.splitlines(), 1):
+                code = _strip_line_comment(line)
+                if app_token.search(code):
+                    app_refs.append(
+                        f"{rel}:{n}: direct EvenStevenApp reference in migrated screen: {line.strip()[:120]}")
+    out += app_refs[:20]
     return out
 
 
