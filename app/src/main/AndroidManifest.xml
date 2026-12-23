@@ -109,9 +109,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Handles ACTION_CALL intents with strict routing checks. The caller must hold
-             CALL_PHONE, as for the system's own ACTION_CALL screen; a caller without it uses
-             ACTION_DIAL, which opens the dialpad with the number filled in. -->
+        <!-- Handles ACTION_CALL intents with strict routing checks. Only callers that hold
+             CALL_PHONE may start it; a start without the permission is denied. -->
         <activity
             android:name=".ui.CallIntentActivity"
             android:exported="true"

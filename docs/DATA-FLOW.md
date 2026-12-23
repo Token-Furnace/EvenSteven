@@ -98,7 +98,7 @@ requires every manifest component to be mentioned here):
 
 | Kind | Component | Scope | Citation |
 |---|---|---|---|
-| activity | `CallIntentActivity` (`.ui.CallIntentActivity`) | Exported `tel:`/`sip:`/`sips:` CALL-intent entry with strict routing checks; the caller must hold `CALL_PHONE`; the dialled URI is handled locally and routed per policy, nothing is sent by this activity itself | `app/src/main/AndroidManifest.xml:113` |
+| activity | `CallIntentActivity` (`.ui.CallIntentActivity`) | Exported `tel:`/`sip:`/`sips:` CALL-intent entry with strict routing checks; the caller must hold `CALL_PHONE`; the dialled URI is handled locally and routed per policy, nothing is sent by this activity itself | `app/src/main/AndroidManifest.xml:114` |
 | activity | `InCallActivity` (`.ui.incall.InCallActivity`) | Active-call UI (`showWhenLocked`, `turnScreenOn`); local display only | `app/src/main/AndroidManifest.xml:132` |
 | service | `EvenStevenInCallService` (`.telecom.EvenStevenInCallService`) | Default-phone `InCallService` UI for cellular calls (`BIND_INCALL_SERVICE`); call state/details stay on-device | `app/src/main/AndroidManifest.xml:143` |
 | service | `VoipConnectionService` (`.telecom.VoipConnectionService`) | Self-managed VoIP `ConnectionService` for SIP calls (`BIND_TELECOM_CONNECTION_SERVICE`); signalling/media leave via the §2 SIP rows | `app/src/main/AndroidManifest.xml:157` |
