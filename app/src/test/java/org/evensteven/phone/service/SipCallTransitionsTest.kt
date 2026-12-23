@@ -3405,6 +3405,33 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun classifyEnded_answeredThenPeerBye_outgoingWithoutFailureText() {
+        // RFC 3261 section 15: the engine reports a peer BYE without a SIP code.
+        val bye = SipEndReason.parse("Call ended")
+
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(connectedAtMs = 100_000L), 165_000L, endReason = bye
+        )
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+        assertNull(ended.failureCodeLine)
+        assertEquals(SipCallTransitions.TelecomDisconnectText(), SipCallTransitions.telecomDisconnectText(bye))
+    }
+
+    @Test
+    fun classifyEnded_answeredThenSignallingLost_failed() {
+        // A blanket "answered means not failed" rule would hide these.
+        for (text in listOf("SIP 503 IO error", "SIP 408 Request timeout", "SIP 481 Call Does Not Exist")) {
+            val ended = SipCallTransitions.classifyEnded(
+                outgoingSip(connectedAtMs = 100_000L), 165_000L, endReason = SipEndReason.parse(text)
+            )
+            assertEquals(text, CallDirection.FAILED, ended.direction)
+            assertTrue(text, ended.failed)
+        }
+    }
+
+    @Test
     fun classifyEnded_outgoingMediaLostMidCall_failed() {
         val info = outgoingSip(connectedAtMs = 100_000L)
 
