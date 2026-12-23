@@ -16,10 +16,10 @@ build ([SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)). "SIP" is a voip.ms lin
 | 1 | Short text, plain letters | PASS (R1), received at voip.ms; showing it in the app's SIP thread is OPEN | PASS into the app (R7), sent by script; from the app OPEN |
 | 2 | Short text with accents or emoji (70 per part) | PASS (R7), received at voip.ms exactly as sent | PASS into the app (R7), sent by script; from the app OPEN |
 | 3 | Long text: complete, in order, once | PASS (R2, 6 parts, plain letters), received at voip.ms; app's SIP thread OPEN | Relay: OPEN. No relay: OPEN, needs #927 |
-| 4 | Long text with accents or emoji; part count shown is the count sent | OPEN | 135 characters: PASS into the app (R7), sent by script. Part count: OPEN |
-| 5 | Lengths at the edges: 160/161, 306/307, 70/71, 134/135 | 160: PASS (R7). Others OPEN | 70, 135, 160: PASS (R7). 161 and 307 arrived complete, but as MMS (L1), so they do not prove that SMS parts are joined. 71, 134, 306: OPEN |
+| 4 | Long text with accents or emoji; part count shown is the count sent | 2 parts (110 characters): PASS (R8). Over 160: FAIL in the voip.ms message list (L3). Part count: OPEN | 191 characters with emoji, sent as MMS: PASS into the phone's store (R8). 135 characters: PASS into the app (R7), sent by script. Part count: OPEN |
+| 5 | Lengths at the edges: 160/161, 306/307, 70/71, 134/135 | 160: PASS (R7). 161, 307: PASS (R8). 70/71, 134/135, 306: OPEN | 70, 135, 160: PASS (R7). 161 and 307 arrived complete, but as MMS (L1), so they do not prove that SMS parts are joined. 71, 134, 306: OPEN |
 | 6 | Long incoming text on a SIP line without a relay | FAIL (R3): separate pieces, cut at 640 characters. #927 joins only numbered pieces, so it does not fix texts from ordinary phones. Use a relay | not applicable |
-| 7 | One picture with text | PASS (R4), received at voip.ms; app's SIP thread OPEN | PASS into the app (R4), sent by script; from the app OPEN |
+| 7 | One picture with text | PASS (R4), and from the app without text (R8), received at voip.ms; app's SIP thread OPEN | PASS into the app (R4), sent by script; from the app OPEN |
 | 8 | Picture over the size limit is made smaller, or refused with a reason | OPEN | OPEN |
 | 9 | Large picture arrives at full quality | OPEN | NOT POSSIBLE to promise: a large picture was shrunk or lost between voip.ms and the SIM (R5) |
 | 10 | Picture on a SIP line without a relay or token | NOT POSSIBLE: voip.ms sends no SIP MESSAGE for MMS (R5) | NOT POSSIBLE, same reason; the app must say so |
@@ -41,6 +41,12 @@ build ([SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)). "SIP" is a voip.ms lin
   before quoting it to users.
 - **L2, voip.ms group messages:** an old post in its forum says group messages
   are not supported; the wiki is unclear. Ask voip.ms or test before promising.
+- **L3, voip.ms message list (`getMMS`):** a text over 160 characters is listed
+  as MMS, and characters outside Latin-1 (`œ`, `ő`, emoji) are missing from the
+  list. A text between two voip.ms numbers, with no phone involved, loses them
+  too. The same text sent to the SIM arrived complete, so the loss is in the
+  list, not in the message. A SIP line that reads its texts from this list would
+  show them without those characters. Not checked: what the webhook delivers.
 - **SIM side:** the app keeps pictures under the size Android reports for the
   carrier, never above 1,000,000 bytes. The carrier's real limit has not been
   measured ([MMS-CARRIER-LIMITS.md](MMS-CARRIER-LIMITS.md)).
@@ -58,6 +64,15 @@ build ([SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)). "SIP" is a voip.ms lin
   message store once, character for character. Four of them were also seen in
   the app. SIM to SIP: two texts from the app's compose dialog; each was at
   voip.ms once and exact, with a successful delivery report.
+
+- **R8** (#1015, 2026-12-23, 02:55 to 03:04 UTC): S25, one message per case. SIM
+  to SIP with build `7731156a5`: 161 and 307 characters exact at voip.ms, once
+  each; 167 characters with accents and emoji lost three characters in the list
+  (L3), while the phone's own copy was exact. With a later trial build (local
+  merge `fbaf39fda`, adds #954, #959, #950, #935, #1014 and #1018): 110
+  characters with accents and emoji exact; one 190 kB picture shown as "Sent"
+  and at voip.ms once. The bin asked before deleting a conversation, and Cancel
+  deleted nothing.
 
 ## Rules for test sends
 
