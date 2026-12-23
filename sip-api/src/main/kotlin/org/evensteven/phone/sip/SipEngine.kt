@@ -297,6 +297,9 @@ interface SipEngine {
      */
     fun canHold(): Boolean = false
 
+    /** #834: false = this phone never does video (no hardware codec); grey the video buttons. */
+    fun canUseVideo(): Boolean = false
+
     /**
      * Issue #60 S2 recording staging, default-off and unconsumed by the UI
      * or coordinator in this change: the defaults fail closed. Implementations

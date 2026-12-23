@@ -2471,6 +2471,8 @@ class LinphoneEngine(
         return confirmed
     }
 
+    override fun canUseVideo(): Boolean = videoCodecs.offer().isNotEmpty()
+
     /**
      * Issue #60 S2 staging: the pinned SDK exposes recording (javap-verified
      * signatures), so this engine reports support, but on-device recording
