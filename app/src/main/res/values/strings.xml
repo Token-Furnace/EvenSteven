@@ -274,12 +274,6 @@
     <string name="ts_embedded_auth_key_hint">Auth key (optional, Keystore-encrypted)</string>
     <string name="ts_embedded_control_url_hint">Custom Control / Headscale URL (optional)</string>
     <string name="ts_embedded_logout">Sign out</string>
-    <string name="sip_use_embedded_ts_title">Route via built-in Tailscale</string>
-    <string name="sip_use_embedded_ts_subtitle">Connect to Tailnet PBX without using Android VPN slot</string>
-    <string name="sip_use_embedded_ts_subtitle_active">Built-in Tailscale is on: route this account through the Tailnet when the PBX is only reachable there</string>
-    <string name="sip_use_embedded_ts_hint">Recommended while built-in Tailscale is on. Dialing a tailnet-only PBX directly fails with an opaque SIP 503.</string>
-    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
-    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -726,10 +720,6 @@
     <string name="messages_mms_empty_carrier_messages">No carrier messages</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
-    <string name="media_relay_policy_label">Media relay</string>
-    <string name="media_relay_policy_off">Off</string>
-    <string name="media_relay_policy_preferred">Prefer relay</string>
-    <string name="media_relay_policy_only">Relay only</string>
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
@@ -741,7 +731,6 @@
     <string name="turn_relay_transport_tls">TLS</string>
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
-    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
     <string name="display_separator_bullet"> • </string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
@@ -928,23 +917,11 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
-    <string name="network_paths_title">Network paths</string>
-    <string name="network_paths_subtitle">Each line uses one path for its sign-in and its calls.</string>
     <string name="network_path_label">Network path</string>
     <string name="network_path_direct">Direct</string>
-    <string name="network_path_state_up">Up</string>
-    <string name="network_path_state_sign_in">Needs sign-in</string>
-    <string name="network_path_state_down">Down</string>
-    <string name="network_path_state_unused">Not used</string>
-    <string name="network_path_lines">Lines: %1$s</string>
-    <string name="network_path_add">Add SOCKS + TURN path</string>
-    <string name="network_path_edit">Edit network path</string>
-    <string name="network_path_name">Name</string>
-    <string name="network_path_name_taken">This name is already used.</string>
-    <string name="network_path_in_use">Used by %1$s. Give these lines another path before you delete it.</string>
-    <string name="network_path_direct_audio">Call audio does not use this path. It goes over the phone\'s own network. Add a TURN server to this path.</string>
+    <string name="network_path_tailscale">Built-in Tailscale</string>
+    <string name="network_path_direct_audio">Call audio does not use this path. It goes over the phone\'s own network. Add a TURN server to change that.</string>
     <string name="network_path_needs_tls">This path needs TLS. Choose TLS as the transport.</string>
-    <string name="network_path_conflict">%1$s has the same SIP address on another network path. Choose the same path, or turn that line off.</string>
-    <string name="network_path_via">via %1$s</string>
-    <string name="network_path_delete_question">Delete %1$s?</string>
+    <string name="network_path_needs_servers">This path needs a SOCKS5 server and a TURN server.</string>
+    <string name="network_path_socks_turn" translatable="false">SOCKS + TURN</string>
 </resources>

@@ -257,10 +257,6 @@
     <string name="ts_embedded_auth_key_hint">Clave de autenticación (opcional, cifrada en Keystore)</string>
     <string name="ts_embedded_control_url_hint">URL de Control / Headscale personalizada (opcional)</string>
     <string name="ts_embedded_logout">Cerrar sesión</string>
-    <string name="sip_use_embedded_ts_title">Enrutar por Tailscale integrado</string>
-    <string name="sip_use_embedded_ts_subtitle">Conectar a PBX en Tailnet sin ocupar la ranura VPN de Android</string>
-    <string name="sip_use_embedded_ts_subtitle_active">Tailscale integrado activado: enruta esta cuenta por la Tailnet cuando la PBX solo sea accesible allí</string>
-    <string name="sip_use_embedded_ts_hint">Recomendado mientras Tailscale integrado esté activado. Marcar directamente una PBX solo accesible por Tailnet falla con un SIP 503 opaco.</string>
     <string name="call_via_sim">Llamar por SIM</string>
     <string name="call_via_sip">Llamar por SIP</string>
     <string name="dialpad_button_mode_title">Botones de llamada en el teclado</string>
@@ -653,8 +649,6 @@
     <string name="recording_consent_body">La grabación permanece solo en este dispositivo. Ambos lados de la conversación se oirán en la grabación. Puedes detenerla en cualquier momento.</string>
     <string name="recording_consent_confirm">Iniciar grabación</string>
     <string name="recording_consent_cancel">Ahora no</string>
-    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
-    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -694,10 +688,6 @@
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
-    <string name="media_relay_policy_label">Media relay</string>
-    <string name="media_relay_policy_off">Off</string>
-    <string name="media_relay_policy_preferred">Prefer relay</string>
-    <string name="media_relay_policy_only">Relay only</string>
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
@@ -709,7 +699,6 @@
     <string name="turn_relay_transport_tls">TLS</string>
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
-    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
     <string name="display_separator_bullet"> • </string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
@@ -912,4 +901,10 @@
     <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
     <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
     <string name="exit_prompt_not_now">Ahora no</string>
+    <string name="network_path_label">Ruta de red</string>
+    <string name="network_path_direct">Directa</string>
+    <string name="network_path_tailscale">Tailscale integrado</string>
+    <string name="network_path_direct_audio">El audio de la llamada no usa esta ruta. Va por la red propia del teléfono. Añade un servidor TURN para cambiarlo.</string>
+    <string name="network_path_needs_tls">Esta ruta necesita TLS. Elige TLS como transporte.</string>
+    <string name="network_path_needs_servers">Esta ruta necesita un servidor SOCKS5 y un servidor TURN.</string>
 </resources>

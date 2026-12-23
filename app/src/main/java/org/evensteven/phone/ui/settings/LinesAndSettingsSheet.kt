@@ -73,6 +73,7 @@ import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.audioBypassesPath
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
@@ -512,15 +513,17 @@ fun LinesAndSettingsSheet(
                     onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
                     builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
                 )
-                LinePathRow(app, acc)
+                if (acc.audioBypassesPath) {
+                    NetworkPathWarning(
+                        R.string.network_path_direct_audio,
+                        "line_direct_audio_${acc.id}",
+                        Modifier.padding(horizontal = 14.dp),
+                    )
+                }
                 MessageServerRow(acc)
                 VoipMsTokenRow(acc)
                 VoipMsDidRow(acc)
                 MailboxRow(acc)
-            }
-
-            item(key = "network_paths", contentType = "settings_block") {
-                NetworkPathsSection(app, sipAccounts, statuses, embeddedTailscaleStatus.state)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {
@@ -763,13 +766,6 @@ fun LinesAndSettingsSheet(
     if (isCreatingSip) {
         SipAccountEditorDialog(
             existing = editingSip,
-            paths = app.sipAccountRepository.paths.collectAsState().value,
-            accounts = sipAccounts,
-            onSavePath = { path ->
-                app.sipAccountRepository.savePathProfile(path).also { saved ->
-                    if (!saved) Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
-                }
-            },
             embeddedTailscaleEnabled = settings.embeddedTailscaleEnabled,
             onSave = { account ->
                 onSaveSipAccount(account)

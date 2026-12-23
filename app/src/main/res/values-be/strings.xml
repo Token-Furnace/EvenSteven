@@ -265,10 +265,6 @@
     <string name="ts_embedded_auth_key_hint">Auth-ключ (неабавязкова, шыфруецца ў Keystore)</string>
     <string name="ts_embedded_control_url_hint">Свой Control / Headscale URL (неабавязкова)</string>
     <string name="ts_embedded_logout">Выйсці</string>
-    <string name="sip_use_embedded_ts_title">Праз убудаваны Tailscale</string>
-    <string name="sip_use_embedded_ts_subtitle">Падключэнне да АТС у Tailnet без выкарыстання VPN-слота Android</string>
-    <string name="sip_use_embedded_ts_subtitle_active">Убудаваны Tailscale уключаны: накіроўвайце гэты ўліковы запіс праз Tailnet, калі PBX даступная толькі там</string>
-    <string name="sip_use_embedded_ts_hint">Рэкамендуецца, калі ўбудаваны Tailscale уключаны. Прамы набор PBX, даступнай толькі праз Tailnet, завяршаецца непразрыстым SIP 503.</string>
     <string name="call_via_sim">Званок праз SIM</string>
     <string name="call_via_sip">Званок праз SIP</string>
     <string name="dialpad_button_mode_title">Кнопкі выкліку на клавіятуры</string>
@@ -670,8 +666,6 @@
     <string name="recording_consent_body">Запіс застаецца толькі на гэтай прыладзе. Абодва бакі размовы будуць чутныя ў запісе. Вы можаце спыніць у любы момант.</string>
     <string name="recording_consent_confirm">Пачаць запіс</string>
     <string name="recording_consent_cancel">Не зараз</string>
-    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
-    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -711,10 +705,6 @@
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
-    <string name="media_relay_policy_label">Media relay</string>
-    <string name="media_relay_policy_off">Off</string>
-    <string name="media_relay_policy_preferred">Prefer relay</string>
-    <string name="media_relay_policy_only">Relay only</string>
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
@@ -726,7 +716,6 @@
     <string name="turn_relay_transport_tls">TLS</string>
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
-    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
     <string name="display_separator_bullet"> • </string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
@@ -929,4 +918,10 @@
     <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
     <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
     <string name="exit_prompt_not_now">Не зараз</string>
+    <string name="network_path_label">Сеткавы шлях</string>
+    <string name="network_path_direct">Наўпрост</string>
+    <string name="network_path_tailscale">Убудаваны Tailscale</string>
+    <string name="network_path_direct_audio">Гук выкліку не ідзе гэтым шляхам. Ён ідзе праз уласную сетку тэлефона. Дадайце сервер TURN, каб змяніць гэта.</string>
+    <string name="network_path_needs_tls">Гэтаму шляху патрэбны TLS. Выберыце TLS як транспарт.</string>
+    <string name="network_path_needs_servers">Гэтаму шляху патрэбныя сервер SOCKS5 і сервер TURN.</string>
 </resources>

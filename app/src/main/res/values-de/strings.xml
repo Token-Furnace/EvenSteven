@@ -257,10 +257,6 @@
     <string name="ts_embedded_auth_key_hint">Auth-Schlüssel (optional, im Keystore verschlüsselt)</string>
     <string name="ts_embedded_control_url_hint">Eigene Control- / Headscale-URL (optional)</string>
     <string name="ts_embedded_logout">Abmelden</string>
-    <string name="sip_use_embedded_ts_title">Über integriertes Tailscale leiten</string>
-    <string name="sip_use_embedded_ts_subtitle">Verbindung zur Tailnet-PBX ohne Android-VPN-Slot</string>
-    <string name="sip_use_embedded_ts_subtitle_active">Eingebautes Tailscale ist aktiv: Dieses Konto über das Tailnet routen, wenn die PBX nur dort erreichbar ist</string>
-    <string name="sip_use_embedded_ts_hint">Empfohlen, solange das eingebaute Tailscale aktiv ist. Das direkte Wählen einer nur im Tailnet erreichbaren PBX schlägt mit einem undurchsichtigen SIP 503 fehl.</string>
     <string name="call_via_sim">Über SIM anrufen</string>
     <string name="call_via_sip">Über SIP anrufen</string>
     <string name="dialpad_button_mode_title">Anruftasten im Ziffernblock</string>
@@ -650,8 +646,6 @@
     <string name="recording_consent_body">Die Aufnahme bleibt nur auf diesem Gerät. Beide Seiten des Gesprächs sind in der Aufnahme zu hören. Du kannst jederzeit stoppen.</string>
     <string name="recording_consent_confirm">Aufnahme starten</string>
     <string name="recording_consent_cancel">Jetzt nicht</string>
-    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
-    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -691,10 +685,6 @@
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
-    <string name="media_relay_policy_label">Media relay</string>
-    <string name="media_relay_policy_off">Off</string>
-    <string name="media_relay_policy_preferred">Prefer relay</string>
-    <string name="media_relay_policy_only">Relay only</string>
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
@@ -706,7 +696,6 @@
     <string name="turn_relay_transport_tls">TLS</string>
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
-    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
     <string name="display_separator_bullet"> • </string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
@@ -909,4 +898,10 @@
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>
+    <string name="network_path_label">Netzwerkweg</string>
+    <string name="network_path_direct">Direkt</string>
+    <string name="network_path_tailscale">Integriertes Tailscale</string>
+    <string name="network_path_direct_audio">Der Gesprächston nutzt diesen Weg nicht. Er läuft über das eigene Netz des Telefons. Trage einen TURN-Server ein, um das zu ändern.</string>
+    <string name="network_path_needs_tls">Dieser Weg braucht TLS. Wähle TLS als Transport.</string>
+    <string name="network_path_needs_servers">Dieser Weg braucht einen SOCKS5-Server und einen TURN-Server.</string>
 </resources>

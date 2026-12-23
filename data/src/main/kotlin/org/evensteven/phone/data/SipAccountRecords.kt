@@ -126,7 +126,6 @@ private fun writeAccount(acc: SipAccount, base: JSONObject? = null): JSONObject 
     put("turnRelayTransport", acc.turnRelayTransport.name)
     put("registerExpirySec", acc.registerExpirySec)
     put("keepAliveIntervalSec", acc.keepAliveIntervalSec)
-    put("pathProfileId", acc.pathProfileId)
     }
 }
 
@@ -223,7 +222,6 @@ private fun readAccount(obj: JSONObject): SipAccount {
         turnRelayRealm = obj.optString("turnRelayRealm", ""),
         turnRelayTransport = turnRelayTransport ?: TurnRelayTransport.TLS,
         registerExpirySec = obj.optInt("registerExpirySec", 180),
-        keepAliveIntervalSec = obj.optInt("keepAliveIntervalSec", 25),
-        pathProfileId = obj.optString("pathProfileId", ""),
+        keepAliveIntervalSec = obj.optInt("keepAliveIntervalSec", 25)
     )
 }

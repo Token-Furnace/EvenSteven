@@ -253,10 +253,6 @@
     <string name="ts_embedded_auth_key_hint">認証キー (任意・Keystore暗号化)</string>
     <string name="ts_embedded_control_url_hint">カスタム Control / Headscale URL (任意)</string>
     <string name="ts_embedded_logout">ログアウト</string>
-    <string name="sip_use_embedded_ts_title">内蔵 Tailscale 経由で接続</string>
-    <string name="sip_use_embedded_ts_subtitle">Android の VPN 枠を使わず Tailnet PBX に接続</string>
-    <string name="sip_use_embedded_ts_subtitle_active">組み込み Tailscale がオンです: PBX が Tailnet 経由でのみ到達可能な場合は、このアカウントを Tailnet 経由でルーティングしてください</string>
-    <string name="sip_use_embedded_ts_hint">組み込み Tailscale がオンの間は推奨します。Tailnet 専用 PBX への直接発信は不明瞭な SIP 503 で失敗します。</string>
     <string name="call_via_sim">SIMで発信</string>
     <string name="call_via_sip">SIPで発信</string>
     <string name="dialpad_button_mode_title">ダイヤルパッドの発信ボタン</string>
@@ -640,8 +636,6 @@
     <string name="recording_consent_body">録音はこのデバイス上のみに残ります。会話の両側が録音に含まれます。いつでも停止できます。</string>
     <string name="recording_consent_confirm">録音を開始</string>
     <string name="recording_consent_cancel">今はしない</string>
-    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
-    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -681,10 +675,6 @@
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
-    <string name="media_relay_policy_label">Media relay</string>
-    <string name="media_relay_policy_off">Off</string>
-    <string name="media_relay_policy_preferred">Prefer relay</string>
-    <string name="media_relay_policy_only">Relay only</string>
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
@@ -696,7 +686,6 @@
     <string name="turn_relay_transport_tls">TLS</string>
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
-    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
     <string name="display_separator_bullet"> • </string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
@@ -899,4 +888,10 @@
     <string name="exit_prompt_title">EvenSteven が予期せず停止しました</string>
     <string name="exit_prompt_body">短いレポートが修正に役立ちます。送信前に内容を確認できます。</string>
     <string name="exit_prompt_not_now">今はしない</string>
+    <string name="network_path_label">ネットワーク経路</string>
+    <string name="network_path_direct">直接</string>
+    <string name="network_path_tailscale">内蔵Tailscale</string>
+    <string name="network_path_direct_audio">通話の音声はこの経路を使わず、電話機自身のネットワークを通ります。変更するにはTURNサーバーを追加してください。</string>
+    <string name="network_path_needs_tls">この経路にはTLSが必要です。トランスポートにTLSを選んでください。</string>
+    <string name="network_path_needs_servers">この経路にはSOCKS5サーバーとTURNサーバーが必要です。</string>
 </resources>

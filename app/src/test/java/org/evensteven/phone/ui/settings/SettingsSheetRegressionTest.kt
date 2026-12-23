@@ -4,7 +4,6 @@ import org.evensteven.phone.data.SimStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
@@ -18,7 +17,6 @@ import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
-import org.evensteven.phone.model.SignalingProxyType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,9 +35,9 @@ import org.junit.Test
  * audioCodecPreference(s)ForSave, applySipPreset, filterPortInput, parsePort,
  * portTextAfterTransportSwitch, mediaEncryptionMandatoryAfterSelection,
  * effectiveMediaEncryptionMandatory, effectiveSipDisplayName,
- * isValidSipAccountForm, signalingProxyTypeForSave, signalingProxyPortText,
- * parseSignalingProxyPort, showsTurnRelayFields, turnRelayPortText,
- * parseTurnRelayPort, mediaRelayPolicyForSave, pushPreviewEndpoint,
+ * isValidSipAccountForm, signalingProxyPortText,
+ * parseSignalingProxyPort, turnRelayPortText,
+ * parseTurnRelayPort, pushPreviewEndpoint,
  * pushSubtitleText, embeddedTailscaleStatusText, sipEngineDefaultKind.
  *
  * Section 2 pins pre-existing JVM-safe helpers the sheet relies on
@@ -416,15 +414,7 @@ class SettingsSheetRegressionTest {
     }
 
     @Test
-    fun signalingProxySaveMapping_switchAndPortText() {
-        assertEquals(
-            SignalingProxyType.SOCKS5,
-            signalingProxyTypeForSave(enabled = true)
-        )
-        assertEquals(
-            SignalingProxyType.NONE,
-            signalingProxyTypeForSave(enabled = false)
-        )
+    fun signalingProxySaveMapping_portText() {
         assertEquals("", signalingProxyPortText(null))
         assertEquals("1080", signalingProxyPortText(1080))
         assertNull(parseSignalingProxyPort(""))
@@ -455,20 +445,6 @@ class SettingsSheetRegressionTest {
         // Text -> port -> text round-trips for the editor's digits-only field.
         assertEquals("3478", turnRelayPortText(parseTurnRelayPort(filterPortInput("34a78"))))
         assertEquals("", turnRelayPortText(parseTurnRelayPort("")))
-    }
-
-    @Test
-    fun showsTurnRelayFields_onlyForRelayOnly() {
-        assertTrue(showsTurnRelayFields(MediaRelayPolicy.RELAY_ONLY))
-        assertFalse(showsTurnRelayFields(MediaRelayPolicy.OFF))
-        assertFalse(showsTurnRelayFields(MediaRelayPolicy.RELAY_PREFERRED))
-    }
-
-    @Test
-    fun mediaRelayPolicyForSave_isVerbatimNeverDowngraded() {
-        MediaRelayPolicy.entries.forEach { policy ->
-            assertEquals(policy, mediaRelayPolicyForSave(policy))
-        }
     }
 
     @Test

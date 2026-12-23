@@ -58,10 +58,7 @@ data class UnifiedCallRecord(
      * code line shown under the main reason ([CallFailureDisplay.codeLine]).
      * Null when the call did not fail or no code is known.
      */
-    val failureCodeLine: String? = null,
-    /** Network path a SIP call used and its name at that time; null for SIM and older calls. */
-    val pathKind: PathKind? = null,
-    val pathName: String? = null,
+    val failureCodeLine: String? = null
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"

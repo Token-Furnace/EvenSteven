@@ -261,10 +261,6 @@
     <string name="ts_embedded_auth_key_hint">Auth atslēga (neobligāti, šifrēta Keystore)</string>
     <string name="ts_embedded_control_url_hint">Pielāgots Control / Headscale URL (neobligāti)</string>
     <string name="ts_embedded_logout">Izrakstīties</string>
-    <string name="sip_use_embedded_ts_title">Maršrutēt caur iebūvēto Tailscale</string>
-    <string name="sip_use_embedded_ts_subtitle">Savienoties ar Tailnet PBX bez Android VPN slota</string>
-    <string name="sip_use_embedded_ts_subtitle_active">Iebūvētais Tailscale ir ieslēgts: maršrutējiet šo kontu caur Tailnet, kad PBX ir sasniedzama tikai tur</string>
-    <string name="sip_use_embedded_ts_hint">Ieteicams, kamēr iebūvētais Tailscale ir ieslēgts. Tieša zvanīšana uz tikai Tailnet PBX neizdodas ar neskaidru SIP 503.</string>
     <string name="call_via_sim">Zvanīt ar SIM</string>
     <string name="call_via_sip">Zvanīt ar SIP</string>
     <string name="dialpad_button_mode_title">Zvanīšanas pogas tastatūrā</string>
@@ -660,8 +656,6 @@
     <string name="recording_consent_body">Ieraksts paliek tikai šajā ierīcē. Abas sarunas puses būs dzirdamas ierakstā. Jūs varat apturēt jebkurā laikā.</string>
     <string name="recording_consent_confirm">Sākt ierakstīšanu</string>
     <string name="recording_consent_cancel">Ne tagad</string>
-    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
-    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -701,10 +695,6 @@
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
-    <string name="media_relay_policy_label">Media relay</string>
-    <string name="media_relay_policy_off">Off</string>
-    <string name="media_relay_policy_preferred">Prefer relay</string>
-    <string name="media_relay_policy_only">Relay only</string>
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
@@ -716,7 +706,6 @@
     <string name="turn_relay_transport_tls">TLS</string>
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
-    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
     <string name="display_separator_bullet"> • </string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
@@ -919,4 +908,10 @@
     <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
     <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
     <string name="exit_prompt_not_now">Ne tagad</string>
+    <string name="network_path_label">Tīkla ceļš</string>
+    <string name="network_path_direct">Tieši</string>
+    <string name="network_path_tailscale">Iebūvētais Tailscale</string>
+    <string name="network_path_direct_audio">Zvana skaņa neizmanto šo ceļu. Tā iet pa paša tālruņa tīklu. Lai to mainītu, pievienojiet TURN serveri.</string>
+    <string name="network_path_needs_tls">Šim ceļam vajag TLS. Izvēlieties TLS kā transportu.</string>
+    <string name="network_path_needs_servers">Šim ceļam vajag SOCKS5 serveri un TURN serveri.</string>
 </resources>

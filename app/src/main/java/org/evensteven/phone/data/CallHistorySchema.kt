@@ -87,19 +87,6 @@ object CallHistorySchema {
         )
     """
 
-    /**
-     * #52: name of the network path a SIP call used, as it was at that time. Created each time the
-     * store opens, for the same reason as [NEAR_WRITE_UP].
-     */
-    const val CALL_PATHS = """
-        CREATE TABLE IF NOT EXISTS sip_call_paths (
-            call_id    INTEGER PRIMARY KEY,
-            kind       TEXT NOT NULL,
-            path_name  TEXT NOT NULL,
-            FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
-        )
-    """
-
     const val CALLER_LABELS = """
         CREATE TABLE IF NOT EXISTS caller_labels (
             number_key TEXT PRIMARY KEY NOT NULL,

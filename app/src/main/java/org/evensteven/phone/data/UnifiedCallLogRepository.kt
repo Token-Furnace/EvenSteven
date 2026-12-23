@@ -24,7 +24,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.zetetic.database.sqlcipher.SQLiteDatabase
-import org.evensteven.phone.model.PathKind
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallFailureFields
@@ -273,8 +272,6 @@ class UnifiedCallLogRepository(
         // and deletes it when the row cannot be stored.
         nearAudio: NearAudioWriter? = null,
     ) {
-        // Taken now: the line may be bound to another path before the row is written.
-        val path = sipAccountRepository.paths.value.of(accountId)
         ioScope.launch {
             var rowId = -1L
             historyWriteMutex.withLock {
@@ -295,14 +292,6 @@ class UnifiedCallLogRepository(
                 try {
                     rowId = db.insert("sip_call_logs", null, values)
                     check(rowId != -1L) { "sip_call_logs insert failed" }
-                    path?.let {
-                        val row = ContentValues().apply {
-                            put("call_id", rowId)
-                            put("kind", it.kind.name)
-                            put("path_name", it.name)
-                        }
-                        db.insert("sip_call_paths", null, row)
-                    }
                     // A reason that cannot be stored must not cost the call its row.
                     blockReason?.let {
                         runCatching { insertScreenedCall(db, CallTransportType.SIP, timestampMs, it) }
@@ -709,9 +698,7 @@ class UnifiedCallLogRepository(
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
-                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source, cause, " +
-                    "(SELECT kind FROM sip_call_paths p WHERE p.call_id = sip_call_logs.id), " +
-                    "(SELECT path_name FROM sip_call_paths p WHERE p.call_id = sip_call_logs.id) " +
+                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source, cause " +
                     // #609 follow-up: id (AUTOINCREMENT, persisted at insert) is
                     // PRIMARY so the LIMIT-200 cap is arrival-newest: a backward
                     // clock jump must not let wall-newest-200 drop just-arrived
@@ -756,9 +743,6 @@ class UnifiedCallLogRepository(
                             lineLabel = SipHistoryLineLabel.resolve(storedLabel) {
                                 sipAccountRepository.getAccount(accountId)?.effectiveLabel
                             }
-                        ).copy(
-                            pathKind = cursor.getString(10)?.let { k -> PathKind.entries.firstOrNull { it.name == k } },
-                            pathName = cursor.getString(11),
                         )
                     }.getOrNull()?.let { list.add(it) }
                 }
