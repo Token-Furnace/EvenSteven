@@ -583,11 +583,15 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #982: ask once per task, not again each time the activity is recreated.
+    var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
-        if (missing.isNotEmpty()) {
+        if (missing.isNotEmpty() && !startupPermissionsAsked) {
+            startupPermissionsAsked = true
             permissionsLauncher.launch(missing.toTypedArray())
         }
         if (MainPermissionDecisions.shouldStartSipForegroundService(
