@@ -387,16 +387,52 @@ class SpamListStoreTest {
         assertNull(spamRestoreResult(emptySet(), emptyList(), withPrivate = false))
     }
 
-    @Test fun plainRestoreStillSetsTheChoiceOfAListThisPhoneHas() {
+    @Test fun plainRestoreNeverChangesTheChoiceOfAListThisPhoneHas() {
         val store = twoLists()
         val backup = store.exportBackup(includePrivate = false)
-        store.lists.value.forEach { store.setBlock(it.id, false) }
-        store.restoreBackup(backup, withPrivate = false)
-        assertEquals(true, store.lists.value.first { it.offer.url == suggested.url }.block)
-        assertEquals(
-            SpamRestoreResult(lists = 2, blocking = 1, addedWithoutBlocking = false),
-            spamRestoreResult(store.lists.value.map { it.offer.url }.toSet(), store.lists.value, withPrivate = false),
-        )
+        val id = store.lists.value.first().id
+        for (local in listOf(false, true)) {
+            store.setBlock(id, local)
+            backup.getJSONObject(0).put("block", !local)
+            assertTrue(store.restoreBackup(backup, withPrivate = false))
+            assertEquals(local, store.lists.value.first().block)
+        }
+    }
+
+    @Test fun repeatingAPlainRestoreNeverStartsBlocking() {
+        val full = twoLists().exportBackup(includePrivate = true)
+        val other = elsewhere()
+        repeat(3) {
+            assertTrue(other.restoreBackup(full, withPrivate = false))
+            assertEquals(listOf(false), other.lists.value.map { it.block })
+        }
+    }
+
+    @Test fun repeatingAPlainRestoreKeepsThisPhonesChoicePerLine() {
+        val store = twoLists()
+        val list = store.lists.value.first { it.offer.url == suggested.url }
+        store.setAction(list.rule, ScreeningActions.ALL_LINES, CallAction.REJECT)
+        store.setAction(list.rule, "sip:a", CallAction.SILENT)
+        val plain = store.exportBackup(includePrivate = false)
+        store.setAction(list.rule, ScreeningActions.ALL_LINES, CallAction.WARN)
+        store.setAction(list.rule, "sip:a", CallAction.OFF)
+        val mine = store.lists.value.first { it.id == list.id }.actions
+
+        val other = elsewhere()
+        repeat(3) {
+            assertTrue(store.restoreBackup(plain, withPrivate = false))
+            assertEquals(mine, store.lists.value.first { it.id == list.id }.actions)
+            assertTrue(other.restoreBackup(plain, withPrivate = false))
+            assertTrue(other.lists.value.single().actions.values.none { it >= CallAction.SILENT_NOTIFY })
+        }
+    }
+
+    @Test fun protectedRestoreStillSetsTheChoiceOfAListThisPhoneHas() {
+        val store = twoLists()
+        val backup = store.exportBackup(includePrivate = true)
+        store.setBlock(store.lists.value.first().id, false)
+        assertTrue(store.restoreBackup(backup, withPrivate = true))
+        assertEquals(true, store.lists.value.first().block)
     }
 
     @Test fun aListThatFailedOnSizeOrFormatIsNotFetchedAtEveryStart() {

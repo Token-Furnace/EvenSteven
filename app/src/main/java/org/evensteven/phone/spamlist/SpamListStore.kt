@@ -202,8 +202,9 @@ internal class SpamListStore(
      * Makes the lists match a backup; [refreshMissing] then downloads the new ones. A file
      * without a passphrase carries no typed addresses and is not authenticated: with
      * [withPrivate] false such entries are ignored, this phone's own typed lists stay and
-     * a list that is new to this phone neither refuses nor silences a call. A list new to this
-     * phone whose entry carries no terms acceptance is left out: it would be downloaded without one.
+     * a list that is new to this phone neither refuses nor silences a call. A list this phone
+     * already has keeps its own choices, so restoring the same file again changes nothing. A list new
+     * to this phone whose entry carries no terms acceptance is left out: it would be downloaded without one.
      * False when nothing could be written.
      */
     @Synchronized
@@ -219,7 +220,7 @@ internal class SpamListStore(
                 ?: return@mapNotNull null
             val accepted = o.optLong("termsAcceptedMs")
             val own = before.firstOrNull { it.offer.url == offer.url }
-            val chosen = restoredActions(o, own?.actions.orEmpty(), withPrivate)
+            val chosen = if (own != null && !withPrivate) own.actions else restoredActions(o, own?.actions.orEmpty())
             // This phone's own acceptance stays when the file has none.
             own?.copy(actions = chosen, termsAcceptedMs = if (accepted > 0) accepted else own.termsAcceptedMs)
                 ?: if (accepted <= 0) null else SubscribedSpamList(
@@ -265,11 +266,10 @@ internal class SpamListStore(
      * because the SIM's entry may be one an earlier restore brought. What a SIM here has off stays off when the file does
      * not name that SIM.
      */
-    private fun restoredActions(o: JSONObject, mine: Map<String, CallAction>, withPrivate: Boolean): Map<String, CallAction> {
+    private fun restoredActions(o: JSONObject, mine: Map<String, CallAction>): Map<String, CallAction> {
         val inFile = readActions(o)
         val kept = mine.filter { (line, action) ->
-            if (isSimHandle(line) && !withPrivate) true
-            else RingAccountKeys.isSim(line) && action == CallAction.OFF && line !in inFile
+            RingAccountKeys.isSim(line) && action == CallAction.OFF && line !in inFile
         }
         val offOnSim = o.optBoolean("offOnSim") || inFile.isOffOnSim()
         val offForAll = offOnSim && (!mine.isOffOnSim() || mine[ScreeningActions.ALL_LINES] == CallAction.OFF)
