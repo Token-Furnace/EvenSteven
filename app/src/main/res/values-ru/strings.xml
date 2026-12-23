@@ -853,6 +853,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">Прежний журнал вызовов не перенесён</string>
+    <string name="legacy_history_message">Не удалось перенести прежний журнал вызовов, избранное и подписи абонентов в новое зашифрованное хранилище. Ничего не удалено: старая копия осталась на этом телефоне. EvenSteven повторяет попытку при каждом запуске.</string>
     <string name="spam_list_license_callshield">Код MIT; правила исходных данных зависят от источника — см. README издателя</string>
     <string name="spam_list_license_opencallshield">Проект MIT; сохраняйте уведомление при распространении</string>
     <string name="spam_list_license_spamchile">GPL-2.0 для списка; сохраняйте уведомления и распространяйте изменения под GPL</string>

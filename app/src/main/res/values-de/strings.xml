@@ -820,6 +820,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">Frühere Anrufliste nicht übernommen</string>
+    <string name="legacy_history_message">Deine frühere Anrufliste, Favoriten und Anruferbezeichnungen konnten nicht in den neuen verschlüsselten Speicher übernommen werden. Es wurde nichts gelöscht: Die alte Kopie ist noch auf diesem Telefon. EvenSteven versucht es bei jedem Start erneut.</string>
     <string name="spam_list_license_callshield">Code unter MIT; für Upstream-Daten gelten je nach Quelle unterschiedliche Regeln — siehe README des Herausgebers</string>
     <string name="spam_list_license_opencallshield">Projekt unter MIT; behalte den Hinweis beim Teilen bei</string>
     <string name="spam_list_license_spamchile">GPL-2.0 für die Liste; behalte Hinweise bei und teile Änderungen unter der GPL</string>

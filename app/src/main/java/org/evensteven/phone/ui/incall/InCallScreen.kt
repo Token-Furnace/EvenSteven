@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -75,9 +76,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +91,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -160,6 +164,8 @@ internal fun PixelInCallScreen(
     recordingActive: Boolean = false,
     onToggleRecording: () -> Unit = {},
     onSelectAudioRoute: (AudioRoute) -> Unit,
+    /** #833: the height in pixels no control uses now; 0 when there is none or it is not known. */
+    onSpareHeight: (Int) -> Unit = {},
     /**
      * Actual Android playback route while the device sampler has data
      * (#56), else null: the engine-confirmed route stays in charge.
@@ -936,9 +942,9 @@ internal fun PixelInCallScreen(
                         // full-screen Answer/Decline controls below stay on-screen.
                         Spacer(Modifier.weight(1f))
                     } else if (showVideoStage && remoteVideoLive) {
-                        Spacer(Modifier.weight(1f))
+                        SpareHeightSpacer(call.phase, parts = 1, onSpareHeight)
                     } else {
-                        Spacer(Modifier.weight(1f))
+                        SpareHeightSpacer(call.phase, parts = 2, onSpareHeight)
 
                         // Centered Pixel Avatar with subtle pulsing ring while connecting/ringing
                         val isPulsing = InCallLogic.isPulsingPhase(call.phase)
@@ -1753,6 +1759,23 @@ private fun IdentityScrim(onVideo: Boolean, content: @Composable () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         content()
+    }
+}
+
+/**
+ * One of [parts] equal flexible gaps of the call screen. Reports their total, the
+ * height nothing uses (#833); 0 while the call rings or when the gap is gone.
+ */
+@Composable
+private fun ColumnScope.SpareHeightSpacer(phase: CallPhase, parts: Int, onSpareHeight: (Int) -> Unit) {
+    val report by rememberUpdatedState(onSpareHeight)
+    key(phase == CallPhase.INCOMING) {
+        Spacer(
+            Modifier
+                .weight(1f)
+                .onSizeChanged { if (phase != CallPhase.INCOMING) report(it.height * parts) }
+        )
+        DisposableEffect(Unit) { onDispose { report(0) } }
     }
 }
 

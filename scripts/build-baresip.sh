@@ -222,6 +222,13 @@ if command -v cc >/dev/null 2>&1; then
     "$ROOT_DIR/engine-baresip/src/test/cpp/test_menc_classify.c"
   "$WORK/test_menc_classify"
 
+  # Account and outbound address strings: the transport must reach libre as a
+  # URI parameter, else a TLS line registers over UDP.
+  echo "== account uri host test"
+  cc -Wall -Wextra -o "$WORK/test_account_uri" \
+    "$ROOT_DIR/engine-baresip/src/test/cpp/test_account_uri.c"
+  "$WORK/test_account_uri"
+
   # Host-side PCM tap ring test (#834 G1): the SPSC staging ring between the
   # baresip audio threads and the JNI drain thread. Same rule: a failure
   # fails the whole build before any ABI work. Hard timeout: a racing ring
