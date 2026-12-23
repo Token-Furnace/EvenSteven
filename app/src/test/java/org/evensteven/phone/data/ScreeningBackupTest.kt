@@ -29,50 +29,44 @@ class ScreeningBackupTest {
     private fun restore(file: Map<String, Any?>, current: ScreeningActions, keepSimHandles: Boolean) =
         ScreeningConfigCodec.decode(screeningAfterRestore(file.mapValues { it.value!! }, current, keepSimHandles)).actions
 
-    @Test fun `a SIM with its lookup off never looks up after a restore, whatever it is called there`() {
-        for (sim in listOf(handle, "sim:3", "sim-slot:0")) for (withPassphrase in listOf(true, false)) {
-            val actions = plain.with(all, lookup, CallAction.WARN).with(sim, lookup, CallAction.OFF)
-                .with("sim:1", lookup, CallAction.WARN).with("sip:a", lookup, CallAction.WARN)
-            val restored = restore(screeningForBackup(stored(actions), withPassphrase), ScreeningActions(), !withPassphrase)
-            for (line in sims) assertFalse("$sim $withPassphrase $line", restored.mayLookUp(line, lookup))
-            assertEquals(true, restored.mayLookUp("sip:a", lookup))
-            assertEquals(CallAction.SILENT, restored.actionFor("sip:a", CallRule.HIDDEN))
+    private val lines = sims + "sip:a" + "sip:b" + all
+    private val lookupsEverywhere = lines.fold(plain) { choices, line -> choices.with(line, lookup, CallAction.WARN) }
+
+    /** Every backup form: with and without passphrase, and one from a version that still saved lookups. */
+    private fun files() = listOf(true, false).flatMap { withPassphrase ->
+        listOf(screeningForBackup(stored(lookupsEverywhere), withPassphrase), stored(lookupsEverywhere)).map { it to !withPassphrase }
+    }
+
+    @Test fun `a backup holds no lookups`() {
+        for (withPassphrase in listOf(true, false)) {
+            assertFalse(screeningForBackup(stored(lookupsEverywhere), withPassphrase).toString().contains("lookup:"))
         }
     }
 
-    @Test fun `a lookup on for one SIM number is not carried to another phone`() {
-        val one = ScreeningActions().with("sim:1", lookup, CallAction.WARN).with("sim:1", CallRule.HIDDEN, CallAction.REJECT)
-        val restored = restore(screeningForBackup(stored(one), true), ScreeningActions(), false)
-        assertFalse(restored.mayLookUp("sim:1", lookup))
-        assertEquals(CallAction.REJECT, restored.actionFor("sim:1", CallRule.HIDDEN))
-    }
-
-    @Test fun `a restore does not turn on a lookup that a SIM on this phone has off`() {
-        val file = stored(ScreeningActions().with(all, lookup, CallAction.WARN).with(handle, lookup, CallAction.WARN))
-        for (sim in sims) for (keep in listOf(true, false)) {
-            val once = restore(file, ScreeningActions().with(sim, lookup, CallAction.OFF), keep)
-            val twice = restore(file, once, keep)
-            for (restored in listOf(once, twice, twice.with(all, lookup, CallAction.WARN))) {
-                assertFalse("$sim $keep", restored.mayLookUp(sim, lookup))
+    @Test fun `a restore never turns on a lookup on a phone where nobody did`() {
+        for ((file, keep) in files()) {
+            val once = restore(file, ScreeningActions(), keep)
+            for (restored in listOf(once, restore(file, once, keep))) {
+                for (line in lines) assertFalse("$line $keep", restored.mayLookUp(line, lookup))
+                assertEquals(CallAction.SILENT, restored.actionFor("sip:a", CallRule.HIDDEN))
             }
         }
     }
 
-    @Test fun `a restore does not turn on a lookup that is off for all lines here`() {
-        val lines = sims + "sip:a"
-        val file = stored((lines + all).fold(ScreeningActions()) { choices, line -> choices.with(line, lookup, CallAction.WARN) })
-        for (keep in listOf(true, false)) {
-            val once = restore(file, ScreeningActions().with(all, lookup, CallAction.OFF), keep)
+    @Test fun `a restore leaves every line's own lookup choice as it is, also when repeated`() {
+        for ((file, keep) in files()) for (off in lines) {
+            val here = ScreeningActions().with(all, lookup, CallAction.WARN).with(off, lookup, CallAction.OFF)
+            val once = restore(file, here, keep)
             for (restored in listOf(once, restore(file, once, keep))) for (line in lines) {
-                assertFalse("$line $keep", restored.mayLookUp(line, lookup))
+                assertEquals("$off $line $keep", here.mayLookUp(line, lookup), restored.mayLookUp(line, lookup))
             }
         }
     }
 
-    @Test fun `lookups survive a backup when no SIM has them off`() {
-        val everywhere = ScreeningActions().with(all, lookup, CallAction.WARN).with("sip:a", lookup, CallAction.OFF)
-            .with(handle, lookup, CallAction.WARN)
-        assertEquals(everywhere, restore(screeningForBackup(stored(everywhere), true), ScreeningActions(), false))
+    @Test fun `a file with lookups off does not change those of this phone`() {
+        val file = stored(ScreeningActions().with(all, lookup, CallAction.OFF).with("sip:a", lookup, CallAction.OFF))
+        val here = ScreeningActions().with("sip:a", lookup, CallAction.WARN)
+        for (keep in listOf(true, false)) assertEquals(here, restore(file, here, keep))
     }
 
     @Test fun `restoring it keeps the choices for this phone's SIM handle`() {
