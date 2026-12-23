@@ -1,6 +1,5 @@
 package org.evensteven.phone.sip
 
-import android.annotation.SuppressLint
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
@@ -51,7 +50,6 @@ interface VideoCodecOpenerFactory {
  * remembers which ones it really opened. See [HardwareVideoPolicy].
  */
 internal class VideoCodecGuard(
-    private val debugBuild: Boolean,
     private val width: Int,
     private val height: Int,
     private val log: (String) -> Unit,
@@ -67,20 +65,21 @@ internal class VideoCodecGuard(
 
     /** Codecs to offer, best first; empty means audio only. */
     fun offer(): List<String> {
-        val allowed = labSoftwareCodecs()
+        val allowed = LabSoftwareVideo.codecs()
         // Without the native part the component cannot be chosen or seen.
         return if (installed || allowed.isNotEmpty()) HardwareVideoPolicy.offer(components, allowed) else emptyList()
     }
 
     /** One line for the start-up log. */
     fun summary(): String =
-        "by_name=$installed " + components.joinToString(" ") {
+        "by_name=$installed " +
+            (if (LabSoftwareVideo.codecs().isNotEmpty()) "EMULATOR SOFTWARE VIDEO ALLOWED (debug build) " else "") + components.joinToString(" ") {
             "${it.name}(${if (it.encoder) "enc" else "dec"},${if (it.hardware) "hw" else "sw"})"
         }
 
     /** [codec] is the SDP name in use; an unused direction is not judged. */
     fun verdict(codec: String, runningMs: Long, sends: Boolean, receives: Boolean) = HardwareVideoPolicy.verdict(
-        encoder.takeIf { sends }, decoder.takeIf { receives }, runningMs, SystemClock.elapsedRealtime(), codec.uppercase() in labSoftwareCodecs(),
+        encoder.takeIf { sends }, decoder.takeIf { receives }, runningMs, SystemClock.elapsedRealtime(), codec.uppercase() in LabSoftwareVideo.codecs(),
     )
 
     fun forget() {
@@ -96,7 +95,7 @@ internal class VideoCodecGuard(
     }
 
     override fun pick(mime: String, encoder: Boolean): String? =
-        HardwareVideoPolicy.pick(components, mime, encoder, labSoftwareCodecs())
+        HardwareVideoPolicy.pick(components, mime, encoder, LabSoftwareVideo.codecs())
 
     override fun onOpened(encoder: Boolean, codec: MediaCodec?) {
         // Read back from the codec itself, not from what pick() asked for.
@@ -146,23 +145,4 @@ internal class VideoCodecGuard(
         } else {
             HardwareVideoPolicy.isHardware(info.name, info.name, null, null)
         }
-
-    /**
-     * Lab only: emulators have no hardware encoder. In debug builds
-     * `setprop debug.evensteven.video.allow_sw h265,h264` lets the named codecs
-     * run in software. It is read every time, so a test can withdraw it in a call.
-     */
-    @SuppressLint("PrivateApi")
-    private fun labSoftwareCodecs(): Set<String> {
-        if (!debugBuild) return emptySet()
-        val value = runCatching {
-            Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
-                .invoke(null, LAB_SOFTWARE_PROPERTY) as String
-        }.getOrDefault("")
-        return value.split(',').map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
-    }
-
-    private companion object {
-        const val LAB_SOFTWARE_PROPERTY = "debug.evensteven.video.allow_sw"
-    }
 }

@@ -46,8 +46,10 @@ internal object HardwareVideoPolicy {
         accelerated != false && softwareOnly != true &&
             listOf(name, canonicalName).none { raw ->
                 val n = raw.lowercase()
-                SOFTWARE_PREFIXES.any { n.startsWith(it) } || n.contains(".sw.") || n.endsWith(".sw")
-            }
+                SOFTWARE_PREFIXES.any { n.startsWith(it) } || SOFTWARE_MARKS.any { it in n } || n.endsWith(".sw")
+            } &&
+            // Before Android 10 only the name tells: an unknown vendor is in doubt, so no.
+            (accelerated != null || HARDWARE_PREFIXES.any { name.lowercase().startsWith(it) })
 
     /** Component to open, or null. [allowSoftware] is the lab override (SDP names). */
     fun pick(all: List<VideoComponent>, mime: String, encoder: Boolean, allowSoftware: Set<String>): String? {
@@ -101,6 +103,13 @@ internal object HardwareVideoPolicy {
         val unobserved = seen.isEmpty() && runningMs >= UNOBSERVED_LIMIT_MS
         return if (broken || (!softwareAllowed && (software || unobserved))) Verdict.FAILED else Verdict.OK
     }
+
+    private val SOFTWARE_MARKS = listOf(".sw.", ".sw-", "swvdec", "swvenc", "sw.dec", "sw.enc")
+
+    private val HARDWARE_PREFIXES = listOf(
+        "omx.qcom.", "c2.qti.", "omx.exynos.", "c2.exynos.", "omx.mtk.", "c2.mtk.", "omx.sec.",
+        "omx.hisi.", "omx.nvidia.", "omx.intel.", "omx.amlogic.", "omx.rk.",
+    )
 
     private val SOFTWARE_PREFIXES =
         listOf("omx.google.", "c2.android.", "c2.google.", "omx.ffmpeg.", "c2.ffmpeg.")

@@ -37,6 +37,16 @@ class HardwareVideoPolicyTest {
     }
 
     @Test
+    fun beforeAndroid10OnlyKnownVendorNamesCount() {
+        fun hw(name: String) = HardwareVideoPolicy.isHardware(name, name, null, null)
+        assertTrue(hw("OMX.Exynos.AVC.Encoder"))
+        assertFalse(hw("OMX.unknown.video.avc"))
+        assertFalse(hw("OMX.qcom.video.decoder.hevcswvdec"))
+        assertFalse(hw("OMX.SEC.AVC.sw.dec"))
+        assertFalse(hw("OMX.ffmpeg.h264.decoder"))
+    }
+
+    @Test
     fun hardwareIsPickedAlsoWhenSoftwareIsListedFirst() {
         assertEquals("c2.qti.hevc.encoder", HardwareVideoPolicy.pick(phone, hevc, true, emptySet()))
         assertEquals("c2.qti.avc.decoder", HardwareVideoPolicy.pick(phone, avc, false, setOf("H264")))
@@ -46,22 +56,21 @@ class HardwareVideoPolicyTest {
     }
 
     @Test
-    fun offerIsH265ThenH264AndNeedsBothDirections() {
-        assertEquals(listOf("H265", "H264"), HardwareVideoPolicy.offer(phone, emptySet()))
-        val decodeOnly = phone.filterNot { it.name == "c2.qti.hevc.encoder" }
-        assertEquals(listOf("H264"), HardwareVideoPolicy.offer(decodeOnly, emptySet()))
+    fun offerIsHardwareH264OnlyAndNeedsBothDirections() {
+        assertEquals(listOf("H264"), HardwareVideoPolicy.offer(phone, emptySet()))
+        for (encoder in listOf(true, false)) {
+            val oneWay = phone.filterNot { it.mime == avc && it.hardware && it.encoder == encoder }
+            assertEquals(emptyList<String>(), HardwareVideoPolicy.offer(oneWay, emptySet()))
+        }
         assertEquals(emptyList<String>(), HardwareVideoPolicy.offer(emulator, emptySet()))
         assertEquals(listOf("H264"), HardwareVideoPolicy.offer(emulator, setOf("H264", "VP8")))
     }
 
     @Test
-    fun fallbackStepsDownOnceAndNeverUp() {
-        val both = listOf("H265", "H264")
-        assertEquals("H264", HardwareVideoPolicy.fallback("h265", both, false))
-        assertNull(HardwareVideoPolicy.fallback("H265", both, true))
-        assertNull(HardwareVideoPolicy.fallback("H265", listOf("H265"), false))
-        assertNull(HardwareVideoPolicy.fallback("H264", both, false))
-        assertNull(HardwareVideoPolicy.fallback("VP8", both, false))
+    fun aFailedH264CodecFallsToAudioOnly() {
+        for (failed in listOf("H264", "H265", "VP8", "H263")) {
+            assertNull(HardwareVideoPolicy.fallback(failed, listOf("H264"), false))
+        }
     }
 
     @Test

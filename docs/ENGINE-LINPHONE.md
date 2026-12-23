@@ -159,7 +159,7 @@ No native DSL: the module has no `jniLibs.srcDir`/`externalNativeBuild`/
   broken for 3 s, a call on H.265 is renegotiated once to H.264; otherwise the
   video ends, the audio continues and the call screen says why.
 - Debug builds only, for emulators:
-  `setprop debug.evensteven.video.allow_sw h265,h264` allows software codecs.
+  On an emulator (debug builds only, not compiled into release) H.264 may run in software; `setprop debug.evensteven.video.allow_sw off` withdraws that. For v1.2.0 only H.264 is offered.
 
 ## Prerequisite PRs (all merged)
 

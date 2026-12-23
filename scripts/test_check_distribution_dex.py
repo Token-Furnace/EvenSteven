@@ -121,6 +121,12 @@ class TestCheckDistributionDex(unittest.TestCase):
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_software_video_override_rejected(self):
+        dex = CLEAN_CLASS + TSBRIDGE + b"debug.evensteven.video.allow_sw"
+        r = self._run("standard", {"classes.dex": dex})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("software video override", r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

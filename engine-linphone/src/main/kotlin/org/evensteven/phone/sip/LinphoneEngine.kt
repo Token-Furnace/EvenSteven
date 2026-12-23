@@ -126,7 +126,7 @@ class LinphoneEngine(
     private val appContext: Context = context.applicationContext
 
     // #834: before the Factory, which loads the Linphone SDK (see VideoCodecOpener).
-    private val videoCodecs = VideoCodecGuard(debugBuild, VIDEO_WIDTH, VIDEO_HEIGHT) { log(it) }
+    private val videoCodecs = VideoCodecGuard(VIDEO_WIDTH, VIDEO_HEIGHT) { log(it) }
     private val factory: Factory = Factory.instance()
     private val core: Core
     private val mainHandler = Handler(Looper.getMainLooper())
