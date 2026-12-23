@@ -958,4 +958,8 @@
     <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
     <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
     <string name="exit_prompt_not_now">Ne tagad</string>
+    <string name="channel_incoming_unavailable">Ienākošie zvani nav pieejami</string>
+    <string name="notif_incoming_off_title">Jūs nevarat saņemt interneta zvanus</string>
+    <string name="notif_incoming_off_start_blocked">Android neļāva EvenSteven darboties fonā. Atveriet lietotni, lai atjaunotu savienojumu.</string>
+    <string name="notif_incoming_off_time_limit">Sasniegts Android fona darbības laika ierobežojums. Atveriet lietotni, lai atjaunotu savienojumu.</string>
 </resources>

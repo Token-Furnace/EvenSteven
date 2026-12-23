@@ -212,6 +212,10 @@
     <string name="outbound_proxy_hint">Outbound Proxy (optional)</string>
 
     <!-- Notifications -->
+    <string name="channel_incoming_unavailable">Incoming calls unavailable</string>
+    <string name="notif_incoming_off_title">You can\'t receive internet calls</string>
+    <string name="notif_incoming_off_start_blocked">Android didn\'t let EvenSteven keep running in the background. Open the app to reconnect.</string>
+    <string name="notif_incoming_off_time_limit">Android\'s background time limit was reached. Open the app to reconnect.</string>
     <string name="notif_no_accounts">No active SIP accounts</string>
     <plurals name="notif_all_online">
         <item quantity="one">SIP Online (%1$d/%2$d)</item>

@@ -951,4 +951,8 @@
     <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
     <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
     <string name="exit_prompt_not_now">Ahora no</string>
+    <string name="channel_incoming_unavailable">Llamadas entrantes no disponibles</string>
+    <string name="notif_incoming_off_title">No puedes recibir llamadas por internet</string>
+    <string name="notif_incoming_off_start_blocked">Android no permitió que EvenSteven siguiera activo en segundo plano. Abre la aplicación para volver a conectarte.</string>
+    <string name="notif_incoming_off_time_limit">Se alcanzó el límite de tiempo en segundo plano de Android. Abre la aplicación para volver a conectarte.</string>
 </resources>

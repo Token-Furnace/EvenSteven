@@ -2787,9 +2787,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:534",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:564",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:534",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:564",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2797,8 +2797,8 @@
         "parityNote": "same"
       },
       "conditions": "incoming call on a list",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:534",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:534"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:564",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:564"
     },
     {
       "id": "notif_spam_warning",
@@ -4228,6 +4228,66 @@
       },
       "conditions": "ScreeningPerLineDialog is open",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt:192"
+    },
+    {
+      "id": "channel_incoming_unavailable",
+      "parent": "IncomingUnavailableNotice",
+      "kind": "other",
+      "role": "notification_channel",
+      "label": {
+        "text": "Incoming calls unavailable",
+        "stringResource": "R.string.channel_incoming_unavailable",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "id evensteven_incoming_unavailable",
+        "IMPORTANCE_DEFAULT"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt:36",
+      "dataSource": "IncomingUnavailableNotice.show",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt:36",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Created when the notice is first shown.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt:36"
+    },
+    {
+      "id": "notif_incoming_unavailable",
+      "parent": "IncomingUnavailableNotice",
+      "kind": "notification",
+      "role": "incoming_calls_unavailable",
+      "label": {
+        "text": "Incoming internet calls are off",
+        "stringResource": "R.string.notif_incoming_off_title; R.string.notif_incoming_off_start_blocked; R.string.notif_incoming_off_time_limit",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "start blocked",
+        "time limit reached"
+      ],
+      "actions": [
+        "click -> MainActivity, which starts the service again"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt:49",
+      "dataSource": "IncomingUnavailableNotice.show",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt:49",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "The registration foreground service could not start or timed out.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt:49"
     }
   ]
 }

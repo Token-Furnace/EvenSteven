@@ -938,4 +938,8 @@
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份简短的报告有助于修复问题。发送前您可以先阅读。</string>
     <string name="exit_prompt_not_now">以后再说</string>
+    <string name="channel_incoming_unavailable">无法接听来电</string>
+    <string name="notif_incoming_off_title">您无法接听网络电话</string>
+    <string name="notif_incoming_off_start_blocked">Android 未允许 EvenSteven 在后台继续运行。请打开应用以重新连接。</string>
+    <string name="notif_incoming_off_time_limit">已达到 Android 后台运行时间上限。请打开应用以重新连接。</string>
 </resources>

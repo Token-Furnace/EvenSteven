@@ -948,4 +948,8 @@
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>
+    <string name="channel_incoming_unavailable">Eingehende Anrufe nicht verfügbar</string>
+    <string name="notif_incoming_off_title">Du kannst keine Internetanrufe empfangen</string>
+    <string name="notif_incoming_off_start_blocked">Android hat EvenSteven nicht im Hintergrund weiterlaufen lassen. Öffne die App, um die Verbindung wiederherzustellen.</string>
+    <string name="notif_incoming_off_time_limit">Das Android-Zeitlimit für den Hintergrund wurde erreicht. Öffne die App, um die Verbindung wiederherzustellen.</string>
 </resources>

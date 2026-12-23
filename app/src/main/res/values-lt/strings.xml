@@ -968,4 +968,8 @@
     <string name="exit_prompt_title">„EvenSteven“ netikėtai sustojo</string>
     <string name="exit_prompt_body">Trumpa ataskaita padės tai ištaisyti. Galėsite ją perskaityti prieš išsiunčiant.</string>
     <string name="exit_prompt_not_now">Ne dabar</string>
+    <string name="channel_incoming_unavailable">Gaunamieji skambučiai nepasiekiami</string>
+    <string name="notif_incoming_off_title">Negalite priimti interneto skambučių</string>
+    <string name="notif_incoming_off_start_blocked">„Android“ neleido „EvenSteven“ veikti fone. Atverkite programą, kad prisijungtumėte iš naujo.</string>
+    <string name="notif_incoming_off_time_limit">Pasiektas „Android“ veikimo fone laiko limitas. Atverkite programą, kad prisijungtumėte iš naujo.</string>
 </resources>

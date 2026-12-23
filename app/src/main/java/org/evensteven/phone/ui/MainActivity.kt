@@ -1452,12 +1452,16 @@ private fun EvenStevenMainScreen(
                         }
                     },
                     onDeleteConversation = { key ->
-                        applyNav(snapshotNav().onConversationDeleted(key))
                         val conv = conversations.firstOrNull { it.threadKey == key }
                         if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+                            applyNav(snapshotNav().onConversationDeleted(key))
                             app.deleteMessageThread(key)
                         } else {
-                            deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
+                            deleteCarrierTexts(
+                                app,
+                                onDone = { carrierVersion++ },
+                                onDeleted = { applyNav(snapshotNav().onConversationDeleted(key)) },
+                            ) {
                                 org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteThread(app, key)
                             }
                         }
@@ -1934,12 +1938,19 @@ private fun EvenStevenMainScreen(
                     }
                 },
                 onDeleteThread = {
-                    applyNav(snapshotNav().closeMessageThread())
-                    composerStore.clear(threadKey)
                     if (!isCarrier) {
+                        applyNav(snapshotNav().closeMessageThread())
+                        composerStore.clear(threadKey)
                         app.deleteMessageThread(threadKey)
                     } else {
-                        deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
+                        deleteCarrierTexts(
+                            app,
+                            onDone = { carrierVersion++ },
+                            onDeleted = {
+                                applyNav(snapshotNav().closeMessageThread())
+                                composerStore.clear(threadKey)
+                            },
+                        ) {
                             org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteThread(app, threadKey)
                         }
                     }
@@ -2236,14 +2247,26 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
 /** #983: largest font scale at which four tab labels fit a 360 dp screen. */
 internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost(1.15f)
 
-/** Runs a SIM text deletion off the main thread; anything left behind is said, never shown as done. */
-private fun deleteCarrierTexts(context: android.content.Context, onDone: () -> Unit, delete: () -> Boolean) {
+/**
+ * Runs a SIM text deletion off the main thread; anything left behind is said,
+ * never shown as done. [onDeleted] is the close/remove path and runs only
+ * once the deletion itself succeeded, so a failure leaves the thread on
+ * screen instead of closing it as if deleted (#1014).
+ */
+private fun deleteCarrierTexts(
+    context: android.content.Context,
+    onDone: () -> Unit,
+    onDeleted: () -> Unit = {},
+    delete: () -> Boolean,
+) {
     val app = context.applicationContext
     Thread {
         val done = runCatching(delete).getOrDefault(false)
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             onDone()
-            if (!done) {
+            if (done) {
+                onDeleted()
+            } else {
                 android.widget.Toast.makeText(app, R.string.messages_delete_failed, android.widget.Toast.LENGTH_LONG).show()
             }
         }
