@@ -359,6 +359,8 @@
     <string name="messages_copy">Копировать сообщение</string>
     <string name="messages_copied">Скопировано в буфер</string>
     <string name="messages_delete_single">Удалить сообщение</string>
+    <string name="messages_delete_conversation_title">Удалить разговор?</string>
+    <string name="messages_delete_conversation_message">Удалить разговор с %1$s? Все его сообщения будут удалены. Это действие нельзя отменить.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Нет</string>
@@ -572,6 +574,7 @@
     <string name="messages_mms_add_picture">Добавить фото</string>
     <string name="messages_mms_tap_to_retry">Нажмите, чтобы повторить загрузку</string>
     <string name="messages_mms_picture_not_sent">Не удалось отправить фото</string>
+    <string name="messages_mms_group_reply_sender_only">Групповое сообщение, но ваш собственный номер неизвестен. Ответ получит только отправитель.</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>
@@ -620,7 +623,7 @@
     <string name="remote_control_banner_subtitle">Управление через %1$s</string>
     <string name="remote_control_banner_tap_to_end">Нажмите, чтобы завершить сеанс</string>
     <string name="remote_control_banner_cd">Дистанционное управление активно. Нажмите, чтобы завершить сеанс.</string>
-    <string name="remote_control_settings_title">Дистанционное управление (#489)</string>
+    <string name="remote_control_settings_title">Дистанционное управление</string>
     <string name="remote_control_settings_subtitle">Когда включено, сопряжённый контроллер может читать и управлять этим приложением. Сеансы завершаются после 5 минут простоя. Отключение завершает любой активный сеанс.</string>
     <string name="remote_control_paired_keys">Сопряжённые ключи контроллера: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->

@@ -336,6 +336,8 @@
     <string name="messages_copy">ئۇچۇرنى كۆچۈرۈش</string>
     <string name="messages_copied">كۆچۈرۈلدى</string>
     <string name="messages_delete_single">ئۇچۇرنى ئۆچۈرۈش</string>
+    <string name="messages_delete_conversation_title">سۆھبەت ئۆچۈرۈلسۇن؟</string>
+    <string name="messages_delete_conversation_message">%1$s بىلەن بولغان سۆھبەت ئۆچۈرۈلسۇن؟ ئۇنىڭ بارلىق ئۇچۇرلىرى ئۆچۈرۈلىدۇ. بۇنى قايتۇرغىلى بولمايدۇ.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">يوق</string>
@@ -545,6 +547,7 @@
     <string name="messages_mms_add_picture">رەسىم قوشۇش</string>
     <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
     <string name="messages_mms_picture_not_sent">رەسىم ئەۋەتىلمىدى</string>
+    <string name="messages_mms_group_reply_sender_only">گۇرۇپپا ئۇچۇرى، لېكىن ئۆزىڭىزنىڭ نومۇرى نامەلۇم. جاۋاب پەقەت ئەۋەتكۈچىگىلا بارىدۇ.</string>
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
     <string name="messages_mms_picture_not_downloaded">رەسىم ئۇچۇرى چۈشۈرۈلمىدى</string>
@@ -593,7 +596,7 @@
     <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tap to end session</string>
     <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control (#489)</string>
+    <string name="remote_control_settings_title">Remote control</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->

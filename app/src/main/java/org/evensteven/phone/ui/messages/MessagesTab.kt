@@ -22,6 +22,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -114,8 +116,10 @@ fun MessageThreadSheet(
     val blockedKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
     val isBlockedThread = conversation.threadKey == blockedKey || conversation.accountId == blockedKey
     val online = isCarrier || isOnline(account, accountStatus)
+    // The typed reply must survive rotation and other activity recreation.
+    var savedDraft by rememberSaveable(conversation.threadKey) { mutableStateOf("") }
     var threadState by remember(conversation.threadKey) {
-        mutableStateOf(ThreadUiState(isOnline = online))
+        mutableStateOf(ThreadUiState(isOnline = online, draft = savedDraft))
     }
     LaunchedEffect(online) {
         threadState = reduceThreadUiState(threadState, ThreadUiEvent.IsOnlineChanged(online))
@@ -127,6 +131,7 @@ fun MessageThreadSheet(
         line = if (isCarrier) null else app.providerMessages.lineOf(conversation.accountId)
     )
 
+    SideEffect { savedDraft = threadState.draft }
     // Counter-join receive presentation (#747): SIP threads render the joiner
     // presentation of the stored rows (joined set -> one bubble at piece 1,
     // incomplete sets keep every piece with its counter); carrier/MMS/blocked
@@ -219,6 +224,18 @@ fun MessageThreadSheet(
                 onRetryMessage = retry@{ item ->
                     if (ProviderMessageService.isOutgoing(item.id)) {
                         app.providerMessages.retry(item.id)
+                        return@retry
+                    }
+                    if (isCarrier && item.id.startsWith("mms:")) {
+                        Thread {
+                            if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureSend(context, item.id)) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                    Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = notSent)
+                                }
+                            }
+                        }.start()
                         return@retry
                     }
                     if (isCarrier) {
@@ -407,16 +424,71 @@ fun NewSipMessageDialog(
         defaultId = defaultAccountId(sipAccounts, sipStatuses)
     )
 
+    // Recipient, text and chosen sender survive activity recreation.
+    var savedTarget by rememberSaveable { mutableStateOf(initialTarget) }
+    var savedBody by rememberSaveable { mutableStateOf("") }
+    var savedAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var appliedTarget by rememberSaveable { mutableStateOf(initialTarget) }
+    // A started draft keeps its sender (#820), also after recreation.
+    var savedDraftStarted by rememberSaveable { mutableStateOf(false) }
+    // The reason too: without "not confirmed" the user could send a second copy unwarned.
+    var savedErrorText by rememberSaveable { mutableStateOf<String?>(null) }
+    // So does the send on its way: this screen may be recreated before its outcome.
+    var sendToken by rememberSaveable { mutableStateOf<String?>(null) }
+    val notConfirmed = stringResource(R.string.msg_status_not_confirmed)
     var uiState by remember {
-        mutableStateOf(
-            withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget), senderId)
+        val fresh = initialNewMessageUiState(sipAccounts, sipStatuses, savedTarget)
+        val restored = fresh.copy(
+            body = savedBody,
+            selectedAccountId = savedAccountId ?: fresh.selectedAccountId,
+            draftStarted = savedDraftStarted,
+            errorText = savedErrorText,
+            sending = sendToken != null
         )
+        mutableStateOf(withComposerSender(restored, senderId))
     }
-    val shown = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
-    DisposableEffect(Unit) { onDispose { shown.set(false) } }
+    SideEffect {
+        savedTarget = uiState.target
+        savedBody = uiState.body
+        savedAccountId = uiState.selectedAccountId
+        savedDraftStarted = uiState.draftStarted
+        savedErrorText = uiState.errorText
+    }
+    val onSent: (NewMessageSendPayload, VoipMessageSendResult) -> Boolean = { payload, res ->
+        sendToken = null
+        when (res) {
+            is VoipMessageSendResult.Dispatched -> {
+                onOpenThread(payload.accountId, payload.target, res.threadKey)
+                onDismiss()
+                true
+            }
+            is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
+                // Staying open would invite a second copy; the thread shows the text as not confirmed.
+                if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
+                onDismiss()
+                false
+            } else {
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
+                true
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        sendToken?.let { token ->
+            if (!NewMessageSends.shared.attach(token, onSent)) {
+                // The app was stopped meanwhile. Nobody knows the outcome: say so, keep the text.
+                sendToken = null
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(notConfirmed))
+            }
+        }
+        onDispose { sendToken?.let(NewMessageSends.shared::detach) }
+    }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     LaunchedEffect(initialTarget) {
-        uiState = uiState.copy(target = initialTarget)
+        if (initialTarget != appliedTarget) {
+            appliedTarget = initialTarget
+            uiState = uiState.copy(target = initialTarget)
+        }
     }
     LaunchedEffect(senderId) {
         uiState = withComposerSender(uiState, senderId)
@@ -451,30 +523,19 @@ fun NewSipMessageDialog(
             if (payload != null) {
                 withCounterJoinOffer(payload.accountId, payload.target, payload.body) { chosen ->
                     uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
+                    val token = NewMessageSends.shared.begin(payload.copy(body = chosen), onSent)
+                    sendToken = token
                     onSend(payload.accountId, payload.target, chosen) { res ->
-                        // Before the check below: the text left from this line even if the dialog was closed meanwhile (#820).
+                        // Also when the dialog was closed meanwhile: the text left from this line (#820).
                         if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
-                        if (!shown.get()) return@onSend false
-                        when (res) {
-                            is VoipMessageSendResult.Dispatched -> {
-                                onOpenThread(payload.accountId, payload.target, res.threadKey)
-                                onDismiss()
-                                true
-                            }
-                            is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
-                                // Staying open would invite a second copy; the thread shows the text as not confirmed.
-                                if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
-                                onDismiss()
-                                false
-                            } else {
-                                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
-                                true
-                            }
-                        }
+                        NewMessageSends.shared.settle(token, res)
                     }
                 }
             }
         },
-        onDismiss = onDismiss
+        onDismiss = {
+            sendToken?.let(NewMessageSends.shared::forget)
+            onDismiss()
+        }
     )
 }

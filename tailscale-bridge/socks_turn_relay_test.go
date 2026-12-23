@@ -774,7 +774,7 @@ func TestSocksTurnAllocationFailureSynthesizes503FailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected synthesized 503 response, got err: %v", err)
 	}
-	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Service Unavailable") {
+	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Audio relay unavailable or refused") {
 		t.Fatalf("expected 503, got:\n%s", string(resp))
 	}
 	select {
@@ -856,7 +856,7 @@ func TestSocksTurnExpiredTurnCertFailsWithDateReason(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected synthesized 503 response, got err: %v", err)
 	}
-	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Service Unavailable") {
+	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Audio relay certificate has expired") {
 		t.Fatalf("expected 503, got:\n%s", string(resp))
 	}
 	select {

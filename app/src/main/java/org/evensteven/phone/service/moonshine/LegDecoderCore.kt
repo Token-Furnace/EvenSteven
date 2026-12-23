@@ -2,6 +2,7 @@ package org.evensteven.phone.service.moonshine
 
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
+import org.evensteven.phone.sip.LegRtfSnapshot
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmTapDirection
 
@@ -63,6 +64,19 @@ class LegDecoderCore(
     private var suppressEvents = false
     private var antiFlapLocked = false
 
+    /**
+     * Startup backlog still to decode after a slow model load. While > 0 the
+     * keep-up pause trigger is skipped: retained pre-roll audio is decoded in
+     * order first; the RTF detector governs pausing only after it is drained.
+     */
+    private var startupBacklog = 0
+
+    /** Overflow events present when the model first became ready (surfaced once). */
+    private var startupOverflowEvents = 0L
+
+    /** True after the first retained chunk was decoded (startup episode over). */
+    private var firstChunkDecoded = false
+
     private class LineState(val lineId: Long, val capturedAtMs: Long) {
         var revision = 0
         var latestText = ""
@@ -99,7 +113,7 @@ class LegDecoderCore(
         if (!started) return
         if (assemblyCount > 0 && chunk.generation != assemblyGeneration) {
             // Never splice two call generations into one chunk.
-            queue.offer(assembly.copyOf(assemblyCount), assemblyCapturedAtMs, assemblyGeneration)
+            queue.offer(assembly.copyOf(assemblyCount), assemblyCapturedAtMs, assemblyGeneration, offerCapacityChunks())
             assemblyCount = 0
         }
         assemblyGeneration = chunk.generation
@@ -114,14 +128,33 @@ class LegDecoderCore(
             assemblyCount += n
             offset += n
             if (assemblyCount == assembly.size) {
-                queue.offer(assembly.copyOf(), assemblyCapturedAtMs, assemblyGeneration)
+                queue.offer(assembly.copyOf(), assemblyCapturedAtMs, assemblyGeneration, offerCapacityChunks())
                 assemblyCount = 0
             }
         }
     }
 
+    /**
+     * Input-queue capacity for the CURRENT phase: while the model is still
+     * loading the pre-roll allowance is added on top of the steady capacity so
+     * the first seconds of speech survive the load; after that the retained
+     * backlog is never evicted merely because the steady bound is smaller.
+     */
+    private fun offerCapacityChunks(): Int {
+        if (streamHandle == null && !streamFailed) {
+            return config.queueCapacityChunks + preRollChunks()
+        }
+        return maxOf(config.queueCapacityChunks, queue.size())
+    }
+
+    private fun preRollChunks(): Int =
+        (config.preRollCapacityMs / config.chunkMs).toInt().coerceAtLeast(0)
+
     /** Leg input queue occupancy for the debug surface / detector. */
     fun queueOccupancy(): Double = queue.occupancy()
+
+    /** Call-to-date RTF of this leg (see [RtfAccumulator]); null before any pass. */
+    fun rtfSnapshot(): LegRtfSnapshot? = detector.rtfSnapshot()
 
     fun queueSize(): Int = queue.size()
 
@@ -159,31 +192,46 @@ class LegDecoderCore(
     /**
      * One decoder-thread iteration: consumes at most one queued chunk.
      * Returns true when it did work (a chunk was consumed), false when idle.
+     *
+     * While the model is still loading ([MoonshineDecoder.isReady] false) the
+     * queue is left alone: the backlog is retained (bounded pre-roll) instead
+     * of being dropped, and nothing is fed to a stream that cannot exist yet.
      */
     fun step(): Boolean {
         if (!started) return false
         val ready = ensureStream()
         if (!ready) {
+            if (!streamFailed) return false // loading: keep the backlog
             // Model load failed: keep the queue bounded by discarding.
             val chunk = queue.poll() ?: return false
             chunksDiscarded++
             return true
         }
         if (!overflowBaselineSet) {
-            // Overflow during the model load pre-roll is startup loss, not a
-            // keep-up event: swallow its counters once so the detector starts
-            // from the post-load state.
+            // First ready pass: whatever overflowed during the load pre-roll
+            // is real lost audio. Baseline the detector HERE so it starts from
+            // the post-load state, and remember the loss to surface it as one
+            // [gap] at the head before the retained backlog is decoded.
+            overflowBaselineSet = true
+            startupOverflowEvents = queue.overflowEventCount()
+            startupBacklog = queue.size()
             detector.onOverflowSnapshot(
                 totalEvents = queue.overflowEventCount(),
                 totalDroppedSamples = queue.droppedSampleCount(),
                 sampleRateHz = config.sampleRateHz,
             )
-            overflowBaselineSet = true
         }
         val chunk = queue.poll() ?: return false
         currentCapturedAtMs = chunk.capturedAtMs
         onGenerationBoundary(chunk)
-        detectSeamDiscontinuity(chunk)
+        if (!firstChunkDecoded) {
+            firstChunkDecoded = true
+            if (startupOverflowEvents > 0) emitGap("startup_overflow")
+            lastCapturedAtMs = chunk.capturedAtMs
+            lastChunkSamples = chunk.pcm.size
+        } else {
+            detectSeamDiscontinuity(chunk)
+        }
         detector.onOverflowSnapshot(
             totalEvents = queue.overflowEventCount(),
             totalDroppedSamples = queue.droppedSampleCount(),
@@ -194,12 +242,16 @@ class LegDecoderCore(
             // Bounded tail: keep current pause semantics, just drain.
             if (pauseState == PauseState.RUNNING) decode(chunk)
             else chunksDiscarded++
+            if (startupBacklog > 0) startupBacklog--
             return true
         }
         when (pauseState) {
             PauseState.PAUSED -> pausedChunk(chunk)
             PauseState.RUNNING, PauseState.RESUMING -> decode(chunk)
         }
+        // Decremented after decode so the last backlog chunk is still treated
+        // as startup draining and cannot trigger a keep-up pause by itself.
+        if (startupBacklog > 0) startupBacklog--
         return true
     }
 
@@ -209,6 +261,15 @@ class LegDecoderCore(
      */
     fun finishOnDecoderThread() {
         val handle = streamHandle
+        // Flush the trailing partial assembly block (if any) before closing:
+        // it is real audio and would otherwise be dropped without a marker.
+        if (handle != null && assemblyCount > 0) {
+            val tail = assembly.copyOf(assemblyCount)
+            assemblyCount = 0
+            if (gate.isOpen(tail)) {
+                runCatching { decoder.addAudio(handle, tail, config.sampleRateHz) }
+            }
+        }
         if (handle != null) {
             runCatching { decoder.stopStream(handle) }
         }
@@ -227,6 +288,9 @@ class LegDecoderCore(
     private fun ensureStream(): Boolean {
         if (streamHandle != null) return true
         if (streamFailed) return false
+        // Slow model load: never block the decoder thread on it and never
+        // open a stream before the model exists. The queue keeps the pre-roll.
+        if (!decoder.isReady()) return false
         return try {
             val handle = decoder.createStream()
             decoder.startStream(handle)
@@ -255,7 +319,10 @@ class LegDecoderCore(
             pendingAudioSec = 0.0
         }
         detector.onOccupancy(queue.occupancy())
-        if (detector.shouldTrigger()) {
+        if (startupBacklog > 0) {
+            // Draining retained pre-roll: never pause on the backlog itself.
+            // The RTF detector governs pausing after it is drained.
+        } else if (detector.shouldTrigger()) {
             enterPause()
         } else if (pauseState == PauseState.RESUMING) {
             if (detector.shouldClear()) {

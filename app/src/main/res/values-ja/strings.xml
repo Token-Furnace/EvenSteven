@@ -331,6 +331,8 @@
     <string name="messages_copy">メッセージをコピー</string>
     <string name="messages_copied">コピーしました</string>
     <string name="messages_delete_single">メッセージを削除</string>
+    <string name="messages_delete_conversation_title">会話を削除しますか？</string>
+    <string name="messages_delete_conversation_message">%1$s との会話を削除しますか？すべてのメッセージが削除されます。元に戻せません。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">なし</string>
@@ -538,6 +540,7 @@
     <string name="messages_mms_add_picture">写真を追加</string>
     <string name="messages_mms_tap_to_retry">タップして再ダウンロード</string>
     <string name="messages_mms_picture_not_sent">写真を送信できませんでした</string>
+    <string name="messages_mms_group_reply_sender_only">グループメッセージですが、自分の番号が不明です。返信は送信者だけに届きます。</string>
     <string name="messages_mms_picture_unavailable">写真を利用できません</string>
     <string name="messages_mms_picture_message">写真メッセージ</string>
     <string name="messages_mms_picture_not_downloaded">写真メッセージがダウンロードされていません</string>
@@ -586,7 +589,7 @@
     <string name="remote_control_banner_subtitle">%1$s 経由で制御中</string>
     <string name="remote_control_banner_tap_to_end">タップしてセッションを終了</string>
     <string name="remote_control_banner_cd">リモートコントロールが有効です。タップしてセッションを終了します。</string>
-    <string name="remote_control_settings_title">リモートコントロール (#489)</string>
+    <string name="remote_control_settings_title">リモートコントロール</string>
     <string name="remote_control_settings_subtitle">オンにすると、ペアリング済みコントローラーでこのアプリを読み取り、操作できます。セッションは5分間のアイドルでタイムアウトします。オフにするとアクティブなセッションがすべて終了します。</string>
     <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->

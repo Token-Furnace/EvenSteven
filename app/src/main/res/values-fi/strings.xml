@@ -336,6 +336,8 @@
     <string name="messages_copy">Kopioi viesti</string>
     <string name="messages_copied">Kopioitu leikepöydälle</string>
     <string name="messages_delete_single">Poista viesti</string>
+    <string name="messages_delete_conversation_title">Poista keskustelu?</string>
+    <string name="messages_delete_conversation_message">Poista keskustelu käyttäjän %1$s kanssa? Kaikki sen viestit poistetaan. Tätä ei voi kumota.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Ei mitään</string>
@@ -545,6 +547,7 @@
     <string name="messages_mms_add_picture">Lisää kuva</string>
     <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
     <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
+    <string name="messages_mms_group_reply_sender_only">Ryhmäviesti, mutta omaa numeroasi ei tiedetä. Vastaus menee vain lähettäjälle.</string>
     <string name="messages_mms_picture_unavailable">Kuva ei ole käytettävissä</string>
     <string name="messages_mms_picture_message">Kuvaviesti</string>
     <string name="messages_mms_picture_not_downloaded">Kuvaa ei ladattu</string>
@@ -600,7 +603,7 @@
     <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tap to end session</string>
     <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control (#489)</string>
+    <string name="remote_control_settings_title">Remote control</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->

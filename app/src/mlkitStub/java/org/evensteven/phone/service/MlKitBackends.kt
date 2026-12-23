@@ -23,3 +23,6 @@ fun mlKitBackends(
 
 /** Whether this build carries the ML Kit ASR engine (always false in the stub). */
 fun mlKitEngineBundled(): Boolean = false
+
+/** Runtime ML Kit availability per mode: nothing to probe in a build without ML Kit. */
+fun mlKitModeAvailability(): MlKitModeAvailability = MlKitModeAvailability.UNKNOWN
