@@ -629,7 +629,9 @@ def _revert_tailscale_grants(serial: str) -> None:
         "cmd appops set com.tailscale.ipn RUN_ANY_IN_BACKGROUND default; "
         "dumpsys deviceidle whitelist -com.tailscale.ipn",
     ]
-    _run_cmd(cmd, timeout=10)
+    proc = _run_cmd(cmd, timeout=10)
+    if proc.returncode != 0:
+        _log_tailnet_failure("es-remote", f"grant revert failed rc={proc.returncode}: {serial}")
 
 
 def resolve_phone_serial(name: str, entry: dict) -> str:

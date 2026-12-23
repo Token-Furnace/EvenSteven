@@ -624,23 +624,28 @@ class TestResolvePhoneSerialGrantRevert(unittest.TestCase):
         self.repair_calls = []
         self.sleep_calls = []
         self.run_cmd_calls = []
+        self.log_failure_calls = []
+        self.run_rc = 0
         self.adb_seq = {}
         self._saved_attrs = {
             "_adb_try_serial": M._adb_try_serial,
             "_repair_tailscale_via": M._repair_tailscale_via,
             "_run_cmd": M._run_cmd,
+            "_log_tailnet_failure": M._log_tailnet_failure,
         }
         self._saved_sleep = M.time.sleep
         self._saved_via = os.environ.pop(M.DEFAULT_PHONE_VIA_ENV, None)
         M._adb_try_serial = self._fake_adb_try_serial
         M._repair_tailscale_via = self._fake_repair_tailscale_via
         M._run_cmd = self._fake_run_cmd
+        M._log_tailnet_failure = self._fake_log_tailnet_failure
         M.time.sleep = self._fake_sleep
 
     def tearDown(self):
         M._adb_try_serial = self._saved_attrs["_adb_try_serial"]
         M._repair_tailscale_via = self._saved_attrs["_repair_tailscale_via"]
         M._run_cmd = self._saved_attrs["_run_cmd"]
+        M._log_tailnet_failure = self._saved_attrs["_log_tailnet_failure"]
         M.time.sleep = self._saved_sleep
         if self._saved_via is None:
             os.environ.pop(M.DEFAULT_PHONE_VIA_ENV, None)
@@ -666,7 +671,10 @@ class TestResolvePhoneSerialGrantRevert(unittest.TestCase):
     def _fake_run_cmd(self, cmd, **kwargs):
         self.run_cmd_calls.append((cmd, kwargs))
         self.events.append(("run_cmd", cmd))
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        return subprocess.CompletedProcess(cmd, self.run_rc, stdout="", stderr="")
+
+    def _fake_log_tailnet_failure(self, name, detail):
+        self.log_failure_calls.append((name, detail))
 
     # -- helpers ----------------------------------------------------------
 
@@ -699,6 +707,8 @@ class TestResolvePhoneSerialGrantRevert(unittest.TestCase):
         self.assertIn("RUN_ANY_IN_BACKGROUND default", cmd[4])
         self.assertIn("whitelist -com.tailscale.ipn", cmd[4])
         self.assertEqual(10, kwargs.get("timeout"))
+        revert_failures = [c for c in self.log_failure_calls if "grant revert failed" in c[1]]
+        self.assertEqual([], revert_failures)
 
         def idx_of(pred):
             for i, e in enumerate(self.events):
@@ -723,6 +733,16 @@ class TestResolvePhoneSerialGrantRevert(unittest.TestCase):
         self.assertEqual(self.SER, resolved)
         self.assertEqual([self.SER], self.repair_calls)
         self.assertEqual([], self._revert_calls(self.run_cmd_calls))
+
+    def test_revert_rc1_logs_failure_and_returns_tailnet(self):
+        entry = {"serial": self.SER, "tailnet": self.TAILNET, "lan": ""}
+        self.adb_seq = {self.TAILNET: [False, True], self.SER: [True]}
+        self.run_rc = 1
+        resolved = M.resolve_phone_serial("phone818", entry)
+        self.assertEqual(self.TAILNET, resolved)
+        fails = [c for c in self.log_failure_calls
+                 if c == ("es-remote", f"grant revert failed rc=1: {self.TAILNET}")]
+        self.assertEqual(1, len(fails))
 
     def test_helper_builds_single_revert_shell_argv_timeout10(self):
         M._revert_tailscale_grants("SERX818")
