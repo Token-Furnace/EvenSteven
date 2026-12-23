@@ -141,6 +141,7 @@ class ScreeningPrecedenceTest {
         // ScreeningRules.decide returns before normalization, so a deny entry
         // for the (absent) number can never reject it...
         val cfg = enabled.copy(
+            actions = rejecting(),
             explicitDeny = setOf("+12045550199"),
             explicitAllow = setOf("+12045550199"),
         )
@@ -153,7 +154,7 @@ class ScreeningPrecedenceTest {
         for (number in listOf(null, "")) {
             assertEquals(
                 ScreeningOutcome.Allow,
-                coordinator(enabled.copy(explicitDeny = setOf("")))
+                coordinator(enabled.copy(actions = rejecting(), explicitDeny = setOf("")))
                     .onIncomingCall(call(number = number, presentation = CallerPresentation.WITHHELD))
             )
         }

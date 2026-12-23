@@ -43,7 +43,7 @@ class ScreeningCallResponseTest {
 
     @Test
     fun silentReject_blocksSilentlyButKeepsLog() {
-        val response = map(ScreeningOutcome.Reject(RejectReason.UNKNOWN))
+        val response = map(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN))
         assertEquals(ScreeningCallResponse.SILENT_REJECT, response)
         assertTrue(response.respond)
         assertTrue(response.disallowCall)
@@ -169,7 +169,7 @@ class ScreeningCallResponseTest {
             listOf(
                 map(ScreeningOutcome.Allow),
                 map(ScreeningOutcome.Reject(RejectReason.FOREIGN)),
-                map(ScreeningOutcome.Reject(RejectReason.WITHHELD)),
+                map(ScreeningOutcome.SilentReject(RejectReason.WITHHELD)),
                 map(ScreeningOutcome.NoResponse),
             ),
         )
@@ -190,7 +190,10 @@ class ScreeningCallResponseTest {
     fun blockingFlagsAreConsistent() {
         for (action in ScreeningCallResponse.entries) {
             if (action.rejectCall) assertTrue("action=$action", action.disallowCall)
-            if (action.silenceCall) assertTrue("action=$action", action.rejectCall)
+            // SILENCE is the one answer that keeps the call and mutes the ringer.
+            if (action.silenceCall && action != ScreeningCallResponse.SILENCE) {
+                assertTrue("action=$action", action.rejectCall)
+            }
             if (action.skipCallLog) assertTrue("action=$action", action.rejectCall)
             if (action.skipNotification) assertTrue("action=$action", action.rejectCall)
         }

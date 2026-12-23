@@ -125,9 +125,6 @@ class CallScreeningBoundaryContractTest {
     private fun assertRejectFlags(outcome: ScreeningOutcome?) =
         assertResponseFlags(outcome, ScreeningCallResponse.REJECT, true, true, true, true, false, true)
 
-    private fun assertSilentRejectFlags(outcome: ScreeningOutcome?) =
-        assertResponseFlags(outcome, ScreeningCallResponse.SILENT_REJECT, true, true, true, true, false, true)
-
     private val denyNumber = "+12045550199"
     private val enabled = ScreeningConfig(enabled = true)
     private val denyConfig = enabled.copy(explicitDeny = setOf(denyNumber))
@@ -332,7 +329,7 @@ class CallScreeningBoundaryContractTest {
         ).onIncomingCall(incoming())
 
         assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), outcome)
-        assertSilentRejectFlags(outcome)
+        assertRejectFlags(outcome)
     }
 
     // ---- Samsung S20/S25 roleAvailable=false quirk (#35/#455) ----
@@ -364,7 +361,7 @@ class CallScreeningBoundaryContractTest {
         ).onIncomingCall(incoming())
 
         assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), outcome)
-        assertSilentRejectFlags(outcome)
+        assertRejectFlags(outcome)
     }
 
     @Test
@@ -611,7 +608,7 @@ class CallScreeningBoundaryContractTest {
     fun withheld_without_opt_in_allows_despite_deny_number() {
         val outcome = boundaryCoordinator(
             snaps = listOf(snap(), snap()),
-            config = denyConfig,
+            config = denyConfig.copy(actions = rejecting()),
             times = listOf(0L, 0L),
         ).onIncomingCall(incoming(presentation = CallerPresentation.WITHHELD))
 
@@ -629,7 +626,7 @@ class CallScreeningBoundaryContractTest {
         ).onIncomingCall(incoming(presentation = CallerPresentation.WITHHELD))
 
         assertEquals(ScreeningOutcome.Reject(RejectReason.WITHHELD), outcome)
-        assertSilentRejectFlags(outcome)
+        assertRejectFlags(outcome)
     }
 
     // ---- foreign prefix / saved contact / normalization ----

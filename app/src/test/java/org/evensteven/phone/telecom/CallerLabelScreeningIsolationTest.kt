@@ -360,7 +360,7 @@ class CallerLabelScreeningIsolationTest {
                 ScreeningDecision.AllowRing,
                 ScreeningRules.decide(
                     call,
-                    ScreeningConfig(enabled = true, explicitDeny = setOf("")),
+                    ScreeningConfig(enabled = true, actions = rejecting(), explicitDeny = setOf("")),
                 ),
             )
             assertEquals(

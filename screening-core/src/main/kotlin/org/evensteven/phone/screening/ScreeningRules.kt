@@ -215,7 +215,8 @@ object ScreeningRules {
     fun match(call: IncomingCall, config: ScreeningConfig): CallMatch {
         // Before every other rule, the block list included: a missed callback
         // from the emergency centre is worse than any unwanted call.
-        if (config.enabled && call.afterEmergencyCall) return CallMatch.None
+        // Also with screening off, when only the block list applies.
+        if (call.afterEmergencyCall) return CallMatch.None
 
         if (call.presentation == CallerPresentation.WITHHELD) {
             return if (config.enabled) CallMatch.Rules(listOf(CallRule.HIDDEN)) else CallMatch.None

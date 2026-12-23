@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CountryAndScamRuleTest {
-    private val northOnly = ScreeningConfig(enabled = true, allowedCountries = setOf("CA", "US"))
+    private val northOnly = ScreeningConfig(enabled = true, allowedCountries = setOf("CA", "US"), actions = rejecting())
     private val scamOnly = ScreeningConfig(enabled = true, actions = rejecting(CallRule.SCAM_CODE))
     private val ring = ScreeningDecision.AllowRing
     private val foreign = ScreeningDecision.Reject(RejectReason.FOREIGN)
@@ -20,7 +20,11 @@ class CountryAndScamRuleTest {
 
     @Test fun `nothing is blocked by default`() {
         assertEquals(ring, decide("+18765550100", ScreeningConfig()))
-        assertEquals(ring, decide("+18765550100", ScreeningConfig(enabled = true)))
+        // Switched on without a choice, a match rings with a warning.
+        assertEquals(
+            ScreeningDecision.Apply(CallAction.WARN, RejectReason.SCAM_CODE),
+            decide("+18765550100", ScreeningConfig(enabled = true)),
+        )
     }
 
     @Test fun `only ticked countries ring`() {
