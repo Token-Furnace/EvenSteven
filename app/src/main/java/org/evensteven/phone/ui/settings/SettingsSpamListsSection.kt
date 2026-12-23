@@ -415,6 +415,7 @@ private fun refusalText(refusal: SpamListRefusal) = when (refusal) {
 
 private fun addErrorText(error: SpamListError) = when (error) {
     SpamListError.NOT_A_LIST -> R.string.spam_list_zero_valid
+    SpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_unsupported_countries
     else -> errorText(error)
 }
 
@@ -424,6 +425,7 @@ private fun errorText(error: SpamListError) = when (error) {
     SpamListError.NOT_A_LIST, SpamListError.INCOMPLETE -> R.string.spam_list_error_unreadable
     SpamListError.SHRANK -> R.string.spam_list_error_shrank
     SpamListError.GREW -> R.string.spam_list_error_grew
+    SpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_error_unsupported
 }
 
 @Composable

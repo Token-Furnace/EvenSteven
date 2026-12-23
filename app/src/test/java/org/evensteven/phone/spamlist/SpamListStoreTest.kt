@@ -1,6 +1,11 @@
 package org.evensteven.phone.spamlist
 
 import java.io.IOException
+import org.evensteven.phone.data.backup.BackupException
+import org.evensteven.phone.data.backup.BackupFailure
+import org.evensteven.phone.data.backup.SpamRestoreResult
+import org.evensteven.phone.data.backup.spamListsPart
+import org.evensteven.phone.data.backup.spamRestoreResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -265,6 +270,157 @@ class SpamListStoreTest {
         undo()
         assertEquals(2, open().lists.value.size)
         assertEquals(true, open().find(number, null)?.block)
+    }
+
+    @Test fun restoreSummaryCountsListsAndSaysWhenAPlainFileAddedThemUnblocked() {
+        val store = twoLists()
+        val full = store.exportBackup(includePrivate = true)
+        val plain = store.exportBackup(includePrivate = false)
+
+        val protectedPhone = elsewhere()
+        protectedPhone.restoreBackup(full, withPrivate = true)
+        assertEquals(
+            SpamRestoreResult(lists = 2, blocking = 1, addedWithoutBlocking = false),
+            spamRestoreResult(emptySet(), protectedPhone.lists.value, withPrivate = true),
+        )
+        val plainPhone = elsewhere()
+        plainPhone.restoreBackup(plain, withPrivate = false)
+        assertEquals(listOf(false), plainPhone.lists.value.map { it.block })
+        assertEquals(
+            SpamRestoreResult(lists = 1, blocking = 0, addedWithoutBlocking = true),
+            spamRestoreResult(emptySet(), plainPhone.lists.value, withPrivate = false),
+        )
+        assertNull(spamRestoreResult(emptySet(), emptyList(), withPrivate = false))
+    }
+
+    @Test fun plainRestoreStillSetsTheChoiceOfAListThisPhoneHas() {
+        val store = twoLists()
+        val backup = store.exportBackup(includePrivate = false)
+        store.lists.value.forEach { store.setBlock(it.id, false) }
+        store.restoreBackup(backup, withPrivate = false)
+        assertEquals(true, store.lists.value.first { it.offer.url == suggested.url }.block)
+        assertEquals(
+            SpamRestoreResult(lists = 2, blocking = 1, addedWithoutBlocking = false),
+            spamRestoreResult(store.lists.value.map { it.offer.url }.toSet(), store.lists.value, withPrivate = false),
+        )
+    }
+
+    @Test fun aListThatFailedOnSizeOrFormatIsNotFetchedAtEveryStart() {
+        val id = open().run { add(offer)!!.id }
+        val failures = mapOf<SpamListError, () -> SpamListResponse>(
+            SpamListError.TOO_LARGE to { throw TooLargeException() },
+            SpamListError.NOT_A_LIST to { ok("<html>sign in</html>") },
+            SpamListError.UNSUPPORTED_COUNTRY to { ok("+442079460958\n") },
+        )
+        for ((error, response) in failures) {
+            answer = response
+            open().refresh(id)
+            assertEquals(error, open().lists.value.single().error)
+            asked = null
+            open().refreshMissing()
+            assertNull("$error", asked)
+        }
+        // A network failure may be gone at the next start, and the daily job retries all of them.
+        answer = { throw IOException() }
+        open().refresh(id)
+        asked = null
+        open().refreshMissing()
+        assertEquals(id, asked?.id)
+        answer = { throw TooLargeException() }
+        open().refresh(id)
+        asked = null
+        open().refreshAll()
+        assertEquals(id, asked?.id)
+    }
+
+    /** The index as written before spans were recorded. */
+    private fun dropSpans() {
+        val index = folder.root.resolve("lists.json")
+        val saved = org.json.JSONArray(index.readText())
+        for (i in 0 until saved.length()) saved.getJSONObject(i).remove("coveredCount")
+        index.writeText(saved.toString())
+    }
+
+    @Test fun oldIndexWithALostCopyComparesRowsWithRows() {
+        answer = { ok("+57300*\n+57301*\n") }
+        val id = (open().beginAdd(offer) as AddOutcome.Installed).list.id
+        dropSpans()
+        folder.root.resolve("$id.txt").delete()
+        val reopened = open()
+        reopened.refreshMissing()
+        assertNull(reopened.lists.value.single().error)
+        assertTrue(reopened.lists.value.single().hasCopy)
+        assertEquals(20_000_000L, reopened.lists.value.single().coveredCount)
+    }
+
+    @Test fun oldIndexWithALostCopyStillGuardsTheRowCount() {
+        val id = (open().beginAdd(offer) as AddOutcome.Installed).list.id
+        dropSpans()
+        folder.root.resolve("$id.txt").delete()
+        answer = { ok((200..1204).joinToString("\n") { "+1202555%04d".format(it) }) }
+        val reopened = open()
+        reopened.refreshMissing()
+        assertEquals(SpamListError.GREW, reopened.lists.value.single().error)
+    }
+
+    @Test fun oldIndexWithItsCopyTakesTheSpanFromTheCopy() {
+        answer = { ok("+57300*\n") }
+        open().beginAdd(offer)
+        dropSpans()
+        assertEquals(10_000_000L, open().lists.value.single().coveredCount)
+    }
+
+    private fun part(spamLists: Any?) = org.json.JSONObject().apply { if (spamLists != null) put("spamLists", spamLists) }
+
+    @Test fun damagedSpamListPartOfABackupIsRefused() {
+        val store = open()
+        assertNull(spamListsPart(part(null), store::canRestoreBackup))
+        val damaged = listOf<Any>(
+            "lists", 3, org.json.JSONObject(), org.json.JSONArray("[1]"), org.json.JSONArray("[null]"),
+            org.json.JSONArray("[{}]"), org.json.JSONArray("[{\"url\":5}]"),
+        )
+        for (bad in damaged) {
+            val thrown = runCatching { spamListsPart(part(bad), store::canRestoreBackup) }.exceptionOrNull()
+            assertEquals("$bad", BackupFailure.DAMAGED, (thrown as? BackupException)?.failure)
+        }
+    }
+
+    @Test fun addressesThatAreNotHttpsAndOddFieldsInABackupDoNoHarm() {
+        val store = open()
+        val odd = org.json.JSONArray(
+            "[{\"url\":\"http://example.org/a\",\"block\":true},{\"url\":\"hello\"}," +
+                "{\"url\":\"https://example.org/a\",\"block\":\"yes\",\"count\":\"many\"}]",
+        )
+        assertTrue(spamListsPart(part(odd), store::canRestoreBackup) != null)
+        assertTrue(store.restoreBackup(odd, withPrivate = true))
+        val list = open().lists.value.single()
+        assertEquals("https://example.org/a", list.offer.url)
+        assertEquals(false, list.block)
+        assertEquals(0, list.count)
+    }
+
+    @Test(timeout = 10_000) fun aCallWaitsOnlySoLongForTheListsAndThenMatchesNothing() {
+        open().beginAdd(offer)
+        val starting = SpamListStore(folder.root, { answer() }, { 1_000L })
+        assertEquals(false, starting.awaitLoaded(50))
+        assertNull(starting.find(number, null))
+        starting.load()
+        assertTrue(starting.awaitLoaded(0))
+        assertEquals("Mine", starting.find(number, null)?.listName)
+    }
+
+    @Test fun aBrokenIndexDoesNotKeepCallsWaiting() {
+        folder.root.resolve("lists.json").writeText("broken")
+        assertTrue(open().awaitLoaded(0))
+    }
+
+    @Test fun sipRingsWhenTheListsAreNotReadInTime() {
+        val source = listOf("", "app/").map { java.io.File("${it}src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt") }
+            .first { it.exists() }.readText()
+        // The result of the wait is not used: a time-out goes on to the rules and never refuses a call by itself.
+        assertTrue(Regex("""\n\s*if \(config\.enabled\) EvenStevenApp\.instance\.spamLists\.awaitLoaded\(SIP_LIST_WAIT_MS\)\n""")
+            .containsMatchIn(source))
+        assertTrue(source.contains("SIP_LIST_WAIT_MS = 500L"))
     }
 
     @Test fun addressesAreCheckedAndGitHubPagesBecomeFiles() {

@@ -1,7 +1,7 @@
 package org.evensteven.phone.screening
 
 /** Why a downloaded file was not accepted as a number list. */
-enum class SpamListProblem { WEB_PAGE, NO_NUMBERS, MOSTLY_UNREADABLE, TOO_MANY, INCOMPLETE }
+enum class SpamListProblem { WEB_PAGE, NO_NUMBERS, MOSTLY_UNREADABLE, TOO_MANY, INCOMPLETE, UNSUPPORTED_COUNTRY }
 
 sealed interface SpamListParse {
     data class Ok(val list: SpamList) : SpamListParse
@@ -143,9 +143,11 @@ object SpamListParser {
         var rejected = 0
         var duplicates = 0
         var rows = 0
+        var unsupported = 0
         for (raw in if (json) jsonValues(body) else lineValues(body)) {
             rows++
             val entry = validatedEntry(raw, declaredScopeIso, homeCountryCode)
+            if (entry == null && isFromUnsupportedCountry(raw)) unsupported++
             when {
                 entry == null -> rejected++
                 !entries.add(entry) -> duplicates++
@@ -158,11 +160,25 @@ object SpamListParser {
             // user's explicit install-valid-only choice decides — the legacy
             // mostly-unreadable share guard lives only in [parse].
             entries.isEmpty() -> SpamListValidation.Failed(
-                if (rejected > rows * MAX_BAD_SHARE) SpamListProblem.MOSTLY_UNREADABLE
-                else SpamListProblem.NO_NUMBERS
+                when {
+                    rows > 0 && unsupported == rows -> SpamListProblem.UNSUPPORTED_COUNTRY
+                    rejected > rows * MAX_BAD_SHARE -> SpamListProblem.MOSTLY_UNREADABLE
+                    else -> SpamListProblem.NO_NUMBERS
+                }
             )
             else -> SpamListValidation.Accepted(SpamList.of(entries), entries.size, rejected, duplicates)
         }
+    }
+
+    /** A number or range written with its country code, of a country no rows can be validated for. */
+    private fun isFromUnsupportedCountry(raw: String): Boolean {
+        val value = raw.trim()
+        if (!PHONE_CHARACTERS.matches(value)) return false
+        val all = value.filter { it in '0'..'9' }
+        if (!value.startsWith("+") && !all.startsWith("00")) return false
+        val digits = if (value.startsWith("+")) all else all.removePrefix("00")
+        val iso = CallerCountry.countryForInternationalDigits(digits) ?: return false
+        return iso !in CallerCountry.VALIDATED_COUNTRIES
     }
 
     private fun validatedEntry(raw: String, declaredScopeIso: Set<String>, homeCountryCode: String?): String? {

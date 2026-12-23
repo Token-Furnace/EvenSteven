@@ -23,7 +23,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Why the last refresh kept the older copy. The name is stored. */
-internal enum class SpamListError { NETWORK, SERVER, TOO_LARGE, NOT_A_LIST, INCOMPLETE, SHRANK, GREW }
+internal enum class SpamListError { NETWORK, SERVER, TOO_LARGE, NOT_A_LIST, INCOMPLETE, SHRANK, GREW, UNSUPPORTED_COUNTRY }
+
+/** Size and format errors: the same download would fail the same way at every app start. */
+private val FAILS_AGAIN = setOf(
+    SpamListError.TOO_LARGE, SpamListError.NOT_A_LIST, SpamListError.SHRANK, SpamListError.GREW,
+    SpamListError.UNSUPPORTED_COUNTRY,
+)
 
 internal data class SubscribedSpamList(
     val id: String,
@@ -39,7 +45,7 @@ internal data class SubscribedSpamList(
     val scopeCountries: Set<String> = emptySet(),
     /** Rows the last installed snapshot left out as unreadable. */
     val skipped: Int = 0,
-    /** Numbers the last installed snapshot matches ([SpamList.coveredCount]); over [count] when it holds ranges. */
+    /** Numbers the last installed snapshot matches ([SpamList.coveredCount]); over [count] when it holds ranges, 0 if unknown. */
     val coveredCount: Long = 0,
     /** False while this phone has no readable copy, so no caller is matched. Not stored. */
     val hasCopy: Boolean = true,
@@ -134,8 +140,11 @@ internal class SpamListStore(
         }
     }
 
-    /** Downloads the lists that have no copy here: lost from disk, or just restored from a backup. */
-    fun refreshMissing() = _lists.value.filterNot { it.hasCopy }.forEach { refresh(it.id) }
+    /**
+     * Downloads the lists that have no copy here: lost from disk, or just restored from a backup.
+     * A list whose last download failed on size or format is left to the daily job.
+     */
+    fun refreshMissing() = _lists.value.filterNot { it.hasCopy || it.error in FAILS_AGAIN }.forEach { refresh(it.id) }
 
     /**
      * For the settings backup: which lists and what the user chose, never the numbers.
@@ -174,7 +183,8 @@ internal class SpamListStore(
     /**
      * Makes the lists match a backup; [refreshMissing] then downloads the new ones. A file
      * without a passphrase carries no typed addresses and is not authenticated: with
-     * [withPrivate] false such entries are ignored and this phone's own typed lists stay.
+     * [withPrivate] false such entries are ignored, this phone's own typed lists stay and
+     * a list that is new to this phone does not block.
      * False when nothing could be written.
      */
     @Synchronized
@@ -192,7 +202,7 @@ internal class SpamListStore(
             val accepted = o.optLong("termsAcceptedMs")
             before.firstOrNull { it.offer.url == offer.url }?.copy(block = block, termsAcceptedMs = accepted)
                 ?: SubscribedSpamList(
-                    UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted, block = block,
+                    UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted, block = block && withPrivate,
                     count = o.optInt("count"), coveredCount = o.optLong("coveredCount"),
                     scopeCountries = offer.scopeCountries, hasCopy = false,
                 )
@@ -418,11 +428,13 @@ internal class SpamListStore(
     /**
      * True when [fresh] matches over twice as many numbers AND over [GREW_MIN_MORE] more.
      * The old span is stored, so a lost copy does not hide the jump; nothing was
-     * installed yet when it is 0.
+     * installed yet when it is 0. A lost copy of a list saved before spans were recorded has
+     * only its row count, so rows are compared with rows.
      */
     private fun grew(old: SubscribedSpamList, fresh: SpamList): Boolean {
-        val before = old.coveredCount
-        val after = fresh.coveredCount
+        val spanKnown = old.coveredCount > 0
+        val before = if (spanKnown) old.coveredCount else old.count.toLong()
+        val after = if (spanKnown) fresh.coveredCount else fresh.size.toLong()
         return before > 0 && after > before * 2 && after - before > GREW_MIN_MORE
     }
 
@@ -447,6 +459,7 @@ internal class SpamListStore(
         when (problem) {
             SpamListProblem.INCOMPLETE -> SpamListError.INCOMPLETE
             SpamListProblem.TOO_MANY -> SpamListError.TOO_LARGE
+            SpamListProblem.UNSUPPORTED_COUNTRY -> SpamListError.UNSUPPORTED_COUNTRY
             else -> SpamListError.NOT_A_LIST
         }
 
@@ -523,8 +536,8 @@ internal class SpamListStore(
             scopeCountries = text("scopeCountries")?.split(',')?.filter { it.isNotEmpty() }?.toSet()
                 ?: catalogScope(o.getString("url")),
             skipped = if (o.has("skipped")) o.getInt("skipped") else 0,
-            // An older index has only the row count.
-            coveredCount = o.optLong("coveredCount", o.getInt("count").toLong()),
+            // An older index has only the row count; the span stays unknown until a copy is read.
+            coveredCount = o.optLong("coveredCount"),
         )
     }
 

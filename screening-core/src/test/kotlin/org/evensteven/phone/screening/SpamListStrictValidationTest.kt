@@ -189,4 +189,17 @@ class SpamListStrictValidationTest {
         assertEquals(1, ranges.validCount)
         assertEquals(4, ranges.rejectedCount)
     }
+
+    @Test fun aListOfOnlyUnsupportedCountriesSaysSo() {
+        fun problem(text: String, scope: Set<String> = emptySet()) =
+            (SpamListParser.parseValidated(text, scope, "1") as SpamListValidation.Failed).problem
+        val british = "+442079460958\n0049 30 901820\n+33*\n+4420794*\n+52 55 5555 5555\n"
+        assertEquals(SpamListProblem.UNSUPPORTED_COUNTRY, problem(british))
+        assertEquals(SpamListProblem.UNSUPPORTED_COUNTRY, problem("+18765551234\n", setOf("US", "CA")))
+        // Anything else among the rows: the list is simply unusable.
+        assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("+442079460958\nhello\n"))
+        assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("442079460958\n"))
+        // A supported country outside the list's own scope is not "unsupported".
+        assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("+12025550143\n", setOf("CO")))
+    }
 }

@@ -535,6 +535,7 @@
     <string name="spam_list_error_unreadable">پروندهٔ بارگیری‌شده فهرست شمارهٔ خوانایی نبود. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>
     <string name="spam_list_error_shrank">اندازهٔ فهرست جدید کمتر از نصف است، بنابراین نسخهٔ قبلی همچنان استفاده می‌شود. برای پذیرفتن آن روی «اکنون به‌روزرسانی شود» بزنید.</string>
     <string name="spam_list_error_grew">فهرست جدید بسیار بزرگ‌تر از فهرست قبلی است، بنابراین نسخهٔ قبلی همچنان استفاده می‌شود. برای پذیرفتن آن روی «اکنون به‌روزرسانی شود» بزنید.</string>
+    <string name="spam_list_error_unsupported">فهرست جدید شماره‌ای از کشورهای پشتیبانی‌شده (US, CA, CL, CO, PY) ندارد. نسخهٔ قبلی، اگر باشد، همچنان استفاده می‌شود.</string>
     <string name="screening_reason_spam_list">مسدود شد: در فهرست هرزتماس</string>
     <string name="spam_warning">احتمال هرزتماس: در فهرست %1$s</string>
     <string name="spam_list_duplicate">این فهرست قبلاً اضافه شده است.</string>
@@ -679,6 +680,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: تنظیمات و ورود بازیابی شد</string>
     <string name="restore_done_tailscale_settings">Tailscale: تنظیمات بازیابی شد. ممکن است لازم باشد دوباره وارد شوید.</string>
     <string name="restore_done_prefs">ترجیحات بازیابی شد: %1$d</string>
+    <string name="restore_done_spam_lists">فهرست‌های هرزتماس: %1$d، دارای مسدودسازی: %2$d</string>
+    <string name="restore_done_spam_unblocked">فهرست‌هایی که برای این گوشی تازه‌اند فقط هشدار می‌دهند. مسدودسازی آن‌ها را در فهرست‌های شمارهٔ مزاحم روشن کنید.</string>
     <string name="restore_done_no_passwords">این پشتیبان گذرواژه ندارد. آنها را دوباره برای هر خط وارد کنید.</string>
     <string name="restore_offer_title">از پشتیبان بازیابی شود؟</string>
     <string name="restore_offer_body">اگر از تنظیمات خود پشتیبان گرفته‌اید، اکنون می‌توانید خطوط تلفن و ترجیحات خود را برگردانید.</string>
@@ -763,5 +766,6 @@
     <string name="spam_list_install_valid">فقط شماره‌های معتبر را نصب کنید</string>
     <string name="spam_list_dont_install">نصب نکنید</string>
     <string name="spam_list_zero_valid">در این فهرست هیچ شماره معتبری یافت نشد، بنابراین چیزی نصب نشد.</string>
+    <string name="spam_list_unsupported_countries">در این فهرست شماره‌ای از کشورهای پشتیبانی‌شده یافت نشد، بنابراین چیزی نصب نشد. فقط شماره‌های US, CA, CL, CO, PY پشتیبانی می‌شوند.</string>
     <string name="spam_list_back">بازگشت</string>
 </resources>

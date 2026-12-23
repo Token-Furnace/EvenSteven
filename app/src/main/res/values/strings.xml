@@ -563,6 +563,7 @@
     <string name="spam_list_install_valid">Install valid numbers only</string>
     <string name="spam_list_dont_install">Don’t install</string>
     <string name="spam_list_zero_valid">No valid numbers were found in this list, so nothing was installed.</string>
+    <string name="spam_list_unsupported_countries">No numbers from a supported country were found in this list, so nothing was installed. Only US, CA, CL, CO, PY numbers are supported.</string>
     <string name="spam_list_accepted">Terms accepted %1$s</string>
     <string name="spam_list_ranges">Includes number ranges: matches up to %1$s phone numbers</string>
     <string name="spam_list_not_downloaded">Not downloaded yet, so no caller is matched. Tap Update now</string>
@@ -573,6 +574,7 @@
     <string name="spam_list_error_unreadable">The download was not a readable number list. Any earlier copy is still used.</string>
     <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Update now to accept it.</string>
     <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Update now to accept it.</string>
+    <string name="spam_list_error_unsupported">The new list has no numbers from a supported country (US, CA, CL, CO, PY). Any earlier copy is still used.</string>
     <string name="screening_reason_spam_list">Blocked: on a spam list</string>
     <string name="spam_warning">Possible spam: on the list %1$s</string>
     <string name="spam_list_duplicate">This list is already added.</string>
@@ -711,6 +713,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: settings and sign-in restored</string>
     <string name="restore_done_tailscale_settings">Tailscale: settings restored. You may need to sign in again.</string>
     <string name="restore_done_prefs">Preferences restored: %1$d</string>
+    <string name="restore_done_spam_lists">Spam lists: %1$d, blocking: %2$d</string>
+    <string name="restore_done_spam_unblocked">Lists new to this phone only warn. Turn on blocking for them under Spam number lists.</string>
     <string name="restore_done_no_passwords">This backup has no passwords. Enter them again on each line.</string>
     <string name="restore_offer_title">Restore from a backup?</string>
     <string name="restore_offer_body">If you saved a backup of your settings, you can bring your phone lines and preferences back now.</string>

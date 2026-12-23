@@ -529,6 +529,7 @@
     <string name="spam_list_error_unreadable">下載內容並非可讀取的號碼清單。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
     <string name="spam_list_error_grew">新清單比原來大得多，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
+    <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（US, CA, CL, CO, PY）的號碼。如有先前的副本，仍繼續使用。</string>
     <string name="screening_reason_spam_list">已封鎖：在騷擾號碼清單中</string>
     <string name="spam_warning">疑似騷擾來電：在清單 %1$s 中</string>
     <string name="spam_list_duplicate">此清單已新增。</string>
@@ -671,6 +672,8 @@
     <string name="restore_done_tailscale_signin">Tailscale：設定和登入已還原</string>
     <string name="restore_done_tailscale_settings">Tailscale：設定已還原。你可能需要重新登入。</string>
     <string name="restore_done_prefs">偏好設定已還原：%1$d</string>
+    <string name="restore_done_spam_lists">騷擾號碼清單：%1$d，其中封鎖：%2$d</string>
+    <string name="restore_done_spam_unblocked">本機新增的清單只會發出警告。可在騷擾號碼清單中開啟封鎖。</string>
     <string name="restore_done_no_passwords">此備份沒有密碼。請在每條線路上重新輸入。</string>
     <string name="restore_offer_title">要從備份還原嗎？</string>
     <string name="restore_offer_body">如果你已儲存設定的備份，現在可以還原電話線路和偏好設定。</string>
@@ -755,5 +758,6 @@
     <string name="spam_list_install_valid">僅安裝有效號碼</string>
     <string name="spam_list_dont_install">不安裝</string>
     <string name="spam_list_zero_valid">此清單中找不到有效號碼，因此未安裝任何內容。</string>
+    <string name="spam_list_unsupported_countries">此清單中找不到受支援國家/地區的號碼，因此未安裝任何內容。僅支援 US, CA, CL, CO, PY 的號碼。</string>
     <string name="spam_list_back">返回</string>
 </resources>

@@ -30,7 +30,7 @@
     },
     {
       "area": "notifications-onboarding-screening",
-      "entries": 105
+      "entries": 109
     },
     {
       "area": "settings-accounts-network",
@@ -38,14 +38,14 @@
     },
     {
       "area": "settings-main",
-      "entries": 233
+      "entries": 236
     },
     {
       "area": "settings-ring",
       "entries": 8
     }
   ],
-  "entryCount": 805,
+  "entryCount": 812,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -3921,6 +3921,38 @@
       "area": "notifications-onboarding-screening"
     },
     {
+      "id": "spam_list_error_unsupported_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_error_unsupported",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "an update has numbers of unsupported countries only"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:428",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:428",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "an update has numbers of unsupported countries only",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:428",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:428",
+      "area": "notifications-onboarding-screening"
+    },
+    {
       "id": "spam_list_freshness_text",
       "parent": "SpamListsSection",
       "kind": "text",
@@ -4113,6 +4145,38 @@
       "area": "notifications-onboarding-screening"
     },
     {
+      "id": "spam_list_not_downloaded_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_not_downloaded",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "the phone has no readable copy of the list"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:380",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:380",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "the phone has no readable copy of the list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:380",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:380",
+      "area": "notifications-onboarding-screening"
+    },
+    {
       "id": "spam_list_publisher",
       "parent": "SpamListsSection",
       "kind": "text",
@@ -4142,6 +4206,38 @@
       "conditions": "screening on",
       "sourceRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "stringRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "area": "notifications-onboarding-screening"
+    },
+    {
+      "id": "spam_list_ranges_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_ranges",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "the list matches more numbers than it has rows"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:390",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:390",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "the list matches more numbers than it has rows",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:390",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:390",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -4238,6 +4334,38 @@
       "conditions": "list card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:341",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:355",
+      "area": "notifications-onboarding-screening"
+    },
+    {
+      "id": "spam_list_unsupported_countries_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_unsupported_countries",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "a new list has numbers of unsupported countries only"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:418",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:418",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "a new list has numbers of unsupported countries only",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:418",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:418",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -16741,9 +16869,9 @@
         "close result dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:495",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:506",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:495",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:506",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -16751,7 +16879,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:495",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:506",
       "area": "settings-main"
     },
     {
@@ -16772,9 +16900,9 @@
         "display only"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:495",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:506",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:495",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:506",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -16782,7 +16910,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:495",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:506",
       "area": "settings-main"
     },
     {
@@ -16845,6 +16973,37 @@
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:240",
+      "area": "settings-main"
+    },
+    {
+      "id": "settings_backup_text_backup_plain_no_typed_lists",
+      "parent": "settings_backup_message_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.backup_plain_no_typed_lists",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #783 settings backup and restore"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:243",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:243",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:243",
       "area": "settings-main"
     },
     {
@@ -17093,6 +17252,68 @@
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:293",
+      "area": "settings-main"
+    },
+    {
+      "id": "settings_backup_text_restore_done_spam_lists",
+      "parent": "settings_backup_message_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.restore_done_spam_lists",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #783 settings backup and restore"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:298",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:298",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:298",
+      "area": "settings-main"
+    },
+    {
+      "id": "settings_backup_text_restore_done_spam_unblocked",
+      "parent": "settings_backup_message_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.restore_done_spam_unblocked",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #783 settings backup and restore"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:299",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:299",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:299",
       "area": "settings-main"
     },
     {
@@ -17361,9 +17582,9 @@
         "cancel backup"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:429",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:440",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:429",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:440",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -17371,7 +17592,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:429",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:440",
       "area": "settings-main"
     },
     {
@@ -17462,9 +17683,9 @@
         "choose location and save encrypted backup"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:425",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:436",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:425",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:436",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -17472,7 +17693,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:425",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:436",
       "area": "settings-main"
     },
     {
@@ -17493,9 +17714,9 @@
         "display only"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:429",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:440",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:429",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:440",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -17503,7 +17724,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:429",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:440",
       "area": "settings-main"
     },
     {
@@ -17679,9 +17900,9 @@
         "display only"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:426",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:437",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:426",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:437",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -17689,7 +17910,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:426",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:437",
       "area": "settings-main"
     },
     {
@@ -17894,9 +18115,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:491",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:502",
       "dataSource": "MessageDialog title lines onDone tag RESULT",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:491",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:502",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -17904,7 +18125,7 @@
         "parityNote": "unmapped"
       },
       "conditions": "Result/error messages tag backup_result.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:491",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:502",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:161,532-571",
       "area": "settings-main"
     },
@@ -18140,9 +18361,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:468",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:479",
       "dataSource": "WorkingDialog LinearProgressIndicator",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:468",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:479",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -18150,7 +18371,7 @@
         "parityNote": "unmapped"
       },
       "conditions": "Shown while backup/restore works.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:468",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:479",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:161,532-571",
       "area": "settings-main"
     },
@@ -18170,9 +18391,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:478",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:489",
       "dataSource": "RestoreConfirmDialog title body onCancel onConfirm",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:478",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:489",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -18180,7 +18401,7 @@
         "parityNote": "unmapped"
       },
       "conditions": "Confirm before lines replaced / shared Tailscale identity.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:478",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:489",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:161,532-571",
       "area": "settings-main"
     },
@@ -18201,9 +18422,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:436",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:447",
       "dataSource": "RestorePassphraseDialog wrong flag",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:436",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:447",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -18211,7 +18432,7 @@
         "parityNote": "unmapped"
       },
       "conditions": "Restore flow passphrase entry.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:436",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:447",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:161,532-571",
       "area": "settings-main"
     },
@@ -20277,9 +20498,9 @@
         "display only"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:481",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:492",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:481",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:492",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20287,7 +20508,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:481",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:492",
       "area": "settings-main"
     },
     {
@@ -20308,9 +20529,9 @@
         "display only"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:480",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:491",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:480",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:491",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20318,7 +20539,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:480",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:491",
       "area": "settings-main"
     },
     {
@@ -20370,9 +20591,9 @@
         "cancel restore"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:485",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:496",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:485",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:496",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20380,7 +20601,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:485",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:496",
       "area": "settings-main"
     },
     {
@@ -20401,9 +20622,9 @@
         "confirm the restore: take over the Tailscale sign-in, or replace the lines on this phone"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:483",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:494",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:483",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:494",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20411,7 +20632,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:483",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:494",
       "area": "settings-main"
     },
     {
@@ -20618,9 +20839,9 @@
         "display only"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:459",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:470",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:459",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:470",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20628,7 +20849,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:459",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:470",
       "area": "settings-main"
     },
     {
@@ -20649,9 +20870,9 @@
         "display only"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:438",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:449",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:438",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:449",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20659,7 +20880,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:438",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:449",
       "area": "settings-main"
     },
     {
@@ -20680,9 +20901,9 @@
         "display only"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:441",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:452",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:441",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:452",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20690,7 +20911,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:441",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:452",
       "area": "settings-main"
     },
     {
@@ -20711,9 +20932,9 @@
         "cancel restore"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:462",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:473",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:462",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:473",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20721,7 +20942,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:462",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:473",
       "area": "settings-main"
     },
     {
@@ -20742,9 +20963,9 @@
         "decrypt and restore"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:458",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:469",
       "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:458",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:469",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20752,7 +20973,7 @@
         "parityNote": "n/a"
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:458",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:469",
       "area": "settings-main"
     },
     {
@@ -20777,9 +20998,9 @@
         "clear"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:442",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:453",
       "dataSource": "restore passphrase",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:442",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:453",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20787,7 +21008,7 @@
         "parityNote": "n/a"
       },
       "conditions": "OutlinedTextField testTag BackupTags.RESTORE_PASSPHRASE const-tagged.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:442",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:453",
       "area": "settings-main"
     },
     {

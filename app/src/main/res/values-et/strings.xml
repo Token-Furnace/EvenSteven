@@ -535,6 +535,7 @@
     <string name="spam_list_error_unreadable">Allalaaditu ei olnud loetav numbriloend. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_shrank">Uus loend on vähem kui poole väiksema mahuga, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
     <string name="spam_list_error_grew">Uus loend on palju suurem kui varasem, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
+    <string name="spam_list_error_unsupported">Uues loendis pole toetatud riigi (US, CA, CL, CO, PY) numbreid. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="screening_reason_spam_list">Blokeeritud: rämpskõnede loendis</string>
     <string name="spam_warning">Võimalik rämpskõne: loendis %1$s</string>
     <string name="spam_list_duplicate">See loend on juba lisatud.</string>
@@ -679,6 +680,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: seaded ja sisselogimine taastatud</string>
     <string name="restore_done_tailscale_settings">Tailscale: seaded taastatud. Võib-olla pead uuesti sisse logima.</string>
     <string name="restore_done_prefs">Eelistused taastatud: %1$d</string>
+    <string name="restore_done_spam_lists">Rämpsloendid: %1$d, blokeerivaid: %2$d</string>
+    <string name="restore_done_spam_unblocked">Selles telefonis uued loendid ainult hoiatavad. Lülita nende blokeerimine sisse rämpsnumbrite loendite all.</string>
     <string name="restore_done_no_passwords">Selles varukoopias pole paroole. Sisesta need uuesti igal liinil.</string>
     <string name="restore_offer_title">Taasta varukoopiast?</string>
     <string name="restore_offer_body">Kui salvestasid seadetest varukoopia, saad oma telefoniliinid ja eelistused kohe tagasi tuua.</string>
@@ -763,5 +766,6 @@
     <string name="spam_list_install_valid">Paigalda ainult kehtivad numbrid</string>
     <string name="spam_list_dont_install">Ära paigalda</string>
     <string name="spam_list_zero_valid">Sellest loendist ei leitud ühtegi kehtivat numbrit, seega ei paigaldatud midagi.</string>
+    <string name="spam_list_unsupported_countries">Sellest loendist ei leitud toetatud riigi numbreid, seega ei paigaldatud midagi. Toetatud on ainult US, CA, CL, CO, PY numbrid.</string>
     <string name="spam_list_back">Tagasi</string>
 </resources>

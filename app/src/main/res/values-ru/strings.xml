@@ -560,6 +560,7 @@
     <string name="spam_list_error_unreadable">Загруженный файл не является читаемым списком номеров. Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_shrank">Новый список меньше половины прежнего размера, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
     <string name="spam_list_error_grew">Новый список намного больше прежнего, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
+    <string name="spam_list_error_unsupported">В новом списке нет номеров из поддерживаемой страны (US, CA, CL, CO, PY). Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="screening_reason_spam_list">Заблокирован: в спам-списке</string>
     <string name="spam_warning">Возможный спам: в списке %1$s</string>
     <string name="spam_list_duplicate">Этот список уже добавлен.</string>
@@ -708,6 +709,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: настройки и вход восстановлены</string>
     <string name="restore_done_tailscale_settings">Tailscale: настройки восстановлены. Возможно, потребуется войти снова.</string>
     <string name="restore_done_prefs">Настройки восстановлены: %1$d</string>
+    <string name="restore_done_spam_lists">Списки спама: %1$d, с блокировкой: %2$d</string>
+    <string name="restore_done_spam_unblocked">Новые для этого телефона списки только предупреждают. Включите для них блокировку в списках спам-номеров.</string>
     <string name="restore_done_no_passwords">В этой копии нет паролей. Введите их снова для каждой линии.</string>
     <string name="restore_offer_title">Восстановить из резервной копии?</string>
     <string name="restore_offer_body">Если вы сохранили копию своих настроек, вы можете сейчас вернуть телефонные линии и настройки.</string>
@@ -792,5 +795,6 @@
     <string name="spam_list_install_valid">Установить только допустимые номера</string>
     <string name="spam_list_dont_install">Не устанавливать</string>
     <string name="spam_list_zero_valid">В этом списке не найдено допустимых номеров, поэтому ничего не установлено.</string>
+    <string name="spam_list_unsupported_countries">В этом списке не найдено номеров из поддерживаемой страны, поэтому ничего не установлено. Поддерживаются только номера US, CA, CL, CO, PY.</string>
     <string name="spam_list_back">Назад</string>
 </resources>

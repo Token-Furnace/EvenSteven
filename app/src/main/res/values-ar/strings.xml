@@ -559,6 +559,7 @@
     <string name="spam_list_error_unreadable">الملف الذي تم تنزيله ليس قائمة أرقام قابلة للقراءة. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_shrank">القائمة الجديدة أقل من نصف الحجم، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
     <string name="spam_list_error_grew">القائمة الجديدة أكبر بكثير من القديمة، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
+    <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (US, CA, CL, CO, PY). لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="screening_reason_spam_list">محظورة: في قائمة أرقام مزعجة</string>
     <string name="spam_warning">مكالمة مزعجة محتملة: في القائمة %1$s</string>
     <string name="spam_list_duplicate">هذه القائمة مضافة من قبل.</string>
@@ -711,6 +712,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: تمت استعادة الإعدادات وتسجيل الدخول</string>
     <string name="restore_done_tailscale_settings">Tailscale: تمت استعادة الإعدادات. قد تحتاج إلى تسجيل الدخول مرة أخرى.</string>
     <string name="restore_done_prefs">تمت استعادة التفضيلات: %1$d</string>
+    <string name="restore_done_spam_lists">قوائم المكالمات المزعجة: %1$d، التي تحظر: %2$d</string>
+    <string name="restore_done_spam_unblocked">القوائم الجديدة على هذا الهاتف تكتفي بالتحذير. فعّل الحظر لها من «قوائم الأرقام المزعجة».</string>
     <string name="restore_done_no_passwords">لا تحتوي هذه النسخة الاحتياطية على كلمات مرور. أدخلها مرة أخرى لكل خط.</string>
     <string name="restore_offer_title">الاستعادة من نسخة احتياطية؟</string>
     <string name="restore_offer_body">إذا حفظت نسخة احتياطية من إعداداتك، يمكنك استعادة خطوط هاتفك وتفضيلاتك الآن.</string>
@@ -795,5 +798,6 @@
     <string name="spam_list_install_valid">تثبيت الأرقام الصالحة فقط</string>
     <string name="spam_list_dont_install">عدم التثبيت</string>
     <string name="spam_list_zero_valid">لم يتم العثور على أرقام صالحة في هذه القائمة، لذلك لم يتم تثبيت أي شيء.</string>
+    <string name="spam_list_unsupported_countries">لم يتم العثور في هذه القائمة على أرقام من بلد مدعوم، لذلك لم يتم تثبيت أي شيء. الأرقام المدعومة هي أرقام US, CA, CL, CO, PY فقط.</string>
     <string name="spam_list_back">رجوع</string>
 </resources>

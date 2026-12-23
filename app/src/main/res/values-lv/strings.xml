@@ -541,6 +541,7 @@
     <string name="spam_list_error_unreadable">Lejupielādētais fails nebija lasāms numuru saraksts. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_shrank">Jaunais saraksts ir mazāks par pusi no iepriekšējā, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pieskarieties “Atjaunināt tagad”, lai to pieņemtu.</string>
     <string name="spam_list_error_grew">Jaunais saraksts ir daudz lielāks par iepriekšējo, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pieskarieties “Atjaunināt tagad”, lai to pieņemtu.</string>
+    <string name="spam_list_error_unsupported">Jaunajā sarakstā nav atbalstītas valsts (US, CA, CL, CO, PY) numuru. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="screening_reason_spam_list">Bloķēts: surogātzvanu sarakstā</string>
     <string name="spam_warning">Iespējams surogātzvans: sarakstā %1$s</string>
     <string name="spam_list_duplicate">Šis saraksts jau ir pievienots.</string>
@@ -687,6 +688,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: iestatījumi un pieteikšanās atjaunota</string>
     <string name="restore_done_tailscale_settings">Tailscale: iestatījumi atjaunoti. Iespējams, būs jāpiesakās vēlreiz.</string>
     <string name="restore_done_prefs">Iestatījumi atjaunoti: %1$d</string>
+    <string name="restore_done_spam_lists">Surogātzvanu saraksti: %1$d, bloķējoši: %2$d</string>
+    <string name="restore_done_spam_unblocked">Šim tālrunim jaunie saraksti tikai brīdina. Ieslēdziet tiem bloķēšanu surogātnumuru sarakstos.</string>
     <string name="restore_done_no_passwords">Šajā dublējumā nav paroļu. Ievadiet tās vēlreiz katrā līnijā.</string>
     <string name="restore_offer_title">Atjaunot no dublējuma?</string>
     <string name="restore_offer_body">Ja esat saglabājuši savu iestatījumu dublējumu, tagad varat atgriezt savas tālruņa līnijas un iestatījumus.</string>
@@ -771,5 +774,6 @@
     <string name="spam_list_install_valid">Instalēt tikai derīgus numurus</string>
     <string name="spam_list_dont_install">Neinstalēt</string>
     <string name="spam_list_zero_valid">Šajā sarakstā netika atrasti derīgi numuri, tāpēc nekas netika instalēts.</string>
+    <string name="spam_list_unsupported_countries">Šajā sarakstā netika atrasti atbalstītas valsts numuri, tāpēc nekas netika instalēts. Tiek atbalstīti tikai US, CA, CL, CO, PY numuri.</string>
     <string name="spam_list_back">Atpakaļ</string>
 </resources>

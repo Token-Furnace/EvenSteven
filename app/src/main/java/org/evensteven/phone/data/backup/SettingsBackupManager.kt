@@ -12,6 +12,7 @@ import org.evensteven.phone.network.TailscaleNodeState
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.spamlist.SpamListRefreshJob
 import org.evensteven.phone.spamlist.SpamListStore
+import org.evensteven.phone.spamlist.SubscribedSpamList
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Base64
@@ -26,7 +27,34 @@ data class RestoreSummary(
     val credentialsIncluded: Boolean,
     /** The restored Tailscale node sign-in itself (same device), as opposed to only its auth key. */
     val tailscaleNodeStateIncluded: Boolean = false,
+    /** Null when there is nothing to say about spam lists. */
+    val spamLists: SpamRestoreResult? = null,
 )
+
+/** The spam lists on this phone after a restore. */
+data class SpamRestoreResult(
+    val lists: Int,
+    val blocking: Int,
+    /** The file was plain, so the lists it added do not block. */
+    val addedWithoutBlocking: Boolean,
+)
+
+internal fun spamRestoreResult(
+    urlsBefore: Set<String>,
+    after: List<SubscribedSpamList>,
+    withPrivate: Boolean,
+): SpamRestoreResult? = if (urlsBefore.isEmpty() && after.isEmpty()) null else SpamRestoreResult(
+    lists = after.size,
+    blocking = after.count { it.block },
+    addedWithoutBlocking = !withPrivate && after.any { it.offer.url !in urlsBefore },
+)
+
+/** The spam list part of a backup, null in an older one; throws [BackupException] when damaged. */
+internal fun spamListsPart(payload: JSONObject, canRestore: (JSONArray) -> Boolean): JSONArray? {
+    val part = payload.optJSONArray("spamLists")
+    if (payload.has("spamLists") && part?.let(canRestore) != true) throw BackupException(BackupFailure.DAMAGED)
+    return part
+}
 
 /** What one file would restore, checked before anything is applied (clash warning, #783). */
 data class RestoreInspection(
@@ -124,10 +152,7 @@ class SettingsBackupManager internal constructor(
             if (ringPart?.let(ring::canRestoreBackup) == false || simNames?.let(sims::canRestoreCustomNames) == false) {
                 throw BackupException(BackupFailure.DAMAGED)
             }
-            val spamPart = payload.optJSONArray("spamLists")
-            if (payload.has("spamLists") && spamPart?.let(spamLists::canRestoreBackup) != true) {
-                throw BackupException(BackupFailure.DAMAGED)
-            }
+            val spamPart = spamListsPart(payload, spamLists::canRestoreBackup)
             return ValidatedParts(prefs, sipPart, ringPart, simNames, spamPart, nodeState)
         } catch (e: Exception) {
             nodeState?.fill(0)
@@ -158,6 +183,7 @@ class SettingsBackupManager internal constructor(
     suspend fun restore(file: ByteArray, passphrase: CharArray?): RestoreSummary {
         val parts = decryptAndValidate(file, passphrase)
         try {
+            var spamUrlsBefore = emptySet<String>()
             val applySettings = {
                 RestoreTransaction.run(listOfNotNull(
                     RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(parts.sipPart) },
@@ -167,6 +193,7 @@ class SettingsBackupManager internal constructor(
                     } },
                     parts.simNames?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
                     parts.spamPart?.let { RestoreTransaction.Step(spamLists::checkpoint) {
+                        spamUrlsBefore = spamLists.lists.value.mapTo(HashSet()) { list -> list.offer.url }
                         spamLists.restoreBackup(it, withPrivate = parts.sipPart.optJSONObject("credentials") != null)
                     } },
                 ))
@@ -190,6 +217,7 @@ class SettingsBackupManager internal constructor(
                 preferences = (parts.prefs.optJSONObject("settings")?.length() ?: 0) + (parts.prefs.optJSONObject("smsScreening")?.length() ?: 0),
                 credentialsIncluded = cred != null,
                 tailscaleNodeStateIncluded = parts.nodeState != null,
+                spamLists = parts.spamPart?.let { spamRestoreResult(spamUrlsBefore, spamLists.lists.value, cred != null) },
             )
         } finally {
             parts.nodeState?.fill(0)

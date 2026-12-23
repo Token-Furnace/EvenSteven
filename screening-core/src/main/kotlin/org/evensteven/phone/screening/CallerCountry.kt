@@ -156,6 +156,9 @@ object CallerCountry {
         digits.length == 11 && digits.startsWith("1") &&
             digits.substring(1, 4) in TOLLFREE_NPAS && isNorthAmericanNumber(digits)
 
+    /** The countries [isValidForCountry] has a number pattern for. */
+    val VALIDATED_COUNTRIES = setOf("US", "CA", "CL", "CO", "PY")
+
     fun isValidForCountry(digits: String, iso: String): Boolean {
         if (digits.isEmpty() || countryForInternationalDigits(digits) != iso) return false
         return when {

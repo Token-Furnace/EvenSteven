@@ -547,6 +547,7 @@
     <string name="spam_list_error_unreadable">Спампаваны файл не з’яўляецца чытальным спісам нумароў. Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
     <string name="spam_list_error_shrank">Новы спіс меншы за палову ранейшага памеру, таму выкарыстоўваецца ранейшая копія. Націсніце «Абнавіць зараз», каб прыняць яго.</string>
     <string name="spam_list_error_grew">Новы спіс значна большы за ранейшы, таму ўсё яшчэ выкарыстоўваецца ранейшая копія. Націсніце «Абнавіць зараз», каб прыняць яго.</string>
+    <string name="spam_list_error_unsupported">У новым спісе няма нумароў з падтрыманай краіны (US, CA, CL, CO, PY). Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
     <string name="screening_reason_spam_list">Заблакіравана: у спам-спісе</string>
     <string name="spam_warning">Магчымы спам: у спісе %1$s</string>
     <string name="spam_list_duplicate">Гэты спіс ужо дададзены.</string>
@@ -695,6 +696,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: наладкі і ўваход адноўлены</string>
     <string name="restore_done_tailscale_settings">Tailscale: наладкі адноўлены. Магчыма, спатрэбіцца ўвайсці зноў.</string>
     <string name="restore_done_prefs">Перавагі адноўлены: %1$d</string>
+    <string name="restore_done_spam_lists">Спісы спаму: %1$d, з блакіроўкай: %2$d</string>
+    <string name="restore_done_spam_unblocked">Новыя для гэтага тэлефона спісы толькі папярэджваюць. Уключыце для іх блакіроўку ў раздзеле спісаў спам-нумароў.</string>
     <string name="restore_done_no_passwords">У гэтай копіі няма пароляў. Увядзіце іх зноў для кожнай лініі.</string>
     <string name="restore_offer_title">Аднавіць з рэзервовай копіі?</string>
     <string name="restore_offer_body">Калі вы захавалі копію наладак, цяпер можна вярнуць тэлефонныя лініі і перавагі.</string>
@@ -779,5 +782,6 @@
     <string name="spam_list_install_valid">Усталяваць толькі сапраўдныя нумары</string>
     <string name="spam_list_dont_install">Не ўсталёўваць</string>
     <string name="spam_list_zero_valid">У гэтым спісе не знойдзена сапраўдных нумароў, таму нічога не ўсталявана.</string>
+    <string name="spam_list_unsupported_countries">У гэтым спісе не знойдзена нумароў з падтрыманай краіны, таму нічога не ўсталявана. Падтрымліваюцца толькі нумары US, CA, CL, CO, PY.</string>
     <string name="spam_list_back">Назад</string>
 </resources>
