@@ -121,11 +121,14 @@ class AnchorTest(unittest.TestCase):
         git("checkout", "-qb", "feature")
         mine = entry("save", f"{KT}:5")  # re-pinned line, and a real edit
         mine["role"] = "changed here"
+        mine["dataSource"] = None
         self.edit("fun Screen", "\nfun Screen")
         self.write(mine, entry("pick", f"{KT}:6"))
         git("commit", "-qam", "feature")
         git("checkout", "-q", "main")
-        self.write(entry("save", SAVE), entry("pick", PICK))
+        theirs = entry("save", SAVE)
+        theirs["dataSource"] = None
+        self.write(theirs, entry("pick", PICK))
         git("commit", "-qam", "anchors")
         git("checkout", "-q", "feature")
         git("merge", "main")
@@ -134,6 +137,7 @@ class AnchorTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         first = json.loads(self.partial.read_text())["entries"][0]
         self.assertEqual((first["codeRef"], first["role"]), (SAVE, "changed here"))
+        self.assertIn("dataSource", first)
 
 
 if __name__ == "__main__":

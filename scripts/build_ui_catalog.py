@@ -377,27 +377,31 @@ def merge_entry(tree, base, ours, theirs):
         return all(tree.source(rel) and tree.source(rel).has(a) for rel, a in refs)
 
     merged, clashes = {}, []
+    missing = object()  # an explicit null is a value and must survive
     for key in list(theirs) + [k for k in ours if k not in theirs]:
-        b, o, t = base.get(key), ours.get(key), theirs.get(key)
+        b, o, t = (side.get(key, missing) for side in (base, ours, theirs))
         if key == "codeRefAlso":
-            both = [x for v in (t, o) if v
+            both = [x for v in (t, o) if v is not missing and v
                     for x in ([v] if isinstance(v, str) else v) if resolves(x)]
             if both:
                 merged[key] = list(dict.fromkeys(both))
             continue
-        ours_changed = shape(o) != shape(b)
-        theirs_changed = shape(t) != shape(b)
+        def look(v):
+            return "" if v is missing else shape(v)
+
+        ours_changed = look(o) != look(b)
+        theirs_changed = look(t) != look(b)
         if ours_changed and not theirs_changed:
             value = o
-        elif ours_changed and shape(o) != shape(t):
+        elif ours_changed and look(o) != look(t):
             value = o
             clashes.append(key)
-        elif (is_coverage_key(key) and t is not None and o is not None
+        elif (is_coverage_key(key) and t is not missing and o is not missing
               and not resolves(t) and resolves(o)):
             value = o  # this branch changed the cited control
         else:
             value = t
-        if value is not None:
+        if value is not missing:
             merged[key] = value
     return merged, clashes
 
