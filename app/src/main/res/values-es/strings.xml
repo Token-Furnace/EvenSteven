@@ -688,4 +688,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Informar de un problema</string>
+    <string name="report_desc_label">Qué ha pasado</string>
+    <string name="report_steps_label">Pasos para reproducirlo</string>
+    <string name="report_expected_label">Qué esperabas</string>
+    <string name="report_intro">No se envía nada hasta que revises el informe y elijas cómo enviarlo.</string>
+    <string name="report_include_crash">Incluir detalles del último cierre inesperado o bloqueo</string>
+    <string name="report_names_warning">Comprueba si hay nombres u otros datos privados. No todos se pueden quitar automáticamente.</string>
+    <string name="report_opt_in_title">Ofrecer un informe tras un cierre inesperado o bloqueo</string>
+    <string name="report_opt_in_body">Desactivado salvo que lo actives. Los detalles se quedan en este teléfono hasta que los envíes.</string>
+    <string name="report_review">Revisar informe</string>
+    <string name="report_share">Compartir</string>
+    <string name="report_github">Abrir en GitHub (público)</string>
+    <string name="report_github_note">El navegador abre GitHub con el informe rellenado. Cuando lo envíes allí, cualquiera podrá leerlo.</string>
+    <string name="report_github_too_long">Este informe es demasiado largo para GitHub. Usa Compartir.</string>
+    <string name="report_handed_over">Entregado a la otra aplicación. EvenSteven no puede saber si se envió.</string>
+    <string name="report_no_app">Ninguna aplicación de este teléfono puede abrir esto.</string>
+    <string name="report_save_draft">Guardar borrador</string>
+    <string name="report_delete_draft">Eliminar borrador</string>
+    <string name="report_drafts_title">Borradores guardados</string>
+    <string name="report_load_draft">Cargar borrador</string>
+    <string name="report_preview_title">Este es el texto exacto que se compartirá</string>
+    <string name="report_sanitized_warning">Se han quitado algunos datos que escribiste por privacidad.</string>
+    <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
+    <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
+    <string name="exit_prompt_not_now">Ahora no</string>
 </resources>

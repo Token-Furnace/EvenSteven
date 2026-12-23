@@ -682,4 +682,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">問題を報告</string>
+    <string name="report_desc_label">何が起きましたか</string>
+    <string name="report_steps_label">再現手順</string>
+    <string name="report_expected_label">期待していた動作</string>
+    <string name="report_intro">レポートを確認して送信方法を選ぶまで、何も送信されません。</string>
+    <string name="report_include_crash">直近のクラッシュまたはフリーズの詳細を含める</string>
+    <string name="report_names_warning">名前などの個人情報がないか確認してください。すべてを自動で削除することはできません。</string>
+    <string name="report_opt_in_title">クラッシュやフリーズの後にレポートを提案する</string>
+    <string name="report_opt_in_body">オンにしない限りオフです。詳細は送信するまでこの電話に残ります。</string>
+    <string name="report_review">レポートを確認</string>
+    <string name="report_share">共有</string>
+    <string name="report_github">GitHub で開く（公開）</string>
+    <string name="report_github_note">ブラウザで GitHub が開き、レポートが入力されています。そこで送信すると誰でも読めるようになります。</string>
+    <string name="report_github_too_long">このレポートは GitHub には長すぎます。代わりに「共有」を使ってください。</string>
+    <string name="report_handed_over">別のアプリに渡しました。送信されたかどうかは EvenSteven にはわかりません。</string>
+    <string name="report_no_app">この電話にはこれを開けるアプリがありません。</string>
+    <string name="report_save_draft">下書きを保存</string>
+    <string name="report_delete_draft">下書きを削除</string>
+    <string name="report_drafts_title">保存した下書き</string>
+    <string name="report_load_draft">下書きを読み込む</string>
+    <string name="report_preview_title">この文章がそのまま共有されます</string>
+    <string name="report_sanitized_warning">プライバシー保護のため、入力内容の一部を削除しました。</string>
+    <string name="exit_prompt_title">EvenSteven が予期せず停止しました</string>
+    <string name="exit_prompt_body">短いレポートが修正に役立ちます。送信前に内容を確認できます。</string>
+    <string name="exit_prompt_not_now">今はしない</string>
 </resources>

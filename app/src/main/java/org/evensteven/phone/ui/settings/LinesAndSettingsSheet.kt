@@ -181,6 +181,7 @@ fun LinesAndSettingsSheet(
     var showSipLogs by remember { mutableStateOf(false) }
     var showFaq by remember { mutableStateOf(false) }
     var showPrivacyNotice by remember { mutableStateOf(false) }
+    var showReportProblem by remember { mutableStateOf(false) }
     var showEmbeddedTsConfig by remember { mutableStateOf(false) }
     var showPushConfig by remember { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
@@ -582,6 +583,7 @@ fun LinesAndSettingsSheet(
                     onDeleteRecording = onDeleteRecording,
                     onShowFaq = { showFaq = true },
                     onShowPrivacyNotice = { showPrivacyNotice = true },
+                    onShowReportProblem = { showReportProblem = true },
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs }
                 )
@@ -786,6 +788,10 @@ fun LinesAndSettingsSheet(
             },
             onDismiss = { ringEditing = null }
         )
+    }
+
+    if (showReportProblem) {
+        ReportProblemDialog(onDismiss = { showReportProblem = false })
     }
 }
 

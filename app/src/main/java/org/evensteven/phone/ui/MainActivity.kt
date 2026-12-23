@@ -180,6 +180,8 @@ import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
+import org.evensteven.phone.ui.settings.ReportProblemDialog
+import org.evensteven.phone.report.CrashPromptState
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -203,10 +205,13 @@ class MainActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
-                EvenStevenMainScreen(
-                    incomingEvent = pendingEvent,
-                    onConsumeIncomingEvent = { intentEvents.value = null }
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    EvenStevenMainScreen(
+                        incomingEvent = pendingEvent,
+                        onConsumeIncomingEvent = { intentEvents.value = null }
+                    )
+                    CrashPromptHost()
+                }
             }
         }
     }
@@ -225,6 +230,13 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.BACKGROUND)
+    }
+
+    // Issue #828: a number or call to act on comes first; the crash prompt then
+    // waits for the next time the app is opened.
+    override fun onStart() {
+        super.onStart()
+        if (intentEvents.value == null) CrashPromptState.foregroundReadOnce()
     }
 
     private fun parseIntent(intent: Intent?) {
@@ -1857,6 +1869,44 @@ private fun EvenStevenMainScreen(
             titleRes = err.titleRes,
             onDismiss = { app.callCoordinator.consumeStrictError() }
         )
+    }
+}
+
+/** Issue #828: offers a report after a crash or freeze, never during a call. */
+@Composable
+private fun CrashPromptHost() {
+    val pending by CrashPromptState.pending.collectAsState()
+    val callState by EvenStevenApp.instance.callCoordinator.callState.collectAsState()
+    var showReportProblem by rememberSaveable { mutableStateOf(false) }
+
+    if (pending && callState.primaryCall == null) {
+        AlertDialog(
+            onDismissRequest = { CrashPromptState.discard() },
+            title = { Text(stringResource(R.string.exit_prompt_title)) },
+            text = { Text(stringResource(R.string.exit_prompt_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        CrashPromptState.consumed()
+                        showReportProblem = true
+                    },
+                    modifier = Modifier.testTag("crash_prompt_review"),
+                ) {
+                    Text(stringResource(R.string.report_review))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { CrashPromptState.discard() },
+                    modifier = Modifier.testTag("crash_prompt_not_now"),
+                ) {
+                    Text(stringResource(R.string.exit_prompt_not_now))
+                }
+            },
+        )
+    }
+    if (showReportProblem && callState.primaryCall == null) {
+        ReportProblemDialog(startWithReview = true, onDismiss = { showReportProblem = false })
     }
 }
 

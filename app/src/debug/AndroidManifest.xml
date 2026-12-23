@@ -60,6 +60,15 @@
                 <action android:name="org.evensteven.phone.LAB_GET_AUDIO" />
             </intent-filter>
         </receiver>
+        <!-- Issue #828: debug-only death triggers for emulator smoke
+             legs (crash / anr / signal); release builds never merge this
+             manifest. Non-exported: adb shell am start from the shell uid may
+             still reach it (emulator leg verifies; if not, the smoke leg falls
+             back to instrumentation) — debug-only DoS surface kept minimal. -->
+        <activity
+            android:name=".testing.ExitDeathTriggerActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
 
 </manifest>

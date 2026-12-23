@@ -688,4 +688,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">گزارش مشکل</string>
+    <string name="report_desc_label">چه اتفاقی افتاد</string>
+    <string name="report_steps_label">مراحل تکرار مشکل</string>
+    <string name="report_expected_label">چه انتظاری داشتید</string>
+    <string name="report_intro">تا زمانی که گزارش را مرور نکنید و روش ارسال را انتخاب نکنید، چیزی ارسال نمی‌شود.</string>
+    <string name="report_include_crash">افزودن جزئیات آخرین خرابی یا توقف پاسخ‌گویی</string>
+    <string name="report_names_warning">نام‌ها و دیگر جزئیات خصوصی را بررسی کنید. همهٔ آن‌ها به‌طور خودکار حذف‌شدنی نیستند.</string>
+    <string name="report_opt_in_title">پیشنهاد گزارش پس از خرابی یا توقف پاسخ‌گویی</string>
+    <string name="report_opt_in_body">خاموش است مگر آن را روشن کنید. جزئیات تا وقتی ارسالشان نکنید در همین تلفن می‌ماند.</string>
+    <string name="report_review">مرور گزارش</string>
+    <string name="report_share">هم‌رسانی</string>
+    <string name="report_github">باز کردن در GitHub (عمومی)</string>
+    <string name="report_github_note">مرورگر شما GitHub را با گزارش پرشده باز می‌کند. پس از ثبت در آنجا، همه می‌توانند آن را بخوانند.</string>
+    <string name="report_github_too_long">این گزارش برای GitHub بیش از حد طولانی است. به‌جای آن از هم‌رسانی استفاده کنید.</string>
+    <string name="report_handed_over">به برنامهٔ دیگر تحویل داده شد. EvenSteven نمی‌تواند بداند ارسال شده است یا نه.</string>
+    <string name="report_no_app">هیچ برنامه‌ای در این تلفن نمی‌تواند این را باز کند.</string>
+    <string name="report_save_draft">ذخیرهٔ پیش‌نویس</string>
+    <string name="report_delete_draft">حذف پیش‌نویس</string>
+    <string name="report_drafts_title">پیش‌نویس‌های ذخیره‌شده</string>
+    <string name="report_load_draft">بارگیری پیش‌نویس</string>
+    <string name="report_preview_title">دقیقاً همین متن هم‌رسانی می‌شود</string>
+    <string name="report_sanitized_warning">برخی از جزئیاتی که وارد کردید برای حفظ حریم خصوصی حذف شد.</string>
+    <string name="exit_prompt_title">EvenSteven به‌طور غیرمنتظره متوقف شد</string>
+    <string name="exit_prompt_body">یک گزارش کوتاه به رفع آن کمک می‌کند. پیش از ارسال هر چیزی می‌توانید آن را بخوانید.</string>
+    <string name="exit_prompt_not_now">اکنون نه</string>
 </resources>

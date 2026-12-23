@@ -700,4 +700,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Повідомити про проблему</string>
+    <string name="report_desc_label">Що сталося</string>
+    <string name="report_steps_label">Як відтворити</string>
+    <string name="report_expected_label">Чого ви очікували</string>
+    <string name="report_intro">Нічого не надсилається, доки ви не переглянете звіт і не виберете спосіб надсилання.</string>
+    <string name="report_include_crash">Додати відомості про останній збій або зависання</string>
+    <string name="report_names_warning">Перевірте, чи немає імен та інших приватних даних. Автоматично вилучити все неможливо.</string>
+    <string name="report_opt_in_title">Пропонувати звіт після збою або зависання</string>
+    <string name="report_opt_in_body">Вимкнено, доки ви не ввімкнете. Відомості залишаються на цьому телефоні, доки ви їх не надішлете.</string>
+    <string name="report_review">Переглянути звіт</string>
+    <string name="report_share">Поділитися</string>
+    <string name="report_github">Відкрити на GitHub (публічно)</string>
+    <string name="report_github_note">Браузер відкриє GitHub із заповненим звітом. Після надсилання там його зможе прочитати будь-хто.</string>
+    <string name="report_github_too_long">Звіт задовгий для GitHub. Скористайтеся кнопкою «Поділитися».</string>
+    <string name="report_handed_over">Передано іншому застосунку. EvenSteven не знає, чи звіт надіслано.</string>
+    <string name="report_no_app">На цьому телефоні немає застосунку, який може це відкрити.</string>
+    <string name="report_save_draft">Зберегти чернетку</string>
+    <string name="report_delete_draft">Видалити чернетку</string>
+    <string name="report_drafts_title">Збережені чернетки</string>
+    <string name="report_load_draft">Завантажити чернетку</string>
+    <string name="report_preview_title">Буде передано саме цей текст</string>
+    <string name="report_sanitized_warning">Деякі введені відомості вилучено заради приватності.</string>
+    <string name="exit_prompt_title">EvenSteven неочікувано зупинився</string>
+    <string name="exit_prompt_body">Короткий звіт допоможе це виправити. Ви зможете прочитати його перед надсиланням.</string>
+    <string name="exit_prompt_not_now">Не зараз</string>
 </resources>

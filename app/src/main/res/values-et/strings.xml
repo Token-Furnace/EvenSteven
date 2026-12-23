@@ -688,4 +688,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Teata probleemist</string>
+    <string name="report_desc_label">Mis juhtus</string>
+    <string name="report_steps_label">Kuidas seda korrata</string>
+    <string name="report_expected_label">Mida ootasid</string>
+    <string name="report_intro">Midagi ei saadeta enne, kui vaatad aruande üle ja valid saatmisviisi.</string>
+    <string name="report_include_crash">Lisa viimase krahhi või hangumise andmed</string>
+    <string name="report_names_warning">Kontrolli, et poleks nimesid ega muid privaatseid andmeid. Kõiki ei saa automaatselt eemaldada.</string>
+    <string name="report_opt_in_title">Paku pärast krahhi või hangumist aruannet</string>
+    <string name="report_opt_in_body">Väljas, kuni selle sisse lülitad. Andmed jäävad sellesse telefoni, kuni need saadad.</string>
+    <string name="report_review">Vaata aruanne üle</string>
+    <string name="report_share">Jaga</string>
+    <string name="report_github">Ava GitHubis (avalik)</string>
+    <string name="report_github_note">Brauser avab GitHubi täidetud aruandega. Kui selle seal esitad, saavad kõik seda lugeda.</string>
+    <string name="report_github_too_long">See aruanne on GitHubi jaoks liiga pikk. Kasuta jagamist.</string>
+    <string name="report_handed_over">Teisele rakendusele üle antud. EvenSteven ei tea, kas see saadeti.</string>
+    <string name="report_no_app">Ükski rakendus selles telefonis ei saa seda avada.</string>
+    <string name="report_save_draft">Salvesta mustand</string>
+    <string name="report_delete_draft">Kustuta mustand</string>
+    <string name="report_drafts_title">Salvestatud mustandid</string>
+    <string name="report_load_draft">Laadi mustand</string>
+    <string name="report_preview_title">Täpselt seda teksti jagatakse</string>
+    <string name="report_sanitized_warning">Mõned sisestatud andmed eemaldati privaatsuse huvides.</string>
+    <string name="exit_prompt_title">EvenSteven peatus ootamatult</string>
+    <string name="exit_prompt_body">Lühike aruanne aitab selle parandada. Saad seda enne saatmist lugeda.</string>
+    <string name="exit_prompt_not_now">Mitte praegu</string>
 </resources>

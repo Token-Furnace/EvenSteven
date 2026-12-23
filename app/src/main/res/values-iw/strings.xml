@@ -700,4 +700,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">דיווח על בעיה</string>
+    <string name="report_desc_label">מה קרה</string>
+    <string name="report_steps_label">שלבים לשחזור</string>
+    <string name="report_expected_label">למה ציפיתם</string>
+    <string name="report_intro">שום דבר לא נשלח עד שתבדקו את הדוח ותבחרו איך לשלוח אותו.</string>
+    <string name="report_include_crash">לצרף פרטים על הקריסה או הקיפאון האחרונים</string>
+    <string name="report_names_warning">בדקו אם יש שמות או פרטים פרטיים אחרים. אי אפשר להסיר את כולם אוטומטית.</string>
+    <string name="report_opt_in_title">להציע דוח אחרי קריסה או קיפאון</string>
+    <string name="report_opt_in_body">כבוי אלא אם תפעילו. הפרטים נשארים בטלפון הזה עד שתשלחו אותם.</string>
+    <string name="report_review">בדיקת הדוח</string>
+    <string name="report_share">שיתוף</string>
+    <string name="report_github">פתיחה ב-GitHub (ציבורי)</string>
+    <string name="report_github_note">הדפדפן יפתח את GitHub עם הדוח מלא. אחרי שתשלחו אותו שם, כל אחד יוכל לקרוא אותו.</string>
+    <string name="report_github_too_long">הדוח ארוך מדי עבור GitHub. השתמשו בשיתוף במקום.</string>
+    <string name="report_handed_over">נמסר לאפליקציה האחרת. EvenSteven לא יכולה לדעת אם הוא נשלח.</string>
+    <string name="report_no_app">אין בטלפון הזה אפליקציה שיכולה לפתוח את זה.</string>
+    <string name="report_save_draft">שמירת טיוטה</string>
+    <string name="report_delete_draft">מחיקת טיוטה</string>
+    <string name="report_drafts_title">טיוטות שמורות</string>
+    <string name="report_load_draft">טעינת טיוטה</string>
+    <string name="report_preview_title">זה בדיוק הטקסט שישותף</string>
+    <string name="report_sanitized_warning">חלק מהפרטים שהזנתם הוסרו לשמירה על הפרטיות.</string>
+    <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
+    <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
+    <string name="exit_prompt_not_now">לא עכשיו</string>
 </resources>
