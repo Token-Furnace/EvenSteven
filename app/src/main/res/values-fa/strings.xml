@@ -323,6 +323,8 @@
     <string name="messages_copy">کپی پیام</string>
     <string name="messages_copied">در کلیپ‌بورد کپی شد</string>
     <string name="messages_delete_single">حذف پیام</string>
+    <string name="messages_delete_conversation_title">حذف گفتگو؟</string>
+    <string name="messages_delete_conversation_message">گفتگو با %1$s حذف شود؟ همه پیام‌های آن حذف خواهند شد. این کار قابل بازگشت نیست.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">هیچ‌کدام</string>

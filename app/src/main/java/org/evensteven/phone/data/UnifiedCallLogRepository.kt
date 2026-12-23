@@ -5,8 +5,6 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import android.provider.CallLog
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
@@ -21,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
@@ -37,7 +36,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Unified Call Log & Favorites repository:
- * - Persists SIP call history and Favorites (with optional pinned CallLineId) in local SQLite.
+ * - Persists SIP call history, transcripts, caller labels and Favorites in the
+ *   encrypted [CallHistoryStore] (SQLCipher whole-database encryption, #851).
  * - Reads Android's system CallLog.Calls (GSM/VoLTE/CDMA) and resolves custom SIM names.
  * - Merges both streams chronologically into [callLogs].
  */
@@ -45,9 +45,25 @@ class UnifiedCallLogRepository(
     context: Context,
     private val simRepository: SimRepository,
     private val sipAccountRepository: SipAccountRepository
-) : SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
+) {
 
     private val appContext = context.applicationContext
+
+    /**
+     * #851 step 3: one encrypted store for everything this repository owns
+     * (call history, transcripts, labels, favorites, merged order). Its own
+     * file and key, shared SQLCipher/Keystore mechanism with `:eventlog`.
+     *
+     * Lazy: the Keystore unwrap (milliseconds) and the SQLite open happen on
+     * first use, which is the IO scope for every call-history path - never on
+     * the main thread during app startup.
+     */
+    private val store by lazy { CallHistoryStore(appContext) }
+
+    /** Exposed for instrumentation tests; production code uses the store via the repository. */
+    val writableDatabase: SQLiteDatabase get() = store.writableDatabase
+    val readableDatabase: SQLiteDatabase get() = store.readableDatabase
+
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshGeneration = AtomicLong(0L)
     private val refreshMutex = Mutex()
@@ -88,54 +104,11 @@ class UnifiedCallLogRepository(
         refreshAll()
     }
 
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL(
-            """
-            CREATE TABLE sip_call_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                remote_number TEXT NOT NULL,
-                remote_name TEXT NOT NULL,
-                account_id TEXT NOT NULL,
-                account_label TEXT NOT NULL,
-                direction TEXT NOT NULL,
-                timestamp_ms INTEGER NOT NULL,
-                duration_sec INTEGER NOT NULL,
-                name_source TEXT NOT NULL DEFAULT 'UNKNOWN'
-            )
-            """.trimIndent()
-        )
-        db.execSQL(
-            """
-            CREATE TABLE favorites (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                number TEXT NOT NULL,
-                pinned_line_key TEXT NOT NULL
-            )
-            """.trimIndent()
-        )
-        db.execSQL(CALLER_LABELS_SCHEMA)
-        db.execSQL(MERGED_CALL_SEQ_SCHEMA)
-        db.execSQL(SIP_CALL_TRANSCRIPT_META_SCHEMA)
-        db.execSQL(SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
-    }
-
-    override fun onConfigure(db: SQLiteDatabase) {
-        super.onConfigure(db)
-        // #834: FK enforcement is per connection; every open goes through this
-        // helper. The transcript deletes also run explicitly, so cascade is a
-        // backstop, not the primary mechanism (DESIGN-C 3.3).
-        db.execSQL("PRAGMA foreign_keys = ON")
-    }
-
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // SQLiteOpenHelper owns the transaction and updates user_version on success.
-        migrateCallLog(oldVersion, newVersion, CALL_LOG_MIGRATIONS) { db.execSQL(it) }
-    }
-
     fun refreshAll() {
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
+            // Quarantined/unavailable store: reads are empty, nothing to refresh.
+            if (!store.isReady) return@launch
             // Serialize refreshes (#34 step 4): warm role-loss bursts (resume +
             // dialer-change receiver + permission callbacks) otherwise launch
             // overlapping reads on Dispatchers.IO. A superseded refresh's
@@ -236,6 +209,7 @@ class UnifiedCallLogRepository(
         val capturedEpoch = transcriptWriteGuard.currentEpoch()
         ioScope.launch {
             historyWriteMutex.withLock {
+                if (!store.isReady) return@withLock
                 val db = writableDatabase
                 val values = ContentValues().apply {
                     put("remote_number", remoteNumber)
@@ -264,13 +238,12 @@ class UnifiedCallLogRepository(
     }
 
     /**
-     * #834: idempotent lazy-create guard for a restored DB file that skipped
-     * onUpgrade (same pattern as assignMergedCallSeqs). No-op when the v5
-     * migration already created both tables.
+     * #834: idempotent lazy-create guard for a database opened before these
+     * tables existed (kept as a no-op safety net; schema v1 creates both).
      */
     private fun ensureTranscriptTables(db: SQLiteDatabase) {
-        db.execSQL(SIP_CALL_TRANSCRIPT_META_SCHEMA)
-        db.execSQL(SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
+        db.execSQL(CallHistorySchema.TRANSCRIPT_META)
+        db.execSQL(CallHistorySchema.TRANSCRIPT_SEGMENTS)
     }
 
     /**
@@ -315,6 +288,7 @@ class UnifiedCallLogRepository(
      * contract as [labelFor]).
      */
     fun transcriptForCall(callId: Long): ClosedTranscript? {
+        if (!store.isReady) return null
         val meta = runCatching {
             readableDatabase.rawQuery(
                 "SELECT requested, actual, fallback_reason, evidence, rtf_summary," +
@@ -382,6 +356,7 @@ class UnifiedCallLogRepository(
         transcriptWriteGuard.bumpEpoch()
         ioScope.launch {
             historyWriteMutex.withLock {
+                if (!store.isReady) return@withLock
                 val db = writableDatabase
                 db.beginTransaction()
                 try {
@@ -418,6 +393,7 @@ class UnifiedCallLogRepository(
         transcriptWriteGuard.bumpEpoch()
         ioScope.launch {
             historyWriteMutex.withLock {
+                if (!store.isReady) return@withLock
                 val db = writableDatabase
                 val localIds = records.mapNotNull { it.localDbId }
                 if (localIds.isNotEmpty()) {
@@ -430,6 +406,14 @@ class UnifiedCallLogRepository(
                             db.delete("sip_call_transcript_segments", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_transcript_meta", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_logs", "id IN ($placeholders)", args)
+                            // #609: the row is gone for good (AUTOINCREMENT ids are
+                            // never reused), so its merged-order key is dead weight;
+                            // without this it lingers until the >5000 prune.
+                            db.delete(
+                                "merged_call_seq",
+                                "source = ? AND source_id IN ($placeholders)",
+                                arrayOf<Any?>(MergedSeqOrdering.SOURCE_SIP_CALL, *args),
+                            )
                             chunk.forEach { transcriptWriteGuard.tombstone(it) }
                         }
                         db.setTransactionSuccessful()
@@ -469,6 +453,7 @@ class UnifiedCallLogRepository(
         if (cleanNumber.isEmpty()) return
         val cleanName = contact.name.trim().ifBlank { cleanNumber }
         ioScope.launch {
+            if (!store.isReady) return@launch
             val existing = readFavorites().firstOrNull {
                 canonicalFavoriteNumber(it.number) == canonicalFavoriteNumber(cleanNumber)
             }
@@ -491,6 +476,7 @@ class UnifiedCallLogRepository(
         if (cleanNumber.isEmpty()) return
         val cleanName = contact.name.trim().ifBlank { cleanNumber }
         ioScope.launch {
+            if (!store.isReady) return@launch
             val all = readFavorites()
             val canonical = canonicalFavoriteNumber(cleanNumber)
             // Remove any other duplicate row with the same number if user edited number to match another favorite
@@ -510,6 +496,7 @@ class UnifiedCallLogRepository(
 
     fun removeFavorite(id: Long) {
         ioScope.launch {
+            if (!store.isReady) return@launch
             writableDatabase.delete("favorites", "id = ?", arrayOf(id.toString()))
             refreshFavorites()
         }
@@ -527,6 +514,7 @@ class UnifiedCallLogRepository(
         if (key.isEmpty()) return
         val cleanLabel = label.trim()
         ioScope.launch {
+            if (!store.isReady) return@launch
             if (cleanLabel.isEmpty()) {
                 writableDatabase.delete("caller_labels", "number_key = ?", arrayOf(key))
             } else {
@@ -550,6 +538,7 @@ class UnifiedCallLogRepository(
         val key = callerLabelKey(number)
         if (key.isEmpty()) return
         ioScope.launch {
+            if (!store.isReady) return@launch
             writableDatabase.delete("caller_labels", "number_key = ?", arrayOf(key))
             refreshAll()
         }
@@ -562,6 +551,7 @@ class UnifiedCallLogRepository(
     fun labelFor(number: String): String? {
         val key = callerLabelKey(number)
         if (key.isEmpty()) return null
+        if (!store.isReady) return null
         return runCatching {
             readableDatabase.rawQuery(
                 "SELECT label FROM caller_labels WHERE number_key = ? LIMIT 1",
@@ -759,10 +749,8 @@ class UnifiedCallLogRepository(
     private fun assignMergedCallSeqs(encounter: List<UnifiedCallRecord>): Map<MergedSeqKey, Long> {
         val encounterKeys = encounter.mapNotNull { it.mergedSeqKey() }
         val db = writableDatabase
-        // Lazy-create guard for any database that reached this build
-        // without the v4 step (e.g. a restored file); the migration is
-        // the primary path, this is a no-op when the table exists.
-        db.execSQL(MERGED_CALL_SEQ_SCHEMA)
+        // Idempotent guard; schema v1 creates the table.
+        db.execSQL(CallHistorySchema.MERGED_CALL_SEQ)
         val existing = readMergedCallSeqs()
         val newKeys = MergedSeqOrdering.newKeysInAssignOrder(existing.keys, encounterKeys)
         if (newKeys.isNotEmpty()) {
@@ -859,87 +847,4 @@ class UnifiedCallLogRepository(
         return labels
     }
 
-    companion object {
-        private const val DB_NAME = "evensteven.db"
-        private const val DB_VERSION = 5
-
-        private val CALLER_LABELS_SCHEMA = """
-            CREATE TABLE caller_labels (
-                number_key TEXT PRIMARY KEY NOT NULL,
-                label TEXT NOT NULL,
-                updated_ms INTEGER NOT NULL
-            )
-        """.trimIndent()
-
-        // #37 slice C: caller-name provenance for SIP history rows, stored as
-        // the CallerNameSource enum name only (no new personal data). The
-        // UNKNOWN default is what pre-v3 rows decode with: their provenance
-        // was never recorded, so it is never invented.
-        private val SIP_NAME_SOURCE_ALTER =
-            "ALTER TABLE sip_call_logs ADD COLUMN name_source TEXT NOT NULL DEFAULT 'UNKNOWN'"
-
-        // #609 merged ordering: one persisted unified seq per
-        // (source, source_id) call row. `seq` AUTOINCREMENT never reuses
-        // a value, so assignment order alone defines the merged order and
-        // pruning cannot resurrect an old seq for a different row.
-        private val MERGED_CALL_SEQ_SCHEMA = """
-            CREATE TABLE IF NOT EXISTS merged_call_seq (
-                source TEXT NOT NULL,
-                source_id INTEGER NOT NULL,
-                seq INTEGER PRIMARY KEY AUTOINCREMENT,
-                UNIQUE(source, source_id)
-            )
-        """.trimIndent()
-
-        // #834 (DESIGN-C 3.1): per-call transcript header. `evidence` is a
-        // nullable opaque actual-mode string from the backend (DESIGN-D
-        // checkStatus etc.); it is recorded, never parsed into a claim.
-        internal val SIP_CALL_TRANSCRIPT_META_SCHEMA = """
-            CREATE TABLE IF NOT EXISTS sip_call_transcript_meta (
-                call_id        INTEGER PRIMARY KEY,
-                requested      TEXT,
-                actual         TEXT,
-                fallback_reason TEXT,
-                evidence       TEXT,
-                rtf_summary    TEXT,
-                gap_count      INTEGER NOT NULL DEFAULT 0,
-                segment_count  INTEGER NOT NULL DEFAULT 0,
-                truncated      INTEGER NOT NULL DEFAULT 0,
-                FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
-            )
-        """.trimIndent()
-
-        // #834 (DESIGN-C 3.1): FINAL and GAP segments only; the CHECKs are
-        // the storage-side proof that no partial ever reaches the DB.
-        internal val SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA = """
-            CREATE TABLE IF NOT EXISTS sip_call_transcript_segments (
-                call_id   INTEGER NOT NULL,
-                seq       INTEGER NOT NULL,
-                direction TEXT    NOT NULL CHECK (direction IN ('NEAR','FAR')),
-                kind      TEXT    NOT NULL CHECK (kind IN ('FINAL','GAP')),
-                text      TEXT    NOT NULL DEFAULT '',
-                t_ms      INTEGER NOT NULL CHECK (t_ms >= 0),
-                end_ms    INTEGER NOT NULL CHECK (end_ms >= t_ms),
-                PRIMARY KEY (call_id, seq),
-                FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
-            )
-        """.trimIndent()
-
-        /**
-         * Each key upgrades that version to the next: 1 -> 2 creates the
-         * caller-label table (version 1 is the original schema, so that step
-         * is keyed at 1, never 2), 2 -> 3 adds sip_call_logs.name_source,
-         * 3 -> 4 creates the #609 merged_call_seq table (empty: existing
-         * rows are seeded by the first refresh publication after upgrade),
-         * and 4 -> 5 creates the #834 transcript tables (empty: rows arrive
-         * with calls recorded after the upgrade).
-         */
-        internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
-            1 to listOf(CALLER_LABELS_SCHEMA),
-            2 to listOf(SIP_NAME_SOURCE_ALTER),
-            3 to listOf(MERGED_CALL_SEQ_SCHEMA),
-            4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)
-        )
-
-    }
 }

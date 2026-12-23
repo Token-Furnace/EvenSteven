@@ -323,6 +323,8 @@
     <string name="messages_copy">Copiar mensaje</string>
     <string name="messages_copied">Copiado al portapapeles</string>
     <string name="messages_delete_single">Eliminar mensaje</string>
+    <string name="messages_delete_conversation_title">¿Eliminar conversación?</string>
+    <string name="messages_delete_conversation_message">¿Eliminar la conversación con %1$s? Se eliminarán todos sus mensajes. Esto no se puede deshacer.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Ninguno</string>

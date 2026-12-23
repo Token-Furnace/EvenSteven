@@ -319,6 +319,8 @@
     <string name="messages_copy">复制消息</string>
     <string name="messages_copied">已复制到剪贴板</string>
     <string name="messages_delete_single">删除消息</string>
+    <string name="messages_delete_conversation_title">删除对话？</string>
+    <string name="messages_delete_conversation_message">删除与 %1$s 的对话？其所有消息都将被删除。此操作无法撤销。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">无</string>
