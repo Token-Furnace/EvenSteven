@@ -103,6 +103,7 @@ import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.telecom.homeCountry
@@ -3455,17 +3456,24 @@ class UnifiedCallCoordinator(
         // The user's own block list applies even while screening is off.
         val config = settingsRepository.current.screeningConfig
         if (!config.enabled && config.explicitDeny.isEmpty()) return null
+        val lookups = LookupBudget()
         return EvenStevenApp.instance.screeningCoordinator.sipBlockReason(
             SipCaller.incomingCall(
                 address = address,
                 displayName = displayName,
                 // The block list alone needs no contacts, so no lookup delays the call.
                 identityOf = {
-                    if (config.enabled) screeningIdentity(appContext, it) else CallerIdentity.ContactsUnavailable
+                    if (config.enabled) {
+                        lookups.within(CallerIdentity.LookupError) { screeningIdentity(appContext, it) }
+                    } else {
+                        CallerIdentity.ContactsUnavailable
+                    }
                 },
                 homeCountry = homeCountry(appContext),
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
-                recentlyDialled = { config.enabled && callLogRepository.wasRecentlyDialled(it) },
+                recentlyDialled = {
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
+                },
             )
         )
     }
