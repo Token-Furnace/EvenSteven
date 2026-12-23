@@ -48,7 +48,7 @@ private class NemotronCaptionSpeedCheck(private val context: Context) : CaptionS
                 null
             } else {
                 val encoder = NemotronModelManifest.SHA256.getValue(NemotronModelFiles.ENCODER)
-                "${NEMOTRON_SPEED_KEY_PREFIX}streaming-en-0.6b-int8-${encoder.take(12)}/check-$CHECK_VERSION"
+                "${NEMOTRON_SPEED_KEY_PREFIX}3-5-asr-streaming-0.6b-1120ms-int8-${encoder.take(12)}/check-$CHECK_VERSION"
             }
         }.getOrNull()
 
@@ -118,7 +118,7 @@ private class NemotronCaptionSpeedCheck(private val context: Context) : CaptionS
         const val CHECK_VERSION = 1
 
         /**
-         * Model load (the 653 MB encoder takes seconds, far longer on a
+         * Model load (the 658 MB encoder takes seconds, far longer on a
          * slow phone) plus both-side and one-side passes; each pass
          * already stops early once it is clearly too slow.
          */

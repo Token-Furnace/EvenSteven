@@ -1,12 +1,13 @@
 package org.evensteven.phone.service
 
+import org.evensteven.phone.service.captionmodel.CaptionModelInUse
 import org.evensteven.phone.service.nemotron.NemotronModelFiles
 
 /**
  * The process-wide Nemotron model (#834, Task A).
  *
  * Before this, every call built its own [NemotronEngine], so a second
- * ringing call loaded a second copy of the 653 MB encoder next to the
+ * ringing call loaded a second copy of the 658 MB encoder next to the
  * first. Now calls (and the speed check) lease the one shared engine: the
  * model loads once, each lease holder opens its own streams on it, and the
  * recognizer is released only when the last lease ends. [NemotronEngine]
@@ -39,6 +40,9 @@ internal object NemotronEngineHolder {
 
     @Synchronized
     fun acquire(files: NemotronModelFiles, log: (String) -> Unit): Lease {
+        // Counted before the engine (and its file loads) exist, so a model
+        // delete from settings can never race this lease (#834 review).
+        CaptionModelInUse.acquire(CaptionModelPack.NEMOTRON)
         leases++
         val current = engine ?: NemotronEngine(files, log).also { engine = it }
         return Lease(current) { release(current) }
@@ -46,6 +50,7 @@ internal object NemotronEngineHolder {
 
     @Synchronized
     private fun release(leased: NemotronEngine) {
+        CaptionModelInUse.release(CaptionModelPack.NEMOTRON)
         leases--
         if (leases <= 0) {
             leases = 0

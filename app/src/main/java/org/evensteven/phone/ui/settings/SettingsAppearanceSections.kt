@@ -495,7 +495,7 @@ internal fun AppearanceSettingsSection(
     val otherPack = CaptionModelPacks.other(chosenPack)
     if (otherPack != null &&
         CaptionModelProvisioner.modelDir(context, otherPack).isDirectory &&
-        modelDownload !is CaptionModelProvisioner.State.Running
+        CaptionModelProvisioner.canDelete(otherPack)
     ) {
         DeleteOtherCaptionsModelButton(captionPackName(otherPack)) {
             CaptionModelProvisioner.delete(context, otherPack)
@@ -657,7 +657,7 @@ internal fun AppearanceSettingsSection(
                 showCaptionsEnginePicker = false
             },
             modelDeletable = CaptionModelProvisioner.modelDir(context, CaptionModelPack.MOONSHINE).isDirectory &&
-                modelDownload !is CaptionModelProvisioner.State.Running,
+                CaptionModelProvisioner.canDelete(CaptionModelPack.MOONSHINE),
             pack = chosenPack,
         )
     }

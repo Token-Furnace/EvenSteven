@@ -75,7 +75,14 @@ internal class NemotronEngine(
 
     fun openStream(): NemotronStream {
         val model = synchronized(lock) { recognizer } ?: throw IllegalStateException("model not loaded")
-        return SherpaStream(model, model.createStream(""))
+        val stream = model.createStream("")
+        // Nemotron 3.5 is multilingual: leave the language unset and it
+        // auto-detects per decode, which can flip on short fragments.
+        // Captions here are English (#834 replaced the English-only pack),
+        // so pin each stream to English when the runtime supports it; a
+        // runtime without the option ignores it and falls back to auto.
+        runCatching { stream.setOption("language", "en") }
+        return SherpaStream(model, stream)
     }
 
     fun decodingStarted() = synchronized(lock) { decodingCount++ }

@@ -34,7 +34,7 @@ Read from the phones over adb on 2026-12-23.
 | Live Transcribe app | not known | Not tested. No public interface found for feeding it call audio. | Not tested. Same. |
 | Samsung Transcript Assist (Galaxy AI) | not known | Not tested. No public interface for other apps found; short search. | Not tested. Samsung's pages found name the S24 and newer, some foldables and A models, not the S20 FE. |
 | Parakeet TDT 0.6B v2, int8 | CPU | **Tested** (benchmark): see "S25 Ultra benchmark". | Not tested. Model file 652 MB. |
-| Nemotron Speech Streaming 0.6B, int8 | CPU | **Tested** (benchmark): see "S25 Ultra benchmark". | Not tested. Model file 653 MB. |
+| Nemotron 3.5 ASR Streaming 0.6B (1120 ms), int8 | CPU | English pack tested (benchmark): see "S25 Ultra benchmark"; 3.5 pack not yet on a phone. | Not tested. Model file 658 MB. |
 | Parakeet, Nemotron | NPU | Not tested. Not on the sherpa-onnx list of ready NPU models. | No route found, see "NPU" |
 | Whisper | CPU | **Tested** (benchmark): see "S25 Ultra benchmark". Base.en and Small.en, int8. | Not tested. Same. |
 | Whisper | NPU | **Tested** (benchmark): see "S25 Ultra benchmark". Small, w8a16. NPU use proven. | No route found, see "NPU" |

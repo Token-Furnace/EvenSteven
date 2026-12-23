@@ -101,10 +101,29 @@ object CaptionModelProvisioner {
         Thread({ open.disconnect() }, "caption-model-cancel").start()
     }
 
-    /** Frees the storage of [pack]. A call that is using the model keeps its open files. */
-    fun delete(context: Context, pack: CaptionModelPack) {
-        if (running.get()) return
-        modelDir(context.applicationContext, pack).deleteRecursively()
+    /** True when settings may offer deleting [pack]: no download, no live lease. */
+    fun canDelete(pack: CaptionModelPack): Boolean =
+        !running.get() && !CaptionModelInUse.isInUse(pack)
+
+    /**
+     * Frees the storage of [pack]. Refused while a download runs or a call
+     * (or the speed check) leases the model: the loaders memory-map the
+     * ONNX files, so unlinking them mid-call can crash native decoding.
+     * The check and the unlink are atomic against a new lease
+     * ([CaptionModelInUse.guardedDelete]). Returns whether it deleted.
+     */
+    fun delete(context: Context, pack: CaptionModelPack): Boolean {
+        if (running.get()) return false
+        val appContext = context.applicationContext
+        val deleted = CaptionModelInUse.guardedDelete(pack) {
+            modelDir(appContext, pack).deleteRecursively()
+            // The pre-3.5 English pack lived here; freeing Nemotron space
+            // frees that lab directory too, never a live model's files.
+            if (pack == CaptionModelPack.NEMOTRON) {
+                File(appContext.filesDir, "models/$LEGACY_NEMOTRON_DIR_NAME").deleteRecursively()
+            }
+        }
+        if (!deleted) return false
         val current = _state.value
         val currentPack = when (current) {
             is State.Running -> current.pack
@@ -113,6 +132,7 @@ object CaptionModelProvisioner {
             else -> null
         }
         if (currentPack == pack) _state.value = State.Idle
+        return true
     }
 
     private fun openHttp(baseUrl: String, name: String, offset: Long): CaptionModelDownloader.Body {
@@ -136,4 +156,7 @@ object CaptionModelProvisioner {
     }
 
     private const val TIMEOUT_MS = 30_000
+
+    /** The English-only pack's directory before the 3.5 switch (#834). */
+    private const val LEGACY_NEMOTRON_DIR_NAME = "nemotron-streaming-en-0.6b-int8"
 }

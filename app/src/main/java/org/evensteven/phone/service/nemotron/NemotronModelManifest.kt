@@ -1,7 +1,7 @@
 package org.evensteven.phone.service.nemotron
 
 /**
- * The pinned Nemotron Speech Streaming EN 0.6B int8 model set (#834).
+ * The pinned Nemotron 3.5 ASR Streaming 0.6B (1120 ms, int8) model set (#834).
  *
  * [NemotronModelFiles] is the single source of the directory and file names
  * (and of each file's size and SHA-256); this manifest only adds the one
@@ -14,19 +14,29 @@ package org.evensteven.phone.service.nemotron
  * pinned in [SHA256]; every file is hash-checked before it gets its real
  * name. Calls never use the network for captions.
  *
- * Licence: NVIDIA Open Model License (commercial use allowed). Distribution
- * needs a copy of that agreement and the [NOTICE] text in a Notice file with
- * the model; both ship in the app under `assets/licenses/`, and [NOTICE] is
- * shown next to the download button in settings.
+ * Source: the sherpa-onnx project's own published int8 conversion of
+ * NVIDIA's `nvidia/nemotron-3.5-asr-streaming-0.6b` (the conversion's
+ * README links that upstream repository), pinned by repository commit in
+ * [BASE_URL]. We do not host or re-convert the weights.
+ *
+ * Licence: OpenMDW License Agreement 1.1 (the licence named on NVIDIA's
+ * upstream model card; no indemnity clause, outputs unrestricted, and
+ * redistribution must retain a copy of the agreement plus copyright/origin
+ * notices). The full text ships in the app under `assets/licenses/`, the
+ * [NOTICE] attribution is shown in the download consent dialog before any
+ * byte is fetched, and the same notice ships as `nemotron-NOTICE.txt`.
+ * This replaces the English-only pack, which was under NVIDIA's Open
+ * Model License with an indemnity clause.
  */
 object NemotronModelManifest {
 
     /** The one download base URL; it serves exactly the bytes pinned in [SHA256]. */
     const val BASE_URL =
-        "https://huggingface.co/csukuangfj/sherpa-onnx-nemotron-speech-streaming-en-0.6b-int8-2026-01-14/resolve/f13b0c6a48186fdd9fdd8d203b9527b0b709b09f"
+        "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11/resolve/cba1c96ca5ef0e8393b50584ae153a79145dc492"
 
-    /** The attribution line the NVIDIA Open Model License requires in a Notice file. */
-    const val NOTICE = "Licensed by NVIDIA Corporation under the NVIDIA Open Model License"
+    /** Origin attribution retained with the model, per OpenMDW-1.1. */
+    const val NOTICE =
+        "Nemotron 3.5 ASR Streaming 0.6B by NVIDIA Corporation, licensed under the OpenMDW License Agreement 1.1"
 
     /** Exact file sizes, for progress, free-space and truncation checks. */
     val SIZES: Map<String, Long> = NemotronModelFiles.FILES.associate { it.name to it.bytes }

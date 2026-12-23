@@ -95,6 +95,10 @@ internal fun CaptionsConsentDialog(
                             stringResource(R.string.captions_model_notice_nemotron),
                             modifier = Modifier.padding(top = 12.dp),
                         )
+                        Text(
+                            stringResource(R.string.captions_model_licence_nemotron),
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
                     }
                 }
             }

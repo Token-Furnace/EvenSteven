@@ -33,17 +33,17 @@ class NemotronModelManifestTest {
 
     @Test
     fun `total size is the four pinned files`() {
-        assertEquals(661_919_397L, NemotronModelManifest.SIZES.values.sum())
+        assertEquals(682_215_474L, NemotronModelManifest.SIZES.values.sum())
     }
 
     @Test
     fun `download url is the one verified https base and the notice line is exact`() {
         assertEquals(
-            "https://huggingface.co/csukuangfj/sherpa-onnx-nemotron-speech-streaming-en-0.6b-int8-2026-01-14/resolve/f13b0c6a48186fdd9fdd8d203b9527b0b709b09f",
+            "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11/resolve/cba1c96ca5ef0e8393b50584ae153a79145dc492",
             NemotronModelManifest.BASE_URL,
         )
         assertEquals(
-            "Licensed by NVIDIA Corporation under the NVIDIA Open Model License",
+            "Nemotron 3.5 ASR Streaming 0.6B by NVIDIA Corporation, licensed under the OpenMDW License Agreement 1.1",
             NemotronModelManifest.NOTICE,
         )
     }

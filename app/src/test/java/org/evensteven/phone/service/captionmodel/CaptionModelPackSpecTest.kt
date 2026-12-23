@@ -36,8 +36,8 @@ class CaptionModelPackSpecTest {
         assertEquals(NemotronModelManifest.FILES, spec.files)
         assertEquals(NemotronModelManifest.SIZES, spec.sizes)
         assertEquals(NemotronModelManifest.SHA256, spec.sha256)
-        assertEquals(661_919_397L, spec.totalBytes)
-        assertEquals(661, spec.totalMb)
+        assertEquals(682_215_474L, spec.totalBytes)
+        assertEquals(682, spec.totalMb)
     }
 
     @Test

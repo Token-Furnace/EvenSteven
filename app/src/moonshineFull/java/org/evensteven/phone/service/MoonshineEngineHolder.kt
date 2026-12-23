@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import java.io.File
+import org.evensteven.phone.service.captionmodel.CaptionModelInUse
 
 /**
  * The process-wide Moonshine model (#834, Task A).
@@ -37,6 +38,9 @@ internal object MoonshineEngineHolder {
 
     @Synchronized
     fun acquire(modelDir: File, log: (String) -> Unit): Lease {
+        // Counted before the engine (and its file loads) exist, so a model
+        // delete from settings can never race this lease (#834 review).
+        CaptionModelInUse.acquire(CaptionModelPack.MOONSHINE)
         leases++
         val current = engine ?: NativeMoonshineEngine(modelDir, log).also { engine = it }
         return Lease(current) { release(current) }
@@ -44,6 +48,7 @@ internal object MoonshineEngineHolder {
 
     @Synchronized
     private fun release(leased: NativeMoonshineEngine) {
+        CaptionModelInUse.release(CaptionModelPack.MOONSHINE)
         leases--
         if (leases <= 0) {
             leases = 0

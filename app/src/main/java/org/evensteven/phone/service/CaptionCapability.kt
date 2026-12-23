@@ -179,8 +179,9 @@ object CaptionCapability {
     /**
      * Smallest total RAM for the Nemotron pack (#834).
      *
-     * The int8 encoder alone is 653 MB on disk; on a Galaxy S25 the running
-     * two-side call measured 860 MB of app memory. That figure is the
+     * The int8 encoder alone is 658 MB on disk (the English pack measured
+     * 860 MB of app memory on a Galaxy S25; the 3.5 pack is unmeasured
+     * on a phone and differs only in its decoder/joiner, +12 MB). That figure is the
      * resident model plus sherpa-onnx/ONNX workspace, before the telephony
      * stack, Android, and any second stream transient during load. On a
      * 4 GB phone the model would take over a fifth of all RAM before the OS
