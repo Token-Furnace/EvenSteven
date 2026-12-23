@@ -443,10 +443,10 @@ class CallLogRealSqliteMigrationTest {
         val conn = db()
         val seen = mutableListOf<String>()
 
-        // DB_VERSION is now 6 (#957 added the 5 -> 6 screened_calls step), so a
-        // version 6 database opened by this build has no step 6: fail before writing.
+        // DB_VERSION is 7, so a version 7 database has no further step: fail
+        // before writing.
         assertThrows(IllegalStateException::class.java) {
-            migrateCallLog(6, 7, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
+            migrateCallLog(7, 8, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
         }
         // A future database is never downgraded in place.
         assertThrows(IllegalArgumentException::class.java) {
@@ -709,15 +709,29 @@ class CallLogRealSqliteMigrationTest {
     }
 
     @Test
-    fun `version 6 adds block reasons and keeps the call history`() {
+    fun `a phone on main gains block reasons and keeps its call history`() = assertUpgradeToVersion7(from = 5)
+
+    @Test
+    fun `a phone that has the cause column gains block reasons too`() = assertUpgradeToVersion7(from = 6)
+
+    private fun assertUpgradeToVersion7(from: Int) {
         val conn = db()
-        upgrade(conn, from = 1, to = 5, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        val all = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS
+        upgrade(conn, from = 1, to = from, steps = all)
         val before = sipLogs(conn)
 
-        upgrade(conn, from = 5, to = 6, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        upgrade(conn, from = from, to = 7, steps = all)
 
-        assertEquals(6, userVersion(conn))
+        assertEquals(7, userVersion(conn))
         assertEquals(before, sipLogs(conn))
         assertEquals(0, count(conn, "screened_calls"))
+        assertEquals(1, queryAll(conn, "PRAGMA table_info(sip_call_logs)", 2).count { it[1] == "cause" })
+    }
+
+    @Test
+    fun `the cause column is not added twice`() {
+        val alter = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS.getValue(5).single()
+        assertEquals(true, UnifiedCallLogRepository.isAppliedMigration(alter, hasCause = true))
+        assertEquals(false, UnifiedCallLogRepository.isAppliedMigration(alter, hasCause = false))
     }
 }
