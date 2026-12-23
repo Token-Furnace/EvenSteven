@@ -110,7 +110,15 @@ stays. `off` puts the old webhook setting back.
 - MMS only goes to North American phone numbers, never to extensions.
 - "Sent" is shown when voip.ms accepted the message, "delivered" only when
   voip.ms reports a handset receipt. Its first word is often "undelivered",
-  which it corrects later, so that is shown as sent, not as failed.
+  which it corrects later. So that is shown as "not confirmed" with voip.ms's
+  word, without a retry, and as failed when it still says so 15 minutes after
+  the send. A later handset receipt wins. Only "retry" by the person sends such
+  a message again.
+- A `message.finalized` alert is stored, then acknowledged, and applied once. A
+  failure in it follows the same 15 minute rule as the list, because no real
+  one was recorded yet: nothing shows that voip.ms never corrects it.
+- A retry is a new message at voip.ms. Reports about the earlier try are not
+  applied to it.
 - Every message has its own reference. When an answer is lost, the same
   reference is sent again and the relay looks in voip.ms's list instead of
   sending twice. If voip.ms never lists it, the state is "unknown".
