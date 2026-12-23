@@ -226,6 +226,13 @@ object BluetoothAudioRoutePolicy {
     ): Boolean = mayRetry && !appliedIsBluetooth && commDeviceIsBluetooth
 
     /**
+     * #831: whether leaving Bluetooth must select the phone's own device. Only
+     * after a plain clear did not take, and only for a route with such a device.
+     */
+    fun shouldSelectBuiltInCommDevice(route: AudioRoute, clearFailedBefore: Boolean): Boolean =
+        clearFailedBefore && (route == AudioRoute.EARPIECE || route == AudioRoute.SPEAKER)
+
+    /**
      * #831: wait before the player rebuild. S20 log: after a restart storm the
      * last blocked audio track was freed 1.25 s after Bluetooth was confirmed;
      * opening a stream before that fails again.

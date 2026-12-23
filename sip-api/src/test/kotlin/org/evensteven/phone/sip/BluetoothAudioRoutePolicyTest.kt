@@ -326,4 +326,14 @@ class BluetoothAudioRoutePolicyTest {
         assertFalse(rebuild(null, AudioDeviceKind.BLUETOOTH))
         assertFalse(rebuild(AudioDeviceKind.SPEAKER, AudioDeviceKind.BLUETOOTH, running = false))
     }
+
+    @Test
+    fun builtInCommDevice_onlyAfterAFailedClearAndOnlyForPhoneRoutes() {
+        val select = BluetoothAudioRoutePolicy::shouldSelectBuiltInCommDevice
+        assertTrue(select(AudioRoute.EARPIECE, true))
+        assertTrue(select(AudioRoute.SPEAKER, true))
+        assertFalse(select(AudioRoute.EARPIECE, false))
+        assertFalse(select(AudioRoute.BLUETOOTH, true))
+        assertFalse(select(AudioRoute.WIRED_HEADSET, true))
+    }
 }

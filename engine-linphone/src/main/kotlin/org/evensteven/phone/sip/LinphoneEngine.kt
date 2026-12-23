@@ -233,6 +233,10 @@ class LinphoneEngine(
     private var playerRebuildWindowEnd: Runnable? = null
     private var playerRebuildKey: String? = null
     private var playerRebuildNudge = false
+
+    // #831: true while this app has selected the phone's own earpiece or speaker
+    // as communication device (see selectBuiltInCommDevice). Must be undone.
+    private var builtInCommDeviceSelected = false
     // #831 D1: per-call Bluetooth leave/return cycle. A return to Bluetooth
     // after a leave must re-assert Android's communication device; the SDK's
     // legacy startBluetoothSco() pair is ignored while a call owns SCO.
@@ -982,6 +986,7 @@ class LinphoneEngine(
             }
             runCatching { cancelBluetoothRetry() }
             runCatching { cancelPlayerRebuild() }
+            runCatching { clearBuiltInCommDevice() }
             runCatching {
                 captureProbeExecutor?.shutdownNow()
                 captureProbeExecutor = null
@@ -2639,7 +2644,7 @@ class LinphoneEngine(
                 } else {
                     AudioRoute.EARPIECE
                 }
-            val btRelease = releaseBluetoothCommDeviceIfNeeded(appliedRoute, key)
+            val btRelease = releaseBluetoothCommDeviceIfNeeded(appliedRoute, key, clearFailedBefore = !mayRetry)
             if (fallback != null) {
                 if (call != null) {
                     call.outputAudioDevice = fallback
@@ -2690,7 +2695,7 @@ class LinphoneEngine(
         }
         // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
         // route must not leave Android's comm device on a dead BT SCO.
-        val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key)
+        val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key, clearFailedBefore = !mayRetry)
         // Read before the assignment below: afterwards the SDK reports the new device.
         val previousOutputKind = currentOutput?.type?.let(::toAudioDeviceKind)
         if (call != null) {
@@ -2931,7 +2936,45 @@ class LinphoneEngine(
             }
         }.getOrDefault(false)
         log("bluetooth comm device reassert requested: accepted=$accepted")
+        // The headset replaced this app's earlier choice of a phone device.
+        if (accepted) builtInCommDeviceSelected = false else clearBuiltInCommDevice()
         return accepted
+    }
+
+    /**
+     * #831: move the communication device to the phone's own earpiece or speaker.
+     *
+     * clearCommunicationDevice() only withdraws this app's choice; Android then
+     * picks the device
+     * (https://developer.android.com/reference/android/media/AudioManager#clearCommunicationDevice()).
+     * The S20 sometimes keeps Bluetooth. The SDK's earpiece stream is then moved
+     * to Bluetooth and disconnected about ten times a second, and the next
+     * return to the headset starts with 0.5-1 s of silence.
+     */
+    private fun selectBuiltInCommDevice(route: AudioRoute): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val type = when (route) {
+            AudioRoute.EARPIECE -> AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+            AudioRoute.SPEAKER -> AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            else -> return false
+        }
+        val accepted = runCatching {
+            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.availableCommunicationDevices.firstOrNull { it.type == type }
+                ?.let(am::setCommunicationDevice) ?: false
+        }.getOrDefault(false)
+        if (accepted) builtInCommDeviceSelected = true
+        log("phone comm device selected for ${route.name}: accepted=$accepted")
+        return accepted
+    }
+
+    /** #831: gives the choice back to Android; does nothing unless this app selected a phone device. */
+    private fun clearBuiltInCommDevice() {
+        if (!builtInCommDeviceSelected || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        builtInCommDeviceSelected = false
+        runCatching {
+            (appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).clearCommunicationDevice()
+        }
     }
 
     /**
@@ -2950,9 +2993,14 @@ class LinphoneEngine(
      */
     private fun releaseBluetoothCommDeviceIfNeeded(
         route: AudioRoute,
-        key: String?
+        key: String?,
+        clearFailedBefore: Boolean
     ): BluetoothAudioRoutePolicy.Release {
         val wasBluetooth = bluetoothCommDeviceActive()
+        // A selected phone device must follow the route, or it would hold the call there.
+        if (builtInCommDeviceSelected && route != AudioRoute.BLUETOOTH && !wasBluetooth) {
+            if (!selectBuiltInCommDevice(route)) clearBuiltInCommDevice()
+        }
         if (!SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(route, wasBluetooth)) {
             return BluetoothAudioRoutePolicy.Release.NOT_NEEDED
         }
@@ -2960,6 +3008,10 @@ class LinphoneEngine(
         val accepted = am != null && runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 am.clearCommunicationDevice()
+                builtInCommDeviceSelected = false
+                if (BluetoothAudioRoutePolicy.shouldSelectBuiltInCommDevice(route, clearFailedBefore)) {
+                    selectBuiltInCommDevice(route)
+                }
             } else {
                 @Suppress("DEPRECATION") am.stopBluetoothSco()
             }
@@ -3116,7 +3168,10 @@ class LinphoneEngine(
     private fun scheduleRequestedRouteRetry(key: String, call: Call?, route: AudioRoute) {
         val scheduleNow = android.os.SystemClock.elapsedRealtime()
         val delayMs = BluetoothRetryPolicy.retryDelayMs(scheduleNow, lastBluetoothDeviceRefresh)
+        // Kept as the pending retry so that a newer route request cancels it.
+        cancelBluetoothRetry()
         val task = Runnable {
+            pendingBluetoothRetry = null
             if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] === call &&
                 core.currentCall?.let(::keyOf) == key
             ) {
@@ -3124,6 +3179,7 @@ class LinphoneEngine(
                 applyAudioRoute(key, route, mayRetry = false)
             }
         }
+        pendingBluetoothRetry = key to task
         mainHandler.postDelayed(task, delayMs)
     }
 
@@ -3442,6 +3498,7 @@ class LinphoneEngine(
         // #831: the SDK stops the streams before it reports the end. Inside the
         // rebuild window that skipped its stopBluetoothSco(), so do it here.
         if (playerRebuildKey == key && cancelPlayerRebuild()) MediastreamerAndroidContext.stopBluetooth()
+        if (calls.keys.none { it != key && it !in endedKeys }) clearBuiltInCommDevice()
         // #845: restore the soundcard path before the end is published, so a
         // following call in the same process starts with normal audio.
         labAudioEnd(key)
