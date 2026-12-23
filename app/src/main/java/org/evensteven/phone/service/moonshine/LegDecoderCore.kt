@@ -9,7 +9,7 @@ import org.evensteven.phone.sip.PcmTapDirection
 /**
  * One leg of the Moonshine caption backend (#834, DESIGN-B 5-7): the bounded
  * input queue, the drain-time energy gate, the keep-up detector with its
- * pause/probe-resume/anti-flap state machine, the partial coalescer and the
+ * pause/probe-resume state machine, the partial coalescer and the
  * decoder-driven utterance tracking.
  *
  * Threading: [pushPcm] runs on the caption drain thread (never the audio
@@ -30,6 +30,8 @@ class LegDecoderCore(
     private val decoder: MoonshineDecoder,
     private val config: MoonshineConfig = MoonshineConfig(),
     private val nowMs: () -> Long,
+    /** Decoder thread: this leg paused because decoding is too slow (never for an engine error). */
+    private val onFallingBehind: () -> Unit = {},
 ) {
 
     enum class PauseState { RUNNING, PAUSED, RESUMING }
@@ -49,11 +51,29 @@ class LegDecoderCore(
 
     // ---- decoder-thread state ----
     private var streamHandle: Int? = null
-    private var streamFailed = false
+    /** Opening the stream failed: [feed] tries again instead of every idle step. */
+    private var openFailed = false
+
+    /** The last start of the stream failed: audio fed to it now would go nowhere. */
+    private var streamBroken = false
+
+    /** The engine reported an error; whoever made the native call takes it with [takeEngineError]. */
+    private var engineError = false
+
+    /** Failed calls since the last analysis pass that worked. */
+    private var errorStreak = 0
+
+    /** See [setDecoding]. Any thread writes, both leg threads read. */
+    @Volatile private var decodingOn = true
+
+    /** The decoder thread has put the leg to rest after [setDecoding] false. */
+    private var switchedOff = false
+
     private var overflowBaselineSet = false
     @Volatile private var started = false
-    private var stopping = false
-    private var stopDeadlineMs = Long.MAX_VALUE
+    // Volatile: requestStop() writes both from the stopping thread, the deadline first.
+    @Volatile private var stopping = false
+    @Volatile private var stopDeadlineMs = Long.MAX_VALUE
     // Volatile: markAbandoned() reads both from the stopping thread.
     @Volatile private var currentGeneration = Long.MIN_VALUE
     @Volatile private var currentCapturedAtMs = 0L
@@ -75,7 +95,15 @@ class LegDecoderCore(
     private var resumeViolatedSinceMs: Long? = null
     private var captionsAtResume = 0L
     private var suppressEvents = false
-    private var antiFlapLocked = false
+
+    /** Wait before the next probe; grows while restarts fail, see [growProbeInterval]. */
+    private var probeWaitMs = config.probeIntervalMs
+
+    /** The last probe met no speech and measured nothing: the next one does not wait longer for that. */
+    private var emptyProbe = false
+
+    /** When the leg last left PAUSED, null before the first time. */
+    private var resumedAtMs: Long? = null
 
     /**
      * Startup backlog still to decode after a slow model load. While > 0 the
@@ -135,6 +163,7 @@ class LegDecoderCore(
     var finalsEmitted = 0L; private set
     var partialsEmitted = 0L; private set
     var probesRun = 0L; private set
+    var engineErrors = 0L; private set
 
     init {
         decoder.setEventListener(::onEvent)
@@ -151,8 +180,13 @@ class LegDecoderCore(
      */
     fun pushPcm(chunk: PcmChunk) {
         if (!started) return
-        if (assemblyCount > 0 && chunk.generation != assemblyGeneration) {
-            // Never splice two call generations into one chunk.
+        if (!decodingOn) {
+            assemblyCount = 0
+            return
+        }
+        if (assemblyCount > 0 && !continuesAssembly(chunk)) {
+            // Never splice two call generations, or the two sides of skipped
+            // audio, into one chunk.
             queue.offer(assembly.copyOf(assemblyCount), assemblyCapturedAtMs, assemblyGeneration, offerCapacityChunks())
             assemblyCount = 0
         }
@@ -172,6 +206,12 @@ class LegDecoderCore(
                 assemblyCount = 0
             }
         }
+    }
+
+    private fun continuesAssembly(chunk: PcmChunk): Boolean {
+        val expectedMs = assemblyCapturedAtMs + assemblyCount * 1000L / config.sampleRateHz
+        return chunk.generation == assemblyGeneration &&
+            chunk.capturedAtMs - expectedMs <= config.discontinuityMs
     }
 
     /**
@@ -210,13 +250,27 @@ class LegDecoderCore(
 
     fun pauseState(): PauseState = pauseState
 
-    fun isAntiFlapLocked(): Boolean = antiFlapLocked
+    /** Current wait between two probes of a paused leg. */
+    fun probeWaitMs(): Long = 
+        if (goodProbeStreak > 0 || emptyProbe) config.probeIntervalMs else probeWaitMs
+
+    /**
+     * Switches this leg off or on in the middle of a call, from any thread.
+     * Off: its audio is dropped without a gap, no model time is spent on it and
+     * a running pause ends. Words already heard are kept as a final. A native
+     * pass that is running cannot be interrupted, but its text is dropped.
+     */
+    fun setDecoding(on: Boolean) {
+        decodingOn = on
+    }
+
+    fun isDecoding(): Boolean = decodingOn
 
     /** Marks the leg stopping; queued audio is drained within [MoonshineConfig.stopDrainBoundMs]. */
     fun requestStop() {
         if (stopping) return
-        stopping = true
         stopDeadlineMs = nowMs() + config.stopDrainBoundMs
+        stopping = true
     }
 
     /** True while the decoder thread should keep stepping (running or bounded stop drain). */
@@ -240,14 +294,16 @@ class LegDecoderCore(
      */
     fun step(): Boolean {
         if (!started) return false
-        val ready = ensureStream()
-        if (!ready) {
-            if (!streamFailed) return false // loading: keep the backlog
-            // Model load failed: keep the queue bounded by discarding.
-            catchingUp = false
-            val chunk = queue.poll() ?: return false
-            chunksDiscarded++
-            return true
+        if (!decodingOn) {
+            rest()
+            return false
+        }
+        switchedOff = false
+        if (streamHandle == null) {
+            // Slow model load: never block the decoder thread on it and never
+            // open a stream before the model exists. The queue keeps the pre-roll.
+            if (!decoder.isReady()) return false
+            if (!openFailed) openStream()
         }
         if (!overflowBaselineSet) {
             // First ready pass: whatever overflowed during the load pre-roll
@@ -255,8 +311,9 @@ class LegDecoderCore(
             // the post-load state, and remember the loss to surface it as one
             // [gap] at the head before the retained backlog is decoded.
             overflowBaselineSet = true
-            startupOverflowEvents = queue.speechOverflowEventCount()
-            markedOverflowEvents = startupOverflowEvents
+            // Only what was lost since the side was last switched on, see [rest].
+            startupOverflowEvents = queue.speechOverflowEventCount() - markedOverflowEvents
+            markedOverflowEvents += startupOverflowEvents
             startupBacklog = queue.size()
             detector.baselineOverflow(
                 totalEvents = queue.overflowEventCount(),
@@ -306,6 +363,28 @@ class LegDecoderCore(
         return true
     }
 
+    /** Puts the leg to rest after [setDecoding] false; it starts again as if fresh. */
+    private fun rest() {
+        queue.clear()
+        if (switchedOff) return
+        switchedOff = true
+        flushFinals()
+        resetStream()
+        openFailed = false
+        detector.reset()
+        detector.baselineOverflow(queue.overflowEventCount(), queue.droppedSampleCount())
+        markedOverflowEvents = queue.speechOverflowEventCount()
+        probeBuffer.clear()
+        goodProbeStreak = 0
+        emptyProbe = false
+        probeWaitMs = config.probeIntervalMs
+        resumedAtMs = null
+        errorStreak = 0
+        startupBacklog = 0
+        overflowGapPending = false
+        pauseState = PauseState.RUNNING
+    }
+
     /** A paused leg's keep_up gap already covers what its queue drops. */
     private fun noteOverflow() {
         val events = queue.speechOverflowEventCount()
@@ -315,16 +394,18 @@ class LegDecoderCore(
 
     private fun emitPendingOverflowGap() {
         if (!overflowGapPending) return
-        // A slow phone can evict on every step. While no words came since the
-        // last gap that is one lost stretch, so one gap.
-        val sameStretch = gapsEmitted > 0 && finalsEmitted == finalsAtLastGap &&
-            currentCapturedAtMs - lastLossAtMs <= OVERFLOW_GAP_MERGE_MS
-        if (sameStretch) {
-            overflowGapPending = false
-            lastLossAtMs = currentCapturedAtMs
-        } else {
-            emitGap("overflow")
-        }
+        // A slow phone can evict on every step.
+        if (sameLostStretch()) extendLastGap() else emitGap("overflow")
+    }
+
+    /** No words came since the last, recent gap: more loss now is the same lost stretch, so one gap. */
+    private fun sameLostStretch(): Boolean =
+        gapsEmitted > 0 && finalsEmitted == finalsAtLastGap &&
+            currentCapturedAtMs - lastLossAtMs <= GAP_MERGE_MS
+
+    private fun extendLastGap() {
+        overflowGapPending = false
+        lastLossAtMs = currentCapturedAtMs
     }
 
     /**
@@ -332,27 +413,47 @@ class LegDecoderCore(
      * flush whatever is left as finals, then stop and free the stream.
      */
     fun finishOnDecoderThread() {
-        val handle = streamHandle
-        val lostSpeech = !streamFailed && dropUndecodedTail()
-        // Flush the trailing partial assembly block (if any) before closing:
-        // it is real audio and would otherwise be dropped without a marker.
-        if (handle != null && assemblyCount > 0) {
-            val tail = assembly.copyOf(assemblyCount)
+        if (!decodingOn) {
+            rest()
             assemblyCount = 0
-            if (gate.isOpen(tail)) {
-                runCatching { decoder.addAudio(handle, tail, config.sampleRateHz) }
-            }
         }
+        val handle = streamHandle
+        val lostSpeech = dropUndecodedTail()
+        var failed = handle != null && !decodeTail()
         if (handle != null) {
-            runCatching { decoder.stopStream(handle) }
+            val lineOpen = openLines.isNotEmpty()
+            val stopped = runCatching { decoder.stopStream(handle) }.isSuccess
+            // The library could not complete the open line: its end may be missing.
+            if ((takeEngineError() || !stopped) && lineOpen) failed = true
         }
+        if (failed) engineErrors++
         flushFinals()
-        if (lostSpeech) emitGap("stop_truncated") else emitPendingOverflowGap()
+        when {
+            lostSpeech -> emitGap("stop_truncated")
+            failed && !sameLostStretch() -> emitGap("engine_error")
+            else -> emitPendingOverflowGap()
+        }
         if (handle != null) {
             runCatching { decoder.freeStream(handle) }
         }
         streamHandle = null
         started = false
+    }
+
+    /**
+     * Decodes the trailing partial assembly block (if any): it is real audio
+     * and would otherwise be dropped without a marker. Like every other chunk
+     * it never joins a stream from before a hold. False when decoding failed.
+     */
+    private fun decodeTail(): Boolean {
+        if (assemblyCount == 0) return true
+        val tail = ChunkQueue.Chunk(assembly.copyOf(assemblyCount), assemblyCapturedAtMs, assemblyGeneration)
+        assemblyCount = 0
+        if (pauseState == PauseState.PAUSED) return true // under the gap of the pause
+        currentCapturedAtMs = tail.capturedAtMs
+        onGenerationBoundary(tail)
+        detectSeamDiscontinuity(tail)
+        return !gate.isOpen(tail.pcm) || feed(tail.pcm) != null
     }
 
     /**
@@ -389,6 +490,7 @@ class LegDecoderCore(
     fun markAbandoned() {
         if (currentGeneration == Long.MIN_VALUE || pauseState == PauseState.PAUSED) return
         for ((key, text) in openText) sink.onFinal(key, text)
+        if (!decodingOn) return
         sink.onGap(
             CaptionKey(
                 callGeneration = currentGeneration,
@@ -405,20 +507,67 @@ class LegDecoderCore(
     // Decode path
     // ------------------------------------------------------------------
 
-    private fun ensureStream(): Boolean {
-        if (streamHandle != null) return true
-        if (streamFailed) return false
-        // Slow model load: never block the decoder thread on it and never
-        // open a stream before the model exists. The queue keeps the pre-roll.
-        if (!decoder.isReady()) return false
-        return try {
-            val handle = decoder.createStream()
-            decoder.startStream(handle)
-            streamHandle = handle
-            true
-        } catch (_: Throwable) {
-            streamFailed = true
-            false
+    private fun openStream() {
+        openFailed = true
+        val handle = runCatching { decoder.createStream() }.getOrNull() ?: return
+        openFailed = false
+        streamHandle = handle
+        startStream(handle)
+    }
+
+    private fun startStream(handle: Int) {
+        val started = runCatching { decoder.startStream(handle) }.isSuccess
+        streamBroken = takeEngineError() || !started
+    }
+
+    /**
+     * Restarting did not help: the stream itself may be dead, so the next audio
+     * opens a new one. Only for a paused leg, which has no open lines.
+     */
+    private fun dropStream() {
+        val handle = streamHandle ?: return
+        runCatching { decoder.freeStream(handle) }
+        engineError = false
+        streamHandle = null
+        openFailed = true // [feed] opens it, not every idle step
+    }
+
+    private fun takeEngineError(): Boolean = engineError.also { engineError = false }
+
+    /**
+     * The only place that gives audio to the engine. Returns the wall time of
+     * the call, or null when it failed: a failed call returns quickly and must
+     * never look like a fast pass or a good probe.
+     */
+    private fun feed(pcm: ShortArray): Long? {
+        if (streamHandle == null) openStream()
+        val handle = streamHandle ?: return null
+        if (streamBroken) startStream(handle)
+        if (streamBroken) return null
+        val t0 = nowMs()
+        val accepted = runCatching { decoder.addAudio(handle, pcm, config.sampleRateHz) }.isSuccess
+        val wallMs = nowMs() - t0
+        return if (takeEngineError() || !accepted) null else wallMs
+    }
+
+    /**
+     * The engine failed on a chunk: keep the words so far, mark the loss once
+     * and start the stream again. After [MoonshineConfig.engineErrorsToPause]
+     * failures without a working pass the leg pauses and probes, so a broken
+     * engine is visible and still gets its chance to recover.
+     */
+    private fun onEngineFailure() {
+        engineErrors++
+        flushFinals()
+        // Nothing shown since the pause: its gap still stands for this loss.
+        val underPauseGap = pauseState == PauseState.RESUMING && finalsEmitted == finalsAtLastGap
+        if (underPauseGap || sameLostStretch()) extendLastGap() else emitGap("engine_error")
+        errorStreak++
+        if (!stopping && errorStreak >= config.engineErrorsToPause) {
+            pauseLeg()
+            dropStream()
+        } else {
+            resetStream()
         }
     }
 
@@ -430,14 +579,19 @@ class LegDecoderCore(
         }
         val audioSec = chunk.pcm.size.toDouble() / config.sampleRateHz
         pendingAudioSec += audioSec
-        val handle = streamHandle ?: return
-        val t0 = nowMs()
-        runCatching { decoder.addAudio(handle, chunk.pcm, config.sampleRateHz) }
-        val wallMs = nowMs() - t0
+        val wallMs = feed(chunk.pcm)
+        if (!decodingOn) return // switched off during the call: the next step cleans up
+        if (wallMs == null) {
+            onEngineFailure()
+            return
+        }
         chunksFed++
         if (wallMs >= config.analysisMinWallMs) {
             detector.onPass(audioSec = pendingAudioSec, wallSec = wallMs / 1000.0)
             pendingAudioSec = 0.0
+            // Only a real pass proves that the engine works: the calls between
+            // two passes just buffer and succeed on a broken engine too.
+            errorStreak = 0
         }
         detector.onOccupancy(queue.occupancy())
         if (stopping) {
@@ -457,12 +611,8 @@ class LegDecoderCore(
                 // resume showed captions: otherwise the first gap still covers it.
                 flushFinals()
                 if (partialsEmitted + finalsEmitted > captionsAtResume) emitGap("keep_up")
-                overflowGapPending = false // same lost stretch
-                resetStream()
-                pauseState = PauseState.PAUSED
-                lastProbeAtMs = nowMs()
-                probeBuffer.clear()
-                goodProbeStreak = 0
+                pauseLeg()
+                onFallingBehind()
             }
         }
     }
@@ -487,23 +637,39 @@ class LegDecoderCore(
         // loss before the last words and nothing where the captions really stop.
         flushFinals()
         emitGap("keep_up")
+        detector.noteDetection()
+        pauseLeg()
+        onFallingBehind()
+    }
+
+    /** Stops decoding until the probes are good again. The caller has marked the gap. */
+    private fun pauseLeg() {
         catchingUp = false
+        startupBacklog = 0
         queue.clear()
+        overflowGapPending = false // same lost stretch
         resetStream()
+        errorStreak = 0
+        // A restart that did not last waits longer for the next try; after a
+        // stable stretch the leg starts with short waits again.
+        val resumed = resumedAtMs
+        if (resumed != null && nowMs() - resumed < config.stableRunMs) growProbeInterval()
+        else probeWaitMs = config.probeIntervalMs
         pauseState = PauseState.PAUSED
         lastProbeAtMs = nowMs()
         probeBuffer.clear()
         goodProbeStreak = 0
-        if (detector.noteDetection()) antiFlapLocked = true
+        emptyProbe = false
+    }
+
+    /** Captions always try again by themselves, but never flap quickly. */
+    private fun growProbeInterval() {
+        probeWaitMs = (probeWaitMs * 2).coerceAtMost(config.probeIntervalMaxMs)
     }
 
     private fun pausedChunk(chunk: ChunkQueue.Chunk) {
-        if (antiFlapLocked) {
-            chunksDiscarded++
-            return
-        }
         val now = nowMs()
-        if (now - lastProbeAtMs >= config.probeIntervalMs && probeBuffer.size < config.probeChunks) {
+        if (now - lastProbeAtMs >= probeWaitMs() && probeBuffer.size < config.probeChunks) {
             probeBuffer.add(chunk.pcm)
             if (probeBuffer.size == config.probeChunks) runProbe()
         } else {
@@ -516,8 +682,8 @@ class LegDecoderCore(
      * stream (probe captions are suppressed) and updates the resume streak.
      */
     private fun runProbe() {
-        val handle = streamHandle ?: run { probeBuffer.clear(); return }
         suppressEvents = true
+        var failed = false
         var audioSec = 0.0
         var wallSec = 0.0
         var pending = 0.0
@@ -525,9 +691,11 @@ class LegDecoderCore(
             for (pcm in probeBuffer) {
                 if (!gate.isOpen(pcm)) continue
                 pending += pcm.size.toDouble() / config.sampleRateHz
-                val t0 = nowMs()
-                runCatching { decoder.addAudio(handle, pcm, config.sampleRateHz) }
-                val wall = nowMs() - t0
+                val wall = feed(pcm)
+                if (wall == null) {
+                    failed = true
+                    break
+                }
                 if (wall >= config.analysisMinWallMs) {
                     audioSec += pending
                     wallSec += wall / 1000.0
@@ -541,17 +709,34 @@ class LegDecoderCore(
         resetStream()
         probesRun++
         lastProbeAtMs = nowMs()
+        emptyProbe = !failed && audioSec <= 0.0
+        if (failed) {
+            engineErrors++
+            dropStream()
+            badProbe()
+            return
+        }
         // Silence (or too little speech for one analysis pass) measured
         // nothing: it is no evidence that the phone is slow, so keep the streak.
-        if (audioSec <= 0.0) return
+        if (emptyProbe) return
         val rtf = wallSec / audioSec
-        if (rtf < config.probeRtfResume) goodProbeStreak++ else goodProbeStreak = 0
+        if (rtf >= config.probeRtfResume) {
+            badProbe()
+            return
+        }
+        goodProbeStreak++
         if (goodProbeStreak >= config.probeGoodStreak && detector.overflowQuiet()) {
             pauseState = PauseState.RESUMING
             resumeViolatedSinceMs = null
+            resumedAtMs = nowMs()
             captionsAtResume = partialsEmitted + finalsEmitted
             detector.noteResumed()
         }
+    }
+
+    private fun badProbe() {
+        goodProbeStreak = 0
+        growProbeInterval()
     }
 
     // ------------------------------------------------------------------
@@ -568,6 +753,7 @@ class LegDecoderCore(
         // Flush under the OLD generation so the final keeps its own key.
         flushFinals()
         resetStream()
+        probeBuffer.clear() // half a probe from before the hold
         currentGeneration = chunk.generation
         lastCapturedAtMs = -1L
         lastChunkSamples = 0
@@ -590,6 +776,7 @@ class LegDecoderCore(
             if (chunk.capturedAtMs - expected > config.discontinuityMs) {
                 flushFinals()
                 resetStream()
+                probeBuffer.clear()
             }
         }
         lastCapturedAtMs = chunk.capturedAtMs
@@ -597,8 +784,9 @@ class LegDecoderCore(
     }
 
     private fun resetStream() {
+        pendingAudioSec = 0.0 // buffered by the old stream, never analysed
         val handle = streamHandle ?: return
-        runCatching { decoder.startStream(handle) }
+        startStream(handle)
         streamResets++
         openLines.clear()
         openText = emptyList()
@@ -607,6 +795,7 @@ class LegDecoderCore(
     }
 
     private fun emitGap(category: String) {
+        if (!decodingOn) return
         gapsEmitted++
         overflowGapPending = false // any gap here covers it
         lastLossAtMs = currentCapturedAtMs
@@ -628,7 +817,12 @@ class LegDecoderCore(
     // ------------------------------------------------------------------
 
     private fun onEvent(event: MoonshineEvent) {
-        if (suppressEvents) return
+        if (event is MoonshineEvent.Error) {
+            // Handled by the caller of the native call, once it has returned.
+            engineError = true
+            return
+        }
+        if (suppressEvents || !decodingOn) return
         when (event) {
             is MoonshineEvent.LineStarted -> {
                 val state = LineState(event.lineId, currentCapturedAtMs)
@@ -648,11 +842,7 @@ class LegDecoderCore(
                 state.latestText = event.text
                 emitFinal(state, event.text)
             }
-            is MoonshineEvent.Error -> {
-                flushFinals()
-                emitGap("engine_error")
-                resetStream()
-            }
+            is MoonshineEvent.Error -> Unit
         }
         openText = openLines.values.filter { it.latestText.isNotBlank() }
             .map { key(it, it.revision) to it.latestText }
@@ -698,7 +888,7 @@ class LegDecoderCore(
     )
 
     private companion object {
-        /** Evictions closer than this with no words between them are one lost stretch. */
-        const val OVERFLOW_GAP_MERGE_MS = 5_000L
+        /** Losses closer than this with no words between them are one lost stretch. */
+        const val GAP_MERGE_MS = 5_000L
     }
 }
