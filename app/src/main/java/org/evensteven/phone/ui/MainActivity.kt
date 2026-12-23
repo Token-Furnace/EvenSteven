@@ -110,6 +110,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1905,8 +1906,18 @@ private fun CrashPromptHost() {
             },
         )
     }
+    // A call hides the report; what was typed is back after the call.
+    val typed = rememberSaveableStateHolder()
     if (showReportProblem && callState.primaryCall == null) {
-        ReportProblemDialog(startWithReview = true, onDismiss = { showReportProblem = false })
+        typed.SaveableStateProvider("report") {
+            ReportProblemDialog(
+                startWithReview = true,
+                onDismiss = {
+                    showReportProblem = false
+                    typed.removeState("report")
+                },
+            )
+        }
     }
 }
 

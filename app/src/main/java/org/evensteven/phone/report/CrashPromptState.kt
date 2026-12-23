@@ -18,8 +18,10 @@ object CrashPromptState {
 
     private var dir: File? = null
 
-    fun bind(context: Context) {
-        dir = CrashCapture.crashDir(context)
+    fun bind(context: Context) = bind(CrashCapture.crashDir(context))
+
+    internal fun bind(crashDir: File) {
+        dir = crashDir
     }
 
     /** MainActivity.onStart: read the persisted flag once on foreground. */
@@ -27,7 +29,9 @@ object CrashPromptState {
         val d = dir ?: return false
         val seen = CrashCapture.readPending(d)
         CrashCapture.clearPending(d)
-        _pending.value = seen
+        // Only ever switched on here: turning the phone starts the activity again,
+        // and that must not take away a prompt nobody has answered yet.
+        if (seen) _pending.value = true
         return seen
     }
 
