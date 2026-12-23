@@ -48,23 +48,34 @@ A link that is up proves nothing by itself, so the tool reports success only aft
 
 ## Measured on 23 December 2026
 
-S20 (Android 13) and S25, SIP calls to a lab PBX, app command, 64 switches in 4 runs, debug builds with #1009 and #988:
+S20 (Android 13) and S25, SIP calls to a lab PBX, app command, this version of `swaps.py`. The S25 build stayed the same; the
+S20 ran one build without and one with the #831 route change (the call's player leaves the headset before the link is
+released, and on return waits until Android confirms the link).
 
-| Headset goes to | Switches | Link moved, min / median / max ms | Sound first heard, min / median / max ms | Silence afterwards |
+| S20 build | Switches | Right call heard | S20 returns with silence | Microphone right |
 |---|---|---|---|---|
-| S25 | 32 | 272 / 341 / 446 | 702 / 854 / 1012 | 0 |
-| S20 | 32 | 207 / 257 / 377 | 534 / 1536 / 2604 | 11 |
+| without the change | 20 | 20 | 4 of 10 | 15 |
+| with the change | 40 | 40 | 0 of 20 | 39 |
+
+"Right call" needs one loud 0.1 s window, so read it together with the silence column (0.2 s or more in the 2.2 s
+recording). The S25 had no silence in either build. All six microphone misses were on the S20.
+
+| With the change, headset goes to | Switches | Link moved, min / median / max ms | Sound first heard, min / median / max ms |
+|---|---|---|---|
+| S25 | 20 | 744 / 841 / 1002 | 1201 / 1375 / 1569 |
+| S20 | 20 | 226 / 276 / 355 | 1714 / 1852 / 1997 |
 
 Times start when the losing phone is told to release. "Heard" includes the start of the recorder, so it is an upper limit.
-There was never more than one voice link. Microphone, 20 of these switches with a speech probe: right in 10 of 10 on the S25
-and 7 of 10 on the S20. Those figures come from the lab copy of these scripts. This generalised copy has passed its offline
-tests but has not been run on phones yet.
+Without the change the S25 was heard after 714 to 994 ms: the S20 now keeps the link about 0.55 s longer when it leaves.
 
-## Known problem: silence on the S20
+The scorer accepts tones within about 70 Hz of 500 Hz and 100 Hz of 1000 Hz, because the S20 skips a little sound while it
+catches up. On 40 saved recordings of earlier app switches the previous exact-frequency scorer counted 36 right calls and
+this one 40; the four extra are S20 recordings whose power is at least 87 % in those bands. The speech call never exceeds 1 %.
 
-In 11 of 32 returns to the S20 the sound stopped for 0.5-1.0 s in total and then came back by itself. Each time, about 36
-AAudio player disconnects came before it, starting when the headset left the S20. Switching from the laptop alone shows
-the same disconnects. The cause is not proven; #1010 and #1009 are working on it.
+## Known problem: silence on the S20 without the #831 change
+
+The route change is not part of this tool and may not be in your build yet. Without it, about 36 AAudio player disconnects
+come before each silent return, starting when the headset leaves the S20. With it there were 2 or 3 and no silence.
 
 ## Not tested
 
