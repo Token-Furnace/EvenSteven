@@ -1,5 +1,6 @@
 package org.evensteven.phone.data
 
+import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CaptionSpeed
@@ -69,13 +70,11 @@ data class AppSettings(
     // Local call-screening policy (#36). Defaults are fail-open: disabled and
     // no rules unless explicitly enabled.
     val screeningEnabled: Boolean = false,
-    val screeningRejectUnknown: Boolean = false,
-    val screeningRejectWithheld: Boolean = false,
+    val screeningActions: ScreeningActions = ScreeningActions(),
     val screeningForeignPrefixes: Set<String> = emptySet(),
     val screeningExplicitDeny: Set<String> = emptySet(),
     val screeningExplicitAllow: Set<String> = emptySet(),
     val screeningAllowedCountries: Set<String> = emptySet(),
-    val screeningRejectScamCodes: Boolean = false,
     val screeningScamCodeExceptions: Set<String> = emptySet(),
     // Local SMS screening policy (#448). Defaults are fail-open: disabled and
     // no rules unless explicitly enabled. Persisted through the separate

@@ -35,7 +35,7 @@ class SlowPhoneCaptionsSettingsInstrumentedTest {
         val repository = SettingsRepository(context)
         repository.setSlowPhoneCaptions(SlowPhoneCaptions.MY_SIDE_LATER)
         repository.setCaptionSpeed(CaptionSpeedRecord(CaptionSpeed.FAST), "engine-1")
-        val exported = repository.exportPrefs().getJSONObject("settings")
+        val exported = repository.exportPrefs(includeSimHandles = true).getJSONObject("settings")
         listOf(
             SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS,
             SettingsSnapshotMapper.KEY_CAPTION_SPEED,

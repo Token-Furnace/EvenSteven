@@ -31,7 +31,7 @@
         "parity": "identical",
         "parityNote": "identical record model and rendering"
       },
-      "conditions": "hosted as MainTab.RECENTS content (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1153)",
+      "conditions": "hosted as MainTab.RECENTS content (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1156)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:48"
     },
     {
@@ -59,7 +59,7 @@
         "linphone": "not engine-specific (local favorites DB)",
         "parity": "identical"
       },
-      "conditions": "hosted as MainTab.FAVORITES content (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1135)",
+      "conditions": "hosted as MainTab.FAVORITES content (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1138)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:63"
     },
     {
@@ -78,7 +78,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:67",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:68",
       "dataSource": "MainNavigationState.selectedRecentKeys",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:41",
       "enginePaths": {
@@ -88,7 +88,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "visible when parent (recents_tab) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:67"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:68"
     },
     {
       "id": "recents_selection_close_button",
@@ -108,9 +108,9 @@
         "tap -> onClearSelection: clear selected keys and leave selection mode"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:143",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:144",
       "dataSource": "none (static icon action)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:143",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:144",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -118,7 +118,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "rendered only inside recents_selection_bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:143",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:144",
       "stringRef": "app/src/main/res/values/strings.xml:50 (cancel)"
     },
     {
@@ -138,7 +138,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:81",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:82",
       "dataSource": "selectedKeys.size",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:41",
       "enginePaths": {
@@ -148,7 +148,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "visible when parent (recents_selection_bar) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:81",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:82",
       "stringRef": "app/src/main/res/values/strings.xml:216 (recents_selected_count)"
     },
     {
@@ -166,12 +166,12 @@
         "enabled"
       ],
       "actions": [
-        "tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1129)"
+        "tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1132)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:157",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:158",
       "dataSource": "filteredLogs keys",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:876",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:879",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -179,7 +179,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "rendered only inside recents_selection_bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:157",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:158",
       "stringRef": "app/src/main/res/values/strings.xml:220 (select_all)"
     },
     {
@@ -197,10 +197,10 @@
         "enabled"
       ],
       "actions": [
-        "tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1135)"
+        "tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1138)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:164",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:165",
       "dataSource": "selectedKeys + filteredLogs",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:263",
       "enginePaths": {
@@ -209,7 +209,7 @@
         "parity": "identical"
       },
       "conditions": "rendered only inside recents_selection_bar; destructive action has no confirmation dialog in this file",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:164",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:165",
       "stringRef": "app/src/main/res/values/strings.xml:54 (delete)"
     },
     {
@@ -231,7 +231,7 @@
         "horizontal scroll of chips in compact placement"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:182",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:183",
       "dataSource": "MainNavigationState.recentsFilter",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:40",
       "enginePaths": {
@@ -241,7 +241,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "shown only when not in selection mode",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:182"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:183"
     },
     {
       "id": "recents_filter_all_chip",
@@ -262,7 +262,7 @@
         "tap -> onFilterChange(RecentsFilter.ALL); selection is cleared (MainNavigationState.changeRecentsFilter)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:191",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:192",
       "dataSource": "MainNavigationState.recentsFilter",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:63",
       "enginePaths": {
@@ -272,7 +272,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "visible when parent (recents_filter_row) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:191",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:192",
       "stringRef": "app/src/main/res/values/strings.xml:31 (filter_all)"
     },
     {
@@ -294,7 +294,7 @@
         "tap -> onFilterChange(RecentsFilter.SIM); shows only transportType == CELLULAR rows"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:196",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:197",
       "dataSource": "MainNavigationState.recentsFilter",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:63",
       "enginePaths": {
@@ -304,7 +304,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "visible when parent (recents_filter_row) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:196",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:197",
       "stringRef": "app/src/main/res/values/strings.xml:32 (filter_sim)"
     },
     {
@@ -326,7 +326,7 @@
         "tap -> onFilterChange(RecentsFilter.SIP); shows only transportType == SIP rows"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:201",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:202",
       "dataSource": "MainNavigationState.recentsFilter",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:63",
       "enginePaths": {
@@ -336,7 +336,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "visible when parent (recents_filter_row) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:201",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:202",
       "stringRef": "app/src/main/res/values/strings.xml:33 (filter_sip)"
     },
     {
@@ -358,18 +358,18 @@
         "tap -> onClearSip: UnifiedCallLogRepository.clearSipCallLogs(), deleting every local SIP history row; no confirmation dialog in this file"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:207",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:208",
       "dataSource": "hasVisibleSipLogs = filteredLogs.any { transportType == SIP }",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:891",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:894",
       "enginePaths": {
         "baresip": "shared UI; clears SIP rows recorded by either engine",
         "linphone": "shared UI; same table",
         "parity": "identical"
       },
       "conditions": "compact (<340dp): rendered inside the chips scroll row at :202; regular: trailing TextButton at :219 with onClick at :220. Icon has contentDescription null; only the text labels the button.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:207",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:208",
       "stringRef": "app/src/main/res/values/strings.xml:39 (clear_sip_logs)",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:224"
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:225"
     },
     {
       "id": "recents_empty_state",
@@ -387,9 +387,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:243",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:244",
       "dataSource": "filteredLogs (empty)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:876",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:879",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -397,7 +397,7 @@
         "parityNote": "identical; no engine-specific branch"
       },
       "conditions": "replaces the list when no rows match filter/search",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:243",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:244",
       "stringRef": "app/src/main/res/values/strings.xml:38 (recents_empty)"
     },
     {
@@ -420,9 +420,9 @@
         "tap row -> recents_row behavior"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:249",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:250",
       "dataSource": "filteredLogs",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:876",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:879",
       "enginePaths": {
         "baresip": "shared Compose UI; rows recorded by UnifiedCallCoordinator for baresip calls",
         "linphone": "shared Compose UI; same coordinator path for linphone calls",
@@ -430,7 +430,7 @@
         "parityNote": "identical record model and rendering"
       },
       "conditions": "visible when parent (recents_tab) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:249"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:250"
     },
     {
       "id": "recents_row",
@@ -454,7 +454,7 @@
         "long-press -> haptic feedback (LONG_PRESS) and toggle selection"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:351",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:352",
       "dataSource": "UnifiedCallRecord item of filteredLogs",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:15",
       "enginePaths": {
@@ -464,7 +464,7 @@
         "parityNote": "identical record model and rendering"
       },
       "conditions": "rendered once per record, LazyColumn key = uniqueKey; combinedClickable host is the outer Column (:300); row single TalkBack description via semantics(mergeDescendants=true)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:351"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:352"
     },
     {
       "id": "recents_row_title",
@@ -484,11 +484,11 @@
         "numeric title: LTR text direction",
         "named title: content text direction",
         "max 1 line with ellipsis",
-        "no-identity system call-log rows show the presentation label as title instead of a name: private/payphone/unavailable from call-log NUMBER_PRESENTATION (app resolver callLogLabelRes branches app/src/main/java/org/evensteven/phone/model/LabelRes.kt:107-110, injected at app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:836, rendered via the row title at RecentsTab.kt). In-call badge never shows these (hidden when presentation is restricted)."
+        "no-identity system call-log rows show the presentation label as title instead of a name: private/payphone/unavailable from call-log NUMBER_PRESENTATION (app resolver callLogLabelRes branches app/src/main/java/org/evensteven/phone/model/LabelRes.kt:109-112, injected at app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:836, rendered via the row title at RecentsTab.kt). In-call badge never shows these (hidden when presentation is restricted)."
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:371",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:372",
       "dataSource": "UnifiedCallRecord.remoteName / remoteNumber / direction",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:22",
       "enginePaths": {
@@ -497,7 +497,7 @@
         "parity": "identical"
       },
       "conditions": "visible when parent (recents_row) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:371"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:372"
     },
     {
       "id": "recents_row_subtitle",
@@ -518,7 +518,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:383",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:384",
       "dataSource": "recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:118",
       "enginePaths": {
@@ -552,7 +552,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:364",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:365",
       "dataSource": "UnifiedCallRecord.direction",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallEnums.kt:8",
       "enginePaths": {
@@ -846,7 +846,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:94",
       "dataSource": "filteredFavorites (empty)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:868",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:871",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
@@ -879,7 +879,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:103",
       "dataSource": "filteredFavorites",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:868",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:871",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
@@ -1113,7 +1113,7 @@
         "no handler -> Toast contact_handoff_no_app"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:182",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:183",
       "dataSource": "ContactActionMapping.editAction",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:33",
       "enginePaths": {
@@ -1122,7 +1122,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_contact_action",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:182"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:183"
     },
     {
       "id": "recents_call_card_call_back",
@@ -1142,7 +1142,7 @@
         "tap -> dismiss sheet, coordinator list-tap policy (choose line / LinePickerDialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:212",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:213",
       "dataSource": "TapSource.Recent(number, displayName, lastLineId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:82",
       "enginePaths": {
@@ -1151,7 +1151,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_call_back",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:212"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:213"
     },
     {
       "id": "recents_call_card_message",
@@ -1169,7 +1169,7 @@
         "tap -> dismiss sheet, ACTION_SENDTO smsto number"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:221",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:222",
       "dataSource": "ContactActionMapping.smsAction",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:49",
       "enginePaths": {
@@ -1178,7 +1178,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_message",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:221"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:222"
     },
     {
       "id": "recents_call_card_copy",
@@ -1196,7 +1196,7 @@
         "tap -> clipboard write + contact_number_copied toast"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:239",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:240",
       "dataSource": "ContactActionMapping.copyAction",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
       "enginePaths": {
@@ -1205,7 +1205,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_copy",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:239"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:240"
     },
     {
       "id": "recents_call_card_star",
@@ -1223,7 +1223,7 @@
         "tap -> addFavorite FavoriteContact + add_to_favorites toast"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:256",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:257",
       "dataSource": "FavoriteContact(name, number, pinnedLineKey)",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:68",
       "enginePaths": {
@@ -1232,7 +1232,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_star",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:256"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:257"
     },
     {
       "id": "recents_call_card_block",
@@ -1251,16 +1251,16 @@
         "SIP-shaped '@' numbers ignored"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:281",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:282",
       "dataSource": "ScreeningConfig.explicitDeny",
-      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:39",
+      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:41",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_block",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:281"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:282"
     },
     {
       "id": "recents_call_card_delete",
@@ -1279,7 +1279,7 @@
         "no confirmation dialog (selection-delete precedent)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:290",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:291",
       "dataSource": "UnifiedCallLogRepository.deleteCallRecord",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:291",
       "enginePaths": {
@@ -1288,7 +1288,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_delete",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:290"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:291"
     },
     {
       "id": "recents_call_card_action_circle",
@@ -1308,16 +1308,16 @@
         "tap per instance"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:343",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:344",
       "dataSource": "CardActionCircle composable",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:343",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:344",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "shared circle host; each instance tagged recents_call_card_call_back|message|copy|star",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:343"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:344"
     },
     {
       "id": "recents_call_card_details",
@@ -1343,7 +1343,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:143",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:144",
       "dataSource": "UnifiedCallRecord fields",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:15",
       "enginePaths": {
@@ -1352,7 +1352,7 @@
         "parity": "identical"
       },
       "conditions": "date+exact time dd MMM yyyy, HH:mm",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:143"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:144"
     },
     {
       "id": "recents_row_direction_failed",
@@ -1398,7 +1398,7 @@
         "dismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2037",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2043",
       "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:120",
       "enginePaths": {
@@ -1407,7 +1407,7 @@
         "parity": "identical"
       },
       "conditions": "Shown once per activity while the old plaintext call history is still waiting; the old file is kept and the import runs again at the next start (#1034)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2037"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2043"
     },
     {
       "id": "main_legacy_history_notice_close",
@@ -1426,7 +1426,7 @@
         "tap: close the notice"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2044",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2050",
       "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:120",
       "enginePaths": {
@@ -1435,7 +1435,7 @@
         "parity": "identical"
       },
       "conditions": "Inside the notice dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2044"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2050"
     }
   ]
 }

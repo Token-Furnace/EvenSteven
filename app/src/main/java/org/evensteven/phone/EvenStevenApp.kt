@@ -141,6 +141,14 @@ class EvenStevenApp : Application() {
         private set
     lateinit var screeningCoordinator: ScreeningCoordinator
         private set
+
+    /** Screening results of ringing SIM calls, from the screening service to the in-call service. */
+    internal val screenedSimCalls = org.evensteven.phone.telecom.ScreenedSimCalls()
+
+    /** The screening settings with what the user chose for each spam list. */
+    internal val effectiveScreeningConfig: org.evensteven.phone.screening.ScreeningConfig
+        get() = settingsRepository.current.screeningConfig.let { it.copy(actions = spamLists.withListActions(it.actions)) }
+
     internal val spamLists by lazy { org.evensteven.phone.spamlist.SpamListStore(java.io.File(filesDir, "spam-lists")) }
     lateinit var featureManager: FeatureManager
         private set
@@ -459,7 +467,7 @@ class EvenStevenApp : Application() {
         )
         screeningCoordinator = ScreeningCoordinator(
             snapshots = ScreeningRoleSnapshotSource(this),
-            configProvider = { settingsRepository.current.screeningConfig },
+            configProvider = { effectiveScreeningConfig },
             clockMs = { SystemClock.elapsedRealtime() },
         )
         kotlin.concurrent.thread(name = "spam-list-load") {
