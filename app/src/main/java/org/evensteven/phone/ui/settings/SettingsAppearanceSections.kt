@@ -58,9 +58,9 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.ui.seam.MoonshineBundledFlag
 import org.evensteven.phone.service.MlKitModeAvailability
 import org.evensteven.phone.service.mlKitModeAvailability
-import org.evensteven.phone.service.moonshineEngineBundled
 import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
 import org.evensteven.phone.service.moonshineModelPresent
 
@@ -235,8 +235,10 @@ internal fun AppearanceSettingsSection(
     onDeleteRecording: (String) -> Unit = {},
     onShowFaq: () -> Unit,
     onShowPrivacyNotice: () -> Unit,
+    onShowReportProblem: () -> Unit = {},
     showSipLogs: Boolean,
-    onToggleSipLogs: () -> Unit
+    onToggleSipLogs: () -> Unit,
+    moonshineFlag: MoonshineBundledFlag
 ) {
     var showCaptionsEnginePicker by remember { mutableStateOf(false) }
 
@@ -258,7 +260,7 @@ internal fun AppearanceSettingsSection(
         }
     }
     val engineFacts =
-        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent)
+        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent, moonshineFlag)
     // Captions cannot run yet and Moonshine only misses its model.
     val captionsNeedDownload = when (captionsEngine) {
         CaptionsEngine.AUTO ->
@@ -523,6 +525,10 @@ internal fun AppearanceSettingsSection(
     PrivacyNoticeRow(onClick = onShowPrivacyNotice)
 
     Spacer(Modifier.height(8.dp))
+
+    ReportProblemRow(onClick = onShowReportProblem)
+
+    Spacer(Modifier.height(8.dp))
     TextButton(onClick = onToggleSipLogs) {
         Text(if (showSipLogs) "SIP Log ▲" else "SIP Log ▼")
     }
@@ -600,6 +606,39 @@ internal fun PrivacyNoticeRow(onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Text(
                 text = stringResource(R.string.privacy_policy),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+/**
+ * Issue #828: Settings -> Report a problem.
+ */
+@Composable
+internal fun ReportProblemRow(onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("settings_report_problem_row"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.HelpOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.report_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -855,7 +894,14 @@ private fun captionsEngineStatusText(
             stringResource(R.string.captions_engine_download_needed)
         CaptionsEngineVerdict.Available ->
             if (current == CaptionsEngine.AUTO) {
-                stringResource(R.string.captions_engine_auto_resolved, captionsEngineLabel(resolved))
+                // #984: AUTO never reads "Automatic: Automatic". A bare AUTO
+                // resolution shows the plain label; only a concrete engine
+                // keeps the "Automatic: <engine>" prefix.
+                if (resolved == CaptionsEngine.AUTO) {
+                    stringResource(R.string.captions_engine_auto)
+                } else {
+                    stringResource(R.string.captions_engine_auto_resolved, captionsEngineLabel(resolved))
+                }
             } else {
                 null
             }
@@ -872,10 +918,11 @@ private fun captionsEngineFacts(
     mlkitEngine: Boolean,
     mlkitRuntime: MlKitModeAvailability?,
     moonshineRuntimePresent: Boolean?,
+    moonshineFlag: MoonshineBundledFlag,
 ): CaptionsEngineFacts {
     val legacy = CaptionsEngineAvailability.facts(
         engineFree = engineFree,
-        moonshineBundled = moonshineEngineBundled(),
+        moonshineBundled = moonshineFlag.moonshineEngineBundled(),
         mlkitBundled = mlkitEngine,
     )
     return legacy.copy(

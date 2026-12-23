@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -74,9 +75,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +90,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -129,6 +133,7 @@ import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.audioRouteLabelRes
 import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.remotecontrol.EvenStevenTextDeduper
 
@@ -158,6 +163,8 @@ internal fun PixelInCallScreen(
     recordingActive: Boolean = false,
     onToggleRecording: () -> Unit = {},
     onSelectAudioRoute: (AudioRoute) -> Unit,
+    /** #833: the height in pixels no control uses now; 0 when there is none or it is not known. */
+    onSpareHeight: (Int) -> Unit = {},
     /**
      * Actual Android playback route while the device sampler has data
      * (#56), else null: the engine-confirmed route stays in charge.
@@ -512,6 +519,15 @@ internal fun PixelInCallScreen(
                     }
                 }
 
+                call.spamListName?.takeIf { call.phase == CallPhase.INCOMING }?.let {
+                    Text(
+                        text = stringResource(R.string.spam_warning, it),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("incoming_spam_warning")
+                    )
+                }
+
                 if (!compactIncoming && call.detailBadge.isNotBlank()) {
                     Surface(
                         shape = CircleShape,
@@ -715,7 +731,7 @@ internal fun PixelInCallScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .testTag(InCallTags.SECONDARY_BANNER)
-                        .clickable {
+                        .clickable(enabled = canSwapWith(secondaryInfo)) {
                             EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                             onSwap()
                         }
@@ -742,7 +758,7 @@ internal fun PixelInCallScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        TextButton(onClick = {
+                        if (canSwapWith(secondaryInfo)) TextButton(onClick = {
                             EvenStevenEvents.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                             onSwap()
                         }) {
@@ -751,6 +767,23 @@ internal fun PixelInCallScreen(
                             Text(stringResource(R.string.swap))
                         }
                     }
+                }
+            }
+
+            LocalContext.current.screeningNotice(call)?.let { notice ->
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.testTag("in_call_screening_notice")
+                ) {
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
                 }
             }
 
@@ -923,9 +956,9 @@ internal fun PixelInCallScreen(
                     // full-screen Answer/Decline controls below stay on-screen.
                     if (!heldLandscape) Spacer(Modifier.weight(1f))
                 } else if (showVideoStage && remoteVideoLive) {
-                    if (!heldLandscape) Spacer(Modifier.weight(1f))
+                    if (!heldLandscape) SpareHeightSpacer(call.phase, parts = 1, onSpareHeight)
                 } else {
-                    if (!heldLandscape) Spacer(Modifier.weight(1f))
+                    if (!heldLandscape) SpareHeightSpacer(call.phase, parts = 2, onSpareHeight)
 
                     // Centered Pixel Avatar with subtle pulsing ring while connecting/ringing
                     val isPulsing = InCallLogic.isPulsingPhase(call.phase)
@@ -1724,6 +1757,23 @@ private fun IdentityScrim(onVideo: Boolean, content: @Composable () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         content()
+    }
+}
+
+/**
+ * One of [parts] equal flexible gaps of the call screen. Reports their total, the
+ * height nothing uses (#833); 0 while the call rings or when the gap is gone.
+ */
+@Composable
+private fun ColumnScope.SpareHeightSpacer(phase: CallPhase, parts: Int, onSpareHeight: (Int) -> Unit) {
+    val report by rememberUpdatedState(onSpareHeight)
+    key(phase == CallPhase.INCOMING) {
+        Spacer(
+            Modifier
+                .weight(1f)
+                .onSizeChanged { if (phase != CallPhase.INCOMING) report(it.height * parts) }
+        )
+        DisposableEffect(Unit) { onDispose { report(0) } }
     }
 }
 

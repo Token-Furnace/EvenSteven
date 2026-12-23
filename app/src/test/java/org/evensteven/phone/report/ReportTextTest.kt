@@ -1,0 +1,135 @@
+package org.evensteven.phone.report
+
+import java.io.File
+import java.net.URLDecoder
+import org.evensteven.phone.data.UnexpectedExitCategory
+import org.evensteven.phone.data.UnexpectedExitRecord
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ReportTextTest {
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private val environment = ReportEnvironment("1.2.0 (13)", 36, "Example Phone 1")
+
+    private fun crash(at: Long, name: String = "IllegalStateException") = CrashRecord(
+        buildVersion = "1.1.9", buildCode = 12, apiLevel = 35,
+        errorClassSimpleName = name, errorClassPackage = "java.lang",
+        frames = listOf("at a.b.c(SourceFile:12)"), timestampMs = at, crashLoopCounter = 1,
+    )
+
+    private fun freeze(at: Long) = UnexpectedExitRecord(
+        category = UnexpectedExitCategory.ANR, timestampMs = at, status = 0, importance = 100,
+        buildVersion = "1.1.9", buildCode = 12, apiLevel = 35,
+        frames = listOf("at org.evensteven.phone.sip.Engine.stop(Engine.kt:77)"),
+    )
+
+    @Test
+    fun wholeReport() {
+        val report = ReportText.build(ReportInput("No sound", "", "Sound"), environment, crash(0L))
+        assertEquals(
+            """
+            ### Description
+            No sound
+
+            ### Expected Behavior
+            Sound
+
+            ### Environment
+            EvenSteven: 1.2.0 (13)
+            Android API: 36
+            Phone: Example Phone 1
+
+            ### Last crash or freeze
+            Time: 1970-01-01 00:00 UTC
+            Build: 1.1.9 (12), Android API 35
+            ```
+            java.lang.IllegalStateException
+            at a.b.c(SourceFile:12)
+            ```
+            """.trimIndent(),
+            report.text,
+        )
+        assertFalse(report.removedPrivateDetails)
+    }
+
+    @Test
+    fun everyTypedFieldIsCleaned() {
+        val report = ReportText.build(
+            ReportInput("I called 902-555-0100", "register alice@pbx", "reach 192.0.2.7"),
+            environment, null,
+        )
+        listOf("0100", "alice", "192.0.2.7").forEach { assertFalse(report.text.contains(it)) }
+        assertTrue(report.removedPrivateDetails)
+    }
+
+    @Test
+    fun crashIsLeftOutWhenNotIncluded() {
+        val text = ReportText.build(ReportInput("x", "", ""), environment, null).text
+        assertFalse(text.contains("Last crash"))
+    }
+
+    @Test
+    fun githubAddressCarriesExactlyTheShownTextOrNothing() {
+        val text = "### Description\n50% & more + größer #1"
+        val url = ReportDelivery.githubUrl(text)!!
+        assertEquals(text, URLDecoder.decode(url.substringAfter("&body="), "UTF-8"))
+        assertNull(ReportDelivery.githubUrl("x".repeat(8_000)))
+    }
+
+    @Test
+    fun freezeRecordSurvivesStorageWithItsFrames() {
+        val dir = temp.newFolder()
+        assertTrue(ProcessExitReader.writeExitRecordFile(dir, freeze(1_000L)))
+        val last = LastFailure.read(dir, nowMs = 2_000L)!!
+        assertEquals("ANR", last.errorClassSimpleName)
+        assertEquals(freeze(1_000L).frames, last.frames)
+    }
+
+    @Test
+    fun onlyTheRecordedFreezeHasItsTraceRead() {
+        val dir = temp.newFolder()
+        val now = System.currentTimeMillis()
+        ProcessExitReader.writeWatermark(dir, atMs = now - 100_000_000L, seeded = true)
+        var oldRead = false
+        val old = ProcessExitReader.ExitSnapshot(6, now - 90_000_000L, 0, 100, 11) { oldRead = true; emptyList() }
+        val new = ProcessExitReader.ExitSnapshot(6, now - 1_000L, 0, 100, 12) { listOf("at a.B.c(B.kt:1)") }
+        ProcessExitReader.consumeSnapshots(dir, listOf(new, old), myPid = 1, nowMs = now)
+        assertFalse(oldRead)
+        assertEquals(listOf("at a.B.c(B.kt:1)"), ProcessExitReader.readLastExit(dir)?.frames)
+        assertTrue(CrashCapture.readPending(dir))
+    }
+
+    @Test
+    fun sameDeathPrefersTheCrashRecordOtherwiseTheNewerOneWins() {
+        val exit = crash(500_000L, "ANR")
+        assertEquals(crash(490_000L), LastFailure.newestOf(crash(490_000L), exit))
+        assertEquals(exit, LastFailure.newestOf(crash(1_000L), exit))
+        assertEquals(crash(900_000L), LastFailure.newestOf(crash(900_000L), exit))
+    }
+
+    @Test
+    fun oldRecordsAreDeletedAfterAWeek() {
+        val dir = temp.newFolder()
+        CrashCapture.writeRecordFile(dir, crash(0L))
+        assertNull(LastFailure.read(dir, nowMs = 8L * 24 * 60 * 60 * 1000))
+        assertNull(CrashCapture.readLastRecord(dir))
+    }
+
+    @Test
+    fun optingOutDeletesEverythingRecorded() {
+        val dir = temp.newFolder()
+        CrashCapture.writeRecordFile(dir, crash(1L))
+        ProcessExitReader.writeExitRecordFile(dir, freeze(1L))
+        File(dir, "exit-watermark.json").writeText("{}")
+        CrashReportingOptIn.deleteRecords(dir)
+        assertEquals(0, dir.listFiles()!!.size)
+    }
+}
