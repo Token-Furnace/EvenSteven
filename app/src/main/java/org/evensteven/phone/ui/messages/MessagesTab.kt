@@ -47,12 +47,12 @@ import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.service.SipCallGuards
 import org.evensteven.phone.sms.carrierFailureText
 import org.evensteven.phone.sms.CarrierSmsHistoryHolder
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.smsprovider.SmsSubscriptionEligibility
 import org.evensteven.smsprovider.SmsSubscriptionCandidate
@@ -382,7 +382,8 @@ fun MessageThreadSheet(
     onDismiss: () -> Unit,
     /** A text sent from another line is in that line's thread: show it there. */
     onSentInOtherThread: (threadKey: String) -> Unit = {},
-    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
+    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     val context = LocalContext.current
     val app = org.evensteven.phone.EvenStevenApp.instance
@@ -602,7 +603,7 @@ fun MessageThreadSheet(
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                                     val notSent = context.getString(R.string.messages_mms_picture_not_sent)
                                     Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
-                                    EvenStevenEvents.text(kind = "toast", text = notSent)
+                                    eventsSink.text(kind = "toast", text = notSent)
                                 }
                             }
                         }.start()
@@ -664,7 +665,7 @@ fun MessageThreadSheet(
                                         } else {
                                             val notSent = context.getString(R.string.messages_mms_picture_not_sent)
                                             Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
-                                            EvenStevenEvents.text(kind = "toast", text = notSent)
+                                            eventsSink.text(kind = "toast", text = notSent)
                                         }
                                     }
                                 }.start()
@@ -855,7 +856,7 @@ fun MessageThreadSheet(
                 cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", item.body))
                 val copied = context.getString(R.string.messages_copied)
                 Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
-                EvenStevenEvents.text(kind = "toast", text = copied)
+                eventsSink.text(kind = "toast", text = copied)
                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.ActionDismissed)
             },
             onDelete = { item ->

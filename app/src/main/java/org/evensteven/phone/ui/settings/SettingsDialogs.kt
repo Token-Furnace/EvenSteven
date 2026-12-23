@@ -63,9 +63,9 @@ import org.evensteven.phone.R
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.push.PushConfigHelper
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.push.PushDistributorInfo
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 
 // ---------- SIM rename ----------
 
@@ -267,7 +267,8 @@ internal fun PushConfigDialog(
     distributorDiscovery: () -> List<PushDistributorInfo>,
     shareableEndpointProvider: (mode: PushMode, previewEndpoint: String, webPush: Boolean) -> String,
     onSave: (PushConfigSave) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     val context = LocalContext.current
     val distributors = remember { distributorDiscovery() }
@@ -408,7 +409,7 @@ internal fun PushConfigDialog(
                                     val shared = shareableEndpointProvider(mode, previewEndpoint, webPush)
                                     cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", shared))
                                     Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
-                                    EvenStevenEvents.text(
+                                    eventsSink.text(
                                         kind = "toast",
                                         text = context.getString(R.string.push_endpoint_copied)
                                     )
@@ -467,7 +468,7 @@ internal fun PushConfigDialog(
 // ---------- FAQ ----------
 
 @Composable
-internal fun FaqDialog(onDismiss: () -> Unit) {
+internal fun FaqDialog(onDismiss: () -> Unit, eventsSink: EvenStevenEventSinkSeam) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.faq_title)) },
@@ -541,7 +542,7 @@ internal fun PrivacyNoticeDialog(onDismiss: () -> Unit) {
                     }.getOrDefault(false)
                     if (!opened) {
                         Toast.makeText(context, R.string.privacy_unavailable, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(
+                        eventsSink.text(
                             kind = "toast",
                             text = context.getString(R.string.privacy_unavailable)
                         )
@@ -613,7 +614,7 @@ internal fun SipLogPanel(
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("EvenSteven SIP Log", payload))
                                 Toast.makeText(context, R.string.sip_log_copied, Toast.LENGTH_SHORT).show()
-                                EvenStevenEvents.text(
+                                eventsSink.text(
                                     kind = "toast",
                                     text = context.getString(R.string.sip_log_copied)
                                 )

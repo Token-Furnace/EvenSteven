@@ -90,8 +90,8 @@ import org.evensteven.phone.ui.seam.ForegroundServiceStarter
 import org.evensteven.phone.ui.seam.RemoteControlKillSwitch
 import org.evensteven.phone.ui.seam.RemoteControlSessionSeam
 import org.evensteven.phone.ui.seam.shouldShowFsiExplainer
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.sip.SipEngineKind
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
 
@@ -181,7 +181,8 @@ fun LinesAndSettingsSheet(
     foregroundStarter: ForegroundServiceStarter,
     fsiCompat: CanUseFullScreenIntent,
     killSwitch: RemoteControlKillSwitch,
-    sessionSeam: RemoteControlSessionSeam
+    sessionSeam: RemoteControlSessionSeam,
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -241,12 +242,12 @@ fun LinesAndSettingsSheet(
                 .onSuccess { name ->
                     val saved = context.getString(R.string.custom_ringback_saved, name)
                     Toast.makeText(context, saved, Toast.LENGTH_SHORT).show()
-                    EvenStevenEvents.text(kind = "toast", text = saved)
+                    eventsSink.text(kind = "toast", text = saved)
                 }
                 .onFailure {
                     val failed = context.getString(R.string.custom_ringback_failed)
                     Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
-                    EvenStevenEvents.text(kind = "toast", text = failed)
+                    eventsSink.text(kind = "toast", text = failed)
                 }
         }
     }
@@ -406,7 +407,7 @@ fun LinesAndSettingsSheet(
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushUiDelegate.currentShareableEndpoint()))
                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(
+                        eventsSink.text(
                             kind = "toast",
                             text = context.getString(R.string.push_endpoint_copied)
                         )
@@ -414,7 +415,7 @@ fun LinesAndSettingsSheet(
                     onTestWakeClick = {
                         app.pushUiDelegate.handleIncomingPushWake()
                         Toast.makeText(context, R.string.push_test_triggered, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(
+                        eventsSink.text(
                             kind = "toast",
                             text = context.getString(R.string.push_test_triggered)
                         )
@@ -503,10 +504,10 @@ fun LinesAndSettingsSheet(
                     onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
                     builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
                 )
-                MessageServerRow(acc)
+                MessageServerRow(acc, eventsSink)
                 VoipMsTokenRow(acc)
                 VoipMsDidRow(acc)
-                MailboxRow(acc)
+                MailboxRow(acc, eventsSink)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {
@@ -786,7 +787,8 @@ fun LinesAndSettingsSheet(
                 }
                 app.callCoordinator.syncSipAccounts(sipAccounts)
             },
-            onDismiss = { showPushConfig = false }
+            onDismiss = { showPushConfig = false },
+            eventsSink = eventsSink
         )
     }
 
@@ -802,7 +804,7 @@ fun LinesAndSettingsSheet(
     }
 
     if (showFaq) {
-        FaqDialog(onDismiss = { showFaq = false })
+        FaqDialog(onDismiss = { showFaq = false }, eventsSink = eventsSink)
     }
 
     if (showPrivacyNotice) {

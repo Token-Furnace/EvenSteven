@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import android.content.ComponentName
 import android.telecom.PhoneAccountHandle
 import org.evensteven.phone.R
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.data.BoundSimLine
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.SimStatus
@@ -90,7 +91,8 @@ class MessagingUiStateTest {
         onDeleteThread = {},
         onActiveThreadChanged = {},
         onDismiss = {},
-        store = store
+        store = store,
+        eventsSink = AppSeamEvenStevenEventSink
     )
 
     @Test
