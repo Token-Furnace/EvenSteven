@@ -61,14 +61,27 @@ class EventLogKeyManager(context: Context) {
 
     /** Loads the passphrase, creating fresh key material only on a true first run. */
     fun load(): KeyLoad {
+        // A recorded quarantine is sticky across restarts: an open failure with a
+        // still-unwrappable key would otherwise look READY next launch and create
+        // a fresh empty database beside the set-aside one (a silent reset).
         val blob = prefs.getString(PREF_WRAPPED_KEY, null)
-        val databaseExists = EventLogDatabase.databaseFile(appContext).exists()
+        val dataExists = EventLogDatabase.databaseFile(appContext).exists() ||
+            EventLogQuarantine.hasSetAside(appContext)
         val unwrapped = blob?.let(::tryUnwrap)
-        return when (KeyDecision.decide(blob != null, unwrapped != null, databaseExists)) {
+        return when (
+            KeyDecision.decide(
+                blobExists = blob != null,
+                unwrapSucceeded = unwrapped != null,
+                databaseExists = dataExists,
+                quarantineMarked = prefs.getBoolean(PREF_QUARANTINED, false),
+            )
+        ) {
             EventLogKeyState.READY -> KeyLoad.Ready(unwrapped!!)
             EventLogKeyState.FIRST_RUN -> KeyLoad.Ready(createFreshKey())
             EventLogKeyState.QUARANTINED -> KeyLoad.Quarantined(
                 when {
+                    prefs.getBoolean(PREF_QUARANTINED, false) ->
+                        "quarantined earlier; explicit reset required"
                     blob == null -> "database exists but the wrapped key is missing"
                     else -> "wrapped key does not unwrap (keystore alias missing, key invalidated, or blob corrupt)"
                 }
@@ -77,13 +90,24 @@ class EventLogKeyManager(context: Context) {
     }
 
     /**
+     * Records that the store is quarantined. Kept until [reset]; a restart must
+     * not reinterpret a still-valid key as permission to start fresh.
+     */
+    @Suppress("ApplySharedPref") // must be durable before the process can die
+    fun markQuarantined() {
+        prefs.edit().putBoolean(PREF_QUARANTINED, true).commit()
+    }
+
+    /**
      * Explicit destructive reset (future "Clear event log" action): drops the
-     * alias and the wrapped blob, then creates brand-new key material.
-     * Callers must also delete/set aside the old database files.
+     * alias, the wrapped blob and the quarantine marker, removes the set-aside
+     * copies and creates brand-new key material. Only an explicit user action
+     * may call this.
      */
     fun reset(): ByteArray {
         runCatching { keyStore.deleteEntry(KEY_ALIAS) }
-        prefs.edit().remove(PREF_WRAPPED_KEY).apply()
+        prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_QUARANTINED).apply()
+        EventLogQuarantine.deleteSetAside(appContext)
         return createFreshKey()
     }
 
@@ -148,6 +172,7 @@ class EventLogKeyManager(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val PREFS_NAME = "eventlog_key_store"
         const val PREF_WRAPPED_KEY = "wrapped_db_key_v1"
+        const val PREF_QUARANTINED = "quarantined_v1"
 
         /** AES-256: the SQLCipher key is 32 random bytes. */
         const val DB_KEY_BYTES = 32
