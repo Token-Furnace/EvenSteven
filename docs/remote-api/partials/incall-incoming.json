@@ -376,7 +376,7 @@
       "conditions": "Visible with the secondary banner.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:491",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:491-495",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:754-828"
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:761-839"
     },
     {
       "id": "incall_caller_name",
@@ -624,7 +624,7 @@
       "conditions": "Visible per participant row; enabled only when control.canEnd (!leg.ended).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:747",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:747-754; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:581-586",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:478; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:828-847"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:478; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:839-858"
     },
     {
       "id": "incall_recording_status",
@@ -645,7 +645,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.status",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:812",
       "dataSource": "sipRecordingActive (CallCoordinator StateFlow) + recordingEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:847",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:858",
       "enginePaths": {
         "baresip": "never shown: baresip canRecordCall() is false (no recording port op)",
         "linphone": "shown while the SDK recording is confirmed active (on-device unverified)",
@@ -655,7 +655,7 @@
       "conditions": "recordingActive || recordingEnabled; the status text only while recordingActive.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:812",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:805-818",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:890-908"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:901-919"
     },
     {
       "id": "incall_recording_button",
@@ -679,7 +679,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.toggle",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:870",
       "dataSource": "recordingActive + recordingEnabled (coordinator.recordingTileNow(RECORD_AUDIO granted))",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:865",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:876",
       "enginePaths": {
         "baresip": "always disabled: the engine reports no recording support",
         "linphone": "enabled when the SDK supports recording, RECORD_AUDIO is granted and the persisted opt-in is set",
@@ -689,7 +689,7 @@
       "conditions": "Visible when recordingActive || recordingEnabled; enabled when either is true.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:869",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:869-882; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:373-384,458-506",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:892-907"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:903-918"
     },
     {
       "id": "incall_remote_number",
@@ -771,7 +771,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:28",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:29",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.DIALING.labelKey) mapped by callPhaseLabelRes",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
       "enginePaths": {
@@ -781,7 +781,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == CallPhase.DIALING",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:28"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:29"
     },
     {
       "id": "incall_status_phase_ringing",
@@ -800,7 +800,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:29",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:30",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.RINGING.labelKey) mapped by callPhaseLabelRes",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
       "enginePaths": {
@@ -810,7 +810,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == CallPhase.RINGING",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:29"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:30"
     },
     {
       "id": "incall_status_phase_connecting",
@@ -829,7 +829,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:31",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:32",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.CONNECTING.labelKey) mapped by callPhaseLabelRes",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
       "enginePaths": {
@@ -839,7 +839,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == CallPhase.CONNECTING",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:31"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:32"
     },
     {
       "id": "incall_status_phase_active",
@@ -858,7 +858,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:32",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:33",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.ACTIVE.labelKey) mapped by callPhaseLabelRes",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
       "enginePaths": {
@@ -868,7 +868,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == ACTIVE with connectedAtMs == 0 (a positive connect time replaces it with the duration)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:32"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:33"
     },
     {
       "id": "incall_status_phase_disconnecting",
@@ -887,7 +887,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:34",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:35",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.DISCONNECTING.labelKey) mapped by callPhaseLabelRes",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
       "enginePaths": {
@@ -897,7 +897,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == CallPhase.DISCONNECTING",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:34"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:35"
     },
     {
       "id": "incall_status_phase_ended",
@@ -918,7 +918,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:35",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:36",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.ENDED.labelKey) mapped by callPhaseLabelRes",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
       "enginePaths": {
@@ -927,8 +927,8 @@
         "parity": "identical",
         "parityNote": "same for cellular; the phase model is shared"
       },
-      "conditions": "phase == ENDED (IDLE also maps to phase_ended, app/src/main/java/org/evensteven/phone/model/LabelRes.kt:27)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:35"
+      "conditions": "phase == ENDED (IDLE also maps to phase_ended, app/src/main/java/org/evensteven/phone/model/LabelRes.kt:28)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:36"
     },
     {
       "id": "incall_avatar",
@@ -1741,7 +1741,7 @@
       "conditions": "call.canMerge.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1226",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1225-1236; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:362-371",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:23; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:268-282"
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:23; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:275-289"
     },
     {
       "id": "incall_hold",
@@ -1875,7 +1875,7 @@
       },
       "conditions": "Always shown in the control deck (phase != INCOMING).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1293",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292-1315; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:285-294; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1127",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292-1315; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:285-294; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1138",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5"
     },
     {
@@ -2805,7 +2805,7 @@
       "conditions": "Visible inside the consent dialog.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:473",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:472-491",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:477-483; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1323"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:477-483; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1334"
     },
     {
       "id": "incall_recording_consent_cancel",

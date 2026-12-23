@@ -37,7 +37,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.diagnostics.EvenStevenCallEventStream
@@ -83,7 +85,6 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionsEngine
-import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
@@ -103,6 +104,12 @@ import org.evensteven.phone.ring.RingPolicy
 import org.evensteven.phone.ring.RingSilenceEcho
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
+import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.LookupBudget
+import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.telecom.homeCountry
+import org.evensteven.phone.telecom.screeningIdentity
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
@@ -825,6 +832,10 @@ class UnifiedCallCoordinator(
             val msg = appContext.getString(R.string.route_err_remote_emergency)
             _lastCallError.value = StrictErrorState(message = msg)
             return CallPlacementResult.Blocked(msg)
+        }
+        // Any line counts, a PBX included: its emergency centre calls back too.
+        if (shouldRefuseRemoteEmergency(rawNumber, true) { emergencyDetector.isEmergencyNumber(it) }) {
+            settingsRepository.noteEmergencyCall()
         }
 
         // Prevent accidental rapid double-tap duplicate calls within 800ms
@@ -3481,6 +3492,32 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP rejected: account not usable")
             return
         }
+        // Fail open: a screening error must never cost the user the call.
+        val blockReason = runCatching { sipBlockReason(number, name) }
+            .onFailure { onSipLog("Screening failed, call rings: ${it.javaClass.simpleName}") }
+            .getOrNull()
+        if (blockReason != null) {
+            onSipLog("Incoming SIP blocked by screening: $blockReason")
+            // 486, not 603: this block speaks for this phone only, and the same
+            // number may ring other people's phones.
+            // RFC 3261 section 21.6.2, 603 Decline: "This status response is returned
+            // only if the client knows that no other end point will answer the request."
+            // Section 16.7 step 5: on a 6xx "the stateful proxy SHOULD cancel all client
+            // pending transactions". Section 21.4.24, 486 Busy Here: the callee is
+            // "not willing or able to take additional calls at this end system".
+            engine?.decline(callKey, busy = true)
+            callLogRepository.addSipCallRecord(
+                remoteNumber = number,
+                remoteName = name.ifBlank { number },
+                accountId = accountId,
+                accountLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel.orEmpty(),
+                direction = CallDirection.BLOCKED,
+                timestampMs = System.currentTimeMillis(),
+                durationSec = 0L,
+                blockReason = blockReason,
+            )
+            return
+        }
         val callInfo = UnifiedCallInfo(
             callId = callKey,
             transportType = CallTransportType.SIP,
@@ -3541,6 +3578,36 @@ class UnifiedCallCoordinator(
      * account was chosen. Make the refusal visible: unconditional log plus a
      * history row with no account, instead of the previous silent decline.
      */
+    /**
+     * SIP never passes through Android's call screening (that covers only calls
+     * Telecom itself rings), so the same rules are applied here before ringing.
+     */
+    private fun sipBlockReason(address: String, displayName: String): RejectReason? {
+        // The user's own block list applies even while screening is off.
+        val config = settingsRepository.current.screeningConfig
+        if (!config.enabled && config.explicitDeny.isEmpty()) return null
+        val lookups = LookupBudget()
+        return EvenStevenApp.instance.screeningCoordinator.sipBlockReason(
+            SipCaller.incomingCall(
+                address = address,
+                displayName = displayName,
+                // The block list alone needs no contacts, so no lookup delays the call.
+                identityOf = {
+                    if (config.enabled) {
+                        lookups.within(CallerIdentity.LookupError) { screeningIdentity(appContext, it) }
+                    } else {
+                        CallerIdentity.ContactsUnavailable
+                    }
+                },
+                homeCountry = homeCountry(appContext),
+                afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
+                recentlyDialled = {
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
+                },
+            )
+        )
+    }
+
     override fun onIncomingRejected(
         callKey: String,
         number: String,
@@ -3662,6 +3729,7 @@ class UnifiedCallCoordinator(
         // drain threads, never here); the finished transcript goes with the
         // call-history row written below.
         val transcriptFuture = stopCaptionPipeline(callKey)
+        captionFinalizeFutures.remove(callKey)
         // #754: a pending local end may carry its own user-visible reason
         // ("connection lost") when the engine's ended text is generic.
         val pendingEnd = sipEnds.ended(callKey)
@@ -3755,19 +3823,17 @@ class UnifiedCallCoordinator(
                     }
                 }
             }
-            withTranscript(callKey, transcriptFuture) { transcript ->
-                callLogRepository.addSipCallRecord(
-                    remoteNumber = secondaryInfo.remoteNumber,
-                    remoteName = secondaryInfo.remoteName,
-                    accountId = accountId,
-                    accountLabel = secondaryInfo.lineLabel,
-                    direction = ended.direction,
-                    timestampMs = nowMs,
-                    durationSec = ended.durationSec,
-                    nameSource = secondaryInfo.nameSource,
-                    transcript = transcript
-                )
-            }
+            callLogRepository.addSipCallRecord(
+                remoteNumber = secondaryInfo.remoteNumber,
+                remoteName = secondaryInfo.remoteName,
+                accountId = accountId,
+                accountLabel = secondaryInfo.lineLabel,
+                direction = ended.direction,
+                timestampMs = nowMs,
+                durationSec = ended.durationSec,
+                nameSource = secondaryInfo.nameSource,
+                transcriptFuture = transcriptFuture
+            )
             clearSipActiveCall(callKey)
             // Issue #59: if this leg was staged for a merge that now cannot
             // happen (rejected/ended before merging), resume the primary
@@ -3839,19 +3905,17 @@ class UnifiedCallCoordinator(
         // (locallyEnded is computed once, above, and also gates Telecom text).
         val audioRedial = !info.isConference &&
             SipCallTransitions.shouldRedialAudioAfterVideoReject(info, reason, locallyEnded)
-        withTranscript(callKey, transcriptFuture) { transcript ->
-            callLogRepository.addSipCallRecord(
-                remoteNumber = info.remoteNumber,
-                remoteName = info.remoteName,
-                accountId = accountId,
-                accountLabel = info.lineLabel,
-                direction = ended.direction,
-                timestampMs = nowMs,
-                durationSec = ended.durationSec,
-                nameSource = info.nameSource,
-                transcript = transcript
-            )
-        }
+        callLogRepository.addSipCallRecord(
+            remoteNumber = info.remoteNumber,
+            remoteName = info.remoteName,
+            accountId = accountId,
+            accountLabel = info.lineLabel,
+            direction = ended.direction,
+            timestampMs = nowMs,
+            durationSec = ended.durationSec,
+            nameSource = info.nameSource,
+            transcriptFuture = transcriptFuture
+        )
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
             val updatedPrimary = SipCallTransitions.conferenceLegEnded(info, callKey, callKey)
             val hasLiveLegs = updatedPrimary?.conferenceLegs?.any { !it.ended } == true
@@ -3942,9 +4006,10 @@ class UnifiedCallCoordinator(
         captionPipelines[callKey]?.let { pipeline ->
             pipeline.setPaused(onHold)
             pipeline.setGeneration(captionGeneration.incrementAndGet())
-            if (onHold) _captionsActive.value = false
         }
         updateSipCallById(callKey) { current -> SipCallTransitions.remoteHold(current, callKey, onHold) }
+        // After the phase: a late pause notice must see ON_HOLD, or it turns the marker on again.
+        if (onHold && captionPipelines[callKey] != null) _captionsActive.value = false
     }
 
     override fun onCallEncryptionChanged(
@@ -4260,9 +4325,8 @@ class UnifiedCallCoordinator(
         // mid-call and the pipeline's own gate follows it.
         val productCaptions = settingsRepository.isCaptionsEnabled()
         val generation = captionGeneration.incrementAndGet()
-        // Completed exactly once after the bounded end-of-call drain: the
-        // call-history row is written with the finished transcript (DESIGN-C
-        // 5.3), without ever blocking the engine/call thread.
+        // Completed exactly once after the bounded end-of-call drain; the
+        // repository then attaches the transcript to the call-history row.
         val finalized = CompletableFuture<ClosedTranscript?>()
         captionFinalizeFutures[callKey] = finalized
         val pipeline = CaptionPipeline(
@@ -4289,7 +4353,9 @@ class UnifiedCallCoordinator(
                 // a mid-call change applies to this pipeline immediately.
                 if (isPrimaryCall && settingsRepository.isCaptionsEnabled()) {
                     _liveCaptions.value = live
-                    _captionsActive.value = live.state == CaptionsState.LIVE
+                    // A pause notice can still arrive while the call is on hold.
+                    _captionsActive.value = live.decoding &&
+                        _sipActiveCall.value?.phase != CallPhase.ON_HOLD
                 } else {
                     // The debug WAV tap alone never claims the product UI.
                     _liveCaptions.value = null
@@ -4363,8 +4429,8 @@ class UnifiedCallCoordinator(
     /**
      * Stops [callKey]'s pipeline (the bounded drain keeps running on its own
      * threads) and returns the future completed with the finished transcript,
-     * or null when the call never had a pipeline. Callers that write a call
-     * history row chain on it instead of blocking.
+     * or null when the call never had a pipeline. The call-history row is
+     * written without waiting for it; the transcript is attached afterwards.
      */
     private fun stopCaptionPipeline(callKey: String): CompletableFuture<ClosedTranscript?>? {
         val pipeline = captionPipelines.remove(callKey)
@@ -4384,27 +4450,6 @@ class UnifiedCallCoordinator(
             }
         }
         return captionFinalizeFutures[callKey]
-    }
-
-    /**
-     * Runs [write] with the finished transcript once the bounded drain for
-     * [callKey] completes; when no pipeline exists it writes immediately with
-     * no transcript. The continuation runs on the drain thread (or inline
-     * when already finalized), never on the engine thread for a pending drain.
-     */
-    private fun withTranscript(
-        callKey: String,
-        transcriptFuture: CompletableFuture<ClosedTranscript?>?,
-        write: (ClosedTranscript?) -> Unit
-    ) {
-        if (transcriptFuture == null) {
-            write(null)
-            return
-        }
-        transcriptFuture.thenAccept { transcript ->
-            captionFinalizeFutures.remove(callKey)
-            write(transcript)
-        }
     }
 
     // ---------------------------------------------------------------- Issue #489 debug events
