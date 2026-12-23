@@ -278,11 +278,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             args,
             null,
             null,
-            // #609: wall ties and cap boundaries need an explicit insert-order
-            // tiebreak; rowid is persisted at insert and stable per id (a
-            // same-id redelivery updates the row in place, see insertOrReplace),
-            // so DESC display keeps newest inserted first among equal timestamps.
-            "timestamp_ms DESC, rowid DESC",
+            // #609: rowid is the PRIMARY display key (insertion order, persisted
+            // at insert and stable per id; a same-id redelivery updates the row
+            // in place, see insertOrReplace). timestamp_ms is wall-clock and
+            // display-only: a backward wall-clock jump must never reorder a
+            // thread, so ordering is by rowid DESC, never timestamp_ms DESC.
+            "rowid DESC",
             limit.toString()
         ).use { c ->
             val names = c.columnNames
@@ -375,7 +376,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SELECT thread_key, MAX(rowid) AS max_rowid
                 FROM $TABLE_MESSAGES
                 GROUP BY thread_key
-            ) latest ON m.rowid = latest.max_rowid
+            ) latest ON m.thread_key = latest.thread_key AND m.rowid = latest.max_rowid
+            -- #609: preview row = latest INSERTED per thread (highest rowid),
+            -- wall timestamp is display-only; a backward wall-clock jump must
+            -- not make an older-stamped row win the preview. Conversation
+            -- ordering is newest inserted first by preview row's rowid.
+            GROUP BY m.thread_key
             ORDER BY m.rowid DESC
         """.trimIndent()
 
@@ -549,6 +555,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             // Existing installs get it lazily on the write path instead
             // of via a version bump (see assignMergedConversationSeqs).
             db.execSQL(CONVERSATION_SEQ_SCHEMA)
+            // #609: rowid-primary ordering (queryMessages / refreshConversations)
+            // is served by this index: SQLite ends every index with the rowid by itself
+            // and refuses it as a named column ("no such column: rowid"), which crashed
+            // fresh installs. The wall ts index stays for wall-filtered queries. IF NOT
+            // EXISTS, no schema change, so DB_VERSION is unchanged (onUpgrade stays a no-op).
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_voip_msg_thread ON $TABLE_MESSAGES(thread_key)")
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {

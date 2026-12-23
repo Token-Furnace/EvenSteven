@@ -795,10 +795,14 @@ def _pid_alive(pid: int) -> bool:
         return False
     # A zombie has already exited.  /proc is Linux-only; elsewhere assume alive.
     try:
-        if _proc_stat_fields(pid)[0] in ("Z", "X"):
-            return False
+        fields = _proc_stat_fields(pid)
+    except FileNotFoundError:
+        return False  # it exited between kill(0) and the /proc read
     except (OSError, IndexError):
         pass
+    else:
+        if fields[0] in ("Z", "X"):
+            return False
     return True
 
 
@@ -825,74 +829,94 @@ def _proc_cmdline(pid: int) -> list[str] | None:
     return proc.stdout.split()
 
 
-def _is_own_backend(pid: int, starttime: str | None, run_dir: Path) -> bool:
-    """Guard against pid reuse: the recorded pid must still be OUR mock backend."""
-    if pid <= 1 or pid == os.getpid() or not _pid_alive(pid):
-        return False
+def _backend_state(pid: int, starttime: str | None, run_dir: Path) -> str:
+    """Classify the recorded pid: 'own', 'reused', 'dead' or 'unknown'.
+
+    A pid is only 'own' while it is our live mock backend for run_dir; the
+    starttime and argv checks keep a recycled pid from ever being signalled.
+    """
+    if not _pid_alive(pid):
+        return "dead"
     if starttime:
         now = _proc_starttime(pid)
         if now is not None and now != starttime:
-            return False
+            return "reused"
     cmd = _proc_cmdline(pid)
     if cmd is None:
-        # No /proc (non-Linux): the recorded pid is the best identity available.
-        return True
-    if not cmd or "mock_backend.py" not in " ".join(cmd) or "--serve" not in cmd:
-        return False
+        return "own"  # cannot inspect (non-Linux): trust the recorded pid
+    if not cmd:
+        return "unknown"  # alive but argv unreadable right now
+    if "mock_backend.py" not in " ".join(cmd) or "--serve" not in cmd:
+        return "reused"
     want = str(run_dir)
     want_resolved = str(Path(run_dir).resolve())
     for arg in cmd:
         if arg == want:
-            return True
+            return "own"
         try:
             if str(Path(arg).resolve()) == want_resolved:
-                return True
+                return "own"
         except OSError:
             continue
-    return False
+    return "reused"  # a mock backend, but for another run dir
+
+
+def _is_own_backend(pid: int, starttime: str | None, run_dir: Path) -> bool:
+    """Guard against pid reuse: the recorded pid must still be OUR mock backend."""
+    if pid <= 1 or pid == os.getpid():
+        return False
+    return _backend_state(pid, starttime, run_dir) == "own"
+
+
+def _remove_backend_files(run_dir: Path, pid: int | None = None) -> None:
+    current = read_backend_pid(run_dir)
+    if pid is not None and current is not None and current[0] != pid:
+        return  # a newer backend owns them
+    for name in ("backend.port", "backend.pid"):
+        try:
+            (run_dir / name).unlink()
+        except OSError:
+            pass
 
 
 def stop_backend(run_dir: Path, timeout: float = 5.0) -> bool:
     """Stop the mock backend serving run_dir, by its own recorded pid only.
 
-    Idempotent and safe when nothing is running.  The recorded pid is verified
-    to still be our backend (starttime + argv) before every signal, so a reused
-    pid is never killed.  Returns True when a live backend was signalled.
+    Does not report success until the pid is confirmed gone (dead, zombie or
+    reused), with SIGTERM then SIGKILL and bounded polling; only then are
+    backend.port/backend.pid removed.  Idempotent and safe when nothing runs.
     """
     run_dir = Path(run_dir)
     record = read_backend_pid(run_dir)
-    stopped = False
-    if record is not None:
-        pid, starttime = record
-        if _is_own_backend(pid, starttime, run_dir):
+    if record is None:
+        _remove_backend_files(run_dir)
+        return False
+    pid, starttime = record
+
+    def gone() -> bool:
+        return _backend_state(pid, starttime, run_dir) in ("dead", "reused")
+
+    signalled = False
+    if _is_own_backend(pid, starttime, run_dir):
+        try:
+            os.kill(pid, signal.SIGTERM)
+            signalled = True
+        except OSError:
+            pass
+        deadline = time.time() + timeout
+        while time.time() < deadline and not gone():
+            time.sleep(0.05)
+        if not gone():
             try:
-                os.kill(pid, signal.SIGTERM)
+                os.kill(pid, signal.SIGKILL)
             except OSError:
                 pass
-            else:
-                stopped = True
-                deadline = time.time() + timeout
-                while time.time() < deadline and _is_own_backend(pid, starttime, run_dir):
-                    time.sleep(0.05)
-                if _is_own_backend(pid, starttime, run_dir):
-                    try:
-                        os.kill(pid, signal.SIGKILL)
-                    except OSError:
-                        pass
-                    deadline = time.time() + 2.0
-                    while time.time() < deadline and _is_own_backend(pid, starttime, run_dir):
-                        time.sleep(0.05)
-    # Drop the records only when they no longer point at a live backend
-    # (never hide a survivor we could not signal).
-    current = read_backend_pid(run_dir)
-    if record is None or current is None or current[0] == record[0]:
-        if record is None or not _is_own_backend(*record, run_dir):
-            for name in ("backend.port", "backend.pid"):
-                try:
-                    (run_dir / name).unlink()
-                except OSError:
-                    pass
-    return stopped
+            deadline = time.time() + timeout
+            while time.time() < deadline and not gone():
+                time.sleep(0.05)
+    if gone():
+        _remove_backend_files(run_dir, pid)
+    return signalled and gone()
 
 
 def ensure_backend(run_dir: Path, serial: str = DEFAULT_SERIAL) -> int:

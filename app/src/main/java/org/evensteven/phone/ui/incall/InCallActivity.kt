@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import org.evensteven.phone.service.IncomingCallUiVisibility
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
@@ -489,6 +490,17 @@ class InCallActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    // #967: while this screen is up the ringing call needs no heads-up banner.
+    override fun onStart() {
+        super.onStart()
+        IncomingCallUiVisibility.visible.value = true
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) IncomingCallUiVisibility.visible.value = false
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

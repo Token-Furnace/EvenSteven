@@ -93,6 +93,7 @@ class MmsWireTest {
         val b = B()
         b.b(0x8C, 0x84)                       // M-Retrieve.conf
         b.b(0x98); b.s("tx-rec-1")
+        b.b(0x8B); b.s("msg-1@mmsc.example")
         b.b(0x8D, 0x92)
         b.b(0xFF, 0x81)                       // unknown header must be skipped
         b.b(0x89); b.fromValue("+15550001111")
@@ -126,6 +127,7 @@ class MmsWireTest {
     fun received_decodesGeneralFormPartsAndStripsTypeSuffix() {
         val r = MmsWire.received(receivedPdu())
         assertEquals("tx-rec-1", r.transactionId)
+        assertEquals("msg-1@mmsc.example", r.messageId)
         assertEquals("+15550001111", r.from)
         assertEquals(listOf("+15552223333"), r.to)
         assertEquals(listOf("+15554445555"), r.cc)
@@ -136,6 +138,13 @@ class MmsWireTest {
         assertEquals("image/jpeg", r.parts[1].type)
         assertEquals("image.jpg", r.parts[1].name)
         assertArrayEquals(jpegBytes, r.parts[1].data)
+    }
+
+    @Test
+    fun sendReq_marksOnlyPhoneNumbersAsPlmn() {
+        val wire = String(MmsWire.sendReq("Taddr", listOf("+15555550101", "ann@example.com"), "Hi", null), Charsets.ISO_8859_1)
+        assertTrue(wire.contains("+15555550101/TYPE=PLMN\u0000"))
+        assertTrue(wire.contains("ann@example.com\u0000"))
     }
 
     @Test
@@ -205,14 +214,24 @@ class MmsWireTest {
     }
 
     @Test
-    fun sendOutcome_definitiveRefusalAndNotOkStayFailed() {
+    fun sendOutcome_onlyAProvenRefusalIsAFailure() {
         assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, 0))
         assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, 0x81))
         assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(true, 255))
-        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, 0x80))
-        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -1))
-        assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -2))
         assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, 0x81))
+        // Refused before the upload: no configuration, no data, no SIM, data off, MMS off.
+        for (code in 7..12) assertEquals("code $code", MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -1, code))
+        for (http in listOf(302, 400, 403, 413)) assertEquals("http $http", MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -1, 4, http))
+    }
+
+    @Test
+    fun sendOutcome_aConnectionLostAfterTheUploadIsUnconfirmed() {
+        assertEquals("connection broke, no HTTP answer", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, 4, 0))
+        assertEquals("gateway lost the answer", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, 4, 504))
+        // Unspecified, APN or network lost on the platform's own second try, answer not handed over, retry, future codes.
+        for (code in listOf(0, 1, 2, 3, 5, 6, 13, 99)) assertEquals("code $code", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, code))
+        assertEquals("accepted answer with an error is never sent, nor resent", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, 0x80, 5))
+        assertEquals(MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -2, 5))
     }
 
     @Test
@@ -235,5 +254,47 @@ class MmsWireTest {
         assertTrue(!MmsWire.isUnconfirmedRespStatus(0))
         assertTrue(!MmsWire.isUnconfirmedRespStatus(0x80))
         assertTrue(!MmsWire.isUnconfirmedRespStatus(null))
+    }
+
+    // ---- D3: bounded reads (Refs #42 #450) ----
+
+    private class CountingStream(private val byte: Int = 65) : java.io.InputStream() {
+        var totalRead = 0L
+        override fun read(): Int { totalRead++; return byte }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            totalRead += len
+            java.util.Arrays.fill(b, off, off + len, byte.toByte())
+            return len
+        }
+    }
+
+    @Test
+    fun readBounded_inCapReturnsExactBytes() {
+        val data = byteArrayOf(1, 2, 3, 4, 5)
+        assertArrayEquals(data, MmsWire.readBounded(java.io.ByteArrayInputStream(data), 5))
+        assertArrayEquals(data, MmsWire.readBounded(java.io.ByteArrayInputStream(data), 100))
+        assertArrayEquals(ByteArray(0), MmsWire.readBounded(java.io.ByteArrayInputStream(ByteArray(0)), 10))
+    }
+
+    @Test
+    fun readBounded_overCapReturnsNullWithoutUnboundedRead() {
+        val stream = CountingStream()
+        assertNull(MmsWire.readBounded(stream, 100))
+        assertEquals("must stop after cap+1 bytes, never drain the stream", 101L, stream.totalRead)
+        assertNull(MmsWire.readBounded(java.io.ByteArrayInputStream(ByteArray(11)), 10))
+    }
+
+    @Test
+    fun readBoundedFile_oversizeReturnsNullAndInCapExact() {
+        val inCap = java.io.File.createTempFile("mms-wire-incap", ".bin")
+        val overCap = java.io.File.createTempFile("mms-wire-overcap", ".bin")
+        try {
+            inCap.writeBytes(byteArrayOf(9, 8, 7))
+            overCap.writeBytes(ByteArray(64))
+            assertArrayEquals(byteArrayOf(9, 8, 7), MmsWire.readBoundedFile(inCap, 3))
+            assertNull(MmsWire.readBoundedFile(overCap, 3))
+        } finally {
+            inCap.delete(); overCap.delete()
+        }
     }
 }
