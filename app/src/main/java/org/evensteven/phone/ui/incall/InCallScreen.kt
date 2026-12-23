@@ -984,6 +984,8 @@ internal fun PixelInCallScreen(
                         connectedAtMs = call.connectedAtMs,
                         connectedElapsedMs = call.connectedElapsedMs,
                         textColor = if (onVideoScrim) Color.White else null
+                    ,
+                        eventsSink = eventsSink
                     )
                 }
 
@@ -1291,6 +1293,8 @@ internal fun PixelInCallScreen(
                                             noteControlsInteraction()
                                             onToggleKeypad()
                                         }
+                                    ,
+                                        eventsSink = eventsSink
                                     )
                                 }
                                 // Mute is always visible, even when the rest of the grid
@@ -1307,6 +1311,8 @@ internal fun PixelInCallScreen(
                                         noteControlsInteraction()
                                         onToggleMute()
                                     }
+                                ,
+                                    eventsSink = eventsSink
                                 )
                                 if (controlsShown) {
                                     PixelControlTile(
@@ -1331,6 +1337,8 @@ internal fun PixelInCallScreen(
                                                 onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
                                             }
                                         }
+                                    ,
+                                        eventsSink = eventsSink
                                     )
                                     // Issue #29/#30: hold/resume and merge are independent
                                     // controls. Mergeable calls must still offer hold
@@ -1346,6 +1354,8 @@ internal fun PixelInCallScreen(
                                                 noteControlsInteraction()
                                                 onMerge()
                                             }
+                                        ,
+                                            eventsSink = eventsSink
                                         )
                                     }
                                     PixelControlTile(
@@ -1358,6 +1368,8 @@ internal fun PixelInCallScreen(
                                             noteControlsInteraction()
                                             onToggleHold()
                                         }
+                                    ,
+                                        eventsSink = eventsSink
                                     )
                                 }
                             }
@@ -1382,6 +1394,8 @@ internal fun PixelInCallScreen(
                                             noteControlsInteraction()
                                             onToggleVideo()
                                         }
+                                    ,
+                                        eventsSink = eventsSink
                                     )
                                     if (InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)) {
                                         PixelControlTile(
@@ -1393,6 +1407,8 @@ internal fun PixelInCallScreen(
                                                 noteControlsInteraction()
                                                 onSwitchCamera()
                                             }
+                                        ,
+                                            eventsSink = eventsSink
                                         )
                                     } else {
                                         Spacer(Modifier.weight(1f))
