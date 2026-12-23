@@ -840,6 +840,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">Ankstesnė skambučių istorija neperkelta</string>
+    <string name="legacy_history_message">Nepavyko perkelti ankstesnės skambučių istorijos, mėgstamiausių ir skambintojų žymų į naują šifruotą saugyklą. Niekas neištrinta: senoji kopija tebėra šiame telefone. „EvenSteven“ bando dar kartą kaskart paleidus.</string>
     <string name="spam_list_license_callshield">Kodas MIT; duomenų šaltinių taisyklės skiriasi pagal šaltinį — žr. leidėjo README</string>
     <string name="spam_list_license_opencallshield">Projektas MIT; bendrindami išsaugokite pranešimą</string>
     <string name="spam_list_license_spamchile">Sąrašui GPL-2.0; išsaugokite pranešimus ir dalykitės pakeitimais pagal GPL</string>
