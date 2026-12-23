@@ -468,7 +468,7 @@ internal fun PushConfigDialog(
 // ---------- FAQ ----------
 
 @Composable
-internal fun FaqDialog(onDismiss: () -> Unit, eventsSink: EvenStevenEventSinkSeam) {
+internal fun FaqDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.faq_title)) },
@@ -507,7 +507,7 @@ private const val PRIVACY_POLICY_URL = "https://www.aitokenfurnace.com/projects/
  * title/row label reuse the existing [R.string.privacy_policy] translation.
  */
 @Composable
-internal fun PrivacyNoticeDialog(onDismiss: () -> Unit) {
+internal fun PrivacyNoticeDialog(onDismiss: () -> Unit, eventsSink: EvenStevenEventSinkSeam) {
     val context = LocalContext.current
     val noticeText = remember(context) {
         context.resources.openRawResource(R.raw.privacy_notice)
@@ -562,7 +562,8 @@ internal fun SipLogPanel(
     sipLogsFlow: StateFlow<List<String>>,
     sipLoggingEnabledFlow: StateFlow<Boolean>,
     onSetSipLoggingEnabled: (Boolean) -> Unit,
-    onClearSipLogs: () -> Unit
+    onClearSipLogs: () -> Unit,
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     val context = LocalContext.current
     val sipLogs by sipLogsFlow.collectAsState()

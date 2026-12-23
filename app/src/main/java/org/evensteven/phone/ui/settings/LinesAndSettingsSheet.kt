@@ -674,7 +674,8 @@ fun LinesAndSettingsSheet(
                         sipLogsFlow = sipLogsFlow,
                         sipLoggingEnabledFlow = sipLoggingEnabledFlow,
                         onSetSipLoggingEnabled = onSetSipLoggingEnabled,
-                        onClearSipLogs = onClearSipLogs
+                        onClearSipLogs = onClearSipLogs,
+                        eventsSink = eventsSink
                     )
                 }
             }
@@ -804,11 +805,11 @@ fun LinesAndSettingsSheet(
     }
 
     if (showFaq) {
-        FaqDialog(onDismiss = { showFaq = false }, eventsSink = eventsSink)
+        FaqDialog(onDismiss = { showFaq = false })
     }
 
     if (showPrivacyNotice) {
-        PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false })
+        PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false }, eventsSink = eventsSink)
     }
 
     // #844: per-line ring editor (SIM line or SIP account), persisted through
