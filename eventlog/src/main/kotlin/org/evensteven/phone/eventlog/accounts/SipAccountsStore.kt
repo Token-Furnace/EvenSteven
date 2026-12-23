@@ -190,6 +190,88 @@ class SipAccountsStore private constructor(
         }
     }
 
+    // ---- settings backup (#783) ----------------------------------------
+
+    /** Raw rows of everything a restore can change. */
+    class Checkpoint internal constructor(
+        internal val accounts: List<SipAccountRow>,
+        internal val relays: List<MessageRelayRow>,
+        internal val tokens: List<VoipMsTokenRow>,
+        internal val dids: List<VoipMsDidRow>,
+        internal val values: List<AccountKvRow>,
+    )
+
+    /** Everything stored. Throws when it cannot be read: partly read must not pass for all. */
+    fun readAll(): LegacyAccounts {
+        val db = checkNotNull(database) { "line store unreadable" }
+        val dao = db.accountsDao()
+        return db.runInTransaction(Callable {
+            LegacyAccounts(
+                accounts = checkNotNull(readAccounts()),
+                relays = dao.relays().associate { it.accountId to MessageRelayRecord(it.url, it.token, it.certSha256) },
+                voipMsTokens = dao.voipMsTokens().associate { it.accountId to it.token },
+                voipMsDids = dao.voipMsDids().associate { it.accountId to it.did },
+                values = dao.allKv().associate { it.key to it.value },
+                unreadableRows = 0,
+            )
+        })
+    }
+
+    fun checkpoint(): Checkpoint {
+        val db = checkNotNull(database) { "line store unreadable" }
+        val dao = db.accountsDao()
+        return db.runInTransaction(Callable {
+            Checkpoint(dao.accounts(), dao.relays(), dao.voipMsTokens(), dao.voipMsDids(), dao.allKv())
+        })
+    }
+
+    /** Puts [checkpoint] back in one transaction. */
+    fun rollback(checkpoint: Checkpoint): Boolean = writePerAccount("rollback") { dao ->
+        clearLinesAndSecrets(dao)
+        checkpoint.accounts.forEach(dao::upsertAccount)
+        checkpoint.relays.forEach(dao::upsertRelay)
+        checkpoint.tokens.forEach(dao::upsertVoipMsToken)
+        checkpoint.dids.forEach(dao::upsertVoipMsDid)
+        dao.allKv().forEach { dao.deleteKv(it.key) }
+        checkpoint.values.forEach(dao::putKv)
+    }
+
+    /**
+     * Replaces the lines, and each kind of secret that is not null, in one transaction.
+     * [values] sets the named single values (null removes one); all others stay.
+     */
+    fun replace(
+        accounts: List<SipAccount>,
+        relays: Map<String, MessageRelayRecord>?,
+        voipMsTokens: Map<String, String>?,
+        voipMsDids: Map<String, String>?,
+        values: Map<String, String?>,
+    ): Boolean = writePerAccount("restore") { dao ->
+        dao.accounts().forEach { dao.deleteAccount(it.id) }
+        // Of two lines with one id the first counts, as in the older store.
+        accounts.distinctBy { it.id }.forEach { dao.upsertAccount(it.toImportRow()) }
+        if (relays != null) {
+            dao.relays().forEach { dao.deleteRelay(it.accountId) }
+            relays.forEach { (id, r) -> dao.upsertRelay(MessageRelayRow(id, r.url, r.token, r.certSha256)) }
+        }
+        if (voipMsTokens != null) {
+            dao.voipMsTokens().forEach { dao.deleteVoipMsToken(it.accountId) }
+            voipMsTokens.forEach { (id, t) -> dao.upsertVoipMsToken(VoipMsTokenRow(id, t)) }
+        }
+        if (voipMsDids != null) {
+            dao.voipMsDids().forEach { dao.deleteVoipMsDid(it.accountId) }
+            voipMsDids.forEach { (id, d) -> dao.upsertVoipMsDid(VoipMsDidRow(id, d)) }
+        }
+        values.forEach { (key, value) -> if (value == null) dao.deleteKv(key) else dao.putKv(AccountKvRow(key, value)) }
+    }
+
+    private fun clearLinesAndSecrets(dao: SipAccountsDao) {
+        dao.accounts().forEach { dao.deleteAccount(it.id) }
+        dao.relays().forEach { dao.deleteRelay(it.accountId) }
+        dao.voipMsTokens().forEach { dao.deleteVoipMsToken(it.accountId) }
+        dao.voipMsDids().forEach { dao.deleteVoipMsDid(it.accountId) }
+    }
+
     // ---- upgrade -------------------------------------------------------
 
     /**

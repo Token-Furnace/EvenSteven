@@ -87,6 +87,30 @@ class SipAccountRepositoryStoreSafetyTest {
         assertEquals(listOf("1001"), repo.getAccounts().map { it.id })
     }
 
+    /** Settings backup (#783) reads and writes the encrypted store, and can be undone. */
+    @Test
+    fun backupRestoresLinesAndSecretsAndCanBeUndone() {
+        val repo = SipAccountRepository(context)
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        repo.setVoipMsToken("1001", "synthetic-token")
+        repo.setNtfyAuthToken("synthetic-ntfy")
+        val backup = repo.exportSnapshot(includeCredentials = true)
+        assertTrue(repo.deleteAccount("1001"))
+        assertTrue(repo.saveAccount(synthetic("1002")))
+        repo.setNtfyAuthToken("synthetic-ntfy-later")
+        val undo = repo.checkpoint()
+
+        assertTrue(repo.restoreSnapshot(backup))
+        assertEquals(listOf("1001"), SipAccountRepository(context).getAccounts().map { it.id })
+        assertEquals("synthetic-token", repo.getVoipMsTokens()["1001"])
+        assertEquals("synthetic-ntfy", repo.getNtfyAuthToken())
+
+        undo()
+        assertEquals(listOf("1002"), SipAccountRepository(context).getAccounts().map { it.id })
+        assertTrue(repo.getVoipMsTokens().isEmpty())
+        assertEquals("synthetic-ntfy-later", repo.getNtfyAuthToken())
+    }
+
     @Test
     fun roundTripAcrossReopen() {
         val repo = SipAccountRepository(context)

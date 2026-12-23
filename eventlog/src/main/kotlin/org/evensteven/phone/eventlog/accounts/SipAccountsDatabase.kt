@@ -1,6 +1,7 @@
 package org.evensteven.phone.eventlog.accounts
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -80,8 +81,14 @@ abstract class SipAccountsDatabase : RoomDatabase() {
             // Opening reads only the first pages. Read every table too, or damage further in
             // would show the user an empty line list without a notice.
             try {
-                database.openHelper.writableDatabase
+                val opened = database.openHelper.writableDatabase
                 database.accountsDao().readEverything()
+                // The reads above skip the key indexes: a damaged one would fail every save.
+                opened.query("PRAGMA quick_check").use {
+                    if (!it.moveToFirst() || it.getString(0) != "ok") {
+                        throw SQLiteDatabaseCorruptException("quick_check failed")
+                    }
+                }
             } catch (e: Throwable) {
                 database.close()
                 throw e

@@ -5,6 +5,8 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 import org.evensteven.phone.eventlog.LostKeyWatch
 import org.evensteven.phone.eventlog.accounts.AccountsKeyManager
 import org.evensteven.phone.eventlog.accounts.MessageRelayRecord
@@ -196,6 +198,146 @@ class SipAccountRepository(context: Context) {
         store.setVoipMsToken(accountId, token)
     }
 
+    /**
+     * Settings backup (issue #783). Lines always; with [includeCredentials] also every
+     * secret (line passwords, proxy and TURN passwords, Tailscale auth key, ntfy token,
+     * relay and voip.ms tokens). Without it all secret fields are blanked.
+     */
+    @Synchronized
+    fun exportSnapshot(includeCredentials: Boolean): JSONObject {
+        // Throws when the store cannot be read: a backup must not silently miss lines or secrets.
+        val stored = store.readAll()
+        val rows = JSONArray()
+        stored.accounts.forEach { rows.put(backupRow(it)) }
+        val out = JSONObject()
+        if (!includeCredentials) {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                SECRET_ROW_FIELDS.forEach { if (row.has(it)) row.put(it, "") }
+            }
+        }
+        out.put("sipAccounts", rows)
+        val dids = JSONObject()
+        stored.voipMsDids.forEach { (id, d) -> dids.put(id, d) }
+        out.put("voipmsDids", dids)
+        if (includeCredentials) {
+            val relays = JSONObject()
+            stored.relays.forEach { (id, r) ->
+                relays.put(id, JSONObject().put("url", r.url).put("token", r.token).put("cert", r.certSha256))
+            }
+            val tokens = JSONObject()
+            stored.voipMsTokens.forEach { (id, t) -> tokens.put(id, t) }
+            out.put(
+                "credentials",
+                JSONObject()
+                    .put("tailscaleAuthKey", stored.values[KEY_TS_AUTH_KEY].orEmpty())
+                    .put("ntfyAuthToken", stored.values[KEY_NTFY_AUTH_TOKEN].orEmpty())
+                    .put("messageRelays", relays)
+                    .put("voipmsTokens", tokens)
+            )
+        }
+        return out
+    }
+
+    /** A line under policy review stays one: it is written with a transport no version knows. */
+    private fun backupRow(line: SipAccount): JSONObject {
+        val one = SipAccountRecords.decode("[]").save(line.copy(requiresPolicyReview = false))
+        val row = JSONArray(one.encode()).getJSONObject(0)
+        if (line.requiresPolicyReview) row.put("transport", "REVIEW").put("enabled", false)
+        return row
+    }
+
+    /** True when every line of [snapshot] can be read; used to validate before any write. */
+    fun canRestoreSnapshot(snapshot: JSONObject): Boolean = runCatching {
+        SipAccountRecords.decode(snapshot.getJSONArray("sipAccounts").toString()).quarantinedRowTexts.isEmpty()
+    }.getOrDefault(false)
+
+    /**
+     * A file without credentials is not authenticated, so a stored secret stays only with the
+     * server and user it was entered for: an edited file must not send it somewhere else.
+     */
+    private fun keepSecrets(row: JSONObject, existing: SipAccount) {
+        val restored = SipAccountRecords.decode(JSONArray().put(row).toString()).accounts.singleOrNull() ?: return
+        fun keep(field: String, secret: String, target: (SipAccount) -> List<Any?>) {
+            if (row.optString(field).isEmpty() && target(restored) == target(existing)) row.put(field, secret)
+        }
+        keep("password", existing.password) {
+            listOf(it.username, it.authUsername, it.domain, it.port, it.outboundProxy, it.transport,
+                it.signalingProxyType, it.signalingProxyHost, it.signalingProxyPort, it.signalingProxyTls)
+        }
+        keep("signalingProxyPassword", existing.signalingProxyPassword) {
+            listOf(it.signalingProxyType, it.signalingProxyHost, it.signalingProxyPort, it.signalingProxyUsername, it.signalingProxyTls)
+        }
+        keep("turnRelayPassword", existing.turnRelayPassword) {
+            listOf(it.turnRelayHost, it.turnRelayPort, it.turnRelayUsername, it.turnRelayTransport)
+        }
+    }
+
+    /** Captures lines and credentials as stored; the returned action puts them back after a failed restore. */
+    @Synchronized
+    fun checkpoint(): () -> Unit {
+        val stored = store.checkpoint()
+        return { rollbackTo(stored) }
+    }
+
+    @Synchronized
+    private fun rollbackTo(stored: SipAccountsStore.Checkpoint) {
+        store.rollback(stored)
+        refresh()
+    }
+
+    /**
+     * Replaces lines and (when present in [snapshot]) credentials in one transaction of the
+     * encrypted store. Everything is parsed and validated before the write. When the snapshot
+     * has no credentials, existing secrets of lines with the same id and the same server are
+     * kept. Returns false if the data is unusable or the store refuses or fails the write.
+     */
+    @Synchronized
+    fun restoreSnapshot(snapshot: JSONObject): Boolean {
+        if (isStoreUnreadable) return false
+        val rows = snapshot.optJSONArray("sipAccounts") ?: return false
+        val cred = snapshot.optJSONObject("credentials")
+        if (cred == null) {
+            val current = store.readAccounts() ?: return false
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val existing = current.firstOrNull { it.id == row.optString("id") } ?: continue
+                keepSecrets(row, existing)
+            }
+        }
+        val decoded: SipAccountRecords
+        val relays: Map<String, MessageRelayRecord>?
+        val tokens: Map<String, String>?
+        val dids: Map<String, String>?
+        try {
+            decoded = SipAccountRecords.decode(rows.toString())
+            relays = cred?.getJSONObject("messageRelays")?.let { all ->
+                all.keys().asSequence().associateWith { id ->
+                    all.getJSONObject(id).let { MessageRelayRecord(it.getString("url"), it.getString("token"), it.optString("cert")) }
+                }
+            }
+            tokens = cred?.getJSONObject("voipmsTokens")?.let { all ->
+                all.keys().asSequence().associateWith { id -> all.getString(id) }
+            }
+            // Absent in backups made before this field existed: leave the stored numbers alone.
+            dids = snapshot.optJSONObject("voipmsDids")?.let { all ->
+                all.keys().asSequence().associateWith { id -> all.getString(id) }
+            }
+        } catch (_: Exception) {
+            return false
+        }
+        if (decoded.quarantinedRowTexts.isNotEmpty()) return false
+        val values = cred?.let {
+            mapOf(
+                KEY_TS_AUTH_KEY to it.optString("tailscaleAuthKey").trim().ifEmpty { null },
+                KEY_NTFY_AUTH_TOKEN to it.optString("ntfyAuthToken").trim().ifEmpty { null },
+            )
+        }.orEmpty()
+        if (!store.replace(decoded.accounts, relays, tokens, dids, values)) return false
+        refresh()
+        return true
+    }
+
     /** The line's voip.ms 3CX sending DID by account id; empty when unset. */
     @Synchronized
     fun getVoipMsDids(): Map<String, String> = store.getVoipMsDids()
@@ -254,6 +396,7 @@ class SipAccountRepository(context: Context) {
     }
 
     companion object {
+        private val SECRET_ROW_FIELDS = listOf("password", "signalingProxyPassword", "turnRelayPassword")
         private const val TAG = "EvenStevenSipAccounts"
 
         internal const val PREF_OLD_KEY_MISSING = "old_key_missing_boot_v1"
