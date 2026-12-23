@@ -2920,7 +2920,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 			}
 			var resp []byte
 			if !meta.isResponse {
-				resp = synthesizeSip503(headers, reason)
+				resp = synthesizeLocalSip503(headers, reason)
 			}
 			return nil, resp, reason
 		}

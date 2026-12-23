@@ -1460,7 +1460,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:554",
       "dataSource": "Settings.embeddedTailscaleEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:152",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:158",
       "enginePaths": {
         "baresip": "global node is engine-independent; baresip refuses per-account relay (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:502)",
         "linphone": "global node is engine-independent; per-account relay supported",
@@ -1698,7 +1698,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:160",
       "dataSource": "Settings.embeddedTailscaleHostname / embeddedTailscaleControlUrl + stored auth key",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:157",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:163",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
@@ -1729,7 +1729,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:182",
       "dataSource": "Settings.embeddedTailscaleHostname",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:157",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:163",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
@@ -1823,7 +1823,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:205",
       "dataSource": "Settings.embeddedTailscaleControlUrl",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:157",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:163",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
@@ -2659,7 +2659,7 @@
       "role": "Button",
       "label": {
         "text": null,
-        "stringResource": "R.string.copy",
+        "stringResource": "android.R.string.copy",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -2668,7 +2668,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823",
       "dataSource": "support message text (clipboard)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
       "enginePaths": {
@@ -2678,7 +2678,7 @@
         "parityNote": "no engine effect"
       },
       "conditions": "Inside the Why-no-video sheet; copies the support message.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823"
     },
     {
       "id": "settings_sip_account_video_info_close",

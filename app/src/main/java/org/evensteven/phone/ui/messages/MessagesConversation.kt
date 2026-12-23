@@ -364,6 +364,8 @@ private fun MessageBubble(
                                         text = detail,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
+                                        // Wraps: the whole reason stays readable. The weight
+                                        // keeps room for Retry on the same row.
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }

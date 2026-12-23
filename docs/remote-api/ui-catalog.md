@@ -776,8 +776,8 @@ Entries: 766
 |---|---|---|---|---|
 | `recents_selection_close_button` | button/icon_button |  | tap -> onClearSelection: clear selected keys and leave selection mode | identical |
 | `recents_selection_count` | text/status | recents_selected_count (plurals) |  | identical |
-| `recents_selection_delete_button` | button/icon_button |  | tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1083) | identical |
-| `recents_selection_select_all_button` | button/icon_button |  | tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1077) | identical |
+| `recents_selection_delete_button` | button/icon_button |  | tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1103) | identical |
+| `recents_selection_select_all_button` | button/icon_button |  | tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1097) | identical |
 
 ## recents_tab
 
@@ -911,7 +911,6 @@ Entries: 766
 | `settings_backup_text_restore_done_title` | text/backup_restore_text | R.string.restore_done_title | display only | engine-neutral |
 | `settings_backup_text_restore_newer` | text/backup_restore_text | R.string.restore_newer | display only | engine-neutral |
 | `settings_backup_text_restore_not_backup` | text/backup_restore_text | R.string.restore_not_backup | display only | engine-neutral |
-| `settings_backup_text_restore_replace_body` | text/backup_restore_text | R.string.restore_replace_body | display only | engine-neutral |
 | `settings_backup_text_restore_write_failed` | text/backup_restore_text | R.string.restore_write_failed | display only | engine-neutral |
 | `settings_backup_text_restore_wrong_passphrase` | text/backup_restore_text | R.string.restore_wrong_passphrase | display only | engine-neutral |
 
@@ -1167,6 +1166,7 @@ Entries: 766
 |---|---|---|---|---|
 | `settings_backup_text_restore_clash_body` | text/backup_restore_text | R.string.restore_clash_body | display only | engine-neutral |
 | `settings_backup_text_restore_clash_title` | text/backup_restore_text | R.string.restore_clash_title | display only | engine-neutral |
+| `settings_backup_text_restore_replace_body` | text/backup_restore_text | R.string.restore_replace_body | display only | engine-neutral |
 | `settings_restore_clash_cancel_button` | button/backup_restore_action | R.string.backup_cancel | cancel restore | engine-neutral |
 | `settings_restore_clash_confirm_button` | button/backup_restore_action | R.string.restore_button | confirm the restore: take over the Tailscale sign-in, or replace the lines on this phone | engine-neutral |
 
@@ -1289,7 +1289,7 @@ Entries: 766
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
 | `settings_sip_account_video_info_close` | button/Button | R.string.close | tap | engine-neutral |
-| `settings_sip_account_video_info_copy` | button/Button | R.string.copy | tap | engine-neutral |
+| `settings_sip_account_video_info_copy` | button/Button | android.R.string.copy | tap | engine-neutral |
 
 ## settings_sip_card
 
