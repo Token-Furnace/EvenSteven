@@ -16,6 +16,11 @@ def _expected_checks():
             (py, "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"),
         ),
         QuickCheck(
+            "Generate UI catalog and check coverage (#489 slice A)",
+            (py, "scripts/build_ui_catalog.py", "--root", "."),
+            setup=True,
+        ),
+        QuickCheck(
             "Network-free conformance tests (#489 tests 2/3)",
             (py, "-m", "unittest", "-v"),
             cwd="scripts/conformance",
@@ -80,10 +85,6 @@ def _expected_checks():
             "Check SIP TLS root bundle freshness (offline)",
             (py, "-I", "scripts/check_ca_bundle.py"),
         ),
-        QuickCheck(
-            "Check UI catalog coverage (#489 slice A)",
-            (py, "scripts/build_ui_catalog.py", "--root", ".", "--check"),
-        ),
     )
 
 
@@ -123,7 +124,7 @@ class QuickCheckSeededFaultTest(unittest.TestCase):
 
     FAMILIES = (
         ("Python script tests", "test release and native alignment checks"),
-        ("UI catalog", "check ui catalog coverage (#489 slice a)"),
+        ("UI catalog", "generate ui catalog and check coverage (#489 slice a)"),
         ("testTags", "check testtags on interactive elements (#489 slice a)"),
         ("event stream gate", "check event stream gate (#624 hold: runtime switch only)"),
     )
