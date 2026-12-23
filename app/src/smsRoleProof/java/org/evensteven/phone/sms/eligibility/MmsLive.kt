@@ -507,12 +507,56 @@ internal object MmsLive {
         }
     }
 
-    /** Rows for Messages; id is mms:<row>:<picture part or 0>. */
-    fun rows(c: Context): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
+    /**
+     * Latest MMS row id per conversation thread (#1110), from a light
+     * (_id, thread_id) scan plus participant lookup only for each
+     * thread's newest row. The full-row reader caps at the newest 40
+     * rows, so a picture conversation older than that used to vanish
+     * from the list; the history reader passes these ids to [rows] so
+     * every thread's latest row is always loaded.
+     */
+    fun latestPerThreadIds(c: Context): Map<String, Long> = runCatching {
+        val firstByProviderThread = linkedMapOf<Long, Long>()
+        c.contentResolver.query(MMS, arrayOf("_id", "thread_id"), "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')", null, "_id DESC")?.use { q ->
+            while (q.moveToNext()) firstByProviderThread.putIfAbsent(q.getLong(1), q.getLong(0))
+        }
+        val numbers = mutableMapOf<Int, List<String>>()
+        val latest = mutableMapOf<String, Long>()
+        firstByProviderThread.values.forEach { id ->
+            c.contentResolver.query(ContentUris.withAppendedId(MMS, id), arrayOf("sub_id", "msg_box"), null, null, null)?.use { q ->
+                if (!q.moveToFirst()) return@forEach
+                val sub = q.getInt(0); val box = q.getInt(1)
+                val who = people(c, id); val several = who.to.size + who.cc.size > 1
+                val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
+                val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
+                val peers = peers(who, from, own)
+                if (peers.isEmpty()) return@forEach
+                val key = CarrierSmsHistoryMapper.carrierThreadKey(sub, peers.joinToString(";") { shown(c, it) })
+                val known = latest[key]
+                if (known == null || id > known) latest[key] = id
+            }
+        }
+        latest
+    }.getOrElse { log("LATEST category=${it.javaClass.simpleName}"); emptyMap() }
+
+    /**
+     * Rows for Messages; id is mms:<row>:<picture part or 0>. The newest
+     * 40 rows always load; [includeIds] adds specific rows (each
+     * thread's latest, #1110) so no conversation vanishes behind the cap.
+     */
+    fun rows(c: Context, includeIds: Set<Long> = emptySet()): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
         // #609 follow-up: _id insert-order PRIMARY DESC keeps the newest
         // inserted rows inside the LIMIT-40 merge cap under clock jumps; wall
         // date stays display-only (rows carry dateMs for display).
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')", null, "_id DESC LIMIT 40")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); buildList {
+        val base = "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')"
+        val (selection, sortOrder) = if (includeIds.isEmpty()) {
+            base to "_id DESC LIMIT 40"
+        } else {
+            val newest = c.contentResolver.query(MMS, arrayOf("_id"), base, null, "_id DESC LIMIT 40")?.use { q -> buildList { while (q.moveToNext()) add(q.getLong(0)) } }.orEmpty()
+            val wanted = (newest + includeIds).distinct()
+            "$base AND _id IN (${wanted.joinToString(",")})" to "_id DESC"
+        }
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), selection, null, sortOrder)?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); buildList {
             while (q.moveToNext()) {
                 val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L
                 val who = people(c, id); val several = who.to.size + who.cc.size > 1
