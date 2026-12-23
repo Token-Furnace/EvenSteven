@@ -58,6 +58,9 @@ class SipAccountRepository(context: Context) {
     /** The new store opened, but the old lines could not be brought over. */
     private var oldImportFailed = false
 
+    /** The legacy slice-f2 mailbox prefs note was already logged this process. */
+    private var legacyMailboxPrefsNoted = false
+
     @Volatile
     private var store = open()
     private val _storeState = MutableStateFlow(stateOf(store))
@@ -141,8 +144,25 @@ class SipAccountRepository(context: Context) {
                 LegacySipAccountImport.read(app, oldKey)
             }
             oldImportFailed = opened.isQuarantined
+            noteLegacyMailboxPrefs()
         }
         return opened
+    }
+
+    /**
+     * The pre-#851 preferences may still carry the slice-f2 mailbox rows
+     * (`ntfy_topic_urls_enc`, `provider_cursor_enc`): main's read-only import
+     * never read them, and they are dropped with this note instead of
+     * silently (the old file itself stays untouched, as the import contract
+     * promises). Constant token only; never ids or secrets.
+     */
+    private fun noteLegacyMailboxPrefs() {
+        if (legacyMailboxPrefsNoted) return
+        legacyMailboxPrefsNoted = true
+        val old = app.getSharedPreferences(LegacySipAccountImport.PREFS_NAME, Context.MODE_PRIVATE)
+        if (old.contains(LEGACY_KEY_NTFY_TOPIC_URLS) || old.contains(LEGACY_KEY_PROVIDER_CURSOR)) {
+            Log.w(TAG, "legacy_mailbox_prefs_left_unimported")
+        }
     }
 
     private fun use(opened: SipAccountsStore) {
@@ -353,6 +373,42 @@ class SipAccountRepository(context: Context) {
         store.setVoipMsDid(accountId, did)
     }
 
+    // ---- mailbox topic URLs and fetch cursors (slice f2, #738) -----------
+
+    /**
+     * ntfy topic URLs by account id for the voip.ms webhook mailbox,
+     * stored encrypted like the relay and voip.ms tokens above: a topic
+     * is a secret anyone could post to. Blank or malformed rows are
+     * skipped, the good rows still load; absent per line = mailbox off.
+     */
+    @Synchronized
+    fun getNtfyTopicUrls(): Map<String, String> = store.getNtfyTopicUrls()
+
+    @Synchronized
+    fun getNtfyTopicUrl(accountId: String): String? = getNtfyTopicUrls()[accountId]
+
+    /** Null or blank removes the topic URL of [accountId]. False when the write was refused. */
+    @Synchronized
+    fun setNtfyTopicUrl(accountId: String, url: String?): Boolean {
+        val clean = url?.trim()?.takeIf { it.isNotEmpty() }
+        return store.setNtfyTopicUrl(accountId, clean)
+    }
+
+    /**
+     * Last mailbox cursor per account id, for `since=` on the next fetch
+     * after a restart. Empty = never fetched for this topic yet: the
+     * mailbox port reads that as `since=all`, which is the first-enable
+     * start (see FINDINGS). [setProviderCursor] with "" clears the
+     * line's cursor.
+     */
+    @Synchronized
+    fun getProviderCursor(accountId: String): String = store.getProviderCursor(accountId).orEmpty()
+
+    /** False when the write was refused; "" clears the line's cursor. */
+    @Synchronized
+    fun setProviderCursor(accountId: String, cursor: String): Boolean =
+        store.setProviderCursor(accountId, cursor)
+
     // ---- Web Push (RFC 8291) device keys --------------------------------
 
     /**
@@ -407,5 +463,9 @@ class SipAccountRepository(context: Context) {
         private const val KEY_TS_AUTH_KEY = "ts_auth_key"
         private const val KEY_NTFY_AUTH_TOKEN = "ntfy_auth_token"
         private const val KEY_WEBPUSH = "webpush_keys"
+
+        // Legacy slice-f2 prefs keys, read-only markers for the drop note.
+        private const val LEGACY_KEY_NTFY_TOPIC_URLS = "ntfy_topic_urls_enc"
+        private const val LEGACY_KEY_PROVIDER_CURSOR = "provider_cursor_enc"
     }
 }

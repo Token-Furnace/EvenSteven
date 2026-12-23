@@ -89,7 +89,10 @@ class SipAccountsStore private constructor(
         }
     }
 
-    /** Deletes the line and its relay/token/DID rows in one transaction. */
+    /**
+     * Deletes the line and its relay/token/DID rows, and the account's mailbox
+     * topic URL and fetch cursor (empty clears), in one transaction.
+     */
     fun deleteAccount(accountId: String): Boolean {
         val db = database ?: return refuseWrite()
         return try {
@@ -99,6 +102,8 @@ class SipAccountsStore private constructor(
                 dao.deleteRelay(accountId)
                 dao.deleteVoipMsToken(accountId)
                 dao.deleteVoipMsDid(accountId)
+                dao.deleteKv(KEY_NTFY_TOPIC_URL_PREFIX + accountId)
+                dao.deleteKv(KEY_PROVIDER_CURSOR_PREFIX + accountId)
                 Unit
             })
             true
@@ -174,6 +179,46 @@ class SipAccountsStore private constructor(
         writePerAccount("voipms_did") { dao ->
             if (did == null) dao.deleteVoipMsDid(accountId)
             else dao.upsertVoipMsDid(VoipMsDidRow(accountId, did))
+        }
+
+    // ---- mailbox topic URLs and fetch cursors (slice f2, #738) -----------
+
+    /**
+     * ntfy topic URLs by account id for the voip.ms webhook mailbox, in the
+     * encrypted kv store like the single values above: a topic is a secret
+     * anyone could post to. Blank rows are skipped, the good rows still
+     * load; one bad row never drops the good ones.
+     */
+    fun getNtfyTopicUrls(): Map<String, String> = try {
+        dao?.allKv().orEmpty()
+            .filter { it.key.startsWith(KEY_NTFY_TOPIC_URL_PREFIX) && it.value.isNotBlank() }
+            .associate { it.key.removePrefix(KEY_NTFY_TOPIC_URL_PREFIX) to it.value }
+    } catch (e: Exception) {
+        Log.w(TAG, "sip_account_ntfy_topic_urls_read_failed")
+        emptyMap()
+    }
+
+    /** Null removes [accountId]'s topic URL. False when refused. */
+    fun setNtfyTopicUrl(accountId: String, url: String?): Boolean =
+        writePerAccount("ntfy_topic_url") { dao ->
+            val key = KEY_NTFY_TOPIC_URL_PREFIX + accountId
+            if (url == null) dao.deleteKv(key) else dao.putKv(AccountKvRow(key, url))
+        }
+
+    /** The line's mailbox cursor; null when unset or the read fails. */
+    fun getProviderCursor(accountId: String): String? = try {
+        dao?.kv(KEY_PROVIDER_CURSOR_PREFIX + accountId)
+    } catch (e: Exception) {
+        Log.w(TAG, "sip_account_provider_cursor_read_failed")
+        null
+    }
+
+    /** Null or "" removes the line's cursor; empty = never fetched. False when refused. */
+    fun setProviderCursor(accountId: String, cursor: String?): Boolean =
+        writePerAccount("provider_cursor") { dao ->
+            val key = KEY_PROVIDER_CURSOR_PREFIX + accountId
+            if (cursor == null || cursor.isEmpty()) dao.deleteKv(key)
+            else dao.putKv(AccountKvRow(key, cursor))
         }
 
     private fun writePerAccount(what: String, write: (SipAccountsDao) -> Unit): Boolean {
@@ -435,6 +480,10 @@ class SipAccountsStore private constructor(
         private const val TAG = "EvenStevenSipAccounts"
         private const val KEY_IMPORTED = "legacy_import_done"
         private const val KEY_IMPORTED_ITEMS = "legacy_import_items"
+
+        // kv key prefixes for the per-account mailbox topic URL and fetch cursor (#738).
+        private const val KEY_NTFY_TOPIC_URL_PREFIX = "ntfy_topic_url:"
+        private const val KEY_PROVIDER_CURSOR_PREFIX = "provider_cursor:"
 
         /** Opens the store, quarantining (never deleting) on unusable key material. */
         fun open(context: Context): SipAccountsStore {

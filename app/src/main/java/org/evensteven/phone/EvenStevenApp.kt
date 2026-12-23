@@ -37,6 +37,8 @@ import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
+import org.evensteven.phone.messaging.MailboxCompositePort
+import org.evensteven.phone.messaging.NtfyMailboxPort
 import org.evensteven.phone.messaging.VoipMsDirectConfig
 import org.evensteven.phone.messaging.VoipMsDirectPort
 import org.evensteven.phone.messaging.VoipMsDualPort
@@ -444,17 +446,28 @@ class EvenStevenApp : Application() {
                     ?.takeIf { account?.enabled == true }
                 val relay = sipAccountRepository.getMessageRelays()[id]
                     ?.takeIf { it.isUsable && account?.enabled == true }
+                val did = sipAccountRepository.getVoipMsDid(id)
                 when {
                     token != null && relay != null -> {
-                        val config = VoipMsDirectConfig(
-                            token,
-                            from = sipAccountRepository.getVoipMsDid(id),
-                        )
+                        val config = VoipMsDirectConfig(token, from = did)
                         VoipMsDualPort(config, VoipMsDirectPort(config), RelayMessagePort(relay))
                     }
-                    token != null -> VoipMsDirectPort(
-                        VoipMsDirectConfig(token, from = sipAccountRepository.getVoipMsDid(id)),
-                    )
+                    token != null -> {
+                        val tokenPort = VoipMsDirectPort(VoipMsDirectConfig(token, from = did))
+                        val topicUrl = sipAccountRepository.getNtfyTopicUrl(id)?.takeIf { it.isNotBlank() }
+                        if (topicUrl == null) {
+                            tokenPort
+                        } else {
+                            val topic = topicUrl
+                            val line = did.ifBlank { account?.cleanUser.orEmpty() }
+                            // Send through the token port as before, fetch through
+                            // the mailbox; a malformed stored topic falls back to
+                            // the token port alone instead of failing the line.
+                            runCatching {
+                                MailboxCompositePort(tokenPort, NtfyMailboxPort(topic, line))
+                            }.getOrNull() ?: tokenPort
+                        }
+                    }
                     relay != null -> RelayMessagePort(relay)
                     else -> null
                 }

@@ -4967,6 +4967,127 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsDidRow.kt:91"
     },
     {
+      "id": "mailbox_row",
+      "parent": "settings_sheet",
+      "kind": "row",
+      "role": "settings_row",
+      "label": {
+        "text": "voip.ms webhook mailbox",
+        "stringResource": "R.string.msgserver_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceOff": "R.string.msgserver_off",
+        "stringResourceOn": "R.string.msgserver_on"
+      },
+      "states": [
+        "mailbox_off",
+        "mailbox_on",
+        "hidden_non_voipms"
+      ],
+      "actions": [
+        "toggle"
+      ],
+      "codePath": "MailboxRow Column(testTag mailbox_switch) for voip.ms accounts",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:68",
+      "dataSource": "sipAccountRepository.getNtfyTopicUrl(account.id)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:43",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "isVoipMs(account.domain) gate renders the row; switch on stores a fresh encrypted ntfy topic per line and clears both per-line cursors so the first fetch starts at since=all; switch off removes the topic; the topic is a secret shown only here, never logged",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:500"
+    },
+    {
+      "id": "mailbox_switch",
+      "parent": "mailbox_row",
+      "kind": "switch",
+      "role": "Switch",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.msgserver_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "msgserver_title",
+        "stringResourceOff": "R.string.msgserver_off",
+        "stringResourceOn": "R.string.msgserver_on"
+      },
+      "states": [
+        "checked",
+        "unchecked"
+      ],
+      "actions": [
+        "toggle"
+      ],
+      "codePath": "SettingsSwitchRow(title msgserver_title, subtitle offText/onText host, checked topicUrl != null, onCheckedChange enable/disable) testTag mailbox_switch",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:69",
+      "dataSource": "topicUrl != null",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:43",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "turning on without a topic generates MailboxTopic.url(server, MailboxTopic.newTopic(SecureRandom())), stores the full address encrypted per line, clears sipAccountRepository.setProviderCursor(account.id,\"\") plus voipMessageRepository.saveProviderCursor(account.id,\"\") and sourceChanged; turning off calls setNtfyTopicUrl(account.id, null) plus setProviderCursor(account.id,\"\")",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:73"
+    },
+    {
+      "id": "mailbox_address",
+      "parent": "mailbox_row",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_only_while_on"
+      ],
+      "actions": [],
+      "codePath": "SelectionContainer Text(topicUrl.orEmpty()) testTag mailbox_address",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:77",
+      "dataSource": "topicUrl.orEmpty()",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:43",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "shown only while the switch is on; the topic is a secret shown only here",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:82"
+    },
+    {
+      "id": "mailbox_copy_button",
+      "parent": "mailbox_row",
+      "kind": "text_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.ts_embedded_copy",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled_only_while_on"
+      ],
+      "actions": [
+        "tap -> setPrimaryClip(ClipData.newPlainText(copyLabel, topicUrl.orEmpty()))"
+      ],
+      "codePath": "TextButton(modifier testTag mailbox_copy_button, onClick clipboard copy) { Text(copyLabel) }",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:85",
+      "dataSource": "topicUrl",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:43",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "shown only while the switch is on",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:87"
+    },
+    {
       "id": "settings_restore_offer_yes_button",
       "parent": "settings_restore_offer_dialog",
       "kind": "button",
