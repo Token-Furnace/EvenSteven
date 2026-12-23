@@ -158,10 +158,10 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
                 if (coordinator.callState.value.primaryCall?.callId != callId) {
                     CALL_ENDED
                 } else {
-                    val before = coordinator.lastStrictError.value
+                    val before = coordinator.lastCallError.value
                     coordinator.selectAudioRoute(route)
                     // The coordinator reports a refused Bluetooth route only through this dialog state.
-                    coordinator.lastStrictError.value?.takeIf { it !== before }?.message
+                    coordinator.lastCallError.value?.takeIf { it !== before }?.message
                 }
             } catch (e: Exception) {
                 e.toString()

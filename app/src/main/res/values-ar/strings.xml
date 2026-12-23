@@ -59,6 +59,7 @@
     <string name="select_line">اختر الخط</string>
     <string name="choose_line_title">اختر خط الاتصال</string>
     <string name="choose_line_for_number">الاتصال بـ %1$s عبر:</string>
+    <string name="choose_line">اختر خط</string>
     <string name="no_lines_available">لا توجد شرائح SIM أو حسابات SIP متاحة</string>
     <string name="section_sim_cards">شرائح SIM</string>
     <string name="section_sip_accounts">حسابات SIP</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">عبر %1$s</string>
     <string name="emergency_override_hint">رقم طوارئ — سيتم الاتصال عبر الشبكة الخلوية</string>
 
-    <string name="route_error_title">تم حظر المكالمة (الوضع الصارم)</string>
     <string name="route_err_empty_number">أدخل رقم هاتف أو عنوان SIP.</string>
     <string name="route_err_no_line">لم يتم اختيار خط اتصال. اختر SIM أو SIP أولاً.</string>
     <string name="route_err_sim_unavailable">شريحة SIM «%1$s» غير متاحة. تم إلغاء المكالمة دون تبديل الخط.</string>
+    <string name="messages_sim_unavailable">شريحة SIM «%1$s» غير متاحة أو تمت إزالتها. لم يتم إرسال نصك ولن يتم التبديل إلى شريحة SIM أو SIP أخرى.</string>
     <string name="route_err_sim_permission">إذن CALL_PHONE غير ممنوح لمكالمات SIM.</string>
     <string name="route_err_bluetooth_permission">تم رفض مسار صوت Bluetooth: إذن BLUETOOTH_CONNECT غير ممنوح.</string>
-    <string name="route_error_title_bluetooth">صوت البلوتوث غير متصل</string>
     <string name="route_err_bluetooth_not_connected">لم يتم تطبيق مسار صوت البلوتوث (%1$s). تستمر المكالمة بدون بلوتوث.</string>
     <string name="route_err_sip_missing">حساب SIP المختار لم يعد موجوداً. لن يتم التحويل إلى SIM.</string>
     <string name="route_err_sip_disabled">حساب SIP «%1$s» معطّل. لن يتم التحويل إلى SIM.</string>
@@ -93,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">تم رفض المكالمة من %1$s: يتطلب هذا الخط التشفير ولم يعرضه المتصل.</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
+    <string name="dialpad_line_offline">%1$s غير متصل</string>
+    <string name="dialpad_sim_no_service">%1$s لا يوجد به خدمة</string>
+    <string name="dialpad_sim_airplane">%1$s: وضع الطيران مفعّل</string>
+    <string name="dialpad_sim_absent">%1$s غير متاح</string>
+    <string name="dialpad_call_failed_offline">تعذّر بدء المكالمة: %1$s أصبح غير متصل</string>
 
     <string name="decline">رفض</string>
     <string name="answer">رد</string>
@@ -141,7 +146,7 @@
     <string name="provider_custom_name">SIP مخصص</string>
 
     <string name="settings_title">الخطوط والإعدادات</string>
-    <string name="settings_subtitle">شرائح SIM، حسابات SIP، التوجيه الصارم، المظهر</string>
+    <string name="settings_subtitle">شرائح SIM، حسابات SIP، المظهر</string>
     <string name="sim_rename_title">إعادة تسمية شريحة SIM</string>
     <string name="sim_rename_hint">اسم مخصص (مثل: شخصي / عمل)</string>
     <string name="sim_none_detected">لا توجد خطوط SIM نشطة</string>

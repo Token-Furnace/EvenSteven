@@ -246,8 +246,7 @@ class DialpadDecisionRegressionTest {
                 rawNumber = "alice@acme.com",
                 lines = twoSimTwoSipLines,
                 isSipLikeInput = true,
-                isEmergencyNumber = false,
-                forceEmergencyViaSim = false
+                isEmergencyNumber = false
             )
         )
     }
@@ -378,8 +377,7 @@ class DialpadDecisionRegressionTest {
                 rawNumber = "112",
                 lines = noSimOneSipLines,
                 isSipLikeInput = false,
-                isEmergencyNumber = true,
-                forceEmergencyViaSim = true
+                isEmergencyNumber = true
             )
         )
         val input = inputFor(
@@ -405,8 +403,7 @@ class DialpadDecisionRegressionTest {
                 rawNumber = "200",
                 lines = noSimOneSipLines,
                 isSipLikeInput = false,
-                isEmergencyNumber = false,
-                forceEmergencyViaSim = true
+                isEmergencyNumber = false
             )
         )
         val input = inputFor(
@@ -417,6 +414,45 @@ class DialpadDecisionRegressionTest {
             forceEmergencyViaSim = true
         )
         assertEquals(DialAction.None, decideDualSimCall(input))
+    }
+
+    @Test
+    fun dualSimButton_emergencyNumber_enabledButtonAlwaysActs() {
+        // #784 review: no SIM + emergency-via-SIM off left an enabled button whose tap did nothing.
+        val noLines = AvailableLinesSnapshot(sims = emptyList(), sips = emptyList())
+        for (lines in listOf(noLines, noSimOneSipLines, oneSimOneSipLines)) {
+            for (force in listOf(true, false)) {
+                val input = inputFor(
+                    rawNumber = "112",
+                    lines = lines,
+                    selectedLineId = null,
+                    callButtonMode = DialpadCallButtonMode.SIM_AND_SIP,
+                    forceEmergencyViaSim = force
+                )
+                val state = dialpadDualCallButtonState(
+                    rawNumber = "112",
+                    lines = lines,
+                    isSipLikeInput = false,
+                    isEmergencyNumber = true
+                )
+                val case = "sims=${lines.sims.size} sips=${lines.sips.size} force=$force"
+                assertTrue(case, state.canCallSim)
+                assertTrue(case, decideDualSimCall(input) != DialAction.None)
+            }
+        }
+        // With the setting off the router gets no line and answers with a reason.
+        assertEquals(
+            DialAction.PlaceCall(number = "112", lineId = null, displayName = "112", withVideo = false),
+            decideDualSimCall(
+                inputFor(
+                    rawNumber = "112",
+                    lines = noLines,
+                    selectedLineId = null,
+                    callButtonMode = DialpadCallButtonMode.SIM_AND_SIP,
+                    forceEmergencyViaSim = false
+                )
+            )
+        )
     }
 
     @Test

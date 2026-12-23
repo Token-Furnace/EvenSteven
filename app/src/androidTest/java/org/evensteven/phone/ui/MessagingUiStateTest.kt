@@ -12,7 +12,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import android.content.ComponentName
+import android.telecom.PhoneAccountHandle
 import org.evensteven.phone.R
+import org.evensteven.phone.data.BoundSimLine
+import org.evensteven.phone.data.SimInventory
+import org.evensteven.phone.data.SimStatus
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageDirection
@@ -20,6 +30,7 @@ import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.ui.messages.AccountOptionUi
+import org.evensteven.phone.ui.messages.MemoryComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.RegistrationKind
@@ -31,6 +42,29 @@ import org.junit.Test
 class MessagingUiStateTest {
     @get:Rule
     val compose = createComposeRule()
+
+    // In memory: a draft kept on the device must not reach the next test.
+    private val store = MemoryComposerSimLossStore()
+
+    // #41: screens now take the live SIM inventory; one carrier binding (sub 1)
+    // keeps the carrier chip + fields visible exactly as before the wiring.
+    private val simInventory = SimInventory(
+        status = SimStatus.READY,
+        bindings = listOf(
+            BoundSimLine(
+                descriptor = SimLineDescriptor(
+                    id = CallLineId.Sim("com.example.test", "TestService", "1", 0),
+                    slotIndex = 0,
+                    systemLabel = "SIM",
+                ),
+                handle = PhoneAccountHandle(
+                    ComponentName("com.example.test", "TestService"),
+                    "1",
+                ),
+                subscriptionId = 1,
+            )
+        ),
+    )
 
     private val conversation = VoipConversation(
         threadKey = "acct|600",
@@ -49,12 +83,14 @@ class MessagingUiStateTest {
         messages = messages,
         account = null,
         accountStatus = null,
+        simInventory = simInventory,
         onSend = { _, _, _, _, _ -> },
         onCallPeer = { _, _, _ -> },
         onDeleteMessage = {},
         onDeleteThread = {},
         onActiveThreadChanged = {},
-        onDismiss = {}
+        onDismiss = {},
+        store = store
     )
 
     @Test
@@ -71,6 +107,8 @@ class MessagingUiStateTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             NewSipMessageDialog(
+                simInventory = simInventory,
+                store = store,
                 sipAccounts = emptyList(),
                 sipStatuses = emptyMap(),
                 // With no line at all the dialog shows only a hint, no fields.
@@ -94,9 +132,11 @@ class MessagingUiStateTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             NewSipMessageDialog(
-                sipAccounts = emptyList(),
-                sipStatuses = emptyMap(),
-                carrierOptions = listOf(AccountOptionUi("carrier:1", "SIM", RegistrationKind.REGISTERED)),
+                simInventory = simInventory,
+                store = store,
+                // A SIP line: a SIM needs the text role and a real card to pass the gate (#41).
+                sipAccounts = listOf(SipAccount(id = "acct", displayName = "Lab", username = "lab", password = "", domain = "pbx.local")),
+                sipStatuses = mapOf("acct" to AccountStatus("acct", RegistrationState.REGISTERED)),
                 onSend = { _, _, _, onResult ->
                     sends++
                     settle = onResult

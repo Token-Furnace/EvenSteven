@@ -187,4 +187,19 @@ class RelayMessagePortTest {
         code = 502
         assertFalse(port.wakeAt(""))
     }
+
+    @Test
+    fun `the carrier's reason reaches the phone with a status and with an answer`() {
+        body = """{"status": "refused", "reason": "limit_reached"}""".toByteArray()
+        val message = ProviderOutgoing("relay-out:1", "2265550199", "hi", emptyList())
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "limit reached"), port.send(message))
+        assertFalse(requests.last().contains("retry"))
+        port.send(message.copy(retry = true))
+        assertTrue(requests.last().contains("\"retry\":true"))
+
+        val page = RelayMessageJson.page(
+            """{"messages": [], "statuses": [{"ref": "r", "status": "unknown", "reason": "undelivered"}], "cursor": "a-1", "more": false}""",
+        )
+        assertEquals(listOf(ProviderStatusChange("r", ProviderStatus.UNKNOWN, "undelivered")), page.statuses)
+    }
 }

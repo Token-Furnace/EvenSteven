@@ -59,6 +59,7 @@
     <string name="select_line">Vali liin</string>
     <string name="choose_line_title">Vali helistamise liin</string>
     <string name="choose_line_for_number">Helista %1$s kaudu:</string>
+    <string name="choose_line">Vali liin</string>
     <string name="no_lines_available">Saadaolevaid SIM-kaarte ega SIP-kontosid pole</string>
     <string name="section_sim_cards">SIM-kaardid</string>
     <string name="section_sip_accounts">SIP-kontod</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">Kaudu: %1$s</string>
     <string name="emergency_override_hint">Hädaabinumber — valitakse mobiilivõrgu kaudu</string>
 
-    <string name="route_error_title">Kõne blokeeritud (Range režiim)</string>
     <string name="route_err_empty_number">Sisesta telefoninumber või SIP-aadress.</string>
     <string name="route_err_no_line">Kõneliini pole valitud. Vali esmalt SIM või SIP.</string>
     <string name="route_err_sim_unavailable">Valitud SIM „%1$s“ pole saadaval. Kõne katkestati ilma liini vahetamata.</string>
+    <string name="messages_sim_unavailable">SIM „%1$s“ pole saadaval või on eemaldatud. Teie teksti ei saadetud ja seda EI suunata teisele SIM-le ega SIP-le.</string>
     <string name="route_err_sim_permission">SIM-kõnedeks puudub CALL_PHONE luba.</string>
     <string name="route_err_bluetooth_permission">Bluetooth heliroute keelatud: BLUETOOTH_CONNECT luba puudub.</string>
-    <string name="route_error_title_bluetooth">Bluetooth-heli pole ühendatud</string>
     <string name="route_err_bluetooth_not_connected">Bluetoothi helimarsruuti ei rakendatud (%1$s). Kõne jätkub ilma Bluetoothita.</string>
     <string name="route_err_sip_missing">Valitud SIP-konto on kustutatud. SIM-ile ei lülituta ümber.</string>
     <string name="route_err_sip_disabled">SIP-konto „%1$s“ on keelatud. SIM-ile ei lülituta ümber.</string>
@@ -93,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">Kõne numbrilt %1$s lükati tagasi: see liin nõuab krüpteerimist, kuid helistaja seda ei pakkunud.</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
     <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
+    <string name="dialpad_line_offline">%1$s pole võrgus</string>
+    <string name="dialpad_sim_no_service">%1$s-l puudub võrk</string>
+    <string name="dialpad_sim_airplane">%1$s: lennurežiim on sees</string>
+    <string name="dialpad_sim_absent">%1$s pole saadaval</string>
+    <string name="dialpad_call_failed_offline">Kõnet ei saanud alustada: %1$s läks võrgust välja</string>
 
     <string name="decline">Keeldu</string>
     <string name="answer">Vasta</string>
@@ -137,7 +142,7 @@
     <string name="provider_custom_name">Kohandatud SIP</string>
 
     <string name="settings_title">Liinid ja seaded</string>
-    <string name="settings_subtitle">SIM-kaardid, SIP-kontod, range marsruutimine, teema</string>
+    <string name="settings_subtitle">SIM-kaardid, SIP-kontod, teema</string>
     <string name="sim_rename_title">Nimeta SIM-kaart ümber</string>
     <string name="sim_rename_hint">Kohandatud nimi (nt Isiklik / Töö)</string>
     <string name="sim_none_detected">Aktiivseid SIM-liine pole</string>

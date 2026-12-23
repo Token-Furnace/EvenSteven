@@ -182,9 +182,8 @@ class BluetoothRouteDenialWiringTest {
             "\n    /**"
         )
         assertTrue(
-            "refusal must surface through the strict-error channel under the neutral Bluetooth title",
-            fn.contains("_lastStrictError.value = StrictErrorState(") &&
-                fn.contains("titleRes = R.string.route_error_title_bluetooth")
+            "refusal must surface through the shared notice channel",
+            fn.contains("_lastCallError.value = StrictErrorState(")
         )
         assertTrue(
             "only the permission path may claim permission denied",
