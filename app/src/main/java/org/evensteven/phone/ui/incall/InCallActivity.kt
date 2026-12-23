@@ -65,7 +65,6 @@ class InCallActivity : ComponentActivity() {
         // and captions). FLAG_SECURE blanks every snapshot/thumbnail path the
         // screenshot switch does not cover (measured: the live card of the
         // foreground task still rendered without it).
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         enableEdgeToEdge()
         configureLockScreenFlags()
