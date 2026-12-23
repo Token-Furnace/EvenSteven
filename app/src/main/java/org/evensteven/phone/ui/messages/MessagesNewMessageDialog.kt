@@ -38,7 +38,8 @@ fun NewMessageDialogUi(
     offlineWarningText: String?,
     onEvent: (NewMessageUiEvent) -> Unit,
     onSendClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    belowError: @Composable () -> Unit = {}
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -128,6 +129,7 @@ fun NewMessageDialogUi(
                             color = MaterialTheme.colorScheme.error
                         )
                     }
+                    belowError()
                 }
             }
         },

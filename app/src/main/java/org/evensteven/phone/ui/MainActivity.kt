@@ -1792,6 +1792,10 @@ private fun EvenStevenMainScreen(
                 onDismiss = {
                     applyNav(snapshotNav().closeMessageThread())
                     composerStore.clear(threadKey)
+                },
+                onSentInOtherThread = { otherKey ->
+                    composerStore.clear(threadKey)
+                    applyNav(snapshotNav().openMessageThread(otherKey))
                 }
             )
         }

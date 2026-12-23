@@ -380,6 +380,8 @@ fun MessageThreadSheet(
     onDeleteThread: () -> Unit,
     onActiveThreadChanged: (String?) -> Unit,
     onDismiss: () -> Unit,
+    /** A text sent from another line is in that line's thread: show it there. */
+    onSentInOtherThread: (threadKey: String) -> Unit = {},
     store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
 ) {
     val context = LocalContext.current
@@ -489,6 +491,8 @@ fun MessageThreadSheet(
     // The line the next text leaves from: the user's explicit choice, else the thread's own SIM.
     fun sendAccountId(): String = simLossLatch.chosenLineId ?: conversation.accountId
 
+    val shown = remember(conversation.threadKey) { java.util.concurrent.atomic.AtomicBoolean(true) }
+
     // The composer is free again while a text is on its way, so its outcome may
     // find a newer draft. A line choice ends with a sent text only when no draft
     // still relies on it, and it comes back with a text that returns (Refs #41).
@@ -500,6 +504,9 @@ fun MessageThreadSheet(
         ) {
             simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnLineChosen(sentFrom))
         }
+        if (choiceDone && shown.get() && sentFrom != conversation.accountId) {
+            (res as? VoipMessageSendResult.Dispatched)?.threadKey?.takeIf { it.isNotBlank() }?.let(onSentInOtherThread)
+        }
     }
     var showLinePicker by rememberSaveable { mutableStateOf(false) }
 
@@ -510,7 +517,6 @@ fun MessageThreadSheet(
 
     val messageItems = remember(messages) { messages.toMessageItems() }
 
-    val shown = remember(conversation.threadKey) { java.util.concurrent.atomic.AtomicBoolean(true) }
     DisposableEffect(conversation.threadKey) {
         onActiveThreadChanged(conversation.threadKey)
         onDispose {
@@ -624,7 +630,7 @@ fun MessageThreadSheet(
                         threadState = reduceThreadUiState(
                             threadState,
                             // The failed row is gone: without a new row the text must come back.
-                            ThreadUiEvent.SendSettled(item.body, res.toSendOutcome())
+                            ThreadUiEvent.SendSettled(item.body, res.seenFromThread(sentFrom, conversation.accountId).toSendOutcome())
                         )
                         settleLineChoice(sentFrom, res)
                         shown.get()
@@ -740,7 +746,7 @@ fun MessageThreadSheet(
             val composerState = if (gate is Blocked) {
                 effectiveState.copy(
                     isOnline = false,
-                    sendError = simLossSendError(threadState.sendError, notConfirmed, gate.plain(context))
+                    sendError = simLossSendError(threadState.sendError, notConfirmed, gate.plain(context), threadState.draft)
                 )
             } else {
                 effectiveState
@@ -776,7 +782,7 @@ fun MessageThreadSheet(
                                 ) { res ->
                                     threadState = reduceThreadUiState(
                                         threadState,
-                                        ThreadUiEvent.SendSettled(text, res.toSendOutcome())
+                                        ThreadUiEvent.SendSettled(text, res.seenFromThread(sentFrom, conversation.accountId).toSendOutcome())
                                     )
                                     settleLineChoice(sentFrom, res)
                                     shown.get()
@@ -1017,55 +1023,52 @@ fun NewSipMessageDialog(
         if (event is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
-    ) {
-        NewMessageDialogUi(
-            state = dialogState,
-            accountOptions = accountOptions,
-            // The warning is worded for SIP accounts; a lost SIM has its own reason.
-            offlineWarningText = if (dialogState.showOfflineWarning && !isSimLossBlocked) offlineWarning else null,
-            onEvent = onEvent,
-            onSendClick = {
-                val payload = dialogState.sendPayloadOrNull()
-                // Re-check at send time: the SIM may have gone since the last render.
-                val sendGate = computeNewMessageGate()
-                if (payload != null && sendGate is Blocked) {
-                    uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(sendGate.plain(dialogContext)))
-                } else if (payload != null) {
-                    uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
-                    val token = NewMessageSends.shared.begin(payload, onSent)
-                    sendToken = token
-                    onSend(payload.accountId, payload.target, payload.body) { res ->
-                        // Also when the dialog was closed meanwhile: the text left from this line (#820).
-                        if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
-                        NewMessageSends.shared.settle(token, res)
-                    }
+    NewMessageDialogUi(
+        state = dialogState,
+        accountOptions = accountOptions,
+        // The warning is worded for SIP accounts; a lost SIM has its own reason.
+        offlineWarningText = if (dialogState.showOfflineWarning && !isSimLossBlocked) offlineWarning else null,
+        onEvent = onEvent,
+        onSendClick = {
+            val payload = dialogState.sendPayloadOrNull()
+            // Re-check at send time: the SIM may have gone since the last render.
+            val sendGate = computeNewMessageGate()
+            if (payload != null && sendGate is Blocked) {
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(sendGate.plain(dialogContext)))
+            } else if (payload != null) {
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
+                val token = NewMessageSends.shared.begin(payload, onSent)
+                sendToken = token
+                onSend(payload.accountId, payload.target, payload.body) { res ->
+                    // Also when the dialog was closed meanwhile: the text left from this line (#820).
+                    if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
+                    NewMessageSends.shared.settle(token, res)
                 }
-            },
-            onDismiss = {
-                sendToken?.let(NewMessageSends.shared::forget)
-                dismissWithClear()
             }
-        )
-
-        // "Choose line" button when carrier+blocked (Refs #41)
-        if (isSimLossBlocked) {
-            androidx.compose.material3.TextButton(
-                onClick = { showLinePicker = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("messages_choose_line_new_message"),
-            ) {
-                Text(
-                    text = stringResource(R.string.choose_line),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+        },
+        onDismiss = {
+            sendToken?.let(NewMessageSends.shared::forget)
+            dismissWithClear()
+        },
+        // Inside the dialog: beside it the button would lie behind the scrim.
+        belowError = {
+            // "Choose line" button when carrier+blocked (Refs #41)
+            if (isSimLossBlocked) {
+                androidx.compose.material3.TextButton(
+                    onClick = { showLinePicker = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("messages_choose_line_new_message"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.choose_line),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
-    }
+    )
 
     // Line picker for sim-loss recovery (Refs #41)
     if (showLinePicker) {

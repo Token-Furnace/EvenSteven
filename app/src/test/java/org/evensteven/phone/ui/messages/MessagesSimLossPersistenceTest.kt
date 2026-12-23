@@ -443,14 +443,34 @@ class MessagesSimLossPersistenceTest {
 
     @Test
     fun blockedComposerAlwaysSaysWhy() {
-        assertEquals("SIM gone", simLossSendError(null, "Not confirmed", "SIM gone"))
-        assertEquals("SIM gone", simLossSendError("Failed (x)", "Not confirmed", "SIM gone"))
-        assertEquals("Not confirmed (x)", simLossSendError("Not confirmed (x)", "Not confirmed", "SIM gone"))
+        assertEquals("SIM gone", simLossSendError(null, "Not confirmed", "SIM gone", "hi"))
+        assertEquals("SIM gone", simLossSendError("Failed (x)", "Not confirmed", "SIM gone", "hi"))
+        assertEquals("Not confirmed (x)", simLossSendError("Not confirmed (x)", "Not confirmed", "SIM gone", "hi"))
         // Choosing the same blocked line again clears the latch, but not the gate: the reason must stay.
         val gone = gateFor(chosenSubId = 7, candidates = listOf(candidate(1))) as Blocked
         val latch = reduceSimLossLatch(simLossLatchRestored("carrier:7", gone), SimLossLatchEvent.OnLineChosen("carrier:7"))
         assertNull(latch.reason)
-        assertTrue(messagesTab.contains("simLossSendError(threadState.sendError, notConfirmed, gate.plain(context))"))
+        assertTrue(messagesTab.contains("simLossSendError(threadState.sendError, notConfirmed, gate.plain(context), threadState.draft)"))
+        // Nothing left to send: the last text may just have left, so no "not sent".
+        assertNull(simLossSendError(null, "Not confirmed", "SIM gone", ""))
+    }
+
+    @Test
+    fun textSentFromAnotherLineComesBackWhenItFailed() {
+        val failed = VoipMessageSendResult.Failed("Failed", storedInThread = true)
+        fun draftAfter(sentFrom: String, res: VoipMessageSendResult) = reduceThreadUiState(
+            ThreadUiState(), ThreadUiEvent.SendSettled("hi", res.seenFromThread(sentFrom, "carrier:7").toSendOutcome())
+        ).draft
+        assertEquals("hi", draftAfter("carrier:2", failed))
+        assertEquals("its failed row is in this thread", "", draftAfter("carrier:7", failed))
+        assertEquals("may have left", "", draftAfter("carrier:2", failed.copy(mayHaveLeft = true)))
+    }
+
+    /** Beside the modal dialog a press on the button is a press outside: it would drop the draft. */
+    @Test
+    fun chooseLineButtonIsInsideTheNewMessageDialog() {
+        val slot = messagesTab.substringAfter("NewMessageDialogUi(").substringAfter("belowError = {", "")
+        assertTrue(slot.substringBefore("LinePickerDialog(").contains("messages_choose_line_new_message"))
     }
 
     @Test
