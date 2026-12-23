@@ -1,10 +1,12 @@
 package org.evensteven.phone.service
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
 
@@ -41,7 +43,9 @@ object CallNotices {
      * so with neither screen up for [settleMs] the failure is shown here and
      * consumed. The delay covers the call screen closing onto the main screen.
      * A dialog the main screen already showed stays its own until dismissed, and
-     * so does one on the call screen of a call that still goes on ([callLive]).
+     * so does one on the call screen of a call that still goes on. During a call
+     * the main screen holds its dialog, and the call screen may hold its banner:
+     * a failure held back like that does not count as shown.
      * While a notice could not be seen ([canShow] is false) the failure stays
      * pending, so the next screen still shows its dialog.
      */
@@ -49,7 +53,8 @@ object CallNotices {
         failures: StateFlow<CauseChain?>,
         mainScreens: StateFlow<Int>,
         callScreenVisible: StateFlow<Boolean>,
-        callLive: () -> Boolean,
+        callLive: Flow<Boolean>,
+        callScreenBanner: StateFlow<CauseChain?>,
         canShow: () -> Boolean,
         consume: () -> Unit,
         show: (CauseChain) -> Unit,
@@ -57,20 +62,27 @@ object CallNotices {
     ) {
         var shownInDialog: CauseChain? = null
         var shownOnCallScreen: CauseChain? = null
-        combine(failures, mainScreens, callScreenVisible) { failure, main, inCall ->
-            Triple(failure.takeIf(::isFailureClass), main > 0, inCall)
-        }.collectLatest { (failure, main, inCall) ->
+        combine(failures, mainScreens, callScreenVisible, callLive, callScreenBanner) { failure, main, inCall, live, banner ->
+            FailureView(
+                failure = failure.takeIf(::isFailureClass),
+                main = main > 0,
+                inCall = inCall,
+                callLive = live,
+                bannerShows = failure != null && failure === banner,
+            )
+        }.distinctUntilChanged().collectLatest { (failure, main, inCall, live, bannerShows) ->
             if (failure == null || failure === shownInDialog) return@collectLatest
             delay(settleMs)
             if (inCall) {
                 // Not final: this screen closes by itself when its call ends.
-                shownOnCallScreen = failure
+                if (bannerShows) shownOnCallScreen = failure
                 return@collectLatest
             }
-            if (main || (failure === shownOnCallScreen && callLive())) {
+            if ((main && !live) || (live && failure === shownOnCallScreen)) {
                 shownInDialog = failure
                 return@collectLatest
             }
+            if (main) return@collectLatest // The dialog opens when the call ends.
             while (!canShow()) delay(settleMs)
             if (failures.value === failure) {
                 consume()
@@ -78,6 +90,14 @@ object CallNotices {
             }
         }
     }
+
+    private data class FailureView(
+        val failure: CauseChain?,
+        val main: Boolean,
+        val inCall: Boolean,
+        val callLive: Boolean,
+        val bannerShows: Boolean,
+    )
 
     private const val SCREEN_SETTLE_MS = 1_000L
 }
