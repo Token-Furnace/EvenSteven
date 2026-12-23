@@ -1,18 +1,23 @@
 package org.evensteven.phone.sms.eligibility
 
 /** What the compose screen keeps when Android rebuilds it; [sendId] is set once Send was pressed. */
-internal data class ComposeSaved(val text: String, val sendId: String?)
+internal data class ComposeSaved(
+    val text: String,
+    val sendId: String?,
+    /** Picture waiting for Send (#1106); kept with the text across a rebuild, never sent by one. */
+    val pictureUri: String? = null,
+)
 
 /**
  * What a new or rebuilt compose screen does. Only [Edit] offers Send, and there is
  * no step that sends: any app can open this screen, so only the user's press may.
  */
 internal sealed interface ComposeStep {
-    data class Edit(val text: String) : ComposeStep
-    data class Sending(val text: String, val sendId: String) : ComposeStep
+    data class Edit(val text: String, val pictureUri: String? = null) : ComposeStep
+    data class Sending(val text: String, val sendId: String, val pictureUri: String? = null) : ComposeStep
 
     /** The process died during the send: the text may have gone out, so say that and never send again. */
-    data class Interrupted(val text: String) : ComposeStep
+    data class Interrupted(val text: String, val pictureUri: String? = null) : ComposeStep
     data object Done : ComposeStep
 }
 
@@ -57,10 +62,10 @@ internal class ComposeSends {
 /** [requested] is the text of the intent; once something was [saved] it no longer counts. */
 internal fun composeStep(requested: String, saved: ComposeSaved?, sends: ComposeSends): ComposeStep {
     if (saved == null) return ComposeStep.Edit(requested)
-    val sendId = saved.sendId ?: return ComposeStep.Edit(saved.text)
+    val sendId = saved.sendId ?: return ComposeStep.Edit(saved.text, saved.pictureUri)
     return when (sends.state(sendId)) {
-        ComposeSends.State.RUNNING -> ComposeStep.Sending(saved.text, sendId)
+        ComposeSends.State.RUNNING -> ComposeStep.Sending(saved.text, sendId, saved.pictureUri)
         ComposeSends.State.ENDED -> ComposeStep.Done
-        null -> ComposeStep.Interrupted(saved.text)
+        null -> ComposeStep.Interrupted(saved.text, saved.pictureUri)
     }
 }

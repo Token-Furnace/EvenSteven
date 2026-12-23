@@ -1017,7 +1017,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:30",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:41",
       "dataSource": "ThreadUiState (draft, sendError, isOnline)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:159",
       "enginePaths": {
@@ -1026,8 +1026,8 @@
         "parity": "identical",
         "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:532 Unsupported SIP_MESSAGE) — h-check note."
       },
-      "conditions": "No attach/MMS control exists in this composer; text only.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:30"
+      "conditions": "Text composer with an optional attached-picture preview (#974); words and any attached picture leave only on Send.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:41"
     },
     {
       "id": "messages_composer_error",
@@ -1118,7 +1118,7 @@
         "tap: trim draft, send over SIP, clear draft on dispatched, keep draft on failure"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:79",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:101",
       "dataSource": "ThreadUiState.canSend = isOnline && draft.isNotBlank()",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:167",
       "enginePaths": {
@@ -1601,7 +1601,7 @@
         "tap: trim target/body and send; dismiss on Dispatched; stay open with error on Failed"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:135",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:162",
       "dataSource": "NewMessageUiState.canSend (account non-blank && REGISTERED && target non-blank && body non-blank)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:236",
       "enginePaths": {
@@ -1630,7 +1630,7 @@
         "tap: dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:140",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:167",
       "dataSource": "onDismiss -> showNewMessageDialog = false",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:720",
       "enginePaths": {
@@ -1639,7 +1639,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "dismissButton of the AlertDialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:140"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:167"
     },
     {
       "id": "messages_mms_row",
@@ -1977,17 +1977,17 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for carrier SMS conversation; testTag messages_add_picture",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:685",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:661",
       "dataSource": "conversation.transport == CARRIER_SMS && !isBlockedThread",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:643",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:646",
       "enginePaths": {
         "baresip": "Not involved: carrier SMS/MMS attach path.",
         "linphone": "Not involved: carrier SMS/MMS attach path.",
         "parity": "cellular-only",
         "parityNote": "not_applicable"
       },
-      "conditions": "Shown only for carrier SMS conversations that are not blocked; launches system photo picker and sends MMS picture.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:684"
+      "conditions": "Shown only for carrier SMS conversations that are not blocked; launches the system photo picker and attaches the picture. It leaves only on Send (#974).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:661"
     },
     {
       "id": "messages_delete_conversation_confirm_dialog",
@@ -2130,17 +2130,17 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for SIP line conversation; testTag line_messages_add_picture",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:723",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:661",
       "dataSource": "conversation.transport != CARRIER_SMS && app.providerMessages.isReady(accountId)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:697",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:647",
       "enginePaths": {
         "baresip": "Not involved: provider picture send path (callCoordinator.sendPictures).",
         "linphone": "Not involved: provider picture send path (callCoordinator.sendPictures).",
         "parity": "engine-neutral",
         "parityNote": "not_applicable"
       },
-      "conditions": "Shown only for SIP line conversations whose message provider is ready; launches the system photo picker and sends the picture.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:723"
+      "conditions": "Shown only for SIP line conversations whose message provider is ready; launches the system photo picker and attaches the picture. It leaves only on Send, through the provider (#974).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:661"
     },
     {
       "id": "messages_choose_line",
@@ -2189,7 +2189,7 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { showLinePicker = true }) for sim-loss blocked new message dialog; testTag messages_choose_line_new_message",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1058",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1097",
       "dataSource": "isSimLossBlocked == true && selectedAccountId.startsWith('carrier:')",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesSimLoss.kt:1",
       "enginePaths": {
@@ -2198,7 +2198,7 @@
         "parity": "cellular-only"
       },
       "conditions": "Shown only when new message dialog has a carrier chip selected but that SIM is gone; opens LinePickerDialog to re-choose line.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1058"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1097"
     },
     {
       "id": "messages_unreadable_notice",
@@ -2229,6 +2229,127 @@
       },
       "conditions": "A mailbox entry whose content is gone, too large or not on the mailbox server (#925).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:545"
+    },
+    {
+      "id": "messages_new_add_picture",
+      "parent": "messages_new_message_dialog",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_add_picture",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_line_can_carry_a_picture",
+        "hidden_when_line_cannot"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "TextButton(onClick = onAddPicture) in the new message dialog; testTag messages_new_add_picture",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:129",
+      "dataSource": "pictureLineReady(selectedAccountId): a SIM line, or a SIP line whose provider service is ready",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1080",
+      "enginePaths": {
+        "baresip": "Not involved: provider picture send path (callCoordinator.sendPictures).",
+        "linphone": "Not involved: provider picture send path (callCoordinator.sendPictures).",
+        "parity": "engine-neutral",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "Shown when the chosen line can carry a picture (#1106); launches the system photo picker and only attaches the picture. Nothing is sent before Send.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:129"
+    },
+    {
+      "id": "messages_attached_picture",
+      "parent": "messages_composer",
+      "kind": "image",
+      "role": "Image",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_picture_attached",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "picture_attached",
+        "picture_preview_loading"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "AttachedPicture preview row in the composer and the new message dialog; testTag messages_attached_picture",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:126",
+      "dataSource": "ThreadUiState.attachedPicture / NewMessageUiState.attachedPicture (picked picture Uri as text)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:184",
+      "enginePaths": {
+        "baresip": "Not involved: SIP/provider message picture thumbnail, no SIP engine call.",
+        "linphone": "Not involved: SIP/provider message picture thumbnail, no SIP engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown while a picked picture waits in the composer (#974, #1106); it leaves only on Send and can be removed with the remove button.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:126"
+    },
+    {
+      "id": "messages_remove_picture",
+      "parent": "messages_composer",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_remove_picture",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled_when_picture_attached_and_not_sending",
+        "disabled_while_sending"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "TextButton(onClick = onRemove) beside the attached picture preview; testTag messages_remove_picture",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:141",
+      "dataSource": "The attached picture is not being sent",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:184",
+      "enginePaths": {
+        "baresip": "Not involved: carrier SMS/MMS attach path.",
+        "linphone": "Not involved: carrier SMS/MMS attach path.",
+        "parity": "cellular-only",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "Removes the attached picture from the composer; disabled while that picture is being sent (#974, #1106).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:141"
+    },
+    {
+      "id": "messages_new_picture_too_many_recipients",
+      "parent": "messages_new_message_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_new_picture_too_many_recipients",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_over_ten_recipients_with_a_sim_picture"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "Warning text under the body field in the new message dialog; testTag messages_new_picture_too_many_recipients",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:138",
+      "dataSource": "NewMessageUiState.showTooManyPictureRecipientsWarning: SIM picture with more than 10 distinct recipients",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:260",
+      "enginePaths": {
+        "baresip": "No engine call; reflects registration state.",
+        "linphone": "No engine call; reflects registration state.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown when a SIM picture names over 10 distinct people (#1106); Send stays off until the recipients fit one group MMS. Nothing was sent.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:138"
     }
   ]
 }

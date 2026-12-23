@@ -706,6 +706,9 @@
     <string name="reconnect_all_button">إعادة اتصال الكل</string>
     <string name="messages_mms_download_failed">فشل تنزيل الصورة</string>
     <string name="messages_mms_add_picture">إضافة صورة</string>
+    <string name="messages_mms_picture_attached">تم إرفاق الصورة</string>
+    <string name="messages_mms_remove_picture">إزالة الصورة</string>
+    <string name="messages_new_picture_too_many_recipients">يمكن إرسال رسالة الصورة إلى 10 أشخاص كحد أقصى</string>
     <string name="messages_mms_tap_to_retry">انقر لإعادة تنزيل الصورة</string>
     <string name="messages_mms_picture_not_sent">تعذّر إرسال الصورة</string>
     <string name="messages_mms_group_reply_sender_only">رسالة جماعية، لكن رقمك غير معروف. يصل الرد إلى المرسِل فقط.</string>

@@ -666,6 +666,9 @@
     <string name="reconnect_all_button">اتصال مجدد همه</string>
     <string name="messages_mms_download_failed">دانلود تصویر ناموفق بود</string>
     <string name="messages_mms_add_picture">افزودن تصویر</string>
+    <string name="messages_mms_picture_attached">تصویر پیوست شد</string>
+    <string name="messages_mms_remove_picture">حذف تصویر</string>
+    <string name="messages_new_picture_too_many_recipients">یک پیام تصویری حداکثر می‌تواند برای 10 نفر ارسال شود</string>
     <string name="messages_mms_tap_to_retry">برای تلاش مجدد دانلود ضربه بزنید</string>
     <string name="messages_mms_picture_not_sent">ارسال تصویر ناموفق بود</string>
     <string name="messages_mms_group_reply_sender_only">پیام گروهی است، اما شماره خود شما مشخص نیست. پاسخ فقط به فرستنده می‌رسد.</string>

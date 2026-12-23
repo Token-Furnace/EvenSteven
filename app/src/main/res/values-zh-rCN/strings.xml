@@ -656,6 +656,9 @@
     <string name="reconnect_all_button">全部重新连接</string>
     <string name="messages_mms_download_failed">图片下载失败</string>
     <string name="messages_mms_add_picture">添加图片</string>
+    <string name="messages_mms_picture_attached">已添加图片</string>
+    <string name="messages_mms_remove_picture">移除图片</string>
+    <string name="messages_new_picture_too_many_recipients">图片消息最多可发送给10人</string>
     <string name="messages_mms_tap_to_retry">点按重新下载图片</string>
     <string name="messages_mms_picture_not_sent">图片发送失败</string>
     <string name="messages_mms_group_reply_sender_only">群组信息，但您自己的号码未知。回复只会发送给发件人。</string>

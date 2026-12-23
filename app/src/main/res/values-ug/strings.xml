@@ -666,6 +666,9 @@
     <string name="reconnect_all_button">ھەممىسىنى قايتا ئۇلاش</string>
     <string name="messages_mms_download_failed">رەسىم چۈشۈرۈش مەغلۇب بولدى</string>
     <string name="messages_mms_add_picture">رەسىم قوشۇش</string>
+    <string name="messages_mms_picture_attached">رەسىم قىستۇرۇلدى</string>
+    <string name="messages_mms_remove_picture">رەسىمنى چىقىرىۋەت</string>
+    <string name="messages_new_picture_too_many_recipients">رەسىم ئەڭ كۆپ 10 ئادەمگە ئەۋەتىلىدۇ</string>
     <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
     <string name="messages_mms_picture_not_sent">رەسىم ئەۋەتىلمىدى</string>
     <string name="messages_mms_group_reply_sender_only">گۇرۇپپا ئۇچۇرى، لېكىن ئۆزىڭىزنىڭ نومۇرى نامەلۇم. جاۋاب پەقەت ئەۋەتكۈچىگىلا بارىدۇ.</string>

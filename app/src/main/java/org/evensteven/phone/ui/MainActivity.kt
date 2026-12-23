@@ -136,6 +136,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
@@ -340,6 +341,8 @@ private fun EvenStevenMainScreen(
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
+    // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
+    val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(selectedTab, carrierVersion) {
         if (selectedTab == MainTab.MESSAGES.index &&
             org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
@@ -1991,13 +1994,45 @@ private fun EvenStevenMainScreen(
                     emptyList()
                 }
             },
-            onSend = { accountId, target, body, onResult ->
+            pictureLineReady = { accountId ->
+                accountId.startsWith("carrier:") || app.providerMessages.isReady(accountId)
+            },
+            onSend = { accountId, target, body, pictureUri, onResult ->
                 if (accountId.startsWith("carrier:")) {
                     val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
                     sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
-                        val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                            .send(app, subId, target, body)
-                        sent ?: VoipMessageSendResult.Failed("sms_unavailable")
+                        if (pictureUri != null) {
+                            // One group MMS for every recipient, picture and words together (#1106);
+                            // the carrier path parses and de-duplicates the whole address itself.
+                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                .sendPicture(app, subId, target, Uri.parse(pictureUri), body)
+                            if (sent) {
+                                VoipMessageSendResult.Dispatched(
+                                    "carrier-mms",
+                                    org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
+                                )
+                            } else {
+                                VoipMessageSendResult.Failed("picture_not_sent")
+                            }
+                        } else {
+                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                .send(app, subId, target, body)
+                            sent ?: VoipMessageSendResult.Failed("sms_unavailable")
+                        }
+                    }
+                } else if (pictureUri != null) {
+                    // SIP line: the conversation sheet's rule — a picture leaves only through
+                    // the line's provider service, read off the main thread (#1106).
+                    newMessagePictureScope.launch {
+                        val picture = withContext(Dispatchers.IO) {
+                            org.evensteven.phone.ui.messages.readPictureForSending(app, Uri.parse(pictureUri))
+                        }
+                        val result = if (picture == null) {
+                            VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_picture_not_sent))
+                        } else {
+                            app.callCoordinator.sendPictures(accountId, target, body, "", listOf(picture))
+                        }
+                        onResult(result)
                     }
                 } else {
                     onResult(app.callCoordinator.sendSipMessage(accountId, target, body))

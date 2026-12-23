@@ -666,6 +666,9 @@
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
     <string name="messages_mms_download_failed">Kuvan lataus epäonnistui</string>
     <string name="messages_mms_add_picture">Lisää kuva</string>
+    <string name="messages_mms_picture_attached">Kuva liitetty</string>
+    <string name="messages_mms_remove_picture">Poista kuva</string>
+    <string name="messages_new_picture_too_many_recipients">Kuva voidaan lähettää enintään 10 henkilölle</string>
     <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
     <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
     <string name="messages_mms_group_reply_sender_only">Ryhmäviesti, mutta omaa numeroasi ei tiedetä. Vastaus menee vain lähettäjälle.</string>
