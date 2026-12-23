@@ -240,22 +240,18 @@ class MainActivity : ComponentActivity() {
     }
 
     // #833: while this screen is up it shows a failed call itself.
+    // Issue #828: a number or call to act on comes first; the crash prompt then
+    // waits for the next time the app is opened.
     override fun onStart() {
         super.onStart()
         org.evensteven.phone.service.MainScreenVisibility.started.value++
+        if (intentEvents.value == null) CrashPromptState.onForeground()
     }
 
     override fun onStop() {
         super.onStop()
         org.evensteven.phone.service.MainScreenVisibility.started.value--
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.BACKGROUND)
-    }
-
-    // Issue #828: a number or call to act on comes first; the crash prompt then
-    // waits for the next time the app is opened.
-    override fun onStart() {
-        super.onStart()
-        if (intentEvents.value == null) CrashPromptState.onForeground()
     }
 
     private fun parseIntent(intent: Intent?) {
