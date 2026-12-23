@@ -489,6 +489,7 @@ class NtfyMailboxPortTest {
     }
 
     private class MemoryStore : ProviderMessageStore {
+        override fun announce(message: ProviderIncoming) = Unit
         var saved = ""
         var done = false
         val texts = LinkedHashMap<String, ProviderIncoming>()

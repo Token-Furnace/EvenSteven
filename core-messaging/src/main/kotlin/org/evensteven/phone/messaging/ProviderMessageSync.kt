@@ -21,7 +21,7 @@ interface ProviderMessageStore {
      * A new message was stored. Called at once, before the rest of the pass: from here on the text's
      * other copy is dropped, so if the pass ended first nobody would ever hear of it.
      */
-    fun announce(message: ProviderIncoming) = Unit
+    fun announce(message: ProviderIncoming)
 
     /** The source passed over a message for another phone number; the user must be able to see that. */
     fun otherNumberSeen() = Unit

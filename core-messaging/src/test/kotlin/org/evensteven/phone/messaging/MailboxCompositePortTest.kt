@@ -41,6 +41,7 @@ class MailboxCompositePortTest {
     }
 
     private class FakeStore : ProviderMessageStore {
+        override fun announce(message: ProviderIncoming) = Unit
         private var savedCursor = ""
         private var history = false
         val messages = linkedMapOf<String, ProviderIncoming>()
