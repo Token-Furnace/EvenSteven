@@ -152,18 +152,23 @@ SMS asset until `aapt2 dump badging` shows a `+5/+6/+7` code.
 
 ### v1.2.0 — Daily driver
 
-The first release. Done when all three P1 goals pass on Steve's phones and
-the phones have been used daily for a few days without a release-blocking
-bug:
+The first release. Scope is confirmed and features are frozen: anything not
+listed here goes to v1.3.0. Done when these pass on Steve's phones and the
+phones have been used daily for a few days without a release-blocking bug:
 
-1. SIP over TLS through an authenticated SOCKS5 connection with relay-only
-   TURN media (#52, #53).
-2. Built-in Tailscale: sign-in, route and two-way audio (#377, #365, #366).
-3. The S25 uses EvenSteven as the default SMS/MMS app (#39, #41, #42, #450
-   and the ship gates in [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)).
+1. Release blockers: Bluetooth call audio and route switching (#831), visible
+   reason for a failed call (#833), per-account ringtone (#844).
+2. SIP video calling.
+3. Call screening with spam lists and per-line settings (#957, #958).
+4. Texting, including SIM texting and the failed-message and screen fixes
+   (#41, #803, #804, #962, #973, #974, #964; ship gates in
+   [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)).
+5. SIP call transcription, including the live API stream (#834).
+6. Lines and texts survive app updates (#1002, #1003).
+7. Calling over Tailscale, SOCKS5 and relay (#52, #53, #377, #365, #366).
 
-Also: foreground service types and cold boot (#2), privacy notice (#4) and
-the 16 KB checks (#5).
+Checks: call encryption (#50), local relay security (#491), privacy policy
+(#4), landscape controls (#678) and published source that matches the build.
 
 ## 4. Release checklist
 
