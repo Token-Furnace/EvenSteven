@@ -182,6 +182,7 @@ import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.ui.settings.rejectingOnAllLines
+import org.evensteven.phone.ui.settings.withCountries
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
@@ -1476,11 +1477,13 @@ private fun EvenStevenMainScreen(
             },
             onSetScreeningCountries = { choice ->
                 app.settingsRepository.setScreeningConfig(
-                    app.settingsRepository.current.screeningConfig.copy(
-                        allowedCountries = choice.storedCountries,
-                        scamCodeExceptions = choice.scamCodeExceptions
-                    ).rejectingOnAllLines(CallRule.SCAM_CODE, choice.blockScamCodes)
-                        .rejectingOnAllLines(CallRule.COUNTRY, choice.storedCountries.isNotEmpty())
+                    app.settingsRepository.current.screeningConfig.withCountries(choice)
+                )
+            },
+            onSetScreeningAction = { line, rule, action ->
+                val config = app.settingsRepository.current.screeningConfig
+                app.settingsRepository.setScreeningConfig(
+                    config.copy(actions = config.actions.with(line, rule, action))
                 )
             },
             onSetScreeningRejectWithheld = { rejectWithheld ->

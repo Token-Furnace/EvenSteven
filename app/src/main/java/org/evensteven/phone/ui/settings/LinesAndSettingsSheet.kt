@@ -79,6 +79,7 @@ import org.evensteven.phone.push.PushRuntimeState
 import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
+import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.ring.AccountRingSettings
 import org.evensteven.phone.ring.RingAccountKeys
@@ -142,6 +143,7 @@ fun LinesAndSettingsSheet(
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onSetScreeningCountries: (CountryChoice) -> Unit,
+    onSetScreeningAction: (line: String, rule: CallRule, action: CallAction?) -> Unit,
     onSetSmsScreeningEnabled: (Boolean) -> Unit,
     onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
     onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
@@ -179,6 +181,7 @@ fun LinesAndSettingsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Held here, not in the list item: an item that rotation pushes out of view is disposed (#957).
     var pickingCountries by rememberSaveable { mutableStateOf(false) }
+    var settingPerLine by rememberSaveable { mutableStateOf(false) }
 
     var renamingSim by remember { mutableStateOf<SimLineDescriptor?>(null) }
     var editingSip by remember { mutableStateOf<SipAccount?>(null) }
@@ -534,6 +537,7 @@ fun LinesAndSettingsSheet(
                     onSetScreeningRejectWithheld = onSetScreeningRejectWithheld,
                     onSetScreeningRules = onSetScreeningRules,
                     onPickCountries = { pickingCountries = true },
+                    onSetPerLine = { settingPerLine = true },
                     roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
                     onRequestScreeningRole = onRequestScreeningRole
@@ -686,6 +690,26 @@ fun LinesAndSettingsSheet(
         )
     }
 
+    if (settingPerLine) {
+        val toneTitle = stringResource(R.string.screening_tone_title)
+        ScreeningPerLineDialog(
+            lines = simInventory.lines.map { sim ->
+                val binding = simInventory.bindings.firstOrNull { it.descriptor.id == sim.id }
+                ScreeningLine(
+                    RingAccountKeys.sim(binding?.subscriptionId, sim.slotIndex, sim.id.handleId),
+                    sim.effectiveLabel
+                )
+            } + sipAccounts.map { ScreeningLine(RingAccountKeys.sip(it.id), it.effectiveLabel) },
+            actions = settings.screeningActions,
+            allowedCountries = settings.screeningAllowedCountries,
+            isDefaultDialer = isDefaultDialer,
+            toneSummary = ringSummaryText(ringSettings[RingAccountKeys.SCREENING]),
+            onChoose = onSetScreeningAction,
+            onPickTone = { ringEditing = RingEditTarget(RingAccountKeys.SCREENING, toneTitle) },
+            onDismiss = { settingPerLine = false }
+        )
+    }
+
     renamingSim?.let { sim ->
         SimRenameDialog(
             sim = sim,
@@ -802,6 +826,7 @@ fun LinesAndSettingsSheet(
     ringEditing?.let { target ->
         RingSettingsDialog(
             accountLabel = target.label,
+            toneOnly = target.accountKey == RingAccountKeys.SCREENING,
             initial = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT,
             onPickCustomTone = { uri ->
                 app.ringSettingsRepository.importCustomTone(target.accountKey, uri)

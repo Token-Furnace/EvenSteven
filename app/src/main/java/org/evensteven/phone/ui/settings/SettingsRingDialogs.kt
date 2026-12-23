@@ -58,6 +58,8 @@ internal fun RingSettingsDialog(
     onPickCustomTone: (Uri) -> Result<String>,
     onSave: (AccountRingSettings) -> Unit,
     onDismiss: () -> Unit,
+    // The tone for unwanted callers is only a tone: silence and vibration stay the line's own.
+    toneOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     var tone by remember { mutableStateOf(initial.tone) }
@@ -231,36 +233,38 @@ internal fun RingSettingsDialog(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
-                RingSwitchRow(label = silentLabel) {
-                    Switch(
-                        checked = toggles.silent,
-                        onCheckedChange = { toggles = toggles.withToggle(RingToggle.SILENT, it) },
-                        modifier = Modifier
-                            .testTag("ring_silent")
-                            .semantics { contentDescription = silentLabel }
-                    )
-                }
-                RingSwitchRow(label = vibrateLabel) {
-                    Switch(
-                        // Vibrate-only forces vibration in the resolver; show it
-                        // on but don't let the two switches fight each other.
-                        checked = toggles.vibrate || toggles.vibrateOnly,
-                        enabled = !toggles.vibrateOnly,
-                        onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE, it) },
-                        modifier = Modifier
-                            .testTag("ring_vibrate")
-                            .semantics { contentDescription = vibrateLabel }
-                    )
-                }
-                RingSwitchRow(label = vibrateOnlyLabel) {
-                    Switch(
-                        checked = toggles.vibrateOnly,
-                        onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE_ONLY, it) },
-                        modifier = Modifier
-                            .testTag("ring_vibrate_only")
-                            .semantics { contentDescription = vibrateOnlyLabel }
-                    )
+                if (!toneOnly) {
+                    Spacer(Modifier.height(8.dp))
+                    RingSwitchRow(label = silentLabel) {
+                        Switch(
+                            checked = toggles.silent,
+                            onCheckedChange = { toggles = toggles.withToggle(RingToggle.SILENT, it) },
+                            modifier = Modifier
+                                .testTag("ring_silent")
+                                .semantics { contentDescription = silentLabel }
+                        )
+                    }
+                    RingSwitchRow(label = vibrateLabel) {
+                        Switch(
+                            // Vibrate-only forces vibration in the resolver; show it
+                            // on but don't let the two switches fight each other.
+                            checked = toggles.vibrate || toggles.vibrateOnly,
+                            enabled = !toggles.vibrateOnly,
+                            onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE, it) },
+                            modifier = Modifier
+                                .testTag("ring_vibrate")
+                                .semantics { contentDescription = vibrateLabel }
+                        )
+                    }
+                    RingSwitchRow(label = vibrateOnlyLabel) {
+                        Switch(
+                            checked = toggles.vibrateOnly,
+                            onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE_ONLY, it) },
+                            modifier = Modifier
+                                .testTag("ring_vibrate_only")
+                                .semantics { contentDescription = vibrateOnlyLabel }
+                        )
+                    }
                 }
             }
         },

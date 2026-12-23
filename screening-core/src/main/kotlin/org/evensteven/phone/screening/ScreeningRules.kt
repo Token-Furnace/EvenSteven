@@ -198,13 +198,13 @@ object ScreeningRules {
         }
 
     private fun strictest(line: String, rules: List<CallRule>, actions: ScreeningActions): Pair<CallAction, CallRule> =
-        rules.map { applicableAction(line, it, actions) to it }.maxBy { it.first }
+        rules.map { actionOn(line, it, actions) to it }.maxBy { it.first }
 
     /**
      * Callers on a private PBX are often plain extensions that nobody saves, so
      * "not in contacts" reaches a SIP line only through that line's own choice.
      */
-    private fun applicableAction(line: String, rule: CallRule, actions: ScreeningActions): CallAction =
+    fun actionOn(line: String, rule: CallRule, actions: ScreeningActions): CallAction =
         if (rule == CallRule.NOT_CONTACT && line.startsWith("sip:")) {
             actions.choices[line]?.get(rule) ?: CallAction.OFF
         } else {
