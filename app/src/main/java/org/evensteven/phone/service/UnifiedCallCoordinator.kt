@@ -107,7 +107,7 @@ import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.screening.SipCaller
-import org.evensteven.phone.spamlist.spamListHit
+import org.evensteven.phone.spamlist.spamListHits
 import org.evensteven.phone.spamlist.spamWarning
 import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
@@ -3456,7 +3456,7 @@ class UnifiedCallCoordinator(
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
-            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number)),
+            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number), listOf(RingAccountKeys.sip(accountId))),
             // #50: seed negotiated-unknown (NONE), never desired config
             // (the #49 snapshot carries the pinned DESIRED mode for policy;
             // this field is negotiated state, overwritten only on Forward).
@@ -3600,7 +3600,9 @@ class UnifiedCallCoordinator(
                 recentlyDialled = {
                     config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
                 },
-            ).let { it.copy(onBlockingSpamList = spamListHit(appContext, it.number)?.block == true) },
+            ).let { call ->
+                if (config.enabled) call.copy(spamLists = spamListHits(appContext, call.number).map { it.rule }) else call
+             },
             RingAccountKeys.sip(accountId),
         )
     }

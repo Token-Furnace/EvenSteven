@@ -178,6 +178,8 @@ fun screeningNoticeRes(call: UnifiedCallInfo): Pair<Int, Int>? {
     if (!call.isIncoming || call.phase != CallPhase.INCOMING) return null
     val action = CallAction.of(call.screening?.action) ?: return null
     val reason = blockReasonLabelRes(call.screening?.reason) ?: return null
+    // The warning with the name of the list already says this.
+    if (!action.isSilent && call.spamListName != null && call.screening?.reason == RejectReason.SPAM_LIST.name) return null
     return (if (action.isSilent) R.string.screening_silenced else R.string.screening_warning) to reason
 }
 

@@ -1,5 +1,7 @@
 package org.evensteven.phone.spamlist
 
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.ScreeningActions
 import java.io.IOException
 import org.evensteven.phone.data.backup.BackupException
 import org.evensteven.phone.data.backup.BackupFailure
@@ -23,6 +25,7 @@ class SpamListStoreTest {
     private var asked: SubscribedSpamList? = null
     private var answer: () -> SpamListResponse = { ok("$number\n+12025550144\n+12025550145\n") }
     private fun ok(text: String) = SpamListResponse(200, text.toByteArray(), "\"v1\"", null)
+    private fun SpamListStore.hit(number: String?, home: String?) = find(number, home).maxByOrNull { it.block }
     private fun open() = SpamListStore(folder.root, { asked = it; answer() }, { 1_000L }).apply { load() }
 
     @Test fun nothingIsDownloadedUntilAListIsAddedAndAcceptanceIsKept() {
@@ -39,10 +42,10 @@ class SpamListStoreTest {
         val store = open()
         val id = store.add(offer)!!.id
         store.refresh(id)
-        assertEquals(SpamListHit("Mine", block = false), store.find("2025550143", "1"))
+        assertEquals(false, store.hit("2025550143", "1")?.block)
         store.setBlock(id, true)
-        assertEquals(SpamListHit("Mine", block = true), open().find(number, null))
-        assertNull(store.find("+12025550199", "1"))
+        assertEquals(true, open().hit(number, null)?.block)
+        assertNull(store.hit("+12025550199", "1"))
     }
 
     @Test fun badDownloadsKeepTheLastGoodCopy() {
@@ -64,11 +67,11 @@ class SpamListStoreTest {
             answer = response
             store.refresh(id)
             assertEquals(error, store.lists.value.single().error)
-            assertEquals("Mine", store.find(number, null)?.listName)
+            assertEquals("Mine", store.hit(number, null)?.offer?.name)
         }
         // A refresh the user asked for accepts even a big growth.
         store.refresh(id, userAsked = true)
-        assertNull(store.find(number, null))
+        assertNull(store.hit(number, null))
         assertNull(store.lists.value.single().error)
     }
 
@@ -81,10 +84,10 @@ class SpamListStoreTest {
         for (damage in listOf<(java.io.File) -> Unit>({ it.delete() }, { it.writeText("broken") })) {
             damage(folder.root.resolve("$id.txt"))
             val store = open()
-            assertNull(store.find(number, null))
+            assertNull(store.hit(number, null))
             store.refresh(id)
             assertNull(store.lists.value.single().error)
-            assertEquals("Mine", store.find(number, null)?.listName)
+            assertEquals("Mine", store.hit(number, null)?.offer?.name)
         }
     }
 
@@ -119,7 +122,7 @@ class SpamListStoreTest {
         answer = { ok("$number\n+12025550144\n+12025550145\n+57300*\n+57301*\n") }
         store.refresh(id)
         assertEquals(SpamListError.GREW, store.lists.value.single().error)
-        assertNull(store.find("+573001234567", null))
+        assertNull(store.hit("+573001234567", null))
     }
 
     @Test fun oneWideRangeCountsAsManyRowsForTheGrewGuard() {
@@ -131,7 +134,7 @@ class SpamListStoreTest {
         answer = { ok("+1202555*\n") }
         store.refresh(id)
         assertEquals(SpamListError.GREW, store.lists.value.single().error)
-        assertEquals("Mine", store.find(number, null)?.listName)
+        assertEquals("Mine", store.hit(number, null)?.offer?.name)
         store.refresh(id, userAsked = true)
         assertNull(store.lists.value.single().error)
         assertEquals(1, store.lists.value.single().count)
@@ -145,7 +148,7 @@ class SpamListStoreTest {
         store.refresh(id)
         assertEquals("\"v1\"", asked?.etag)
         assertEquals("\"v1\"", store.lists.value.single().etag)
-        assertEquals("Mine", store.find(number, null)?.listName)
+        assertEquals("Mine", store.hit(number, null)?.offer?.name)
     }
 
     @Test fun removingDeletesTheCopy() {
@@ -153,7 +156,7 @@ class SpamListStoreTest {
         val id = store.add(offer)!!.id
         store.refresh(id)
         store.remove(id)
-        assertNull(store.find(number, null))
+        assertNull(store.hit(number, null))
         assertEquals(listOf("lists.json"), folder.root.list()!!.toList())
     }
 
@@ -203,7 +206,7 @@ class SpamListStoreTest {
         reopened.refreshMissing()
         assertEquals(SpamListError.GREW, reopened.lists.value.single().error)
         assertEquals(false, reopened.lists.value.single().hasCopy)
-        assertNull(reopened.find(number, null))
+        assertNull(reopened.hit(number, null))
         reopened.refresh(id, userAsked = true)
         assertTrue(reopened.lists.value.single().hasCopy)
     }
@@ -240,9 +243,9 @@ class SpamListStoreTest {
         assertEquals(listOf(suggested.url, offer.url), other.lists.value.map { it.offer.url })
         assertEquals(listOf(true, false), other.lists.value.map { it.block })
         assertEquals(listOf(false, false), other.lists.value.map { it.hasCopy })
-        assertNull(other.find(number, null))
+        assertNull(other.hit(number, null))
         other.refreshMissing()
-        assertEquals(true, other.find(number, null)?.block)
+        assertEquals(true, other.hit(number, null)?.block)
         assertTrue(other.lists.value.all { it.hasCopy && it.error == null })
     }
 
@@ -268,10 +271,10 @@ class SpamListStoreTest {
         val store = twoLists()
         val undo = store.checkpoint()
         store.restoreBackup(org.json.JSONArray(), withPrivate = true)
-        assertNull(store.find(number, null))
+        assertNull(store.hit(number, null))
         undo()
         assertEquals(2, open().lists.value.size)
-        assertEquals(true, open().find(number, null)?.block)
+        assertEquals(true, open().hit(number, null)?.block)
     }
 
     @Test fun restoreSummaryCountsListsAndSaysWhenAPlainFileAddedThemUnblocked() {
@@ -350,14 +353,14 @@ class SpamListStoreTest {
         assertEquals(before, store.lists.value)
         store.remove(id)
         assertEquals(before, store.lists.value)
-        assertNotNull(store.find(number, "1"))
+        assertNotNull(store.hit(number, "1"))
         assertFalse(store.restoreBackup(org.json.JSONArray(), withPrivate = true))
         assertEquals(before, store.lists.value)
         // The new download is not installed when the index cannot record it.
         answer = { ok("+12025550199\n") }
         store.refresh(id, userAsked = true)
-        assertNotNull(store.find(number, "1"))
-        assertNotNull(open().find(number, "1"))
+        assertNotNull(store.hit(number, "1"))
+        assertNotNull(open().hit(number, "1"))
         assertTrue(blocked.delete())
         store.setBlock(id, true)
         assertFalse(store.saveFailed.value)
@@ -370,7 +373,7 @@ class SpamListStoreTest {
         assertEquals(AddOutcome.Refused(SpamListError.SAVE_FAILED), store.beginAdd(offer))
         assertEquals(SpamListError.SAVE_FAILED, store.addError.value)
         assertTrue(store.lists.value.isEmpty())
-        assertNull(store.find(number, "1"))
+        assertNull(store.hit(number, "1"))
         assertFalse(folder.root.listFiles()!!.any { it.name.endsWith(".txt") })
     }
 
@@ -455,10 +458,10 @@ class SpamListStoreTest {
         open().beginAdd(offer)
         val starting = SpamListStore(folder.root, { answer() }, { 1_000L })
         assertEquals(false, starting.awaitLoaded(50))
-        assertNull(starting.find(number, null))
+        assertNull(starting.hit(number, null))
         starting.load()
         assertTrue(starting.awaitLoaded(0))
-        assertEquals("Mine", starting.find(number, null)?.listName)
+        assertEquals("Mine", starting.hit(number, null)?.offer?.name)
     }
 
     @Test fun aBrokenIndexDoesNotKeepCallsWaiting() {
@@ -483,5 +486,83 @@ class SpamListStoreTest {
             assertNull(bad, SpamListCatalog.fromAddress(bad, "1"))
         }
         assertTrue(SpamListCatalog.offers.all { it.url.startsWith("https://") && it.termsUrl.startsWith("https://") })
+    }
+
+    private fun actionsOf(store: SpamListStore) = store.lists.value.map { it.actions }
+
+    @Test fun aSavedBlockSwitchBecomesTheChoiceForAllLines() {
+        val store = twoLists()
+        val index = java.io.File(folder.root, "lists.json")
+        val old = org.json.JSONArray(index.readText())
+        repeat(old.length()) { old.getJSONObject(it).remove("actions") }
+        index.writeText(old.toString())
+        val moved = open()
+        assertEquals(listOf(mapOf("all" to CallAction.REJECT), emptyMap()), actionsOf(moved))
+        val (blocking, warning) = store.lists.value
+        val actions = moved.withListActions(ScreeningActions())
+        for (line in listOf("sim:1", "sip:a", "all")) {
+            assertEquals(CallAction.REJECT, actions.actionFor(line, blocking.rule))
+            assertEquals(CallAction.WARN, actions.actionFor(line, warning.rule))
+        }
+    }
+
+    @Test fun switchAndAllLinesRowAreOneChoiceAndALineKeepsItsOwn() {
+        val store = twoLists()
+        val list = store.lists.value.first()
+        store.setAction(list.rule, "sip:a", CallAction.TONE)
+        store.setAction(list.rule, "all", CallAction.SILENT)
+        assertEquals(false, store.lists.value.first().block)
+        store.setAction(list.rule, "all", CallAction.REJECT)
+        assertEquals(true, open().lists.value.first().block)
+        store.setBlock(list.id, false)
+        val actions = open().withListActions(ScreeningActions())
+        assertEquals(CallAction.WARN, actions.actionFor("sim:1", list.rule))
+        assertEquals(CallAction.TONE, actions.actionFor("sip:a", list.rule))
+        store.setAction(list.rule, "sip:a", null)
+        assertEquals(CallAction.WARN, open().withListActions(ScreeningActions()).actionFor("sip:a", list.rule))
+    }
+
+    @Test fun aRemovedListLeavesNoChoice() {
+        val store = twoLists()
+        store.lists.value.forEach { store.remove(it.id) }
+        assertEquals(ScreeningActions(), store.withListActions(ScreeningActions()))
+    }
+
+    @Test fun backupCarriesTheChoicePerLine() {
+        val store = twoLists()
+        val list = store.lists.value.first()
+        store.setAction(list.rule, "sip:a", CallAction.TONE)
+        store.setAction(list.rule, "sip:b", CallAction.SILENT)
+        store.setAction(list.rule, "sim-handle:x", CallAction.OFF)
+        val chosen = store.lists.value.first().actions
+
+        val other = elsewhere()
+        other.restoreBackup(store.exportBackup(includePrivate = true), withPrivate = true)
+        assertEquals(chosen, other.lists.value.first().actions)
+
+        val plain = store.exportBackup(includePrivate = false)
+        assertTrue("sim-handle" !in plain.toString())
+        // This phone keeps its own choice for a SIM the file does not name.
+        store.restoreBackup(plain, withPrivate = false)
+        assertEquals(chosen, store.lists.value.first { it.id == list.id }.actions)
+        // A readable file could come from anyone: a new list from it stops no call.
+        val fresh = elsewhere()
+        fresh.restoreBackup(plain, withPrivate = false)
+        assertEquals(mapOf("sip:a" to CallAction.TONE), fresh.lists.value.first().actions)
+    }
+
+    @Test fun theListNamedIsTheStrictestThatIsOnForTheLine() {
+        val store = twoLists().apply { refreshAll() }
+        val (first, second) = store.lists.value
+        fun named(vararg lines: String) =
+            listToName(store.find(number, null), store.withListActions(ScreeningActions()), lines.toList())?.id
+        assertEquals(first.id, named("sim:1"))
+        store.setAction(first.rule, "sim:1", CallAction.OFF)
+        assertEquals(second.id, named("sim:1"))
+        assertEquals(first.id, named("sip:a"))
+        store.setAction(second.rule, "all", CallAction.OFF)
+        assertNull(named("sim:1"))
+        // The SIM is not known: only what both would do.
+        assertNull(named("sim:1", "sim:2"))
     }
 }

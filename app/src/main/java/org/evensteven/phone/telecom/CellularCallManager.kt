@@ -346,6 +346,11 @@ class CellularCallManager(
         if (screened.takeSilenceDue(anotherRings)) incomingRing.silencePlatformForScreening()
     }
 
+    /** The SIM [call] is on, or while that is not known every SIM it may be on. */
+    private fun linesOf(call: Call): Collection<String> = knownSimLine(call)?.let(::listOf)
+        ?: EvenStevenApp.instance.effectiveScreeningConfig.actions
+            .possibleSimLines(simRepository.inventory.value.bindings.map { it.ringAccountKey })
+
     /** Null unless the SIM itself is known: a mere handle id could miss that SIM's own choice. */
     private fun knownSimLine(call: Call): String? {
         val handle = call.details?.accountHandle ?: return null
@@ -1326,7 +1331,7 @@ class CellularCallManager(
             lookupScope.launch {
                 // The call may have started the app, before the saved lists were read.
                 EvenStevenApp.instance.spamLists.awaitLoaded(SPAM_LIST_WAIT_MS)
-                val list = runCatching { spamWarning(context, number) }.getOrNull()
+                val list = runCatching { spamWarning(context, number, linesOf(call)) }.getOrNull()
                 mainHandler.post { if (complete(list) && list != null) refreshState() }
             }
         }

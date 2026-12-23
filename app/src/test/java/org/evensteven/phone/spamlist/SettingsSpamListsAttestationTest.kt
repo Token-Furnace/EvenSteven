@@ -71,7 +71,7 @@ class SettingsSpamListsAttestationTest {
         val lookup = manager.substringAfter("private fun spamWarningFor(").substringBefore("private fun lookupContact(")
         val background = lookup.indexOf("lookupScope.launch")
         assertTrue(lookup.contains("spamWarnings.resolve(call, number)"))
-        assertTrue(background >= 0 && background < lookup.indexOf("spamWarning(context, number)"))
+        assertTrue(background >= 0 && background < lookup.indexOf("spamWarning(context, number, "))
     }
 
     @Test

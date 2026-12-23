@@ -693,6 +693,7 @@ fun LinesAndSettingsSheet(
 
     if (settingPerLine) {
         val toneTitle = stringResource(R.string.screening_tone_title)
+        val spamLists by EvenStevenApp.instance.spamLists.lists.collectAsState()
         ScreeningPerLineDialog(
             lines = simInventory.lines.map { sim ->
                 val binding = simInventory.bindings.firstOrNull { it.descriptor.id == sim.id }
@@ -701,7 +702,9 @@ fun LinesAndSettingsSheet(
                     sim.effectiveLabel
                 )
             } + sipAccounts.map { ScreeningLine(RingAccountKeys.sip(it.id), it.effectiveLabel) },
-            actions = settings.screeningActions,
+            // The lists keep their own choices; reading them here follows every change.
+            actions = spamLists.fold(settings.screeningActions) { all, list -> all.withRule(list.rule, list.actions) },
+            spamLists = spamLists.map { ScreeningList(it.rule, it.offer.name) },
             allowedCountries = settings.screeningAllowedCountries,
             isDefaultDialer = isDefaultDialer,
             toneSummary = ringSummaryText(ringSettings[RingAccountKeys.SCREENING]),

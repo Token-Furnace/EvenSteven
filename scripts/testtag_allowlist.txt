@@ -199,4 +199,4 @@ untagged-interactive settings_restore_passphrase_field RestorePassphraseDialog|c
 untagged-interactive settings_restore_clash_confirm_button RestoreConfirmDialog|call:TextButton|onClick=onConfirm sites=1 # #783 backup and restore: const-tagged (BackupTags)
 untagged-interactive settings_restore_clash_cancel_button RestoreConfirmDialog|call:TextButton|onClick=onCancel sites=1 # #783 backup and restore: const-tagged (BackupTags)
 untagged-interactive settings_backup_done_button MessageDialog|call:TextButton|onClick=onDone sites=1 # #783 backup and restore: const-tagged (BackupTags)
-untagged-interactive screening_rule_{rule.key} ScreeningPerLineDialog|mod:clickable|editingKey=rule.key values=hidden,scam_code,country,not_contact # #957 per-line actions, one per PER_LINE_RULES entry
+untagged-interactive screening_rule_{rule.key} ScreeningPerLineDialog|mod:clickable|editingKey=rule.key values=hidden,scam_code,country,not_contact # #957 per-line actions, one per perLineRules entry

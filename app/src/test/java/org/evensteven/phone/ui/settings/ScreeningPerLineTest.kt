@@ -53,7 +53,7 @@ class ScreeningPerLineTest {
     @Test
     fun `an online lookup is a row that can be off or warn, and starts off`() {
         val lookup = LOOKUP_SERVICES.keys.single()
-        assertTrue(lookup in PER_LINE_RULES)
+        assertTrue(lookup in perLineRules(emptyList()))
         assertEquals(listOf(CallAction.OFF, CallAction.WARN), offered(all, lookup))
         assertEquals(listOf(null, CallAction.OFF, CallAction.WARN), offered("sim:1", lookup))
         assertEquals(CallAction.OFF, chosen(all, lookup, none))
@@ -75,5 +75,14 @@ class ScreeningPerLineTest {
         assertEquals(CallAction.WARN, more.actions.actionFor(all, CallRule.COUNTRY))
         val everywhere = refusing.withCountries(CountryChoice(CallerCountry.all, false, emptySet()))
         assertEquals(CallAction.OFF, everywhere.actions.actionFor(all, CallRule.COUNTRY))
+    }
+
+    @Test
+    fun `every spam list is a row with all actions`() {
+        val list = ScreeningList(CallRule.spamList("a1"), "Mine")
+        assertTrue(list.rule in perLineRules(listOf(list)))
+        assertEquals(CallAction.entries.toList(), offered(all, list.rule))
+        assertEquals(CallAction.WARN, chosen(all, list.rule, none))
+        assertEquals(listOf(null) + CallAction.entries, offered("sip:a", list.rule))
     }
 }

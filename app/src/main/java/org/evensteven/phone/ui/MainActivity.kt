@@ -1481,10 +1481,15 @@ private fun EvenStevenMainScreen(
                 )
             },
             onSetScreeningAction = { line, rule, action ->
-                val config = app.settingsRepository.current.screeningConfig
-                app.settingsRepository.setScreeningConfig(
-                    config.copy(actions = config.actions.with(line, rule, action))
-                )
+                if (rule.isSpamList) {
+                    // Writes a file, so not on the main thread.
+                    kotlin.concurrent.thread { app.spamLists.setAction(rule, line, action) }
+                } else {
+                    val config = app.settingsRepository.current.screeningConfig
+                    app.settingsRepository.setScreeningConfig(
+                        config.copy(actions = config.actions.with(line, rule, action))
+                    )
+                }
             },
             onSetScreeningRejectWithheld = { rejectWithheld ->
                 app.settingsRepository.setScreeningConfig(

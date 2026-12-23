@@ -47,9 +47,11 @@ data class CallRule(val key: String) {
 
     val isLookup: Boolean get() = key.startsWith("lookup:")
 
+    val isSpamList: Boolean get() = key.startsWith("list:")
+
     /** False for a name this version does not know. It may be the damaged name of a lookup. */
     internal val isKnown: Boolean
-        get() = isLookup || key.startsWith("list:") || this in setOf(HIDDEN, SCAM_CODE, COUNTRY, NOT_CONTACT)
+        get() = isLookup || isSpamList || this in setOf(HIDDEN, SCAM_CODE, COUNTRY, NOT_CONTACT)
 
     /**
      * What applies until the user chooses. A lookup sends the caller's number
@@ -95,6 +97,12 @@ data class ScreeningActions(
     fun with(line: String, rule: CallRule, action: CallAction?): ScreeningActions {
         val row = choices[line].orEmpty().let { if (action == null) it - rule else it + (rule to action) }
         return ScreeningActions(if (row.isEmpty()) choices - line else choices + (line to row))
+    }
+
+    /** These choices with [byLine] as the only ones for [rule]. */
+    fun withRule(rule: CallRule, byLine: Map<String, CallAction>): ScreeningActions {
+        val others = choices.keys.fold(this) { kept, line -> kept.with(line, rule, null) }
+        return byLine.entries.fold(others) { all, (line, action) -> all.with(line, rule, action) }
     }
 
     /** What [other] says about its lines, on top of these choices. */

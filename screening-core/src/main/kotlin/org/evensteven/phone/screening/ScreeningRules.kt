@@ -67,8 +67,8 @@ data class IncomingCall(
     val homeCountry: String? = null,
     /** True while [EmergencyCallbackWindow] is open. */
     val afterEmergencyCall: Boolean = false,
-    /** True when a list the user set to block names this number. */
-    val onBlockingSpamList: Boolean = false,
+    /** [CallRule.spamList] of every list the user added that names this number. */
+    val spamLists: List<CallRule> = emptyList(),
     /** The user dialled this number within [RecentlyDialled.WINDOW_MS]. */
     val recentlyDialled: Boolean = false,
 )
@@ -259,12 +259,13 @@ object ScreeningRules {
         ) {
             return CallMatch.Blocked(RejectReason.FOREIGN)
         }
-        if (call.onBlockingSpamList) return CallMatch.Blocked(RejectReason.SPAM_LIST)
 
         val scamCode = OneRingScamCodes.of(call.number, call.homeCountry)
         val country = if (config.allowedCountries.isEmpty()) null else CallerCountry.of(call.number, call.homeCountry)
         return CallMatch.Rules(
             buildList {
+                // First, so that a list is the reason shown when another rule is as strict.
+                addAll(call.spamLists)
                 add(CallRule.NOT_CONTACT)
                 if (scamCode != null && scamCode !in config.scamCodeExceptions) add(CallRule.SCAM_CODE)
                 // A country that cannot be told is never a reason to act.
@@ -275,7 +276,7 @@ object ScreeningRules {
 
     /** The reason shown in Recents. */
     private val CallRule.reason: RejectReason
-        get() = when (this) {
+        get() = if (isSpamList) RejectReason.SPAM_LIST else when (this) {
             CallRule.HIDDEN -> RejectReason.WITHHELD
             CallRule.SCAM_CODE -> RejectReason.SCAM_CODE
             CallRule.COUNTRY -> RejectReason.FOREIGN
