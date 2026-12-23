@@ -1107,16 +1107,13 @@ class UnifiedCallCoordinator(
             appContext.getString(R.string.route_err_sip_disabled, error.accountLabel)
         is RouteError.SipAccountNotOnline -> {
             val stateLabel = appContext.getString(registrationStateLabelRes(error.state.labelKey))
-            // Issue #625: a date-shaped registration failure detail renders the
-            // localized clock-skew hint with the underlying short error instead
-            // of the bare TLS error; verification stays fully on.
-            val detailSuffix = if (error.detail.isNotBlank()) {
-                if (CertDateClockSkew.isClockSkewText(error.detail)) {
-                    " — ${appContext.getString(R.string.cert_date_wrong)} (${error.detail})"
-                } else {
-                    " — ${error.detail}"
-                }
-            } else ""
+            // #625: a date-shaped failure detail renders the localized
+            // clock-skew hint with the underlying short error instead of the
+            // bare TLS error (CertDateClockSkew KDoc carries the rationale).
+            val detailSuffix = CertDateClockSkew.clockSkewDetailSuffix(
+                error.detail,
+                appContext.getString(R.string.cert_date_wrong)
+            )
             appContext.getString(R.string.route_err_sip_offline, error.accountLabel, "$stateLabel$detailSuffix")
         }
         is RouteError.InvalidSipTarget ->
@@ -1891,13 +1888,10 @@ class UnifiedCallCoordinator(
             )
             is SipCallGuards.MessageAccountGate.NotOnline -> {
                 val stateLabel = appContext.getString(registrationStateLabelRes(gate.state.labelKey))
-                val detailSuffix = if (gate.detail.isNotBlank()) {
-                    if (CertDateClockSkew.isClockSkewText(gate.detail)) {
-                        " — ${appContext.getString(R.string.cert_date_wrong)} (${gate.detail})"
-                    } else {
-                        " — ${gate.detail}"
-                    }
-                } else ""
+                val detailSuffix = CertDateClockSkew.clockSkewDetailSuffix(
+                    gate.detail,
+                    appContext.getString(R.string.cert_date_wrong)
+                )
                 return VoipMessageSendResult.Failed(
                     appContext.getString(R.string.route_err_sip_offline, account!!.effectiveLabel, "$stateLabel$detailSuffix")
                 )

@@ -83,6 +83,30 @@ object CertDateClockSkew {
         null -> ""
     }
 
+    /**
+     * Render-seam suffix for refusal details (#598 audit cell E): a detail
+     * already naming a certificate date failure renders " — <wrongText>
+     * (<detail>)" so call/message refusal surfaces show the localized
+     * clock-skew hint with the underlying short error instead of the bare TLS
+     * error; any other non-blank detail keeps the plain " — <detail>" shape
+     * and null/blank stays empty. Byte-identical to the inline seams it
+     * replaces.
+     */
+    fun clockSkewDetailSuffix(detail: String?, wrongText: String): String = when {
+        detail.isNullOrBlank() -> ""
+        isClockSkewText(detail) -> " — $wrongText ($detail)"
+        else -> " — $detail"
+    }
+
+    /**
+     * Settings-line clock-skew label (#598 audit cell E): a detail naming a
+     * certificate date failure renders as "$wrongText (<detail>)" in place of
+     * the bare detail; anything else (non-date, null/blank) returns null and
+     * the caller falls through to its own branches unchanged.
+     */
+    fun clockSkewLabel(detail: String?, wrongText: String): String? =
+        if (isClockSkewText(detail)) "$wrongText ($detail)" else null
+
     /** Pure wall-clock classification of a certificate validity window. */
     fun classifyValidity(notBeforeMillis: Long, notAfterMillis: Long, nowMillis: Long): CertDateValidity = when {
         nowMillis < notBeforeMillis -> CertDateValidity.NOT_YET_VALID

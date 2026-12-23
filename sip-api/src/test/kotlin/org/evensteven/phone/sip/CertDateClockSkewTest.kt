@@ -4,7 +4,9 @@ import java.security.cert.CertificateExpiredException
 import java.security.cert.CertificateNotYetValidException
 import javax.net.ssl.SSLException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -101,5 +103,49 @@ class CertDateClockSkewTest {
         assertEquals(CertDateValidity.VALID, CertDateClockSkew.classifyValidity(0L, 2_000L, 1_000L))
         assertEquals(CertDateValidity.EXPIRED, CertDateClockSkew.classifyValidity(0L, 500L, 1_000L))
         assertEquals(CertDateValidity.NOT_YET_VALID, CertDateClockSkew.classifyValidity(2_000L, 3_000L, 1_000L))
+    }
+
+    @Test
+    fun clockSkewDetailSuffixRendersWrongTextWithDateShapedDetail() {
+        assertEquals(
+            " — Your phone's date is wrong (Signaling proxy unavailable (certificate has expired))",
+            CertDateClockSkew.clockSkewDetailSuffix(
+                "Signaling proxy unavailable (certificate has expired)",
+                "Your phone's date is wrong"
+            )
+        )
+    }
+
+    @Test
+    fun clockSkewDetailSuffixKeepsBareDetailAndStaysEmptyForNull() {
+        assertEquals(
+            " — connection refused",
+            CertDateClockSkew.clockSkewDetailSuffix("connection refused", "Your phone's date is wrong")
+        )
+        assertEquals("", CertDateClockSkew.clockSkewDetailSuffix("", "Your phone's date is wrong"))
+        assertEquals("", CertDateClockSkew.clockSkewDetailSuffix(null, "Your phone's date is wrong"))
+    }
+
+    @Test
+    fun clockSkewLabelRendersWrongTextOnlyForDateShapedDetail() {
+        assertEquals(
+            "Your phone's date is wrong (Signaling proxy unavailable (certificate has expired))",
+            CertDateClockSkew.clockSkewLabel(
+                "Signaling proxy unavailable (certificate has expired)",
+                "Your phone's date is wrong"
+            )
+        )
+        assertNull(CertDateClockSkew.clockSkewLabel("connection refused", "Your phone's date is wrong"))
+        assertNull(CertDateClockSkew.clockSkewLabel(null, "Your phone's date is wrong"))
+    }
+
+    @Test
+    fun clockSkewRenderHelpersRoundTripGateOutputToUi() {
+        // Gate output: engines append detailSuffix(CertDateCause.EXPIRED) to the short error.
+        val gateDetail = "Signaling proxy unavailable" + CertDateClockSkew.detailSuffix(CertDateCause.EXPIRED)
+        val wrongText = "Your phone's date is wrong"
+        // The UI render seam must still see the date shape: label non-null, suffix carries the hint.
+        assertNotNull(CertDateClockSkew.clockSkewLabel(gateDetail, wrongText))
+        assertTrue(CertDateClockSkew.clockSkewDetailSuffix(gateDetail, wrongText).contains(wrongText))
     }
 }
