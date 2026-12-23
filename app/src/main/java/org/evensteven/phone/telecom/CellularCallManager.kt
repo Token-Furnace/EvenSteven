@@ -665,7 +665,6 @@ class CellularCallManager(
         unregisterContactsObserver()
         lookupGuard.invalidateAll()
         contacts.clear()
-        spamWarnings.clear()
         cancelBoundTasks()
         if (callbacks.isEmpty() && calls.isEmpty()) return
         captureTrackedCallsAtTeardown()
@@ -681,6 +680,7 @@ class CellularCallManager(
         }
         calls.clear()
         callIds.clear()
+        spamWarnings.clear()
         connectedElapsedStamps.clear()
         callDisconnectCauses.clear() // #833 svc-e R5: teardown clears capture entries.
         CustomRingbackManager.stop()
