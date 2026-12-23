@@ -401,6 +401,29 @@ class SpamListStoreTest {
         }
     }
 
+    @Test fun plainRestoreNeverRemovesAListThisPhoneHas() {
+        val store = twoLists()
+        val before = store.lists.value
+        assertTrue(store.restoreBackup(org.json.JSONArray(), withPrivate = false))
+        assertEquals(before, store.lists.value)
+        assertEquals(true, store.find(number, null)?.block)
+    }
+
+    @Test fun plainRestoreIntoAFullPhoneKeepsItsSuggestedList() {
+        val store = open()
+        answer = { ok("$number\n") }
+        store.add(suggested)
+        repeat(SpamListStore.MAX_LISTS - 1) { store.add(offer.copy(url = "https://example.org/$it")) }
+        val own = store.lists.value.map { it.offer.url }
+        val other = SpamListCatalog.offers.first { it.url != suggested.url }
+        val backup = org.json.JSONArray()
+        for (url in listOf(other.url, suggested.url)) {
+            backup.put(org.json.JSONObject().put("url", url).put("termsAcceptedMs", 5))
+        }
+        assertTrue(store.restoreBackup(backup, withPrivate = false))
+        assertEquals(own, store.lists.value.map { it.offer.url })
+    }
+
     @Test fun repeatingAPlainRestoreNeverStartsBlocking() {
         val full = twoLists().exportBackup(includePrivate = true)
         val other = elsewhere()
