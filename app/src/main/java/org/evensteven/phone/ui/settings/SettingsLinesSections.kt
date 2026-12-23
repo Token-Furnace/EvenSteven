@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -354,44 +355,43 @@ internal fun SipAccountCard(
             }
 
             Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // A disabled account (issue #546) never shows Online/Offline registration
-                // wording: it is not a registration failure, and any stale detail is dropped.
-                val detailText = if (!acc.enabled) {
-                    stringResource(R.string.reg_disabled)
-                } else buildString {
-                    append(stringResource(registrationStateLabelRes(state.labelKey)))
-                    if (!status?.detail.isNullOrBlank()) {
-                        append(" • ")
-                        // Issue #625: a date-shaped failure detail renders the
-                        // localized clock-skew hint with the underlying short
-                        // error instead of the bare TLS error.
-                        val detail = status!!.detail
-                        if (CertDateClockSkew.isClockSkewText(detail)) {
-                            append(stringResource(R.string.cert_date_wrong))
-                            append(" (")
-                            append(detail)
-                            append(")")
-                        } else if (showTurnOnBuiltInTailscale) {
-                            // Issue #752: replace the dead-end raw detail
-                            // with the localized one-tap remedy (the
-                            // whole line is the button below).
-                            append(stringResource(R.string.turn_on_builtin_tailscale))
-                        } else {
-                            append(detail)
-                        }
+            // A disabled account (issue #546) never shows Online/Offline registration
+            // wording: it is not a registration failure, and any stale detail is dropped.
+            val detailText = if (!acc.enabled) {
+                stringResource(R.string.reg_disabled)
+            } else buildString {
+                append(stringResource(registrationStateLabelRes(state.labelKey)))
+                if (!status?.detail.isNullOrBlank()) {
+                    append(" • ")
+                    // Issue #625: a date-shaped failure detail renders the
+                    // localized clock-skew hint with the underlying short
+                    // error instead of the bare TLS error.
+                    val detail = status!!.detail
+                    if (CertDateClockSkew.isClockSkewText(detail)) {
+                        append(stringResource(R.string.cert_date_wrong))
+                        append(" (")
+                        append(detail)
+                        append(")")
+                    } else if (showTurnOnBuiltInTailscale) {
+                        // Issue #752: replace the dead-end raw detail
+                        // with the localized one-tap remedy (the
+                        // whole line is the button below).
+                        append(stringResource(R.string.turn_on_builtin_tailscale))
+                    } else {
+                        append(detail)
                     }
                 }
+            }
+            // #983: at large font the status gets its own full width and wraps.
+            val largeFont = LocalDensity.current.fontScale >= 1.3f
+            val statusLines = if (largeFont) Int.MAX_VALUE else 1
+            val statusLine: @Composable (Modifier) -> Unit = { statusModifier ->
                 if (showTurnOnBuiltInTailscale) {
                     // Issue #752: the status line itself is the one-tap
                     // action (same enable path as the Network switch).
                     TextButton(
                         onClick = onTurnOnBuiltInTailscale,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = statusModifier
                             .testTag("settings_sip_turn_on_builtin_tailscale"),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                     ) {
@@ -399,7 +399,7 @@ internal fun SipAccountCard(
                             text = detailText,
                             style = MaterialTheme.typography.labelSmall,
                             color = statusColor,
-                            maxLines = 1,
+                            maxLines = statusLines,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -408,11 +408,18 @@ internal fun SipAccountCard(
                         text = detailText,
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
+                        modifier = statusModifier,
+                        maxLines = statusLines,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+            if (largeFont) statusLine(Modifier.fillMaxWidth())
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (largeFont) Spacer(Modifier.weight(1f)) else statusLine(Modifier.weight(1f))
                 TextButton(
                     onClick = { onRingClick(acc) },
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),

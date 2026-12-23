@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import org.evensteven.phone.model.CaptionKind
+import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.sip.BackendAvailability
 import org.evensteven.phone.sip.CaptionKey
@@ -35,6 +36,7 @@ class CaptionPipelineTest {
     private class FakeCaptionBackend(
         private val sink: CaptionSink,
         override val id: TranscriptionBackendId = TranscriptionBackendId.MOONSHINE,
+        private val available: Boolean = true,
     ) : Transcriber {
         val pushed = AtomicInteger(0)
         val pushedSamples = AtomicInteger(0)
@@ -43,7 +45,8 @@ class CaptionPipelineTest {
         private var nearRevision = 0
         private var farRevision = 0
 
-        override fun isAvailable(): BackendAvailability = BackendAvailability(id, true, null)
+        override fun isAvailable(): BackendAvailability =
+            BackendAvailability(id, available, if (available) null else "engine not bundled in this build")
         override fun start() {}
         override fun stop() {}
 
@@ -86,7 +89,7 @@ class CaptionPipelineTest {
         val finalized: CopyOnWriteArrayList<org.evensteven.phone.model.ClosedTranscript?>,
     )
 
-    private fun harness(wav: PcmChunkSink? = null): Harness {
+    private fun harness(wav: PcmChunkSink? = null, available: Boolean = true): Harness {
         val backendRef = AtomicReference<FakeCaptionBackend>()
         val storeRef = AtomicReference<CaptionSink>()
         val live = CopyOnWriteArrayList<LiveCaptions>()
@@ -97,7 +100,7 @@ class CaptionPipelineTest {
             initialGeneration = 1L,
             backendFactory = { backendContext ->
                 storeRef.set(backendContext.sink)
-                listOf(FakeCaptionBackend(backendContext.sink).also { backendRef.set(it) })
+                listOf(FakeCaptionBackend(backendContext.sink, available = available).also { backendRef.set(it) })
             },
             onLiveCaptions = { live.add(it) },
             nowMs = { System.nanoTime() / 1_000_000 },
@@ -125,6 +128,18 @@ class CaptionPipelineTest {
     private fun close(h: Harness) {
         h.pipeline.stop()
         assertTrue("pipeline did not close", h.pipeline.awaitClosed(5000))
+    }
+
+    @Test
+    fun unavailableEngineLeavesCaptionsInUnavailableState() {
+        val h = harness(available = false)
+        h.pipeline.start()
+        try {
+            waitUntil { h.live.isNotEmpty() && h.live.last().state == CaptionsState.UNAVAILABLE }
+            assertEquals(CaptionsState.UNAVAILABLE, h.pipeline.snapshotCaptions().state)
+        } finally {
+            close(h)
+        }
     }
 
     @Test

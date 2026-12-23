@@ -50,7 +50,16 @@ abstract class EventLogDatabase : RoomDatabase() {
          * file plus its `-wal` companion.
          */
         fun databaseFile(context: Context): File =
-            File(context.noBackupFilesDir, "eventlog/$FILE_NAME")
+            databaseFile(context.noBackupFilesDir)
+
+        /**
+         * The same layout for an explicit root. This overload is the single
+         * source of truth for the database location: [open] and
+         * [EventLogQuarantine] both resolve it here, so they can never drift
+         * apart again (#865 review finding).
+         */
+        internal fun databaseFile(noBackupFilesDir: File): File =
+            File(noBackupFilesDir, "eventlog/$FILE_NAME")
 
         @Volatile
         private var nativeLibraryLoaded = false
