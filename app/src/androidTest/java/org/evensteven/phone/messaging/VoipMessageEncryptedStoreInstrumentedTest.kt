@@ -467,6 +467,17 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     }
 
     @Test
+    fun aStoreFromBeforeTheConversationOrderIsCarriedOver() {
+        writeOldStore("m1", "m2")
+        SQLiteDatabase.openDatabase(oldFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("DROP TABLE merged_conv_seq") }
+        val repo = repository()
+        assertFalse(oldFile.exists())
+        assertEquals(listOf("m1", "m2"), idsIn(repo))
+        val key = MergedSeqKey("voip", "m2")
+        assertEquals(setOf(key), repo.assignMergedConversationSeqs(listOf(key)).keys)
+    }
+
+    @Test
     fun aLongHistoryIsCopiedAfterTheAppStart() {
         writeOldStore(*Array(20_000) { "m$it" })
         SQLiteDatabase.openDatabase(oldFile.path, null, SQLiteDatabase.OPEN_READWRITE).use {
@@ -813,6 +824,34 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         val sipRows = listOf("sip-in:acc:1", "sip-in:acc:2").filter { repo.getMessage(it) != null }
         assertEquals(1, sipRows.size)
         assertEquals(listOf(sipRows.single() to SipTextKept.STORED), announced.toList())
+    }
+
+    /** Both copies of a text arrive together: the mailbox is storing it when SIP brings it to the main thread. */
+    @Test
+    fun aTextTheMailboxIsStoringRightNowIsNotAnnouncedAgain() {
+        val repo = repository()
+        val text = sip("1", "Hello")
+        val announced = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val busy = java.util.concurrent.CountDownLatch(1)
+        val asked = java.util.concurrent.CountDownLatch(1)
+        val mailbox = thread {
+            repo.oneCopyAtATime {
+                busy.countDown()
+                asked.await()
+                storeFromMailbox(repo, "mailbox-1", text)
+            }
+        }
+        busy.await()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            repo.receiveSipText(text) { message, _ -> announced += message.id }
+        }
+        assertEquals("safe on the disk before the callback returned", 1, heldFiles().size)
+        asked.countDown()
+        mailbox.join()
+        repo.oneCopyAtATime { }
+        assertTrue("announced $announced", announced.isEmpty())
+        assertEquals(null, repo.getMessage("sip-in:acc:1"))
+        assertTrue(heldFiles().isEmpty())
     }
 
     @Test

@@ -588,7 +588,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             }.getOrDefault(false)
             if (known) return
             val remote = NanpNumber.sameContact(text.remoteAddress, remoteAddresses(text.accountId))
-            val maybeCopy = runCatching { isSecondSipCopy(text, rowId, record = false) }.getOrDefault(false)
+            // The mailbox may be storing this very text now: the store decides first. Only an import takes too long.
+            val maybeCopy = !importRunning || runCatching { isSecondSipCopy(text, rowId, record = false) }.getOrDefault(false)
             // Set first: another thread may store the text as soon as it is on the disk.
             if (maybeCopy) unannounced[rowId] = announce
             val held = sipSpool.put(rowId, text)
