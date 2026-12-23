@@ -369,7 +369,7 @@ class VoipMsDirectPortTest {
     fun `a long text refusal names the limit and relay while a provider refusal keeps an empty reason`() {
         val long = message(text = "x".repeat(161)).copy(clientRef = clientRefSafe())
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long))
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long.copy(text = "y".repeat(161))))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long.copy(text = "y".repeat(161), clientRef = clientRefSafe())))
         assertTrue(requests.isEmpty())
 
         body = """{"data":{"eventType":"message.sending_failed","payload":{"status":"failed"}}}""".toByteArray()

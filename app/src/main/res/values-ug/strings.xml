@@ -59,6 +59,7 @@
     <string name="select_line">لىنىيە تاللاڭ</string>
     <string name="choose_line_title">تېلېفون لىنىيەسىنى تاللاڭ</string>
     <string name="choose_line_for_number">%1$s غا تۆۋەندىكى لىنىيەدىن ئۇرۇش:</string>
+    <string name="choose_line">لىنىيە تاللاڭ</string>
     <string name="no_lines_available">ئىشلىتىشكە بولىدىغان SIM كارتا ياكى SIP ھېساباتى يوق</string>
     <string name="section_sim_cards">SIM كارتىلار</string>
     <string name="section_sip_accounts">SIP ھېساباتلىرى</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">تېلېفون نومۇرى ياكى SIP ئادرېسى كىرگۈزۈڭ.</string>
     <string name="route_err_no_line">لىنىيە تاللانمىدى. ئاۋۋال SIM ياكى SIP تاللاڭ.</string>
     <string name="route_err_sim_unavailable">تاللانغان SIM «%1$s» ئىشلىمەيدۇ. باشقا لىنىيەگە ئالماشتۇرماي بىكار قىلىندى.</string>
+    <string name="messages_sim_unavailable">SIM «%1$s» ئىشلىمەيدۇ ياكى ئۆچۈرۈلگەن. سىزنىڭ تېكىستڭىز يولانمىدى، بۇ يەنە بىر SIM ياكى SIP-گە ئالماشتۇرۇلمەيدۇ.</string>
     <string name="route_err_sim_permission">SIM تېلېفونى ئۈچۈن CALL_PHONE ئىجازىتى يوق.</string>
     <string name="route_err_bluetooth_permission">Bluetooth ئاۋاز يولى رەت قىلىندى: BLUETOOTH_CONNECT ئىجازىتى يوق.</string>
     <string name="route_error_title_bluetooth">Bluetooth ئاۋازى ئۇلانمىغان</string>
@@ -338,6 +340,8 @@
     <string name="messages_copy">ئۇچۇرنى كۆچۈرۈش</string>
     <string name="messages_copied">كۆچۈرۈلدى</string>
     <string name="messages_delete_single">ئۇچۇرنى ئۆچۈرۈش</string>
+    <string name="messages_delete_conversation_title">سۆھبەت ئۆچۈرۈلسۇن؟</string>
+    <string name="messages_delete_conversation_message">%1$s بىلەن بولغان سۆھبەت ئۆچۈرۈلسۇن؟ ئۇنىڭ بارلىق ئۇچۇرلىرى ئۆچۈرۈلىدۇ. بۇنى قايتۇرغىلى بولمايدۇ.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">يوق</string>

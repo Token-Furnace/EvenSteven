@@ -59,6 +59,7 @@
     <string name="select_line">Izvēlieties līniju</string>
     <string name="choose_line_title">Izvēlieties zvana līniju</string>
     <string name="choose_line_for_number">Zvanīt %1$s caur:</string>
+    <string name="choose_line">Izvēlēties līniju</string>
     <string name="no_lines_available">Nav pieejamu SIM karšu vai SIP kontu</string>
     <string name="section_sim_cards">SIM kartes</string>
     <string name="section_sip_accounts">SIP konti</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">Ievadiet tālruņa numuru vai SIP adresi.</string>
     <string name="route_err_no_line">Nav izvēlēta zvana līnija. Vispirms izvēlieties SIM vai SIP.</string>
     <string name="route_err_sim_unavailable">Izvēlētā SIM «%1$s» nav pieejama. Zvans atcelts bez līnijas maiņas.</string>
+    <string name="messages_sim_unavailable">SIM «%1$s» nav pieejama vai ir noņemta. Jūsu teksts netika nosūtīts un tiks NEsūtīts uz citu SIM vai SIP.</string>
     <string name="route_err_sim_permission">Trūkst CALL_PHONE atļaujas SIM zvaniem.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio maršruts liegts: trūkst BLUETOOTH_CONNECT atļaujas.</string>
     <string name="route_error_title_bluetooth">Bluetooth audio nav savienots</string>
@@ -343,6 +345,8 @@
     <string name="messages_copy">Kopēt ziņu</string>
     <string name="messages_copied">Nokopēts</string>
     <string name="messages_delete_single">Dzēst ziņu</string>
+    <string name="messages_delete_conversation_title">Dzēst sarunu?</string>
+    <string name="messages_delete_conversation_message">Dzēst sarunu ar %1$s? Visi tās ziņojumi tiks dzēsti. To nevar atsaukt.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Nav</string>

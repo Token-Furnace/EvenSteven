@@ -343,10 +343,9 @@ class NtfyMailboxPortTest {
 
     @Test
     fun `server down returns unavailable and keeps the cursor`() {
-        val server = server()
-        val topicUrl = server.topicUrl
-        server.close()
-        val port = NtfyMailboxPort(topicUrl, line)
+        // Port 1 is privileged and unused. The port of a closed test server could be
+        // taken by another test running at the same time, which then answers.
+        val port = NtfyMailboxPort("http://127.0.0.1:1/topic", line)
         assertEquals(ProviderFetch.Unavailable("mailbox_unreachable"), port.fetch("keep-me"))
     }
 

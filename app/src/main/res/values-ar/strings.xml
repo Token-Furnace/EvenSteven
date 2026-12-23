@@ -59,6 +59,7 @@
     <string name="select_line">اختر الخط</string>
     <string name="choose_line_title">اختر خط الاتصال</string>
     <string name="choose_line_for_number">الاتصال بـ %1$s عبر:</string>
+    <string name="choose_line">اختر خط</string>
     <string name="no_lines_available">لا توجد شرائح SIM أو حسابات SIP متاحة</string>
     <string name="section_sim_cards">شرائح SIM</string>
     <string name="section_sip_accounts">حسابات SIP</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">أدخل رقم هاتف أو عنوان SIP.</string>
     <string name="route_err_no_line">لم يتم اختيار خط اتصال. اختر SIM أو SIP أولاً.</string>
     <string name="route_err_sim_unavailable">شريحة SIM «%1$s» غير متاحة. تم إلغاء المكالمة دون تبديل الخط.</string>
+    <string name="messages_sim_unavailable">شريحة SIM «%1$s» غير متاحة أو تمت إزالتها. لم يتم إرسال نصك ولن يتم التبديل إلى شريحة SIM أو SIP أخرى.</string>
     <string name="route_err_sim_permission">إذن CALL_PHONE غير ممنوح لمكالمات SIM.</string>
     <string name="route_err_bluetooth_permission">تم رفض مسار صوت Bluetooth: إذن BLUETOOTH_CONNECT غير ممنوح.</string>
     <string name="route_error_title_bluetooth">صوت البلوتوث غير متصل</string>
@@ -358,6 +360,8 @@
     <string name="messages_copy">نسخ الرسالة</string>
     <string name="messages_copied">تم النسخ إلى الحافظة</string>
     <string name="messages_delete_single">حذف الرسالة</string>
+    <string name="messages_delete_conversation_title">حذف المحادثة؟</string>
+    <string name="messages_delete_conversation_message">حذف المحادثة مع %1$s؟ سيتم حذف جميع رسائلها. لا يمكن التراجع عن هذا.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">بلا</string>

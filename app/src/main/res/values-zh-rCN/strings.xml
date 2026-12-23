@@ -59,6 +59,7 @@
     <string name="select_line">选择线路</string>
     <string name="choose_line_title">选择拨号线路</string>
     <string name="choose_line_for_number">通过以下线路呼叫 %1$s：</string>
+    <string name="choose_line">选择线路</string>
     <string name="no_lines_available">没有可用的 SIM 卡或 SIP 账户</string>
     <string name="section_sim_cards">SIM 卡</string>
     <string name="section_sip_accounts">SIP 账户</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">请输入电话号码或 SIP 地址。</string>
     <string name="route_err_no_line">未选择拨号线路。请先选择 SIM 卡或 SIP 账户。</string>
     <string name="route_err_sim_unavailable">所选 SIM“%1$s”不可用或已移除。已取消呼叫，不会切换线路。</string>
+    <string name="messages_sim_unavailable">SIM“%1$s”不可用或已移除。您的文本未发送，且不会回退到另一张 SIM 或 SIP。</string>
     <string name="route_err_sim_permission">缺少 SIM 拨号所需的 CALL_PHONE 权限。</string>
     <string name="route_err_bluetooth_permission">蓝牙音频路线被拒绝：缺少 BLUETOOTH_CONNECT 权限。</string>
     <string name="route_error_title_bluetooth">蓝牙音频未连接</string>
@@ -333,6 +335,8 @@
     <string name="messages_copy">复制消息</string>
     <string name="messages_copied">已复制到剪贴板</string>
     <string name="messages_delete_single">删除消息</string>
+    <string name="messages_delete_conversation_title">删除对话？</string>
+    <string name="messages_delete_conversation_message">删除与 %1$s 的对话？其所有消息都将被删除。此操作无法撤销。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">无</string>

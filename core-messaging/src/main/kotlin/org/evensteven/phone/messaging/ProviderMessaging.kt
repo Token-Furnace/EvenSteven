@@ -73,8 +73,8 @@ data class ProviderIncoming(
 
 enum class ProviderStatus { PENDING, ACCEPTED, DELIVERED, REFUSED, UNKNOWN }
 
-/** Status change of a message this app sent, named by its own reference. */
-data class ProviderStatusChange(val clientRef: String, val status: ProviderStatus)
+/** Status change of a message this app sent, named by its own reference. [reason]: the carrier's words when it did not arrive, or empty. */
+data class ProviderStatusChange(val clientRef: String, val status: ProviderStatus, val reason: String = "")
 
 sealed class ProviderFetch {
     data class Page(
@@ -95,12 +95,15 @@ data class ProviderOutgoing(
     val peer: String,
     val text: String,
     val media: List<ProviderMedia>,
+    /** The person asked for another try of a message shown as failed; never set on an automatic repeat. */
+    val retry: Boolean = false,
 )
 
 sealed class ProviderSendOutcome {
     /**
      * The provider answered; only [ProviderStatus.ACCEPTED] may be shown as sent.
-     * [reason] is a fixed category, never message content, an address, a token or a number.
+     * [reason] is empty, a fixed category or the carrier's short words, never
+     * message content, an address, a token or a number.
      */
     data class Answered(val status: ProviderStatus, val reason: String = "") : ProviderSendOutcome()
 

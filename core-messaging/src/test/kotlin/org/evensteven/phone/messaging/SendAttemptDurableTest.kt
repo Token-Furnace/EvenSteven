@@ -89,6 +89,21 @@ class SendAttemptDurableTest {
     }
 
     @Test
+    fun `our own broken send never undoes an acceptance the carrier already gave`() {
+        val log = DurableLog()
+        val store = FakeStore()
+        val port = object : CountingPort(log) {
+            override fun send(message: ProviderOutgoing): ProviderSendOutcome {
+                store.statuses[message.clientRef] = VoipMessageStatus.SENT
+                throw IllegalStateException("broken")
+            }
+        }
+        store.queue("r1")
+        ProviderMessageSync(port, store, log).run()
+        assertEquals(VoipMessageStatus.SENT, store.status("r1"))
+    }
+
+    @Test
     fun `a port that throws is not confirmed at once, keeps no mark and is not asked again`() {
         val log = DurableLog()
         val port = object : CountingPort(log) {
