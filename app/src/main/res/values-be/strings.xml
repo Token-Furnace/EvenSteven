@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Выклік ад %1$s адхілены: гэтая лінія патрабуе шыфравання, а абанент яго не прапанаваў.</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>
+    <string name="call_fail_title_failed">Выклік не ўдаўся</string>
     <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
     <string name="dialpad_line_offline">%1$s не ў сетцы</string>
     <string name="dialpad_sim_no_service">%1$s не мае сеткі</string>
@@ -219,7 +220,7 @@
     <string name="faq_q1">Якія сэрвісы апрацоўваюць мае званкі?</string>
     <string name="faq_a1">Android і ваш аператар апрацоўваюць мабільныя званкі. Інтэрнэт-званкі выкарыстоўваюць вашага пастаўшчыка SIP і могуць звяртацца да іншых сеткавых сэрвісаў. Для сігналізацыі і медыяпатоў дзейнічаюць розныя налады шыфравання. Некаторыя налады дазваляюць незашыфраваныя званкі.</string>
     <string name="faq_q2">Як строгая маршрутызацыя абараняе ад званка не з той лініі?</string>
-    <string name="faq_a2">EvenSteven выкарыстоўвае fail-closed маршрутызатар CallRouter: ён ніколі не робіць маўклівага пераключэння з SIP на SIM ці паміж SIM-картамі.</string>
+    <string name="faq_a2">EvenSteven выкарыстоўвае fail-closed маршрутызацыю выклікаў: ён ніколі не робіць маўклівага пераключэння з SIP на SIM ці паміж SIM-картамі.</string>
     <string name="faq_q3">Як захоўваюцца паролі SIP?</string>
     <string name="faq_a3">EvenSteven шыфруе захаваныя SIP-акаунты на вашай прыладзе з дапамогай Android Keystore. Ваш пастаўшчык SIP аўтэнтыфікуе ваш акаунт. Выдаленне акаунта не выдаляе вашы паведамленні і гісторыю званкоў.</string>
     <string name="faq_q4">Як працуюць разам SIM і SIP?</string>
@@ -469,6 +470,8 @@
     <string name="history_elsewhere">Адказ на іншай прыладзе</string>
     <string name="history_voicemail">Галасавая пошта</string>
     <string name="history_unknown">Невядома</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">Як званкі будзяць гэты тэлефон</string>
     <string name="push_wake_choice_always_on">Заўсёды падключаны</string>
     <string name="push_wake_choice_always_on_req">Без дадатковых дадаткаў ці сервераў. SIP-злучэнне застаецца адкрытым увесь час, таму расход батарэі найбольшы.</string>
@@ -494,6 +497,22 @@
     <string name="push_wake_configure">Наладзіць</string>
     <string name="history_name_source_contact">Кантакт</string>
     <string name="history_name_source_cached">Кэшаванае імя</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Дадаць метку</string>
     <string name="caller_label_edit_title">Рэдагаваць метку</string>
     <string name="caller_label_hint">Асабістая метка</string>
@@ -701,7 +720,7 @@
     <string name="restore_write_failed">Не ўдалося захаваць адноўленыя наладкі. Нічога не зменена. Вызваліце месца ў сховішчы і паспрабуйце зноў.</string>
     <string name="ts_restored_signin_invalid">Уваход з вашай копіі больш не дзейнічае. Увайдзіце зноў.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Толькі для тэсціравання: захоўвае асобны аўдыяфайл для кожнага боку выкліку, пакуль выклік актыўны.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Жывыя субцітры</string>
@@ -773,4 +792,30 @@
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
     <string name="msg_store_restart_hint">Калі паўтор не дапамагае, перазапусціце тэлефон і паспрабуйце зноў.</string>
     <string name="msg_store_fresh_warning">Праграма пачне з пустым спісам паведамленняў. Старыя паведамленні застануцца на гэтым тэлефоне ў асобным файле, але ніхто не зможа іх прачытаць, калі іх ключ сапраўды страчаны.</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Паведаміць пра праблему</string>
+    <string name="report_desc_label">Што адбылося</string>
+    <string name="report_steps_label">Як паўтарыць</string>
+    <string name="report_expected_label">Чаго вы чакалі</string>
+    <string name="report_intro">Нічога не адпраўляецца, пакуль вы не праверыце справаздачу і не выберыце спосаб адпраўкі.</string>
+    <string name="report_include_crash">Дадаць звесткі пра апошні збой або завісанне</string>
+    <string name="report_names_warning">Праверце, ці няма імёнаў і іншых асабістых звестак. Аўтаматычна выдаліць усё немагчыма.</string>
+    <string name="report_opt_in_title">Прапаноўваць справаздачу пасля збою або завісання</string>
+    <string name="report_opt_in_body">Выключана, пакуль вы не ўключыце. Звесткі застаюцца на гэтым тэлефоне, пакуль вы іх не адправіце.</string>
+    <string name="report_review">Праверыць справаздачу</string>
+    <string name="report_share">Абагуліць</string>
+    <string name="report_github">Адкрыць на GitHub (публічна)</string>
+    <string name="report_github_note">Браўзер адкрые GitHub з запоўненай справаздачай. Пасля адпраўкі там яе зможа прачытаць любы.</string>
+    <string name="report_github_too_long">Справаздача задоўгая для GitHub. Скарыстайцеся кнопкай «Абагуліць».</string>
+    <string name="report_handed_over">Перададзена іншай праграме. EvenSteven не ведае, ці была яна адпраўлена.</string>
+    <string name="report_no_app">На гэтым тэлефоне няма праграмы, якая можа гэта адкрыць.</string>
+    <string name="report_save_draft">Захаваць чарнавік</string>
+    <string name="report_delete_draft">Выдаліць чарнавік</string>
+    <string name="report_drafts_title">Захаваныя чарнавікі</string>
+    <string name="report_load_draft">Загрузіць чарнавік</string>
+    <string name="report_preview_title">Менавіта гэты тэкст будзе перададзены</string>
+    <string name="report_sanitized_warning">Некаторыя ўведзеныя звесткі выдалены дзеля прыватнасці.</string>
+    <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
+    <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
+    <string name="exit_prompt_not_now">Не зараз</string>
 </resources>

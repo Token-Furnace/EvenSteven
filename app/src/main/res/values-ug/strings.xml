@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">چاقىرىق رەت قىلىندى: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">%1$s نىڭ چاقىرىقى رەت قىلىندى: بۇ لىنىيە شىفىرلاشنى تەلەپ قىلىدۇ، چاقىرغۇچى ئۇنى تەمىنلىمىدى.</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
+    <string name="call_fail_title_failed">تېلېفون مەغلۇپ بولدى</string>
     <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
     <string name="dialpad_line_offline">%1$s توردا ئەمەس</string>
     <string name="dialpad_sim_no_service">%1$s دا مۇلازىمەت يوق</string>
@@ -213,7 +214,7 @@
     <string name="faq_q1">قايسى مۇلازىمەتلەر تېلېفون قىلىشىمنى ئىشلەۋاتىدۇ؟</string>
     <string name="faq_a1">Android ۋە ئالاقە تورى موبايل تېلېفونلىرىنى ئىشلەيدۇ. تور تېلېفونلىرى SIP تەمىنلىغۇچىڭىزنى ئىشلىتىدۇ ۋە باشقا تور مۇلازىمەتلىرىگە ئۇلىنىشى مۇمكىن. سىگنال ۋە ئاۋاز-رەسىم ئايرىم شىفىرلاش تەڭشەكلىرىگە ئىگە. بەزى تەڭشەكلەر شىفىرلانمىغان تېلېفونلارغا يول قويىدۇ.</string>
     <string name="faq_q2">قاتتىق يۆنىلىش خاتا لىنىيەدىن ئۇرۇشنى قانداق توسىدۇ؟</string>
-    <string name="faq_a2">Fail-closed CallRouter ھەرگىز SIP دىن SIM غا ياكى باشقا SIM غا ئۆزلۈكىدىن ئالماشتۇرمايدۇ.</string>
+    <string name="faq_a2">Fail-closed چاقىرىق يۆنىلىشى ھەرگىز SIP دىن SIM غا ياكى باشقا SIM غا ئۆزلۈكىدىن ئالماشتۇرمايدۇ.</string>
     <string name="faq_q3">SIP پاروللىرى قانداق ساقلىنىدۇ؟</string>
     <string name="faq_a3">EvenSteven ساقلانغان SIP ھېساباتلىرىڭىزنى ئۈسكۈنىڭىزدە Android Keystore ئارقىلىق شىفىرلايدۇ. SIP تەمىنلىغۇچىڭىز ھېساباتىڭىزنى دەلىللەيدۇ. ھېساباتنى ئۆچۈرۈش ئۇچۇرلىرىڭىز ياكى تېلېفون خاتىرىسىنى ئۆچۈرۈۋەتمەيدۇ.</string>
     <string name="faq_q4">SIM ۋە SIP قانداق بىرلىكتە ئىشلەيدۇ؟</string>
@@ -455,6 +456,8 @@
     <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
     <string name="history_voicemail">ئاۋازلىق خەت</string>
     <string name="history_unknown">نامەلۇم</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">How calls wake this phone</string>
     <string name="push_wake_choice_always_on">Always connected</string>
     <string name="push_wake_choice_always_on_req">No extra app or server. The SIP connection stays open all the time, so battery use is highest.</string>
@@ -480,6 +483,22 @@
     <string name="push_wake_configure">Set up</string>
     <string name="history_name_source_contact">ئالاقىدار</string>
     <string name="history_name_source_cached">ساقلانغان ئىسىم</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">بەلگە قوشۇش</string>
     <string name="caller_label_edit_title">بەلگىنى تەھرىرلەش</string>
     <string name="caller_label_hint">شەخسىي بەلگە</string>
@@ -687,7 +706,7 @@
     <string name="restore_write_failed">ئەسلىگە قايتۇرۇلغان تەڭشەكلەرنى ساقلىغىلى بولمىدى. ھېچ نەرسە ئۆزگەرتىلمىدى. ساقلاش بوشلۇقىنى بىكارلاپ قايتا سىناپ بېقىڭ.</string>
     <string name="ts_restored_signin_invalid">زاپاسىڭىزدىكى كىرىش ئەمدى ئىناۋەتلىك ئەمەس. قايتا كىرىڭ.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">سىناق ئۈچۈنلا: چاقىرىق ئاكتىپ بولغاندا، چاقىرىقنىڭ ھەر بىر تەرىپى ئۈچۈن ئايرىم ئاۋاز ھۆججىتىنى ساقلايدۇ.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">نەق مەيدان خەت ئاستى</string>
@@ -759,4 +778,30 @@
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
     <string name="msg_store_restart_hint">قايتا سىناش كار قىلمىسا، تېلېفوننى قايتا قوزغىتىپ يەنە سىناڭ.</string>
     <string name="msg_store_fresh_warning">ئەپ قۇرۇق ئۇچۇر تىزىملىكى بىلەن باشلىنىدۇ. كونا ئۇچۇرلىرىڭىز بۇ تېلېفوندا ئايرىم ھۆججەتتە ساقلىنىدۇ، لېكىن ئاچقۇچى راستتىنلا يوقالغان بولسا، ھېچكىم ئوقۇيالمايدۇ.</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">مەسىلە مەلۇم قىلىش</string>
+    <string name="report_desc_label">نېمە يۈز بەردى</string>
+    <string name="report_steps_label">قايتا پەيدا قىلىش باسقۇچلىرى</string>
+    <string name="report_expected_label">نېمىنى كۈتكەن ئىدىڭىز</string>
+    <string name="report_intro">دوكلاتنى تەكشۈرۈپ، ئەۋەتىش ئۇسۇلىنى تاللىمىغۇچە ھېچنېمە ئەۋەتىلمەيدۇ.</string>
+    <string name="report_include_crash">ئاخىرقى يىمىرىلىش ياكى قېتىپ قېلىش تەپسىلاتىنى قوشۇش</string>
+    <string name="report_names_warning">ئىسىم ۋە باشقا شەخسىي ئۇچۇرلارنىڭ بار-يوقلۇقىنى تەكشۈرۈڭ. ھەممىسىنى ئاپتوماتىك چىقىرىۋەتكىلى بولمايدۇ.</string>
+    <string name="report_opt_in_title">يىمىرىلىش ياكى قېتىپ قېلىشتىن كېيىن دوكلات تەۋسىيە قىلىش</string>
+    <string name="report_opt_in_body">سىز ئاچمىسىڭىز تاقاق تۇرىدۇ. تەپسىلاتلار سىز ئەۋەتكۈچە مۇشۇ تېلېفوندا قالىدۇ.</string>
+    <string name="report_review">دوكلاتنى تەكشۈرۈش</string>
+    <string name="report_share">ھەمبەھىرلەش</string>
+    <string name="report_github">GitHub دا ئېچىش (ئاشكارا)</string>
+    <string name="report_github_note">توركۆرگۈڭىز GitHub نى تولدۇرۇلغان دوكلات بىلەن ئاچىدۇ. ئۇ يەردە يوللىسىڭىز، ھەركىم ئوقۇيالايدۇ.</string>
+    <string name="report_github_too_long">بۇ دوكلات GitHub ئۈچۈن بەك ئۇزۇن. ئۇنىڭ ئورنىغا ھەمبەھىرلەشنى ئىشلىتىڭ.</string>
+    <string name="report_handed_over">باشقا ئەپكە تاپشۇرۇلدى. EvenSteven ئۇنىڭ ئەۋەتىلگەن-ئەۋەتىلمىگەنلىكىنى بىلەلمەيدۇ.</string>
+    <string name="report_no_app">بۇ تېلېفوندا بۇنى ئاچالايدىغان ئەپ يوق.</string>
+    <string name="report_save_draft">ئارگىنالنى ساقلاش</string>
+    <string name="report_delete_draft">ئارگىنالنى ئۆچۈرۈش</string>
+    <string name="report_drafts_title">ساقلانغان ئارگىناللار</string>
+    <string name="report_load_draft">ئارگىنالنى يۈكلەش</string>
+    <string name="report_preview_title">دەل مۇشۇ تېكىست ھەمبەھىرلىنىدۇ</string>
+    <string name="report_sanitized_warning">شەخسىيەتنى قوغداش ئۈچۈن سىز كىرگۈزگەن بەزى تەپسىلاتلار چىقىرىۋېتىلدى.</string>
+    <string name="exit_prompt_title">EvenSteven ئويلىمىغان يەردىن توختاپ قالدى</string>
+    <string name="exit_prompt_body">قىسقا دوكلات ئۇنى تۈزىتىشكە ياردەم بېرىدۇ. ئەۋەتىشتىن بۇرۇن ئۇنى ئوقۇيالايسىز.</string>
+    <string name="exit_prompt_not_now">ھازىر ئەمەس</string>
 </resources>

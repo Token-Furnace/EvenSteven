@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">השיחה נדחתה: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">השיחה מ-%1$s נדחתה: קו זה מחייב הצפנה והמתקשר לא הציע אותה.</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
+    <string name="call_fail_title_failed">השיחה נכשלה</string>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
     <string name="dialpad_line_offline">%1$s לא מקוון</string>
     <string name="dialpad_sim_no_service">אין שירות עבור %1$s</string>
@@ -219,7 +220,7 @@
     <string name="faq_q1">אילו שירותים מטפלים בשיחות שלי?</string>
     <string name="faq_a1">Android והספק הסלולרי שלך מטפלים בשיחות נייד. שיחות אינטרנט משתמשות בספק ה-SIP שלך ועלולות ליצור קשר עם שירותי רשת אחרים. לאיתות ולמדיה יש הגדרות הצפנה נפרדות. הגדרות מסוימות מאפשרות שיחות לא מוצפנות.</string>
     <string name="faq_q2">כיצד ניתוב קפדני מונע שיחה מהקו השגוי?</string>
-    <string name="faq_a2">נתב ה-CallRouter עובד במצב Fail-Closed ולעולם אינו עובר בשקט מ-SIP ל-SIM או בין כרטיסי SIM.</string>
+    <string name="faq_a2">נתב השיחות עובד במצב Fail-Closed ולעולם אינו עובר בשקט מ-SIP ל-SIM או בין כרטיסי SIM.</string>
     <string name="faq_q3">כיצד נשמרות סיסמאות ה-SIP?</string>
     <string name="faq_a3">EvenSteven מצפין חשבונות SIP שמורים במכשיר שלך באמצעות Android Keystore. ספק ה-SIP שלך מאמת את החשבון שלך. הסרת החשבון אינה מוחקת את ההודעות או היסטוריית השיחות שלך.</string>
     <string name="faq_q4">כיצד SIM ו-SIP עובדים יחד?</string>
@@ -468,6 +469,8 @@
     <string name="history_elsewhere">נענתה במכשיר אחר</string>
     <string name="history_voicemail">תא קולי</string>
     <string name="history_unknown">לא ידוע</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">How calls wake this phone</string>
     <string name="push_wake_choice_always_on">Always connected</string>
     <string name="push_wake_choice_always_on_req">No extra app or server. The SIP connection stays open all the time, so battery use is highest.</string>
@@ -493,6 +496,22 @@
     <string name="push_wake_configure">Set up</string>
     <string name="history_name_source_contact">איש קשר</string>
     <string name="history_name_source_cached">שם שמור</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">הוספת תווית</string>
     <string name="caller_label_edit_title">עריכת תווית</string>
     <string name="caller_label_hint">תווית אישית</string>
@@ -700,7 +719,7 @@
     <string name="restore_write_failed">לא ניתן היה לשמור את ההגדרות ששוחזרו. שום דבר לא השתנה. פנה מעט שטח אחסון ונסה שוב.</string>
     <string name="ts_restored_signin_invalid">הכניסה מהגיבוי שלך כבר אינה תקפה. היכנס שוב.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">לבדיקה בלבד: שומר קובץ שמע נפרד לכל צד של השיחה בזמן שהשיחה פעילה.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">כתוביות בזמן אמת</string>
@@ -772,4 +791,30 @@
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
     <string name="msg_store_restart_hint">אם הניסיון החוזר לא עוזר, יש להפעיל מחדש את הטלפון ולנסות שוב.</string>
     <string name="msg_store_fresh_warning">האפליקציה תתחיל עם רשימת הודעות ריקה. ההודעות הישנות שלך יישמרו בטלפון הזה בקובץ נפרד, אבל איש לא יוכל לקרוא אותן אם המפתח שלהן באמת אבד.</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">דיווח על בעיה</string>
+    <string name="report_desc_label">מה קרה</string>
+    <string name="report_steps_label">שלבים לשחזור</string>
+    <string name="report_expected_label">למה ציפיתם</string>
+    <string name="report_intro">שום דבר לא נשלח עד שתבדקו את הדוח ותבחרו איך לשלוח אותו.</string>
+    <string name="report_include_crash">לצרף פרטים על הקריסה או הקיפאון האחרונים</string>
+    <string name="report_names_warning">בדקו אם יש שמות או פרטים פרטיים אחרים. אי אפשר להסיר את כולם אוטומטית.</string>
+    <string name="report_opt_in_title">להציע דוח אחרי קריסה או קיפאון</string>
+    <string name="report_opt_in_body">כבוי אלא אם תפעילו. הפרטים נשארים בטלפון הזה עד שתשלחו אותם.</string>
+    <string name="report_review">בדיקת הדוח</string>
+    <string name="report_share">שיתוף</string>
+    <string name="report_github">פתיחה ב-GitHub (ציבורי)</string>
+    <string name="report_github_note">הדפדפן יפתח את GitHub עם הדוח מלא. אחרי שתשלחו אותו שם, כל אחד יוכל לקרוא אותו.</string>
+    <string name="report_github_too_long">הדוח ארוך מדי עבור GitHub. השתמשו בשיתוף במקום.</string>
+    <string name="report_handed_over">נמסר לאפליקציה האחרת. EvenSteven לא יכולה לדעת אם הוא נשלח.</string>
+    <string name="report_no_app">אין בטלפון הזה אפליקציה שיכולה לפתוח את זה.</string>
+    <string name="report_save_draft">שמירת טיוטה</string>
+    <string name="report_delete_draft">מחיקת טיוטה</string>
+    <string name="report_drafts_title">טיוטות שמורות</string>
+    <string name="report_load_draft">טעינת טיוטה</string>
+    <string name="report_preview_title">זה בדיוק הטקסט שישותף</string>
+    <string name="report_sanitized_warning">חלק מהפרטים שהזנתם הוסרו לשמירה על הפרטיות.</string>
+    <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
+    <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
+    <string name="exit_prompt_not_now">לא עכשיו</string>
 </resources>

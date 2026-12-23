@@ -34,7 +34,10 @@ data class SystemCallLogRow(
  * [CallOutcome] is never serialized, so legacy SIP history decodes with the
  * outcome defaulted. [nameSource] is appended last with an UNKNOWN default
  * so existing constructions (including positional ones) keep compiling, and
- * pre-v3 rows decode as UNKNOWN rather than inventing provenance.
+ * pre-v3 rows decode as UNKNOWN rather than inventing provenance. Since DB
+ * v5 [cause] carries the failure-snapshot JSON, appended last with a null
+ * default so legacy/pre-v5 rows (and every existing construction) decode
+ * without failure fields exactly as before.
  */
 data class SipCallLogRow(
     val id: Long,
@@ -44,7 +47,13 @@ data class SipCallLogRow(
     val storedDirection: String,
     val timestampMs: Long,
     val durationSec: Long,
-    val nameSource: CallerNameSource = CallerNameSource.UNKNOWN
+    val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
+    /**
+     * #833 cause carry: compact failure-snapshot JSON (null when absent).
+     * Additive defaulted last so existing constructions (including positional
+     * ones) keep compiling; legacy NULL cause decodes exactly as before.
+     */
+    val cause: String? = null
 )
 
 /**
@@ -194,20 +203,32 @@ object SystemCallLogMapper {
      * falls back to [CallDirection.UNKNOWN] exactly as before, a pre-v3 or
      * unreadable name source stays [CallerNameSource.UNKNOWN] (already
      * decoded by the reader), and [UnifiedCallRecord.outcome] keeps its
-     * default because it is never serialized.
+     * default because it is never serialized. Since DB v5 the stored cause
+     * JSON (when present) decodes into [UnifiedCallRecord.failureFields] /
+     * [UnifiedCallRecord.failureVerbatim]; a legacy NULL cause decodes with
+     * no failure fields, exactly as before.
      */
-    fun mapSipRow(row: SipCallLogRow, lineLabel: String): UnifiedCallRecord = UnifiedCallRecord(
-        uniqueKey = "sip_${row.id}",
-        localDbId = row.id,
-        transportType = CallTransportType.SIP,
-        lineId = if (row.accountId.isNotBlank()) CallLineId.Sip(row.accountId) else null,
-        lineLabel = lineLabel,
-        remoteNumber = row.remoteNumber,
-        remoteName = row.remoteName.ifBlank { row.remoteNumber },
-        nameSource = row.nameSource,
-        direction = runCatching { CallDirection.valueOf(row.storedDirection) }
-            .getOrDefault(CallDirection.UNKNOWN),
-        timestampMs = row.timestampMs,
-        durationSec = row.durationSec
-    )
+    fun mapSipRow(row: SipCallLogRow, lineLabel: String): UnifiedCallRecord {
+        val snapshot = CallFailureJoin.decodeFailureSnapshot(row.cause)
+        return UnifiedCallRecord(
+            uniqueKey = "sip_${row.id}",
+            localDbId = row.id,
+            transportType = CallTransportType.SIP,
+            lineId = if (row.accountId.isNotBlank()) CallLineId.Sip(row.accountId) else null,
+            lineLabel = lineLabel,
+            remoteNumber = row.remoteNumber,
+            remoteName = row.remoteName.ifBlank { row.remoteNumber },
+            nameSource = row.nameSource,
+            direction = runCatching { CallDirection.valueOf(row.storedDirection) }
+                .getOrDefault(CallDirection.UNKNOWN),
+            timestampMs = row.timestampMs,
+            durationSec = row.durationSec,
+            // #833 cause carry only: decode the failure snapshot when present;
+            // legacy NULL cause keeps today's decode exactly (outcome default
+            // UNKNOWN, no failure fields). directionFor/outcomeFor platform
+            // mapping is untouched.
+            failureFields = snapshot?.fields,
+            failureVerbatim = snapshot?.failureVerbatim
+        )
+    }
 }

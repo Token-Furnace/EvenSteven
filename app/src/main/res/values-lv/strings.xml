@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Zvans no %1$s noraidīts: šai līnijai nepieciešama šifrēšana, bet zvanītājs to nepiedāvāja.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
+    <string name="call_fail_title_failed">Zvans neizdevās</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
     <string name="dialpad_line_offline">%1$s ir bezsaistē</string>
     <string name="dialpad_sim_no_service">%1$s nav pakalpojuma</string>
@@ -216,7 +217,7 @@
     <string name="faq_q1">Kādi pakalpojumi apstrādā manus zvanus?</string>
     <string name="faq_a1">Android un jūsu operators apstrādā mobilos zvanus. Interneta zvani izmanto jūsu SIP pakalpojumu sniedzēju un var sazināties ar citiem tīkla pakalpojumiem. Signalizācijai un multividei ir atsevišķi šifrēšanas iestatījumi. Daži iestatījumi ļauj nešifrētus zvanus.</string>
     <string name="faq_q2">Kā stingrā maršrutēšana novērš nepareizas līnijas zvanus?</string>
-    <string name="faq_a2">Fail-closed CallRouter nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
+    <string name="faq_a2">Fail-closed zvanu maršrutēšana nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
     <string name="faq_q3">Kā tiek glabātas SIP paroles?</string>
     <string name="faq_a3">EvenSteven šifrē jūsu ierīcē saglabātos SIP kontus, izmantojot Android Keystore. Jūsu SIP pakalpojumu sniedzējs autentificē jūsu kontu. Konta noņemšana neizdzēš jūsu ziņojumus un zvanu vēsturi.</string>
     <string name="faq_q4">Kā kopā darbojas SIM un SIP?</string>
@@ -462,6 +463,8 @@
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
     <string name="history_unknown">Nezināms</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">Kā zvani pamodina šo telefonu</string>
     <string name="push_wake_choice_always_on">Vienmēr pieslēgts</string>
     <string name="push_wake_choice_always_on_req">Bez papildu lietotnes vai servera. SIP savienojums paliek atvērts visu laiku, tāpēc akumulatora patēriņš ir lielākais.</string>
@@ -487,6 +490,22 @@
     <string name="push_wake_configure">Iestatīt</string>
     <string name="history_name_source_contact">Kontakts</string>
     <string name="history_name_source_cached">Kešatmiņas vārds</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Pievienot etiķeti</string>
     <string name="caller_label_edit_title">Rediģēt etiķeti</string>
     <string name="caller_label_hint">Personīgā etiķete</string>
@@ -694,7 +713,7 @@
     <string name="restore_write_failed">Atjaunotos iestatījumus nevarēja saglabāt. Nekas netika mainīts. Atbrīvojiet vietu krātuvē un mēģiniet vēlreiz.</string>
     <string name="ts_restored_signin_invalid">Pieteikšanās no jūsu dublējuma vairs nav derīga. Lūdzu, piesakieties vēlreiz.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Tikai testēšanai: kamēr zvans ir aktīvs, saglabā atsevišķu audio failu katrai zvana pusei.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Tiešraides subtitri</string>
@@ -766,4 +785,30 @@
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
     <string name="msg_store_restart_hint">Ja atkārtota mēģināšana nepalīdz, restartējiet tālruni un mēģiniet vēlreiz.</string>
     <string name="msg_store_fresh_warning">Lietotne sāks ar tukšu ziņu sarakstu. Vecās ziņas paliks šajā tālrunī atsevišķā failā, bet neviens tās nevarēs izlasīt, ja to atslēga tiešām ir zudusi.</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Ziņot par problēmu</string>
+    <string name="report_desc_label">Kas notika</string>
+    <string name="report_steps_label">Kā to atkārtot</string>
+    <string name="report_expected_label">Ko gaidījāt</string>
+    <string name="report_intro">Nekas netiek nosūtīts, kamēr nepārskatāt ziņojumu un neizvēlaties sūtīšanas veidu.</string>
+    <string name="report_include_crash">Iekļaut informāciju par pēdējo avāriju vai sastingšanu</string>
+    <string name="report_names_warning">Pārbaudiet, vai nav vārdu un citu privātu datu. Visus automātiski noņemt nevar.</string>
+    <string name="report_opt_in_title">Piedāvāt ziņojumu pēc avārijas vai sastingšanas</string>
+    <string name="report_opt_in_body">Izslēgts, ja vien neieslēdzat. Informācija paliek šajā tālrunī, līdz to nosūtāt.</string>
+    <string name="report_review">Pārskatīt ziņojumu</string>
+    <string name="report_share">Kopīgot</string>
+    <string name="report_github">Atvērt GitHub (publiski)</string>
+    <string name="report_github_note">Pārlūks atver GitHub ar aizpildītu ziņojumu. Kad to tur iesniegsiet, to varēs lasīt ikviens.</string>
+    <string name="report_github_too_long">Šis ziņojums ir pārāk garš GitHub. Izmantojiet kopīgošanu.</string>
+    <string name="report_handed_over">Nodots citai lietotnei. EvenSteven nevar zināt, vai tas tika nosūtīts.</string>
+    <string name="report_no_app">Neviena lietotne šajā tālrunī nevar to atvērt.</string>
+    <string name="report_save_draft">Saglabāt melnrakstu</string>
+    <string name="report_delete_draft">Dzēst melnrakstu</string>
+    <string name="report_drafts_title">Saglabātie melnraksti</string>
+    <string name="report_load_draft">Ielādēt melnrakstu</string>
+    <string name="report_preview_title">Tiks kopīgots tieši šis teksts</string>
+    <string name="report_sanitized_warning">Daļa ievadītās informācijas tika noņemta privātuma dēļ.</string>
+    <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
+    <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
+    <string name="exit_prompt_not_now">Ne tagad</string>
 </resources>

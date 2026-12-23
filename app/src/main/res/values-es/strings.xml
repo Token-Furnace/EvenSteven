@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">Llamada rechazada: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Llamada de %1$s rechazada: esta línea requiere cifrado y quien llama no lo ofreció.</string>
     <string name="route_err_cellular_failed">Error al realizar llamada SIM vía Android Telecom.</string>
+    <string name="call_fail_title_failed">Llamada fallida</string>
     <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
     <string name="dialpad_line_offline">%1$s no está en línea</string>
     <string name="dialpad_sim_no_service">%1$s no tiene servicio</string>
@@ -213,7 +214,7 @@
     <string name="faq_q1">¿Qué servicios gestionan mis llamadas?</string>
     <string name="faq_a1">Android y su operador gestionan las llamadas móviles. Las llamadas por internet usan su proveedor SIP y pueden contactar otros servicios de red. La señalización y los medios tienen ajustes de cifrado separados. Algunos ajustes permiten llamadas sin cifrar.</string>
     <string name="faq_q2">¿Cómo evita el modo estricto llamar por la línea equivocada?</string>
-    <string name="faq_a2">CallRouter funciona en modo fail-closed: nunca desvía en silencio de SIP a SIM ni entre tarjetas SIM.</string>
+    <string name="faq_a2">El enrutador de llamadas funciona en modo fail-closed: nunca desvía en silencio de SIP a SIM ni entre tarjetas SIM.</string>
     <string name="faq_q3">¿Cómo se guardan las contraseñas SIP?</string>
     <string name="faq_a3">EvenSteven cifra las cuentas SIP guardadas en su dispositivo con Android Keystore. Su proveedor SIP autentica su cuenta. Eliminar la cuenta no borra sus mensajes ni su historial de llamadas.</string>
     <string name="faq_q4">¿Cómo conviven SIM y SIP?</string>
@@ -455,6 +456,8 @@
     <string name="history_elsewhere">Atendida en otro dispositivo</string>
     <string name="history_voicemail">Buzón de voz</string>
     <string name="history_unknown">Desconocida</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">Cómo despiertan las llamadas a este teléfono</string>
     <string name="push_wake_choice_always_on">Siempre conectado</string>
     <string name="push_wake_choice_always_on_req">Sin app ni servidor extra. La conexión SIP permanece abierta todo el tiempo, por lo que el consumo de batería es el mayor.</string>
@@ -480,6 +483,22 @@
     <string name="push_wake_configure">Configurar</string>
     <string name="history_name_source_contact">Contacto</string>
     <string name="history_name_source_cached">Nombre en caché</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Añadir etiqueta</string>
     <string name="caller_label_edit_title">Editar etiqueta</string>
     <string name="caller_label_hint">Etiqueta personal</string>
@@ -687,7 +706,7 @@
     <string name="restore_write_failed">No se pudieron guardar los ajustes restaurados. No se ha cambiado nada. Libera algo de almacenamiento e inténtalo de nuevo.</string>
     <string name="ts_restored_signin_invalid">El inicio de sesión de tu copia ya no es válido. Inicia sesión de nuevo.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Solo para pruebas: guarda un archivo de audio independiente para cada lado de la llamada mientras la llamada está activa.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Subtítulos en directo</string>
@@ -759,4 +778,30 @@
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
     <string name="msg_store_restart_hint">Si Reintentar no funciona, reinicia el teléfono e inténtalo de nuevo.</string>
     <string name="msg_store_fresh_warning">La aplicación empieza con una lista de mensajes vacía. Tus mensajes antiguos se conservan en este teléfono en un archivo aparte, pero nadie podrá leerlos si su clave se ha perdido de verdad.</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Informar de un problema</string>
+    <string name="report_desc_label">Qué ha pasado</string>
+    <string name="report_steps_label">Pasos para reproducirlo</string>
+    <string name="report_expected_label">Qué esperabas</string>
+    <string name="report_intro">No se envía nada hasta que revises el informe y elijas cómo enviarlo.</string>
+    <string name="report_include_crash">Incluir detalles del último cierre inesperado o bloqueo</string>
+    <string name="report_names_warning">Comprueba si hay nombres u otros datos privados. No todos se pueden quitar automáticamente.</string>
+    <string name="report_opt_in_title">Ofrecer un informe tras un cierre inesperado o bloqueo</string>
+    <string name="report_opt_in_body">Desactivado salvo que lo actives. Los detalles se quedan en este teléfono hasta que los envíes.</string>
+    <string name="report_review">Revisar informe</string>
+    <string name="report_share">Compartir</string>
+    <string name="report_github">Abrir en GitHub (público)</string>
+    <string name="report_github_note">El navegador abre GitHub con el informe rellenado. Cuando lo envíes allí, cualquiera podrá leerlo.</string>
+    <string name="report_github_too_long">Este informe es demasiado largo para GitHub. Usa Compartir.</string>
+    <string name="report_handed_over">Entregado a la otra aplicación. EvenSteven no puede saber si se envió.</string>
+    <string name="report_no_app">Ninguna aplicación de este teléfono puede abrir esto.</string>
+    <string name="report_save_draft">Guardar borrador</string>
+    <string name="report_delete_draft">Eliminar borrador</string>
+    <string name="report_drafts_title">Borradores guardados</string>
+    <string name="report_load_draft">Cargar borrador</string>
+    <string name="report_preview_title">Este es el texto exacto que se compartirá</string>
+    <string name="report_sanitized_warning">Se han quitado algunos datos que escribiste por privacidad.</string>
+    <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
+    <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
+    <string name="exit_prompt_not_now">Ahora no</string>
 </resources>

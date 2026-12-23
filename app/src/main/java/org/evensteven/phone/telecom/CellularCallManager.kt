@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.SettingsRepository
@@ -203,6 +204,16 @@ class CellularCallManager(
     private val connectedElapsedStamps = HashMap<Call, Long>()
 
     /**
+     * #833 B2 repair: per-call incoming flag taken when the call is first
+     * added (STATE_RINGING at add = incoming). Call.Details.callDirection
+     * (API 29+) is authoritative at capture time; this tracked flag is the
+     * below-29 fallback, where details carry no direction and the state at
+     * disconnect is already DISCONNECTED. Entries die with the call
+     * (releaseCall) or at service teardown, like the other per-call maps.
+     */
+    private val incomingCallFlags = HashMap<Call, Boolean>()
+
+    /**
      * 3-layer isolation guard: ensures self-managed SIP calls can NEVER be double-handled
      * as cellular calls by EvenStevenInCallService.
      */
@@ -235,6 +246,7 @@ class CellularCallManager(
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
         callIds[call] = callId
+        incomingCallFlags[call] = call.stateCompat() == Call.STATE_RINGING // #833 B2 fallback direction
         audioAssertedCalls.remove(call)
         registerContactsObserver()
 
@@ -329,6 +341,7 @@ class CellularCallManager(
         callIds.remove(call)
         callDisconnectCauses.remove(call) // #833 svc-e: per-call capture dies with the call.
         connectedElapsedStamps.remove(call)
+        incomingCallFlags.remove(call)
         audioAssertedCalls.remove(call)
         // Issue #30: invalidate so any in-flight lookup for this call is stale.
         if (callKey != null) lookupGuard.invalidate(callKey)
@@ -364,7 +377,14 @@ class CellularCallManager(
             scheduleFinalCaptureAttempt(call)
             return false
         }
-        val chain = buildCauseChain(cause)
+        // #833 B2 repair: stamp direction + never-connected at the capture
+        // boundary so the failure gate can tell a failed outgoing attempt
+        // (remote decline / no answer / unknown, never connected) from a
+        // normal answered hangup carrying the same telecom code.
+        val chain = buildCauseChain(cause).copy(
+            isIncoming = captureIsIncoming(call, details),
+            neverConnected = details.connectTimeMillis == 0L,
+        )
         if (!isRealDisconnectChain(chain)) {
             // #833 svc-e R1 realness gate: ctor-default dummy / all-default cause is
             // not a failure chain - nothing latched, nothing published. Category-only
@@ -494,6 +514,21 @@ class CellularCallManager(
     }
 
     /**
+     * #833 B2: direction of a disconnected call at capture time.
+     * Call.Details.callDirection (API 29+) is authoritative when known;
+     * below API 29 (and for DIRECTION_UNKNOWN) the flag tracked at add
+     * time (ringing at add = incoming) is the fallback.
+     */
+    private fun captureIsIncoming(call: Call, details: android.telecom.Call.Details): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            details.callDirection != android.telecom.Call.Details.DIRECTION_UNKNOWN
+        ) {
+            return details.callDirection == android.telecom.Call.Details.DIRECTION_INCOMING
+        }
+        return incomingCallFlags[call] ?: (call.stateCompat() == Call.STATE_RINGING)
+    }
+
+    /**
      * Builds a primitive-only [CauseChain] from a platform DisconnectCause.
      * API 34+ hidden system getters (getTelephonyDisconnectCause,
      * getTelephonyPreciseDisconnectCause, getImsReasonInfo) are read ONLY via
@@ -562,7 +597,7 @@ class CellularCallManager(
     private fun imsExtraTextOf(cause: android.telecom.DisconnectCause): String? =
         imsReasonInfo(cause)?.let { info ->
             runCatching { info.javaClass.getMethod("getExtraMessage").invoke(info) as String }.getOrNull()
-        }
+        }?.let(SipCallTransitions::boundedSipText) // network text: one bounded line, it can reach the screen (#833)
 
     /** API 34+: DisconnectCause.getImsReasonInfo() via reflection (never logged raw). */
     private fun imsReasonInfo(cause: android.telecom.DisconnectCause): Any? =
@@ -683,6 +718,7 @@ class CellularCallManager(
         calls.clear()
         callIds.clear()
         connectedElapsedStamps.clear()
+        incomingCallFlags.clear()
         callDisconnectCauses.clear() // #833 svc-e R5: teardown clears capture entries.
         CustomRingbackManager.stop()
         // #844: no incoming call survives service teardown.

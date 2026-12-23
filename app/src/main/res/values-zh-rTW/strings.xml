@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">通話被拒絕：%1$s</string>
     <string name="sip_incoming_unencrypted_refused">已拒絕來自 %1$s 的通話：此線路要求加密，但對方未提供加密。</string>
     <string name="route_err_cellular_failed">透過 Android Telecom 撥打 SIM 電話失敗。</string>
+    <string name="call_fail_title_failed">通話失敗</string>
     <string name="route_err_remote_emergency">遠端控制無法撥打緊急電話。請在本裝置上撥打。</string>
     <string name="dialpad_line_offline">%1$s 已離線</string>
     <string name="dialpad_sim_no_service">%1$s 沒有服務</string>
@@ -210,7 +211,7 @@
     <string name="faq_q1">哪些服務處理我的通話？</string>
     <string name="faq_a1">Android 和你的電信業者處理行動通話。網路通話使用你的 SIP 服務供應商，並可能聯絡其他網路服務。信號和媒體有獨立的加密設定。有些設定允許未加密的通話。</string>
     <string name="faq_q2">嚴格路由如何避免撥錯線路？</string>
-    <string name="faq_a2">Fail-closed 設計的 CallRouter 絕不會靜默從 SIP 切換到 SIM 或更換其他 SIM 卡。</string>
+    <string name="faq_a2">Fail-closed 設計的通話路由 絕不會靜默從 SIP 切換到 SIM 或更換其他 SIM 卡。</string>
     <string name="faq_q3">SIP 密碼如何儲存？</string>
     <string name="faq_a3">EvenSteven 使用 Android Keystore 加密你裝置上儲存的 SIP 帳號。你的 SIP 服務供應商會驗證你的帳號。移除帳號不會刪除你的訊息或通話記錄。</string>
     <string name="faq_q4">SIM 與 SIP 如何並存？</string>
@@ -448,6 +449,8 @@
     <string name="history_elsewhere">已在其他裝置接聽</string>
     <string name="history_voicemail">語音信箱</string>
     <string name="history_unknown">未知</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">來電如何喚醒此手機</string>
     <string name="push_wake_choice_always_on">始終連線</string>
     <string name="push_wake_choice_always_on_req">無需額外應用程式或伺服器。SIP 連線始終保持開啟，因此電池消耗最高。</string>
@@ -473,6 +476,22 @@
     <string name="push_wake_configure">設定</string>
     <string name="history_name_source_contact">聯絡人</string>
     <string name="history_name_source_cached">快取名稱</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">新增標籤</string>
     <string name="caller_label_edit_title">編輯標籤</string>
     <string name="caller_label_hint">個人標籤</string>
@@ -680,7 +699,7 @@
     <string name="restore_write_failed">無法儲存還原的設定。未做任何變更。請釋出一些儲存空間，然後再試一次。</string>
     <string name="ts_restored_signin_invalid">備份中的登入資訊已失效。請重新登入。</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">僅供測試: 通話進行時，為通話的每一側分別儲存單獨的音訊檔案。</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">即時字幕</string>
@@ -752,4 +771,30 @@
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
     <string name="msg_store_restart_hint">如果重試沒有作用，請重新啟動手機後再試一次。</string>
     <string name="msg_store_fresh_warning">應用程式將從空白的訊息清單開始。您的舊訊息會以獨立檔案保留在此手機上，但如果其金鑰確實已遺失，任何人都無法讀取。</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">回報問題</string>
+    <string name="report_desc_label">發生了什麼事</string>
+    <string name="report_steps_label">重現步驟</string>
+    <string name="report_expected_label">您預期的結果</string>
+    <string name="report_intro">在您檢查報告並選擇傳送方式之前，不會傳送任何內容。</string>
+    <string name="report_include_crash">附上最近一次當機或凍結的詳細資料</string>
+    <string name="report_names_warning">請檢查是否有姓名或其他私人資訊，它們無法全部自動移除。</string>
+    <string name="report_opt_in_title">當機或凍結後提議傳送報告</string>
+    <string name="report_opt_in_body">除非您開啟，否則保持關閉。詳細資料會留在這支手機上，直到您傳送。</string>
+    <string name="report_review">檢查報告</string>
+    <string name="report_share">分享</string>
+    <string name="report_github">在 GitHub 上開啟（公開）</string>
+    <string name="report_github_note">瀏覽器會開啟 GitHub 並填好報告。您在那裡提交後，任何人都能閱讀。</string>
+    <string name="report_github_too_long">這份報告對 GitHub 來說太長，請改用「分享」。</string>
+    <string name="report_handed_over">已交給其他應用程式。EvenSteven 無法得知是否已傳送。</string>
+    <string name="report_no_app">這支手機上沒有可以開啟它的應用程式。</string>
+    <string name="report_save_draft">儲存草稿</string>
+    <string name="report_delete_draft">刪除草稿</string>
+    <string name="report_drafts_title">已儲存的草稿</string>
+    <string name="report_load_draft">載入草稿</string>
+    <string name="report_preview_title">將分享的正是以下文字</string>
+    <string name="report_sanitized_warning">為保護隱私，已移除您輸入的部分內容。</string>
+    <string name="exit_prompt_title">EvenSteven 意外停止</string>
+    <string name="exit_prompt_body">一份簡短的報告有助於修正問題。傳送前您可以先閱讀。</string>
+    <string name="exit_prompt_not_now">稍後再說</string>
 </resources>
