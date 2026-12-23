@@ -140,6 +140,13 @@ class Swaps(unittest.TestCase):
         w = World(fail=[("hangup", f"PJSIP/{e}-0000000b") for e in EXT.values()]); w.run()
         self.assertEqual(w.up(), [])
 
+    def test_end_call_key_is_not_pressed_next_to_a_sim_call(self):
+        w = World(fail=[("hangup", "PJSIP/100-0000000b")]); w.at_tap = ("TC@in", "modem")
+        with self.assertRaises(S.Failed): w.run()
+        self.assertIn("TC@in", w.up())
+        self.assertNotIn(("s20", "input keyevent KEYCODE_ENDCALL"), w.log)
+        self.assertIn("s20: our call is still up", w.out.getvalue())
+
     def test_failed_switch_still_checks_for_speakers(self):
         def broken(target, via): w.live = [target]; w.speaker = "s20"; raise S.Failed("no link")
         w = World(); w.switch = broken; w.run(5)

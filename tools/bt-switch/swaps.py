@@ -12,6 +12,7 @@ Environment, besides ES_SWITCH_PHONES:
   ES_SWAP_PBX    a command of yours that reaches the PBX:
                  It must exit 0 when it worked, also for "calls" without any call; anything else is an error.
                    calls                       lists channels, one line per leg: PJSIP/EXTENSION-id ... dialed=NUMBER
+                                               NUMBER as in the SIP URI, then a space or the line end; not on a called leg
                    record start CHANNEL TAG    prints the name of the recording, ending in -in.wav
                    record stop CHANNEL
                    hangup CHANNEL              ends that one leg

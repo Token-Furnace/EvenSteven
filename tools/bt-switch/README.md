@@ -50,7 +50,7 @@ A link that is up proves nothing by itself, so the tool reports success only aft
 
 ## Measured on 23 December 2026
 
-S20 (Android 13) and S25, SIP calls to a lab PBX, app command, this version of `swaps.py`. The S25 build stayed the same; the
+S20 (Android 13) and S25, SIP calls to a lab PBX, app command, `swaps.py` before it matched PBX legs by the dialled number. The S25 build stayed the same; the
 S20 ran one build without and one with the #831 route change (the call's player leaves the headset before the link is
 released, and on return waits until Android confirms the link).
 
