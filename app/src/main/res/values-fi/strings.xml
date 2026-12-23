@@ -90,6 +90,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
     <string name="sip_call_rejected">Puhelu hylätty: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">Puhelu (%1$s) hylättiin: tämä linja vaatii salauksen, eikä soittaja tarjonnut sitä.</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
     <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
 
@@ -415,6 +416,10 @@
     <string name="privacy_policy">Tietosuojakäytäntö</string>
     <string name="privacy_unavailable">Yksikään selain ei voinut avata tietosuojakäytäntöä.</string>
     <string name="sip_account_store_unreadable">Tallennettuja linjoja ei voitu lukea, joten muutoksia ei tallennettu ja olemassa olevat linjat jäivät muuttumattomiksi.</string>
+    <string name="lines_store_closed">SIP-linjojasi ei voi avata. Ne ovat edelleen tässä puhelimessa. Muutoksia ei tallenneta.</string>
+    <string name="lines_store_restart_hint">Jos uudelleen yrittäminen ei auta, käynnistä puhelin uudelleen ja yritä sitten uudestaan.</string>
+    <string name="lines_store_start_fresh">Aloita alusta, säilytä vanhat tiedot</string>
+    <string name="lines_store_fresh_warning">Sovellus alkaa kokonaan ilman linjoja, myös ilman päivitystä edeltäneitä linjoja. Niiden tiedot säilyvät tässä puhelimessa, mutta kukaan ei voi lukea niitä, jos niiden avain on todella kadonnut. Voit syöttää linjat uudelleen tai palauttaa ne, jos sinulla on varmuuskopio.</string>
     <string name="history_outgoing">Lähtevä puhelu</string>
     <string name="history_missed">Vastaamaton puhelu</string>
     <string name="history_declined">Hylätty</string>

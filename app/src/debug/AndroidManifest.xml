@@ -69,6 +69,17 @@
             android:name=".testing.ExitDeathTriggerActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <!--
+          #831 lab tool: `adb shell am broadcast -n` takes or releases the
+          Bluetooth headset's call audio and reports the time. Exported so the
+          adb shell can reach it; the sender must hold DUMP, which an ordinary
+          installed app does not. No intent filter: explicit component only.
+        -->
+        <receiver
+            android:name=".lab.HeadsetSwitchReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 
 </manifest>
