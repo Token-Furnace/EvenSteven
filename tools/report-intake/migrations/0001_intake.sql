@@ -2,7 +2,7 @@ CREATE TABLE reports (
   receipt TEXT PRIMARY KEY,
   submission_id TEXT NOT NULL,
   key_id TEXT NOT NULL,
-  body_hash TEXT NOT NULL,
+  text_hash TEXT NOT NULL,
   text TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,

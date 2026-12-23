@@ -7,7 +7,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { Miniflare } from 'miniflare';
-import { expire, LIMITS } from '../src/index.js';
+import { expire, LIMITS, networkOf } from '../src/index.js';
 import { redact } from '../src/redact.js';
 
 const path = (name) => fileURLToPath(new URL(`../${name}`, import.meta.url));
@@ -131,6 +131,13 @@ test('a challenge works once, only when genuine, and not after five minutes', as
   const challenge = await newChallenge();
   assert.equal((await send(install, report(), { challenge })).status, 201);
   assert.equal((await send(install, report(), { challenge })).answer, '409 challenge_used');
+  // The last Base64 letter has two unused bits: other spellings of a used challenge.
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const last = letters.indexOf(challenge.at(-1));
+  for (let i = 1; i < 4; i++) {
+    const respelled = challenge.slice(0, -1) + letters[last ^ i];
+    assert.equal((await send(install, report(), { challenge: respelled })).answer, '409 challenge_used');
+  }
   const [expiry, random, mac] = (await newChallenge()).split('.');
   for (const fake of ['', 'x', `${Number(expiry) + 1}.${random}.${mac}`, `${expiry}.${random}.${'A'.repeat(43)}`]) {
     assert.equal((await send(install, report(), { challenge: fake })).answer, '401 bad_challenge');
@@ -171,6 +178,7 @@ test('checks shape and size', async () => {
   assert.equal((await send(install, report('é'.repeat(LIMITS.textBytes / 2)))).status, 201);
   assert.equal((await send(install, report('é'.repeat(LIMITS.textBytes / 2) + 'x'))).answer, '413 too_large');
   assert.equal((await send(install, report('x'.repeat(LIMITS.bodyBytes)))).answer, '413 too_large');
+  assert.equal((await send(install, report('a@b '.repeat(4000)))).answer, '413 too_large');
 });
 
 test('one install can be blocked alone', async () => {
@@ -194,7 +202,8 @@ test('daily limits: per install, new installs, all', async () => {
 
   const second = newInstall();
   await send(second, report());
-  await db.exec(`UPDATE counters SET n = ${LIMITS.newKeysPerDay} WHERE scope = 'new'`);
+  await db.prepare('UPDATE reports SET created_at = created_at - ? WHERE key_id = ?').bind(DAY, keyIdOf(second)).run();
+  await db.exec(`UPDATE counters SET n = ${LIMITS.newSendersPerDay} WHERE scope = 'new'`);
   assert.equal((await send(newInstall(), report())).answer, '429 rate_limited');
   assert.equal((await send(second, report())).status, 201);
   await db.exec(`UPDATE counters SET n = ${LIMITS.reportsPerDay} WHERE scope = 'all'`);
@@ -212,6 +221,25 @@ test('a burst from one address is slowed down', async () => {
     assert.deepEqual(statuses, [200, 200, 429]);
   } finally {
     await slow.dispose();
+  }
+});
+
+test('an IPv6 network counts as one address', () => {
+  assert.equal(networkOf('203.0.113.9'), '203.0.113.9');
+  assert.equal(networkOf('2001:db8:1:2:aaaa::1'), '2001:db8:1:2');
+  assert.equal(networkOf('2001:0db8:1:2:3:4:5:6'), '2001:db8:1:2');
+  assert.equal(networkOf('2001:db8::1'), '2001:db8:0:0');
+  assert.equal(networkOf('::1'), '0:0:0:0');
+});
+
+test('hostile text does not make redaction slow', () => {
+  for (const piece of ['x', '1', 'a.', 'a:', '1 ', '(', 'a+', '1.', ':', '@', 'www.']) {
+    const text = piece.repeat(LIMITS.textBytes / piece.length);
+    const started = performance.now();
+    redact(text);
+    const ms = performance.now() - started;
+    console.log(`# redact ${JSON.stringify(piece)} ${ms.toFixed(1)} ms`);
+    assert.ok(ms < 100, `${piece}: ${ms} ms`); // wide, for busy machines; quadratic would be far above
   }
 });
 

@@ -43,10 +43,11 @@ retries with the same `submissionId` and a new challenge; that never stores it t
   GitHub and Share instead.
 - **Install key.** Signs the exact text and a single-use challenge. It lets us block one
   install. It does not prove a genuine app, and an abuser can make a new key.
-- **Limits**, for that reason: 10 calls a minute from one address (approximate, per Cloudflare
-  location), 10 reports a day per install, 200 a day from new installs, 500 a day in
-  all. A flood can use up the day's budget for new installs; senders with a stored
-  report keep theirs. The app then offers GitHub and Share.
+- **Limits**, for that reason: 10 calls a minute from one address or IPv6 /64 network (approximate,
+  per Cloudflare location), 10 reports a day per install, 300 a day from installs without a stored report
+  from an earlier day, 500 a day in all. A flood can use up the 300; the other 200 stay for
+  installs that reported before. An abuser who prepares keys a day ahead can use those up
+  too. The app then offers GitHub and Share.
 - **Redaction** runs again here, for obvious private details only. The app's own
   redaction and the user's review come first.
 
@@ -54,13 +55,14 @@ retries with the same `submissionId` and a new challenge; that never stores it t
 
 | Data | How long |
 |---|---|
-| Report text, receipt, submission ID, hash of the body, hash of the install's public key | 30 days |
+| Report text, receipt, submission ID, hash of the stored text, hash of the install's public key | 30 days |
 | Hash of a used challenge | 5 minutes, then the next hourly cleanup |
 | Counts per day, by hash of the install's public key | until the first cleanup of the next day (UTC) |
 | Hash of a blocked install's public key | until the block is lifted |
 
 Network addresses are not stored; Cloudflare's rate limiter holds them briefly in
-memory. The Worker writes no logs. Cloudflare keeps D1 recovery copies for 7 days on
+memory, and its firewall log keeps calls it blocked, with their address, for a limited time.
+The Worker writes no logs. Cloudflare keeps D1 recovery copies for 7 days on
 the free plan, so a deleted report is completely gone after at most 7 more days.
 
 ### Paragraph for the privacy notice (goes in with the app side)
@@ -71,7 +73,7 @@ the free plan, so a deleted report is completely gone after at most 7 more days.
 > included one, the technical details of a crash. The app signs it with a key it made
 > only for reports; this lets us block abuse and shows us which reports came from the
 > same installation, but not who you are. We do not store your network address.
-> Cloudflare handles it to deliver the report and slow down abuse. Reports are deleted
+> Cloudflare handles it to deliver the report and to block abuse, and may log blocked attempts. Reports are deleted
 > after 30 days; recovery copies are gone 7 days later. To have one deleted sooner,
 > contact us with its receipt number.
 

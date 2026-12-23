@@ -6,11 +6,12 @@ import { redact } from './redact.js';
 export const LIMITS = {
   bodyBytes: 24_000, // JSON with escapes; the text itself has its own limit
   textBytes: 16_000,
+  storedBytes: 24_000, // redaction can make a text longer
   challengeMs: 5 * 60_000,
   retentionMs: 30 * 86_400_000,
   perKeyPerDay: 10,
-  newKeysPerDay: 200,
-  reportsPerDay: 500, // 500 x 16 KB x 30 days stays under D1's 500 MB on the free plan
+  newSendersPerDay: 300, // reports from installs without a report from an earlier day
+  reportsPerDay: 500, // 500 x 24 KB x 30 days stays under D1's 500 MB on the free plan
 };
 
 const encoder = new TextEncoder();
@@ -44,7 +45,7 @@ async function route(request, env) {
   if (pathname !== '/v1/challenge' && pathname !== '/v1/reports') throw new Refusal(404, 'not_found');
   if (request.method !== 'POST') throw new Refusal(405, 'method_not_allowed');
   // Cloudflare counts this in memory for a minute. The address is not stored by us.
-  const address = request.headers.get('CF-Connecting-IP') ?? 'none';
+  const address = networkOf(request.headers.get('CF-Connecting-IP') ?? 'none');
   if (!(await env.BURST.limit({ key: address })).success) throw new Refusal(429, 'rate_limited');
   return pathname === '/v1/challenge' ? issueChallenge(env) : acceptReport(request, env);
 }
@@ -62,6 +63,14 @@ function requireOfficialBuild(tls, allowed) {
   if (!ok) throw new Refusal(403, 'not_allowed');
 }
 
+/** One IPv6 customer has at least a /64 (RFC 6177), so its first four groups count as one caller. */
+export function networkOf(address) {
+  if (!address.includes(':')) return address;
+  const [head, tail] = address.split('::').map((half) => half.split(':').filter(Boolean));
+  const zeros = tail ? Array(Math.max(0, 8 - head.length - tail.length)).fill('0') : [];
+  return [...head, ...zeros, ...(tail ?? [])].slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(':');
+}
+
 async function issueChallenge(env) {
   await requireOpen(env.DB);
   const expiresAt = Date.now() + LIMITS.challengeMs;
@@ -76,12 +85,15 @@ async function acceptReport(request, env) {
     throw new Refusal(400, 'bad_request');
   }
   const challenge = request.headers.get('X-ES-Challenge') ?? '';
-  const challengeExpiry = await checkChallenge(challenge, env);
+  const { challengeId, challengeExpiry } = await checkChallenge(challenge, env);
   const body = await readCapped(request, LIMITS.bodyBytes);
   const report = parseReport(body);
-  const bodyHash = await sha256Hex(body);
-  const keyId = await checkSignature(request.headers, challenge, bodyHash);
-  return store(env.DB, { ...report, keyId, bodyHash, challenge, challengeExpiry });
+  const keyId = await checkSignature(request.headers, challenge, await sha256Hex(body));
+  const text = redact(report.text);
+  if (encoder.encode(text).length > LIMITS.storedBytes) throw new Refusal(413, 'too_large');
+  // Of the redacted text: a hash of the original would let a removed number be guessed.
+  const textHash = await sha256Hex(encoder.encode(text));
+  return store(env.DB, { submissionId: report.submissionId, text, textHash, keyId, challengeId, challengeExpiry });
 }
 
 async function checkChallenge(challenge, env) {
@@ -92,7 +104,8 @@ async function checkChallenge(challenge, env) {
   );
   const expiry = Number(parts[1]);
   if (!genuine || expiry <= Date.now()) throw new Refusal(401, 'bad_challenge');
-  return expiry;
+  // Not the whole string: Base64 can spell the same code in several ways.
+  return { challengeId: await sha256Hex(encoder.encode(`${parts[1]}.${parts[2]}`)), challengeExpiry: expiry };
 }
 
 /** @returns the key's id: SHA-256 of its public half, the only sender mark we keep. */
@@ -128,46 +141,48 @@ function parseReport(body) {
     typeof value.text === 'string' && value.text.trim() !== '';
   if (!valid) throw new Refusal(400, 'bad_request');
   if (encoder.encode(value.text).length > LIMITS.textBytes) throw new Refusal(413, 'too_large');
-  return { submissionId: value.submissionId, text: redact(value.text) };
+  return value;
 }
 
 async function store(db, report) {
-  const { keyId, submissionId, bodyHash } = report;
+  const { keyId, submissionId, textHash } = report;
   const now = Date.now();
   await requireOpen(db);
   if (await db.prepare('SELECT 1 FROM blocked_keys WHERE key_id = ?').bind(keyId).first()) {
     throw new Refusal(403, 'not_allowed');
   }
   const used = await db.prepare('INSERT INTO used_challenges VALUES (?, ?) ON CONFLICT DO NOTHING')
-    .bind(await sha256Hex(encoder.encode(report.challenge)), report.challengeExpiry).run();
+    .bind(report.challengeId, report.challengeExpiry).run();
   if (used.meta.changes === 0) throw new Refusal(409, 'challenge_used');
 
   const earlier = await findSubmission(db, keyId, submissionId);
-  if (earlier) return repeated(earlier, bodyHash);
+  if (earlier) return repeated(earlier, textHash);
 
-  const known = await db.prepare('SELECT 1 FROM reports WHERE key_id = ? LIMIT 1').bind(keyId).first();
+  const today = now - (now % 86_400_000);
+  const known = await db.prepare('SELECT 1 FROM reports WHERE key_id = ? AND created_at < ? LIMIT 1')
+    .bind(keyId, today).first();
   await count(db, now, `key:${keyId}`, LIMITS.perKeyPerDay);
-  // A flood from freshly made keys uses up this budget, not that of known senders.
-  if (!known) await count(db, now, 'new', LIMITS.newKeysPerDay);
+  // A flood from freshly made keys uses up this part, not all of the day's budget.
+  if (!known) await count(db, now, 'new', LIMITS.newSendersPerDay);
   await count(db, now, 'all', LIMITS.reportsPerDay);
 
   const receipt = newReceipt();
   const expiresAt = now + LIMITS.retentionMs;
   const saved = await db.prepare(
-    `INSERT INTO reports (receipt, submission_id, key_id, body_hash, text, created_at, expires_at)
+    `INSERT INTO reports (receipt, submission_id, key_id, text_hash, text, created_at, expires_at)
      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key_id, submission_id) DO NOTHING`,
-  ).bind(receipt, submissionId, keyId, bodyHash, report.text, now, expiresAt).run();
+  ).bind(receipt, submissionId, keyId, textHash, report.text, now, expiresAt).run();
   // The same report arrived twice at once: answer with the one that was saved.
-  if (saved.meta.changes === 0) return repeated(await findSubmission(db, keyId, submissionId), bodyHash);
+  if (saved.meta.changes === 0) return repeated(await findSubmission(db, keyId, submissionId), textHash);
   return json(201, { receipt, status: 'accepted', expiresAt });
 }
 
 const findSubmission = (db, keyId, submissionId) => db.prepare(
-  'SELECT receipt, body_hash, expires_at FROM reports WHERE key_id = ? AND submission_id = ?',
+  'SELECT receipt, text_hash, expires_at FROM reports WHERE key_id = ? AND submission_id = ?',
 ).bind(keyId, submissionId).first();
 
-function repeated(row, bodyHash) {
-  if (row.body_hash !== bodyHash) throw new Refusal(409, 'submission_changed');
+function repeated(row, textHash) {
+  if (row.text_hash !== textHash) throw new Refusal(409, 'submission_changed');
   return json(200, { receipt: row.receipt, status: 'accepted', expiresAt: row.expires_at });
 }
 

@@ -6,7 +6,6 @@
 const PATTERNS = [
   /(?<![\w])(?:sips?|tel|smsto|sms|mmsto|mms|im|xmpp|mailto):[^\s]+/giu,
   /(?<![\w])(?:[a-z][a-z0-9+.-]{1,20}:\/\/|www\.)[^\s]+/giu,
-  /[^\s@<>"'(),;]{1,256}@[^\s@<>"'(),;]+/gu,
   /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])/gu,
   /(?<![\w:])(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}(?![\w:])/giu,
   /(?<![\w:])(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?![\w:])/giu,
@@ -17,4 +16,9 @@ const PATTERNS = [
   /\p{Nd}{7,}/gu,
 ];
 
-export const redact = (text) => PATTERNS.reduce((t, pattern) => t.replace(pattern, '[removed]'), text);
+// Word by word, because one pattern for user@host is slow on long text without spaces.
+const removeUserAtHost = (text) =>
+  text.replace(/[^\s<>"'(),;]+/gu, (word) => (/^@*[^@]+@+[^@]/u.test(word) ? '[removed]' : word));
+
+export const redact = (text) =>
+  PATTERNS.reduce((t, pattern) => t.replace(pattern, '[removed]'), removeUserAtHost(text));
