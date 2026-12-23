@@ -60,9 +60,9 @@ class ScamCallCheckQueueCancelTest {
         val engine = ScamCallCheckEngine(transport = transport, transmission = { true }, logCategory = {})
         val cap1 = Capture()
         val cap2 = Capture()
-        engine.startLookup("call-slow-1", "12025550143", cap1) { true }
+        engine.startLookup("call-slow-1", "12025550143", cap1, { true })
         // second call queued behind the slow first; ends before its fetch runs
-        engine.startLookup("call-slow-2", "12025550144", cap2) { false }
+        engine.startLookup("call-slow-2", "12025550144", cap2, { false })
         engine.endCall("call-slow-2")
         firstDone.await(5, TimeUnit.SECONDS)
         Thread.sleep(300)

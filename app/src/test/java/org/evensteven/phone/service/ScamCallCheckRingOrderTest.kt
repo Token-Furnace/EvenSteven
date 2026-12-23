@@ -134,7 +134,7 @@ class ScamCallCheckRingOrderTest {
         assertBefore(continuation, "stillNow", "ScamCallCheckLookups.start(", "ended gate before lookup start")
         assertBefore(continuation, "bindingStill", "ScamCallCheckLookups.start(", "current line/digits gate before lookup start")
         assertBefore(continuation, "consentStill", "ScamCallCheckLookups.start(", "revoked gate before lookup start")
-        assertBefore(continuation, "generationStill", "ScamCallCheckLookups.start(", "superseded gate before lookup start")
+        assertBefore(continuation, "tokenStill", "ScamCallCheckLookups.start(", "superseded gate before lookup start")
         assertTrue("ended gate checks the ringing phase", continuation.contains("CallPhase.INCOMING"))
         assertTrue("revoked gate re-reads consent live", continuation.contains("consentNow() == LineLookupConsent.ENABLED"))
         assertTrue("current line recheck binds the captured line", continuation.contains("legNow.lineId == capturedLine"))

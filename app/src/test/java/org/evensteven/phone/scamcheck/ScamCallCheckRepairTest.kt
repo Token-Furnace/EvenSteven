@@ -194,7 +194,7 @@ class ScamCallCheckRepairTest {
             logCategory = {},
         )
         val cap = Capture()
-        engine.startLookup("rep-dead-1", "12025550143", cap) { true }
+        engine.startLookup("rep-dead-1", "12025550143", cap, { true })
         transport.started.await(5, TimeUnit.SECONDS)
         now += 500L // the bounded deadline passed while the fetch was queued
         transport.gate.countDown()

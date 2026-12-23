@@ -93,6 +93,7 @@ object ScamCallCheckLookups {
         screeningConfig: ScreeningConfig? = null,
         lineKey: String? = null,
         stillRinging: (() -> Boolean)? = null,
+        token: Long = 0L,
     ) {
         // Consent resolution first (synchronous-cheap, never blocking ring):
         // unknown/unclear or OFF => silent resolve-and-return, no lookup, no
@@ -144,9 +145,11 @@ object ScamCallCheckLookups {
         // and its gate current when the GET fires. The executor fetch rechecks
         // generation + consent + ringing + deadline immediately before the GET;
         // end/remove callbacks alone are never sufficient.
-        val generation = engine().startLookup(callId, digits, listener) {
-            consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging)
-        }
+        val generation = engine().startLookup(
+            callId, digits, listener,
+            recheck = { consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging) },
+            token = token,
+        )
         synchronized(lock) {
             val gate = startedCalls[callId]
             if (gate != null) {

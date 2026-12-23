@@ -293,9 +293,11 @@ class UnifiedCallCoordinator(
 
     // ES-PEI23 SIP-REPAIR: the SIP ScamCallCheck caller-identity capture runs
     // OFF the Linphone callback thread on this single capture worker; the
-    // capture future is never joined on the callback/UI thread. A re-arm bumps
-    // the call's capture generation so an older pending capture is superseded
-    // (discarded before any start, zero transmission).
+    // capture future is never joined on the callback/UI thread. A re-arm issues
+    // a NEW lifetime capture token so an older pending capture is superseded
+    // (discarded before any start, zero transmission). The map stores the
+    // CURRENT capture token per call key (TOKEN-FOLD: never reset, never reused
+    // per key).
     private val sipSccCaptureExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "sip-scc-capture").apply { isDaemon = true }
     }
@@ -3913,7 +3915,7 @@ class UnifiedCallCoordinator(
     override fun onCallEnded(callKey: String, reason: String) {
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
         runCatching { org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.endCall(callKey) } // ES-PEI23 call-scoped expiry
-        if (callKey.isNotBlank()) sipSccCaptureGens.remove(callKey) // ES-PEI23 SIP-REPAIR: capture generation dies with the call
+        if (callKey.isNotBlank()) sipSccCaptureGens.remove(callKey) // ES-PEI23 TOKEN-FOLD: the call instance's capture token dies with the call; tokens never reset/reused per key so removal+restart can never alias
         // #834: stop this call's captions pipeline (bounded drain runs on its
         // drain threads, never here); the finished transcript goes with the
         // call-history row written below.
@@ -4812,6 +4814,12 @@ class UnifiedCallCoordinator(
     }
 }
 
+// ES-PEI23 TOKEN-FOLD: true lifetime capture token source - monotonic global
+// sequence, never reset, never reused per key - so every capture carries its
+// own token and removal at call end + restart can never alias an ENDED call's
+// delayed capture with a NEW same-key/line/digits call instance's capture.
+private val sipSccCaptureTokenSeq = AtomicLong()
+
 /**
  * ES-PEI23 SIP-REPAIR: fire-and-forget ScamCallCheck lookup arm for one
  * incoming SIP call, deferred OFF the Linphone callback thread. Consent gate
@@ -4824,11 +4832,11 @@ class UnifiedCallCoordinator(
  * the bounded budget off-thread; the capture future is never joined on the
  * callback/UI thread, so a delayed contacts lookup cannot hold publish/glyph/
  * ring or the callback return). The continuation gate rechecks ringing +
- * current line/digits + consent + capture generation before any start, and
- * the facade fetch rechecks generation + consent + ringing + current line/
- * digits immediately before the GET (byte-intact facade/engine pins), so
+ * current line/digits + consent + capture token before any start, and the
+ * facade fetch rechecks generation + consent + ringing + current line/digits
+ * + token immediately before the GET (byte-intact facade/engine pins), so
  * answer/end/revoke during the deferred capture leave zero GET and no stale
- * verdict. A re-arm bumps the call's capture generation so an older pending
+ * verdict. A re-arm issues a NEW lifetime capture token so an older pending
  * capture is superseded (discarded before any start, zero transmission).
  */
 internal fun armSipScamCheckLookup(
@@ -4853,7 +4861,12 @@ internal fun armSipScamCheckLookup(
         // Deferred capture: enqueue identity resolution on the capture worker
         // off the Linphone callback thread; this arm returns before the
         // capture resolves (never joined here).
-        val captureToken = gens.compute(callKey) { _, old -> (old ?: 0L) + 1L } ?: 1L
+        // ES-PEI23 TOKEN-FOLD: true lifetime capture token per capture - the
+        // monotonic global sequence never resets and is never reused per key,
+        // replacing the restart-at-1 capture generation: an ENDED call's delayed
+        // capture can never match a NEW same-key/line/digits call instance's
+        // capture token, so removal at call end + restart can never alias.
+        val captureToken = gens.compute(callKey) { _, _ -> sipSccCaptureTokenSeq.incrementAndGet() } ?: -1L
         val future = CompletableFuture.supplyAsync(
             {
                 val lookups = LookupBudget()
@@ -4875,7 +4888,8 @@ internal fun armSipScamCheckLookup(
                 // as the published leg with the CURRENT line+digits matching
                 // this callback-time capture, the CURRENT line's consent must
                 // still be ENABLED, and no re-arm may have superseded this
-                // capture (capture generation bump).
+                // capture (a re-arm issues a NEW lifetime token; the old
+                // capture's token is no longer current for that key).
                 val legNow = sipPublishedLegOf(callKey, legActive, legSecondary)
                 val stillNow = try {
                     legNow != null && legNow.isIncoming && legNow.phase == CallPhase.INCOMING
@@ -4894,8 +4908,14 @@ internal fun armSipScamCheckLookup(
                 } catch (t: Throwable) {
                     false
                 }
-                val generationStill = gens[callKey] == captureToken
-                if (!stillNow || !bindingStill || !consentStill || !generationStill) {
+                // ES-PEI23 TOKEN-FOLD: completion requires token==current token
+                // for that key - the lifetime capture token is never reset and
+                // never reused per key, so an ENDED call's delayed capture can
+                // never match the NEW same-number call instance's capture
+                // (removal+restart can never alias); generation match stays
+                // bound by the engine generation CAS at fetch/delivery.
+                val tokenStill = gens[callKey] == captureToken
+                if (!stillNow || !bindingStill || !consentStill || !tokenStill) {
                     return@whenCompleteAsync
                 }
                 runCatching {
@@ -4914,10 +4934,15 @@ internal fun armSipScamCheckLookup(
                             // stale verdict). The CURRENT line+digits re-resolved
                             // live must still match this callback-time capture,
                             // so a mid-ring refined account/number supersedes.
+                            // TOKEN-FOLD fetch: token==current token for that
+                            // key AND generation match (engine beforeGet
+                            // generation CAS) both required before the GET.
                             leg != null && leg.isIncoming && leg.phase == CallPhase.INCOMING &&
                                 leg.lineId == capturedLine &&
-                                SipCaller.phoneNumber(leg.remoteNumber) == capturedDigits
+                                SipCaller.phoneNumber(leg.remoteNumber) == capturedDigits &&
+                                gens[callKey] == captureToken
                         },
+                        token = captureToken,
                     )
                 }
             },

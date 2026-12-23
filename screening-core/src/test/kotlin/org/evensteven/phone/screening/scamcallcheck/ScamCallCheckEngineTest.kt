@@ -191,6 +191,23 @@ class ScamCallCheckEngineTest {
         assertEquals(1, cap.results.size)
         assertEquals("call-A", cap.results[0].first)
     }
+    @Test fun `remove winner CAS binds token and generation both wrong token callback never removes winner`() {
+        val t = FakeTransport()
+        val clock = mutableListOf(1_000L)
+        val e = engine(t, clock)
+        val cap = Capture()
+        val gen = e.startLookup("call-tok-1", "12025550143", cap, token = 777L)
+        // a response carrying the wrong token for this generation never removes or delivers
+        e.onResponse("call-tok-1", gen, 200, hitBody("12025550143"), token = 888L)
+        assertTrue(cap.results.isEmpty())
+        // the winner pending entry (token 777 bound to gen) is intact: its own transport response delivers exactly once
+        t.handler!!(200, hitBody("12025550143"))
+        assertEquals(1, cap.results.size)
+        // a replay of the delivered pair cannot double-deliver (winner already taken by the token+generation CAS)
+        e.onResponse("call-tok-1", gen, 200, hitBody("12025550143"), token = 777L)
+        assertEquals(1, cap.results.size)
+    }
+
     @Test fun `endCall expires pending with the call`() {
         val t = FakeTransport()
         val clock = mutableListOf(1_000L)

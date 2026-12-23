@@ -53,6 +53,7 @@ class ScamCallCheckEngine(
         digits: String,
         listener: ScamCallCheckListener,
         recheck: () -> Boolean = { true },
+        token: Long = 0L,
     ): Long {
         if (callId.isBlank() || digits.isBlank()) {
             listener.onLookupUnavailable(callId)
@@ -64,7 +65,7 @@ class ScamCallCheckEngine(
         }
         val deadline = clockMs() + timeoutMs
         val generation = seq.incrementAndGet()
-        pending[callId] = Pending(callId, digits, deadline, generation, listener)
+        pending[callId] = Pending(callId, digits, deadline, generation, listener, token)
         // The executor fetch re-evaluates [beforeGet] immediately before the
         // GET: generation CAS (a superseding or reused-generation lookup moved
         // on), consent, still-ringing and the bounded deadline all cancel the
@@ -74,7 +75,7 @@ class ScamCallCheckEngine(
             recheck() && pending[callId]?.generation == generation && clockMs() < deadline
         }
         transport.get(digits, { code, body ->
-            onResponse(callId, generation, code, body)
+            onResponse(callId, generation, code, body, token)
         }, beforeGet)
         return generation
     }
@@ -95,21 +96,23 @@ class ScamCallCheckEngine(
     }
 
     /** Transport thread entry: bound to callId, bounded, discard rules all silent. */
-    fun onResponse(callId: String, generation: Long, code: Int, body: String?) {
+    fun onResponse(callId: String, generation: Long, code: Int, body: String?, token: Long = 0L) {
         val entry = pending[callId]
-        if (entry == null || entry.generation != generation) {
-            // A newer lookup superseded this one, or the call ended: stale.
+        if (entry == null || entry.generation != generation || entry.token != token) {
+            // A newer lookup superseded this one, a different token+generation
+            // pair owns the slot, or the call ended: stale.
             logCategory("discarded_stale_or_wrong_call")
             return
         }
-        // Generation-CAS remove: only this callback's own generation is taken;
-        // a newer generation that replaced the pending entry between the check
-        // and here is never removed by this older callback.
+        // Generation+token CAS remove-winner: only this callback's own
+        // generation AND token pair is taken; a newer winner bound to a
+        // different token+generation that replaced the pending entry between
+        // the check and here is never removed by this older callback.
         pending.compute(callId) { _, current ->
-            if (current?.generation == generation) null else current
+            if (current?.generation == generation && current?.token == token) null else current
         }
         val queued = pending[callId]
-        if (queued != null && queued.generation != generation) {
+        if (queued != null && (queued.generation != generation || queued.token != token)) {
             // A newer lookup superseded this one before delivery: stale.
             logCategory("discarded_stale_or_wrong_call")
             return
@@ -132,7 +135,7 @@ class ScamCallCheckEngine(
             logCategory("discarded_wrong_call")
             return
         }
-        onResponse(callId, entry.generation, code, body)
+        onResponse(callId, entry.generation, code, body, entry.token)
     }
 
     private fun deliver(entry: Pending, code: Int, body: String?) {
@@ -153,6 +156,7 @@ class ScamCallCheckEngine(
         val deadline: Long,
         val generation: Long,
         val listener: ScamCallCheckListener,
+        val token: Long = 0L,
     )
 
     companion object {

@@ -259,7 +259,7 @@ class ScamCallCheckSipRepairTimingTest {
             )
             ended.set(true)
             ScamCallCheckLookups.endCall(callId) // onCallEnded cleanup
-            gens.remove(callId) // capture generation dies with the call
+            gens.remove(callId) // the call instance's capture token dies with the call (TOKEN-FOLD)
             unblock.countDown()
             Thread.sleep(300)
             assertEquals("ended during deferred capture: zero GET", 0, transport.gets.get())
