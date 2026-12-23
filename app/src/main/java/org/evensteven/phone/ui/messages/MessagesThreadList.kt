@@ -197,7 +197,12 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = item.preview.ifBlank { stringResource(R.string.messages_mms_picture_message) },
+                        text = item.preview.ifBlank {
+                            stringResource(
+                                if (item.previewIsCannotShow) R.string.messages_sip_cannot_show
+                                else R.string.messages_mms_picture_message
+                            )
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (item.hasUnread) {
                             MaterialTheme.colorScheme.onSurface

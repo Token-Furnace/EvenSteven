@@ -691,6 +691,7 @@
     <string name="messages_mms_group_reply_sender_only">Групавое паведамленне, але ваш уласны нумар невядомы. Адказ атрымае толькі адпраўнік.</string>
     <string name="messages_mms_picture_unavailable">Фота недаступнае</string>
     <string name="messages_mms_picture_message">Фотапаведамленне</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Невядомы адпраўнік</string>
     <string name="messages_unreadable_body">Прыйшло тэкставае паведамленне, але яго не ўдалося прачытаць. Магчыма, яно ёсць на сайце вашага аператара.</string>
     <string name="messages_mms_picture_not_downloaded">Фотапаведамленне не спампавана</string>
