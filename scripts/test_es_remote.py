@@ -593,6 +593,159 @@ class TestSeenPingCLI(unittest.TestCase):
         self.assertEqual("{}", captured["envelope"]["payloadCanonicalJson"])
 
 
+def _is_dumpsys_probe(argv: list) -> bool:
+    return len(argv) >= 7 and argv[4:7] == ["dumpsys", "activity", "activities"]
+
+
+def _is_repair_cmd(argv: list) -> bool:
+    return len(argv) == 5 and argv[3] == "shell" and "deviceidle whitelist" in str(argv[4])
+
+
+class TestRepairTailscaleInCallGuard(unittest.TestCase):
+    """#818: tailnet repair must not foreground Tailscale over the in-call UI."""
+
+    SERIAL = "RFCNA0CM7LY"
+
+    INCALL_TOP = (
+        "  topResumedActivity=ActivityRecord{218972132 u0 "
+        "org.evensteven.phone/org.evensteven.phone.ui.incall.InCallActivity t3660}\n"
+    )
+    INCALL_TOP_SHORTHAND = (
+        "  topResumedActivity=ActivityRecord{218972132 u0 "
+        "org.evensteven.phone/.ui.incall.InCallActivity t3660}\n"
+    )
+    LAUNCHER_TOP = (
+        "  topResumedActivity=ActivityRecord{158810822 u0 "
+        "com.android.launcher3/com.android.launcher3.uilauncher t3}\n"
+    )
+    INCALL_RECORD = (
+        "    ActivityRecord{218972132 u0 org.evensteven.phone/.ui.incall.InCallActivity t3660} paused\n"
+    )
+
+    def setUp(self):
+        self.calls = []
+        self.logged = []
+        self.dumpsys_proc = subprocess.CompletedProcess(["adb"], 0, stdout="", stderr="")
+        self.dumpsys_exception = None
+        self.repair_proc = subprocess.CompletedProcess(["adb"], 0, stdout="", stderr="")
+        self._old_run = M._run_cmd
+        self._old_log = M._log_tailnet_failure
+
+        def fake(cmd, *, timeout, capture=True):
+            argv = list(cmd)
+            self.calls.append((argv, timeout, capture))
+            if _is_dumpsys_probe(argv):
+                if self.dumpsys_exception is not None:
+                    raise self.dumpsys_exception
+                return self.dumpsys_proc
+            return self.repair_proc
+
+        M._run_cmd = fake
+        M._log_tailnet_failure = lambda name, detail: self.logged.append((name, detail))
+
+    def tearDown(self):
+        M._run_cmd = self._old_run
+        M._log_tailnet_failure = self._old_log
+
+    def _repair_argv(self):
+        repair = [c for c in self.calls if _is_repair_cmd(c[0])]
+        self.assertEqual(1, len(repair), "expected exactly one repair shell call")
+        return repair[0]
+
+    def test_repair_skips_tailscale_launch_in_call_foreground(self):
+        self.dumpsys_proc = subprocess.CompletedProcess(
+            ["adb"], 0,
+            stdout="ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n" + self.INCALL_TOP,
+            stderr="")
+        M._repair_tailscale_via(self.SERIAL)
+        argv, timeout, capture = self._repair_argv()
+        self.assertEqual(15, timeout)
+        payload = argv[4]
+        self.assertNotIn("am start -n com.tailscale.ipn", payload)
+        self.assertIn("dumpsys deviceidle whitelist +com.tailscale.ipn", payload)
+        self.assertIn("cmd appops set com.tailscale.ipn RUN_ANY_IN_BACKGROUND allow", payload)
+        self.assertIn("input keyevent KEYCODE_WAKEUP", payload)
+        self.assertEqual(
+            [("es-remote", "repair skipped Tailscale UI launch (in-call foreground): " + self.SERIAL)],
+            self.logged)
+        probes = [c for c in self.calls if _is_dumpsys_probe(c[0])]
+        self.assertEqual(1, len(probes))
+        pargv, ptimeout, pcapture = probes[0]
+        self.assertEqual(["adb", "-s", self.SERIAL, "shell", "dumpsys", "activity", "activities"], pargv)
+        self.assertEqual(10, ptimeout)
+        self.assertTrue(pcapture)
+
+    def test_repair_launches_tailscale_ui_other_activity(self):
+        self.dumpsys_proc = subprocess.CompletedProcess(
+            ["adb"], 0, stdout="ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n" + self.LAUNCHER_TOP, stderr="")
+        M._repair_tailscale_via(self.SERIAL)
+        argv, timeout, capture = self._repair_argv()
+        payload = argv[4]
+        self.assertIn("am start -n com.tailscale.ipn/.MainActivity >/dev/null 2>&1", payload)
+        self.assertIn("dumpsys deviceidle whitelist +com.tailscale.ipn", payload)
+        self.assertIn("cmd appops set com.tailscale.ipn RUN_ANY_IN_BACKGROUND allow", payload)
+        self.assertIn("input keyevent KEYCODE_WAKEUP", payload)
+        self.assertEqual([], self.logged)
+
+    def test_repair_fail_open_when_dumpsys_probe_nonzero(self):
+        self.dumpsys_proc = subprocess.CompletedProcess(
+            ["adb"], 1, stdout=self.INCALL_TOP, stderr="error: no devices")
+        M._repair_tailscale_via(self.SERIAL)
+        payload = self._repair_argv()[0][4]
+        self.assertIn("am start -n com.tailscale.ipn/.MainActivity >/dev/null 2>&1", payload)
+        self.assertEqual([], self.logged)
+
+    def test_repair_fail_open_when_dumpsys_probe_empty_stdout(self):
+        self.dumpsys_proc = subprocess.CompletedProcess(["adb"], 0, stdout="", stderr="")
+        M._repair_tailscale_via(self.SERIAL)
+        payload = self._repair_argv()[0][4]
+        self.assertIn("am start -n com.tailscale.ipn/.MainActivity >/dev/null 2>&1", payload)
+        self.assertEqual([], self.logged)
+
+    def test_repair_fail_open_when_dumpsys_probe_raises(self):
+        self.dumpsys_exception = RuntimeError("adb exploded")
+        M._repair_tailscale_via(self.SERIAL)
+        payload = self._repair_argv()[0][4]
+        self.assertIn("am start -n com.tailscale.ipn/.MainActivity >/dev/null 2>&1", payload)
+        self.assertEqual([], self.logged)
+
+    def _helper(self, stdout=None, returncode=0, exception=None):
+        self.dumpsys_proc = subprocess.CompletedProcess(["adb"], returncode, stdout=stdout, stderr="")
+        self.dumpsys_exception = exception
+        return M._in_call_foreground(self.SERIAL)
+
+    def test_in_call_foreground_true_on_in_call_header(self):
+        self.assertTrue(self._helper(stdout="ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n" + self.INCALL_TOP))
+
+    def test_in_call_foreground_true_on_shorthand_header(self):
+        # Real dumpsys headers commonly use the shorthand component form
+        # (package/.ui.incall.InCallActivity); the guard must match it too.
+        self.assertTrue(self._helper(stdout="ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n" + self.INCALL_TOP_SHORTHAND))
+
+    def test_in_call_foreground_false_other_activity(self):
+        self.assertFalse(self._helper(stdout="ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n" + self.LAUNCHER_TOP))
+
+    def test_in_call_foreground_false_when_in_call_merely_present(self):
+        dump = ("ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n" + self.LAUNCHER_TOP + self.INCALL_RECORD)
+        self.assertFalse(self._helper(stdout=dump))
+
+    def test_in_call_foreground_false_without_topresumed_header(self):
+        dump = "ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)\n" + self.INCALL_RECORD
+        self.assertFalse(self._helper(stdout=dump))
+
+    def test_in_call_foreground_fail_open_nonzero(self):
+        self.assertFalse(self._helper(stdout=self.INCALL_TOP, returncode=1))
+
+    def test_in_call_foreground_fail_open_empty_stdout(self):
+        self.assertFalse(self._helper(stdout=""))
+
+    def test_in_call_foreground_fail_open_null_stdout(self):
+        self.assertFalse(self._helper(stdout=None))
+
+    def test_in_call_foreground_fail_open_exception(self):
+        self.assertFalse(self._helper(exception=RuntimeError("adb exploded")))
+
+
 def _write_temp_key(testcase: unittest.TestCase) -> str:
     td = tempfile.mkdtemp()
     testcase.addCleanup(lambda: __import__("shutil").rmtree(td, ignore_errors=True))
