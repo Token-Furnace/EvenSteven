@@ -1201,4 +1201,48 @@ class UnifiedCallComposerTest {
     fun canAcceptIncoming_enabledAccount_true() {
         assertTrue(SipCallGuards.canAcceptIncoming("acc-1", sipAccount(enabled = true).enabled))
     }
+
+    // ------------------------------------------------ #1050 swap while ringing
+
+    @Test
+    fun `swap with two ringing calls only changes the front call and swaps back`() {
+        val cell = cellCall(phase = CallPhase.INCOMING, isIncoming = true)
+        val sip = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+        var front: String? = null
+        val seen = mutableListOf<String?>()
+        repeat(3) {
+            val state = UnifiedCallComposer.compose(cell, null, sip, front)
+            val primary = state.primaryCall!!
+            val secondary = state.secondaryCall!!
+            seen += primary.callId
+            assertEquals(CallPhase.INCOMING, secondary.phase)
+            assertEquals(
+                SwapAction.SWITCH_RINGING,
+                UnifiedCallActionPlanner.planSwap(
+                    primary.transportType, secondary.transportType, primary.phase, secondary.phase
+                )
+            )
+            front = secondary.callId
+        }
+        assertEquals(listOf<String?>("cell-1", "sip-1", "cell-1"), seen)
+    }
+
+    @Test
+    fun `swap never holds or resumes when one of the calls still rings`() {
+        val transports = listOf(CallTransportType.CELLULAR, CallTransportType.SIP)
+        for (a in transports) for (b in transports) for (other in listOf(CallPhase.ACTIVE, CallPhase.ON_HOLD)) {
+            assertEquals(SwapAction.NONE, UnifiedCallActionPlanner.planSwap(a, b, CallPhase.INCOMING, other))
+            assertEquals(SwapAction.NONE, UnifiedCallActionPlanner.planSwap(a, b, other, CallPhase.INCOMING))
+        }
+    }
+
+    @Test
+    fun `the front choice ends when one of the two calls is answered or gone`() {
+        val cell = cellCall(phase = CallPhase.INCOMING, isIncoming = true)
+        val answered = sipCall(phase = CallPhase.ACTIVE, isIncoming = true)
+        assertEquals("cell-1", UnifiedCallComposer.compose(cell, null, answered, "sip-1").primaryCall?.callId)
+        assertEquals("cell-1", UnifiedCallComposer.compose(cell, null, null, "sip-1").primaryCall?.callId)
+        val nextSip = sipCall(callId = "sip-2", phase = CallPhase.INCOMING, isIncoming = true)
+        assertEquals("cell-1", UnifiedCallComposer.compose(cell, null, nextSip, "sip-1").primaryCall?.callId)
+    }
 }
