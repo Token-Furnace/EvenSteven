@@ -2508,6 +2508,11 @@ class LinphoneEngine(
      * on the built-in microphone. Output is applied first (this is what starts SCO / switches the
      * communication device on Android), then the paired capture device.
      */
+    override fun setAudioRoute(key: String?, route: AudioRoute) {
+        cancelBluetoothRetry()
+        applyAudioRoute(key, route, mayRetry = true)
+    }
+
     override fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean {
         val call = calls[key]
         if (route == AudioRoute.BLUETOOTH || labAudioKey != null || closedFlag || key in endedKeys ||
@@ -2520,14 +2525,12 @@ class LinphoneEngine(
         cancelBluetoothRetry()
         cancelPlayerRebuild()
         playerMovedOffBluetoothKey = key
+        // The link may drop as soon as the player leaves it. That is wanted now:
+        // the dead-link recovery must not bring the call back to the headset.
+        setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
         call.outputAudioDevice = output
         log("audio player moved to ${route.name} before the headset is released")
         return true
-    }
-
-    override fun setAudioRoute(key: String?, route: AudioRoute) {
-        cancelBluetoothRetry()
-        applyAudioRoute(key, route, mayRetry = true)
     }
 
     private fun cancelBluetoothRetry(callKey: String? = null) {
@@ -2581,7 +2584,10 @@ class LinphoneEngine(
         val call = if (key == null) core.currentCall else calls[key] ?: return
         // #831: the SDK must accept the new device again before it is applied below.
         // Repeated applies of one route must not lose the check they cancel here.
-        val playerCheckWasPending = pendingPlayerRebuild != null || playerRebuildWindowEnd != null
+        // A player that was moved ahead of this apply has not been checked yet.
+        val playerCheckWasPending = pendingPlayerRebuild != null || playerRebuildWindowEnd != null ||
+            (key != null && playerMovedOffBluetoothKey == key)
+        playerMovedOffBluetoothKey = null
         if (route != AudioRoute.BLUETOOTH) cancelPlayerRebuild()
         // #831 D1: returning to Bluetooth after leaving it must re-assert the
         // communication device BEFORE the SDK applies (and restarts) its
@@ -2727,12 +2733,7 @@ class LinphoneEngine(
         // route must not leave Android's comm device on a dead BT SCO.
         val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key, clearFailedBefore = !mayRetry)
         // Read before the assignment below: afterwards the SDK reports the new device.
-        val previousOutputKind = if (key != null && playerMovedOffBluetoothKey == key) {
-            AudioDeviceKind.BLUETOOTH
-        } else {
-            currentOutput?.type?.let(::toAudioDeviceKind)
-        }
-        playerMovedOffBluetoothKey = null
+        val previousOutputKind = currentOutput?.type?.let(::toAudioDeviceKind)
         if (call != null) {
             call.outputAudioDevice = output
         } else {
@@ -3577,6 +3578,7 @@ class LinphoneEngine(
         // #845: restore the soundcard path before the end is published, so a
         // following call in the same process starts with normal audio.
         labAudioEnd(key)
+        if (playerMovedOffBluetoothKey == key) playerMovedOffBluetoothKey = null
         bluetoothCycleByKey.remove(key)
         captureProbeArmedKeys.remove(key)
         captureProbeRanKeys.remove(key)

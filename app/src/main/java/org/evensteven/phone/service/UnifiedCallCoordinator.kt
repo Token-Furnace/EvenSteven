@@ -3244,6 +3244,9 @@ class UnifiedCallCoordinator(
 
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {
         val info = _sipActiveCall.value ?: return
+        // #831: Telecom still reports the headset while the player leaves it first
+        // (selectSipAudioRoute). That echo must not undo the user's choice.
+        if (current == AudioRoute.BLUETOOTH && bluetoothLeaveJob?.isActive == true) return
         // #831 dedupe: a framework echo for the route that is already
         // CONFIRMED (and whose comm device agrees) must not re-dispatch
         // the engine — every dispatch re-applies devices and can restart
