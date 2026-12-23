@@ -64,6 +64,22 @@ class ProofCarrierRowFailureLoggingTest {
         assertFalseLeaks(insert)
     }
 
+    @Test
+    fun nothingGoesToTheRadioWithoutARowThatCanShowItsOutcome() {
+        val send = window("override fun send(", "override fun takeFailed(")
+        val refusal = send.indexOf("if (row == null) return VoipMessageSendResult.Failed(\"not_stored\")")
+        assertTrue("a text without a stored row must be refused", refusal >= 0)
+        assertTrue("the refusal must come before the send", refusal < send.indexOf("sendNow("))
+    }
+
+    @Test
+    fun aNewRowMayBeRetriedEvenWhenItsIdWasUsedBefore() {
+        val send = window("override fun send(", "override fun takeFailed(")
+        val released = send.indexOf("takenForRetry.rowInserted(it)")
+        assertTrue("a stored row must end an older claim on its reused id", released >= 0)
+        assertTrue("the claim must end before the send can fail", released < send.indexOf("sendNow("))
+    }
+
     private fun assertFalseLeaks(window: String) {
         // Category lines carry the exception class only, never content:
         // every category= interpolation in the window is the class name.

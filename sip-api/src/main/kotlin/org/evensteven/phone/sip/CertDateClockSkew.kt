@@ -56,7 +56,12 @@ object CertDateClockSkew {
         val haystack = text?.lowercase().orEmpty()
         if (haystack.isEmpty()) return null
         val notYetValid = NOT_YET_VALID_MARKERS.any { haystack.contains(it) }
-        val expired = EXPIRED_MARKERS.any { haystack.contains(it) }
+        // Bare expiry words only count with a certificate word present
+        // (#598): "SIP 403 subscription expired" / "password has expired"
+        // are not clock-skew hints. The cert-shaped "notafter" marker
+        // (ASN.1 field name) stands alone, as before.
+        val expired = haystack.contains("notafter") ||
+            (haystack.contains("certificate") && EXPIRED_MARKERS.any { haystack.contains(it) })
         // Go's combined verdict carries the discriminating phrase itself.
         if (haystack.contains("is after")) return CertDateCause.EXPIRED
         if (haystack.contains("is before")) return CertDateCause.NOT_YET_VALID
@@ -122,10 +127,11 @@ object CertDateClockSkew {
         "certificate is not yet valid",
     )
 
+    // Matched only alongside a "certificate" word (see classifyText);
+    // "notafter" is checked independently there.
     private val EXPIRED_MARKERS = listOf(
         "expired",
         "has expired",
         "certificate has expired",
-        "notafter",
     )
 }

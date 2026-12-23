@@ -6,10 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Issue #598 audit cell E: the three clock-skew render seams (call route
- * error, message-gate refusal, settings line status) must render through the
- * shared CertDateClockSkew helpers instead of inline clock-skew logic
- * drifting apart.
+ * Issue #598 audit cell E: clock-skew render seams must not drift apart.
+ * The call route-error seam and the settings line render through the
+ * shared CertDateClockSkew helpers; the message gate was restructured
+ * upstream (#864 raw-category rework) to its own two-line form
+ * (wrong-text + raw account state), pinned here in its upstream shape.
  *
  * Host source-presence pins in the InCallSwitchCameraTileTest pattern (no
  * Robolectric/Compose UI test infra in this repo): the seams need an Android
@@ -28,11 +29,23 @@ class CertDateRenderSeamTest {
     ).first { it.exists() }.readText()
 
     @Test
-    fun callAndMessageSeamsRenderClockSkewThroughSharedHelper() {
+    fun callSeamRendersClockSkewThroughSharedHelper() {
         assertEquals(
-            "both refusal seams (route error, message gate) must render via CertDateClockSkew.clockSkewDetailSuffix",
-            2,
+            "route-error seam must render via CertDateClockSkew.clockSkewDetailSuffix (message gate has its own upstream form, pinned below)",
+            1,
             coordinator.split("clockSkewDetailSuffix(").size - 1
+        )
+    }
+
+    @Test
+    fun messageGateStillRendersClockSkewHintInUpstreamForm() {
+        assertTrue(
+            "message gate must keep the raw-category rendering for the account state",
+            coordinator.contains("SipCallGuards.rawAccountState(gate.state, gate.detail)")
+        )
+        assertTrue(
+            "date-shaped message-gate detail must still render the cert_date_wrong hint",
+            coordinator.contains("CertDateClockSkew.isClockSkewText(gate.detail)")
         )
     }
 
