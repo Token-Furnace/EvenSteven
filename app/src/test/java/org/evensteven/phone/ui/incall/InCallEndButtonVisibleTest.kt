@@ -20,7 +20,7 @@ class InCallEndButtonVisibleTest {
 
     @Test
     fun tilesScrollAndEndStaysOutsideTheScroll() {
-        val tiles = source.indexOf(".weight(1f, fill = false)")
+        val tiles = source.indexOf(".weight(1f, fill = false)", source.indexOf("BOTTOM CONTROLS"))
         val closed = source.indexOf("Spacer(Modifier.height(if (controlsShown) 18.dp else 10.dp))")
         assertTrue(tiles in 0 until closed)
         assertTrue(closed < source.indexOf("InCallTags.HANGUP"))

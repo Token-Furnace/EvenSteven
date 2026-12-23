@@ -450,8 +450,18 @@ internal fun PixelInCallScreen(
             val contentScroll = rememberScrollState()
             // #966: a phone held sideways has little height above the controls.
             // Keep number and timer on screen: tighter header, no avatar.
-            val compactHeader = landscapeWindow && maxHeight < 480.dp &&
-                call.phase != CallPhase.INCOMING
+            val compactHeader = call.phase != CallPhase.INCOMING &&
+                InCallLogic.compactIncomingPresentation(
+                    landscape = landscapeWindow,
+                    windowHeightDp = maxHeight.value,
+                    fontScale = LocalDensity.current.fontScale
+                )
+            // The controls keep their height, so an open keypad that does not
+            // fit above them scrolls, starting at the keys.
+            val keypadScroll = rememberScrollState()
+            LaunchedEffect(keypadVisible, keypadScroll.maxValue) {
+                if (keypadVisible) keypadScroll.animateScrollTo(keypadScroll.maxValue)
+            }
             // Reveal: the stage tap (and entering hold) brings the deck into
             // view. maxValue is a layout state, so the effect restarts once the
             // scrollable content has been measured.
@@ -477,7 +487,10 @@ internal fun PixelInCallScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .clipToBounds()
-                    .then(if (heldLandscape) Modifier.verticalScroll(contentScroll) else Modifier),
+                    .then(if (heldLandscape) Modifier.verticalScroll(contentScroll) else Modifier)
+                    .then(
+                        if (keypadVisible && !heldLandscape) Modifier.verticalScroll(keypadScroll) else Modifier
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
             // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
