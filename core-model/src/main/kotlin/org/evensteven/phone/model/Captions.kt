@@ -135,6 +135,9 @@ data class ClosedTranscript(
 enum class CaptionsEngine {
     AUTO,
     MOONSHINE,
+
+    /** Nemotron Streaming EN 0.6B int8 on sherpa-onnx (#834, Task A). */
+    NEMOTRON,
     MLKIT_BASIC,
     MLKIT_ADVANCED,
     ;

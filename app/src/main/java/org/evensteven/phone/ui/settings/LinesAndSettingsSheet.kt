@@ -87,6 +87,7 @@ import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.ui.ring.AccountRingSettings
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ui.ring.RingTone
+import org.evensteven.phone.service.NEMOTRON_SPEED_KEY_PREFIX
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.ui.seam.CanUseFullScreenIntent
 import org.evensteven.phone.ui.seam.ForegroundServiceStarter
@@ -619,6 +620,9 @@ fun LinesAndSettingsSheet(
                     onSetCaptionsEnabled = onSetCaptionsEnabled,
                     onSetCaptionsEngine = onSetCaptionsEngine,
                     captionSpeed = settings.captionSpeed,
+                    captionOneSideTooSlow =
+                        settings.captionSpeedKey?.startsWith(NEMOTRON_SPEED_KEY_PREFIX) == true &&
+                            settings.captionOneSideTooSlow,
                     slowPhoneCaptions = settings.slowPhoneCaptions,
                     pendingNearAudio = pendingNearAudio,
                     onSetSlowPhoneCaptions = onSetSlowPhoneCaptions,

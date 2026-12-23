@@ -36,3 +36,10 @@
 -keep class ai.moonshine.voice.SpeechClip { *; }
 -keep class ai.moonshine.voice.Tts* { *; }
 -dontwarn ai.moonshine.voice.**
+
+# #834: sherpa-onnx (Nemotron) JNI bridge. libonnxruntime/libc++ shipped in the
+# sherpa-onnx AAR resolves com.k2fsa.sherpa.onnx class, field and method names
+# from native code, and the AAR ships no consumer rules of its own. Without
+# this the shrunk release build loses live captions while debug builds work.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**

@@ -97,5 +97,9 @@ data class AppSettings(
     // source of truth in every build (one app, one build); the stream emits
     // nothing until turned on.
     val debugEventStreamEnabled: Boolean = false,
+    // Nemotron speed-check verdict stored beside captionSpeed (#834, Task A):
+    // true when even one side alone was too slow. Appended at the end so
+    // positional constructions above keep their meaning.
+    val captionOneSideTooSlow: Boolean = false,
 ) {
 }

@@ -18,6 +18,12 @@ import org.evensteven.phone.sip.PcmTapDirection
  *
  * The speech must produce text on both sides. Otherwise the engine skipped the
  * real work (as it does for silence or a tone) and the time proves nothing.
+ *
+ * [directions] defaults to both call sides; a one-side run (the Nemotron
+ * check's fallback probe) passes a single direction and gets the same
+ * verdict for that side alone. [lastSnapshots] exposes the per-side RTF of
+ * the last run so a caller can judge the combined load of both sides, which
+ * the per-side [verdict] alone cannot express.
  */
 class MoonshineSpeedCheck(
     private val speech: ShortArray,
@@ -28,9 +34,15 @@ class MoonshineSpeedCheck(
     private val tooHot: () -> Boolean = { false },
     /** On the thread of a side after its last engine call, also when nobody waits any more. */
     private val onSideDone: () -> Unit = {},
+    private val directions: List<PcmTapDirection> = PcmTapDirection.entries,
 ) {
 
     private class Side(val rtf: LegRtfSnapshot?, val heardText: Boolean, val tooSlow: Boolean)
+
+    /** Per-side RTF snapshots of the last [run], in [directions] order; null where a side produced none. */
+    @Volatile
+    var lastSnapshots: List<LegRtfSnapshot?> = emptyList()
+        private set
 
     /**
      * UNKNOWN when cancelled, interrupted, failed, too hot, or not finished
@@ -38,20 +50,21 @@ class MoonshineSpeedCheck(
      * the engine call it is in, and tells [onSideDone].
      */
     fun run(timeoutMs: Long, cancelled: () -> Boolean): CaptionSpeed {
+        lastSnapshots = emptyList()
         if (tooHot() || cancelled()) {
-            PcmTapDirection.entries.forEach { _ -> onSideDone() }
+            directions.forEach { _ -> onSideDone() }
             return CaptionSpeed.UNKNOWN
         }
         val stop = AtomicBoolean(false)
-        val opened = CountDownLatch(PcmTapDirection.entries.size)
-        val done = CountDownLatch(PcmTapDirection.entries.size)
-        val sides = arrayOfNulls<Side>(PcmTapDirection.entries.size)
-        for (direction in PcmTapDirection.entries) {
+        val opened = CountDownLatch(directions.size)
+        val done = CountDownLatch(directions.size)
+        val sides = arrayOfNulls<Side>(directions.size)
+        for ((index, direction) in directions.withIndex()) {
             Thread({
                 try {
-                    sides[direction.ordinal] = runCatching { measure(decoders(direction), opened, stop) }.getOrNull()
+                    sides[index] = runCatching { measure(decoders(direction), opened, stop) }.getOrNull()
                     // One failed or too slow side decides it; the other need not finish.
-                    if (sides[direction.ordinal]?.tooSlow != false) stop.set(true)
+                    if (sides[index]?.tooSlow != false) stop.set(true)
                 } finally {
                     runCatching(onSideDone)
                     opened.countDown()
@@ -70,6 +83,7 @@ class MoonshineSpeedCheck(
         } finally {
             stop.set(true) // whatever ends the wait, no side goes on without it
         }
+        lastSnapshots = sides.map { it?.rtf }
         if (cancelled() || tooHot()) return CaptionSpeed.UNKNOWN
         return verdict(sides.toList())
     }

@@ -50,8 +50,9 @@ class CaptionSpeeds(
         val calls = it.callsBehind + 1
         when {
             it.speed == CaptionSpeed.SLOW -> it
-            calls >= CALLS_BEHIND_FOR_SLOW -> CaptionSpeedRecord(CaptionSpeed.SLOW, calls)
-            else -> CaptionSpeedRecord(CaptionSpeed.UNKNOWN, calls)
+            calls >= CALLS_BEHIND_FOR_SLOW ->
+                CaptionSpeedRecord(CaptionSpeed.SLOW, calls, it.oneSideTooSlow)
+            else -> CaptionSpeedRecord(CaptionSpeed.UNKNOWN, calls, it.oneSideTooSlow)
         }
     }
 
@@ -118,11 +119,12 @@ class CaptionSpeeds(
             val result = check?.run(busy) ?: return
             // UNKNOWN is no result: a call, heat or an error ended the check.
             if (result == CaptionSpeed.UNKNOWN) return
+            val oneSideTooSlow = check?.oneSideTooSlow == true
             // Only a user's own check forgets the slow calls: a phone that passes
             // every check but not its calls must end as SLOW.
             change {
                 val forget = !onlyIfUnknown && result == CaptionSpeed.FAST
-                CaptionSpeedRecord(result, if (forget) 0 else it.callsBehind)
+                CaptionSpeedRecord(result, if (forget) 0 else it.callsBehind, oneSideTooSlow)
             }
         } finally {
             _checking.value = false
@@ -131,7 +133,7 @@ class CaptionSpeeds(
 
     companion object {
         /** The settings this check is about; ML Kit is never judged by it. */
-        val ENGINES = setOf(CaptionsEngine.AUTO, CaptionsEngine.MOONSHINE)
+        val ENGINES = setOf(CaptionsEngine.AUTO, CaptionsEngine.MOONSHINE, CaptionsEngine.NEMOTRON)
 
         /**
          * Calls that fell behind, with no good one between them, until the phone

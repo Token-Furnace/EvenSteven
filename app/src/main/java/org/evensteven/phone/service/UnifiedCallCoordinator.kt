@@ -40,6 +40,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.service.nemotron.NemotronModelFiles
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
@@ -4873,10 +4874,45 @@ class UnifiedCallCoordinator(
      * Candidate caption backends. The spike stubs stay as the legacy floor;
      * the real engines are appended by their own opt-in catalogs, so a build
      * without them behaves exactly as before (the stub catalog is empty).
+     *
+     * The downloadable slot holds at most ONE engine (#834, Task A): the
+     * capability-chosen pack, with Moonshine as the only fallback when a
+     * Nemotron-chosen phone has no Nemotron model yet (see
+     * [CaptionCapability.downloadableToRun]). A ringing call therefore never
+     * loads both models, a missing Nemotron model is never started, and AUTO
+     * (which keeps the engine's own order) binds the chosen pack's engine.
+     * An explicit settings choice for the non-chosen pack reports honestly
+     * unavailable instead of quietly loading a second model.
      */
     private fun captionBackends(sink: CaptionSink): List<Transcriber> =
         listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
-            moonshineBackends(appContext, sink) + nemotronBackends(appContext, sink)
+            downloadableCaptionBackends(sink)
+
+    private fun downloadableCaptionBackends(sink: CaptionSink): List<Transcriber> {
+        val stored = settingsRepository.current
+        val storedIsNemotron =
+            stored.captionSpeedKey?.startsWith(NEMOTRON_SPEED_KEY_PREFIX) == true
+        val chosen = CaptionCapability.choose(
+            captionCapabilityFacts(
+                context = appContext,
+                nemotronEngineBundled = nemotronEngineBundled(),
+                moonshineEngineBundled = moonshineEngineBundled(),
+                storedSpeed = if (storedIsNemotron) stored.captionSpeed else CaptionSpeed.UNKNOWN,
+                nemotronTooSlowForOneSide =
+                    storedIsNemotron && stored.captionOneSideTooSlow,
+            ),
+        )
+        val run = CaptionCapability.downloadableToRun(
+            chosen = chosen,
+            nemotronModelReady = NemotronModelFiles(appContext.filesDir).present(),
+            moonshineModelReady = moonshineModelPresent(appContext),
+        )
+        return when (run) {
+            CaptionModelPack.NEMOTRON -> nemotronBackends(appContext, sink)
+            CaptionModelPack.MOONSHINE -> moonshineBackends(appContext, sink)
+            CaptionModelPack.NONE -> emptyList()
+        }
+    }
 
     /** Preloads the caption model on a background thread while the call rings. */
     private fun prepareCaptionPipeline(callKey: String) {
@@ -5009,14 +5045,16 @@ class UnifiedCallCoordinator(
 
     /**
      * Explicit settings engine choice mapped to a backend id; AUTO keeps the
-     * engine's own resolution order (null). No real ASR engine is bundled in
-     * the foundation slice, so a concrete choice resolves honestly
-     * unavailable instead of being silently replaced.
+     * engine's own resolution order (null) over a candidate list whose
+     * downloadable slot is already narrowed to the capability-chosen pack
+     * (see [downloadableCaptionBackends]). A concrete choice resolves
+     * honestly unavailable instead of being silently replaced.
      */
     private fun requestedCaptionBackend(): TranscriptionBackendId? =
         when (settingsRepository.captionsEngine()) {
             CaptionsEngine.AUTO -> null
             CaptionsEngine.MOONSHINE -> TranscriptionBackendId.MOONSHINE
+            CaptionsEngine.NEMOTRON -> TranscriptionBackendId.NEMOTRON
             CaptionsEngine.MLKIT_BASIC -> TranscriptionBackendId.MLKIT_BASIC
             CaptionsEngine.MLKIT_ADVANCED -> TranscriptionBackendId.MLKIT_ADVANCED
         }

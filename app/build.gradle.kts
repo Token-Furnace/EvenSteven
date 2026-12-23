@@ -127,18 +127,20 @@ if (moonshineEngine && moonshineModelsDir != null) {
     }
 }
 
-// Issue #834, lab only: Nemotron captions for both call sides on the CPU.
+// Issue #834: Nemotron captions for both call sides on the CPU.
 // -PnemotronSherpaAar=/path/to/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
 // (GitHub release of k2-fsa/sherpa-onnx, Apache-2.0) turns it on. The model is not
-// packaged: see NemotronModelFiles. Not together with Moonshine, because a ringing
-// call loads every bundled model.
+// packaged: see NemotronModelFiles. It MAY be combined with -PmoonshineEngine
+// (Task A): each phone downloads only the pack its capability chooses, a call
+// runs at most one downloadable engine, and both engines' models are shared
+// process-wide across calls instead of one copy per call.
 val nemotronSherpaAar = providers.gradleProperty("nemotronSherpaAar").orNull
     ?.trim()?.takeIf { it.isNotEmpty() }?.let { rootProject.file(it) }
 val nemotronEngine = nemotronSherpaAar != null
 if (nemotronSherpaAar != null) {
-    if (engineFree || fdroidWithoutAmr || moonshineEngine) {
+    if (engineFree || fdroidWithoutAmr) {
         throw org.gradle.api.GradleException(
-            "-PnemotronSherpaAar is incompatible with -PengineFree, -PfdroidWithoutAmr=true and -PmoonshineEngine"
+            "-PnemotronSherpaAar is incompatible with -PengineFree and -PfdroidWithoutAmr=true"
         )
     }
     val sha256 = MessageDigest.getInstance("SHA-256")
@@ -413,7 +415,13 @@ android {
             } else {
                 java.srcDir("src/moonshineStub/java")
             }
-            java.srcDir(if (nemotronEngine) "src/nemotronFull/java" else "src/nemotronStub/java")
+            if (nemotronEngine) {
+                java.srcDir("src/nemotronFull/java")
+                // Bounded known speech for the Nemotron speed check (#834, Task A).
+                assets.srcDir("src/nemotronFull/assets")
+            } else {
+                java.srcDir("src/nemotronStub/java")
+            }
             // Issue #834: exactly one ML Kit catalog is on the source path.
             // Full: real PULL backend over the ML Kit AAR. Stub: same
             // functions, empty list, no Google import - so the default and

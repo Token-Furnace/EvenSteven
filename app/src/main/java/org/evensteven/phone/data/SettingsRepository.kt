@@ -385,17 +385,23 @@ class SettingsRepository(context: Context) {
             .putString(KEY_CAPTION_SPEED, record.speed.name)
             .putString(KEY_CAPTION_SPEED_KEY, engineKey)
             .putInt(KEY_CAPTION_CALLS_BEHIND, record.callsBehind)
+            .putBoolean(KEY_CAPTION_SPEED_ONE_SIDE_TOO_SLOW, record.oneSideTooSlow)
             .apply()
         _settings.value = _settings.value.copy(
             captionSpeed = record.speed,
             captionSpeedKey = engineKey,
             captionCallsBehind = record.callsBehind,
+            captionOneSideTooSlow = record.oneSideTooSlow,
         )
     }
 
     /** Empty when it came from another engine or version: check again. */
     fun captionSpeed(engineKey: String): CaptionSpeedRecord = _settings.value.let {
-        if (it.captionSpeedKey == engineKey) CaptionSpeedRecord(it.captionSpeed, it.captionCallsBehind) else CaptionSpeedRecord()
+        if (it.captionSpeedKey == engineKey) {
+            CaptionSpeedRecord(it.captionSpeed, it.captionCallsBehind, it.captionOneSideTooSlow)
+        } else {
+            CaptionSpeedRecord()
+        }
     }
 
     fun setTranscriptTapEnabled(enabled: Boolean) {
@@ -654,6 +660,8 @@ class SettingsRepository(context: Context) {
         private const val KEY_CAPTION_SPEED = SettingsSnapshotMapper.KEY_CAPTION_SPEED
         private const val KEY_CAPTION_SPEED_KEY = SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY
         private const val KEY_CAPTION_CALLS_BEHIND = SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND
+        private const val KEY_CAPTION_SPEED_ONE_SIDE_TOO_SLOW =
+            SettingsSnapshotMapper.KEY_CAPTION_SPEED_ONE_SIDE_TOO_SLOW
         private const val KEY_TRANSCRIPT_TAP = SettingsSnapshotMapper.KEY_TRANSCRIPT_TAP
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
@@ -669,6 +677,7 @@ class SettingsRepository(context: Context) {
             KEY_CAPTION_SPEED,
             KEY_CAPTION_SPEED_KEY,
             KEY_CAPTION_CALLS_BEHIND,
+            KEY_CAPTION_SPEED_ONE_SIDE_TOO_SLOW,
             KEY_PUSH_UP_TOKEN,
             KEY_RINGBACK_ENABLED,
             KEY_RINGBACK_PATH,

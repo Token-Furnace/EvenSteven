@@ -68,6 +68,9 @@ data class CaptionsEngineFacts(
     val moonshineModelPresent: Boolean = false,
     val mlkitAdvancedStatus: CaptionsEngineStatus = CaptionsEngineStatus.UNKNOWN,
     val mlkitBasicStatus: CaptionsEngineStatus = CaptionsEngineStatus.UNKNOWN,
+    /** Nemotron facts (#834, Task A), appended so existing constructions keep meaning. */
+    val nemotronBundled: Boolean = false,
+    val nemotronModelPresent: Boolean = false,
 )
 
 object CaptionsEngineAvailability {
@@ -88,6 +91,13 @@ object CaptionsEngineAvailability {
                 !facts.moonshineBundled ->
                     CaptionsEngineVerdict.Unavailable("engine not bundled in this build")
                 !facts.moonshineModelPresent ->
+                    CaptionsEngineVerdict.NeedsProvisioning
+                else -> CaptionsEngineVerdict.Available
+            }
+            CaptionsEngine.NEMOTRON -> when {
+                !facts.nemotronBundled ->
+                    CaptionsEngineVerdict.Unavailable("engine not bundled in this build")
+                !facts.nemotronModelPresent ->
                     CaptionsEngineVerdict.NeedsProvisioning
                 else -> CaptionsEngineVerdict.Available
             }
@@ -113,11 +123,14 @@ object CaptionsEngineAvailability {
     }
 
     /**
-     * AUTO resolution: MLKIT_ADVANCED, then MLKIT_BASIC, then MOONSHINE, and
-     * [CaptionsEngine.AUTO] itself when none is available (the caller shows the
-     * unavailable state and logs `captions unavailable engine=...`). Only an
+     * AUTO resolution: MLKIT_ADVANCED, then MLKIT_BASIC, then NEMOTRON, then
+     * MOONSHINE, and [CaptionsEngine.AUTO] itself when none is available (the
+     * caller shows the unavailable state and logs
+     * `captions unavailable engine=...`). Only an
      * [CaptionsEngineVerdict.Available] engine is ever returned - never
-     * [CaptionsEngineVerdict.NeedsProvisioning].
+     * [CaptionsEngineVerdict.NeedsProvisioning]. The call path narrows the
+     * downloadable slot to the capability-chosen pack before this order
+     * applies (#834, Task A), so a leftover non-chosen model never wins here.
      */
     fun resolveAuto(facts: CaptionsEngineFacts): CaptionsEngine {
         for (engine in AUTO_ORDER) {
@@ -129,6 +142,7 @@ object CaptionsEngineAvailability {
     private val AUTO_ORDER: List<CaptionsEngine> = listOf(
         CaptionsEngine.MLKIT_ADVANCED,
         CaptionsEngine.MLKIT_BASIC,
+        CaptionsEngine.NEMOTRON,
         CaptionsEngine.MOONSHINE,
     )
 
@@ -141,6 +155,7 @@ object CaptionsEngineAvailability {
         engineFree: Boolean,
         moonshineBundled: Boolean = false,
         mlkitBundled: Boolean = false,
+        nemotronBundled: Boolean = false,
     ): CaptionsEngineFacts = CaptionsEngineFacts(
         engineFree = engineFree,
         mlkitBundled = mlkitBundled,
@@ -150,6 +165,10 @@ object CaptionsEngineAvailability {
             if (mlkitBundled && !engineFree) CaptionsEngineStatus.AVAILABLE else CaptionsEngineStatus.UNKNOWN,
         mlkitBasicStatus =
             if (mlkitBundled && !engineFree) CaptionsEngineStatus.AVAILABLE else CaptionsEngineStatus.UNKNOWN,
+        nemotronBundled = nemotronBundled,
+        // Legacy build-flag view: a bundled engine's model counts as present
+        // until the caller passes real device facts.
+        nemotronModelPresent = nemotronBundled,
     )
 
     fun verdict(
@@ -157,12 +176,15 @@ object CaptionsEngineAvailability {
         engineFree: Boolean,
         moonshineBundled: Boolean = false,
         mlkitBundled: Boolean = false,
+        nemotronBundled: Boolean = false,
     ): CaptionsEngineVerdict =
-        verdict(engine, facts(engineFree, moonshineBundled, mlkitBundled))
+        verdict(engine, facts(engineFree, moonshineBundled, mlkitBundled, nemotronBundled))
 
     fun resolveAuto(
         engineFree: Boolean,
         moonshineBundled: Boolean = false,
         mlkitBundled: Boolean = false,
-    ): CaptionsEngine = resolveAuto(facts(engineFree, moonshineBundled, mlkitBundled))
+        nemotronBundled: Boolean = false,
+    ): CaptionsEngine =
+        resolveAuto(facts(engineFree, moonshineBundled, mlkitBundled, nemotronBundled))
 }

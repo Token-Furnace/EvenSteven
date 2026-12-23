@@ -70,7 +70,12 @@ import org.evensteven.phone.service.CaptionSpeeds
 import org.evensteven.phone.service.CaptionModelPack
 import org.evensteven.phone.service.captionmodel.CaptionModelProvisioner
 import org.evensteven.phone.service.NearWriteUps
+import org.evensteven.phone.service.CaptionCapability
+import org.evensteven.phone.service.captionCapabilityFacts
 import org.evensteven.phone.service.captionSpeedCheck
+import org.evensteven.phone.service.moonshineEngineBundled
+import org.evensteven.phone.service.nemotronCaptionSpeedCheck
+import org.evensteven.phone.service.nemotronEngineBundled
 import org.evensteven.phone.service.nearWriteUpEngine
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
@@ -486,8 +491,23 @@ class EvenStevenApp : Application() {
         )
         nearWriteUps.engine = { nearWriteUpEngine(this) }
         nearWriteUps.start()
+        // The check belongs to the hardware pack (#834, Task A): ignoring
+        // the stored verdict keeps a demoted phone's Nemotron verdict from
+        // being overwritten by the fallback engine's check (see
+        // CaptionCapability.hardwarePack).
+        val captionPackForCheck = CaptionCapability.hardwarePack(
+            captionCapabilityFacts(
+                context = this,
+                nemotronEngineBundled = nemotronEngineBundled(),
+                moonshineEngineBundled = moonshineEngineBundled(),
+            ),
+        )
         captionSpeeds = CaptionSpeeds(
-            check = captionSpeedCheck(this),
+            check = if (captionPackForCheck == CaptionModelPack.NEMOTRON) {
+                nemotronCaptionSpeedCheck(this)
+            } else {
+                captionSpeedCheck(this)
+            },
             stored = settingsRepository::captionSpeed,
             store = settingsRepository::setCaptionSpeed,
             // A write-up uses the same engine: next to it every phone looks slow.
@@ -635,7 +655,7 @@ class EvenStevenApp : Application() {
                     it.captionsEnabled && it.captionsEngine in CaptionSpeeds.ENGINES
                 },
                 modelReady = CaptionModelProvisioner.state.map {
-                    it is CaptionModelProvisioner.State.Ready && it.pack == CaptionModelPack.MOONSHINE
+                    it is CaptionModelProvisioner.State.Ready && it.pack == captionPackForCheck
                 },
                 inCall = callCoordinator.callState.map { it.hasActiveCall },
             )

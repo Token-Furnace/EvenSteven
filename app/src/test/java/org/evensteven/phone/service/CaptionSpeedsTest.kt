@@ -23,6 +23,7 @@ class CaptionSpeedsTest {
     private var runs = 0
     private var keyLoads = 0
     private var result: (cancelled: () -> Boolean) -> CaptionSpeed = { CaptionSpeed.FAST }
+    private var checkOneSideTooSlow = false
     private val work = ArrayDeque<() -> Unit>()
 
     private val speeds = CaptionSpeeds(
@@ -32,6 +33,8 @@ class CaptionSpeedsTest {
                     keyLoads++
                     return key
                 }
+
+            override val oneSideTooSlow: Boolean get() = checkOneSideTooSlow
 
             override fun run(cancelled: () -> Boolean): CaptionSpeed {
                 runs++
@@ -205,5 +208,39 @@ class CaptionSpeedsTest {
         automatic()
         assertEquals(CaptionSpeed.SLOW, speeds.speed())
         assertEquals(0, runs)
+    }
+
+    @Test
+    fun aOneSideTooSlowVerdictIsStoredWithTheSlowResult() {
+        result = { CaptionSpeed.SLOW }
+        checkOneSideTooSlow = true
+        speeds.checkAgain()
+        runWork()
+        assertEquals(
+            CaptionSpeedRecord(CaptionSpeed.SLOW, 0, oneSideTooSlow = true),
+            stored["engine 1"],
+        )
+        // A later passing user check clears the demotion again.
+        result = { CaptionSpeed.FAST }
+        checkOneSideTooSlow = false
+        speeds.checkAgain()
+        runWork()
+        assertEquals(CaptionSpeedRecord(CaptionSpeed.FAST), stored["engine 1"])
+    }
+
+    @Test
+    fun unknownStoresNothingAndCallsBehindKeepTheFlag() {
+        result = { CaptionSpeed.UNKNOWN }
+        checkOneSideTooSlow = true
+        speeds.checkAgain()
+        runWork()
+        assertEquals(null, stored["engine 1"])
+        stored["engine 1"] = CaptionSpeedRecord(CaptionSpeed.SLOW, 0, oneSideTooSlow = true)
+        speeds.fellBehind()
+        runWork()
+        assertEquals(
+            CaptionSpeedRecord(CaptionSpeed.SLOW, 0, oneSideTooSlow = true),
+            stored["engine 1"],
+        )
     }
 }

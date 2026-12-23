@@ -3,8 +3,20 @@ package org.evensteven.phone.model
 /** Result of the on-device speed check (#834). Never derived from a device name. */
 enum class CaptionSpeed { UNKNOWN, FAST, SLOW }
 
-/** What is remembered about this phone; [callsBehind] counts calls in which captions fell behind (#834). */
-data class CaptionSpeedRecord(val speed: CaptionSpeed = CaptionSpeed.UNKNOWN, val callsBehind: Int = 0)
+/**
+ * What is remembered about this phone; [callsBehind] counts calls in which captions fell behind (#834).
+ *
+ * [oneSideTooSlow] is the Nemotron check's finer verdict stored beside
+ * [speed]: true only when even one side alone was too slow, so
+ * [CaptionSpeed.SLOW] (both sides together too slow, one side still usable)
+ * stays the one-side path while this flag is what demotes the phone to
+ * Moonshine. Moonshine's check never sets it.
+ */
+data class CaptionSpeedRecord(
+    val speed: CaptionSpeed = CaptionSpeed.UNKNOWN,
+    val callsBehind: Int = 0,
+    val oneSideTooSlow: Boolean = false,
+)
 
 /** What the user wants when the phone is too slow to caption both sides live (#834). */
 enum class SlowPhoneCaptions {

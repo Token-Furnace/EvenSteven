@@ -95,4 +95,56 @@ class CaptionsEngineAvailabilityTest {
             CaptionsEngineAvailability.resolveAuto(engineFree = false, mlkitBundled = true)
         )
     }
+
+    @Test
+    fun nemotronVerdictMirrorsMoonshineProvisioning() {
+        // Not bundled: unavailable with the honest reason.
+        assertEquals(
+            CaptionsEngineVerdict.Unavailable("engine not bundled in this build"),
+            CaptionsEngineAvailability.verdict(CaptionsEngine.NEMOTRON, engineFree = false),
+        )
+        // Bundled but no model on the phone yet: needs provisioning, never AUTO.
+        val noModel = CaptionsEngineFacts(nemotronBundled = true, nemotronModelPresent = false)
+        assertEquals(
+            CaptionsEngineVerdict.NeedsProvisioning,
+            CaptionsEngineAvailability.verdict(CaptionsEngine.NEMOTRON, noModel),
+        )
+        assertEquals(CaptionsEngine.AUTO, CaptionsEngineAvailability.resolveAuto(noModel))
+        // Bundled with its model: available.
+        val ready = CaptionsEngineFacts(nemotronBundled = true, nemotronModelPresent = true)
+        assertEquals(
+            CaptionsEngineVerdict.Available,
+            CaptionsEngineAvailability.verdict(CaptionsEngine.NEMOTRON, ready),
+        )
+    }
+
+    @Test
+    fun resolveAutoPrefersNemotronOverMoonshineWhenBothReady() {
+        val both = CaptionsEngineFacts(
+            moonshineBundled = true,
+            moonshineModelPresent = true,
+            nemotronBundled = true,
+            nemotronModelPresent = true,
+        )
+        assertEquals(CaptionsEngine.NEMOTRON, CaptionsEngineAvailability.resolveAuto(both))
+        // Legacy build-flag view agrees when only the bundles are known.
+        assertEquals(
+            CaptionsEngine.NEMOTRON,
+            CaptionsEngineAvailability.resolveAuto(
+                engineFree = false,
+                moonshineBundled = true,
+                nemotronBundled = true,
+            ),
+        )
+        // ML Kit still outranks both downloadable engines in this order.
+        assertEquals(
+            CaptionsEngine.MLKIT_ADVANCED,
+            CaptionsEngineAvailability.resolveAuto(
+                both.copy(
+                    mlkitBundled = true,
+                    mlkitAdvancedStatus = CaptionsEngineStatus.AVAILABLE,
+                ),
+            ),
+        )
+    }
 }

@@ -1,0 +1,54 @@
+package org.evensteven.phone.service
+
+import java.io.File
+
+/**
+ * The process-wide Moonshine model (#834, Task A).
+ *
+ * Twin of `NemotronEngineHolder`: before this, every call built its own
+ * [NativeMoonshineEngine], so a second ringing call loaded a second copy
+ * of the model. Now calls lease the one shared engine; the native
+ * transcriber is closed only when the last lease ends, and
+ * [NativeMoonshineEngine] still waits for its decoder threads to leave
+ * before freeing anything.
+ *
+ * The speed check and the near-side write-up keep their own short-lived
+ * instances: they only run while no call is active (the busy gate in
+ * `CaptionSpeeds`), so they never overlap a leased call engine.
+ */
+internal object MoonshineEngineHolder {
+
+    class Lease internal constructor(
+        val engine: NativeMoonshineEngine,
+        private val release: () -> Unit,
+    ) {
+        private var released = false
+
+        @Synchronized
+        fun close() {
+            if (released) return
+            released = true
+            release()
+        }
+    }
+
+    private var engine: NativeMoonshineEngine? = null
+    private var leases = 0
+
+    @Synchronized
+    fun acquire(modelDir: File, log: (String) -> Unit): Lease {
+        leases++
+        val current = engine ?: NativeMoonshineEngine(modelDir, log).also { engine = it }
+        return Lease(current) { release(current) }
+    }
+
+    @Synchronized
+    private fun release(leased: NativeMoonshineEngine) {
+        leases--
+        if (leases <= 0) {
+            leases = 0
+            if (engine === leased) engine = null
+            leased.requestClose()
+        }
+    }
+}

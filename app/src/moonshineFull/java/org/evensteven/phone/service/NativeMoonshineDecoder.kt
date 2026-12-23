@@ -8,10 +8,11 @@ import org.evensteven.phone.sip.PcmTapDirection
  * One Moonshine stream as a [MoonshineDecoder] (#834): thin adapter over the
  * shared [NativeMoonshineEngine] and this leg's stream handle. Every call
  * happens on the leg's decoder thread (the core's contract), so the handle
- * needs no lock of its own.
+ * needs no lock of its own. [engine] is a provider (#834, Task A) so building
+ * a decoder never leases the shared model by itself.
  */
 internal class NativeMoonshineDecoder(
-    private val engine: NativeMoonshineEngine,
+    private val engine: () -> NativeMoonshineEngine,
     private val direction: PcmTapDirection,
 ) : MoonshineDecoder {
 
@@ -29,16 +30,16 @@ internal class NativeMoonshineDecoder(
      * "ready" to fail there: the leg then marks the loss instead of waiting
      * without a word until the call ends.
      */
-    override fun isReady(): Boolean = engine.transcriberOrNull() != null || engine.loadFailed()
+    override fun isReady(): Boolean = engine().transcriberOrNull() != null || engine().loadFailed()
 
     override fun createStream(): Int {
-        val transcriber = engine.awaitLoaded()
+        val transcriber = engine().awaitLoaded()
             ?: throw IllegalStateException("moonshine model not loaded")
         val created = transcriber.createStream()
         // The library returns its negative error codes here instead of throwing.
         check(created >= 0) { "moonshine stream not created: $created" }
         handle = created
-        engine.registerStream(created) { event -> listener?.invoke(event) }
+        engine().registerStream(created) { event -> listener?.invoke(event) }
         return created
     }
 
@@ -47,15 +48,15 @@ internal class NativeMoonshineDecoder(
     }
 
     /** Audio given to a closed engine is lost: that is a failure, not a fast call. */
-    private fun loaded() = checkNotNull(engine.transcriberOrNull()) { "moonshine engine closed" }
+    private fun loaded() = checkNotNull(engine().transcriberOrNull()) { "moonshine engine closed" }
 
     override fun stopStream(handle: Int) {
-        engine.transcriberOrNull()?.stopStream(handle)
+        engine().transcriberOrNull()?.stopStream(handle)
     }
 
     override fun freeStream(handle: Int) {
-        engine.transcriberOrNull()?.freeStream(handle)
-        engine.unregisterStream(handle)
+        engine().transcriberOrNull()?.freeStream(handle)
+        engine().unregisterStream(handle)
         if (this.handle == handle) this.handle = -1
     }
 

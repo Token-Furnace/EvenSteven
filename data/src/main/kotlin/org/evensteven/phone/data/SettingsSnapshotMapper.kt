@@ -84,6 +84,7 @@ object SettingsSnapshotMapper {
         captionSpeed = values.enum(KEY_CAPTION_SPEED, CaptionSpeed.UNKNOWN),
         captionSpeedKey = values.stringOrNull(KEY_CAPTION_SPEED_KEY),
         captionCallsBehind = values[KEY_CAPTION_CALLS_BEHIND] as? Int ?: 0,
+        captionOneSideTooSlow = values.boolean(KEY_CAPTION_SPEED_ONE_SIDE_TOO_SLOW, false),
         smsSavedSendersOnly = values.boolean(KEY_SMS_SAVED_SENDERS_ONLY, false),
         sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE),
         fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
@@ -160,6 +161,7 @@ object SettingsSnapshotMapper {
     const val KEY_CAPTION_SPEED = "caption_speed"
     const val KEY_CAPTION_SPEED_KEY = "caption_speed_engine_key"
     const val KEY_CAPTION_CALLS_BEHIND = "caption_calls_behind"
+    const val KEY_CAPTION_SPEED_ONE_SIDE_TOO_SLOW = "caption_speed_one_side_too_slow"
     const val KEY_SMS_SAVED_SENDERS_ONLY = "sms_saved_senders_only"
     const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
     const val KEY_FSI_EXPLAINER_DISMISSED = "fsi_explainer_dismissed"

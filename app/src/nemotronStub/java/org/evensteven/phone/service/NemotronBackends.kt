@@ -9,3 +9,6 @@ fun nemotronBackends(context: Context, sink: CaptionSink): List<Transcriber> = e
 
 /** Whether this build carries the real Nemotron engine (honest settings availability). */
 fun nemotronEngineBundled(): Boolean = false
+
+/** Nothing to measure in a build without the Nemotron engine. */
+fun nemotronCaptionSpeedCheck(context: Context): CaptionSpeedCheck? = null

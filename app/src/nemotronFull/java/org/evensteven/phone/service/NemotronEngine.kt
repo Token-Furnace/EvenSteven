@@ -13,8 +13,10 @@ import org.evensteven.phone.service.nemotron.NemotronTuning
 
 /**
  * The one loaded model of a call (#834). It is freed only when a close was
- * requested, the load is over and the decoding thread has left, so native code
- * never runs on a freed model.
+ * requested, the load is over and no decoding thread is left, so native code
+ * never runs on a freed model. [decodingStarted]/[decodingEnded] are counted
+ * (#834, Task A): the process-wide holder shares one engine between calls,
+ * so one call ending must not release the model under another still decoding.
  */
 internal class NemotronEngine(
     private val files: NemotronModelFiles,
@@ -24,7 +26,7 @@ internal class NemotronEngine(
     private val loaded = CountDownLatch(1)
     private var recognizer: OnlineRecognizer? = null
     private var loadStarted = false
-    private var decoding = false
+    private var decodingCount = 0
     private var closeRequested = false
 
     /** Loads once, on its own thread; later calls do nothing. */
@@ -76,10 +78,10 @@ internal class NemotronEngine(
         return SherpaStream(model, model.createStream(""))
     }
 
-    fun decodingStarted() = synchronized(lock) { decoding = true }
+    fun decodingStarted() = synchronized(lock) { decodingCount++ }
 
     fun decodingEnded() {
-        synchronized(lock) { decoding = false }
+        synchronized(lock) { if (decodingCount > 0) decodingCount-- }
         closeIfUnused()
     }
 
@@ -94,7 +96,7 @@ internal class NemotronEngine(
 
     private fun closeIfUnused() {
         val unused = synchronized(lock) {
-            if (!closeRequested || decoding) return
+            if (!closeRequested || decodingCount > 0) return
             recognizer.also { recognizer = null }
         }
         unused?.release()

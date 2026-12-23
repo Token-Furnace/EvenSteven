@@ -325,6 +325,12 @@ class SettingsSnapshotMapperTest {
         assertEquals(CaptionSpeed.SLOW, stored.captionSpeed)
         assertEquals("engine-1", stored.captionSpeedKey)
         assertEquals(2, stored.captionCallsBehind)
+        // The Nemotron one-side verdict (#834, Task A) defaults false and reads back.
+        assertEquals(false, stored.captionOneSideTooSlow)
+        val flagged = SettingsSnapshotMapper.map(
+            mapOf(SettingsSnapshotMapper.KEY_CAPTION_SPEED_ONE_SIDE_TOO_SLOW to true),
+        )
+        assertEquals(true, flagged.captionOneSideTooSlow)
         assertEquals(
             CaptionSpeed.UNKNOWN,
             SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTION_SPEED to "TURBO")).captionSpeed

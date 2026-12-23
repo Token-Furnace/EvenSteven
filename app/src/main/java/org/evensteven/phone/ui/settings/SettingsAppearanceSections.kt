@@ -65,6 +65,7 @@ import org.evensteven.phone.service.MlKitModeAvailability
 import org.evensteven.phone.service.mlKitModeAvailability
 import org.evensteven.phone.service.CaptionCapability
 import org.evensteven.phone.service.CaptionModelPack
+import org.evensteven.phone.service.captionCapabilityFacts
 import org.evensteven.phone.service.captionmodel.CaptionModelPacks
 import org.evensteven.phone.service.captionmodel.CaptionModelProvisioner
 import org.evensteven.phone.service.nemotron.NemotronModelFiles
@@ -235,6 +236,8 @@ internal fun AppearanceSettingsSection(
     captionsEngine: CaptionsEngine = CaptionsEngine.AUTO,
     onSetCaptionsEnabled: (Boolean) -> Unit = {},
     captionSpeed: CaptionSpeed = CaptionSpeed.UNKNOWN,
+    /** Stored Nemotron verdict gate (#834, Task A): true only for a Nemotron-keyed record. */
+    captionOneSideTooSlow: Boolean = false,
     slowPhoneCaptions: SlowPhoneCaptions = SlowPhoneCaptions.ASK,
     pendingNearAudio: Int = 0,
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
@@ -261,8 +264,13 @@ internal fun AppearanceSettingsSection(
     var nemotronRuntimePresent by remember { mutableStateOf<Boolean?>(null) }
     // The one pack settings may offer to download (#834): the capability choice.
     val chosenPack = CaptionCapability.choose(
-        nemotronEngineBundled = nemotronEngineBundled(),
-        moonshineEngineBundled = moonshineFlag.moonshineEngineBundled(),
+        captionCapabilityFacts(
+            context = context,
+            nemotronEngineBundled = nemotronEngineBundled(),
+            moonshineEngineBundled = moonshineFlag.moonshineEngineBundled(),
+            storedSpeed = captionSpeed,
+            nemotronTooSlowForOneSide = captionOneSideTooSlow,
+        ),
     )
     var showCaptionsConsent by remember { mutableStateOf(false) }
     var downloadFromPicker by remember { mutableStateOf(false) }
@@ -282,11 +290,17 @@ internal fun AppearanceSettingsSection(
         }
     }
     val engineFacts =
-        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent, moonshineFlag)
+        captionsEngineFacts(
+            engineFree,
+            mlkitEngine,
+            mlkitRuntime,
+            moonshineRuntimePresent,
+            moonshineFlag,
+            nemotronRuntimePresent,
+        )
     // Captions cannot run yet and the chosen pack only misses its model. The
-    // Moonshine branch is the existing engine-facts check; Nemotron has no
-    // CaptionsEngine entry yet (Task A), so the AUTO/MOONSHINE selections are
-    // the ones that may need its pack.
+    // Moonshine branch is the existing engine-facts check; for Nemotron the
+    // AUTO, MOONSHINE and NEMOTRON selections are the ones that may need its pack.
     val captionsNeedDownload = when (chosenPack) {
         CaptionModelPack.MOONSHINE -> (when (captionsEngine) {
             CaptionsEngine.AUTO ->
@@ -295,7 +309,9 @@ internal fun AppearanceSettingsSection(
         } && CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, engineFacts) ==
             CaptionsEngineVerdict.NeedsProvisioning)
         CaptionModelPack.NEMOTRON ->
-            (captionsEngine == CaptionsEngine.AUTO || captionsEngine == CaptionsEngine.MOONSHINE) &&
+            (captionsEngine == CaptionsEngine.AUTO ||
+                captionsEngine == CaptionsEngine.MOONSHINE ||
+                captionsEngine == CaptionsEngine.NEMOTRON) &&
                 nemotronRuntimePresent != true
         CaptionModelPack.NONE -> false
     }
@@ -925,6 +941,7 @@ private fun CaptionsEnginePickerDialog(
 private fun captionsEngineLabel(engine: CaptionsEngine): String = when (engine) {
     CaptionsEngine.AUTO -> stringResource(R.string.captions_engine_auto)
     CaptionsEngine.MOONSHINE -> stringResource(R.string.captions_engine_moonshine)
+    CaptionsEngine.NEMOTRON -> stringResource(R.string.captions_engine_nemotron)
     CaptionsEngine.MLKIT_BASIC -> stringResource(R.string.captions_engine_mlkit_basic)
     CaptionsEngine.MLKIT_ADVANCED -> stringResource(R.string.captions_engine_mlkit_advanced)
 }
@@ -932,6 +949,7 @@ private fun captionsEngineLabel(engine: CaptionsEngine): String = when (engine) 
 private fun captionsEngineRowTag(engine: CaptionsEngine): String = when (engine) {
     CaptionsEngine.AUTO -> "settings_captions_row_auto"
     CaptionsEngine.MOONSHINE -> "settings_captions_row_moonshine"
+    CaptionsEngine.NEMOTRON -> "settings_captions_row_nemotron"
     CaptionsEngine.MLKIT_BASIC -> "settings_captions_row_mlkit_basic"
     CaptionsEngine.MLKIT_ADVANCED -> "settings_captions_row_mlkit_advanced"
 }
@@ -939,6 +957,7 @@ private fun captionsEngineRowTag(engine: CaptionsEngine): String = when (engine)
 private fun captionsEngineRadioTag(engine: CaptionsEngine): String = when (engine) {
     CaptionsEngine.AUTO -> "settings_captions_radio_auto"
     CaptionsEngine.MOONSHINE -> "settings_captions_radio_moonshine"
+    CaptionsEngine.NEMOTRON -> "settings_captions_radio_nemotron"
     CaptionsEngine.MLKIT_BASIC -> "settings_captions_radio_mlkit_basic"
     CaptionsEngine.MLKIT_ADVANCED -> "settings_captions_radio_mlkit_advanced"
 }
@@ -1008,14 +1027,17 @@ private fun captionsEngineFacts(
     mlkitRuntime: MlKitModeAvailability?,
     moonshineRuntimePresent: Boolean?,
     moonshineFlag: MoonshineBundledFlag,
+    nemotronRuntimePresent: Boolean? = null,
 ): CaptionsEngineFacts {
     val legacy = CaptionsEngineAvailability.facts(
         engineFree = engineFree,
         moonshineBundled = moonshineFlag.moonshineEngineBundled(),
         mlkitBundled = mlkitEngine,
+        nemotronBundled = nemotronEngineBundled(),
     )
     return legacy.copy(
         moonshineModelPresent = moonshineRuntimePresent ?: legacy.moonshineModelPresent,
+        nemotronModelPresent = nemotronRuntimePresent ?: legacy.nemotronModelPresent,
         mlkitAdvancedStatus = mlkitRuntime?.advanced ?: legacy.mlkitAdvancedStatus,
         mlkitBasicStatus = mlkitRuntime?.basic ?: legacy.mlkitBasicStatus,
     )

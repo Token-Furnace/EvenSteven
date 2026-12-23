@@ -27,7 +27,7 @@ private class MoonshineWriteUpEngine(private val context: Context) : NearWriteUp
             ?: return if (cancelled()) WriteUpResult.Cancelled else WriteUpResult.Failed("model not loaded")
         native.decoderStarted()
         return try {
-            MoonshineWriteUp(NativeMoonshineDecoder(native, PcmTapDirection.NEAR)).transcribe(audio, cancelled)
+            MoonshineWriteUp(NativeMoonshineDecoder({ native }, PcmTapDirection.NEAR)).transcribe(audio, cancelled)
         } finally {
             native.requestClose()
             native.decoderExited()
@@ -61,7 +61,7 @@ private class MoonshineCaptionSpeedCheck(private val context: Context) : Caption
         try {
             return MoonshineSpeedCheck(
                 speech = speech,
-                decoders = { direction -> NativeMoonshineDecoder(native, direction) },
+                decoders = { direction -> NativeMoonshineDecoder({ native }, direction) },
                 nowMs = SystemClock::elapsedRealtime,
                 tooHot = heat::hot,
                 onSideDone = native::decoderExited,

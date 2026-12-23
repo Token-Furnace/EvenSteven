@@ -11,6 +11,14 @@ interface CaptionSpeedCheck {
     val cacheKey: String?
 
     /**
+     * Set during [run]: even one side alone was too slow (#834, Nemotron
+     * only). [CaptionSpeeds] stores it beside a non-UNKNOWN result; the
+     * default false keeps Moonshine's check unchanged.
+     */
+    val oneSideTooSlow: Boolean
+        get() = false
+
+    /**
      * Blocks for a bounded time; never call it on the main thread. [cancelled]
      * is asked all the time, also from other threads: return true as soon as a
      * call starts and this returns [CaptionSpeed.UNKNOWN] at once. UNKNOWN also

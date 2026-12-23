@@ -22,6 +22,11 @@ import org.evensteven.phone.sip.TranscriptionBackendId
  * sides, one loaded model with one stream per side. Queue, silence gate,
  * keep-up pause, gaps and load measurement are Moonshine's
  * [MoonshineBackendCore]. Audio stays in memory; the log carries only numbers.
+ *
+ * The model itself is the process-wide [NemotronEngineHolder] lease (#834,
+ * Task A): a second ringing call shares the loaded encoder instead of
+ * loading its own copy, and the recognizer is freed when the last call
+ * using it ends.
  */
 class NemotronTranscriber(context: Context, sink: CaptionSink) : Transcriber {
 
@@ -29,11 +34,32 @@ class NemotronTranscriber(context: Context, sink: CaptionSink) : Transcriber {
     override val capabilities = setOf(TranscriberCapability.PUSH)
 
     private val files = NemotronModelFiles(context.applicationContext.filesDir)
-    private val engine = NemotronEngine(files) { Log.i(TAG, it) }
+
+    /** Leased on first prepare/start, released by [stop]; null until then. */
+    @Volatile
+    private var lease: NemotronEngineHolder.Lease? = null
+
+    /**
+     * The engine this call leased, remembered after [stop] releases the
+     * lease: a hung decode thread then sees the closed engine instead of
+     * silently leasing a fresh one nobody would release.
+     */
+    @Volatile
+    private var acquiredEngine: NemotronEngine? = null
+
+    @Synchronized
+    private fun engine(): NemotronEngine {
+        acquiredEngine?.let { return it }
+        val leased = NemotronEngineHolder.acquire(files) { Log.i(TAG, it) }
+        lease = leased
+        acquiredEngine = leased.engine
+        return leased.engine
+    }
+
     private val config = NemotronTuning.config()
     private val core = MoonshineBackendCore(
         sink = sink,
-        decoderFactory = { NemotronDecoder(engine::loadSettled, engine::openStream) },
+        decoderFactory = { NemotronDecoder({ engine().loadSettled() }, { engine().openStream() }) },
         config = config,
         nowMs = SystemClock::elapsedRealtime,
     )
@@ -61,15 +87,18 @@ class NemotronTranscriber(context: Context, sink: CaptionSink) : Transcriber {
     /** Loads the model while the call rings; runs on a background thread. */
     override fun prepare(): BackendAvailability {
         val verdict = isAvailable()
+        // No model, no lease: a missing Nemotron model is never started.
         if (!verdict.available) return verdict
-        engine.startLoad()
-        return if (engine.awaitLoaded()) verdict else BackendAvailability(id, false, "model load failed")
+        val leased = engine()
+        leased.startLoad()
+        return if (leased.awaitLoaded()) verdict else BackendAvailability(id, false, "model load failed")
     }
 
     override fun start() {
         if (!started.compareAndSet(false, true)) return
-        engine.startLoad()
-        engine.decodingStarted()
+        val leased = engine()
+        leased.startLoad()
+        leased.decodingStarted()
         core.start()
         lastLogAtMs = SystemClock.elapsedRealtime()
         thread = Thread({
@@ -77,7 +106,7 @@ class NemotronTranscriber(context: Context, sink: CaptionSink) : Transcriber {
                 loop.run()
             } finally {
                 logLoad("end")
-                engine.decodingEnded()
+                leased.decodingEnded()
             }
         }, "nemotron-decode").apply { isDaemon = true; start() }
     }
@@ -87,11 +116,16 @@ class NemotronTranscriber(context: Context, sink: CaptionSink) : Transcriber {
     /** Bounded: a pass that hangs never holds up the end of the call. */
     override fun stop() {
         core.requestStop()
-        engine.requestClose()
-        val running = thread ?: return
+        val running = thread
         thread = null
-        runCatching { running.join(config.stopDrainBoundMs + STOP_JOIN_SLACK_MS) }
-        if (running.isAlive) loop.unfinished().forEach { core.leg(it).markAbandoned() }
+        if (running != null) {
+            runCatching { running.join(config.stopDrainBoundMs + STOP_JOIN_SLACK_MS) }
+            if (running.isAlive) loop.unfinished().forEach { core.leg(it).markAbandoned() }
+        }
+        // Last lease out frees the shared recognizer (after its decode
+        // threads left; a hung thread delays the free inside the engine).
+        lease?.close()
+        lease = null
     }
 
     override fun rtfSnapshot(): RtfSnapshot? =

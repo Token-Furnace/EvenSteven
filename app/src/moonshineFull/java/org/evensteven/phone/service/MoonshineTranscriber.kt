@@ -19,13 +19,16 @@ import org.evensteven.phone.sip.TranscriptionBackendId
 /**
  * The Moonshine Medium Streaming PUSH backend (#834, DESIGN-B 5-7).
  *
- * One instance per call owns ONE native Transcriber with two streams (one per
- * leg) and two decoder threads. The model is loaded once by [prepare] (wired
- * to call ringing by the coordinator) or lazily by [start]; decoder threads
- * wait for the load instead of blocking the call thread. [pushPcm] runs on the
- * caption drain thread and only assembles + enqueues; all decoding, gating,
- * keep-up detection, pause/probe and stream resets happen on the decoder
- * threads through [MoonshineBackendCore].
+ * One instance per call owns decoder threads for two streams (one per leg)
+ * on the process-wide [MoonshineEngineHolder] native Transcriber (#834,
+ * Task A), leased on first [prepare]/[start] so a second ringing call
+ * shares the loaded model instead of loading its own copy. The model is
+ * loaded once by [prepare] (wired to call ringing by the coordinator) or
+ * lazily by [start]; decoder threads wait for the load instead of blocking
+ * the call thread. [pushPcm] runs on the caption drain thread and only
+ * assembles + enqueues; all decoding, gating, keep-up detection,
+ * pause/probe and stream resets happen on the decoder threads through
+ * [MoonshineBackendCore].
  */
 class MoonshineTranscriber(
     context: Context,
@@ -40,11 +43,35 @@ class MoonshineTranscriber(
 
     private val appContext: Context = context.applicationContext
     private val modelFiles = MoonshineModelFiles(appContext)
-    private val native =
-        NativeMoonshineEngine(modelFiles.modelDir) { message -> Log.d(TAG, message) }
+
+    /** Leased on first prepare/start, released by [stop]; null until then. */
+    @Volatile
+    private var lease: MoonshineEngineHolder.Lease? = null
+
+    /**
+     * The engine this call leased, remembered after [stop] releases the
+     * lease: a hung decoder thread then reads a closed engine (honest
+     * not-ready) instead of silently leasing a fresh one nobody releases.
+     */
+    @Volatile
+    private var acquiredEngine: NativeMoonshineEngine? = null
+
+    @Synchronized
+    private fun native(): NativeMoonshineEngine {
+        acquiredEngine?.let { return it }
+        val leased = MoonshineEngineHolder.acquire(modelFiles.modelDir) { message ->
+            Log.d(TAG, message)
+        }
+        lease = leased
+        acquiredEngine = leased.engine
+        return leased.engine
+    }
+
     private val core = MoonshineBackendCore(
         sink = sink,
-        decoderFactory = { direction -> NativeMoonshineDecoder(native, direction) },
+        // Provider, not the engine itself: the core builds decoders at
+        // construction, but the lease is only taken on prepare/start.
+        decoderFactory = { direction -> NativeMoonshineDecoder({ native() }, direction) },
         config = config,
         nowMs = nowMs,
     )
@@ -101,7 +128,7 @@ class MoonshineTranscriber(
                     return BackendAvailability(id, false, "model staging failed: ${staged.reason}")
                 is CaptionModelStager.Outcome.Ready -> Unit
             }
-            val (loaded, reason) = native.loadBlocking()
+            val (loaded, reason) = native().loadBlocking()
             return if (loaded) {
                 BackendAvailability(id, true, null)
             } else {
@@ -117,7 +144,7 @@ class MoonshineTranscriber(
         // If prepare() never ran (pipeline created at connect, e.g. an
         // outgoing call), the model is not staged yet. Stage first on the
         // load thread - disk I/O, never the caller - then load.
-        native.startLoadAfter {
+        native().startLoadAfter {
             when (val staged = stageMoonshineModel(modelFiles)) {
                 is CaptionModelStager.Outcome.Failed -> staged.reason
                 is CaptionModelStager.Outcome.Ready -> null
@@ -135,7 +162,8 @@ class MoonshineTranscriber(
     }
 
     private fun decoderLoop(direction: PcmTapDirection) {
-        native.decoderStarted()
+        val leased = native()
+        leased.decoderStarted()
         try {
             while (core.shouldContinue(direction)) {
                 if (!core.step(direction)) {
@@ -149,7 +177,7 @@ class MoonshineTranscriber(
             }
         } finally {
             runCatching { core.finish(direction) }
-            native.decoderExited()
+            leased.decoderExited()
         }
     }
 
@@ -160,11 +188,10 @@ class MoonshineTranscriber(
      */
     override fun stop() {
         if (!started.get()) {
-            native.requestClose()
+            releaseLease()
             return
         }
         core.requestStop()
-        native.requestClose()
         val deadline = nowMs() + config.stopDrainBoundMs + STOP_JOIN_SLACK_MS
         for ((direction, thread) in PcmTapDirection.entries.zip(threads)) {
             val remaining = deadline - nowMs()
@@ -172,6 +199,14 @@ class MoonshineTranscriber(
             if (thread.isAlive) core.leg(direction).markAbandoned()
         }
         threads.clear()
+        // Last lease out closes the shared native transcriber (its decoder
+        // threads have left; a hung one delays the free inside it).
+        releaseLease()
+    }
+
+    private fun releaseLease() {
+        lease?.close()
+        lease = null
     }
 
     override fun pushPcm(chunk: PcmChunk) {
