@@ -900,7 +900,6 @@ Entries: 760
 | `settings_backup_text_restore_done_title` | text/backup_restore_text | R.string.restore_done_title | display only | engine-neutral |
 | `settings_backup_text_restore_newer` | text/backup_restore_text | R.string.restore_newer | display only | engine-neutral |
 | `settings_backup_text_restore_not_backup` | text/backup_restore_text | R.string.restore_not_backup | display only | engine-neutral |
-| `settings_backup_text_restore_replace_body` | text/backup_restore_text | R.string.restore_replace_body | display only | engine-neutral |
 | `settings_backup_text_restore_write_failed` | text/backup_restore_text | R.string.restore_write_failed | display only | engine-neutral |
 | `settings_backup_text_restore_wrong_passphrase` | text/backup_restore_text | R.string.restore_wrong_passphrase | display only | engine-neutral |
 
@@ -1156,6 +1155,7 @@ Entries: 760
 |---|---|---|---|---|
 | `settings_backup_text_restore_clash_body` | text/backup_restore_text | R.string.restore_clash_body | display only | engine-neutral |
 | `settings_backup_text_restore_clash_title` | text/backup_restore_text | R.string.restore_clash_title | display only | engine-neutral |
+| `settings_backup_text_restore_replace_body` | text/backup_restore_text | R.string.restore_replace_body | display only | engine-neutral |
 | `settings_restore_clash_cancel_button` | button/backup_restore_action | R.string.backup_cancel | cancel restore | engine-neutral |
 | `settings_restore_clash_confirm_button` | button/backup_restore_action | R.string.restore_button | confirm the restore: take over the Tailscale sign-in, or replace the lines on this phone | engine-neutral |
 

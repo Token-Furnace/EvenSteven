@@ -6529,7 +6529,7 @@
     },
     {
       "id": "settings_backup_text_restore_replace_body",
-      "parent": "settings_backup_message_dialog",
+      "parent": "settings_restore_confirm_dialog",
       "kind": "text",
       "role": "backup_restore_text",
       "label": {
