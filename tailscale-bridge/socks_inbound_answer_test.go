@@ -241,31 +241,39 @@ func TestAdoptionNeedsBranchAndCallID(t *testing.T) {
 }
 
 // TestAdoptionEntriesAreBounded: OPTIONS on a long registration do not pile up,
-// and a call that is still sending requests stays known.
+// and they never push out a call.
 func TestAdoptionEntriesAreBounded(t *testing.T) {
 	inst := &sipRelayInstance{}
 	sess := newFramedSession(nil, nil)
-	call := func(n int) {
-		via := fmt.Sprintf("SIP/2.0/TLS 203.0.113.9:5061;branch=z9hG4bK-call-%d", n)
-		inst.registerInboundAdoption(sess, []byte(inboundMsg("UPDATE sip:101@relay.invalid SIP/2.0", via, "UPDATE", "")))
-	}
-	call(0)
+	inst.registerInboundAdoption(sess, []byte(inboundMsg("INVITE sip:101@relay.invalid SIP/2.0", pbxVia, "INVITE", "")))
 	for i := 0; i < 2*maxAdoptEntries; i++ {
 		msg := inboundMsg("OPTIONS sip:101@relay.invalid SIP/2.0", fmt.Sprintf("SIP/2.0/TLS 203.0.113.9:5061;branch=z9hG4bK-o-%d", i), "OPTIONS", "")
 		inst.registerInboundAdoption(sess, []byte(strings.Replace(msg, "Call-ID: in-1", fmt.Sprintf("Call-ID: o-%d", i), 1)))
-		if i == maxAdoptEntries/2 {
-			call(1)
-		}
-		if i == maxAdoptEntries+10 && inst.adoptByCallID["in-1"] == nil {
-			t.Fatal("the call was forgotten although it sent a request since")
-		}
 	}
 	if a, b, c := len(inst.adoptByBranch), len(inst.adoptByCallID), len(inst.adoptOrder); a > maxAdoptEntries || b > maxAdoptEntries || c > maxAdoptEntries {
 		t.Fatalf("entries: %d branches, %d Call-IDs, %d in order; limit %d", a, b, c, maxAdoptEntries)
 	}
+	bye := inboundMsg("BYE sip:635@pbx.example SIP/2.0", "SIP/2.0/TCP 127.0.0.1:1;branch=z9hG4bK-own", "BYE", "")
+	if inst.lookupAdoptedSession([]byte(bye)) == nil {
+		t.Fatal("OPTIONS pushed out the call")
+	}
 	inst.unregisterInboundAdoption(sess)
 	if a, b, c := len(inst.adoptByBranch), len(inst.adoptByCallID), len(inst.adoptOrder); a+b+c != 0 {
 		t.Fatalf("left after the session ended: %d, %d, %d", a, b, c)
+	}
+}
+
+// TestEndedSessionLeavesTheOtherAdoptable: the server sent one request again on a
+// second connection, and that connection ended.
+func TestEndedSessionLeavesTheOtherAdoptable(t *testing.T) {
+	inst := &sipRelayInstance{}
+	first, second := newFramedSession(nil, nil), newFramedSession(nil, nil)
+	invite := []byte(inboundMsg("INVITE sip:101@relay.invalid SIP/2.0", pbxVia, "INVITE", ""))
+	inst.registerInboundAdoption(first, invite)
+	inst.registerInboundAdoption(second, invite)
+	inst.unregisterInboundAdoption(second)
+	if got := inst.lookupAdoptedSession([]byte(inboundMsg("SIP/2.0 180 Ringing", engineVia, "INVITE", ""))); got != adoptableSession(first) {
+		t.Fatalf("adopted by %v, want the first session", got)
 	}
 }
 
@@ -305,10 +313,12 @@ func TestStoppingRelayEndsSilentConnection(t *testing.T) {
 // TestOnlyTopViaLosesReceived: the Vias below the top one belong to earlier hops
 // and go back unchanged (RFC 3261 section 8.2.6.2).
 func TestOnlyTopViaLosesReceived(t *testing.T) {
-	below := "Via: SIP/2.0/UDP 192.0.2.7:5060;received=127.0.0.1;rport=5061;branch=z9hG4bK-below"
-	got := rewriteSocksTurnOutboundHeaders("SIP/2.0 180 Ringing\r\nVia: "+engineVia+"\r\n"+below,
-		"127.0.0.1:40000", "127.0.0.1:5060", "198.51.100.10:5061")
-	if !strings.Contains(got, "\r\n"+below) || strings.Contains(strings.Replace(got, below, "", 1), "received=") {
-		t.Fatalf("got:\n%s", got)
+	below := "SIP/2.0/TCP 192.0.2.7:5060;received=127.0.0.1;rport=5061;branch=z9hG4bK-below"
+	for name, sep := range map[string]string{"own line": "\r\nVia: ", "same line": ", "} {
+		got := rewriteSocksTurnOutboundHeaders("SIP/2.0 180 Ringing\r\nVia: "+engineVia+sep+below,
+			"127.0.0.1:40000", "127.0.0.1:5060", "198.51.100.10:5061")
+		if !strings.HasSuffix(got, sep+below) || strings.Contains(strings.Replace(got, below, "", 1), "received=") {
+			t.Errorf("%s:\n%s", name, got)
+		}
 	}
 }

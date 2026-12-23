@@ -1035,13 +1035,13 @@ func (s *sipRelayInstance) redactedLogKey() string { return redactSocksUsername(
 const maxTrackedRouteDialogs = 64
 
 // maxAdoptEntries bounds the requests remembered for adoption. A registration
-// lives for days and the server sends OPTIONS all the time. It is much higher
-// than maxTrackedRouteDialogs, so that a long call outlives the OPTIONS sent
-// during it: at one a minute this is 17 hours.
+// lives for days and the server sends OPTIONS all the time. INVITEs go last,
+// so that OPTIONS never push out a call that is still up.
 const maxAdoptEntries = 1024
 
 type adoptEntry struct {
 	branch, callID string
+	invite         bool
 	sess           adoptableSession
 }
 
@@ -1376,45 +1376,45 @@ func (s *sipRelayInstance) registerInboundAdoption(sess adoptableSession, raw []
 	if meta.callID != "" {
 		s.adoptByCallID[meta.callID] = sess
 	}
-	s.adoptOrder = append(s.adoptOrder, adoptEntry{branch, meta.callID, sess})
+	s.adoptOrder = append(s.adoptOrder, adoptEntry{branch, meta.callID, meta.method == "INVITE", sess})
 	if len(s.adoptOrder) <= maxAdoptEntries {
 		return
 	}
-	old := s.adoptOrder[0]
-	s.adoptOrder = s.adoptOrder[1:]
-	branchUsed, callUsed := false, false
-	for _, e := range s.adoptOrder {
-		branchUsed = branchUsed || e.branch == old.branch
-		callUsed = callUsed || e.callID == old.callID
+	oldest := 0
+	for i, e := range s.adoptOrder {
+		if !e.invite {
+			oldest = i
+			break
+		}
 	}
-	if !branchUsed {
-		delete(s.adoptByBranch, old.branch)
+	s.keepAdoptEntriesLocked(func(i int, _ adoptEntry) bool { return i != oldest })
+}
+
+// keepAdoptEntriesLocked drops the other entries and rebuilds both maps from
+// what is left; the latest entry of an identifier wins. Caller holds adoptMu.
+func (s *sipRelayInstance) keepAdoptEntriesLocked(keep func(int, adoptEntry) bool) {
+	var kept []adoptEntry
+	s.adoptByBranch = make(map[string]adoptableSession)
+	s.adoptByCallID = make(map[string]adoptableSession)
+	for i, e := range s.adoptOrder {
+		if !keep(i, e) {
+			continue
+		}
+		kept = append(kept, e)
+		if e.branch != "" {
+			s.adoptByBranch[e.branch] = e.sess
+		}
+		if e.callID != "" {
+			s.adoptByCallID[e.callID] = e.sess
+		}
 	}
-	if !callUsed {
-		delete(s.adoptByCallID, old.callID)
-	}
+	s.adoptOrder = kept
 }
 
 func (s *sipRelayInstance) unregisterInboundAdoption(sess adoptableSession) {
 	s.adoptMu.Lock()
 	defer s.adoptMu.Unlock()
-	for branch, cur := range s.adoptByBranch {
-		if cur == sess {
-			delete(s.adoptByBranch, branch)
-		}
-	}
-	for callID, cur := range s.adoptByCallID {
-		if cur == sess {
-			delete(s.adoptByCallID, callID)
-		}
-	}
-	var kept []adoptEntry
-	for _, e := range s.adoptOrder {
-		if e.sess != sess {
-			kept = append(kept, e)
-		}
-	}
-	s.adoptOrder = kept
+	s.keepAdoptEntriesLocked(func(_ int, e adoptEntry) bool { return e.sess != sess })
 }
 
 // inDialogAdoptMethods are the methods an engine may send for an

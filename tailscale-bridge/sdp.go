@@ -384,16 +384,11 @@ var (
 // ordering". Rewriting received to host:port would also break the grammar,
 // section 25.1: via-received = "received" EQUAL (IPv4address / IPv6address).
 func undoLoopbackReceived(via string) string {
-	top, others, more := strings.Cut(via, ",") // only the top Via is this hop
-	if !loopbackReceivedParam.MatchString(top) {
+	if !loopbackReceivedParam.MatchString(via) {
 		return via
 	}
-	top = loopbackReceivedParam.ReplaceAllString(top, "")
-	top = filledRportParam.ReplaceAllString(top, ";rport")
-	if more {
-		return top + "," + others
-	}
-	return top
+	via = loopbackReceivedParam.ReplaceAllString(via, "")
+	return filledRportParam.ReplaceAllString(via, ";rport")
 }
 
 // rewriteSocksTurnOutboundHeaders rewrites ONLY Via and Contact headers for SOCKS+TURN
@@ -419,22 +414,18 @@ func rewriteSocksTurnOutboundHeaders(headers, localClientAddr, localProxyAddr, h
 				continue // belongs to an earlier hop, such as a proxy beside the PBX
 			}
 			colon := strings.IndexByte(line, ':')
-			prefix, val := line[:colon+1], line[colon+1:]
+			prefix, val, others := line[:colon+1], line[colon+1:], ""
+			if comma := strings.IndexByte(val, ','); comma >= 0 {
+				val, others = val[:comma], val[comma:] // others: earlier hops too
+			}
 			val = undoLoopbackReceived(val)
 			val = replaceLoopbackHostPort(val, localClientAddr, localProxyAddr, headerAddr)
 			val = replaceCaseInsensitiveOnce(val, "SIP/2.0/TCP", "SIP/2.0/TLS")
-			if !topViaDone {
-				topViaDone = true
-				if !strings.Contains(strings.ToLower(val), ";rport") {
-					// Insert ;rport before any comma-separated secondary Via.
-					if comma := strings.IndexByte(val, ','); comma >= 0 {
-						val = val[:comma] + ";rport" + val[comma:]
-					} else {
-						val += ";rport"
-					}
-				}
+			topViaDone = true
+			if !strings.Contains(strings.ToLower(val), ";rport") {
+				val += ";rport"
 			}
-			lines[i] = prefix + val
+			lines[i] = prefix + val + others
 		case strings.HasPrefix(lower, "contact:") || strings.HasPrefix(lower, "m:"):
 			colon := strings.IndexByte(line, ':')
 			prefix, val := line[:colon+1], line[colon+1:]
