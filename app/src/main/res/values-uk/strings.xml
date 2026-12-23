@@ -427,6 +427,10 @@
     <string name="privacy_policy">Політика конфіденційності</string>
     <string name="privacy_unavailable">Жоден браузер не зміг відкрити політику конфіденційності.</string>
     <string name="sip_account_store_unreadable">Не вдалося прочитати збережені лінії, тому зміни не було збережено, а наявні лінії залишилися без змін.</string>
+    <string name="lines_store_closed">Не вдається відкрити ваші лінії SIP. Вони все ще на цьому телефоні. Зміни не зберігаються.</string>
+    <string name="lines_store_restart_hint">Якщо повторна спроба не допомагає, перезапустіть телефон і спробуйте ще раз.</string>
+    <string name="lines_store_start_fresh">Почати заново, зберегти старі дані</string>
+    <string name="lines_store_fresh_warning">Застосунок почне зовсім без ліній, навіть без тих, що були до оновлення. Їхні дані залишаться на цьому телефоні, але ніхто не зможе їх прочитати, якщо їхній ключ справді втрачено. Ви можете ввести лінії знову або відновити їх, якщо маєте резервну копію.</string>
     <string name="history_outgoing">Вихідний виклик</string>
     <string name="history_missed">Пропущений виклик</string>
     <string name="history_declined">Відхилено</string>

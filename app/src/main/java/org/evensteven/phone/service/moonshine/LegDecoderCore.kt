@@ -2,6 +2,7 @@ package org.evensteven.phone.service.moonshine
 
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
+import org.evensteven.phone.sip.LegRtfSnapshot
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmTapDirection
 
@@ -151,6 +152,9 @@ class LegDecoderCore(
 
     /** Leg input queue occupancy for the debug surface / detector. */
     fun queueOccupancy(): Double = queue.occupancy()
+
+    /** Call-to-date RTF of this leg (see [RtfAccumulator]); null before any pass. */
+    fun rtfSnapshot(): LegRtfSnapshot? = detector.rtfSnapshot()
 
     fun queueSize(): Int = queue.size()
 

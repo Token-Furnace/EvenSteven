@@ -409,6 +409,10 @@
     <string name="privacy_policy">プライバシーポリシー</string>
     <string name="privacy_unavailable">ブラウザがプライバシーポリシーを開けませんでした。</string>
     <string name="sip_account_store_unreadable">保存済みの回線を読み取れなかったため、変更は保存されず、既存の回線は変更されていません。</string>
+    <string name="lines_store_closed">SIP回線を開けません。回線はまだこのスマートフォンにあります。変更は保存されません。</string>
+    <string name="lines_store_restart_hint">再試行しても直らない場合は、スマートフォンを再起動してからもう一度お試しください。</string>
+    <string name="lines_store_start_fresh">古いデータを残して新しく始める</string>
+    <string name="lines_store_fresh_warning">アプリは回線がまったくない状態で始まります。アップデート前の回線も戻りません。そのデータはこのスマートフォンに残りますが、鍵が本当に失われている場合は誰も読めません。回線を入力し直すか、バックアップがあれば復元できます。</string>
     <string name="history_outgoing">発信</string>
     <string name="history_missed">不在着信</string>
     <string name="history_declined">拒否</string>
