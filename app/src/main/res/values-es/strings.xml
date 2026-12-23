@@ -534,6 +534,7 @@
     <string name="messages_mms_add_picture">Añadir imagen</string>
     <string name="messages_mms_tap_to_retry">Toca para reintentar la descarga</string>
     <string name="messages_mms_picture_not_sent">No se pudo enviar la imagen</string>
+    <string name="messages_mms_group_reply_sender_only">Mensaje de grupo, pero no se conoce tu propio número. La respuesta llega solo al remitente.</string>
     <string name="messages_mms_picture_unavailable">Imagen no disponible</string>
     <string name="messages_mms_picture_message">Mensaje con imagen</string>
     <string name="messages_mms_picture_not_downloaded">Imagen no descargada</string>

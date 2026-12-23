@@ -22,6 +22,7 @@ import org.evensteven.remotecontrol.RemoteControlActionPlan
 import org.evensteven.remotecontrol.RemoteControlActionRequest
 import org.evensteven.remotecontrol.RemoteControlAuditOutcome
 import org.evensteven.remotecontrol.RemoteControlActionKind
+import org.evensteven.remotecontrol.SeenNode
 import org.evensteven.remotecontrol.SeenScreenSnapshot
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -72,7 +73,9 @@ sealed class RemoteControlExecution {
     }
 
     /** Capture/dispatch unavailable; [reason] is a wire-safe category, [detail] carries
-     * only the failing class simple name (never stack/message content). */
+     * only the failing class simple name (never stack/message content).
+     * Note `seen` still succeeds meta-only with no host/root — see
+     * [RemoteControlRegistry.captureSeen]. */
     data class Unavailable(val reason: UnavailableReason, val detail: String? = null) : RemoteControlExecution()
 }
 
@@ -126,6 +129,15 @@ object RemoteControlRegistry {
     // re-exposes the host below instead of dropping to none.
     private val hostStack = ArrayDeque<RemoteControlHost>()
 
+    // Placeholder root for meta-only snapshots (rootAvailable=false): no
+    // window was captured, but call/accounts/lines meta is still valid.
+    private val rootUnavailableNode = SeenNode(
+        nodeId = "root-unavailable",
+        testTag = null,
+        role = null,
+        children = emptyList(),
+    )
+
     fun interface Registration {
         fun close()
     }
@@ -152,17 +164,45 @@ object RemoteControlRegistry {
 
     // ---- main-thread entry points ----
 
+    /**
+     * Capture a `seen` snapshot, meta-only when no window is available:
+     * - host + semantics root: window-captured (`rootAvailable=true`);
+     * - host but root null (reflective-owner failure / pre-composition):
+     *   placeholder root + `rootAvailable=false`, host meta retained;
+     * - no host but the app process is alive ([EvenStevenApp.instance]
+     *   initialized): `activityName="none"`, no tab/dialogs, placeholder
+     *   root + `rootAvailable=false` — bg tests can still read
+     *   lines/call/accounts with no window.
+     * Returns null only when the app instance is uninitialized (today's
+     * Unavailable path); [captureSeenOnMain] timeout semantics unchanged.
+     */
     fun captureSeen(): SeenScreenSnapshot? {
-        val current = currentHost() ?: return null
-        val hostRoot = current.semanticsRoot()?.toSeenNode() ?: return null
-        // Overlays come first so that tag lookup meets the topmost window first,
-        // the same order as the dispatch below. The harvest is per-window resilient
-        // like [semanticsRootOf] below: one throwing window inspector read degrades
-        // to the base host's own window instead of failing the whole capture.
-        val overlays =
-            runCatching { current.overlayWindows().map { it.root.toSeenNode(it.ref) } }
-                .getOrDefault(emptyList())
-        val root = hostRoot.copy(children = overlays + hostRoot.children)
+        val current = currentHost()
+        val hostRoot = current?.semanticsRoot()?.toSeenNode()
+        val root = if (current == null || hostRoot == null) {
+            rootUnavailableNode
+        } else {
+            // Overlays come first so that tag lookup meets the topmost window first,
+            // the same order as the dispatch below. The harvest is per-window resilient
+            // like [semanticsRootOf] below: one throwing window inspector read degrades
+            // to the base host's own window instead of failing the whole capture.
+            val overlays =
+                runCatching { current.overlayWindows().map { it.root.toSeenNode(it.ref) } }
+                    .getOrDefault(emptyList())
+            hostRoot.copy(children = overlays + hostRoot.children)
+        }
+        return metaSnapshot(
+            hostOrNull = current,
+            root = root,
+            rootAvailable = hostRoot != null,
+        )
+    }
+
+    private fun metaSnapshot(
+        hostOrNull: RemoteControlHost?,
+        root: SeenNode,
+        rootAvailable: Boolean,
+    ): SeenScreenSnapshot? {
         val app = try {
             EvenStevenApp.instance
         } catch (e: UninitializedPropertyAccessException) {
@@ -171,8 +211,8 @@ object RemoteControlRegistry {
         val settings = app.settingsRepository.current
         return SeenScreenSnapshot(
             capturedAtMs = System.currentTimeMillis(),
-            activityName = current.activityName,
-            activeTab = runCatching { current.activeTab() }.getOrNull(),
+            activityName = hostOrNull?.activityName ?: "none",
+            activeTab = hostOrNull?.let { host -> runCatching { host.activeTab() }.getOrNull() },
             // Aggregate across visible hosts: a base host under a screen
             // host (e.g. InCallActivity consent under PixelInCallScreen)
             // must still report its dialogs (#505 defect 2).
@@ -197,6 +237,7 @@ object RemoteControlRegistry {
                     app.embeddedTailscaleManager.status.value.state.name,
             ),
             sipEngineChoice = settings.sipEngineChoiceRaw,
+            rootAvailable = rootAvailable,
         )
     }
 
