@@ -77,6 +77,13 @@ object CarrierSmsHistoryMapper {
     fun addressesOf(address: String): List<String> =
         address.split(';', ',').map(String::trim).filter(String::isNotEmpty)
 
+    /** Most people one group picture message (MMS) may carry (#1106). */
+    const val MAX_GROUP_MMS_RECIPIENTS = 10
+
+    /** The people one typed or stored address names, each once (canonical identity). */
+    fun distinctRecipients(address: String): List<String> =
+        addressesOf(address).distinctBy(::canonicalAddress)
+
     /** Identity of one person: digits, or the text itself for e-mail and name senders. */
     fun canonicalAddress(address: String): String =
         if ('@' in address) address.trim().lowercase() else canonicalAddressDigits(address).ifEmpty { address.trim().lowercase() }

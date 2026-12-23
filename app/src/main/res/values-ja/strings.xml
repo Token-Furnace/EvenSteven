@@ -656,6 +656,9 @@
     <string name="reconnect_all_button">すべて再接続</string>
     <string name="messages_mms_download_failed">写真のダウンロードに失敗しました</string>
     <string name="messages_mms_add_picture">写真を追加</string>
+    <string name="messages_mms_picture_attached">画像を添付しました</string>
+    <string name="messages_mms_remove_picture">画像を削除</string>
+    <string name="messages_new_picture_too_many_recipients">写真は最大10人に送信できます</string>
     <string name="messages_mms_tap_to_retry">タップして再ダウンロード</string>
     <string name="messages_mms_picture_not_sent">写真を送信できませんでした</string>
     <string name="messages_mms_group_reply_sender_only">グループメッセージですが、自分の番号が不明です。返信は送信者だけに届きます。</string>
