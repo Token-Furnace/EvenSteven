@@ -14,6 +14,11 @@ package org.evensteven.phone.sip
  * queues. It is bypassed from just before the change until [HOLD_MS] after the
  * last one. In that time the far end may hear some echo on speaker.
  *
+ * The player rebuild after a switch to Bluetooth (schedulePlayerRebuild in
+ * LinphoneEngine) replaces the canceller, and the new one is not bypassed.
+ * It starts with an empty queue: until the first microphone frame it discards
+ * the far end's sound (`aec.c`, `echostarted`).
+ *
  * Phones whose built-in echo canceller Linphone uses have no such filter in
  * the call; there this has no effect. Call from one thread only.
  */

@@ -224,4 +224,29 @@ object BluetoothAudioRoutePolicy {
         appliedIsBluetooth: Boolean,
         commDeviceIsBluetooth: Boolean
     ): Boolean = mayRetry && !appliedIsBluetooth && commDeviceIsBluetooth
+
+    /**
+     * #831: wait before the player rebuild. S20 log: after a restart storm the
+     * last blocked audio track was freed 1.25 s after Bluetooth was confirmed;
+     * opening a stream before that fails again.
+     */
+    const val PLAYER_REBUILD_DELAY_MS = 1_500L
+
+    /** #831: extra waits while the communication device is not Bluetooth yet. */
+    const val PLAYER_REBUILD_MAX_WAITS = 2
+
+    /** #831: how long the SDK's route changes stay off, so its deferred restart runs inside. */
+    const val PLAYER_REBUILD_WINDOW_MS = 1_000L
+
+    /**
+     * #831: whether a route apply must rebuild the SDK's player: a running call
+     * moved from a known non-Bluetooth output to Bluetooth. Repeated Bluetooth
+     * applies and calls without media yet need none.
+     */
+    fun shouldRebuildPlayerAfterSwitch(
+        previousOutput: AudioDeviceKind?,
+        appliedOutput: AudioDeviceKind,
+        streamsRunning: Boolean
+    ): Boolean = streamsRunning && previousOutput != null &&
+        previousOutput != AudioDeviceKind.BLUETOOTH && appliedOutput == AudioDeviceKind.BLUETOOTH
 }
