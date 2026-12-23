@@ -321,7 +321,7 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         body = """
         ServiceCompat.startForeground(this, 1, notif, FgsTypePolicy.stateMask(FgsTypePolicy.State.ACTIVE_VIDEO, isVideoCall = true, hasCameraPermission = true) ?: 4)
 """
-        rc, out, err = self.one("phoneCall|dataSync|camera", body)
+        rc, out, err = self.one("phoneCall|specialUse|camera", body)
         self.assertEqual(rc, 0, out + err)
         self.assertIn("0 violation(s): 0 error, 0 warning", out)
         self.assertNotIn("fgs-type-unresolved", out)

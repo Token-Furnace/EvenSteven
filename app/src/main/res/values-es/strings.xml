@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video no disponible</string>
     <string name="in_call_camera_failed">Cámara no disponible: tu imagen no se está enviando</string>
     <string name="in_call_video_display_failed">Problema de vídeo: puede que no veas a la otra persona</string>
+    <string name="in_call_video_no_hardware">Solo audio: el hardware de vídeo de este teléfono no está disponible</string>
+    <string name="in_call_video_no_shared_codec">Solo audio: los dos teléfonos no comparten un formato de vídeo utilizable</string>
     <string name="in_call_connection_lost">Conexión perdida</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Permiso de cámara denegado: el vídeo no se inició</string>
@@ -932,4 +934,8 @@
     <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
     <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
     <string name="exit_prompt_not_now">Ahora no</string>
+    <string name="channel_incoming_unavailable">Llamadas entrantes no disponibles</string>
+    <string name="notif_incoming_off_title">No puedes recibir llamadas por internet</string>
+    <string name="notif_incoming_off_start_blocked">Android no permitió que EvenSteven siguiera activo en segundo plano. Abre la aplicación para volver a conectarte.</string>
+    <string name="notif_incoming_off_time_limit">Se alcanzó el límite de tiempo en segundo plano de Android. Abre la aplicación para volver a conectarte.</string>
 </resources>

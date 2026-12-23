@@ -76,6 +76,7 @@ class TestCheckDistributionDex(unittest.TestCase):
         entries = {
             "lib/arm64-v8a/libgojni.so": elf,
             "lib/arm64-v8a/liblinphone.so": elf,
+            "lib/arm64-v8a/libevensteven_codecs.so": elf,
             "lib/armeabi-v7a/libgojni.so": b"",
             "lib/armeabi-v7a/liblinphone.so": b"",
         }
@@ -119,6 +120,12 @@ class TestCheckDistributionDex(unittest.TestCase):
             "fdroid", {"classes.dex": CLEAN_CLASS, "classes2.dex": TSBRIDGE}
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_software_video_override_rejected(self):
+        dex = CLEAN_CLASS + TSBRIDGE + b"debug.evensteven.video.allow_sw"
+        r = self._run("standard", {"classes.dex": dex})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("software video override", r.stderr)
 
 
 if __name__ == "__main__":

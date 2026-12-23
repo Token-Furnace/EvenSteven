@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">視訊不可用</string>
     <string name="in_call_camera_failed">相機無法使用 - 您的畫面未傳送</string>
     <string name="in_call_video_display_failed">視訊顯示問題 - 您可能看不到對方</string>
+    <string name="in_call_video_no_hardware">僅音訊 - 此手機的視訊硬體無法使用</string>
+    <string name="in_call_video_no_shared_codec">僅音訊 - 兩支手機沒有可用的共同視訊格式</string>
     <string name="in_call_connection_lost">連線已中斷</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
@@ -919,4 +921,8 @@
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份簡短的報告有助於修正問題。傳送前您可以先閱讀。</string>
     <string name="exit_prompt_not_now">稍後再說</string>
+    <string name="channel_incoming_unavailable">無法接聽來電</string>
+    <string name="notif_incoming_off_title">你無法接聽網路電話</string>
+    <string name="notif_incoming_off_start_blocked">Android 不允許 EvenSteven 繼續在背景執行。請開啟應用程式以重新連線。</string>
+    <string name="notif_incoming_off_time_limit">已達到 Android 背景執行時間上限。請開啟應用程式以重新連線。</string>
 </resources>
