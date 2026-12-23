@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -169,7 +171,7 @@ private fun CaptionList(ui: CaptionsUiState, maxHeight: Dp) {
         if (ui.lines.isEmpty()) return@LaunchedEffect
         pinned = InCallCaptionsLogic.pinAfterNewFinal(pinned, atBottom)
         if (InCallCaptionsLogic.shouldAutoScroll(pinned)) {
-            listState.animateScrollToItem(ui.lines.lastIndex)
+            listState.scrollToEnd(ui.lines.lastIndex)
         }
     }
     Box {
@@ -189,7 +191,7 @@ private fun CaptionList(ui: CaptionsUiState, maxHeight: Dp) {
             TextButton(
                 onClick = {
                     pinned = true
-                    scope.launch { listState.animateScrollToItem(ui.lines.lastIndex) }
+                    scope.launch { listState.scrollToEnd(ui.lines.lastIndex) }
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -199,6 +201,12 @@ private fun CaptionList(ui: CaptionsUiState, maxHeight: Dp) {
             }
         }
     }
+}
+
+/** Ends at the last word, also when the last line is taller than the list. */
+private suspend fun LazyListState.scrollToEnd(lastIndex: Int) {
+    animateScrollToItem(lastIndex)
+    scrollBy(100_000f)
 }
 
 @Composable
@@ -246,7 +254,7 @@ private fun CaptionLineItem(line: CaptionLine, stale: Boolean) {
  * EvenStevenApp's screen-off receiver).
  */
 @Composable
-private fun rememberKeyguardLocked(): Boolean {
+internal fun rememberKeyguardLocked(): Boolean {
     val context = LocalContext.current
     val keyguard = remember(context) {
         context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager

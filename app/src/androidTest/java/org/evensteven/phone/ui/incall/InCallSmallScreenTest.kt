@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.incall
 
 import android.graphics.Bitmap
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
@@ -9,21 +10,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import org.evensteven.phone.R
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.ConferenceLeg
+import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionKind
@@ -32,6 +43,7 @@ import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.LiveCaptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -46,6 +58,7 @@ class InCallSmallScreenTest {
     private val portrait = DpSize(320.dp, 480.dp)
     private val landscape = DpSize(533.dp, 320.dp)
     private var pressed = ""
+    private var spare = 0
     private val normal = DpSize(411.dp, 700.dp)
     private val sampleTranscript = LiveCaptions(
         callKey = "call-1",
@@ -68,6 +81,8 @@ class InCallSmallScreenTest {
         composeRule.onNodeWithTag("incall_captions_region").assertExists()
         composeRule.onNodeWithTag("incall_captions_list").assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("incall_captions_list").assertIsDisplayed()
+        // The newest words are in view, so nothing covers them (last line taller than the list).
+        composeRule.onNodeWithTag("incall_captions_jump").assertDoesNotExist()
         val text = composeRule.onNodeWithTag("incall_captions_region").getUnclippedBoundsInRoot()
         val hangUp = composeRule.onNodeWithTag("incall_hangup_button").getUnclippedBoundsInRoot()
         assertTrue("transcript $text runs into the controls $hangUp", text.bottom <= hangUp.top)
@@ -76,20 +91,28 @@ class InCallSmallScreenTest {
     }
 
     @Test fun transcriptSmall() = transcriptKeepsControls("transcript_small", portrait)
+    /** #833: a tall window has room for both the transcript and the failure banner (156 dp at this font). */
+    @Test fun transcriptTallReportsSpareHeight() {
+        show(DpSize(411.dp, 1000.dp), CallPhase.ACTIVE, transcript = true)
+        composeRule.runOnIdle { assertTrue("spare $spare px", spare >= 156 * 1.5f) }
+    }
     @Test fun transcriptNormal() = transcriptKeepsControls("transcript_normal", normal)
 
     private fun show(
         size: DpSize,
         phase: CallPhase,
         keypad: Boolean = false,
-        transcript: Boolean = false
+        transcript: Boolean = false,
+        fontScale: Float = 2f,
+        secondary: SecondaryCallInfo? = null,
+        change: (UnifiedCallInfo) -> UnifiedCallInfo = { it }
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1.5f, fontScale = 2f)) {
+            CompositionLocalProvider(LocalDensity provides Density(1.5f, fontScale = fontScale)) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(size.width, size.height).testTag("window")) {
                         PixelInCallScreen(
-                            call = UnifiedCallInfo(
+                            call = change(UnifiedCallInfo(
                                 callId = "call-1",
                                 transportType = CallTransportType.SIP,
                                 lineId = null,
@@ -102,9 +125,9 @@ class InCallSmallScreenTest {
                                 availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
                                 incomingVideoOffer = phase == CallPhase.INCOMING,
                                 zrtpSasToken = "abcd"
-                            ),
+                            )),
                             captions = if (transcript) sampleTranscript else null,
-                            secondary = null,
+                            secondary = secondary,
                             isOled = false,
                             showKeypad = keypad,
                             onToggleKeypad = {},
@@ -120,18 +143,75 @@ class InCallSmallScreenTest {
                             onBindVideoWindows = { _, _ -> },
                             onVerifyZrtp = { _ -> },
                             onLoadSipCallStats = { null },
-                            onSwap = {},
+                            onSwap = { pressed = "swap" },
+                            onEndParticipant = { pressed = "end $it" },
                             onMerge = {},
                             onSelectAudioRoute = { _ -> },
                             dtmfTyped = "",
                             onDtmfDigit = {},
-                            presentationAllowsName = true
+                            presentationAllowsName = true,
+                            onSpareHeight = { spare = it }
                         )
                     }
                 }
             }
         }
     }
+
+    /** Everything above a transcript stays reachable on a landscape phone: scroll, then tap. */
+    @Test fun transcriptLandscapeConferenceCanEndEachParticipant() {
+        show(DpSize(740.dp, 360.dp), CallPhase.ACTIVE, transcript = true, fontScale = 1f) { call ->
+            call.copy(
+                isConference = true,
+                conferenceLegs = listOf("call-1", "call-2", "call-3").map { ConferenceLeg(callId = it) }
+            )
+        }
+        capture("transcript_conference_landscape")
+        val ends = composeRule.onAllNodes(hasText(text(R.string.hangup)) and hasClickAction())
+        ends.assertCountEquals(3)
+        ends[2].performScrollTo().assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals("end call-3", pressed) }
+        composeRule.onNodeWithTag("incall_captions_list").performScrollTo().assertIsDisplayed()
+        assertPressable("incall_hangup_button", "hangup", 60)
+    }
+
+    /** A held second call on a landscape phone: Swap, Hold and Video are reachable. */
+    @Test fun secondCallLandscapeKeepsSwapAndTiles() {
+        show(
+            DpSize(740.dp, 360.dp), CallPhase.ACTIVE, fontScale = 1f,
+            secondary = SecondaryCallInfo(
+                callId = "call-2",
+                transportType = CallTransportType.SIP,
+                remoteName = "Second",
+                remoteNumber = "+15550101",
+                phase = CallPhase.ON_HOLD,
+                lineLabel = "Office"
+            )
+        )
+        capture("second_call_landscape")
+        listOf("incall_hold", "incall_video").forEach {
+            composeRule.onNodeWithTag(it).performScrollTo().assertIsDisplayed()
+        }
+        composeRule.onNodeWithText(text(R.string.swap)).performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals("swap", pressed) }
+        assertPressable("incall_hangup_button", "hangup", 60)
+    }
+
+    /** The picture lies under the call info; a tap there must bring the hidden controls back. */
+    @Test fun tapOnVideoBringsControlsBack() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeFalse(context.getSystemService(AccessibilityManager::class.java).isEnabled)
+        show(normal, CallPhase.ACTIVE, fontScale = 1f) {
+            it.copy(localVideoEnabled = true, remoteVideoEnabled = true)
+        }
+        composeRule.mainClock.advanceTimeBy(10_000)
+        composeRule.onNodeWithTag("incall_controls_hidden").assertExists()
+        composeRule.onNodeWithTag("window").performTouchInput { click(center) }
+        composeRule.onNodeWithTag("incall_controls_hidden").assertDoesNotExist()
+        composeRule.onNodeWithTag("incall_audio_route").assertIsDisplayed()
+    }
+
+    private fun text(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
 
     private fun assertPressable(tag: String, expected: String, minHeightDp: Int) {
         val window = composeRule.onNodeWithTag("window").getUnclippedBoundsInRoot()
@@ -173,7 +253,13 @@ class InCallSmallScreenTest {
     @Test fun activeSmallLandscape() = hangUpStays("active_landscape", landscape, CallPhase.ACTIVE)
     @Test fun heldSmallPortrait() = hangUpStays("held_portrait", portrait, CallPhase.ON_HOLD)
     @Test fun heldSmallLandscape() = hangUpStays("held_landscape", landscape, CallPhase.ON_HOLD)
-    @Test fun keypadSmallPortrait() = hangUpStays("keypad_portrait", portrait, CallPhase.ACTIVE, keypad = true)
+    @Test fun keypadSmallPortrait() {
+        hangUpStays("keypad_portrait", portrait, CallPhase.ACTIVE, keypad = true)
+        composeRule.onNodeWithTag("incall_dtmf_key_hash").performScrollTo().assertIsDisplayed()
+        val key = composeRule.onNodeWithTag("incall_dtmf_key_hash").fetchSemanticsNode()
+        val shown = key.boundsInRoot.height / key.size.height
+        assertTrue("only $shown of the # key fits above the controls", shown > 0.9f)
+    }
     @Test fun keypadSmallLandscape() = hangUpStays("keypad_landscape", landscape, CallPhase.ACTIVE, keypad = true)
     @Test fun connectingSmallPortrait() = hangUpStays("connecting_portrait", portrait, CallPhase.CONNECTING)
     @Test fun ringingSmallPortrait() = ringingButtonsStay("ringing_portrait", portrait)

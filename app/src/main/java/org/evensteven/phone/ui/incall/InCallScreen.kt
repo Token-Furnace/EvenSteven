@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -91,6 +92,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -109,6 +112,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -328,7 +332,8 @@ internal fun PixelInCallScreen(
     }
     // With a transcript on screen the audio-route control never auto-hides,
     // and whatever is only decoration gives its room to the text.
-    val transcript = captions != null && !keypadVisible && call.phase != CallPhase.INCOMING
+    val transcript = InCallCaptionsLogic.hasTranscript(captions) && !rememberKeyguardLocked() &&
+        !keypadVisible && call.phase != CallPhase.INCOMING
     val controlsShown = transcript || InCallLogic.controlsPanelVisible(
         showVideoStage, a11yEnabled, controlsVisible,
         keypadVisible = keypadVisible, callOnHold = call.isOnHold
@@ -450,27 +455,33 @@ internal fun PixelInCallScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = if (transcript && shortWindow) 8.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // A call must always be answerable and endable (#1083): the bottom
             // controls are measured first and keep their place; everything
             // above takes the height that is left and scrolls when it does
             // not fit. minHeight keeps the weight spacers working inside it.
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    // This area lies over the video stage and its scroll keeps
+                    // taps from it, so it brings the hidden controls back itself.
+                    .then(
+                        if (showVideoStage) {
+                            Modifier.pointerInput(Unit) { detectTapGestures { noteControlsInteraction() } }
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
             val infoHeight = maxHeight
+            InfoWithTranscript(infoHeight, Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // With a transcript the column does not scroll, so that the
-                    // text gets exactly the height left over (it scrolls itself).
-                    .then(
-                        if (transcript) {
-                            Modifier.height(infoHeight)
-                        } else {
-                            Modifier.verticalScroll(rememberScrollState()).heightIn(min = infoHeight)
-                        }
-                    ),
+                    .then(if (transcript) Modifier else Modifier.heightIn(min = infoHeight)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
@@ -1051,11 +1062,13 @@ internal fun PixelInCallScreen(
                 // #834: live captions region (DESIGN-C 2.2) - inside the deck's
                 // vertical flow, after the keypad block and before the controls.
                 // Composes nothing when captions are off for this call.
-                InCallCaptions(
-                    captions = captions,
-                    modifier = if (transcript) Modifier.weight(1f, fill = false) else Modifier,
-                    listMaxHeight = if (transcript) Dp.Infinity else 120.dp
-                )
+                if (!transcript) InCallCaptions(captions = captions)
+            }
+            if (transcript) {
+                TranscriptSlot(onSpareHeight) {
+                    InCallCaptions(captions = captions, listMaxHeight = Dp.Infinity)
+                }
+            }
             }
             }
 
@@ -1185,9 +1198,16 @@ internal fun PixelInCallScreen(
                         Column(
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                // Short window with a transcript: one row of
-                                // tiles (mute, audio route), the rest scrolls.
-                                .then(if (transcript && shortWindow) Modifier.heightIn(max = 88.dp) else Modifier)
+                                // Short window: the first row of tiles (mute, audio route)
+                                // and, when nothing needs the room, the top of the next
+                                // row as a hint that the tiles scroll.
+                                .then(
+                                    if (shortWindow) {
+                                        Modifier.heightIn(max = if (transcript || keypadVisible) 88.dp else 108.dp)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .verticalScroll(rememberScrollState())
                         ) {
                             Row(
@@ -1778,6 +1798,45 @@ private fun ColumnScope.SpareHeightSpacer(phase: CallPhase, parts: Int, onSpareH
         DisposableEffect(Unit) { onDispose { report(0) } }
     }
 }
+
+/**
+ * The call info and, as an optional second child, the transcript below it. The
+ * transcript gets all of [height] the info leaves, but at least
+ * [TRANSCRIPT_MIN_HEIGHT]; if that is more than there is, the caller's scroll reaches the rest.
+ */
+@Composable
+private fun InfoWithTranscript(height: Dp, modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val info = measurables[0].measure(constraints.copy(minHeight = 0))
+        val transcript = measurables.getOrNull(1)?.measure(
+            Constraints.fixed(
+                constraints.maxWidth,
+                maxOf(height.roundToPx() - info.height, TRANSCRIPT_MIN_HEIGHT.roundToPx())
+            )
+        )
+        layout(constraints.maxWidth, info.height + (transcript?.height ?: 0)) {
+            info.place(0, 0)
+            transcript?.place(0, info.height)
+        }
+    }
+}
+
+/**
+ * Holds the transcript. Height beyond [TRANSCRIPT_GOOD_HEIGHT] is spare (#833):
+ * the failure banner may take that much from the text.
+ */
+@Composable
+private fun TranscriptSlot(onSpareHeight: (Int) -> Unit, content: @Composable () -> Unit) {
+    val report by rememberUpdatedState(onSpareHeight)
+    val goodHeight = with(LocalDensity.current) { TRANSCRIPT_GOOD_HEIGHT.roundToPx() }
+    Box(Modifier.onSizeChanged { report((it.height - goodHeight).coerceAtLeast(0)) }) {
+        content()
+        DisposableEffect(Unit) { onDispose { report(0) } }
+    }
+}
+
+private val TRANSCRIPT_MIN_HEIGHT = 72.dp
+private val TRANSCRIPT_GOOD_HEIGHT = 120.dp
 
 @Composable
 private fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
