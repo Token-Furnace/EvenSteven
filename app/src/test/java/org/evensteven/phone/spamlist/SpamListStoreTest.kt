@@ -65,14 +65,55 @@ class SpamListStoreTest {
         assertNull(store.lists.value.single().error)
     }
 
-    @Test fun mostlyBadRefreshIsNotAUsableList() {
+    @Test fun unreadableCopyIsDownloadedAgainInFull() {
+        val id = open().run { add(offer)!!.id.also { refresh(it) } }
+        // The new list holds a range, but only the row count of the lost copy is known.
+        answer = {
+            if (asked?.etag != null) SpamListResponse(304, null, null, null)
+            else ok("$number\n+12025550144\n+1416555*\n")
+        }
+        for (damage in listOf<(java.io.File) -> Unit>({ it.delete() }, { it.writeText("broken") })) {
+            damage(folder.root.resolve("$id.txt"))
+            val store = open()
+            assertNull(store.find(number, null))
+            store.refresh(id)
+            assertNull(store.lists.value.single().error)
+            assertEquals("Mine", store.find(number, null)?.listName)
+        }
+    }
+
+    @Test(timeout = 20_000) fun endlessDownloadIsGivenUpAndTheNextOneWorks() {
+        val stopped = java.util.concurrent.CountDownLatch(1)
+        val drip = object : java.io.InputStream() {
+            override fun read() = '1'.code
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                runCatching { Thread.sleep(20) }.onFailure { Thread.currentThread().interrupt() }
+                b[off] = '1'.code.toByte()
+                return 1
+            }
+        }
+        val store = SpamListStore(folder.root, { answer() }, { 1_000L }, downloadLimitMs = 1_000).apply { load() }
+        answer = {
+            try {
+                SpamListResponse(200, SpamListStore.readCapped(drip), null, null)
+            } finally {
+                stopped.countDown()
+            }
+        }
+        assertEquals(AddOutcome.Refused(SpamListError.NETWORK), store.beginAdd(offer))
+        assertTrue(stopped.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        answer = { ok("$number\n") }
+        assertTrue(store.beginAdd(offer) is AddOutcome.Installed)
+    }
+
+    @Test fun wideRangesOutsidePlusOneTriggerTheGrewGuard() {
         val store = open()
         val id = store.add(offer)!!.id
         store.refresh(id)
-        answer = { ok("+12025550199\nbad-one\nbad-two\n") }
+        answer = { ok("$number\n+12025550144\n+12025550145\n+57300*\n+57301*\n") }
         store.refresh(id)
-        assertEquals(SpamListError.NOT_A_LIST, store.lists.value.single().error)
-        assertEquals("Mine", store.find(number, null)?.listName)
+        assertEquals(SpamListError.GREW, store.lists.value.single().error)
+        assertNull(store.find("+573001234567", null))
     }
 
     @Test fun oneWideRangeCountsAsManyRowsForTheGrewGuard() {

@@ -191,7 +191,7 @@ internal fun SpamListsSection(
         SettingsSectionHeader(title = stringResource(R.string.spam_lists_title))
         Note(stringResource(R.string.spam_lists_intro))
         lists.forEach { list ->
-            SubscribedList(list, onSetBlock, onUpdateNow, onRemove)
+            SubscribedList(list, canAdd, onSetBlock, onUpdateNow, onRemove)
         }
         if (canAdd) {
             when (val level = resolved) {
@@ -365,6 +365,7 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, busy: Boo
 @Composable
 private fun SubscribedList(
     list: SubscribedSpamList,
+    screeningOn: Boolean,
     onSetBlock: (String, Boolean) -> Unit,
     onUpdate: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -372,7 +373,12 @@ private fun SubscribedList(
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         SettingsSwitchRow(
             title = list.offer.name,
-            subtitle = stringResource(if (list.block) R.string.spam_list_blocks else R.string.spam_list_warns),
+            // With call screening off a listed caller just rings, whatever this switch says.
+            subtitle = when {
+                !screeningOn -> "${stringResource(R.string.screening_section_title)}: ${stringResource(R.string.access_state_off)}"
+                list.block -> stringResource(R.string.spam_list_blocks)
+                else -> stringResource(R.string.spam_list_warns)
+            },
             checked = list.block,
             onCheckedChange = { onSetBlock(list.id, it) },
             testTag = "spam_list_block",

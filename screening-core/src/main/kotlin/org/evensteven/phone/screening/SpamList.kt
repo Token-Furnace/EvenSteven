@@ -34,14 +34,13 @@ class SpamList private constructor(private val numbers: LongArray, private val r
     val size: Int get() = numbers.size + ranges.size
 
     /**
-     * About how many numbers this list matches: one per number row, and for a +1
-     * range all its 11-digit numbers (a 7-digit prefix covers 10,000). Ranges of
-     * other countries have no fixed length and count as one.
+     * About how many numbers this list matches: one per number row, and for a
+     * range every full number behind it (`+1` and 6 more digits cover 10,000).
      */
     val coveredCount: Long
         get() = numbers.size + ranges.sumOf { range ->
             var span = 1L
-            if (range.startsWith("1")) repeat(11 - range.length) { span *= 10 }
+            repeat(fullLength(range) - range.length) { span *= 10 }
             span
         }
 
@@ -60,6 +59,13 @@ class SpamList private constructor(private val numbers: LongArray, private val r
 
     companion object {
         const val MIN_RANGE_DIGITS = 5
+
+        /**
+         * Digits of a full number with its country code: 11 for +1 and Chile (56),
+         * 12 for Colombia (57), Paraguay (595) and most other countries.
+         */
+        private fun fullLength(range: String) = if (range.startsWith("1") || range.startsWith("56")) 11 else 12
+
         internal fun of(entries: Set<String>): SpamList {
             val (ranges, numbers) = entries.partition { it.endsWith("*") }
             return SpamList(
@@ -76,6 +82,12 @@ object SpamListParser {
     /** Share of unreadable rows above which the file is probably not a number list. */
     private const val MAX_BAD_SHARE = 0.2
 
+    /** A longer line is not a row of a number list, and reading its cells could use up the memory. */
+    private const val MAX_LINE_LENGTH = 10_000
+    private const val MAX_COLUMNS = 64
+    private const val WEB_PAGE_SEARCH_LENGTH = 1_000
+    private val WEB_PAGE_START = Regex("<(?:!doctype\\s+html|html)\\b", RegexOption.IGNORE_CASE)
+
     private val NUMBER_COLUMNS =
         setOf("number", "phone", "phone_number", "phonenumber", "telephone", "tel", "msisdn", "numero", "caller_id")
     private val JSON_FIELD = Regex("\"(\\w+)\"\\s*:\\s*(?:\"([^\"]*)\"|(\\d+))")
@@ -84,7 +96,7 @@ object SpamListParser {
 
     fun parse(text: String, countryCode: String?): SpamListParse {
         val body = text.removePrefix("\uFEFF").trim()
-        if (body.startsWith("<")) return SpamListParse.Failed(SpamListProblem.WEB_PAGE)
+        if (isWebPage(body)) return SpamListParse.Failed(SpamListProblem.WEB_PAGE)
         val json = body.startsWith("[") || body.startsWith("{")
         // A download cut off half way must not replace a complete list.
         if (json && body.last() != (if (body[0] == '[') ']' else '}')) {
@@ -122,7 +134,7 @@ object SpamListParser {
         homeCountryCode: String?,
     ): SpamListValidation {
         val body = text.removePrefix("\uFEFF").trim()
-        if (body.startsWith("<")) return SpamListValidation.Failed(SpamListProblem.WEB_PAGE)
+        if (isWebPage(body)) return SpamListValidation.Failed(SpamListProblem.WEB_PAGE)
         val json = body.startsWith("[") || body.startsWith("{")
         if (json && body.last() != (if (body[0] == '[') ']' else '}')) {
             return SpamListValidation.Failed(SpamListProblem.INCOMPLETE)
@@ -187,6 +199,10 @@ object SpamListParser {
         return internationalDigits(value, homeCountryCode)
     }
 
+    /** A server may print a notice before the page, so the first tag is not always at the start. */
+    private fun isWebPage(body: String) =
+        body.startsWith("<") || WEB_PAGE_START.containsMatchIn(body.take(WEB_PAGE_SEARCH_LENGTH))
+
     private fun jsonValues(body: String): Sequence<String> {
         val named = JSON_FIELD.findAll(body)
             .filter { it.groupValues[1].lowercase() in NUMBER_COLUMNS }
@@ -204,13 +220,20 @@ object SpamListParser {
         else lines.map { cells(it).first() }
     }
 
-    /** Phone columns hold no separators, so quoted commas elsewhere only matter before that column. */
+    /**
+     * The first [MAX_COLUMNS] cells; an overlong line is one empty, unreadable cell.
+     * Phone columns hold no separators, so quoted commas elsewhere only matter before that column.
+     */
     private fun cells(line: String): List<String> {
+        if (line.length > MAX_LINE_LENGTH) return listOf("")
         val cells = mutableListOf(StringBuilder())
         var quoted = false
         for (c in line) when {
             c == '"' -> quoted = !quoted
-            !quoted && (c == ',' || c == ';' || c == '\t') -> cells += StringBuilder()
+            !quoted && (c == ',' || c == ';' || c == '\t') -> {
+                if (cells.size == MAX_COLUMNS) break
+                cells += StringBuilder()
+            }
             else -> cells.last().append(c)
         }
         return cells.map { it.toString().trim() }

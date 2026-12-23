@@ -3,6 +3,7 @@ package org.evensteven.phone.spamlist
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -12,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.SpamList
 import org.evensteven.phone.screening.SpamListParse
 import org.evensteven.phone.screening.SpamListParser
@@ -78,6 +80,7 @@ internal class SpamListStore(
     private val dir: File,
     private val fetch: (SubscribedSpamList) -> SpamListResponse = ::download,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val downloadLimitMs: Long = DOWNLOAD_LIMIT_MS,
 ) {
     private val _lists = MutableStateFlow<List<SubscribedSpamList>>(emptyList())
     val lists: StateFlow<List<SubscribedSpamList>> = _lists.asStateFlow()
@@ -160,7 +163,7 @@ internal class SpamListStore(
     private fun fetchAndAdd(offer: SpamListOffer): AddOutcome {
         val temp = SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = 0)
         val response = try {
-            fetch(temp)
+            fetchInTime(temp)
         } catch (e: TooLargeException) {
             return refuseAdd(SpamListError.TOO_LARGE)
         } catch (e: IOException) {
@@ -187,6 +190,12 @@ internal class SpamListStore(
                     AddOutcome.NeedsChoice(pending)
                 }
         }
+    }
+
+    /** [fetch] with a limit for the whole download: a server that sends a byte now and then never times out. */
+    private fun fetchInTime(list: SubscribedSpamList): SpamListResponse {
+        val result = LookupBudget(downloadLimitMs).within<Result<SpamListResponse>?>(null) { runCatching { fetch(list) } }
+        return (result ?: throw IOException("download took too long")).getOrThrow()
     }
 
     private fun refuseAdd(error: SpamListError): AddOutcome {
@@ -284,7 +293,8 @@ internal class SpamListStore(
         val turn = refreshes.merge(id, 1, Int::plus)
         fun superseded() = refreshes[id] != turn
         val response = try {
-            fetch(list)
+            // Without a readable copy a 304 answer would leave the list empty for good.
+            fetchInTime(if (id in numbers) list else list.copy(etag = null, lastModified = null))
         } catch (e: TooLargeException) {
             return failUnless(superseded(), id, SpamListError.TOO_LARGE)
         } catch (e: IOException) {
@@ -310,11 +320,6 @@ internal class SpamListStore(
         when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
             is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
             is SpamListValidation.Accepted -> {
-                // More rejected than valid rows is not a usable list, whatever
-                // the user asked: the old copy stays and the error explains it.
-                if (result.rejectedCount > result.validCount) {
-                    return fail(id, errorFor(SpamListProblem.MOSTLY_UNREADABLE))
-                }
                 if (!userAsked && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
                 if (!userAsked && grew(list, result.valid)) return fail(id, SpamListError.GREW)
                 // A refresh installs the readable rows at once; the invalid
@@ -324,10 +329,14 @@ internal class SpamListStore(
         }
     }
 
-    /** True when [fresh] is over twice the old span AND over [GREW_MIN_MORE] rows bigger. */
+    /**
+     * True when [fresh] is over twice the old span AND over [GREW_MIN_MORE] numbers bigger.
+     * Only the row count is known of a copy that was lost, so then rows are compared.
+     */
     private fun grew(old: SubscribedSpamList, fresh: SpamList): Boolean {
-        val before = numbers[old.id]?.coveredCount ?: old.count.toLong()
-        val after = fresh.coveredCount
+        val copy = numbers[old.id]
+        val before = copy?.coveredCount ?: old.count.toLong()
+        val after = if (copy != null) fresh.coveredCount else fresh.size.toLong()
         return after > before * 2 && after - before > GREW_MIN_MORE
     }
 
@@ -435,7 +444,8 @@ internal class SpamListStore(
         const val MAX_LISTS = 10
         const val MAX_BYTES = 5 * 1024 * 1024
         private const val TIMEOUT_MS = 30_000
-        /** A refresh must gain more than this many rows (and double) to look implausible. */
+        private const val DOWNLOAD_LIMIT_MS = 120_000L
+        /** A refresh must gain more than this many numbers (and double) to look implausible. */
         private const val GREW_MIN_MORE = 1_000L
 
         fun refusal(lists: List<SubscribedSpamList>, offer: SpamListOffer): SpamListRefusal? = when {
@@ -472,6 +482,8 @@ internal class SpamListStore(
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) return out.toByteArray()
+                // Set when the download limit is over.
+                if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
                 out.write(buffer, 0, n)
                 if (out.size() > MAX_BYTES) throw TooLargeException()
             }

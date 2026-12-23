@@ -65,6 +65,24 @@ class SpamListParserTest {
         assertEquals(SpamListProblem.MOSTLY_UNREADABLE, problem("+12025550143\nhello\nworld\n"))
     }
 
+    @Test fun hugeLineOfSeparatorsIsOneUnreadableRow() {
+        val commas = ",".repeat(5 * 1024 * 1024)
+        assertEquals(SpamListProblem.NO_NUMBERS, problem(commas))
+        val both = SpamListParser.parseValidated("$commas\n+12025550143\n", setOf("US"), "1")
+        both as SpamListValidation.Accepted
+        assertEquals(1, both.validCount)
+        assertEquals(1, both.rejectedCount)
+        // Columns past the limit are not read, those before it are.
+        assertEquals(1, list("name,number\nx,+12025550143" + ",".repeat(5_000)).size)
+    }
+
+    @Test fun rangesCountTheNumbersBehindThem() {
+        assertEquals(10_000L, list("+1202555*\n").coveredCount)
+        assertEquals(10_000_000L, list("+57300*\n").coveredCount)
+        assertEquals(1_000L, list("+56442102*\n").coveredCount)
+        assertEquals(1L, list("+12025550143\n").coveredCount)
+    }
+
     @Test fun storedCopyReadsBackTheSame() {
         val l = list("+12025550143\n+33162*\n")
         val again = list(l.toText(), code = null)

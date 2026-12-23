@@ -118,6 +118,25 @@ class SpamListChoiceFlowTest {
         assertNull(store.pendingAdd.value)
     }
 
+    @Test fun listAcceptedWithMoreBadThanGoodRowsStillRefreshes() {
+        val rows = (100..139).joinToString("\n") { "+1202555%04d".format(it) } + "\nbad-row".repeat(60)
+        answer = { ok(rows) }
+        val store = open()
+        val id = store.confirmAddValid((store.beginAdd(offer) as AddOutcome.NeedsChoice).pending)!!.id
+        store.refresh(id)
+        val refreshed = store.lists.value.single()
+        assertNull(refreshed.error)
+        assertEquals(40, refreshed.count)
+        assertEquals(60, refreshed.skipped)
+        // A web page is no list, even when a number stands on a line of its own.
+        for (page in listOf("<html>sign in</html>", "Please sign in\n<!DOCTYPE html>\n<p>\n+12025550199\n</p>")) {
+            answer = { ok(page) }
+            store.refresh(id, userAsked = true)
+            assertEquals(SpamListError.NOT_A_LIST, store.lists.value.single().error)
+            assertTrue(store.find("+12025550100", null) != null)
+        }
+    }
+
     @Test fun typedAddressKeepsItsOpenScopeOnRefresh() {
         val typed = offer.copy(url = "https://example.org/b.txt", scopeCountries = emptySet())
         answer = { ok("+12025550143\n+14165550143\n") }

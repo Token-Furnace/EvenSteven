@@ -57,6 +57,24 @@ class SettingsSpamListsAttestationTest {
     }
 
     @Test
+    fun rowSaysScreeningIsOffBeforeItSaysBlocked() {
+        val source = sectionSource()
+        assertTrue(source.contains("SubscribedList(list, canAdd,"))
+        val off = source.indexOf("!screeningOn ->")
+        assertTrue(off >= 0 && off < source.indexOf("R.string.spam_list_blocks"))
+    }
+
+    @Test
+    fun cellularWarningIsLookedUpOffTheMainThreadBehindTheGate() {
+        val manager = mainFile("java/org/evensteven/phone/telecom/CellularCallManager.kt")
+        assertTrue(manager.contains("phase == CallPhase.INCOMING && presentation.allowLookup"))
+        val lookup = manager.substringAfter("private fun spamWarningFor(").substringBefore("private fun lookupContact(")
+        val background = lookup.indexOf("lookupScope.launch")
+        assertTrue(lookup.contains("spamWarnings.resolve(call, number)"))
+        assertTrue(background >= 0 && background < lookup.indexOf("spamWarning(context, number)"))
+    }
+
+    @Test
     fun noDownloadCallSiteOutsideTheAcceptPathInSection() {
         val source = sectionSource()
         // The section composable must not fetch itself: add/refresh live in
