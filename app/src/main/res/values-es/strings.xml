@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video no disponible</string>
     <string name="in_call_camera_failed">Cámara no disponible: tu imagen no se está enviando</string>
     <string name="in_call_video_display_failed">Problema de vídeo: puede que no veas a la otra persona</string>
+    <string name="in_call_video_no_hardware">Solo audio: el hardware de vídeo de este teléfono no está disponible</string>
+    <string name="in_call_video_no_shared_codec">Solo audio: los dos teléfonos no comparten un formato de vídeo utilizable</string>
     <string name="in_call_connection_lost">Conexión perdida</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Permiso de cámara denegado: el vídeo no se inició</string>
@@ -667,6 +669,9 @@
     <string name="reconnect_all_button">Reconectar todo</string>
     <string name="messages_mms_download_failed">No se pudo descargar la imagen</string>
     <string name="messages_mms_add_picture">Añadir imagen</string>
+    <string name="messages_mms_picture_attached">Imagen adjunta</string>
+    <string name="messages_mms_remove_picture">Quitar imagen</string>
+    <string name="messages_new_picture_too_many_recipients">Una imagen puede enviarse a un máximo de 10 personas</string>
     <string name="messages_mms_tap_to_retry">Toca para reintentar la descarga</string>
     <string name="messages_mms_picture_not_sent">No se pudo enviar la imagen</string>
     <string name="messages_mms_group_reply_sender_only">Mensaje de grupo, pero no se conoce tu propio número. La respuesta llega solo al remitente.</string>
@@ -710,7 +715,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -900,7 +905,6 @@
     <string name="report_share">Compartir</string>
     <string name="report_github">Abrir en GitHub (público)</string>
     <string name="report_github_note">El navegador abre GitHub con el informe rellenado. Cuando lo envíes allí, cualquiera podrá leerlo.</string>
-    <string name="report_github_too_long">Este informe es demasiado largo para GitHub. Usa Compartir.</string>
     <string name="report_handed_over">Entregado a la otra aplicación. EvenSteven no puede saber si se envió.</string>
     <string name="report_no_app">Ninguna aplicación de este teléfono puede abrir esto.</string>
     <string name="report_save_draft">Guardar borrador</string>
@@ -909,6 +913,27 @@
     <string name="report_load_draft">Cargar borrador</string>
     <string name="report_preview_title">Este es el texto exacto que se compartirá</string>
     <string name="report_sanitized_warning">Se han quitado algunos datos que escribiste por privacidad.</string>
+    <string name="report_send">Enviar</string>
+    <string name="report_send_note">«Enviar» entrega exactamente este texto al equipo de EvenSteven en %1$s. No es público y se borra a los 30 días.</string>
+    <string name="report_sending">Enviando…</string>
+    <string name="report_send_received">Recibido y guardado. Nadie lo ha leído todavía. Recibo: %1$s</string>
+    <string name="report_copy_receipt">Copiar recibo</string>
+    <string name="report_send_unknown">No llegó ningún recibo. Puede que el informe haya llegado o no. Volver a intentarlo nunca lo guarda dos veces.</string>
+    <string name="report_send_failed">El informe no se entregó. No se guardó nada.</string>
+    <string name="report_send_no_connection">El servidor de informes no respondió. Puedes volver a intentarlo más tarde.</string>
+    <string name="report_send_refused">El servidor de informes no puede aceptar este informe ahora. Usa GitHub o Compartir.</string>
+    <string name="report_send_too_long">Este informe es demasiado largo para enviarlo aquí. Acórtalo o usa Compartir.</string>
+    <string name="report_path_github">Tengo una cuenta de GitHub</string>
+    <string name="report_path_private">No tengo una cuenta de GitHub</string>
+    <string name="report_github_public_warning">Este informe será PÚBLICO en GitHub. Cualquiera puede leerlo, y se publicará con el nombre de tu cuenta.</string>
+    <string name="report_github_copy">Copiar el informe y abrir GitHub</string>
+    <string name="report_github_paste_body">Por favor, pega el informe aquí.</string>
+    <string name="report_github_copy_note">El informe se ha copiado al portapapeles. Abre GitHub y pégalo en el campo del informe.</string>
+    <string name="report_github_clipboard_error">No se ha podido copiar al portapapeles. Copia el informe tú mismo.</string>
+    <string name="report_email_label">Correo de contacto (opcional — para que podamos responderte)</string>
+    <string name="report_email_error">Esta no es una dirección de correo válida. Déjala vacía si no tienes ninguna.</string>
+    <string name="report_review_email_line">Correo de contacto (enviado con el informe): %1$s</string>
+    <string name="report_private_unavailable">Esta compilación no puede enviar informes de forma privada. Comparte el informe en su lugar, por ejemplo por correo.</string>
     <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
     <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
     <string name="exit_prompt_not_now">Ahora no</string>
@@ -916,4 +941,8 @@
     <string name="unencrypted_call_title">LLAMADA SIN CIFRAR</string>
     <string name="unencrypted_call_audio">El sonido de esta llamada no está cifrado.</string>
     <string name="unencrypted_call_sip_and_audio">SIP no está cifrado y esta llamada tampoco.</string>
+    <string name="channel_incoming_unavailable">Llamadas entrantes no disponibles</string>
+    <string name="notif_incoming_off_title">No puedes recibir llamadas por internet</string>
+    <string name="notif_incoming_off_start_blocked">Android no permitió que EvenSteven siguiera activo en segundo plano. Abre la aplicación para volver a conectarte.</string>
+    <string name="notif_incoming_off_time_limit">Se alcanzó el límite de tiempo en segundo plano de Android. Abre la aplicación para volver a conectarte.</string>
 </resources>

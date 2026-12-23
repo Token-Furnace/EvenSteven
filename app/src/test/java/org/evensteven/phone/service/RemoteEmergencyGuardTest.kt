@@ -124,7 +124,8 @@ class RemoteEmergencyGuardTest {
         }
         val ordinary = listOf(
             "5551234,123", "+1 (416) 911-5555", "9115550100", "4169115555;12", "*101#", "sip:alice@pbx.example",
-            "sip:bob.w911x7@pbx.example"
+            "sip:bob.w911x7@pbx.example", "sip:office911@pbx.example", "office911@pbx.example",
+            "sip:office112@pbx.example"
         )
         for (number in ordinary) {
             assertFalse(number, shouldRefuseRemoteEmergency(number, remoteOriginated = true, isEmergency = detector))

@@ -43,7 +43,11 @@ object DialStringNormalizer {
             .removePrefix("SIPS:")
             .substringBefore('@')
             .substringBefore(';')
-        return strippedUri.filter { it in '0'..'9' || it == '+' || it == '*' || it == '#' }
+        // The candidate is the leading dial segment only: digits embedded in an
+        // alphabetic SIP name ("office911@pbx") are a name, not a dialed number,
+        // and a pause/wait character ("911,123", "911p123") ends the segment.
+        val head = strippedUri.takeWhile { !it.isLetter() && it != ',' }
+        return head.filter { it in '0'..'9' || it == '+' || it == '*' || it == '#' }
     }
 
     /**
@@ -65,6 +69,9 @@ object DialStringNormalizer {
             // "p" and "w" are pauses in a number but plain letters in a SIP name.
             val isName = user.any { it.isLetter() && it !in "pPwW" }
             for (part in user.split(if (isName) PAUSES else PAUSES_AND_LETTERS) + user) {
+                // Digits inside an alphabetic name ("office911") are not a dialed
+                // emergency number; only digit-only segments can reach one.
+                if (part.any { it.isLetter() }) continue
                 val digits = part.filter { it in '0'..'9' || it in "+*#" }
                 for (number in listOf(digits, digits.replace(SERVICE_PREFIX, ""), digits.trimStart('*', '#'))) {
                     yield(number)

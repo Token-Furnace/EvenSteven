@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video ei ole käytettävissä</string>
     <string name="in_call_camera_failed">Kamera ei ole käytettävissä - kuvaasi ei lähetetä</string>
     <string name="in_call_video_display_failed">Videonnäytön ongelma - et ehkä näe toista osapuolta</string>
+    <string name="in_call_video_no_hardware">Vain ääni - tämän puhelimen videolaitteisto ei ole käytettävissä</string>
+    <string name="in_call_video_no_shared_codec">Vain ääni - puhelimilla ei ole yhteistä käyttökelpoista videomuotoa</string>
     <string name="in_call_connection_lost">Yhteys katkesi</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
@@ -664,6 +666,9 @@
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
     <string name="messages_mms_download_failed">Kuvan lataus epäonnistui</string>
     <string name="messages_mms_add_picture">Lisää kuva</string>
+    <string name="messages_mms_picture_attached">Kuva liitetty</string>
+    <string name="messages_mms_remove_picture">Poista kuva</string>
+    <string name="messages_new_picture_too_many_recipients">Kuva voidaan lähettää enintään 10 henkilölle</string>
     <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
     <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
     <string name="messages_mms_group_reply_sender_only">Ryhmäviesti, mutta omaa numeroasi ei tiedetä. Vastaus menee vain lähettäjälle.</string>
@@ -707,7 +712,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -897,7 +902,6 @@
     <string name="report_share">Jaa</string>
     <string name="report_github">Avaa GitHubissa (julkinen)</string>
     <string name="report_github_note">Selain avaa GitHubin valmiiksi täytetyllä raportilla. Kun lähetät sen siellä, kuka tahansa voi lukea sen.</string>
-    <string name="report_github_too_long">Raportti on liian pitkä GitHubiin. Käytä jakamista.</string>
     <string name="report_handed_over">Annettu toiselle sovellukselle. EvenSteven ei voi tietää, lähetettiinkö se.</string>
     <string name="report_no_app">Mikään tämän puhelimen sovellus ei voi avata tätä.</string>
     <string name="report_save_draft">Tallenna luonnos</string>
@@ -906,6 +910,27 @@
     <string name="report_load_draft">Lataa luonnos</string>
     <string name="report_preview_title">Juuri tämä teksti jaetaan</string>
     <string name="report_sanitized_warning">Joitakin antamiasi tietoja poistettiin yksityisyyden suojaamiseksi.</string>
+    <string name="report_send">Lähetä</string>
+    <string name="report_send_note">”Lähetä” toimittaa täsmälleen tämän tekstin EvenSteven-tiimille osoitteeseen %1$s. Se ei ole julkinen, ja se poistetaan 30 päivän kuluttua.</string>
+    <string name="report_sending">Lähetetään…</string>
+    <string name="report_send_received">Vastaanotettu ja tallennettu. Kukaan ei ole vielä lukenut sitä. Kuitti: %1$s</string>
+    <string name="report_copy_receipt">Kopioi kuitti</string>
+    <string name="report_send_unknown">Kuittia ei tullut. Raportti on voinut mennä perille tai olla menemättä. Uusi yritys ei koskaan tallenna sitä kahdesti.</string>
+    <string name="report_send_failed">Raporttia ei toimitettu. Mitään ei tallennettu.</string>
+    <string name="report_send_no_connection">Raporttipalvelin ei vastannut. Voit yrittää myöhemmin uudelleen.</string>
+    <string name="report_send_refused">Raporttipalvelin ei voi nyt ottaa tätä raporttia vastaan. Käytä GitHubia tai jakamista.</string>
+    <string name="report_send_too_long">Raportti on liian pitkä lähetettäväksi tästä. Lyhennä sitä tai käytä jakamista.</string>
+    <string name="report_path_github">Minulla on GitHub-tili</string>
+    <string name="report_path_private">Minulla ei ole GitHub-tiliä</string>
+    <string name="report_github_public_warning">Tämä raportti on julkinen GitHubissa. Kuka tahansa voi lukea sen, ja se julkaistaan tilisi nimellä.</string>
+    <string name="report_github_copy">Kopioi raportti ja avaa GitHub</string>
+    <string name="report_github_paste_body">Liitä raportti tähän.</string>
+    <string name="report_github_copy_note">Raportti on kopioitu leikepöydälle. Avaa GitHub ja liitä se raporttikenttään.</string>
+    <string name="report_github_clipboard_error">Leikepöydälle kopiointi ei onnistunut. Kopioi raportti itse.</string>
+    <string name="report_email_label">Yhteyssähköposti (valinnainen — jotta voimme vastata sinulle)</string>
+    <string name="report_email_error">Tämä ei ole kelvollinen sähköpostiosoite. Jätä se tyhjäksi, jos sinulla ei ole sellaista.</string>
+    <string name="report_review_email_line">Yhteyssähköposti (lähetetty raportin mukana): %1$s</string>
+    <string name="report_private_unavailable">Tämä koontiversio ei voi lähettää raportteja yksityisesti. Jaa raportti sen sijaan, esimerkiksi sähköpostitse.</string>
     <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
     <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
     <string name="exit_prompt_not_now">Ei nyt</string>
@@ -913,4 +938,8 @@
     <string name="unencrypted_call_title">SALAAMATON PUHELU</string>
     <string name="unencrypted_call_audio">Tämän puhelun ääntä ei ole salattu.</string>
     <string name="unencrypted_call_sip_and_audio">SIP-yhteyttä ei ole salattu, eikä tätä puhelua.</string>
+    <string name="channel_incoming_unavailable">Saapuvat puhelut eivät ole käytettävissä</string>
+    <string name="notif_incoming_off_title">Et voi vastaanottaa internetpuheluita</string>
+    <string name="notif_incoming_off_start_blocked">Android ei antanut EvenStevenin toimia taustalla. Avaa sovellus yhdistääksesi uudelleen.</string>
+    <string name="notif_incoming_off_time_limit">Androidin taustatoiminnan aikaraja täyttyi. Avaa sovellus yhdistääksesi uudelleen.</string>
 </resources>
