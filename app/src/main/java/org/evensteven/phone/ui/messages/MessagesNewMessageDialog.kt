@@ -38,14 +38,16 @@ fun NewMessageDialogUi(
     offlineWarningText: String?,
     onEvent: (NewMessageUiEvent) -> Unit,
     onSendClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    belowError: @Composable () -> Unit = {}
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.messages_new)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (accountOptions.isEmpty()) {
+                // A started draft stays visible with its reason when its last line is gone (#41).
+                if (accountOptions.isEmpty() && !state.draftStarted) {
                     Text(
                         text = stringResource(R.string.messages_no_sip_hint),
                         style = MaterialTheme.typography.bodyMedium,
@@ -127,6 +129,7 @@ fun NewMessageDialogUi(
                             color = MaterialTheme.colorScheme.error
                         )
                     }
+                    belowError()
                 }
             }
         },

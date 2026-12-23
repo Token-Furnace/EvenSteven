@@ -59,6 +59,7 @@
     <string name="select_line">Leitung wählen</string>
     <string name="choose_line_title">Leitung für Anruf wählen</string>
     <string name="choose_line_for_number">%1$s anrufen über:</string>
+    <string name="choose_line">Leitung wählen</string>
     <string name="no_lines_available">Keine SIM-Karten oder SIP-Konten verfügbar</string>
     <string name="section_sim_cards">SIM-Karten</string>
     <string name="section_sip_accounts">SIP-Konten</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">Bitte Telefonnummer oder SIP-Adresse eingeben.</string>
     <string name="route_err_no_line">Keine Leitung ausgewählt. Bitte zuerst SIM oder SIP wählen.</string>
     <string name="route_err_sim_unavailable">Gewählte SIM „%1$s“ ist nicht verfügbar. Anruf abgebrochen, kein Leitungswechsel.</string>
+    <string name="messages_sim_unavailable">SIM „%1$s“ ist nicht verfügbar oder wurde entfernt. Ihr Text wurde nicht gesendet und wird NICHT auf eine andere SIM oder SIP umgeleitet.</string>
     <string name="route_err_sim_permission">Berechtigung CALL_PHONE für SIM-Anrufe fehlt.</string>
     <string name="route_err_bluetooth_permission">Bluetooth-Audio-Route abgelehnt: Berechtigung BLUETOOTH_CONNECT fehlt.</string>
     <string name="route_error_title_bluetooth">Bluetooth-Audio nicht verbunden</string>
