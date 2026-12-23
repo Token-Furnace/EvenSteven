@@ -217,24 +217,55 @@ fun resolveDeleteMessageIds(id: String): List<String> =
         listOf(id)
     }
 
+/** How far the change from pieces to one text has come on screen (#747). */
+enum class JoinStage {
+    /** The last piece has just arrived; every piece is where it arrived. */
+    AS_RECEIVED,
+
+    /** The pieces stand together in the order 1..m. */
+    ORDERED,
+
+    /** One bubble, still growing to its full size. */
+    JOINED,
+}
+
 /**
  * Receive presentation of a thread's stored rows: [joinPresentation] over the
  * rows, mapped to bubbles. A completed joined set replaces its piece bubbles
  * by one bubble (text = set text, timestamp = piece 1); incomplete sets leave
  * every piece as an individual bubble with its counter visible. Piece rows
  * stay stored; the join is a presentation of stored rows, reversible.
+ *
+ * [stages] holds the sets, by bubble id, that are changing on screen now. The
+ * joined bubble keeps the list key of piece 1, so that this bubble grows into
+ * the whole text while the others go away.
  */
-fun List<VoipMessage>.toJoinPresentedItems(): List<MessageItemUi> {
+fun List<VoipMessage>.toJoinPresentedItems(stages: Map<String, JoinStage> = emptyMap()): List<MessageItemUi> {
     val sets = joinPresentation(toJoinRows()).filterIsInstance<JoinItem.Joined>().map { it.set }
+        .filter { stages[joinBubbleId(it.pieceRowIds)] != JoinStage.AS_RECEIVED }
     val setByFirstPiece = sets.associateBy { it.pieceRowIds.first() }
     val otherPieces = sets.flatMapTo(HashSet()) { it.pieceRowIds.drop(1) }
+    val rowById = associateBy { it.id }
     // Bubbles keep the stored (insertion) order of #609: joinPresentation sorts
     // by wall clock for its time window, which must not reorder the thread.
-    val bubbles = filter { it.id !in otherPieces }.map { row ->
-        setByFirstPiece[row.id]?.let { joinedMessageItemUi(it, this) } ?: row.toMessageItemUi(stableKey = "")
+    val bubbles = filter { it.id !in otherPieces }.flatMap { row ->
+        val set = setByFirstPiece[row.id]
+        when {
+            set == null -> listOf(row.id to row.toMessageItemUi(stableKey = ""))
+            stages[joinBubbleId(set.pieceRowIds)] == JoinStage.ORDERED ->
+                set.pieceRowIds.mapNotNull { rowById[it] }.map { it.id to it.toMessageItemUi(stableKey = "") }
+            else -> listOf(row.id to joinedMessageItemUi(set, this))
+        }
     }
-    val stableKeys = stableMessageKeys(bubbles.map { it.id })
-    return bubbles.mapIndexed { i, bubble -> bubble.copy(stableKey = stableKeys[i]) }
+    val stableKeys = stableMessageKeys(bubbles.map { it.first })
+    return bubbles.mapIndexed { i, (_, bubble) -> bubble.copy(stableKey = stableKeys[i]) }
+}
+
+/** The stored pieces behind a joined bubble, as they arrived; empty for every other bubble. */
+fun List<VoipMessage>.originalPiecesOf(item: MessageItemUi): List<MessageItemUi> {
+    if (!item.id.startsWith(JOIN_BUBBLE_ID_PREFIX)) return emptyList()
+    val ids = resolveDeleteMessageIds(item.id).toSet()
+    return filter { it.id in ids }.toMessageItems()
 }
 
 private fun joinedMessageItemUi(set: JoinedSet, rows: List<VoipMessage>): MessageItemUi {

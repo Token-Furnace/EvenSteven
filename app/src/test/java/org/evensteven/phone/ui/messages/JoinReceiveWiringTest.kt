@@ -400,4 +400,53 @@ class JoinReceiveWiringTest {
         val items = rows.toJoinPresentedItems()
         assertEquals(listOf("before", "ab", "after"), items.map { it.body })
     }
+
+    // ------------------------------------------- pieces out of order, on screen
+
+    private val shuffled = listOf(
+        piece("p3", " three", 3, 3, 1000L),
+        msg("f1", "between", 1050L),
+        piece("p1", "one", 1, 3, 1100L),
+        piece("p2", " two", 2, 3, 1200L),
+    )
+
+    @Test
+    fun outOfOrderSetJoinsAtPieceOne() {
+        val items = shuffled.toJoinPresentedItems()
+        assertEquals(listOf("f1", "join:p1,p2,p3"), ids(items))
+        assertEquals("one two three", items[1].body)
+    }
+
+    @Test
+    fun stagesShowReceivedOrderThenNumberOrderThenOneBubbleWithTheKeyOfPieceOne() {
+        val id = "join:p1,p2,p3"
+        val received = shuffled.toJoinPresentedItems(mapOf(id to JoinStage.AS_RECEIVED))
+        assertEquals(listOf("p3", "f1", "p1", "p2"), ids(received))
+        val ordered = shuffled.toJoinPresentedItems(mapOf(id to JoinStage.ORDERED))
+        assertEquals(listOf("f1", "p1", "p2", "p3"), ids(ordered))
+        assertEquals("one (1/3)", ordered[1].body)
+        val joined = shuffled.toJoinPresentedItems(mapOf(id to JoinStage.JOINED))
+        assertEquals(shuffled.toJoinPresentedItems(), joined)
+        assertEquals(ordered[1].stableKey, joined[1].stableKey)
+        assertEquals(received.map { it.stableKey }.toSet(), ordered.map { it.stableKey }.toSet())
+    }
+
+    @Test
+    fun onlyATextCompletedOnScreenRearranges() {
+        val watcher = JoinWatcher()
+        assertEquals(emptyList<String>(), watcher.newlyJoined(emptyList()))
+        assertEquals("history load", emptyList<String>(), watcher.newlyJoined(shuffled))
+
+        val open = JoinWatcher()
+        open.newlyJoined(shuffled.dropLast(1))
+        assertEquals(listOf("join:p1,p2,p3"), open.newlyJoined(shuffled))
+        assertEquals("once", emptyList<String>(), open.newlyJoined(shuffled + msg("f2", "later", 1300L)))
+    }
+
+    @Test
+    fun originalPiecesOfAJoinedBubbleAreTheStoredRowsAsTheyArrived() {
+        val items = shuffled.toJoinPresentedItems()
+        assertEquals(listOf(" three (3/3)", "one (1/3)", " two (2/3)"), shuffled.originalPiecesOf(items[1]).map { it.body })
+        assertEquals(emptyList<MessageItemUi>(), shuffled.originalPiecesOf(items[0]))
+    }
 }

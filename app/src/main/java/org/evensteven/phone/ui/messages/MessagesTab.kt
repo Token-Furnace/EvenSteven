@@ -522,9 +522,11 @@ fun MessageThreadSheet(
     // threads keep the plain row mapping untouched. Participation is filtered
     // per row (incoming SIP_SIMPLE only), so mixed threads keep every
     // provider-route row as an individual bubble in order.
-    val messageItems = remember(messages, conversation, isCarrier, isBlockedThread) {
-        if (!isCarrier && !isBlockedThread && !conversation.threadKey.startsWith("mms:")) {
-            messages.toJoinPresentedItems()
+    val joins = !isCarrier && !isBlockedThread && !conversation.threadKey.startsWith("mms:")
+    val joinStages = rememberJoinStages(conversation.threadKey, messages, joins)
+    val messageItems = remember(messages, joins, joinStages) {
+        if (joins) {
+            messages.toJoinPresentedItems(joinStages)
         } else {
             messages.toMessageItems()
         }
@@ -581,6 +583,7 @@ fun MessageThreadSheet(
                 bannerText = if (online) null else offlineBanner,
                 canCall = effectiveState.canCall && !isCarrier,
                 items = messageItems,
+                rearranging = joinStages.isNotEmpty(),
                 listState = listState,
                 isOnline = online,
                 onCall = {
@@ -795,7 +798,7 @@ fun MessageThreadSheet(
                                 blockSend(sendGate)
                             } else {
                                 val sentFrom = sendAccountId()
-                                withCounterJoinOffer(sentFrom, conversation.remoteAddress, text) { chosen ->
+                                withCounterJoinOffer(sentFrom, conversation.remoteAddress, text) { chosen, offerSettled ->
                                     threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendStarted)
                                     onSend(
                                         sentFrom,
@@ -803,6 +806,7 @@ fun MessageThreadSheet(
                                         chosen,
                                         conversation.remoteDisplayName
                                     ) { res ->
+                                        offerSettled(res)
                                         threadState = reduceThreadUiState(
                                             threadState,
                                             ThreadUiEvent.SendSettled(text, res.seenFromThread(sentFrom, conversation.accountId).toSendOutcome())
@@ -871,6 +875,7 @@ fun MessageThreadSheet(
     resolveActionMessage(messageItems, threadState)?.let { selected ->
         MessageActionDialog(
             item = selected,
+            originalPieces = remember(messages, selected.id) { messages.originalPiecesOf(selected) },
             showDelete = !isBlockedThread,
             onCopy = { item ->
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -1061,11 +1066,12 @@ fun NewSipMessageDialog(
             if (payload != null && sendGate is Blocked) {
                 uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(sendGate.plain(dialogContext)))
             } else if (payload != null) {
-                withCounterJoinOffer(payload.accountId, payload.target, payload.body) { chosen ->
+                withCounterJoinOffer(payload.accountId, payload.target, payload.body) { chosen, offerSettled ->
                     uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
                     val token = NewMessageSends.shared.begin(payload.copy(body = chosen), onSent)
                     sendToken = token
                     onSend(payload.accountId, payload.target, chosen) { res ->
+                        offerSettled(res)
                         // Also when the dialog was closed meanwhile: the text left from this line (#820).
                         if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
                         NewMessageSends.shared.settle(token, res)

@@ -697,6 +697,7 @@
     <string name="counterjoin_offer_sends_as">Wird als %1$d Teile statt %2$d gesendet</string>
     <string name="counterjoin_offer_original">Original senden</string>
     <string name="counterjoin_offer_replacement">Einfache Zeichen senden</string>
+    <string name="counterjoin_show_parts">Ursprüngliche Teile anzeigen</string>
     <string name="retry_button">Erneut versuchen</string>
     <string name="account_caller_id_name">Anrufer-ID-Name:</string>
     <string name="account_caller_id_name_hint">Optional, bis zu 15 Zeichen. Wird als dein Anrufername angezeigt. Leer lassen für Anbieter-Abfrage.</string>

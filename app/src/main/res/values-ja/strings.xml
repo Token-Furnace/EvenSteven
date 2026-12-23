@@ -913,4 +913,5 @@
     <string name="counterjoin_offer_sends_as">%2$d 個ではなく %1$d 個に分割して送信されます</string>
     <string name="counterjoin_offer_original">原文</string>
     <string name="counterjoin_offer_replacement">置換後の文</string>
+    <string name="counterjoin_show_parts">元の分割メッセージを表示</string>
 </resources>

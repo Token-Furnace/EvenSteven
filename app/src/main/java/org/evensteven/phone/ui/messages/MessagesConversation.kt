@@ -1,6 +1,9 @@
 package org.evensteven.phone.ui.messages
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -84,6 +87,8 @@ fun ThreadConversation(
     bannerText: String?,
     canCall: Boolean,
     items: List<MessageItemUi>,
+    /** Pieces of a long text are becoming one bubble: bubbles move and grow instead of jumping (#747). */
+    rearranging: Boolean = false,
     listState: LazyListState,
     isOnline: Boolean,
     onCall: () -> Unit,
@@ -182,6 +187,8 @@ fun ThreadConversation(
         items(items, key = { it.stableKey }) { msg ->
             MessageBubble(
                 item = msg,
+                modifier = if (rearranging) Modifier.animateItem() else Modifier,
+                growing = rearranging,
                 isOnline = isOnline,
                 onLongPress = { onLongPressMessage(msg) },
                 onRetry = { onRetryMessage(msg) },
@@ -250,12 +257,14 @@ private fun MessageBubble(
     isOnline: Boolean,
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    growing: Boolean = false,
     onTap: () -> Unit = {},
     pictures: List<ProviderMediaStore.Item> = emptyList()
 ) {
     val view = LocalView.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (item.isOutgoing) Arrangement.End else Arrangement.Start
     ) {
         Surface(
@@ -269,6 +278,7 @@ private fun MessageBubble(
                 .testTag("message_bubble")
                 .widthIn(max = 280.dp)
                 .clip(RoundedCornerShape(16.dp))
+                .then(if (growing) Modifier.animateContentSize() else Modifier)
                 .combinedClickable(
                     onClick = onTap,
                     onLongClick = {
@@ -424,8 +434,10 @@ fun MessageActionDialog(
     onCopy: (MessageItemUi) -> Unit,
     onDelete: (MessageItemUi) -> Unit,
     showDelete: Boolean = true,
+    originalPieces: List<MessageItemUi> = emptyList(),
     onDismiss: () -> Unit
 ) {
+    var showPieces by remember(item.id) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -437,7 +449,26 @@ fun MessageActionDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (originalPieces.isNotEmpty() && !showPieces) {
+                    TextButton(
+                        onClick = { showPieces = true },
+                        modifier = Modifier.testTag("message_show_original_parts")
+                    ) { Text(stringResource(R.string.counterjoin_show_parts)) }
+                }
+                if (showPieces) originalPieces.forEach { piece ->
+                    Column(Modifier.fillMaxWidth().testTag("message_original_part")) {
+                        Text(piece.body, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            formatMessageTime(piece.timestampMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,

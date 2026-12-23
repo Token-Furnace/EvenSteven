@@ -697,6 +697,7 @@
     <string name="counterjoin_offer_sends_as">به‌جای %2$d، به‌صورت %1$d بخش ارسال می‌شود</string>
     <string name="counterjoin_offer_original">ارسال نسخه اصلی</string>
     <string name="counterjoin_offer_replacement">ارسال نویسه‌های ساده</string>
+    <string name="counterjoin_show_parts">نمایش بخش‌های اصلی</string>
     <string name="retry_button">تلاش مجدد</string>
     <string name="account_caller_id_name">نام شناسه تماس‌گیرنده:</string>
     <string name="account_caller_id_name_hint">اختیاری، حداکثر ۱۵ نویسه. به‌عنوان نام تماس‌گیرنده نشان داده می‌شود. برای جستجوی اپراتور خالی بگذارید.</string>

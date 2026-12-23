@@ -923,4 +923,5 @@
     <string name="counterjoin_offer_sends_as">%2$d ئورنىغا %1$d بۆلەك قىلىپ ئەۋەتىلىدۇ</string>
     <string name="counterjoin_offer_original">ئەسلى</string>
     <string name="counterjoin_offer_replacement">ئالماشتۇرۇلغان</string>
+    <string name="counterjoin_show_parts">ئەسلى بۆلەكلەرنى كۆرسەت</string>
 </resources>

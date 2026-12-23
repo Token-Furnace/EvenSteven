@@ -697,6 +697,7 @@
     <string name="counterjoin_offer_sends_as">Lähetetään %1$d osaa %2$d:n sijaan</string>
     <string name="counterjoin_offer_original">Lähetä alkuperäinen</string>
     <string name="counterjoin_offer_replacement">Lähetä pelkistetyt merkit</string>
+    <string name="counterjoin_show_parts">Näytä alkuperäiset osat</string>
     <string name="retry_button">Yritä uudelleen</string>
     <string name="account_caller_id_name">Soittajan tunnistenimi:</string>
     <string name="account_caller_id_name_hint">Valinnainen, enintään 15 merkkiä. Näytetään soittajanimenä. Jätä tyhjäksi operaattorin haulle.</string>

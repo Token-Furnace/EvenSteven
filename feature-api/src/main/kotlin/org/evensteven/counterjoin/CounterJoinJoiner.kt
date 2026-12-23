@@ -116,10 +116,13 @@ private data class SetKey(
     val m: Int,
 )
 
-private data class JoinPiece(
+private class JoinPiece(
     val row: JoinRow,
+    val n: Int,
     val payload: String,
-)
+) {
+    var joined = false
+}
 
 private data class OpenSet(
     val pieces: LinkedHashMap<Int, JoinPiece>,
@@ -130,6 +133,37 @@ private data class OpenSet(
 private const val JOIN_WINDOW_MS = 120_000L
 
 /**
+ * Joins what the in-order rule left over, from one sender on one line with one
+ * m. A run is a stretch of [pieces] with no gap over 120000 ms and no set that
+ * was joined in order inside it. From the start of a run, m pieces join when
+ * they are 1..m exactly once each and the next piece of the run, if any, is a
+ * piece 1. Any other neighbour could belong to the same text, so from there on
+ * the run stays individual.
+ */
+private fun joinOutOfOrder(pieces: List<JoinPiece>, m: Int, complete: (List<JoinPiece>) -> Unit) {
+    val runs = mutableListOf<MutableList<JoinPiece>>()
+    var previous: JoinPiece? = null
+    for (piece in pieces) {
+        val before = previous
+        previous = piece
+        if (piece.joined) continue
+        val continues = before != null && !before.joined &&
+            piece.row.timestampMs - before.row.timestampMs <= JOIN_WINDOW_MS
+        if (continues) runs.last().add(piece) else runs.add(mutableListOf(piece))
+    }
+    for (run in runs) {
+        var from = 0
+        while (from + m <= run.size) {
+            val set = run.subList(from, from + m)
+            val next = run.getOrNull(from + m)
+            if (set.distinctBy { it.n }.size != m || (next != null && next.n != 1)) break
+            complete(set)
+            from += m
+        }
+    }
+}
+
+/**
  * Presentation of [rows] for the counter join.
  *
  * Incoming rows are processed in stable ascending `timestampMs` order (ties keep
@@ -137,14 +171,14 @@ private const val JOIN_WINDOW_MS = 120_000L
  * never open or join a set and stay individual [JoinItem.Message]s.  For each
  * (sender, line, m) key, at most one
  * set is open.  Rules (#747: "Join ONLY ... pieces 1..m exactly once each", "Never guess"):
- *  - Piece 1 always starts a new set; a set that was still open stays unjoined.
- *  - Every other piece joins only as the direct successor of the last piece, at
- *    most 120000 ms after it. Anything else (out of order, duplicate, late, or
- *    no open set) closes the open set, and all its pieces stay individual.
+ *  - Pieces that arrive as 1, 2 ... m, at most 120000 ms apart, join. Piece 1
+ *    always starts a new set.
+ *  - What is left joins in any order of arrival, see [joinOutOfOrder], when no
+ *    other piece competes for the place. Everything else stays individual.
  *
- * The wire format has no message id, so a piece that arrives out of order can
- * just as well belong to another text. Showing pieces separately is safe;
- * joining the wrong ones would show a text nobody wrote.
+ * The wire format has no message id. A set joined out of order is therefore
+ * taken apart again when a later piece shows that it belonged to another text:
+ * this function looks at all rows every time and keeps no memory.
  *
  * When a set holds exactly pieces 1..m once, it is removed from the open sets
  * and emitted later as one [JoinItem.Joined] placed at the piece-1 row's
@@ -160,6 +194,19 @@ fun joinPresentation(rows: List<JoinRow>): List<JoinItem> {
 
     val open = LinkedHashMap<SetKey, OpenSet>()
     val completed = mutableListOf<JoinedSet>()
+    val arrivals = LinkedHashMap<SetKey, MutableList<JoinPiece>>()
+
+    fun complete(pieces: Collection<JoinPiece>) {
+        val inOrder = pieces.sortedBy { it.n }
+        inOrder.forEach { it.joined = true }
+        completed.add(
+            JoinedSet(
+                pieceRowIds = inOrder.map { it.row.id },
+                text = inOrder.joinToString("") { it.payload },
+                timestampMs = inOrder.first().row.timestampMs,
+            )
+        )
+    }
 
     for (row in ordered) {
         if (!row.incoming) continue
@@ -167,7 +214,8 @@ fun joinPresentation(rows: List<JoinRow>): List<JoinItem> {
         val parsed = parseCounter(row.body) ?: continue
         val (n, m) = parsed.counter
         val key = SetKey(row.sender, row.line, m)
-        val piece = JoinPiece(row, parsed.payload)
+        val piece = JoinPiece(row, n, parsed.payload)
+        arrivals.getOrPut(key) { mutableListOf() }.add(piece)
 
         if (n == 1) {
             open[key] = OpenSet(linkedMapOf(1 to piece), row.timestampMs)
@@ -185,22 +233,12 @@ fun joinPresentation(rows: List<JoinRow>): List<JoinItem> {
         current.lastArrivalMs = row.timestampMs
 
         if (n == m) {
-            val ids = ArrayList<String>(m)
-            val text = StringBuilder()
-            for (part in current.pieces.values) {
-                ids.add(part.row.id)
-                text.append(part.payload)
-            }
-            completed.add(
-                JoinedSet(
-                    pieceRowIds = ids,
-                    text = text.toString(),
-                    timestampMs = current.pieces.getValue(1).row.timestampMs,
-                )
-            )
+            complete(current.pieces.values)
             open.remove(key)
         }
     }
+
+    for ((key, pieces) in arrivals) joinOutOfOrder(pieces, key.m, ::complete)
 
     // Map each completed set by its piece-1 row and collect the other piece rows.
     val joinedByFirstRow = HashMap<String, JoinedSet>(completed.size * 2)

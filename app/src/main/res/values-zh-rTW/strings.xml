@@ -913,4 +913,5 @@
     <string name="counterjoin_offer_sends_as">將分為 %1$d 段傳送，而非 %2$d 段</string>
     <string name="counterjoin_offer_original">原始內容</string>
     <string name="counterjoin_offer_replacement">替換內容</string>
+    <string name="counterjoin_show_parts">顯示原始分段</string>
 </resources>

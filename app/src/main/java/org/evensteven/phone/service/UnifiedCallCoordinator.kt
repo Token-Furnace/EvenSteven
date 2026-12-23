@@ -164,6 +164,7 @@ import org.evensteven.remotecontrol.EvenStevenEventDispatcher
 import java.io.File
 import org.evensteven.counterjoin.Analysis
 import org.evensteven.counterjoin.CjStatus
+import org.evensteven.counterjoin.CounterJoinOfferState
 import org.evensteven.counterjoin.CounterJoinPacer
 import org.evensteven.counterjoin.CounterJoinProgress
 import org.evensteven.counterjoin.CounterJoinRequest
@@ -2169,6 +2170,9 @@ class UnifiedCallCoordinator(
         if (ProviderSendPolicy.choose(target.trim(), text, emptyList(), ready) != ProviderSendPolicy.Way.SIP) return null
         return seam.analysis(text)?.takeIf { it.savesPieces }
     }
+
+    /** #747: which unsent texts were already asked about; it outlives the screen that asked. */
+    val counterJoinOfferState = CounterJoinOfferState()
 
     /**
      * Pictures, with optional text, on a line with a provider service. There

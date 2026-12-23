@@ -35,6 +35,13 @@ class CounterJoinJoinerTest {
     private fun assertAllSeparate(rows: List<JoinRow>) =
         assertEquals(rows.map { JoinItem.Message(it.id) }, joinPresentation(rows))
 
+    private fun assertOneJoined(rows: List<JoinRow>, ids: List<String>, text: String) {
+        val items = joinPresentation(rows)
+        assertEquals(1, items.size)
+        assertEquals(listOf(ids), joinedIds(items))
+        assertEquals(listOf(text), joinedTexts(items))
+    }
+
     // ---------- parser / split / suffix ----------
 
     @Test
@@ -113,31 +120,38 @@ class CounterJoinJoinerTest {
     }
 
     @Test
-    fun `piece 2 before piece 1 stays separate`() = assertAllSeparate(
+    fun `piece 2 before piece 1 joins`() = assertOneJoined(
         listOf(
             row("2", "world (2/2)", 1000),
             row("1", "hello (1/2)", 2000),
-        )
+        ),
+        listOf("1", "2"), "helloworld",
     )
 
     @Test
-    fun `piece 3 before piece 2 stays separate`() = assertAllSeparate(
+    fun `piece 3 before piece 2 joins`() = assertOneJoined(
         listOf(
             row("1", "a (1/3)", 0),
             row("3", "c (3/3)", 119_000),
             row("2", "b (2/3)", 119_500),
-        )
+        ),
+        listOf("1", "2", "3"), "abc",
     )
 
     @Test
-    fun `lost piece 1 never lets the next text take over the leftover piece`() = assertAllSeparate(
+    fun `the next text takes its piece 1 back from a leftover piece`() {
         // Review of PR #927: A1 is lost, then text B follows within the window.
-        // Joining B1 with A2 would show a text nobody wrote.
-        listOf(
+        // Without a message id [A2, B1] looks like one text that arrived in the
+        // wrong order. B2 settles it.
+        val rows = listOf(
             row("A2", "end of A (2/2)", 0),
             row("B1", "start of B (1/2)", 5_000),
         )
-    )
+        assertEquals(listOf(listOf("B1", "A2")), joinedIds(joinPresentation(rows)))
+        val settled = joinPresentation(rows + row("B2", " end of B (2/2)", 10_000))
+        assertEquals(listOf("A2"), settled.filterIsInstance<JoinItem.Message>().map { it.rowId })
+        assertEquals(listOf("start of B end of B"), joinedTexts(settled))
+    }
 
     @Test
     fun `text after a lost piece 1 joins with its own pieces only`() {
@@ -498,12 +512,13 @@ class CounterJoinJoinerTest {
     }
 
     @Test
-    fun `piece 1 last stays separate`() = assertAllSeparate(
+    fun `piece 1 last joins`() = assertOneJoined(
         listOf(
             row("2", "two (2/3)", 1000),
             row("3", "three (3/3)", 2000),
             row("1", "one (1/3)", 3000),
-        )
+        ),
+        listOf("1", "2", "3"), "onetwothree",
     )
 
     @Test
@@ -633,15 +648,96 @@ class CounterJoinJoinerTest {
     }
 
     @Test
-    fun `arrival 2 1 3 stays separate`() = assertAllSeparate(
-        // Changed rule: this used to join. A piece 1 cannot be told apart from
-        // the start of the next text, so it always starts a new set.
+    fun `arrival 2 1 3 joins`() = assertOneJoined(
         listOf(
             row("2", "b (2/3)", 0),
             row("1", "a (1/3)", 100),
             row("3", "c (3/3)", 200),
-        )
+        ),
+        listOf("1", "2", "3"), "abc",
     )
+
+    @Test
+    fun `a competing piece keeps an out of order set apart`() {
+        val shuffled = listOf(
+            row("1", "a (1/3)", 1_000_000),
+            row("3", "c (3/3)", 1_001_000),
+            row("2", "b (2/3)", 1_002_000),
+        )
+        for (n in 2..3) {
+            assertAllSeparate(shuffled + row("after", "x ($n/3)", 1_003_000))
+            assertAllSeparate(listOf(row("before", "x ($n/3)", 999_000)) + shuffled)
+            // Outside the window it is no competitor.
+            assertEquals(1, joinedIds(joinPresentation(shuffled + row("after", "x ($n/3)", 1_122_001))).size)
+            assertEquals(1, joinedIds(joinPresentation(listOf(row("before", "x ($n/3)", 879_999)) + shuffled)).size)
+        }
+        // Neither is another sender, line, m, or an ordinary text.
+        val others = listOf(
+            row("o1", "x (2/3)", 1_001_500, sender = "s2"),
+            row("o2", "x (2/3)", 1_001_500, line = "l2"),
+            row("o3", "x (2/4)", 1_001_500),
+            row("o4", "just talking", 1_001_500),
+            row("o5", "x (2/3)", 1_001_500, incoming = false),
+        )
+        assertEquals(listOf("abc"), joinedTexts(joinPresentation(shuffled + others)))
+    }
+
+    @Test
+    fun `the start of the next text does not take an out of order set apart`() {
+        val first = listOf(row("A2", "a2 (2/2)", 0), row("A1", "a1 (1/2)", 1_000))
+        val next = listOf(row("B1", "b1 (1/2)", 6_000), row("B2", "b2 (2/2)", 11_000))
+        assertEquals(listOf("a1a2"), joinedTexts(joinPresentation(first + next.take(1))))
+        assertEquals(setOf("a1a2", "b1b2"), joinedTexts(joinPresentation(first + next)).toSet())
+    }
+
+    @Test
+    fun `an out of order set joins right after a text that came in order`() {
+        val rows = listOf(1 to "A", 2 to "A", 3 to "A", 1 to "B", 3 to "B", 2 to "B")
+            .mapIndexed { i, (n, t) -> row("$t$n", "$t$n ($n/3)", i * 5_000L) }
+        assertEquals(listOf("A1A2A3", "B1B2B3"), joinedTexts(joinPresentation(rows)))
+    }
+
+    @Test
+    fun `leftovers on both sides of a joined text never join each other`() {
+        val rows = listOf(
+            row("A2", "a2 (2/2)", 0),
+            row("B1", "b1 (1/2)", 5_000),
+            row("B2", "b2 (2/2)", 10_000),
+            row("C1", "c1 (1/2)", 15_000),
+        )
+        assertEquals(listOf("b1b2"), joinedTexts(joinPresentation(rows)))
+    }
+
+    @Test
+    fun `one lost piece never leaves a mixed text behind and no row disappears`() {
+        for (m in 2..6) for (lost in 0 until 3 * m) {
+            val rows = (0 until 3 * m).filter { it != lost }.map { i ->
+                val text = "ABC"[i / m]
+                row("$text${i % m + 1}", "$text (${i % m + 1}/$m)", i * 5_000L)
+            }
+            val items = joinPresentation(rows)
+            for (text in joinedTexts(items)) assertEquals("m=$m lost=$lost", 1, text.toSet().size)
+            val shown = items.flatMap { if (it is JoinItem.Joined) it.set.pieceRowIds else listOf((it as JoinItem.Message).rowId) }
+            assertEquals("m=$m lost=$lost", rows.map { it.id }.sorted(), shown.sorted())
+            assertEquals("m=$m lost=$lost", 2, joinedIds(items).size)
+        }
+    }
+
+    @Test
+    fun `random arrivals never lose or repeat a row`() {
+        val rng = Random(927)
+        repeat(3_000) {
+            val m = rng.nextInt(2, 5)
+            var ts = 0L
+            val rows = List(rng.nextInt(1, 14)) { i ->
+                ts += if (rng.nextInt(8) == 0) 130_000L else 5_000L
+                row("r$i", "p$i (${rng.nextInt(1, m + 1)}/$m)", ts)
+            }
+            val items = joinPresentation(rows)
+            val shown = items.flatMap { if (it is JoinItem.Joined) it.set.pieceRowIds else listOf((it as JoinItem.Message).rowId) }
+            assertEquals(rows.map { it.id }.sorted(), shown.sorted())
+        }
+    }
 
     @Test
     fun `duplicate piece 1 while open closes unjoined and reseeds at piece 1`() {
@@ -768,7 +864,7 @@ class CounterJoinJoinerTest {
     // ==================================================================
 
     @Test
-    fun `only the arrival order 1 to m joins`() {
+    fun `every arrival order joins`() {
         val rng = Random(747)
         for (m in 2..20) {
             for (trial in 0 until 30) {
@@ -777,10 +873,6 @@ class CounterJoinJoinerTest {
                 val bodies = bodies(payloads)
                 val rows = order.mapIndexed { idx, n ->
                     row("p$n", bodies[n - 1], idx.toLong() * 1000L)
-                }
-                if (order != (1..m).toList()) {
-                    assertAllSeparate(rows)
-                    continue
                 }
                 val items = joinPresentation(rows)
                 assertEquals("m=$m trial=$trial order=$order", 1, items.size)

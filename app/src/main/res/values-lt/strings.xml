@@ -943,4 +943,5 @@
     <string name="counterjoin_offer_sends_as">Bus išsiųsta %1$d dalimis vietoj %2$d</string>
     <string name="counterjoin_offer_original">Originalas</string>
     <string name="counterjoin_offer_replacement">Pakaitalas</string>
+    <string name="counterjoin_show_parts">Rodyti pradines dalis</string>
 </resources>

@@ -57,8 +57,14 @@ of the stored rows and can be recomputed at any time.
 - A candidate ends with ` ?(n/m)`, 1 <= n <= m <= 20 and m >= 2.
 - Only incoming `SIP_SIMPLE` rows of the same sender, line and m can join, each
   n exactly once, at most 120 s between consecutive pieces.
-- Pieces join only in the order 1, 2 ... m. Piece 1 always starts a new set. A
-  piece out of order or twice closes the set; its pieces stay separate.
+- Pieces show as they arrive. When all of 1..m are there they join, in any order
+  of arrival. Pieces that came as 1, 2 ... m go first; piece 1 starts a new set.
+- A set that came out of order joins only without a competitor: another piece of
+  the same sender, line and m within 120 s before or after it keeps it separate,
+  except a piece 1 after it (the next text) or a set joined in order.
+- In an open thread the pieces slide into order and grow into one bubble
+  (`rememberJoinStages`). With animations off in Android they join at once.
+- Long press on a joined bubble shows the original pieces (`originalPiecesOf`).
 - A set that never completes stays as separate bubbles with visible counters.
 - The text is not trimmed or normalised.
 
@@ -69,7 +75,11 @@ of the stored rows and can be recomputed at any time.
 - Pieces carry no message id. If text A loses its end and the next text B with
   the same m loses its start, all within 120 s, the start of A can still join
   the end of B. So can two texts sent at the same time from two devices of one
-  sender. One lost piece alone cannot cause a wrong join.
+  sender.
+- If text A loses piece 1 and the rest is followed by piece 1 of B with the same
+  m, the two look like one text that came out of order and show joined until the
+  next piece of B arrives, which takes them apart. If that piece is lost too, the
+  wrong join stays. The original pieces can always be opened.
 - A wake lock with a time limit is held between pieces, so that a sleeping phone
   does not stretch the gap past 120 s. If Android stops the app, the row shows
   "k of m sent" as failed at the next start.

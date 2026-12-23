@@ -418,8 +418,8 @@ class RoundTripTest {
     private fun escape(s: String): String =
         s.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
 
-    /** Approximation of the Unicode White_Space property (part-D helper Whitespace.isWhitespace is authoritative). */
-    private fun isWhitespaceCodePoint(cp: Int): Boolean = Character.isWhitespace(cp)
+    /** The splitter's own set, so the test and the code mean the same characters. */
+    private fun isWhitespaceCodePoint(cp: Int): Boolean = Whitespace.isWhitespace(cp)
 
 }
 
