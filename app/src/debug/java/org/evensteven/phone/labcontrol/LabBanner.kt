@@ -7,8 +7,8 @@ import org.evensteven.phone.remote.RemoteControlIndicatorBanner
 
 /**
  * Debug/lab variant: the remote-control indicator banner, rendered only
- * while a session is active; tapping it ends the session (former inline
- * call site in MainActivity's topBar).
+ * while a session is active; tapping it ends the session and
+ * turns the permission off, like the Settings switch.
  */
 @Composable
 fun LabBanner() {
@@ -16,6 +16,6 @@ fun LabBanner() {
     val state by manager.state.collectAsState()
     RemoteControlIndicatorBanner(
         state = state,
-        onTapToEnd = { manager.stopAll() },
+        onTapToEnd = { LabControl.turnOff() },
     )
 }

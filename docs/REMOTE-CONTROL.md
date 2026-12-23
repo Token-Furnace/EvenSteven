@@ -98,12 +98,16 @@ python3 scripts/es-remote act <ref> tap|text|key [value]
 python3 scripts/es-remote --help                      # all commands
 ```
 
-In the debug app you can also open Settings → Remote control: the switch
-arms/disarms the listener (the marker is the signal), shows the paired-key
-count, and turning it off ends any session. While a session is active a
-banner is shown; tapping it ends the session, and sessions time out after
-5 minutes idle. Never sign requests for emergency numbers — the app
-refuses emergency dials from the lab API.
+In the debug app, Settings → Remote control shows the paired-key count and
+a switch. The switch is the permission: on means a paired computer is
+accepted, also after a restart. `pair` turns it on; turning it off refuses
+at once, ends any session and closes the listener. A session is separate.
+While one is active a banner is shown. It ends after 5 minutes idle or when
+the computer sends `session.stop`, and the switch stays on. Tapping the
+banner ends the session and turns the switch off.
+
+Never sign requests for emergency numbers: the app refuses emergency dials
+from the lab API.
 
 ## Verify a release artifact has none
 

@@ -50,30 +50,19 @@ object RemoteControlIntegration {
             RemoteControlKeyLoader.remoteControlDir(context.applicationContext.filesDir),
             RemoteControlKeyLoader.ENABLED_MARKER_NAME
         )
-
-    /** Writes the enabled marker (content is opaque; presence is the signal). */
-    fun writeEnabledMarker(context: Context) {
-        val marker = enabledMarker(context)
-        marker.parentFile?.mkdirs()
-        marker.writeBytes(ENABLED_MARKER_CONTENT)
-    }
-
-    private val ENABLED_MARKER_CONTENT = byteArrayOf(101, 110, 97, 98, 108, 101, 100, 10)
 }
 
 /**
- * W4-backed hooks: enablement = session manager OR the settings marker
- * file; keys = RemoteControlKeyStore (fail-closed); first authenticated
- * request per transport opens a session (banner + idle timer), later
- * ones refresh the idle timer.
+ * W4-backed hooks: enablement = RemoteControlPermission; keys =
+ * RemoteControlKeyStore (fail-closed); first authenticated request per
+ * transport opens a session (banner + idle timer), later ones refresh the
+ * idle timer.
  */
 private class ManagerHooks(private val app: EvenStevenApp) : RemoteControlAppServer.Hooks {
 
     private val manager get() = LabControlHolder.manager
 
-    override fun isEnabled(): Boolean =
-        runCatching { manager?.state?.value?.isEnabled }.getOrNull() == true ||
-            RemoteControlKeyLoader.isEnabled(app.applicationContext.filesDir)
+    override fun isEnabled(): Boolean = LabControlHolder.permission?.refresh() ?: false
 
     override fun enrolledKeysX509(): Map<String, ByteArray> =
         runCatching { LabControlHolder.keyStore?.loadVerifierKeys() }
@@ -103,7 +92,8 @@ private class RegistryRequestHandler(
                 // not eat this response).
                 Thread {
                     Thread.sleep(100)
-                    LabControlHolder.manager?.stopAll()
+                    // Ends the session only; the user's switch stays as it is.
+                    LabControlHolder.manager?.expireSession()
                 }.start()
                 RemoteControlHandlerResult.Result("{\"stopped\":true}")
             }

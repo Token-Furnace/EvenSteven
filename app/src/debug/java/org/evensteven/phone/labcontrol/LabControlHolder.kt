@@ -1,6 +1,7 @@
 package org.evensteven.phone.labcontrol
 
 import org.evensteven.phone.remote.RemoteControlKeyStore
+import org.evensteven.phone.remote.RemoteControlPermission
 import org.evensteven.phone.remote.RemoteControlSessionManager
 
 /**
@@ -13,6 +14,9 @@ import org.evensteven.phone.remote.RemoteControlSessionManager
 internal object LabControlHolder {
     @Volatile
     var manager: RemoteControlSessionManager? = null
+
+    @Volatile
+    var permission: RemoteControlPermission? = null
 
     @Volatile
     var keyStore: RemoteControlKeyStore? = null

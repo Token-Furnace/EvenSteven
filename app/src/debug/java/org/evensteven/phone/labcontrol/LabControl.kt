@@ -12,6 +12,7 @@ import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.remote.RemoteControlIntegration
 import org.evensteven.phone.remote.RemoteControlKeyLoader
 import org.evensteven.phone.remote.RemoteControlKeyStore
+import org.evensteven.phone.remote.RemoteControlPermission
 import org.evensteven.phone.remote.RemoteControlRegistry
 import org.evensteven.phone.remote.RemoteControlSessionManager
 import org.evensteven.phone.service.SipForegroundService
@@ -32,6 +33,7 @@ object LabControl {
     fun init(app: EvenStevenApp) {
         val manager = RemoteControlSessionManager()
         LabControlHolder.manager = manager
+        LabControlHolder.permission = RemoteControlPermission(RemoteControlIntegration.enabledMarker(app))
         // An authenticated session auto-enables the debug event stream and
         // session end auto-offs it, through the same master switch as the
         // person-at-phone toggle.
@@ -46,7 +48,7 @@ object LabControl {
         // exist; with the provisioning marker present, start it explicitly
         // so the listener comes up. The service's keep-alive honors it too.
         runCatching {
-            if (RemoteControlKeyLoader.isEnabled(app.filesDir)) {
+            if (isEnabled(app.filesDir)) {
                 SipForegroundService.start(app)
             }
         }
@@ -74,7 +76,7 @@ object LabControl {
 
     /** Rebinds after a session stop while the provisioning marker remains. */
     fun startIfMarked(context: Context) {
-        if (RemoteControlKeyLoader.isEnabled(context.applicationContext.filesDir)) {
+        if (isEnabled(context.applicationContext.filesDir)) {
             runCatching {
                 RemoteControlIntegration.startServer(context)
             }
@@ -85,10 +87,25 @@ object LabControl {
         RemoteControlAppServer.stop()
     }
 
-    /** Server-hooks enablement OR the provisioning marker (keep-alive). */
+    /** Settings switch on. */
+    fun allow(context: Context) {
+        LabControlHolder.permission?.allow()
+        startIfMarked(context)
+    }
+
+    /**
+     * Settings switch off or banner tap. Closes the listener itself: after an
+     * idle expiry there is no session left, so stopAll alone would not.
+     */
+    fun turnOff() {
+        LabControlHolder.permission?.revoke()
+        LabControlHolder.manager?.stopAll()
+        stopServer()
+    }
+
+    /** The user's permission (foreground-service keep-alive). */
     fun isEnabled(filesDir: File): Boolean =
-        RemoteControlAppServer.isEnabledNow() ||
-            RemoteControlKeyLoader.isEnabled(filesDir)
+        LabControlHolder.permission?.refresh() ?: RemoteControlKeyLoader.isEnabled(filesDir)
 
     fun isLabDispatch(): Boolean =
         RemoteControlDispatchContext.isRemoteDispatch()
