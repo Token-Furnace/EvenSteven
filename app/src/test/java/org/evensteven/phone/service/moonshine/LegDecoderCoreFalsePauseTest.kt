@@ -161,6 +161,7 @@ class LegDecoderCoreFalsePauseTest {
     @Test
     fun failedResumeThatOnlyFlushedTextIsMarked() {
         resumeAfterOverload()
+        decoder.costPerFeedMs = 0
         val gapsBefore = keepUpGaps()
         val partialsBefore = core.partialsEmitted
         var pass = 0
