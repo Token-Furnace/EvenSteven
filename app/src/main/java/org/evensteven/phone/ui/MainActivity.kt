@@ -152,6 +152,7 @@ import org.evensteven.phone.data.sortMergedConversations
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.i18n.TelephoneSearch
 import org.evensteven.phone.model.CallFailureDisplay
@@ -419,7 +420,14 @@ private fun EvenStevenMainScreen(
     // a contact matched) and the row whose transcript sheet is open.
     var detailsRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     var transcriptRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
-    val transcriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
+    val storedTranscriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
+    val nearWriteUps by app.callLogRepository.nearWriteUps.collectAsState()
+    val checkingCaptionSpeed by app.captionSpeeds.checking.collectAsState()
+    // #834: a call with only the user's own side has no transcript yet, but its sheet says why.
+    val transcriptCallIds = remember(storedTranscriptCallIds, nearWriteUps) {
+        storedTranscriptCallIds +
+            nearWriteUps.filterValues { it == NearWriteUp.PENDING || it == NearWriteUp.FAILED }.keys
+    }
     var selectedCallForCard by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
     // (activity recreation) must not silently drop the typed query (#9).
@@ -1444,12 +1452,16 @@ private fun EvenStevenMainScreen(
                         }
                     },
                     onDeleteConversation = { key ->
-                        applyNav(snapshotNav().onConversationDeleted(key))
                         val conv = conversations.firstOrNull { it.threadKey == key }
                         if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+                            applyNav(snapshotNav().onConversationDeleted(key))
                             app.deleteMessageThread(key)
                         } else {
-                            deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
+                            deleteCarrierTexts(
+                                app,
+                                onDone = { carrierVersion++ },
+                                onDeleted = { applyNav(snapshotNav().onConversationDeleted(key)) },
+                            ) {
                                 org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteThread(app, key)
                             }
                         }
@@ -1707,6 +1719,15 @@ private fun EvenStevenMainScreen(
             onSetRecordingConsentEnabled = { app.settingsRepository.setRecordingConsentEnabled(it) }, // #60
             onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
             onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
+            onSetSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
+            pendingNearAudio = nearWriteUps.values.count { it == NearWriteUp.PENDING },
+            onDeleteSavedNearAudio = {
+                app.callCoordinator.stopSavingNearAudio()
+                app.nearWriteUps.deleteAll()
+            },
+            // Hidden while it runs: the button comes back with the result.
+            onCheckCaptionSpeed = app.captionSpeeds::checkAgain
+                .takeIf { app.captionSpeeds.canCheck && !checkingCaptionSpeed },
             onSetTranscriptTapEnabled = { app.settingsRepository.setTranscriptTapEnabled(it) }, // spike toggle
             featureReadModelFlow = app.featureReadModel,
             onFeatureAction = { feature, action ->
@@ -1772,7 +1793,8 @@ private fun EvenStevenMainScreen(
         CallTranscriptSheet(
             record = rec,
             onDismiss = { transcriptRecord = null },
-            loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) }
+            loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) },
+            nearWriteUp = rec.localDbId?.let(nearWriteUps::get) ?: NearWriteUp.NONE,
         )
     }
 
@@ -1913,12 +1935,19 @@ private fun EvenStevenMainScreen(
                     }
                 },
                 onDeleteThread = {
-                    applyNav(snapshotNav().closeMessageThread())
-                    composerStore.clear(threadKey)
                     if (!isCarrier) {
+                        applyNav(snapshotNav().closeMessageThread())
+                        composerStore.clear(threadKey)
                         app.deleteMessageThread(threadKey)
                     } else {
-                        deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
+                        deleteCarrierTexts(
+                            app,
+                            onDone = { carrierVersion++ },
+                            onDeleted = {
+                                applyNav(snapshotNav().closeMessageThread())
+                                composerStore.clear(threadKey)
+                            },
+                        ) {
                             org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteThread(app, threadKey)
                         }
                     }
@@ -2224,14 +2253,26 @@ internal fun chainToFailureVerdict(chain: CauseChain, notConnected: String): Fai
 /** #983: largest font scale at which four tab labels fit a 360 dp screen. */
 internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost(1.15f)
 
-/** Runs a SIM text deletion off the main thread; anything left behind is said, never shown as done. */
-private fun deleteCarrierTexts(context: android.content.Context, onDone: () -> Unit, delete: () -> Boolean) {
+/**
+ * Runs a SIM text deletion off the main thread; anything left behind is said,
+ * never shown as done. [onDeleted] is the close/remove path and runs only
+ * once the deletion itself succeeded, so a failure leaves the thread on
+ * screen instead of closing it as if deleted (#1014).
+ */
+private fun deleteCarrierTexts(
+    context: android.content.Context,
+    onDone: () -> Unit,
+    onDeleted: () -> Unit = {},
+    delete: () -> Boolean,
+) {
     val app = context.applicationContext
     Thread {
         val done = runCatching(delete).getOrDefault(false)
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             onDone()
-            if (!done) {
+            if (done) {
+                onDeleted()
+            } else {
                 android.widget.Toast.makeText(app, R.string.messages_delete_failed, android.widget.Toast.LENGTH_LONG).show()
             }
         }
