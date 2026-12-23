@@ -358,6 +358,8 @@
     <string name="messages_copy">Copy message</string>
     <string name="messages_copied">Copied to clipboard</string>
     <string name="messages_delete_single">Delete message</string>
+    <string name="messages_delete_conversation_title">Delete conversation?</string>
+    <string name="messages_delete_conversation_message">Delete the conversation with %1$s? All its messages will be deleted. This cannot be undone.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">None</string>
