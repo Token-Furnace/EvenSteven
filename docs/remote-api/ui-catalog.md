@@ -766,8 +766,8 @@ Entries: 760
 |---|---|---|---|---|
 | `recents_selection_close_button` | button/icon_button |  | tap -> onClearSelection: clear selected keys and leave selection mode | identical |
 | `recents_selection_count` | text/status | recents_selected_count (plurals) |  | identical |
-| `recents_selection_delete_button` | button/icon_button |  | tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1081) | identical |
-| `recents_selection_select_all_button` | button/icon_button |  | tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1075) | identical |
+| `recents_selection_delete_button` | button/icon_button |  | tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1083) | identical |
+| `recents_selection_select_all_button` | button/icon_button |  | tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1077) | identical |
 
 ## recents_tab
 
