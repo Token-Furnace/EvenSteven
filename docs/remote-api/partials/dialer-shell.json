@@ -261,7 +261,7 @@
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1175"
       ],
       "dataSource": "dismissDefaultBanner",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:482",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:490",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
