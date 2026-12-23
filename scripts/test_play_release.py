@@ -21,7 +21,7 @@ class Manifest(unittest.TestCase):
         self.service.set(ANDROID + "name", "org.evensteven.phone.service.SipForegroundService")
         self.service.set(ANDROID + "exported", "false")
         self.service.set(ANDROID + "stopWithTask", "false")
-        self.service.set(ANDROID + "foregroundServiceType", "phoneCall|specialUse|camera")
+        self.service.set(ANDROID + "foregroundServiceType", "phoneCall|specialUse|camera|microphone")
         self.dialer = ET.SubElement(app, "activity", {
             ANDROID + "name": "org.evensteven.phone.ui.MainActivity", ANDROID + "exported": "true"})
         for scheme in (None, "tel"):
@@ -136,7 +136,7 @@ class Manifest(unittest.TestCase):
 
     def test_service_drift_without_permission_changes(self):
         for attr, value in (("foregroundServiceType", "phoneCall|camera"),
-                            ("foregroundServiceType", "phoneCall|specialUse|camera|microphone"),
+                            ("foregroundServiceType", "phoneCall|specialUse|camera"),
                             ("foregroundServiceType", "0x000000c5"),
                             ("foregroundServiceType", "phoneCall|specialUse|camera|camera"),
                             ("name", "org.evensteven.phone.OtherService"),
