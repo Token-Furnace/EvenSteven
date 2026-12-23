@@ -6,15 +6,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** #834: leaving "my side after the call" deletes waiting audio, confirmed when some waits. */
+/** #834: leaving a "side after the call" choice deletes waiting audio, confirmed when some waits. */
 class SlowPhoneCaptionsRulesTest {
 
     @Test
-    fun onlyLeavingMySideLaterDeletes() {
+    fun onlyLeavingALaterChoiceDeletes() {
         for (from in SlowPhoneCaptions.entries) for (to in SlowPhoneCaptions.entries) {
             assertEquals(
                 "$from -> $to",
-                from == SlowPhoneCaptions.MY_SIDE_LATER && to != SlowPhoneCaptions.MY_SIDE_LATER,
+                from.savesAudio && to != from,
                 SlowPhoneCaptionsRules.deletesAudio(from, to),
             )
         }

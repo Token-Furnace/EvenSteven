@@ -17,6 +17,8 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
+import org.evensteven.phone.model.WriteUpFailure
+import org.evensteven.phone.model.WriteUpInfo
 
 /** The shipped SQL on a plain SQLite. */
 internal class JdbcHistorySql(private val db: Connection) : HistorySql {
@@ -83,18 +85,19 @@ internal class NearWriteUpFixture : AutoCloseable {
         }
 
         override fun pending() = if (historyReadable) tables.pending() else null
-        override fun bind(callId: Long, audioId: String, startMs: Long, nowMs: Long) =
-            step("bind") { tables.bind(callId, audioId, startMs, nowMs) }
+        override fun bind(callId: Long, audioId: String, startMs: Long, nowMs: Long, side: CaptionDirection) =
+            step("bind") { tables.bind(callId, audioId, startMs, nowMs, side) }
         override fun seal(callId: Long, endMs: Long) = step("seal") { tables.seal(callId, endMs) }
         override fun setAttempts(callId: Long, attempts: Int) = tables.setAttempts(callId, attempts)
         override fun addPart(
             from: PendingNearAudio,
             nextFrame: Int,
             resumeMs: Long,
-            near: List<CaptionSegment>,
+            segments: List<CaptionSegment>,
             last: Boolean,
-        ) = step("addPart") { tables.addPart(from, nextFrame, resumeMs, near, last) }
-        override fun giveUp(callId: Long) = step("giveUp") { tables.giveUp(callId) }
+        ) = step("addPart") { tables.addPart(from, nextFrame, resumeMs, segments, last) }
+        override fun giveUp(callId: Long, failure: WriteUpFailure?) =
+            step("giveUp") { tables.giveUp(callId, failure) }
         override fun forget(callId: Long) = step("forget") { tables.forget(callId) }
     }
 
@@ -107,6 +110,7 @@ internal class NearWriteUpFixture : AutoCloseable {
     var maxBytes = NearAudioFiles.MAX_BYTES
     var inCall = false
     var hot = false
+    var batteryLow = false
     var queued = 0
     var engine: NearWriteUpEngine? = EchoEngine()
 
@@ -118,7 +122,15 @@ internal class NearWriteUpFixture : AutoCloseable {
         onQueued = { queued++ },
     )
 
-    private fun newRunner() = NearWriteUpRunner(files, queue, { engine }, { inCall }, { hot }, { now })
+    private fun newRunner() = NearWriteUpRunner(
+        files = files,
+        queue = queue,
+        engine = { engine },
+        inCall = { inCall },
+        hot = { hot },
+        batteryLow = { batteryLow },
+        nowMs = { now },
+    )
 
     /** The process is gone: only the disk is left. */
     fun restart() {
@@ -145,8 +157,12 @@ internal class NearWriteUpFixture : AutoCloseable {
     }
 
     /** A call with saved audio that waits for its write-up. */
-    fun savedCall(vararg seconds: Int, far: ClosedTranscript? = null): Long {
-        val writer = checkNotNull(files.open("call"))
+    fun savedCall(
+        vararg seconds: Int,
+        far: ClosedTranscript? = null,
+        side: CaptionDirection = CaptionDirection.NEAR,
+    ): Long {
+        val writer = checkNotNull(files.open("call", side))
         writer.speak(*seconds)
         val id = addCall()
         far?.let { tables.attach(id, it) }
@@ -155,7 +171,11 @@ internal class NearWriteUpFixture : AutoCloseable {
     }
 
     fun audio(): List<File> = dir.listFiles().orEmpty().toList()
-    fun state(id: Long) = tables.states()[id] ?: NearWriteUp.NONE
+    fun state(id: Long) = tables.states()[id]?.state ?: NearWriteUp.NONE
+    fun info(id: Long): WriteUpInfo = tables.states()[id] ?: WriteUpInfo(NearWriteUp.NONE)
+
+    /** The cancel of [NearWriteUps.cancel], on the same steps the runner uses. */
+    fun cancel(id: Long) = runner.cancel(id)
     fun lines(id: Long): List<String> = tables.read(id)?.segments.orEmpty().map {
         val text = if (it.kind == CaptionKind.GAP) "gap-${it.endMs}" else it.text
         "${it.direction} ${it.tMs} $text"

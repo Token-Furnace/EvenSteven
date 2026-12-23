@@ -66,12 +66,16 @@ object CallHistorySchema {
     """
 
     /**
-     * #834: the user's own side, saved during the call and written up after it.
+     * #834: one side of a call, saved during the call and written up after it.
      * `audio_id` names the encrypted file and is NULL once that is not needed;
      * `next_frame` and `resume_ms` say how far the write-up got, `end_ms` is NULL
-     * until the file was closed properly. Created each time the store opens, not by
-     * an upgrade step: an older build ignores a table it does not know, but
-     * refuses a newer [VERSION] and would show no history at all.
+     * until the file was closed properly, `side` says which side was saved, and
+     * `failure` why a [org.evensteven.phone.model.NearWriteUp.FAILED] row gave up.
+     * Created each time the store opens, not by an upgrade step: an older build
+     * ignores a table it does not know, but refuses a newer [VERSION] and would
+     * show no history at all. Because [VERSION] must not rise for this table,
+     * [ensureNearWriteUpColumns] adds `side`/`failure` to a table an older build
+     * already created whenever the store opens.
      */
     const val NEAR_WRITE_UP = """
         CREATE TABLE IF NOT EXISTS near_write_up (
@@ -83,9 +87,21 @@ object CallHistorySchema {
             resume_ms  INTEGER NOT NULL DEFAULT 0,
             end_ms     INTEGER,
             created_ms INTEGER NOT NULL,
+            side       TEXT    NOT NULL DEFAULT 'NEAR',
+            failure    TEXT,
             FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
         )
     """
+
+    /** Adds the columns an older `near_write_up` table does not have yet; existing rows keep the defaults. */
+    fun ensureNearWriteUpColumns(columns: Set<String>, execSQL: (String) -> Unit) {
+        if ("side" !in columns) {
+            execSQL("ALTER TABLE near_write_up ADD COLUMN side TEXT NOT NULL DEFAULT 'NEAR'")
+        }
+        if ("failure" !in columns) {
+            execSQL("ALTER TABLE near_write_up ADD COLUMN failure TEXT")
+        }
+    }
 
     const val CALLER_LABELS = """
         CREATE TABLE IF NOT EXISTS caller_labels (

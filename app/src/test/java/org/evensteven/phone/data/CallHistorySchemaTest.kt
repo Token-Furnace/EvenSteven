@@ -5,6 +5,11 @@ import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
+import org.evensteven.phone.model.CaptionDirection
+import org.evensteven.phone.model.NearWriteUp
+import org.evensteven.phone.model.WriteUpFailure
+import org.evensteven.phone.model.WriteUpInfo
+import org.evensteven.phone.service.JdbcHistorySql
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -99,6 +104,62 @@ class CallHistorySchemaTest {
         assertEquals(fresh, tableShape())
         assertEquals(1, count("sip_call_logs"))
         assertEquals(1, count("sip_call_transcript_meta"))
+    }
+
+    @Test
+    fun anOldNearWriteUpTableGainsSideAndFailureWithoutAVersionChange() {
+        // The table an older build created, frozen: no side, no failure.
+        execAll(
+            """
+            CREATE TABLE near_write_up (
+                call_id    INTEGER PRIMARY KEY,
+                state      TEXT    NOT NULL CHECK (state IN ('PENDING','DONE','FAILED')),
+                audio_id   TEXT,
+                attempts   INTEGER NOT NULL DEFAULT 0,
+                next_frame INTEGER NOT NULL DEFAULT 0,
+                resume_ms  INTEGER NOT NULL DEFAULT 0,
+                end_ms     INTEGER,
+                created_ms INTEGER NOT NULL,
+                FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
+            )
+            """,
+        )
+        val callId = insertSipCallRow()
+        execAll("INSERT INTO near_write_up (call_id, state, audio_id, created_ms) VALUES ($callId, 'PENDING', 'a1', 42)")
+
+        fun columns(): Set<String> = db().createStatement().use { stmt ->
+            stmt.executeQuery("PRAGMA table_info(near_write_up)").use { rs ->
+                buildSet { while (rs.next()) add(rs.getString(2)) }
+            }
+        }
+
+        assertEquals(2, CallHistorySchema.VERSION)
+        CallHistorySchema.ensureNearWriteUpColumns(columns()) { execAll(it) }
+        // Opening again finds the columns and adds nothing.
+        CallHistorySchema.ensureNearWriteUpColumns(columns()) { execAll(it) }
+
+        // The existing row reads as the own side, with no failure.
+        val tables = CallTranscriptTables(JdbcHistorySql(db()))
+        val pending = tables.pending().single()
+        assertEquals(callId, pending.callId)
+        assertEquals(CaptionDirection.NEAR, pending.side)
+        assertEquals(
+            WriteUpInfo(NearWriteUp.PENDING),
+            tables.states()[callId],
+        )
+
+        // And a new row can name the other person's side and a failure.
+        val farCall = insertSipCallRow("+15550101")
+        assertTrue(tables.bind(farCall, "a2", 0L, 100L, CaptionDirection.FAR))
+        tables.giveUp(farCall, WriteUpFailure.TOO_OLD)
+        assertEquals(
+            WriteUpInfo(
+                state = NearWriteUp.FAILED,
+                side = CaptionDirection.FAR,
+                failure = WriteUpFailure.TOO_OLD,
+            ),
+            tables.states()[farCall],
+        )
     }
 
     @Test

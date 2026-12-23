@@ -215,7 +215,7 @@ class UnifiedCallCoordinator(
      * An empty map means no provider: likewise fail-closed.
      */
     sipEngineFactories: Map<SipEngineKind, (VoipEngineListener) -> SipEngine> = emptyMap(),
-    /** #834: where the own side is saved on slow phones; null saves nothing. */
+    /** #834: where a side is saved on slow phones; null saves nothing. */
     private val nearAudioStore: () -> NearAudioStore? = { null },
     private val captionSpeeds: () -> CaptionSpeeds? = { null },
 ) : VoipEngineListener {
@@ -297,7 +297,7 @@ class UnifiedCallCoordinator(
     // #834 slow phones: how each live call is captioned, and its saved audio.
     private val slowPhoneCalls = SlowPhoneCalls(
         choice = { settingsRepository.slowPhoneCaptions() },
-        openAudio = { callKey -> nearAudioStore()?.open(callKey) },
+        openAudio = { callKey, side -> nearAudioStore()?.open(callKey, side) },
     )
     val captionPlans: StateFlow<Map<String, CaptionPlan>> get() = slowPhoneCalls.plans
 
@@ -4790,7 +4790,8 @@ class UnifiedCallCoordinator(
                 val isPrimaryCall = _sipActiveCall.value?.callId == callKey
                 // #834 K19: the switch is read at event time, not captured, so
                 // a mid-call change applies to this pipeline immediately.
-                if (isPrimaryCall && settingsRepository.isCaptionsEnabled() && captionPlans.value[callKey]?.far != false) {
+                val plan = captionPlans.value[callKey]
+                if (isPrimaryCall && settingsRepository.isCaptionsEnabled() && (plan == null || plan.anyLive)) {
                     _liveCaptions.value = live
                     // A pause notice can still arrive while the call is on hold.
                     _captionsActive.value = live.decoding &&
@@ -4827,10 +4828,10 @@ class UnifiedCallCoordinator(
                 finalized.complete(transcript)
             },
             initialPlan = CaptionPlan.of(speed, settingsRepository.slowPhoneCaptions()),
-            nearAudio = nearAudio,
-            onNearSaving = { saving ->
+            savedAudio = nearAudio,
+            onSaving = { side, saving ->
                 scope.launch(Dispatchers.Main) {
-                    slowPhoneCalls.onNearSaving(callKey, saving)
+                    slowPhoneCalls.onSaving(callKey, side, saving)
                 }
             },
             onFallingBehind = { scope.launch(Dispatchers.Main) { onCaptionsFellBehind(callKey) } },
@@ -4857,7 +4858,7 @@ class UnifiedCallCoordinator(
         val pipeline = captionPipelines[callKey] ?: return
         val plan = slowPhoneCalls.wanted(callKey) ?: return
         pipeline.setPlan(plan)
-        if (!plan.far && _sipActiveCall.value?.callId == callKey) {
+        if (!plan.anyLive && _sipActiveCall.value?.callId == callKey) {
             _liveCaptions.value = null
             _captionsActive.value = false
         }

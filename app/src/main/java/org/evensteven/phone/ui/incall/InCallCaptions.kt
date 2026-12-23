@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.LiveCaptions
-import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SideCaptions
 
 /**
  * #834 (DESIGN-C 2.2-2.5): the in-call captions region.
@@ -72,7 +72,7 @@ internal fun InCallCaptions(
      */
     lockedOverride: Boolean? = null,
     /** What happens to the user's own side in this call. */
-    near: NearCaptions = NearCaptions.LIVE,
+    near: SideCaptions = SideCaptions.LIVE,
 ) {
     if (captions == null) return
     val observedLocked = rememberKeyguardLocked()
@@ -82,7 +82,7 @@ internal fun InCallCaptions(
 }
 
 @Composable
-private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Modifier = Modifier) {
+private fun CaptionRegion(ui: CaptionsUiState, near: SideCaptions, modifier: Modifier = Modifier) {
     if (!ui.visible) return
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -109,9 +109,9 @@ private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Mod
                 modifier = Modifier.testTag("incall_captions_experimental"),
             )
             val nearText = when (near) {
-                NearCaptions.LIVE -> null
-                NearCaptions.SAVE_FOR_LATER -> stringResource(R.string.captions_near_later)
-                NearCaptions.NONE -> stringResource(R.string.captions_only_other)
+                SideCaptions.LIVE -> null
+                SideCaptions.SAVE_FOR_LATER -> stringResource(R.string.captions_near_later)
+                SideCaptions.NONE -> stringResource(R.string.captions_only_other)
             }
             if (nearText != null && !ui.unavailable) {
                 Text(

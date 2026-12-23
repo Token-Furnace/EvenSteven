@@ -1,16 +1,19 @@
 package org.evensteven.phone.service
 
+import org.evensteven.phone.model.CaptionDirection
+
 /**
- * The user's own side of a call, kept only until it is written up (#834).
+ * One side of a call, kept only until it is written up (#834).
  *
  * This is a recording: open one only when the plan says
- * [org.evensteven.phone.model.NearCaptions.SAVE_FOR_LATER]. Audio is encrypted
- * before it reaches the disk and is deleted once written up, when the write-up
- * gives up, when the call row is deleted, and when it has no call row.
+ * [org.evensteven.phone.model.SideCaptions.SAVE_FOR_LATER] for [side]. Audio is
+ * encrypted before it reaches the disk and is deleted once written up, when
+ * the write-up gives up or is cancelled, when the call row is deleted, and
+ * when it has no call row.
  */
 interface NearAudioStore {
     /** Null when it cannot be stored safely (no key, no space); the call goes on without it. */
-    fun open(callKey: String): NearAudioWriter?
+    fun open(callKey: String, side: CaptionDirection): NearAudioWriter?
 }
 
 interface NearAudioWriter {

@@ -425,7 +425,7 @@ private fun EvenStevenMainScreen(
     // #834: a call with only the user's own side has no transcript yet, but its sheet says why.
     val transcriptCallIds = remember(storedTranscriptCallIds, nearWriteUps) {
         storedTranscriptCallIds +
-            nearWriteUps.filterValues { it == NearWriteUp.PENDING || it == NearWriteUp.FAILED }.keys
+            nearWriteUps.filterValues { it.state == NearWriteUp.PENDING || it.state == NearWriteUp.FAILED }.keys
     }
     var selectedCallForCard by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
@@ -1715,7 +1715,7 @@ private fun EvenStevenMainScreen(
             onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
             onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
             onSetSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
-            pendingNearAudio = nearWriteUps.values.count { it == NearWriteUp.PENDING },
+            pendingNearAudio = nearWriteUps.values.count { it.state == NearWriteUp.PENDING },
             onDeleteSavedNearAudio = {
                 app.callCoordinator.stopSavingNearAudio()
                 app.nearWriteUps.deleteAll()
@@ -1789,7 +1789,7 @@ private fun EvenStevenMainScreen(
             record = rec,
             onDismiss = { transcriptRecord = null },
             loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) },
-            nearWriteUp = rec.localDbId?.let(nearWriteUps::get) ?: NearWriteUp.NONE,
+            nearWriteUp = rec.localDbId?.let(nearWriteUps::get)?.state ?: NearWriteUp.NONE,
         )
     }
 

@@ -210,9 +210,9 @@ internal fun CaptionsSimLineRows(simLabels: List<String>) {
 
 /** Pure rules for changing the slow-phone choice (#834). */
 internal object SlowPhoneCaptionsRules {
-    /** Audio is only ever stored under MY_SIDE_LATER, so leaving it deletes what waits. */
+    /** Leaving a saving choice deletes what waits under it. */
     fun deletesAudio(from: SlowPhoneCaptions, to: SlowPhoneCaptions): Boolean =
-        from == SlowPhoneCaptions.MY_SIDE_LATER && to != from
+        from.savesAudio && to != from
 
     fun needsConfirmation(from: SlowPhoneCaptions, to: SlowPhoneCaptions, pending: Int): Boolean =
         deletesAudio(from, to) && pending > 0
@@ -292,11 +292,15 @@ internal fun SlowPhoneCaptionsSettings(
                 )
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(
+                        // The two sides-later/only rows reuse the nearest existing
+                        // strings until the slow-phone walkthrough replaces them.
                         stringResource(
                             when (option) {
                                 SlowPhoneCaptions.ASK -> R.string.slow_captions_ask
                                 SlowPhoneCaptions.MY_SIDE_LATER -> R.string.slow_captions_later
+                                SlowPhoneCaptions.THEIR_SIDE_LATER -> R.string.slow_captions_later
                                 SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other
+                                SlowPhoneCaptions.MY_SIDE_ONLY -> R.string.slow_captions_other
                                 SlowPhoneCaptions.OFF -> R.string.slow_captions_off
                             }
                         ),
@@ -304,7 +308,9 @@ internal fun SlowPhoneCaptionsSettings(
                     )
                     val body = when (option) {
                         SlowPhoneCaptions.MY_SIDE_LATER -> R.string.slow_captions_later_body
+                        SlowPhoneCaptions.THEIR_SIDE_LATER -> R.string.slow_captions_later_body
                         SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other_body
+                        SlowPhoneCaptions.MY_SIDE_ONLY -> R.string.slow_captions_other_body
                         SlowPhoneCaptions.ASK, SlowPhoneCaptions.OFF -> null
                     }
                     if (body != null) {

@@ -182,4 +182,32 @@ class TranscriptSanitizerTest {
         assertEquals(256, full.segments.size)
         assertTrue(full.meta.truncated)
     }
+
+    @Test
+    fun writtenUpOtherPersonLinesMergeByTimeIntoOwnLiveOnes() {
+        fun line(direction: CaptionDirection, tMs: Long, text: String) =
+            CaptionSegment(0, direction, CaptionKind.FINAL, text, tMs)
+        val liveNear = ClosedTranscript(
+            listOf(line(CaptionDirection.NEAR, 500, "mine1"), line(CaptionDirection.NEAR, 2500, "mine2")),
+        )
+        val writtenFar = listOf(
+            line(CaptionDirection.FAR, 2000, "theirs2"),
+            CaptionSegment(0, CaptionDirection.FAR, CaptionKind.GAP, "", 1200, 1800),
+            line(CaptionDirection.FAR, 0, "theirs1"),
+        )
+
+        val merged = TranscriptSanitizer.mergeNear(liveNear, writtenFar)
+
+        assertEquals(
+            listOf(
+                CaptionDirection.FAR to 0L,
+                CaptionDirection.NEAR to 500L,
+                CaptionDirection.FAR to 1200L,
+                CaptionDirection.FAR to 2000L,
+                CaptionDirection.NEAR to 2500L,
+            ),
+            merged.segments.map { it.direction to it.tMs },
+        )
+        assertEquals(1, merged.meta.gapCount)
+    }
 }

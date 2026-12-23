@@ -298,9 +298,12 @@ class LegDecoderCoreRecoveryTest {
         assertEquals(0L to 1600L, sink.gaps.single().let { it.key.capturedAtMs to it.spanMs })
     }
 
-    /** It goes off only when the user wants no captions at all. */
+    /**
+     * The other side goes off too when it is saved for later on a slow phone
+     * (#834): speech queued at the switch still becomes one gap.
+     */
     @Test
-    fun switchingTheOtherSideOffIsNoLoss() {
+    fun switchingTheOtherSideOffMarksQueuedSpeechAsOneGap() {
         val far = LegDecoderCore(PcmTapDirection.FAR, sink, decoder, config, clock::read)
         val builder = ChunkBuilder(PcmTapDirection.FAR)
         far.start()
@@ -308,7 +311,7 @@ class LegDecoderCoreRecoveryTest {
         far.step()
         far.setDecoding(false)
         far.step()
-        assertEquals(emptyList<String>(), gaps())
+        assertEquals(listOf("keep_up"), gaps())
     }
 
     @Test

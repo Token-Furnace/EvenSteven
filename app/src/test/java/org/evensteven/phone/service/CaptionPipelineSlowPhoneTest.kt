@@ -5,7 +5,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.ClosedTranscript
-import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SideCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.service.moonshine.FakeClock
 import org.evensteven.phone.service.moonshine.FakeMoonshineDecoder
@@ -43,6 +43,8 @@ class CaptionPipelineSlowPhoneTest {
     private class LegBackend(sink: CaptionSink, nowMs: () -> Long) : Transcriber {
         val core = MoonshineBackendCore(sink, { FakeMoonshineDecoder(FakeClock(), it) }, nowMs = nowMs)
         val near get() = core.leg(PcmTapDirection.NEAR)
+        val far get() = core.leg(PcmTapDirection.FAR)
+        fun leg(direction: PcmTapDirection) = core.leg(direction)
         override val id = TranscriptionBackendId.MOONSHINE
         override fun isAvailable() = BackendAvailability(id, true, null)
         override fun start() = core.start()
@@ -75,6 +77,7 @@ class CaptionPipelineSlowPhoneTest {
     private val opened = CopyOnWriteArrayList<Saved>()
     private var canStore = true
     private val saving = CopyOnWriteArrayList<Boolean>()
+    private val savingSides = CopyOnWriteArrayList<CaptionDirection>()
     private val behind = AtomicInteger()
     private val finalized = CopyOnWriteArrayList<ClosedTranscript?>()
     private lateinit var backend: Backend
@@ -93,8 +96,8 @@ class CaptionPipelineSlowPhoneTest {
         initialCaptionsOn = captionsOn,
         onFinalized = { finalized += it },
         initialPlan = plan,
-        nearAudio = leg,
-        onNearSaving = { saving += it },
+        savedAudio = leg,
+        onSaving = { side, isSaving -> savingSides += side; saving += isSaving },
         onFallingBehind = { behind.incrementAndGet() },
     ).also {
         pipeline = it
@@ -161,6 +164,51 @@ class CaptionPipelineSlowPhoneTest {
         assertTrue(opened.single().chunks.isNotEmpty())
         assertTrue(opened.single().chunks.all { it.first >= answeredMs })
         assertEquals(setOf(PcmTapDirection.FAR), backend.pushed.toSet())
+    }
+
+    @Test
+    fun theirSideLaterSavesTheOtherPersonAndKeepsTheOwnSideLive() {
+        val p = start(slow(SlowPhoneCaptions.THEIR_SIDE_LATER))
+        p.talk()
+        waitUntil { saving.toList() == listOf(true) }
+        assertEquals(listOf(CaptionDirection.FAR), savingSides.toList())
+        assertTrue(opened.single().chunks.isNotEmpty())
+        assertEquals(setOf(PcmTapDirection.NEAR), backend.pushed.toSet())
+    }
+
+    @Test
+    fun mySideOnlyKeepsTheOwnSideLiveAndStoresNothing() {
+        start(slow(SlowPhoneCaptions.MY_SIDE_ONLY)).talk()
+        assertEquals(setOf(PcmTapDirection.NEAR), backend.pushed.toSet())
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test
+    fun changingTheSavedSideInTheCallDiscardsTheFirstFile() {
+        val p = start(slow(SlowPhoneCaptions.MY_SIDE_LATER))
+        p.talk()
+        p.setPlan(slow(SlowPhoneCaptions.THEIR_SIDE_LATER))
+        waitUntil { opened.size == 2 && leg.savingSide() == CaptionDirection.FAR }
+        assertTrue(opened[0].discarded)
+        assertFalse(opened[1].discarded)
+        p.talk()
+        assertTrue(opened[1].chunks.isNotEmpty())
+        assertEquals(1, opened.count { !it.discarded })
+    }
+
+    @Test
+    fun mutedOwnSideIsNeverPushedNorSavedWhileTheOtherSideIsSaved() {
+        val p = start(slow(SlowPhoneCaptions.THEIR_SIDE_LATER))
+        p.talk()
+        waitUntil { saving.toList() == listOf(true) }
+        val savedBefore = opened.single().chunks.sumOf { it.second }
+        assertTrue(savedBefore > 0)
+        backend.pushed.clear()
+        p.setNearMuted(true)
+        p.talk()
+        p.talk()
+        assertTrue("muted near must not be pushed", backend.pushed.isEmpty())
+        assertTrue("far keeps being saved", opened.single().chunks.sumOf { it.second } > savedBefore)
     }
 
     /** The transcript is null when nothing at all was written in the call. */
@@ -285,7 +333,7 @@ class CaptionPipelineSlowPhoneTest {
             callKey = "a", connectElapsedMs = 10_000, initialGeneration = 1,
             backendFactory = { context -> listOf(Backend(context.sink).also { backend = it }) },
             nowMs = now::get, drainPollMs = 1,
-            initialPlan = slow(SlowPhoneCaptions.ASK), nearAudio = held, onNearSaving = { saving += it },
+            initialPlan = slow(SlowPhoneCaptions.ASK), savedAudio = held, onSaving = { side, isSaving -> savingSides += side; saving += isSaving },
         )
         pipeline = p
         // In the ring before the drain threads run and before the answer.
@@ -379,18 +427,33 @@ class CaptionPipelineSlowPhoneTest {
         drainPollMs = 1,
         onFinalized = { finalized += it },
         initialPlan = CaptionPlan.of(CaptionSpeed.UNKNOWN, SlowPhoneCaptions.ASK),
-        nearAudio = leg,
+        savedAudio = leg,
+        onSaving = { side, isSaving -> savingSides += side; saving += isSaving },
     ).also { pipeline = it }
 
-    /** Own speech is still undecoded when the phone falls behind; [inRing]: not even drained. */
+    /** Speech is still undecoded when the phone falls behind; [inRing]: not even drained. */
     private fun fallBehind(choice: SlowPhoneCaptions, inRing: Boolean) {
         now.set(10_000)
         opened.clear()
         finalized.clear()
+        saving.clear()
+        savingSides.clear()
+        // The side that goes off with this choice: FAR for THEIR_SIDE_LATER and
+        // MY_SIDE_ONLY, NEAR for everything else.
+        val offDirection = if (choice == SlowPhoneCaptions.THEIR_SIDE_LATER ||
+            choice == SlowPhoneCaptions.MY_SIDE_ONLY
+        ) {
+            CaptionDirection.FAR
+        } else {
+            CaptionDirection.NEAR
+        }
+        val offTap = if (offDirection == CaptionDirection.FAR) PcmTapDirection.FAR else PcmTapDirection.NEAR
         val p = withLegs()
         if (inRing) {
             p.tapStarted("a")
-            p.onPcmFrames("a", PcmTapDirection.NEAR, ShortArray(1600) { 9000 }, 8000)
+            for (direction in PcmTapDirection.entries) {
+                p.onPcmFrames("a", direction, ShortArray(1600) { 9000 }, 8000)
+            }
             now.addAndGet(200)
         } else {
             p.start()
@@ -399,22 +462,26 @@ class CaptionPipelineSlowPhoneTest {
         val switchMs = now.get() - 10_000
         p.setPlan(slow(choice))
         p.start()
-        waitUntil { !legs.near.isDecoding() }
-        legs.near.step()
+        waitUntil { !legs.leg(offTap).isDecoding() }
+        legs.leg(offTap).step()
         p.talk()
         p.stop()
         assertTrue(p.awaitClosed(5_000))
 
-        val gap = finalized.single()!!.segments.single { it.direction == CaptionDirection.NEAR }
-        val case = "$choice, in ring: $inRing: $gap"
+        val segments = finalized.single()!!.segments
+        val found = segments.firstOrNull { it.direction == offDirection }
+        val case = "$choice, in ring: $inRing: $found in $segments"
+        assertTrue(case, found != null)
+        val gap = found!!
         assertEquals(case, CaptionKind.GAP, gap.kind)
         assertEquals(case, 0L, gap.tMs)
         // Nobody answered: what was said after the switch is missing too.
         val lastMs = if (choice == SlowPhoneCaptions.ASK) now.get() - 10_000 else switchMs
         assertTrue(case, gap.endMs in 1..lastMs)
-        if (choice == SlowPhoneCaptions.MY_SIDE_LATER) {
+        if (choice.savesAudio) {
             val saved = opened.single().chunks
             assertTrue(case, saved.isNotEmpty() && saved.all { it.first >= gap.endMs })
+            assertEquals(case, listOf(offDirection), savingSides.filterIndexed { i, _ -> saving[i] })
         } else {
             assertTrue(case, opened.isEmpty())
         }
@@ -464,6 +531,6 @@ class CaptionPipelineSlowPhoneTest {
         leg.discard()
         assertTrue(opened.single().discarded)
         assertFalse(leg.startSaving())
-        assertEquals(NearCaptions.SAVE_FOR_LATER, slow(SlowPhoneCaptions.MY_SIDE_LATER).near)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, slow(SlowPhoneCaptions.MY_SIDE_LATER).near)
     }
 }

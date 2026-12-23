@@ -6,6 +6,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
+import org.evensteven.phone.model.WriteUpFailure
 import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.service.NearWriteUpFixture.Companion.far
 import org.evensteven.phone.service.NearWriteUpFixture.Companion.farGap
@@ -78,7 +79,7 @@ class NearWriteUpRunnerTest {
         for (step in listOf("addPart", "seal", "bind")) for (after in listOf(false, true)) {
             NearWriteUpFixture().use { f ->
                 with(f) {
-                    val writer = files.open("call")!!
+                    val writer = files.open("call", CaptionDirection.NEAR)!!
                     writer.speak(1, 2, 3)
                     val id = addCall()
                     tables.attach(id, farSide)
@@ -256,12 +257,174 @@ class NearWriteUpRunnerTest {
     }
 
     @Test
+    fun `the other person's side goes between the own lines by time`() = with(fixture) {
+        val nearLive = ClosedTranscript(
+            segments = TranscriptSanitizer.sanitize(
+                listOf(
+                    CaptionSegment(0, CaptionDirection.NEAR, CaptionKind.FINAL, "mine1", 500),
+                    CaptionSegment(0, CaptionDirection.NEAR, CaptionKind.FINAL, "mine2", 2500),
+                ),
+            ).segments,
+        )
+        val id = savedCall(1, 2, 3, far = nearLive, side = CaptionDirection.FAR)
+        assertEquals(CaptionDirection.FAR, info(id).side)
+        assertTrue(runner.run { false })
+        assertEquals(
+            listOf("FAR 0 w1", "NEAR 500 mine1", "FAR 1000 w2", "FAR 2000 w3", "NEAR 2500 mine2"),
+            lines(id),
+        )
+        assertEquals(NearWriteUp.DONE, state(id))
+        assertEquals(CaptionDirection.FAR, info(id).side)
+        assertEquals(null, info(id).failure)
+        assertTrue(audio().isEmpty())
+    }
+
+    @Test
+    fun `attach after a fast write-up of the other side keeps its side`() = with(fixture) {
+        val id = savedCall(1, 2, side = CaptionDirection.FAR)
+        assertTrue(runner.run { false })
+        tables.attach(id, farSide.copy(segments = farSide.segments.map { it.copy(direction = CaptionDirection.NEAR) }))
+        assertEquals(CaptionDirection.FAR, info(id).side)
+        assertEquals(NearWriteUp.DONE, state(id))
+        assertEquals(listOf("FAR 0 w1", "NEAR 500 hello", "FAR 1000 w2", "NEAR 1200 gap-1800", "NEAR 2500 bye"), lines(id))
+    }
+
+    @Test
+    fun `every failure reason is stored when giving up`() = with(fixture) {
+        // No engine at all.
+        engine = null
+        val noModel = savedCall(1)
+        repeat(5) { runner.run { false } }
+        assertEquals(WriteUpFailure.NO_MODEL, info(noModel).failure)
+        assertTrue(audio().isEmpty())
+
+        // The engine fails.
+        engine = object : NearWriteUpEngine {
+            override fun transcribe(audio: Sequence<TimedPcm>, cancelled: () -> Boolean) =
+                WriteUpResult.Failed("boom")
+        }
+        val engineFailed = savedCall(1)
+        repeat(5) { runner.run { false } }
+        assertEquals(WriteUpFailure.ENGINE_FAILED, info(engineFailed).failure)
+
+        // The engine throws.
+        engine = object : NearWriteUpEngine {
+            override fun transcribe(audio: Sequence<TimedPcm>, cancelled: () -> Boolean): WriteUpResult {
+                throw IllegalStateException("native gone")
+            }
+        }
+        val thrown = savedCall(1)
+        repeat(5) { runner.run { false } }
+        assertEquals(WriteUpFailure.ENGINE_FAILED, info(thrown).failure)
+    }
+
+    @Test
+    fun `damaged missing and keyless audio store their reason`() = with(fixture) {
+        val damaged = savedCall(1, 2)
+        val file = audio().single()
+        file.writeBytes(file.readBytes().also { it[100] = (it[100] + 1).toByte() })
+        assertTrue(runner.run { false })
+        assertEquals(WriteUpFailure.AUDIO_DAMAGED, info(damaged).failure)
+        assertEquals("NEAR 0 gap-2000", lines(damaged).single())
+
+        val missing = savedCall(1)
+        audio().single().delete()
+        runner.run { false }
+        assertEquals(WriteUpFailure.AUDIO_DAMAGED, info(missing).failure)
+
+        engine = EchoEngine()
+        val keyless = savedCall(1)
+        key = null
+        repeat(5) { runner.run { false } }
+        assertEquals(WriteUpFailure.KEY_LOST, info(keyless).failure)
+        assertTrue(audio().isEmpty())
+    }
+
+    @Test
+    fun `audio older than a day expires as too old, even hot and in a call`() = with(fixture) {
+        val id = savedCall(1, 2, side = CaptionDirection.FAR)
+        now += NearWriteUpRunner.MAX_AGE_MS + 1
+        inCall = true
+        hot = true
+        batteryLow = true
+        assertTrue(runner.expireOld())
+        assertEquals(NearWriteUp.FAILED, state(id))
+        assertEquals(WriteUpFailure.TOO_OLD, info(id).failure)
+        assertEquals(CaptionDirection.FAR, info(id).side)
+        assertTrue(audio().isEmpty())
+        assertEquals(listOf("FAR 0 gap-2000"), lines(id))
+    }
+
+    @Test
+    fun `expiry is due exactly a day after the audio was saved`() {
+        assertEquals(0L, NearWriteUpRunner.expiryLatencyMs(1_000L, 1_000L + NearWriteUpRunner.MAX_AGE_MS + 5))
+        assertEquals(
+            NearWriteUpRunner.MAX_AGE_MS - 5,
+            NearWriteUpRunner.expiryLatencyMs(1_000L, 1_005L),
+        )
+        assertEquals(24L * 60 * 60 * 1000, NearWriteUpRunner.MAX_AGE_MS)
+    }
+
+    @Test
+    fun `a low battery waits before and during the work and costs no attempt`() = with(fixture) {
+        val id = savedCall(1, 2, 3)
+        val heard = EchoEngine { if (it == 2) batteryLow = true }.also { engine = it }
+        batteryLow = true
+        assertFalse(runner.run { false })
+        batteryLow = false
+        assertFalse(runner.run { false })
+        assertEquals(listOf(1), heard.heard)
+        assertEquals(0, queue.pending()!!.single().attempts)
+        assertEquals(NearWriteUp.PENDING, state(id))
+        batteryLow = false
+        engine = EchoEngine()
+        assertTrue(runner.run { false })
+        assertEquals(3, lines(id).size)
+    }
+
+    @Test
+    fun `cancelling while writing up deletes the audio and writes nothing more`() = with(fixture) {
+        val id = savedCall(1, 2, 3, far = farSide)
+        engine = EchoEngine { if (it == 2) cancel(id) }
+        runner.run { false }
+        assertTrue(audio().isEmpty())
+        assertTrue(queue.pending()!!.isEmpty())
+        assertEquals(NearWriteUp.NONE, state(id))
+        assertEquals(
+            listOf("NEAR 0 gap-3000", "FAR 500 hello", "FAR 1200 gap-1800", "FAR 2500 bye"),
+            lines(id),
+        )
+    }
+
+    @Test
+    fun `cancelling a waiting write-up deletes its audio at once`() = with(fixture) {
+        val id = savedCall(1, 2)
+        cancel(id)
+        assertTrue(audio().isEmpty())
+        assertEquals(NearWriteUp.NONE, state(id))
+        assertTrue(runner.run { false })
+        assertEquals(null, tables.read(id))
+    }
+
+    @Test
+    fun `a crash between saving the text and deleting the audio leaves the text`() = with(fixture) {
+        val id = savedCall(1, 2)
+        dieAfter = "addPart"
+        assertThrows(NearWriteUpFixture.Killed::class.java) { runner.run { false } }
+        assertEquals(NearWriteUp.DONE, state(id))
+        assertEquals(1, audio().size)
+        restart()
+        assertTrue(audio().isEmpty())
+        assertEquals(listOf("NEAR 0 w1", "NEAR 1000 w2"), lines(id))
+    }
+
+    @Test
     fun `the same part is saved only once`() = with(fixture) {
         val id = savedCall(1, 2)
         val entry = tables.pending().single()
         val near = listOf(CaptionSegment(0, CaptionDirection.NEAR, CaptionKind.FINAL, "w1", 0))
-        assertTrue(tables.addPart(entry, nextFrame = 1, resumeMs = 1000, near = near, last = false))
-        assertFalse(tables.addPart(entry, nextFrame = 1, resumeMs = 1000, near = near, last = false))
+        assertTrue(tables.addPart(entry, nextFrame = 1, resumeMs = 1000, segments = near, last = false))
+        assertFalse(tables.addPart(entry, nextFrame = 1, resumeMs = 1000, segments = near, last = false))
         assertEquals(listOf("NEAR 0 w1"), lines(id))
         assertEquals(1, tables.pending().single().nextFrame)
     }

@@ -16,9 +16,10 @@ import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.eventlog.EncryptedStoreKeyManager
 import org.evensteven.phone.eventlog.KeyLoad
 import org.evensteven.phone.eventlog.StoreKeySpec
+import org.evensteven.phone.model.WriteUpWait
 
 /**
- * The user's own side on phones too slow to caption it live (#834): saved
+ * The saved side on phones too slow to caption both sides live (#834): saved
  * encrypted during the call, written up afterwards by [NearWriteUpJobService].
  * The state per call is [UnifiedCallLogRepository.nearWriteUps].
  */
@@ -44,7 +45,10 @@ class NearWriteUps(
         dir = dir,
         key = KeystoreNearAudioKey(appContext, dir),
         queue = queue,
-        onQueued = { if (!runner.isRunning) schedule() },
+        onQueued = {
+            if (!runner.isRunning) schedule()
+            scheduleExpiryIfNone()
+        },
     )
 
     internal val runner: NearWriteUpRunner by lazy {
@@ -54,24 +58,35 @@ class NearWriteUps(
             engine = { engine() },
             inCall = ::inAnyCall,
             hot = ::hot,
+            batteryLow = ::batteryLow,
         )
     }
 
     /** Ringing counts. The mode also covers mobile calls and calls of other apps. */
     fun inAnyCall(): Boolean = inCall() || audioManager.mode != AudioManager.MODE_NORMAL
 
+    /**
+     * Why a pending write-up is waiting (#834): in a call first, then too
+     * hot, then battery low - the order the runner checks them in. Cheap:
+     * the heat and battery readings are cached for a few seconds.
+     */
+    fun waitReason(): WriteUpWait = waitReason(inAnyCall(), hot(), batteryLow())
+
     val isWritingUp: Boolean get() = runner.isRunning
 
-    /** Open one only for [org.evensteven.phone.model.NearCaptions.SAVE_FOR_LATER]. Not on the main thread. */
+    /** Open one only for [org.evensteven.phone.model.SideCaptions.SAVE_FOR_LATER]. Not on the main thread. */
     val store: NearAudioStore get() = files
 
-    /** App start: delete what an app kill left behind and go on with what waits. */
+    /** App start: delete what an app kill left behind, expire what is too old, and go on with what waits. */
     fun start() {
         callLog.onCallRowsDeleted = { files.sweep() }
         thread(name = "near-audio-sweep") {
             files.sweep()
+            // Even when no write-up job runs (hot, low, in a call): old audio goes now.
+            runner.expireOld()
             val waiting = queue.pending().orEmpty()
             if (waiting.isNotEmpty() && jobs.getPendingJob(JOB_ID) == null) schedule()
+            if (waiting.isNotEmpty()) scheduleExpiryIfNone()
         }
     }
 
@@ -83,6 +98,11 @@ class NearWriteUps(
         }
     }
 
+    /** Deletes the saved audio of one call and ends its write-up. Off the main thread. */
+    fun cancel(callId: Long) {
+        thread(name = "near-audio-cancel") { runner.cancel(callId) }
+    }
+
     private fun schedule() {
         val job = JobInfo.Builder(JOB_ID, ComponentName(appContext, NearWriteUpJobService::class.java))
             .setMinimumLatency(START_DELAY_MS)
@@ -92,6 +112,33 @@ class NearWriteUps(
             .build()
         // Refused (too many jobs): the next app start asks again.
         runCatching { jobs.schedule(job) }
+    }
+
+    /** Schedules the expiry job when none is pending and audio is waiting. Not on the main thread. */
+    internal fun scheduleExpiryIfNone() {
+        if (runCatching { jobs.getPendingJob(EXPIRY_JOB_ID) }.getOrNull() != null) return
+        scheduleExpiry()
+    }
+
+    /**
+     * The expiry job (#834): no battery or coolness constraint, due when the
+     * oldest waiting audio turns too old. Reschedule while entries remain.
+     */
+    internal fun scheduleExpiry() {
+        val oldestCreatedMs = queue.pending()?.minOfOrNull { it.createdMs } ?: return
+        val latency = NearWriteUpRunner.expiryLatencyMs(oldestCreatedMs, System.currentTimeMillis())
+        val job = JobInfo.Builder(EXPIRY_JOB_ID, ComponentName(appContext, NearWriteUpJobService::class.java))
+            .setMinimumLatency(latency)
+            .setBackoffCriteria(RETRY_MS, JobInfo.BACKOFF_POLICY_LINEAR)
+            .setPersisted(true)
+            .build()
+        runCatching { jobs.schedule(job) }
+    }
+
+    /** Expiry job entry point: expire, then ask again while anything still waits. */
+    internal fun expireAndReschedule() {
+        runner.expireOld()
+        if (!queue.pending().isNullOrEmpty()) scheduleExpiry()
     }
 
     private var heatCheckedMs = 0L
@@ -107,8 +154,30 @@ class NearWriteUps(
         return wasHot
     }
 
+    private var batteryCheckedMs = 0L
+    private var wasBatteryLow = false
+
+    /** Cached like [hot]: asked for every bit of audio and by waiting screens. */
+    private fun batteryLow(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (batteryCheckedMs == 0L || now - batteryCheckedMs >= HEAT_CHECK_MS) {
+            batteryCheckedMs = now
+            wasBatteryLow = heat.batteryLow()
+        }
+        return wasBatteryLow
+    }
+
     internal companion object {
+        /** [waitReason] as a pure order: in a call, then hot, then battery low. */
+        fun waitReason(inCall: Boolean, hot: Boolean, batteryLow: Boolean): WriteUpWait = when {
+            inCall -> WriteUpWait.IN_CALL
+            hot -> WriteUpWait.HOT
+            batteryLow -> WriteUpWait.BATTERY_LOW
+            else -> WriteUpWait.NONE
+        }
+
         const val JOB_ID = 834
+        const val EXPIRY_JOB_ID = 835
         const val START_DELAY_MS = 5_000L
         const val RETRY_MS = 60_000L
         const val HEAT_CHECK_MS = 2_000L
@@ -139,14 +208,26 @@ internal class KeystoreNearAudioKey(context: Context, private val dir: File) : N
     }
 }
 
-/** Runs [NearWriteUpRunner] in the background; Android starts it again after an app kill or a reboot. */
+/**
+ * Runs [NearWriteUpRunner] in the background; Android starts it again after
+ * an app kill or a reboot. The same service also serves the expiry job
+ * ([NearWriteUps.EXPIRY_JOB_ID]), which needs neither battery nor coolness.
+ */
 class NearWriteUpJobService : JobService() {
     private var stop = AtomicBoolean()
 
     override fun onStartJob(params: JobParameters): Boolean {
         val stopped = AtomicBoolean()
         stop = stopped
-        val runner = (application as EvenStevenApp).nearWriteUps.runner
+        val nearWriteUps = (application as EvenStevenApp).nearWriteUps
+        if (params.jobId == NearWriteUps.EXPIRY_JOB_ID) {
+            thread(name = "near-expiry", priority = Thread.MIN_PRIORITY) {
+                nearWriteUps.expireAndReschedule()
+                if (!stopped.get()) jobFinished(params, false)
+            }
+            return true
+        }
+        val runner = nearWriteUps.runner
         thread(name = "near-write-up", priority = Thread.MIN_PRIORITY) {
             val finished = runner.run { stopped.get() }
             if (!stopped.get()) jobFinished(params, !finished)
@@ -156,6 +237,7 @@ class NearWriteUpJobService : JobService() {
 
     override fun onStopJob(params: JobParameters): Boolean {
         stop.set(true)
-        return true
+        // The expiry job asks again by itself; the write-up job retries.
+        return params.jobId != NearWriteUps.EXPIRY_JOB_ID
     }
 }

@@ -10,7 +10,7 @@ import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.model.LocalHoldState
-import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SideCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -39,14 +39,14 @@ class SlowPhoneCallsTest {
 
     private var choice = SlowPhoneCaptions.ASK
     private val opened = CopyOnWriteArrayList<Saved>()
-    private val calls = SlowPhoneCalls({ choice }, { key -> Saved(key).also { opened += it } })
+    private val calls = SlowPhoneCalls({ choice }, { key, _ -> Saved(key).also { opened += it } })
 
     private fun shown(callKey: String) = calls.plans.value[callKey]
 
     @Test
     fun `before an answer nothing is opened and the question is asked`() {
         calls.begin("a", CaptionSpeed.SLOW)
-        assertEquals(NearCaptions.NONE, calls.wanted("a")?.near)
+        assertEquals(SideCaptions.NONE, calls.wanted("a")?.near)
         assertTrue(shown("a")!!.ask)
         assertTrue(opened.isEmpty())
     }
@@ -55,24 +55,55 @@ class SlowPhoneCallsTest {
     fun `option 1 is only promised while audio is really being saved`() {
         choice = SlowPhoneCaptions.MY_SIDE_LATER
         calls.begin("a", CaptionSpeed.SLOW)
-        assertEquals(NearCaptions.SAVE_FOR_LATER, calls.wanted("a")?.near)
-        assertEquals(NearCaptions.NONE, shown("a")?.near)
-        calls.onNearSaving("a", true)
-        assertEquals(NearCaptions.SAVE_FOR_LATER, shown("a")?.near)
-        calls.onNearSaving("a", false)
-        assertEquals(NearCaptions.NONE, shown("a")?.near)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, calls.wanted("a")?.near)
+        assertEquals(SideCaptions.NONE, shown("a")?.near)
+        calls.onSaving("a", CaptionDirection.NEAR, true)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, shown("a")?.near)
+        calls.onSaving("a", CaptionDirection.NEAR, false)
+        assertEquals(SideCaptions.NONE, shown("a")?.near)
+    }
+
+    @Test
+    fun `theirs later is only promised while the other side is really being saved`() {
+        choice = SlowPhoneCaptions.THEIR_SIDE_LATER
+        calls.begin("a", CaptionSpeed.SLOW)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, calls.wanted("a")?.far)
+        assertEquals(SideCaptions.LIVE, calls.wanted("a")?.near)
+        assertEquals(SideCaptions.NONE, shown("a")?.far)
+        calls.onSaving("a", CaptionDirection.FAR, true)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, shown("a")?.far)
+        // A late stop of the side saved before a switch changes nothing here.
+        calls.onSaving("a", CaptionDirection.NEAR, false)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, shown("a")?.far)
+        calls.onSaving("a", CaptionDirection.FAR, false)
+        assertEquals(SideCaptions.NONE, shown("a")?.far)
+    }
+
+    @Test
+    fun `my side only is live without saving, and a switch of the saved side repromises`() {
+        choice = SlowPhoneCaptions.MY_SIDE_ONLY
+        calls.begin("a", CaptionSpeed.SLOW)
+        assertEquals(SideCaptions.LIVE, shown("a")?.near)
+        assertEquals(SideCaptions.NONE, shown("a")?.far)
+        assertNull(shown("a")?.savedSide)
+        choice = SlowPhoneCaptions.THEIR_SIDE_LATER
+        calls.onChoiceChanged()
+        assertEquals(SideCaptions.NONE, shown("a")?.far)
+        calls.onSaving("a", CaptionDirection.FAR, true)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, shown("a")?.far)
+        assertEquals(CaptionDirection.FAR, shown("a")?.savedSide)
     }
 
     @Test
     fun `falling behind asks, and the answer counts for the same call`() {
         calls.begin("a", CaptionSpeed.UNKNOWN)
-        assertEquals(NearCaptions.LIVE, shown("a")?.near)
+        assertEquals(SideCaptions.LIVE, shown("a")?.near)
         calls.onFellBehind("a")
         assertTrue(shown("a")!!.ask)
-        assertEquals(NearCaptions.NONE, calls.wanted("a")?.near)
+        assertEquals(SideCaptions.NONE, calls.wanted("a")?.near)
         choice = SlowPhoneCaptions.MY_SIDE_LATER
         calls.onChoiceChanged()
-        assertEquals(NearCaptions.SAVE_FOR_LATER, calls.wanted("a")?.near)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, calls.wanted("a")?.near)
         assertFalse(shown("a")!!.ask)
     }
 
@@ -80,13 +111,13 @@ class SlowPhoneCallsTest {
     fun `deleting the saved audio stops saving until the user chooses again`() {
         choice = SlowPhoneCaptions.MY_SIDE_LATER
         calls.begin("a", CaptionSpeed.SLOW)
-        calls.onNearSaving("a", true)
+        calls.onSaving("a", CaptionDirection.NEAR, true)
         calls.stopSaving()
-        assertEquals(NearCaptions.NONE, calls.wanted("a")?.near)
-        assertEquals(NearCaptions.NONE, shown("a")?.near)
+        assertEquals(SideCaptions.NONE, calls.wanted("a")?.near)
+        assertEquals(SideCaptions.NONE, shown("a")?.near)
         calls.onChoiceChanged()
-        assertEquals(NearCaptions.SAVE_FOR_LATER, calls.wanted("a")?.near)
-        assertEquals("not promised before it is saved again", NearCaptions.NONE, shown("a")?.near)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, calls.wanted("a")?.near)
+        assertEquals("not promised before it is saved again", SideCaptions.NONE, shown("a")?.near)
     }
 
     @Test
@@ -118,7 +149,7 @@ class SlowPhoneCallsTest {
     fun `late signals of an ended call bring nothing back`() {
         calls.begin("a", CaptionSpeed.SLOW)
         calls.end("a")
-        calls.onNearSaving("a", true)
+        calls.onSaving("a", CaptionDirection.NEAR, true)
         calls.onFellBehind("a")
         assertNull(shown("a"))
         assertNull(calls.wanted("a"))
@@ -131,7 +162,7 @@ class SlowPhoneCallsTest {
         assertTrue(calls.onFellBehind("a"))
         assertFalse(calls.onFellBehind("a"))
         assertFalse(calls.onFellBehind("gone"))
-        assertEquals(NearCaptions.LIVE, shown("b")?.near)
+        assertEquals(SideCaptions.LIVE, shown("b")?.near)
     }
 
     @Test
@@ -173,6 +204,13 @@ class SlowPhoneCallsTest {
         assertFalse(SlowPhoneCalls.mayStart("a", conference))
         assertFalse(SlowPhoneCalls.mayStart("b", conference))
         assertTrue("another call that rings", SlowPhoneCalls.mayStart("c", conference))
+        // Whichever side the choice would save, a conference leg may not start.
+        for (choice in SlowPhoneCaptions.entries) {
+            assertFalse(
+                "$choice",
+                SlowPhoneCalls.mayStart("b", conference),
+            )
+        }
     }
 
     private fun call(phase: CallPhase) = UnifiedCallInfo(

@@ -271,9 +271,9 @@ class LegDecoderCore(
      * a running pause ends. Words already heard are kept as a final. A native
      * pass that is running cannot be interrupted, but its text is dropped.
      *
-     * The own side goes off in a call only because the phone fell behind, so
-     * its speech from before the switch that was not decoded yet becomes one
-     * gap. The other side goes off only when the user wants no captions: no gap.
+     * A side goes off in a call because the phone fell behind or the user
+     * chose so, so its speech from before the switch that was not decoded yet
+     * becomes one gap - whichever side it is (#834).
      */
     fun setDecoding(on: Boolean) {
         decodingOn = on
@@ -388,7 +388,10 @@ class LegDecoderCore(
             queue.clear()
             return
         }
-        if (direction == PcmTapDirection.NEAR) markUndecodedSpeech() else queue.clear()
+        // Either side: speech still queued when the side goes off was spoken
+        // in this call and will not be decoded, so it becomes one gap. On a
+        // slow phone the side that goes off is whichever fell behind (#834).
+        markUndecodedSpeech()
         switchedOff = true
         flushFinals()
         resetStream()

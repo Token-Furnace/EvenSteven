@@ -99,12 +99,14 @@ object TranscriptSanitizer {
     }
 
     /**
-     * Adds lines of the user's own side, written up after the call (#834), to
-     * [saved] in time order. What was already saved is never dropped to make
-     * room: [near] only gets what the caps leave, and `truncated` tells the rest.
+     * Adds the lines written up after the call (#834) to [saved] in time order.
+     * The written-up lines carry their own direction - the saved side, NEAR or
+     * FAR - so whichever side was live, both end up merged by timestamp. What
+     * was already saved is never dropped to make room: [writtenUp] only gets
+     * what the caps leave, and `truncated` tells the rest.
      */
-    fun mergeNear(saved: ClosedTranscript, near: List<CaptionSegment>): ClosedTranscript {
-        val clean = sanitize(near.sortedBy { it.tMs })
+    fun mergeNear(saved: ClosedTranscript, writtenUp: List<CaptionSegment>): ClosedTranscript {
+        val clean = sanitize(writtenUp.sortedBy { it.tMs })
         var room = MAX_SEGMENTS - saved.segments.size
         var roomChars = MAX_TOTAL_CHARS - saved.segments.sumOf { it.text.length }
         val fitting = clean.segments.takeWhile {

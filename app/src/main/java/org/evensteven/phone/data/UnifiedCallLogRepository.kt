@@ -35,7 +35,9 @@ import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
-import org.evensteven.phone.model.NearWriteUp
+import org.evensteven.phone.model.CaptionDirection
+import org.evensteven.phone.model.WriteUpFailure
+import org.evensteven.phone.model.WriteUpInfo
 import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -101,9 +103,9 @@ class UnifiedCallLogRepository(
     private val _transcriptCallIds = MutableStateFlow<Set<Long>>(emptySet())
     val transcriptCallIds: StateFlow<Set<Long>> = _transcriptCallIds.asStateFlow()
 
-    /** #834: calls whose own side was saved to be written up after the call. */
-    private val _nearWriteUps = MutableStateFlow<Map<Long, NearWriteUp>>(emptyMap())
-    val nearWriteUps: StateFlow<Map<Long, NearWriteUp>> = _nearWriteUps.asStateFlow()
+    /** #834: calls whose one side was saved to be written up after the call. */
+    private val _nearWriteUps = MutableStateFlow<Map<Long, WriteUpInfo>>(emptyMap())
+    val nearWriteUps: StateFlow<Map<Long, WriteUpInfo>> = _nearWriteUps.asStateFlow()
 
     private val transcripts = CallTranscriptTables(StoreSql())
 
@@ -372,8 +374,14 @@ class UnifiedCallLogRepository(
             else -> runCatching { transcripts.pending() }.getOrNull()
         }
 
-        override fun bind(callId: Long, audioId: String, startMs: Long, nowMs: Long): Boolean =
-            write(false) { it.bind(callId, audioId, startMs, nowMs) }
+        override fun bind(
+            callId: Long,
+            audioId: String,
+            startMs: Long,
+            nowMs: Long,
+            side: CaptionDirection,
+        ): Boolean =
+            write(false) { it.bind(callId, audioId, startMs, nowMs, side) }
 
         override fun seal(callId: Long, endMs: Long) = write(Unit) { it.seal(callId, endMs) }
 
@@ -383,11 +391,12 @@ class UnifiedCallLogRepository(
             from: PendingNearAudio,
             nextFrame: Int,
             resumeMs: Long,
-            near: List<CaptionSegment>,
+            segments: List<CaptionSegment>,
             last: Boolean,
-        ): Boolean = write(false, transcriptChanged = true) { it.addPart(from, nextFrame, resumeMs, near, last) }
+        ): Boolean = write(false, transcriptChanged = true) { it.addPart(from, nextFrame, resumeMs, segments, last) }
 
-        override fun giveUp(callId: Long) = write(Unit, transcriptChanged = true) { it.giveUp(callId) }
+        override fun giveUp(callId: Long, failure: WriteUpFailure?) =
+            write(Unit, transcriptChanged = true) { it.giveUp(callId, failure) }
 
         override fun forget(callId: Long) = write(Unit, transcriptChanged = true) { it.forget(callId) }
 

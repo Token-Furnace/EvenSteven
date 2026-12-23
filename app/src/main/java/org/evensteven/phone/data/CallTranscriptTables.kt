@@ -6,6 +6,8 @@ import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.TranscriptMeta
+import org.evensteven.phone.model.WriteUpFailure
+import org.evensteven.phone.model.WriteUpInfo
 
 /** The little SQL the transcript tables need, so that unit tests run the same statements on a plain SQLite. */
 interface HistorySql {
@@ -19,18 +21,20 @@ interface HistoryRow {
     fun long(column: Int): Long?
 }
 
-/** One saved own side that still has to be written up (#834). */
+/** One saved side that still has to be written up (#834). */
 data class PendingNearAudio(
     val callId: Long,
     val audioId: String,
     val attempts: Int,
     /** First frame of the audio file that is not in the transcript yet. */
     val nextFrame: Int,
-    /** Call time up to which the own side is in the transcript. */
+    /** Call time up to which the saved side is in the transcript. */
     val resumeMs: Long,
     /** Call time at which the audio ends; null when the app died before the file was closed. */
     val endMs: Long?,
     val createdMs: Long,
+    /** Which side of the call this audio belongs to; rows from before this column are NEAR. */
+    val side: CaptionDirection = CaptionDirection.NEAR,
 )
 
 /**
@@ -79,8 +83,9 @@ class CallTranscriptTables(private val sql: HistorySql) {
     }
 
     /**
-     * Adds the transcript made during the call. The write-up of the own side can
-     * have been faster: its lines are kept.
+     * Adds the transcript made during the call. The write-up of the saved side can
+     * have been faster: its lines (in that side's direction) are kept and merged
+     * by time, and the `near_write_up` row keeps naming that side.
      */
     fun attach(callId: Long, transcript: ClosedTranscript) = sql.transaction {
         if (!callExists(callId)) return@transaction
@@ -132,12 +137,23 @@ class CallTranscriptTables(private val sql: HistorySql) {
 
     private fun stateOf(raw: String?) = NearWriteUp.entries.firstOrNull { it.name == raw } ?: NearWriteUp.NONE
 
-    fun states(): Map<Long, NearWriteUp> =
-        sql.query("SELECT call_id, state FROM near_write_up") { (it.long(0) ?: 0L) to stateOf(it.text(1)) }.toMap()
+    private fun sideOf(raw: String?) =
+        CaptionDirection.entries.firstOrNull { it.name == raw } ?: CaptionDirection.NEAR
+
+    private fun failureOf(raw: String?) = WriteUpFailure.entries.firstOrNull { it.name == raw }
+
+    fun states(): Map<Long, WriteUpInfo> =
+        sql.query("SELECT call_id, state, side, failure FROM near_write_up") {
+            (it.long(0) ?: 0L) to WriteUpInfo(
+                state = stateOf(it.text(1)),
+                side = sideOf(it.text(2)),
+                failure = failureOf(it.text(3)),
+            )
+        }.toMap()
 
     /** Oldest first. */
     fun pending(): List<PendingNearAudio> = sql.query(
-        "SELECT call_id, audio_id, attempts, next_frame, resume_ms, end_ms, created_ms FROM near_write_up" +
+        "SELECT call_id, audio_id, attempts, next_frame, resume_ms, end_ms, created_ms, side FROM near_write_up" +
             " WHERE state = 'PENDING' ORDER BY call_id",
     ) {
         PendingNearAudio(
@@ -148,18 +164,25 @@ class CallTranscriptTables(private val sql: HistorySql) {
             resumeMs = it.long(4) ?: 0L,
             endMs = it.long(5),
             createdMs = it.long(6) ?: 0L,
+            side = sideOf(it.text(7)),
         )
     }
 
     private fun pending(callId: Long) = pending().firstOrNull { it.callId == callId }
 
     /** False when the call row is gone: the audio must be deleted then. */
-    fun bind(callId: Long, audioId: String, startMs: Long, nowMs: Long): Boolean = sql.transaction {
+    fun bind(
+        callId: Long,
+        audioId: String,
+        startMs: Long,
+        nowMs: Long,
+        side: CaptionDirection = CaptionDirection.NEAR,
+    ): Boolean = sql.transaction {
         if (!callExists(callId)) return@transaction false
         sql.exec(
-            "INSERT OR IGNORE INTO near_write_up (call_id, state, audio_id, resume_ms, created_ms)" +
-                " VALUES (?, 'PENDING', ?, ?, ?)",
-            callId, audioId, startMs, nowMs,
+            "INSERT OR IGNORE INTO near_write_up (call_id, state, audio_id, resume_ms, created_ms, side)" +
+                " VALUES (?, 'PENDING', ?, ?, ?, ?)",
+            callId, audioId, startMs, nowMs, side.name,
         )
         pending(callId)?.audioId == audioId
     }
@@ -178,12 +201,12 @@ class CallTranscriptTables(private val sql: HistorySql) {
         from: PendingNearAudio,
         nextFrame: Int,
         resumeMs: Long,
-        near: List<CaptionSegment>,
+        segments: List<CaptionSegment>,
         last: Boolean,
     ): Boolean = sql.transaction {
         val now = pending(from.callId)
         if (now == null || now.audioId != from.audioId || now.nextFrame != from.nextFrame) return@transaction false
-        merge(from.callId, near)
+        merge(from.callId, segments)
         sql.exec(
             "UPDATE near_write_up SET next_frame = ?, resume_ms = ?, attempts = 0 WHERE call_id = ?",
             nextFrame, resumeMs, from.callId,
@@ -193,10 +216,10 @@ class CallTranscriptTables(private val sql: HistorySql) {
     }
 
     /** The rest cannot be written up: say so in the state and as a GAP where the text is missing. */
-    fun giveUp(callId: Long) = sql.transaction {
+    fun giveUp(callId: Long, failure: WriteUpFailure? = null) = sql.transaction {
         val entry = pending(callId) ?: return@transaction
         merge(callId, listOf(missing(entry)))
-        finish(callId, NearWriteUp.FAILED)
+        finish(callId, NearWriteUp.FAILED, failure)
     }
 
     /** Nothing was recorded, or the user deleted the saved audio: no write-up any more. */
@@ -208,15 +231,18 @@ class CallTranscriptTables(private val sql: HistorySql) {
 
     private fun missing(entry: PendingNearAudio): CaptionSegment {
         val endMs = maxOf(entry.resumeMs, entry.endMs ?: 0L)
-        return CaptionSegment(0, CaptionDirection.NEAR, CaptionKind.GAP, "", entry.resumeMs, endMs)
+        return CaptionSegment(0, entry.side, CaptionKind.GAP, "", entry.resumeMs, endMs)
     }
 
-    private fun merge(callId: Long, near: List<CaptionSegment>) {
+    private fun merge(callId: Long, segments: List<CaptionSegment>) {
         val saved = read(callId)
-        val merged = TranscriptSanitizer.mergeNear(saved ?: ClosedTranscript(), near)
+        val merged = TranscriptSanitizer.mergeNear(saved ?: ClosedTranscript(), segments)
         if (saved != null || merged.segments.isNotEmpty()) write(callId, merged)
     }
 
-    private fun finish(callId: Long, state: NearWriteUp) =
-        sql.exec("UPDATE near_write_up SET state = ?, audio_id = NULL WHERE call_id = ?", state.name, callId)
+    private fun finish(callId: Long, state: NearWriteUp, failure: WriteUpFailure? = null) =
+        sql.exec(
+            "UPDATE near_write_up SET state = ?, audio_id = NULL, failure = ? WHERE call_id = ?",
+            state.name, failure?.name, callId,
+        )
 }

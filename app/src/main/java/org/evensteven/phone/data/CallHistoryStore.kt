@@ -292,6 +292,12 @@ class CallHistoryStore(context: Context) {
         override fun onOpen(db: SQLiteDatabase) {
             super.onOpen(db)
             db.execSQL(CallHistorySchema.NEAR_WRITE_UP)
+            // An older build created the table without side/failure: CREATE IF NOT
+            // EXISTS left it alone, so add the missing columns here (VERSION stays).
+            val columns = db.rawQuery("PRAGMA table_info(near_write_up)", null).use { cursor ->
+                buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) }
+            }
+            CallHistorySchema.ensureNearWriteUpColumns(columns, db::execSQL)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {

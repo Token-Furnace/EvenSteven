@@ -126,7 +126,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.LiveCaptions
-import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SideCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
@@ -1092,7 +1092,7 @@ internal fun PixelInCallScreen(
                     else Modifier.weight(8f, fill = false),
                 )
             } else {
-                InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
+                InCallCaptions(captions = captions, near = captionPlan?.near ?: SideCaptions.LIVE)
             }
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================

@@ -47,7 +47,7 @@ class NearWriteUpInstrumentedTest {
     }
 
     private fun saveCall(): Long {
-        val writer = checkNotNull(writeUps.store.open("test")) { "no recording possible" }
+        val writer = checkNotNull(writeUps.store.open("test", CaptionDirection.NEAR)) { "no recording possible" }
         repeat(3) { second -> writer.append(second * 1000L, ShortArray(16_000) { 1000 }) }
         val far = CaptionSegment(0, CaptionDirection.FAR, CaptionKind.FINAL, "hello", 500)
         log.addSipCallRecord(
@@ -63,13 +63,13 @@ class NearWriteUpInstrumentedTest {
         )
         waitFor("call row") { log.callLogs.value.any { it.remoteName == name } }
         val id = log.callLogs.value.first { it.remoteName == name }.localDbId!!
-        waitFor("queued") { log.nearWriteUps.value[id] == NearWriteUp.PENDING }
+        waitFor("queued") { log.nearWriteUps.value[id]?.state == NearWriteUp.PENDING }
         return id
     }
 
     @Test
     fun theKeystoreKeyIsTheSameEveryTime() {
-        writeUps.store.open("test")!!.discard()
+        writeUps.store.open("test", CaptionDirection.NEAR)!!.discard()
         val first = KeystoreNearAudioKey(app, dir).load(mayReplace = false)
         assertNotNull(first)
         assertArrayEquals(first, KeystoreNearAudioKey(app, dir).load(mayReplace = false))
@@ -87,9 +87,9 @@ class NearWriteUpInstrumentedTest {
         val id = saveCall()
         waitFor("scheduled") {
             app.getSystemService(JobScheduler::class.java).getPendingJob(NearWriteUps.JOB_ID) != null ||
-                log.nearWriteUps.value[id] == NearWriteUp.DONE
+                log.nearWriteUps.value[id]?.state == NearWriteUp.DONE
         }
-        waitFor("written up", seconds = 120) { log.nearWriteUps.value[id] == NearWriteUp.DONE }
+        waitFor("written up", seconds = 120) { log.nearWriteUps.value[id]?.state == NearWriteUp.DONE }
         val saved = log.transcriptForCall(id)!!
         assertEquals(listOf("own 16000", "hello", "own 16000", "own 16000"), saved.segments.map { it.text })
         assertEquals(NearWriteUp.DONE, saved.meta.nearWriteUp)

@@ -10,7 +10,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.ClosedTranscript
-import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SideCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.sip.TranscriptionBackendId
@@ -22,10 +22,11 @@ import org.evensteven.phone.sip.TranscriptionBackendId
  */
 class SlowPhoneCalls(
     private val choice: () -> SlowPhoneCaptions,
-    private val openAudio: (callKey: String) -> NearAudioWriter?,
+    private val openAudio: (callKey: String, side: CaptionDirection) -> NearAudioWriter?,
 ) {
     private class Call(var speed: CaptionSpeed) {
-        var savingNear = false
+        /** The side really being saved right now, or null when nothing is saved. */
+        var savingSide: CaptionDirection? = null
 
         /** The user deleted the saved audio in this call: do not start again by itself. */
         var savingStopped = false
@@ -33,7 +34,7 @@ class SlowPhoneCalls(
 
     private val calls = ConcurrentHashMap<String, Call>()
 
-    /** The saved own side of each call until its call row takes it over. */
+    /** The saved side of each call until its call row takes it over. */
     private val audio = ConcurrentHashMap<String, NearAudioLeg>()
 
     private val _plans = MutableStateFlow<Map<String, CaptionPlan>>(emptyMap())
@@ -43,10 +44,10 @@ class SlowPhoneCalls(
 
     val callKeys: Set<String> get() = calls.keys.toSet()
 
-    /** The returned leg writes nothing until the pipeline starts saving. */
+    /** The returned leg writes nothing until the pipeline starts saving that side. */
     fun begin(callKey: String, speed: CaptionSpeed): NearAudioLeg {
         calls[callKey] = Call(speed)
-        val leg = NearAudioLeg { openAudio(callKey) }
+        val leg = NearAudioLeg { side -> openAudio(callKey, side) }
         audio[callKey] = leg
         publish(callKey)
         return leg
@@ -55,8 +56,15 @@ class SlowPhoneCalls(
     /** What the pipeline of this call must do now; null when the call has no captions. */
     fun wanted(callKey: String): CaptionPlan? = calls[callKey]?.let(::plan)
 
-    fun onNearSaving(callKey: String, saving: Boolean) {
-        calls[callKey]?.savingNear = saving
+    fun onSaving(callKey: String, side: CaptionDirection, saving: Boolean) {
+        val call = calls[callKey] ?: return
+        // A late "stopped" of the side that was saved before a switch must not
+        // clear the side that is being saved now.
+        call.savingSide = when {
+            saving -> side
+            call.savingSide == side -> null
+            else -> call.savingSide
+        }
         publish(callKey)
     }
 
@@ -105,8 +113,9 @@ class SlowPhoneCalls(
 
     private fun plan(call: Call): CaptionPlan {
         val plan = CaptionPlan.of(call.speed, choice())
-        val stopped = call.savingStopped && plan.near == NearCaptions.SAVE_FOR_LATER
-        return if (stopped) plan.copy(near = NearCaptions.NONE) else plan
+        val savedSide = plan.savedSide
+        val stopped = call.savingStopped && savedSide != null
+        return if (stopped) plan.withoutSaving(savedSide!!) else plan
     }
 
     private fun publish(callKey: String) {
@@ -116,13 +125,24 @@ class SlowPhoneCalls(
             return
         }
         val plan = plan(call)
-        if (plan.near != NearCaptions.SAVE_FOR_LATER) call.savingNear = false
-        val real = if (plan.near == NearCaptions.SAVE_FOR_LATER && !call.savingNear) {
-            plan.copy(near = NearCaptions.NONE)
+        val savedSide = plan.savedSide
+        // Nothing is saved under this plan any more (including after the user
+        // deleted the saved audio): forget which side was being saved, so a
+        // later choice is not promised before saving really starts again.
+        if (savedSide == null) call.savingSide = null
+        // Not being saved (yet, or no longer): the shown plan must not promise
+        // SAVE_FOR_LATER, even though the pipeline is still told to save.
+        val real = if (savedSide != null && call.savingSide != savedSide) {
+            plan.withoutSaving(savedSide)
         } else {
             plan
         }
         _plans.update { it + (callKey to real) }
+    }
+
+    private fun CaptionPlan.withoutSaving(side: CaptionDirection): CaptionPlan = when (side) {
+        CaptionDirection.NEAR -> copy(near = SideCaptions.NONE)
+        CaptionDirection.FAR -> copy(far = SideCaptions.NONE)
     }
 
     companion object {
@@ -139,7 +159,7 @@ class SlowPhoneCalls(
         /**
          * Whether captions may start for [callKey] while [active] is the call on
          * the screen. In a conference the legs carry other people's voices, which
-         * would be saved and shown as the user's own.
+         * would be saved and shown as the user's own - whichever side is saved.
          */
         fun mayStart(callKey: String, active: UnifiedCallInfo?): Boolean = active == null || !active.isConference ||
             (active.callId != callKey && active.conferenceLegs.none { it.callId == callKey })

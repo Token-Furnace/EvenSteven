@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import org.evensteven.phone.data.NearWriteUpQueue
 import org.evensteven.phone.data.PendingNearAudio
+import org.evensteven.phone.model.CaptionDirection
 
 /** The key of the saved audio. */
 internal fun interface NearAudioKey {
@@ -19,7 +20,7 @@ internal fun interface NearAudioKey {
 }
 
 /**
- * Saved own sides as encrypted files in [dir] (#834). A file belongs to a call
+ * Saved sides as encrypted files in [dir] (#834). A file belongs to a call
  * being recorded in this process or to a pending entry of [queue]; [sweep]
  * deletes every other one. Never throws into the call.
  */
@@ -34,14 +35,14 @@ internal class NearAudioFiles(
 ) : NearAudioStore {
     private val recording = ConcurrentHashMap<String, Writer>()
 
-    override fun open(callKey: String): NearAudioWriter? {
+    override fun open(callKey: String, side: CaptionDirection): NearAudioWriter? {
         val id = UUID.randomUUID().toString()
         return try {
             // Before the folder is made: a folder without a key means a lost key.
             val storeKey = key.load(mayReplace = files().isEmpty())
             if (storeKey == null || !(dir.isDirectory || dir.mkdirs()) || !hasRoom()) return null
             // Registered first, so that a sweep never sees the file without its writer.
-            Writer(id, storeKey).also {
+            Writer(id, storeKey, side).also {
                 recording[id] = it
                 it.start()
             }
@@ -89,7 +90,11 @@ internal class NearAudioFiles(
         }
     }
 
-    private inner class Writer(private val id: String, private val storeKey: ByteArray) : NearAudioWriter {
+    private inner class Writer(
+        private val id: String,
+        private val storeKey: ByteArray,
+        private val side: CaptionDirection,
+    ) : NearAudioWriter {
         private lateinit var out: NearAudioFileWriter
         private val pending = ShortArray(NearAudioFormat.FRAME_SAMPLES)
         private var pendingCount = 0
@@ -141,7 +146,7 @@ internal class NearAudioFiles(
         override fun bind(callRowId: Long) {
             if (closed || boundTo != null) return
             val bound = try {
-                queue.bind(callRowId, id, maxOf(0L, startMs), nowMs())
+                queue.bind(callRowId, id, maxOf(0L, startMs), nowMs(), side)
             } catch (_: Exception) {
                 false
             }

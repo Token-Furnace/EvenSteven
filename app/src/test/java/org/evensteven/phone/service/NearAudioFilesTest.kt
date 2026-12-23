@@ -2,6 +2,7 @@ package org.evensteven.phone.service
 
 import java.io.File
 import java.io.IOException
+import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.NearWriteUp
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,7 +47,7 @@ class NearAudioFilesTest {
 
     @Test
     fun `a pause in the audio keeps the later times right`() = with(fixture) {
-        val writer = files.open("call")!!
+        val writer = files.open("call", CaptionDirection.NEAR)!!
         writer.append(0, ShortArray(1600) { 1 })
         writer.append(100, ShortArray(1600) { 1 })
         writer.append(9_000, ShortArray(1600) { 2 })
@@ -109,12 +110,12 @@ class NearAudioFilesTest {
         maxBytes = 3L * frameBytes
         restart()
         savedCall(1, 2)
-        assertNull(files.open("next"))
+        assertNull(files.open("next", CaptionDirection.NEAR))
     }
 
     @Test
     fun `a phone that fills up during the call stops storing for good`() = with(fixture) {
-        val writer = files.open("call")!!
+        val writer = files.open("call", CaptionDirection.NEAR)!!
         writer.speak(1)
         free = 0
         writer.speak(2, fromMs = 1000)
@@ -129,10 +130,10 @@ class NearAudioFilesTest {
     @Test
     fun `no space or no key means no recording`() = with(fixture) {
         free = 1000
-        assertNull(files.open("call"))
+        assertNull(files.open("call", CaptionDirection.NEAR))
         free = Long.MAX_VALUE
         key = null
-        assertNull(files.open("call"))
+        assertNull(files.open("call", CaptionDirection.NEAR))
         assertTrue(audio().isEmpty())
     }
 
@@ -142,16 +143,16 @@ class NearAudioFilesTest {
         val files = NearAudioFiles(
             dir, { mayReplace -> asked += mayReplace; key }, queue, freeBytes = { free }, onQueued = {},
         )
-        files.open("one")!!.commit(addCall())
+        files.open("one", CaptionDirection.NEAR)!!.commit(addCall())
         savedCall(1)
-        files.open("two")
+        files.open("two", CaptionDirection.NEAR)
         files.read(queue.pending()!!.single())!!.close()
         assertEquals(listOf(true, false, false), asked)
     }
 
     @Test
     fun `discard deletes at once and later audio is ignored`() = with(fixture) {
-        val writer = files.open("call")!!
+        val writer = files.open("call", CaptionDirection.NEAR)!!
         writer.speak(1)
         writer.discard()
         writer.speak(2)
@@ -164,14 +165,14 @@ class NearAudioFilesTest {
     @Test
     fun `nothing said means nothing kept`() = with(fixture) {
         val id = addCall()
-        files.open("call")!!.commit(id)
+        files.open("call", CaptionDirection.NEAR)!!.commit(id)
         assertTrue(audio().isEmpty())
         assertEquals(NearWriteUp.NONE, state(id))
     }
 
     @Test
     fun `without a call row the audio is deleted`() = with(fixture) {
-        val writer = files.open("call")!!
+        val writer = files.open("call", CaptionDirection.NEAR)!!
         writer.speak(1)
         writer.commit(callRowId = 99)
         assertTrue(audio().isEmpty())
@@ -179,12 +180,12 @@ class NearAudioFilesTest {
 
     @Test
     fun `app start deletes audio of a killed call but never of a running one`() = with(fixture) {
-        val killed = files.open("killed")!!
+        val killed = files.open("killed", CaptionDirection.NEAR)!!
         killed.speak(1)
         restart()
         assertTrue(audio().isEmpty())
 
-        val running = files.open("running")!!
+        val running = files.open("running", CaptionDirection.NEAR)!!
         running.speak(1)
         files.sweep()
         assertEquals(1, audio().size)
@@ -206,7 +207,7 @@ class NearAudioFilesTest {
 
     @Test
     fun `a kill between the call row and the end of the drain keeps the audio`() = with(fixture) {
-        val writer = files.open("call")!!
+        val writer = files.open("call", CaptionDirection.NEAR)!!
         writer.speak(1, 2)
         val id = addCall()
         writer.bind(id)
@@ -220,7 +221,7 @@ class NearAudioFilesTest {
     @Test
     fun `delete all also ends the recording of a running call`() = with(fixture) {
         savedCall(1)
-        val writer = files.open("call")
+        val writer = files.open("call", CaptionDirection.NEAR)
         assertNotNull(writer)
         files.deleteAll()
         writer!!.speak(1)
@@ -229,7 +230,7 @@ class NearAudioFilesTest {
 
     @Test
     fun `a call deleted before its audio was closed keeps no audio`() = with(fixture) {
-        val writer = files.open("call")!!
+        val writer = files.open("call", CaptionDirection.NEAR)!!
         writer.speak(1)
         val id = addCall()
         writer.bind(id)
