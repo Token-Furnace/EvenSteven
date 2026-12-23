@@ -313,7 +313,7 @@ class SettingsBackupManager internal constructor(
     private fun restorePrefs(parts: ValidatedParts): Boolean {
         val before = settings.current
         val withCredentials = parts.sipPart.optJSONObject("credentials") != null
-        if (!settings.restorePrefs(parts.prefs, keepSimHandles = !withCredentials, listsInFile = (parts.spamPart?.length() ?: 0) > 0)) return false
+        if (!settings.restorePrefs(parts.prefs, keepSimHandles = withCredentials, listsInFile = (parts.spamPart?.length() ?: 0) > 0)) return false
         if (withCredentials) return true
         val after = settings.current
         if (after.embeddedTailscaleControlUrl != before.embeddedTailscaleControlUrl) sip.setTailscaleAuthKey("")

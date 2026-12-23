@@ -7,6 +7,7 @@ import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.model.CallLineId
@@ -55,14 +56,14 @@ class SelectedLineExportPlainTest {
         override fun apply() { commit() }
     }
 
-    private fun repo(seed: Map<String, Any?>): SettingsRepository {
+    private fun repo(seed: Map<String, Any?>): Pair<SettingsRepository, FakePrefs> {
         val prefs = FakePrefs(seed)
         val context = object : ContextWrapper(null) {
             override fun getApplicationContext(): Context = this
             override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
                 if (name == "evensteven_settings") prefs else FakePrefs(emptyMap())
         }
-        return SettingsRepository(context)
+        return SettingsRepository(context) to prefs
     }
 
     private val KEY = "selected_line_key"
@@ -73,7 +74,7 @@ class SelectedLineExportPlainTest {
     @Test
     fun plainExportStripsValidSimHandle() {
         val sim = CallLineId.Sim(packageName = "pkg", componentClassName = "cls", handleId = "h1", userId = 0)
-        val repo = repo(mapOf(KEY to sim.storageKey, "other" to "x"))
+        val (repo, prefs) = repo(mapOf(KEY to sim.storageKey, "other" to "x"))
         val plain = repo.exportPrefs(false)
         assertNull(selected(plain))
         assertEquals("x", plain.optJSONObject("settings")?.optJSONObject("other")?.optString("v"))
@@ -82,7 +83,7 @@ class SelectedLineExportPlainTest {
     @Test
     fun plainExportStripsLegacyAndMalformedSimHandles() {
         for (raw in listOf("sim:cls|h1", "sim2:garbage", "sim2:4:pkg", "sim:", "sim2:")) {
-            val repo = repo(mapOf(KEY to raw))
+            val (repo, prefs) = repo(mapOf(KEY to raw))
             val plain = repo.exportPrefs(false)
             assertNull("raw=$raw", selected(plain))
         }
@@ -90,7 +91,7 @@ class SelectedLineExportPlainTest {
 
     @Test
     fun plainExportKeepsValidSipChoice() {
-        val repo = repo(mapOf(KEY to "sip:acct-9"))
+        val (repo, prefs) = repo(mapOf(KEY to "sip:acct-9"))
         val plain = repo.exportPrefs(false)
         assertEquals("sip:acct-9", selected(plain))
     }
@@ -98,8 +99,28 @@ class SelectedLineExportPlainTest {
     @Test
     fun protectedExportRoundTripsSimHandle() {
         val sim = CallLineId.Sim(packageName = "pkg", componentClassName = "cls", handleId = "h1", userId = 0)
-        val repo = repo(mapOf(KEY to sim.storageKey))
+        val (repo, prefs) = repo(mapOf(KEY to sim.storageKey))
         val prot = repo.exportPrefs(true)
         assertEquals(sim.storageKey, selected(prot))
+    }
+
+    @Test
+    fun protectedRestoreRoundTripsSimHandleFreshStore() {
+        val sim = CallLineId.Sim(packageName = "pkg", componentClassName = "cls", handleId = "h1", userId = 0)
+        val (repo, prefs) = repo(mapOf(KEY to sim.storageKey))
+        val prot = repo.exportPrefs(true)
+        val (fresh, freshPrefs) = repo(emptyMap())
+        assertTrue(fresh.restorePrefs(prot, keepSimHandles = true))
+        assertEquals(sim.storageKey, freshPrefs.map[KEY])
+    }
+
+    @Test
+    fun plainRestoreStripsSimHandleFreshStore() {
+        val sim = CallLineId.Sim(packageName = "pkg", componentClassName = "cls", handleId = "h1", userId = 0)
+        val (repo, prefs) = repo(mapOf(KEY to sim.storageKey))
+        val prot = repo.exportPrefs(true)
+        val (fresh, freshPrefs) = repo(emptyMap())
+        assertTrue(fresh.restorePrefs(prot, keepSimHandles = false))
+        assertNull(freshPrefs.map[KEY])
     }
 }
