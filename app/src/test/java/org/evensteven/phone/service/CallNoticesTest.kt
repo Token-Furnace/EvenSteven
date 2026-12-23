@@ -86,7 +86,8 @@ class CallNoticesTest {
         val inCall = MutableStateFlow(false)
         val shown = mutableListOf<Int?>()
         var canShow = true
-        var callLive = false
+        val callLive = MutableStateFlow(false)
+        val banner = MutableStateFlow<CauseChain?>(null)
 
         fun fail(sipStatus: Int) {
             end(CauseChain(sipStatus = sipStatus))
@@ -105,7 +106,8 @@ class CallNoticesTest {
                 failures = screen.failures,
                 mainScreens = screen.mainScreens,
                 callScreenVisible = screen.inCall,
-                callLive = { screen.callLive },
+                callLive = screen.callLive,
+                callScreenBanner = screen.banner,
                 canShow = { screen.canShow },
                 consume = { screen.failures.value = null },
                 show = { screen.shown += it.sipStatus },
@@ -201,9 +203,10 @@ class CallNoticesTest {
 
     @Test
     fun secondLegFailureSeenOnTheCallScreen_isNotRepeatedOnLeavingIt() = failureTest { settle ->
-        callLive = true
+        callLive.value = true
         inCall.value = true
         fail(486)
+        banner.value = failures.value
         settle()
         inCall.value = false
         settle()
@@ -212,8 +215,45 @@ class CallNoticesTest {
     }
 
     @Test
+    fun failureHeldBackWhileACallRings_isShownOnLeavingTheCallScreen() = failureTest { settle ->
+        callLive.value = true
+        inCall.value = true
+        fail(486)
+        settle()
+        inCall.value = false
+        settle()
+        assertEquals(listOf<Int?>(486), shown)
+    }
+
+    @Test
+    fun failureHeldBackOnTheMainScreenDuringACall_isShownOnLeavingIt() = failureTest { settle ->
+        callLive.value = true
+        mainScreens.value = 1
+        fail(486)
+        settle()
+        assertEquals(emptyList<Int?>(), shown)
+        mainScreens.value = 0
+        settle()
+        assertEquals(listOf<Int?>(486), shown)
+    }
+
+    @Test
+    fun failureHeldBackOnTheMainScreen_isTheDialogsOnceTheCallEnds() = failureTest { settle ->
+        callLive.value = true
+        mainScreens.value = 1
+        fail(486)
+        settle()
+        callLive.value = false
+        settle()
+        mainScreens.value = 0
+        settle()
+        assertEquals(emptyList<Int?>(), shown)
+        assertEquals(486, failures.value?.sipStatus)
+    }
+
+    @Test
     fun secondLegFailureWithNoScreen_isShown() = failureTest { settle ->
-        callLive = true
+        callLive.value = true
         fail(486)
         settle()
         assertEquals(listOf<Int?>(486), shown)
