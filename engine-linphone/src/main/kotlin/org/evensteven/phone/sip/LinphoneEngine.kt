@@ -1647,6 +1647,7 @@ class LinphoneEngine(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
+                resetMicForNewCall(key)
                 attachCallListener(key, it)
                 requiredMode?.let { required -> requiredByKey[key] = required }
                 socksTurnBindings[accountId]?.let { binding ->
@@ -1721,6 +1722,7 @@ class LinphoneEngine(
             log("Answer failed: mandatory encryption pin mismatch")
             return
         }
+        resetMicForNewCall(key)
         runCatching {
             // Issue #49 residual: mode and mandatory bit both come from the
             // INVITE-time pin, never from current account meta. requiredByKey
@@ -2459,7 +2461,31 @@ class LinphoneEngine(
         }.getOrNull()
     }
 
+    // Keys for which mute was deliberately requested while they were live.
+    // Prevents answer() from discarding a pre-answer mute for the same call,
+    // while still allowing reset for a genuinely new call after a muted one ended.
+    private val muteRequestedForKeys = HashSet<String>()
+
+    /**
+     * `core.setMicEnabled` is core-wide and outlives the call it was set for,
+     * while the app starts every call unmuted. Without this, the call after a
+     * muted one sends silence although the screen says unmuted (#845).
+     * Skipped while another call exists, so its mute is never undone.
+     */
+    private fun resetMicForNewCall(key: String) {
+        val liveKeys = calls.keys.filterNot { it in endedKeys }.toSet()
+        if (!shouldResetMicForNewCall(key, liveKeys, core.isMicEnabled, muteRequestedForKeys)) return
+        log("mic re-enabled for a new call")
+        setMute(false)
+    }
+
     override fun setMute(muted: Boolean) {
+        if (muted) {
+            muteRequestedForKeys.clear()
+            muteRequestedForKeys.addAll(calls.keys.filterNot { it in endedKeys })
+        } else {
+            muteRequestedForKeys.clear()
+        }
         core.setMicEnabled(!muted)
         // #834 defence in depth: the NEAR tap copies nothing while muted
         // (the app-side queue gates again before its ring).
