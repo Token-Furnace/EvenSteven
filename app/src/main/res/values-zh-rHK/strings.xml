@@ -344,6 +344,16 @@
     <string name="messages_delete_single">刪除訊息</string>
     <string name="messages_delete_conversation_title">刪除對話？</string>
     <string name="messages_delete_conversation_message">刪除與 %1$s 的對話？其所有訊息都將被刪除。此操作無法復原。</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="other">將會刪除 %1$d 則訊息及其中的任何圖片。</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="other">刪除 %1$d 則訊息</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">它們會從此手機中永久移除。您的服務供應商或對方可能仍保留副本。</string>
+    <string name="messages_delete_conversation_sim">它們會從此手機的共用訊息儲存空間中移除，其他應用程式也會因而失去這些訊息。您的電訊商或對方可能仍保留副本。</string>
+    <string name="messages_delete_not_default_title">無法刪除這些短訊</string>
+    <string name="messages_delete_not_default_message">只有當 EvenSteven 是您的預設短訊應用程式時，才能刪除與 %1$s 的對話。未刪除任何內容。您可以在短訊應用程式中刪除該對話。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">無</string>

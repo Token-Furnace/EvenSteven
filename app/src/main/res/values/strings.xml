@@ -373,7 +373,19 @@
     <string name="messages_copied">Copied to clipboard</string>
     <string name="messages_delete_single">Delete message</string>
     <string name="messages_delete_conversation_title">Delete conversation?</string>
-    <string name="messages_delete_conversation_message">Delete the conversation with %1$s? All its messages will be deleted. This cannot be undone.</string>
+    <string name="messages_delete_conversation_message">Delete the whole conversation with %1$s? This cannot be undone.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d message will be deleted, with any picture in it.</item>
+        <item quantity="other">All %1$d messages will be deleted, with their pictures.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Delete %1$d message</item>
+        <item quantity="other">Delete %1$d messages</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">They are removed from this phone for good. Your provider or the other person may still keep copies.</string>
+    <string name="messages_delete_conversation_sim">They are removed from this phone\'s shared message store, so other apps lose them too. Your carrier or the other person may still keep copies.</string>
+    <string name="messages_delete_not_default_title">Can\'t delete these texts</string>
+    <string name="messages_delete_not_default_message">EvenSteven can delete the conversation with %1$s only while it is your default texting app. Nothing was deleted. You can delete it in your texting app.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">None</string>

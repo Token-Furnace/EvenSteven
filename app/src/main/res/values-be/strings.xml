@@ -359,6 +359,22 @@
     <string name="messages_delete_single">Выдаліць паведамленне</string>
     <string name="messages_delete_conversation_title">Выдаліць размову?</string>
     <string name="messages_delete_conversation_message">Выдаліць размову з %1$s? Усе яе паведамленні будуць выдалены. Гэта нельга адмяніць.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Будзе выдалена %1$d паведамленне разам з любым малюнкам у ім.</item>
+        <item quantity="few">Будуць выдалены %1$d паведамленні разам з любымі малюнкамі ў іх.</item>
+        <item quantity="many">Будуць выдалены %1$d паведамленняў разам з любымі малюнкамі ў іх.</item>
+        <item quantity="other">Будуць выдалены ўсе паведамленні (%1$d) разам з іх малюнкамі.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Выдаліць %1$d паведамленне</item>
+        <item quantity="few">Выдаліць %1$d паведамленні</item>
+        <item quantity="many">Выдаліць %1$d паведамленняў</item>
+        <item quantity="other">Выдаліць паведамленні (%1$d)</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Яны назаўжды выдаляюцца з гэтага тэлефона. Ваш правайдэр або суразмоўца могуць захоўваць копіі.</string>
+    <string name="messages_delete_conversation_sim">Яны выдаляюцца з агульнага сховішча паведамленняў гэтага тэлефона, таму іншыя праграмы таксама іх страцяць. Ваш аператар або суразмоўца могуць захоўваць копіі.</string>
+    <string name="messages_delete_not_default_title">Нельга выдаліць гэтыя тэксты</string>
+    <string name="messages_delete_not_default_message">EvenSteven можа выдаліць размову з %1$s, толькі калі гэта ваша праграма для тэкставых паведамленняў па змаўчанні. Нічога не выдалена. Вы можаце выдаліць яе ў сваёй праграме для паведамленняў.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Няма</string>

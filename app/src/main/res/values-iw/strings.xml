@@ -358,6 +358,20 @@
     <string name="messages_delete_single">מחק הודעה</string>
     <string name="messages_delete_conversation_title">למחוק את השיחה?</string>
     <string name="messages_delete_conversation_message">למחוק את השיחה עם %1$s? כל ההודעות שלה יימחקו. לא ניתן לבטל פעולה זו.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">הודעה אחת (%1$d) תימחק, יחד עם כל תמונה שבה.</item>
+        <item quantity="two">שתי הודעות (%1$d) יימחקו, יחד עם כל תמונה שבהן.</item>
+        <item quantity="other">כל %1$d ההודעות יימחקו, יחד עם התמונות שלהן.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">מחק הודעה אחת (%1$d)</item>
+        <item quantity="two">מחק שתי הודעות (%1$d)</item>
+        <item quantity="other">מחק %1$d הודעות</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">הן מוסרות מהטלפון הזה לצמיתות. הספק שלך או האדם השני עשויים עדיין לשמור עותקים.</string>
+    <string name="messages_delete_conversation_sim">הן מוסרות ממאגר ההודעות המשותף של הטלפון הזה, כך שגם אפליקציות אחרות יאבדו אותן. המפעיל שלך או האדם השני עשויים עדיין לשמור עותקים.</string>
+    <string name="messages_delete_not_default_title">לא ניתן למחוק את ההודעות האלה</string>
+    <string name="messages_delete_not_default_message">EvenSteven יכול למחוק את השיחה עם %1$s רק כשזו אפליקציית ההודעות המוגדרת כברירת מחדל. דבר לא נמחק. ניתן למחוק אותה באפליקציית ההודעות שלך.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">ללא</string>
