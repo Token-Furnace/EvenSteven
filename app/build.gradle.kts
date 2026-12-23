@@ -126,13 +126,23 @@ if (moonshineEngine && moonshineModelsDir != null) {
     }
 }
 
-// Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
-// enables the smsRoleProof *release* variant for GitHub/F-Droid-style distribution.
-// The Play build never sets either property, so it stays SMS-free by construction.
+// SMS ship builds (docs/SMS-NONPLAY-RELEASE.md): enables the smsRoleProof
+// *release* variant. A build that sets neither property has no carrier SMS.
 val smsProofShip = providers.gradleProperty("smsProofShip").orNull == "true"
 if (smsProofShip && !smsRoleProof) {
     throw org.gradle.api.GradleException(
         "-PsmsProofShip=true requires -PsmsRoleProof=true (see docs/SMS-NONPLAY-RELEASE.md)"
+    )
+}
+
+// Google Play bundle (docs/PLAY-BUNDLE.md, owner decision 2026-12-23): dialer,
+// SIM texting and captions in one build. Needs the Play Console SMS and Call Log
+// declaration. Unset (every other build): nothing changes.
+val playShip = providers.gradleProperty("playShip").orNull == "true"
+if (playShip && !(smsProofShip && moonshineEngine && linphoneTapNative && enableAbiSplits)) {
+    throw org.gradle.api.GradleException(
+        "-PplayShip=true needs -PsmsRoleProof=true -PsmsProofShip=true -PmoonshineEngine " +
+            "-PlinphoneTapNative -PabiSplits=true (see docs/PLAY-BUNDLE.md)"
     )
 }
 
@@ -488,7 +498,7 @@ android {
                 // AGP concatenates defaultConfig.versionNameSuffix (the
                 // commit suffix above) THEN this flavor suffix, giving
                 // 1.1.9-dev+g<sha>.<time>-smsproof (badging-verified).
-                versionNameSuffix = "-smsproof"
+                versionNameSuffix = if (playShip) "" else "-smsproof"
             }
         }
     }
@@ -537,7 +547,8 @@ if (enableAbiSplits) {
                 // any SMS artifact must upgrade any standard artifact of the
                 // same version on a phone (one-app rule), so ship codes are
                 // B*10+5/+6/+7 instead of the standard B*10+0/+1/+2.
-                val shipOffset = if (smsProofShip) 5 else 0
+                // Play bundles use B*10 (docs/RELEASING.md §1).
+                val shipOffset = if (smsProofShip && !playShip) 5 else 0
                 output.versionCode.set(baseCode * 10 + abiOffset + shipOffset)
             }
         }

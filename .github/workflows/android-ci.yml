@@ -196,6 +196,12 @@ jobs:
               --require-zipalign "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
           done
 
+      - name: "Build and verify the Google Play bundle (docs/PLAY-BUNDLE.md)"
+        run: |
+          gradle :app:bundleSmsRoleProofRelease -PplayShip=true -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
+          python3 scripts/check_play_manifest.py --mode sms \
+            app/build/intermediates/merged_manifest/smsRoleProofRelease/processSmsRoleProofReleaseMainManifest/AndroidManifest.xml
+
   apks:
     name: Build debug & release APKs + bundle verifies
     needs: [proof, bridge]

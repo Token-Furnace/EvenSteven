@@ -11,7 +11,7 @@ A passing CI run alone cannot authorize publication.
   of every shipped 64-bit library in the delivered APKs.
 - [ ] Test first launch, denied and revoked permissions, role loss during reads,
   restricted profiles and reinstatement. Only request or use call-log access as
-  the current default phone app. Keep SIM SMS out until default SMS duties,
+  the current default phone app. Upload the SMS bundle ([PLAY-BUNDLE.md](docs/PLAY-BUNDLE.md)) only after default SMS duties,
   role checks, and [permission declarations](https://support.google.com/googleplay/android-developer/answer/10208820)
   are verified. SIP messages are distinct from carrier SMS.
 - [ ] Before any carrier SMS enablement, verify the persisted inbound-alert preference (`sms_saved_senders_only`, default off = alert all) against the `decideInboundAlert` semantics in `docs/SMS-ROLE-DUTIES.md` §5.

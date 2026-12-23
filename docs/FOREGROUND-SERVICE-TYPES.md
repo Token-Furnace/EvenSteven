@@ -18,7 +18,7 @@ type (see Failure semantics).
 `SipForegroundService` is declared with
 `android:foregroundServiceType="phoneCall|dataSync|camera"` and the
 permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_PHONE_CALL`,
-`FOREGROUND_SERVICE_MICROPHONE`, `FOREGROUND_SERVICE_CAMERA`, and
+`FOREGROUND_SERVICE_CAMERA`, and
 `FOREGROUND_SERVICE_DATA_SYNC`.
 
 - `FOREGROUND_SERVICE_TYPE_PHONE_CALL` — used by every ongoing-call and
@@ -31,8 +31,8 @@ permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_PHONE_CALL`,
 - `FOREGROUND_SERVICE_TYPE_MICROPHONE` — intentionally never passed:
   no call site in `SipForegroundService.kt` or `FgsTypePolicy.kt` uses
   the microphone type token. Audio capture runs under the declared call
-  types; the `FOREGROUND_SERVICE_MICROPHONE` permission stays declared,
-  but the type mask is never asserted.
+  types; the matching `FOREGROUND_SERVICE_MICROPHONE` permission was unused
+  and is no longer declared.
 
 Every type token actually passed is a subset of the manifest union
 above. Enforcement is split: the checker enforces it
@@ -158,10 +158,9 @@ relies on them for its typed paths.
   a substitute type, and no caller branches on a failed start beyond
   the `fgs_start_denied` lines above. Revoking `CAMERA` takes effect
   for the mask at the next ongoing-notification update (the policy
-  then returns `phoneCall`-only). Whether the declared-but-unused
-  `dataSync` manifest type and the declared-but-unused
-  `FOREGROUND_SERVICE_MICROPHONE` permission satisfy Play's
-  foreground-service declarations is the open `PLAY-READINESS.md`
+  then returns `phoneCall`-only). Whether the `dataSync` manifest type
+  satisfies Play's
+  foreground-service declaration is the open `PLAY-READINESS.md`
   gate; this doc records code behaviour only and decides neither.
 
 ## Verification

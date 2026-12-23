@@ -71,7 +71,6 @@ call, see §2–§5).
 | Notifications, wake and boot | `android.permission.RECEIVE_BOOT_COMPLETED` | Restart SIP foreground service after boot / package replaced, if configured | No | `app/src/main/AndroidManifest.xml:17`; `app/src/main/java/org/evensteven/phone/service/BootReceiver.kt:17-21` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE` | Base permission for the SIP foreground service | No | `app/src/main/AndroidManifest.xml:31`; `app/src/main/AndroidManifest.xml:179-183` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_PHONE_CALL` | Foreground service during phone calls | No | `app/src/main/AndroidManifest.xml:32`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:65` |
-| Foreground services | `android.permission.FOREGROUND_SERVICE_MICROPHONE` | Foreground service while the microphone is in use | No | `app/src/main/AndroidManifest.xml:33` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_CAMERA` | Foreground service during video calls | No | `app/src/main/AndroidManifest.xml:34`; `app/src/main/AndroidManifest.xml:183`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:571-583` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_DATA_SYNC` | Fallback/status foreground-service type inherited in the service declaration | No | `app/src/main/AndroidManifest.xml:35`; `app/src/main/AndroidManifest.xml:183`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:77-79` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_INCALL_SERVICE` | Restricts the default-phone `InCallService` to the system | No | `app/src/main/AndroidManifest.xml:147`; `app/src/main/AndroidManifest.xml:143-154` |
@@ -85,7 +84,7 @@ no location permission, and no carrier-SMS permission in `app/src/main`
 RECEIVE_SMS` returns no matches; the optional `smsRoleProof` flavour is
 off by default, `app/build.gradle.kts:25` and `app/build.gradle.kts:165-168`).
 Library-merged permissions reported by Play tooling
-(`scripts/play-permissions.txt:1-28`, e.g. `ACCESS_NOTIFICATION_POLICY`,
+(`scripts/play-permissions.txt:1-27`, e.g. `ACCESS_NOTIFICATION_POLICY`,
 `BLUETOOTH`, `CHANGE_WIFI_MULTICAST_STATE`) are **not** declared in the main
 manifest above and must be rechecked against a merged manifest — **UNKNOWN**
 U4 in §9.

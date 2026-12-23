@@ -208,6 +208,10 @@ class ScreeningUiWiring(unittest.TestCase):
         """Serialize a manifest with push-owned declarations and the #643
         InCallActivity rotation attrs (configChanges/screenOrientation) removed."""
         root = ET.fromstring(text)
+        for node in root.findall("uses-permission"):
+            # Unused permission, dropped for Play (docs/PLAY-BUNDLE.md).
+            if node.get(ANDROID + "name", "").endswith(".FOREGROUND_SERVICE_MICROPHONE"):
+                root.remove(node)
         for app in root.findall("application"):
             for tag in ("receiver", "service"):
                 for node in list(app.findall(tag)):

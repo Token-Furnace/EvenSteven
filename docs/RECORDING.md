@@ -166,8 +166,8 @@ on-device format or content.
 
 `RECORD_AUDIO` is declared (`app/src/main/AndroidManifest.xml:9`) and
 requested at startup (`ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:7`),
-and the `FOREGROUND_SERVICE_MICROPHONE` permission is declared
-(`app/src/main/AndroidManifest.xml:33`), but the service type list is
+and the `FOREGROUND_SERVICE_MICROPHONE` permission is not declared
+(`app/src/main/AndroidManifest.xml:33`): the service type list is
 `phoneCall|dataSync|camera` with no `microphone`
 (`app/src/main/AndroidManifest.xml:184`), and both `startForeground`
 sites compute only phoneCall/camera types
