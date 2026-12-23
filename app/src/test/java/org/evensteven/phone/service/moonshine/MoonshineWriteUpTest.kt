@@ -76,12 +76,13 @@ class MoonshineWriteUpTest {
     @Test
     fun speechWithoutTextIsReportedAsUnheard() {
         val result = transcribe(
-            audio(1_000, 2_000), audio(3_000, 1_040, amplitude = 0), // no text
-            audio(4_040, 480), audio(4_520, 1_520, amplitude = 0), // too short to be lost words
+            // Whole blocks; the silence is long enough to end the stream after the gate's hangover.
+            audio(1_000, 1_920), audio(2_920, 1_280, amplitude = 0), // no text
+            audio(4_200, 480), audio(4_680, 1_280, amplitude = 0), // too short to be lost words
         ) as WriteUpResult.Done
         assertEquals(emptyList<Pair<Long, String>>(), result.lines())
         val gateOpenMs = MoonshineConfig().run { gateHangoverMs / chunkMs * chunkMs }
-        assertEquals(listOf(1_000L..3_000L + gateOpenMs), result.unheard)
+        assertEquals(listOf(1_000L..2_920L + gateOpenMs), result.unheard)
     }
 
     @Test

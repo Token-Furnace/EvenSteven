@@ -163,7 +163,8 @@ class CaptionPipelineSlowPhoneTest {
         assertEquals(setOf(PcmTapDirection.FAR), backend.pushed.toSet())
     }
 
-    private fun nearGaps() = finalized.single()!!.segments
+    /** The transcript is null when nothing at all was written in the call. */
+    private fun nearGaps() = finalized.single()?.segments.orEmpty()
         .filter { it.kind == CaptionKind.GAP && it.direction == CaptionDirection.NEAR }
         .map { it.tMs to it.endMs }
 
