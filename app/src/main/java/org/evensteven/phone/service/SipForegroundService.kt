@@ -688,10 +688,11 @@ class SipForegroundService : Service() {
                     .build()
                 val callStyleNotif = Notification.Builder(context, CHANNEL_ONGOING_CALL)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
-                    // Issue #60 slice C: CallStyle owns the notification
-                    // content (setSubText is not rendered there), so the
-                    // markers go on the title instead.
+                    // Issue #60 slice C: CallStyle shows the caller's name in
+                    // place of the title and no subtext, so the markers go in
+                    // the content text; without them it says "Ongoing call".
                     .setContentTitle(displayTitle)
+                    .apply { if (markerSuffix.isNotEmpty()) setContentText(markerSuffix) }
                     .setContentIntent(openIntent)
                     .setStyle(Notification.CallStyle.forOngoingCall(caller, hangupIntent))
                     .setUsesChronometer(true)
