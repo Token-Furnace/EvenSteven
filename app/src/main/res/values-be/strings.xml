@@ -785,4 +785,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Паведаміць пра праблему</string>
+    <string name="report_desc_label">Што адбылося</string>
+    <string name="report_steps_label">Як паўтарыць</string>
+    <string name="report_expected_label">Чаго вы чакалі</string>
+    <string name="report_intro">Нічога не адпраўляецца, пакуль вы не праверыце справаздачу і не выберыце спосаб адпраўкі.</string>
+    <string name="report_include_crash">Дадаць звесткі пра апошні збой або завісанне</string>
+    <string name="report_names_warning">Праверце, ці няма імёнаў і іншых асабістых звестак. Аўтаматычна выдаліць усё немагчыма.</string>
+    <string name="report_opt_in_title">Прапаноўваць справаздачу пасля збою або завісання</string>
+    <string name="report_opt_in_body">Выключана, пакуль вы не ўключыце. Звесткі застаюцца на гэтым тэлефоне, пакуль вы іх не адправіце.</string>
+    <string name="report_review">Праверыць справаздачу</string>
+    <string name="report_share">Абагуліць</string>
+    <string name="report_github">Адкрыць на GitHub (публічна)</string>
+    <string name="report_github_note">Браўзер адкрые GitHub з запоўненай справаздачай. Пасля адпраўкі там яе зможа прачытаць любы.</string>
+    <string name="report_github_too_long">Справаздача задоўгая для GitHub. Скарыстайцеся кнопкай «Абагуліць».</string>
+    <string name="report_handed_over">Перададзена іншай праграме. EvenSteven не ведае, ці была яна адпраўлена.</string>
+    <string name="report_no_app">На гэтым тэлефоне няма праграмы, якая можа гэта адкрыць.</string>
+    <string name="report_save_draft">Захаваць чарнавік</string>
+    <string name="report_delete_draft">Выдаліць чарнавік</string>
+    <string name="report_drafts_title">Захаваныя чарнавікі</string>
+    <string name="report_load_draft">Загрузіць чарнавік</string>
+    <string name="report_preview_title">Менавіта гэты тэкст будзе перададзены</string>
+    <string name="report_sanitized_warning">Некаторыя ўведзеныя звесткі выдалены дзеля прыватнасці.</string>
+    <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
+    <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
+    <string name="exit_prompt_not_now">Не зараз</string>
 </resources>

@@ -235,6 +235,7 @@ internal fun AppearanceSettingsSection(
     onDeleteRecording: (String) -> Unit = {},
     onShowFaq: () -> Unit,
     onShowPrivacyNotice: () -> Unit,
+    onShowReportProblem: () -> Unit = {},
     showSipLogs: Boolean,
     onToggleSipLogs: () -> Unit
 ) {
@@ -523,6 +524,10 @@ internal fun AppearanceSettingsSection(
     PrivacyNoticeRow(onClick = onShowPrivacyNotice)
 
     Spacer(Modifier.height(8.dp))
+
+    ReportProblemRow(onClick = onShowReportProblem)
+
+    Spacer(Modifier.height(8.dp))
     TextButton(onClick = onToggleSipLogs) {
         Text(if (showSipLogs) "SIP Log ▲" else "SIP Log ▼")
     }
@@ -600,6 +605,39 @@ internal fun PrivacyNoticeRow(onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Text(
                 text = stringResource(R.string.privacy_policy),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+/**
+ * Issue #828: Settings -> Report a problem.
+ */
+@Composable
+internal fun ReportProblemRow(onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("settings_report_problem_row"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.HelpOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.report_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
