@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicLong
  * separate atomic from the queue operations, DESIGN-B 6.1): it is only used
  * for occupancy telemetry and the detector, never for correctness.
  */
-class ChunkQueue(private val capacityChunks: Int = 18) {
+class ChunkQueue(private val capacityChunks: Int = 50) {
 
     class Chunk(val pcm: ShortArray, val capturedAtMs: Long, val generation: Long)
 

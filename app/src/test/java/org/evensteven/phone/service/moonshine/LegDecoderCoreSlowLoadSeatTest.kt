@@ -96,7 +96,7 @@ class LegDecoderCoreSlowLoadSeatTest {
     @Test
     fun noSilentLossWhenLoadOutlastsSteadyCapacity() {
         core.start()
-        // Arithmetic (defined in the test): steady capacity 18 chunks, pre-roll
+        // Arithmetic (defined in the test): steady capacity 50 chunks, pre-roll
         // preRollCapacityMs = 20 s = 250 chunks on top -> 268 chunks retained.
         val steady = config.queueCapacityChunks
         val preRollChunks = (config.preRollCapacityMs / config.chunkMs).toInt()
@@ -163,7 +163,7 @@ class LegDecoderCoreSlowLoadSeatTest {
         assertEquals(0, core.queueSize())
 
         // Steady state again: an overflow must still produce keep_up exactly once.
-        push(40) // 22 chunks evicted while the decoder did not run
+        push(72) // 22 chunks evicted while the decoder did not run
         step()
         assertEquals("startup gap still exactly one", 1, startupGaps())
         assertEquals("steady overflow keep_up gap exactly once", 1, keepUpGaps())

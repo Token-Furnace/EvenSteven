@@ -13,8 +13,13 @@ data class MoonshineConfig(
     /** Frontend frame multiple: 1280 samples = 80 ms at 16 kHz. */
     val chunkSamples: Int = CHUNK_SAMPLES,
     val sampleRateHz: Int = SAMPLE_RATE_HZ,
-    /** Per-leg input queue: 18 x 80 ms = 1.44 s of headroom (DESIGN-B 6.1). */
-    val queueCapacityChunks: Int = 18,
+    /**
+     * Per-leg input queue: 50 x 80 ms = 4 s of headroom. DESIGN-B 6.1 had
+     * 1.44 s, but measured on a Galaxy S20 with both sides speaking, single
+     * analysis passes take up to 2.1 s although the leg keeps up on average:
+     * one such pass overflowed the queue and paused the user's own side.
+     */
+    val queueCapacityChunks: Int = 50,
     /**
      * Extra per-leg pre-roll retained while the model is still loading (#834):
      * 20 s of audio on top of the steady capacity, so a cold load on a slower
@@ -67,6 +72,12 @@ data class MoonshineConfig(
     val probeRtfResume: Double = 0.7,
     /** Consecutive good probes required to leave PAUSED. */
     val probeGoodStreak: Int = 3,
+    /**
+     * While RESUMING, the clear conditions must be violated this long without
+     * a break before the leg pauses again. The first pass on a fresh stream is
+     * always slow, so judging a single pass made every resume fail.
+     */
+    val resumeViolationMs: Long = 3_000,
     /** Two detections within this window lock the leg to user-only resume. */
     val antiFlapWindowMs: Long = 10_000,
 
