@@ -15,10 +15,10 @@ private const val NOTIFICATION_ID = 958
  * The default dialer shows the warning on its call screen. With only the call
  * screening role that screen is another app's, so the warning is a notification.
  */
-internal fun notifySpamWarning(context: Context, number: String) {
+internal fun notifySpamWarning(context: Context, number: String, lines: Collection<String>) {
     val dialer = context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
     if (dialer == context.packageName) return
-    val list = spamWarning(context, number) ?: return
+    val list = spamWarning(context, number, lines) ?: return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     manager.createNotificationChannel(
         NotificationChannel(

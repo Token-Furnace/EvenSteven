@@ -192,7 +192,10 @@ import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.ui.settings.rejectingOnAllLines
+import org.evensteven.phone.ui.settings.withCountries
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.settings.ReportProblemDialog
 import org.evensteven.phone.report.CrashPromptState
@@ -1586,25 +1589,28 @@ private fun EvenStevenMainScreen(
             },
             onSetScreeningRejectUnknown = { rejectUnknown ->
                 app.settingsRepository.setScreeningConfig(
-                    app.settingsRepository.current.screeningConfig.copy(
-                        rejectUnknown = rejectUnknown
-                    )
+                    app.settingsRepository.current.screeningConfig.rejectingOnAllLines(CallRule.NOT_CONTACT, rejectUnknown)
                 )
             },
             onSetScreeningCountries = { choice ->
                 app.settingsRepository.setScreeningConfig(
-                    app.settingsRepository.current.screeningConfig.copy(
-                        allowedCountries = choice.storedCountries,
-                        rejectScamCodes = choice.blockScamCodes,
-                        scamCodeExceptions = choice.scamCodeExceptions
-                    )
+                    app.settingsRepository.current.screeningConfig.withCountries(choice)
                 )
+            },
+            onSetScreeningAction = { line, rule, action ->
+                if (rule.isSpamList) {
+                    // Writes a file, so not on the main thread.
+                    kotlin.concurrent.thread { app.spamLists.setAction(rule, line, action) }
+                } else {
+                    val config = app.settingsRepository.current.screeningConfig
+                    app.settingsRepository.setScreeningConfig(
+                        config.copy(actions = config.actions.with(line, rule, action))
+                    )
+                }
             },
             onSetScreeningRejectWithheld = { rejectWithheld ->
                 app.settingsRepository.setScreeningConfig(
-                    app.settingsRepository.current.screeningConfig.copy(
-                        rejectWithheld = rejectWithheld
-                    )
+                    app.settingsRepository.current.screeningConfig.rejectingOnAllLines(CallRule.HIDDEN, rejectWithheld)
                 )
             },
             onSetScreeningRules = { deny, allow ->

@@ -750,6 +750,9 @@ fun heldLandscapeScroll(
 fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
 
+/** No swap with a call that still rings. */
+fun canSwapWith(secondary: SecondaryCallInfo): Boolean = secondary.phase != CallPhase.INCOMING
+
 /**
  * Issue #750 Part B: the in-call Video tile follows the account's switch. It
  * stays while local video is on, so video can always be turned off.
