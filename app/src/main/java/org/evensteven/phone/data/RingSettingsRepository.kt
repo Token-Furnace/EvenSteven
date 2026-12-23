@@ -7,10 +7,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.data.backup.PrefsCheckpoint
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingAccountKeys
-import org.evensteven.phone.ring.RingSettingsCodec
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingSettingsCodec
+import org.evensteven.phone.ui.ring.RingTone
+import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.json.JSONObject
 import java.io.File
 

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,17 +33,16 @@ import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
-import org.evensteven.phone.model.CaptionDirection
-import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
-import org.evensteven.phone.model.TranscriptMeta
+import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
 import org.evensteven.phone.R
+import org.evensteven.phone.service.NearAudioWriter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CompletableFuture
@@ -101,9 +101,23 @@ class UnifiedCallLogRepository(
     private val _transcriptCallIds = MutableStateFlow<Set<Long>>(emptySet())
     val transcriptCallIds: StateFlow<Set<Long>> = _transcriptCallIds.asStateFlow()
 
+    /** #834: calls whose own side was saved to be written up after the call. */
+    private val _nearWriteUps = MutableStateFlow<Map<Long, NearWriteUp>>(emptyMap())
+    val nearWriteUps: StateFlow<Map<Long, NearWriteUp>> = _nearWriteUps.asStateFlow()
+
+    private val transcripts = CallTranscriptTables(StoreSql())
+
+    /** #834: called off the main thread after call rows were deleted, to delete their saved audio. */
+    @Volatile
+    var onCallRowsDeleted: () -> Unit = {}
+
     private val favoritesGeneration = AtomicLong(0L)
     private val _favorites = MutableStateFlow<List<FavoriteContact>>(emptyList())
     val favorites: StateFlow<List<FavoriteContact>> = _favorites.asStateFlow()
+
+    /** The old plaintext history could not be imported and is still on the device. */
+    private val _legacyHistoryStranded = MutableStateFlow(false)
+    val legacyHistoryStranded: StateFlow<Boolean> = _legacyHistoryStranded.asStateFlow()
 
     /**
      * Android writes a blocked SIM call to its log some time after the screening
@@ -147,6 +161,9 @@ class UnifiedCallLogRepository(
         observeSystemCallLog()
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
+            // The first open imports the old plaintext history.
+            if (store.isReady) runCatching { store.readableDatabase }
+            _legacyHistoryStranded.value = store.legacyHistoryStranded
             // Quarantined/unavailable store: reads are empty, nothing to refresh.
             if (!store.isReady) return@launch
             // Serialize refreshes (#34 step 4): warm role-loss bursts (resume +
@@ -199,6 +216,7 @@ class UnifiedCallLogRepository(
                 // A failed read keeps the previous set (never an authoritative
                 // empty), same rule as the SIP rows above.
                 val transcriptIds = readTranscriptCallIds()
+                publishNearWriteUps()
                 withContext(Dispatchers.Main.immediate) {
                     if (gen != refreshGeneration.get()) return@withContext
                     if (transcriptIds != null) _transcriptCallIds.value = transcriptIds
@@ -249,7 +267,10 @@ class UnifiedCallLogRepository(
         // #833 cause carry: failure-snapshot JSON for this SIP history row.
         // Additive defaulted param LAST so all existing callers are unchanged
         // compile-wise; null stores NULL (legacy decode exactly as before).
-        causeJson: String? = null
+        causeJson: String? = null,
+        // #834: the own side saved during this call; this call takes it over
+        // and deletes it when the row cannot be stored.
+        nearAudio: NearAudioWriter? = null,
     ) {
         ioScope.launch {
             var rowId = -1L
@@ -280,10 +301,19 @@ class UnifiedCallLogRepository(
                     db.endTransaction()
                 }
             }
+            if (rowId == -1L) nearAudio?.discard() else nearAudio?.bind(rowId)
             refreshAll()
             if (rowId == -1L) return@launch
             transcriptFuture?.thenAccept { transcript ->
                 if (transcript != null) attachTranscript(rowId, transcript)
+            }
+            // The end-of-call drain can still add audio, so close it after that.
+            if (nearAudio != null) {
+                if (transcriptFuture == null) {
+                    nearAudio.commit(rowId)
+                } else {
+                    transcriptFuture.whenComplete { _, _ -> ioScope.launch { nearAudio.commit(rowId) } }
+                }
             }
         }
     }
@@ -299,19 +329,8 @@ class UnifiedCallLogRepository(
         ioScope.launch {
             historyWriteMutex.withLock {
                 if (!store.isReady) return@withLock
-                val db = writableDatabase
-                db.beginTransaction()
-                try {
-                    val rowExists = db.rawQuery(
-                        "SELECT 1 FROM sip_call_logs WHERE id = ?", arrayOf(callId.toString())
-                    ).use { it.moveToFirst() }
-                    val epoch = transcriptWriteGuard.currentEpoch()
-                    if (rowExists && transcriptWriteGuard.mayWrite(callId, epoch)) {
-                        writeTranscriptRows(db, callId, transcript)
-                    }
-                    db.setTransactionSuccessful()
-                } finally {
-                    db.endTransaction()
+                if (transcriptWriteGuard.mayWrite(callId, transcriptWriteGuard.currentEpoch())) {
+                    transcripts.attach(callId, transcript)
                 }
             }
             refreshAll()
@@ -328,95 +347,85 @@ class UnifiedCallLogRepository(
     }
 
     /**
-     * #834: meta + segments of one call. Caller owns the transaction.
-     */
-    private fun writeTranscriptRows(db: SQLiteDatabase, callId: Long, transcript: ClosedTranscript) {
-        ensureTranscriptTables(db)
-        val meta = transcript.meta.copy(segmentCount = transcript.segments.size)
-        val metaValues = ContentValues().apply {
-            put("call_id", callId)
-            put("requested", meta.requested)
-            put("actual", meta.actual)
-            put("fallback_reason", meta.fallbackReason)
-            put("evidence", meta.evidence)
-            put("rtf_summary", meta.rtfSummary)
-            put("gap_count", meta.gapCount)
-            put("segment_count", meta.segmentCount)
-            put("truncated", if (meta.truncated) 1 else 0)
-        }
-        db.insertWithOnConflict(
-            "sip_call_transcript_meta", null, metaValues, SQLiteDatabase.CONFLICT_REPLACE
-        )
-        for (segment in transcript.segments) {
-            val segmentValues = ContentValues().apply {
-                put("call_id", callId)
-                put("seq", segment.seq)
-                put("direction", segment.direction.name)
-                put("kind", segment.kind.name)
-                put("text", segment.text)
-                put("t_ms", segment.tMs)
-                put("end_ms", segment.endMs)
-            }
-            // insertOrThrow: a violating segment fails the whole transcript;
-            // the call row is already stored (DESIGN-C 6.2 atomicity).
-            db.insertOrThrow("sip_call_transcript_segments", null, segmentValues)
-        }
-    }
-
-    /**
      * #834: persisted transcript of one call, or null when it has none. A
      * synchronous SQLite read: callers must stay off the main thread (same
      * contract as [labelFor]).
      */
     fun transcriptForCall(callId: Long): ClosedTranscript? {
         if (!store.isReady) return null
-        val meta = runCatching {
-            readableDatabase.rawQuery(
-                "SELECT requested, actual, fallback_reason, evidence, rtf_summary," +
-                    " gap_count, segment_count, truncated FROM sip_call_transcript_meta" +
-                    " WHERE call_id = ? LIMIT 1",
-                arrayOf(callId.toString())
-            ).use { cursor ->
-                if (!cursor.moveToFirst()) return@use null
-                TranscriptMeta(
-                    requested = cursor.getString(0),
-                    actual = cursor.getString(1),
-                    fallbackReason = cursor.getString(2),
-                    evidence = cursor.getString(3),
-                    rtfSummary = cursor.getString(4),
-                    gapCount = cursor.getInt(5),
-                    segmentCount = cursor.getInt(6),
-                    truncated = cursor.getInt(7) != 0,
-                )
-            }
-        }.getOrNull() ?: return null
-        val segments = mutableListOf<CaptionSegment>()
-        runCatching {
-            readableDatabase.rawQuery(
-                "SELECT seq, direction, kind, text, t_ms, end_ms" +
-                    " FROM sip_call_transcript_segments WHERE call_id = ?" +
-                    " ORDER BY t_ms, seq",
-                arrayOf(callId.toString())
-            ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val direction = runCatching { CaptionDirection.valueOf(cursor.getString(1)) }
-                        .getOrNull() ?: continue
-                    val kind = runCatching { CaptionKind.valueOf(cursor.getString(2)) }
-                        .getOrNull() ?: continue
-                    segments.add(
-                        CaptionSegment(
-                            seq = cursor.getLong(0),
-                            direction = direction,
-                            kind = kind,
-                            text = cursor.getString(3).orEmpty(),
-                            tMs = cursor.getLong(4),
-                            endMs = cursor.getLong(5),
-                        )
-                    )
+        return runCatching { transcripts.read(callId) }.getOrNull()
+    }
+
+    private fun publishNearWriteUps() {
+        runCatching { transcripts.states() }.onSuccess { _nearWriteUps.value = it }
+    }
+
+    /**
+     * #834: the write-up's view of this store. Blocking: not for the main
+     * thread. Every change is published in [nearWriteUps].
+     */
+    val nearWriteUpQueue: NearWriteUpQueue = object : NearWriteUpQueue {
+        override fun pending(): List<PendingNearAudio>? = when {
+            // The history was set aside: no call can own saved audio any more.
+            store.state == CallHistoryStore.State.QUARANTINED -> emptyList()
+            !store.isReady -> null
+            else -> runCatching { transcripts.pending() }.getOrNull()
+        }
+
+        override fun bind(callId: Long, audioId: String, startMs: Long, nowMs: Long): Boolean =
+            write(false) { it.bind(callId, audioId, startMs, nowMs) }
+
+        override fun seal(callId: Long, endMs: Long) = write(Unit) { it.seal(callId, endMs) }
+
+        override fun setAttempts(callId: Long, attempts: Int) = write(Unit) { it.setAttempts(callId, attempts) }
+
+        override fun addPart(
+            from: PendingNearAudio,
+            nextFrame: Int,
+            resumeMs: Long,
+            near: List<CaptionSegment>,
+            last: Boolean,
+        ): Boolean = write(false, transcriptChanged = true) { it.addPart(from, nextFrame, resumeMs, near, last) }
+
+        override fun giveUp(callId: Long) = write(Unit, transcriptChanged = true) { it.giveUp(callId) }
+
+        override fun forget(callId: Long) = write(Unit, transcriptChanged = true) { it.forget(callId) }
+
+        private fun <T> write(refused: T, transcriptChanged: Boolean = false, block: (CallTranscriptTables) -> T): T =
+            runBlocking {
+                historyWriteMutex.withLock {
+                    if (!store.isReady) return@withLock refused
+                    block(transcripts).also {
+                        if (transcriptChanged) readTranscriptCallIds()?.let { ids -> _transcriptCallIds.value = ids }
+                        publishNearWriteUps()
+                    }
                 }
             }
+    }
+
+    /** [CallTranscriptTables] on the encrypted store. */
+    private inner class StoreSql : HistorySql {
+        override fun exec(sql: String, vararg args: Any?) = writableDatabase.execSQL(sql, args)
+
+        override fun <T> query(sql: String, vararg args: Any, row: (HistoryRow) -> T): List<T> =
+            readableDatabase.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { cursor ->
+                val current = object : HistoryRow {
+                    override fun text(column: Int): String? = cursor.getString(column)
+                    override fun long(column: Int): Long? =
+                        if (cursor.isNull(column)) null else cursor.getLong(column)
+                }
+                buildList { while (cursor.moveToNext()) add(row(current)) }
+            }
+
+        override fun <T> transaction(block: () -> T): T {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                return block().also { db.setTransactionSuccessful() }
+            } finally {
+                db.endTransaction()
+            }
         }
-        return ClosedTranscript(segments = segments, meta = meta)
     }
 
     /** #834: call ids with a transcript header; null when the read failed. */
@@ -446,6 +455,7 @@ class UnifiedCallLogRepository(
                     // the backstop (DESIGN-C 3.3).
                     db.delete("sip_call_transcript_segments", null, null)
                     db.delete("sip_call_transcript_meta", null, null)
+                    db.delete("near_write_up", null, null)
                     db.delete("sip_call_logs", null, null)
                     db.delete("screened_calls", "transport = ?", arrayOf(CallTransportType.SIP.name))
                     // #609 merged seq: a history wipe drops its seq rows too, so a
@@ -455,11 +465,13 @@ class UnifiedCallLogRepository(
                         "source = ?",
                         arrayOf(MergedSeqOrdering.SOURCE_SIP_CALL),
                     )
+                    store.onCallHistoryCleared(db)
                     db.setTransactionSuccessful()
                 } finally {
                     db.endTransaction()
                 }
             }
+            onCallRowsDeleted()
             refreshAll()
         }
     }
@@ -487,6 +499,7 @@ class UnifiedCallLogRepository(
                             val args = chunk.map { it.toString() }.toTypedArray()
                             db.delete("sip_call_transcript_segments", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_transcript_meta", "call_id IN ($placeholders)", args)
+                            db.delete("near_write_up", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_logs", "id IN ($placeholders)", args)
                             // #609: the row is gone for good (AUTOINCREMENT ids are
                             // never reused), so its merged-order key is dead weight;
@@ -522,6 +535,7 @@ class UnifiedCallLogRepository(
                     }
                 }
             }
+            onCallRowsDeleted()
             refreshAll()
         }
     }
@@ -1117,11 +1131,27 @@ class UnifiedCallLogRepository(
             .use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }
     }
 
-    /** Records why Android was told to block a SIM call that started at [startedMs]. */
+    /** Records why a SIM call that started at [startedMs] was blocked or silenced. */
     fun recordScreenedSimCall(startedMs: Long, reason: RejectReason) {
         ioScope.launch {
             historyWriteMutex.withLock {
                 runCatching { insertScreenedCall(writableDatabase, CallTransportType.CELLULAR, startedMs, reason) }
+            }
+            refreshAll()
+        }
+    }
+
+    /** The user declined a silenced SIM call: the row is then their own choice, not a block. */
+    fun forgetScreenedSimCall(startedMs: Long) {
+        ioScope.launch {
+            historyWriteMutex.withLock {
+                runCatching {
+                    writableDatabase.delete(
+                        "screened_calls",
+                        "transport = ? AND timestamp_ms = ?",
+                        arrayOf(CallTransportType.CELLULAR.name, startedMs.toString())
+                    )
+                }
             }
             refreshAll()
         }

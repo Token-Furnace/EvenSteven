@@ -26,9 +26,9 @@ internal object HardwareVideoPolicy {
     /**
      * SDP names in order of preference. RFC 3264 section 5.1: "the formats
      * MUST be listed in order of preference". VP8, AV1 and H.263 are software
-     * in Linphone and therefore missing on purpose.
+     * in Linphone and therefore missing on purpose. H.265 is left for #834.
      */
-    val PREFERENCE = listOf("H265", "H264")
+    val PREFERENCE = listOf("H264")
 
     /** Linphone retries a failed codec by itself; give that this long. */
     const val RECOVERY_GRACE_MS = 3_000L

@@ -33,11 +33,20 @@ class BusyDeclinedCallWiringTest {
     }
 
     @Test
-    fun blockedCallerIsRecordedAsBlockedWithoutANotice() {
-        assertTrue(record.contains("if (blockReason != null) CallDirection.BLOCKED else CallDirection.MISSED"))
+    fun refusedCallerIsRecordedBlockedSilentActionsKeepMissedTrace() {
+        // Only true refusals record BLOCKED: Reject/SilentReject.
+        assertTrue(record.contains("decision is ScreeningDecision.Reject"))
+        assertTrue(record.contains("decision is ScreeningDecision.SilentReject"))
+        assertTrue(record.contains("direction = direction"))
         assertTrue(record.contains("blockReason = blockReason"))
+        // Silent Apply actions record their reason on an ordinary missed row;
+        // WARN/TONE Apply (and AllowRing/Abandon/fail-open) record none.
+        assertTrue(record.contains("decision.reason.takeIf { decision.action.isSilent }"))
+        // Notice: SILENT_NOTIFY still notifies (duringCall), SILENT does not;
+        // refusals never notify.
+        assertTrue(record.contains("decision.action != CallAction.SILENT"))
         val notice = record.indexOf("showMissedCallNotification(")
-        assertTrue(record.indexOf("if (blockReason == null)") in 0 until notice)
+        assertTrue(record.indexOf("if (notifyMissed)") in 0 until notice)
     }
 
     @Test

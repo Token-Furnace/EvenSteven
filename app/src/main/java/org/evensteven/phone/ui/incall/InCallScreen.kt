@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -123,7 +124,10 @@ import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
@@ -133,6 +137,7 @@ import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.audioRouteLabelRes
 import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.remotecontrol.EvenStevenTextDeduper
 
@@ -213,6 +218,9 @@ internal fun PixelInCallScreen(
      * nothing. Defaulted so non-call hosts and tests stay unchanged.
      */
     captions: LiveCaptions? = null,
+    /** How this call is captioned (#834); null while captions are off. */
+    captionPlan: CaptionPlan? = null,
+    onSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -730,7 +738,7 @@ internal fun PixelInCallScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .testTag(InCallTags.SECONDARY_BANNER)
-                        .clickable {
+                        .clickable(enabled = canSwapWith(secondaryInfo)) {
                             EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                             onSwap()
                         }
@@ -757,7 +765,7 @@ internal fun PixelInCallScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        TextButton(onClick = {
+                        if (canSwapWith(secondaryInfo)) TextButton(onClick = {
                             EvenStevenEvents.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                             onSwap()
                         }) {
@@ -766,6 +774,23 @@ internal fun PixelInCallScreen(
                             Text(stringResource(R.string.swap))
                         }
                     }
+                }
+            }
+
+            LocalContext.current.screeningNotice(call)?.let { notice ->
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.testTag("in_call_screening_notice")
+                ) {
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
                 }
             }
 
@@ -931,8 +956,18 @@ internal fun PixelInCallScreen(
                 )
             }
 
+            val askSlowPhone = SlowPhonePrompt.visible(
+                plan = captionPlan,
+                callId = call.callId,
+                phase = call.phase,
+                hasOtherCall = secondary != null,
+                keypadVisible = keypadVisible,
+                locked = rememberKeyguardLocked(),
+                dismissedCallId = SlowPhonePrompt.dismissedCallId,
+            )
             if (!keypadVisible) {
-                if (compactIncoming) {
+                if (compactIncoming || askSlowPhone) {
+                    // #834 slow-phone question: its text needs the avatar's room too.
                     // #678 landscape incoming: drop the pulsing avatar (the same
                     // weight-only placeholder the live-video stage uses) so the
                     // full-screen Answer/Decline controls below stay on-screen.
@@ -1047,7 +1082,18 @@ internal fun PixelInCallScreen(
             // #834: live captions region (DESIGN-C 2.2) - inside the deck's
             // vertical flow, after the keypad block and before the controls.
             // Composes nothing when captions are off for this call.
-            InCallCaptions(captions = captions)
+            if (askSlowPhone) {
+                // Weighted: measured after the controls below, so it can never
+                // push hang-up or mute off the screen. Held landscape scrolls.
+                SlowPhoneCaptionsCard(
+                    onChoose = onSlowPhoneCaptions,
+                    onDismiss = { SlowPhonePrompt.dismiss(call.callId) },
+                    modifier = if (heldLandscape) Modifier.heightIn(max = 240.dp)
+                    else Modifier.weight(8f, fill = false),
+                )
+            } else {
+                InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
+            }
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================
             if (call.phase == CallPhase.INCOMING) {

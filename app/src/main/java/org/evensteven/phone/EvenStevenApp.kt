@@ -66,13 +66,20 @@ import org.evensteven.phone.push.SipAccountWebPushKeyProvider
 import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
+import org.evensteven.phone.service.CaptionSpeeds
+import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
+import org.evensteven.phone.service.NearWriteUps
+import org.evensteven.phone.service.captionSpeedCheck
+import org.evensteven.phone.service.nearWriteUpEngine
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.ServiceLoader
 import org.evensteven.feature.FeatureManager
@@ -82,6 +89,7 @@ import org.evensteven.phone.feature.createAppFeatureManager
 import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
@@ -96,6 +104,15 @@ class EvenStevenApp : Application() {
         private set
     lateinit var callLogRepository: UnifiedCallLogRepository
         private set
+    /** #834: the user's own side of a call, saved on slow phones and written up after it. */
+    lateinit var nearWriteUps: NearWriteUps
+        private set
+    /** #834: whether this phone captions both sides live. */
+    lateinit var captionSpeeds: CaptionSpeeds
+        private set
+    private val captionSpeedThread = Executors.newSingleThreadExecutor { work ->
+        thread(start = false, isDaemon = true, name = "caption-speed", priority = Thread.MIN_PRIORITY) { work.run() }
+    }
     lateinit var voipMessageRepository: VoipMessageRepository
         private set
     lateinit var providerMessages: ProviderMessageService
@@ -124,6 +141,14 @@ class EvenStevenApp : Application() {
         private set
     lateinit var screeningCoordinator: ScreeningCoordinator
         private set
+
+    /** Screening results of ringing SIM calls, from the screening service to the in-call service. */
+    internal val screenedSimCalls = org.evensteven.phone.telecom.ScreenedSimCalls()
+
+    /** The screening settings with what the user chose for each spam list. */
+    internal val effectiveScreeningConfig: org.evensteven.phone.screening.ScreeningConfig
+        get() = settingsRepository.current.screeningConfig.let { it.copy(actions = spamLists.withListActions(it.actions)) }
+
     internal val spamLists by lazy { org.evensteven.phone.spamlist.SpamListStore(java.io.File(filesDir, "spam-lists")) }
     lateinit var featureManager: FeatureManager
         private set
@@ -442,7 +467,7 @@ class EvenStevenApp : Application() {
         )
         screeningCoordinator = ScreeningCoordinator(
             snapshots = ScreeningRoleSnapshotSource(this),
-            configProvider = { settingsRepository.current.screeningConfig },
+            configProvider = { effectiveScreeningConfig },
             clockMs = { SystemClock.elapsedRealtime() },
         )
         kotlin.concurrent.thread(name = "spam-list-load") {
@@ -453,6 +478,21 @@ class EvenStevenApp : Application() {
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)
+        nearWriteUps = NearWriteUps(
+            context = this,
+            callLog = callLogRepository,
+            inCall = { ::callCoordinator.isInitialized && callCoordinator.callState.value.hasActiveCall },
+        )
+        nearWriteUps.engine = { nearWriteUpEngine(this) }
+        nearWriteUps.start()
+        captionSpeeds = CaptionSpeeds(
+            check = captionSpeedCheck(this),
+            stored = settingsRepository::captionSpeed,
+            store = settingsRepository::setCaptionSpeed,
+            // A write-up uses the same engine: next to it every phone looks slow.
+            busy = { nearWriteUps.inAnyCall() || nearWriteUps.isWritingUp },
+            background = { work -> captionSpeedThread.execute(work) },
+        )
         voipMessageRepository = VoipMessageRepository(this)
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
@@ -584,7 +624,19 @@ class EvenStevenApp : Application() {
              * a startup crash and never a silent reroute to another engine.
              */
             sipEngineFactories = discoverSipEngineFactories(),
+            nearAudioStore = { nearWriteUps.store },
+            captionSpeeds = { captionSpeeds },
         )
+        // #834: measure before a call needs it, never in the call.
+        CoroutineScope(captionSpeedThread.asCoroutineDispatcher()).launch {
+            captionSpeeds.checkByItself(
+                wanted = settingsRepository.settings.map {
+                    it.captionsEnabled && it.captionsEngine in CaptionSpeeds.ENGINES
+                },
+                modelReady = MoonshineModelProvisioner.state.map { it == MoonshineModelProvisioner.State.Ready },
+                inCall = callCoordinator.callState.map { it.hasActiveCall },
+            )
+        }
 
         // #750: refused and failed calls show once, whichever screen asked.
         MainScope().launch {

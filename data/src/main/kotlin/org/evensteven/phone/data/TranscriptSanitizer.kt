@@ -3,6 +3,7 @@ package org.evensteven.phone.data
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
+import org.evensteven.phone.model.ClosedTranscript
 
 /**
  * Sanitized persisted transcript (#834, DESIGN-C 1.5): the segments that may
@@ -95,5 +96,32 @@ object TranscriptSanitizer {
             kept.add(segment.copy(seq = kept.size.toLong()))
         }
         return SanitizedTranscript(segments = kept, truncated = truncated)
+    }
+
+    /**
+     * Adds lines of the user's own side, written up after the call (#834), to
+     * [saved] in time order. What was already saved is never dropped to make
+     * room: [near] only gets what the caps leave, and `truncated` tells the rest.
+     */
+    fun mergeNear(saved: ClosedTranscript, near: List<CaptionSegment>): ClosedTranscript {
+        val clean = sanitize(near.sortedBy { it.tMs })
+        var room = MAX_SEGMENTS - saved.segments.size
+        var roomChars = MAX_TOTAL_CHARS - saved.segments.sumOf { it.text.length }
+        val fitting = clean.segments.takeWhile {
+            room -= 1
+            roomChars -= it.text.length
+            room >= 0 && roomChars >= 0
+        }
+        // sortedBy is stable: at the same time the saved line stays first.
+        val merged = sanitize((saved.segments + fitting).sortedBy { it.tMs })
+        return ClosedTranscript(
+            segments = merged.segments,
+            meta = saved.meta.copy(
+                gapCount = merged.segments.count { it.kind == CaptionKind.GAP },
+                segmentCount = merged.segments.size,
+                truncated = saved.meta.truncated || clean.truncated || merged.truncated ||
+                    fitting.size < clean.segments.size,
+            ),
+        )
     }
 }
