@@ -154,6 +154,11 @@ class ScreeningUiWiring(unittest.TestCase):
         self.assertNotIn(".foreignPrefixes", SCREENING_UI)
         self.assertNotIn("screeningForeignPrefixes", SHEET)
 
+    def test_block_reason_reaches_history_without_call_log_access(self):
+        repo = (SRC / "data/UnifiedCallLogRepository.kt").read_text()
+        rows = repo[repo.index("val sipLogs = readLocalSipLogs()"):repo.index("val merged = if (sipLogs == null)")]
+        self.assertIn("withBlockReasons(it, readScreenedCalls())", rows)
+
     def test_disclaimer_verbatim_in_base_values(self):
         strings = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
         values = {s.get("name"): s.text for s in strings.findall("string")}
