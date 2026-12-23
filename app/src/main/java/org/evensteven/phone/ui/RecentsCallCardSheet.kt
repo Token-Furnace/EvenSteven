@@ -63,6 +63,7 @@ import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
+import org.evensteven.phone.model.blockReasonLabelRes
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.ui.contacts.ContactActionMapping
@@ -83,7 +84,10 @@ fun RecentsCallCardSheet(
     contacts: List<DeviceContact>,
     onCallBack: () -> Unit,
     onStar: () -> Unit,
-    onBlock: (String) -> Unit,
+    /** Whether this caller's number is on the block list; null when it has no number to block. */
+    blocked: Boolean?,
+    /** Blocks the number, or allows it again when it is blocked. */
+    onSetBlocked: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     // #834: opens the stored transcript of this call; null when the call has none.
@@ -93,7 +97,7 @@ fun RecentsCallCardSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dateTimeFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
     val directionWord = stringResource(callDirectionLabelRes(record.direction.labelKey))
-    val resultWordRes = callOutcomeLabelRes(record.outcome.labelKey)
+    val resultWordRes = blockReasonLabelRes(record.blockReason) ?: callOutcomeLabelRes(record.outcome.labelKey)
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
     val existingContact = (contactMatch as? ContactMatch.Unique)?.contact
     val contactName = existingContact?.name?.takeIf { it.isNotBlank() && it != record.remoteName }
@@ -274,13 +278,15 @@ fun RecentsCallCardSheet(
                 }
                 Spacer(Modifier.height(8.dp))
             }
-            OutlinedButton(
-                onClick = { onBlock(record.remoteNumber) },
-                modifier = Modifier.fillMaxWidth().testTag("recents_call_card_block")
-            ) {
-                Text(stringResource(R.string.screening_block_number))
+            blocked?.let {
+                OutlinedButton(
+                    onClick = { onSetBlocked(!it) },
+                    modifier = Modifier.fillMaxWidth().testTag("recents_call_card_block")
+                ) {
+                    Text(stringResource(if (it) R.string.screening_allow_number else R.string.screening_block_number))
+                }
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(8.dp))
             OutlinedButton(
                 onClick = {
                     onDelete()

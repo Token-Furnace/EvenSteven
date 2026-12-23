@@ -46,6 +46,24 @@ class LegacyCallHistoryFilesTest {
     }
 
     @Test
+    fun plainDatabasesOfEveryOldVersionAreRemoved() {
+        // Released builds left version 5; early screening lab builds 6 (no
+        // `cause`) or 7 (with a plain screened_calls table).
+        Class.forName("org.sqlite.JDBC")
+        for (version in listOf(5, 6, 7)) {
+            val file = File(dir, "evensteven.db")
+            java.sql.DriverManager.getConnection("jdbc:sqlite:$file").use { connection ->
+                connection.createStatement().use {
+                    it.execute("CREATE TABLE screened_calls (reason TEXT)")
+                    it.execute("PRAGMA user_version = $version")
+                }
+            }
+            assertEquals(listOf("evensteven.db"), LegacyCallHistoryFiles.delete(dir))
+            assertFalse(file.exists())
+        }
+    }
+
+    @Test
     fun missingLegacyFilesAreNotAnError() {
         assertTrue(LegacyCallHistoryFiles.files(dir).isEmpty())
         assertTrue(LegacyCallHistoryFiles.delete(dir).isEmpty())
