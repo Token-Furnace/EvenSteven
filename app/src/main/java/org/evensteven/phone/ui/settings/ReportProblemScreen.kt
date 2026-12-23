@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -23,6 +24,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -58,6 +61,7 @@ import org.evensteven.phone.report.ReportAttempt
 import org.evensteven.phone.report.ReportDelivery
 import org.evensteven.phone.report.ReportDraft
 import org.evensteven.phone.report.ReportDraftStore
+import org.evensteven.phone.report.ReportEmail
 import org.evensteven.phone.report.ReportEnvironment
 import org.evensteven.phone.report.ReportInput
 import org.evensteven.phone.report.ReportIntake
@@ -92,6 +96,7 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
     var reviewing by rememberSaveable { mutableStateOf(startWithReview) }
     // The last report sent, in case Android ends the app's process before the answer is seen.
     var sentText by rememberSaveable { mutableStateOf("") }
+    var sentEmail by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun fill(draft: ReportDraft?) {
         draftId = draft?.id.orEmpty()
@@ -129,9 +134,12 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
                             crash.takeIf { includeCrash },
                         ),
                         // After a lost process nobody knows how the attempt ended.
-                        restored = ReportAttempt(sentText, ReportOutcome.Unknown(ReportOutcome.Reason.NO_CONNECTION))
-                            .takeIf { sentText.isNotEmpty() },
-                        onSent = { sentText = it.text },
+                        restored = ReportAttempt(
+                            sentText,
+                            ReportOutcome.Unknown(ReportOutcome.Reason.NO_CONNECTION),
+                            sentEmail,
+                        ).takeIf { sentText.isNotEmpty() },
+                        onSent = { sentText = it.text; sentEmail = it.email },
                         onEdit = { reviewing = false },
                         onClose = onDismiss,
                     )
@@ -232,6 +240,9 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
     }
 }
 
+/** How the user wants the report to reach us: public on GitHub, or privately. */
+private enum class ReportPath { GITHUB, PRIVATE }
+
 /** Shows [report] word for word; the buttons pass on exactly that text. */
 @Composable
 private fun ColumnScope.ReviewStep(
@@ -245,8 +256,44 @@ private fun ColumnScope.ReviewStep(
     val intake = remember { ReportIntake.of(context) }
     // null = nothing opened yet, true = handed to another app, false = no app.
     var opened by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var copied by rememberSaveable { mutableStateOf(false) }
+    var clipboardMissing by rememberSaveable { mutableStateOf(false) }
+    // Issue #828: nobody is pushed into a path; both are offered until one is picked.
+    var path by rememberSaveable { mutableStateOf<ReportPath?>(null) }
+    var email by rememberSaveable { mutableStateOf("") }
     val githubUrl = remember(report.text) { ReportDelivery.githubUrl(report.text) }
 
+    PathRow(
+        checked = path == ReportPath.GITHUB,
+        label = stringResource(R.string.report_path_github),
+        tag = "settings_report_path_github",
+        onSelect = { path = ReportPath.GITHUB; opened = null },
+    ) {
+        RadioButton(
+            selected = path == ReportPath.GITHUB,
+            onClick = null,
+            Modifier.testTag("settings_report_path_github_box"),
+        )
+    }
+    PathRow(
+        checked = path == ReportPath.PRIVATE,
+        label = stringResource(R.string.report_path_private),
+        tag = "settings_report_path_email",
+        onSelect = { path = ReportPath.PRIVATE; opened = null },
+    ) {
+        RadioButton(
+            selected = path == ReportPath.PRIVATE,
+            onClick = null,
+            Modifier.testTag("settings_report_path_email_box"),
+        )
+    }
+    if (path == ReportPath.GITHUB) {
+        Text(
+            text = stringResource(R.string.report_github_public_warning),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
     Text(
         text = stringResource(R.string.report_preview_title),
         style = MaterialTheme.typography.titleSmall,
@@ -268,34 +315,92 @@ private fun ColumnScope.ReviewStep(
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        SelectionContainer {
-            Text(
-                text = report.text,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(12.dp).testTag("settings_report_text"),
-            )
+        Column {
+            SelectionContainer {
+                Text(
+                    text = report.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(12.dp).testTag("settings_report_text"),
+                )
+            }
+            // The reviewed block carries the contact address only on the private path.
+            if (path == ReportPath.PRIVATE && email.isNotBlank() && ReportEmail.isValid(email)) {
+                Text(
+                    text = stringResource(R.string.report_review_email_line, email),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
         }
     }
-    if (intake != null) SendStep(intake, report.text, restored, onSent)
-    // The filled button is the main action: Send where the build has it, otherwise Share.
-    Button(
-        onClick = { opened = ReportDelivery.share(context, report.text) },
-        colors = if (intake == null) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
-        modifier = Modifier.fillMaxWidth().testTag("settings_report_share"),
-    ) { Text(stringResource(R.string.report_share)) }
-    OutlinedButton(
-        onClick = { githubUrl?.let { opened = ReportDelivery.github(context, it) } },
-        enabled = githubUrl != null,
-        modifier = Modifier.fillMaxWidth().testTag("settings_report_github"),
-    ) { Text(stringResource(R.string.report_github)) }
-    Text(
-        text = stringResource(
-            if (githubUrl != null) R.string.report_github_note else R.string.report_github_too_long,
-        ),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    if (path == ReportPath.GITHUB) {
+        val pasteBody = stringResource(R.string.report_github_paste_body)
+        OutlinedButton(
+            onClick = {
+                copied = false
+                clipboardMissing = false
+                val url = githubUrl
+                if (url != null) {
+                    opened = ReportDelivery.github(context, url)
+                } else if (ReportDelivery.copy(context, report.text)) {
+                    copied = true
+                    opened = ReportDelivery.github(context, ReportDelivery.githubPasteUrl(pasteBody))
+                } else {
+                    clipboardMissing = true
+                }
+            },
+            modifier = Modifier.fillMaxWidth().testTag("settings_report_github"),
+        ) {
+            Text(
+                stringResource(
+                    if (githubUrl != null) R.string.report_github else R.string.report_github_copy,
+                ),
+            )
+        }
+        Text(
+            text = stringResource(
+                when {
+                    githubUrl != null -> R.string.report_github_note
+                    copied -> R.string.report_github_copy_note
+                    else -> R.string.report_github_clipboard_error
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (githubUrl == null && !copied) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (path == ReportPath.PRIVATE) {
+        if (intake != null) {
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                label = { Text(stringResource(R.string.report_email_label)) },
+                singleLine = true,
+                isError = email.isNotBlank() && !ReportEmail.isValid(email),
+                supportingText = {
+                    if (email.isNotBlank() && !ReportEmail.isValid(email)) {
+                        Text(stringResource(R.string.report_email_error))
+                    }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth().testTag("settings_report_email_field"),
+            )
+            SendStep(intake, report.text, email, restored, onSent)
+        } else {
+            Text(
+                text = stringResource(R.string.report_private_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // The filled button is the main action: Send where the build has it, otherwise Share.
+        Button(
+            onClick = { opened = ReportDelivery.share(context, report.text) },
+            colors = if (intake == null) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
+            modifier = Modifier.fillMaxWidth().testTag("settings_report_share"),
+        ) { Text(stringResource(R.string.report_share)) }
+    }
     opened?.let {
         Text(
             text = stringResource(if (it) R.string.report_handed_over else R.string.report_no_app),
@@ -315,21 +420,49 @@ private fun ColumnScope.ReviewStep(
     ) { Text(stringResource(R.string.close)) }
 }
 
+/** One radio row of the path choice; the whole row picks it, the box shows the state. */
+@Composable
+private fun PathRow(
+    checked: Boolean,
+    label: String,
+    tag: String,
+    onSelect: () -> Unit,
+    control: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.RadioButton, onValueChange = { onSelect() })
+            .testTag(tag)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        control()
+        Spacer(Modifier.width(12.dp))
+        Text(text = label)
+    }
+}
+
 /** Sends [text], the text shown above, to our own server and says what is known about it. */
 @Composable
 private fun ColumnScope.SendStep(
     intake: ReportIntake,
     text: String,
+    email: String,
     restored: ReportAttempt?,
     onSent: (ReportAttempt) -> Unit,
 ) {
     val context = LocalContext.current
     val sending = ReportSending.shared
     val last by sending.attempt.collectAsState()
-    val attempt = (last ?: restored)?.takeIf { it.text == text }
+    // Changing the e-mail counts as a new report, so it is compared like the text.
+    val address = email.takeIf { it.isNotBlank() && ReportEmail.isValid(it) }
+    val attempt = (last ?: restored)?.takeIf { it.text == text && it.email == address }
     val outcome = attempt?.outcome
+    // Empty is fine; anything else must be an address the intake accepts.
+    val sendable = email.isBlank() || ReportEmail.isValid(email)
 
-    if (!ReportIntake.fits(text)) {
+    if (!ReportIntake.fits(text, address)) {
         Text(
             text = stringResource(R.string.report_send_too_long),
             style = MaterialTheme.typography.bodySmall,
@@ -344,11 +477,12 @@ private fun ColumnScope.SendStep(
     if (outcome !is ReportOutcome.Accepted) {
         Button(
             onClick = {
-                sending.send(text, attempt, intake::send)
+                sending.send(text, address, attempt) { t, e -> intake.send(t, e) }
                 sending.attempt.value?.let(onSent)
             },
-            // One report at a time, also when the text was changed meanwhile.
-            enabled = last == null || last?.outcome != null,
+            // One report at a time, also when the text was changed meanwhile; an
+            // address that is neither empty nor valid is never sent.
+            enabled = (last == null || last?.outcome != null) && sendable,
             modifier = Modifier.fillMaxWidth().testTag("settings_report_send"),
         ) { Text(stringResource(if (outcome == null) R.string.report_send else R.string.retry_button)) }
     }

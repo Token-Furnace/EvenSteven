@@ -897,7 +897,6 @@
     <string name="report_share">هم‌رسانی</string>
     <string name="report_github">باز کردن در GitHub (عمومی)</string>
     <string name="report_github_note">مرورگر شما GitHub را با گزارش پرشده باز می‌کند. پس از ثبت در آنجا، همه می‌توانند آن را بخوانند.</string>
-    <string name="report_github_too_long">این گزارش برای GitHub بیش از حد طولانی است. به‌جای آن از هم‌رسانی استفاده کنید.</string>
     <string name="report_handed_over">به برنامهٔ دیگر تحویل داده شد. EvenSteven نمی‌تواند بداند ارسال شده است یا نه.</string>
     <string name="report_no_app">هیچ برنامه‌ای در این تلفن نمی‌تواند این را باز کند.</string>
     <string name="report_save_draft">ذخیرهٔ پیش‌نویس</string>
@@ -916,6 +915,17 @@
     <string name="report_send_no_connection">سرور گزارش پاسخ نداد. می‌توانید بعداً دوباره تلاش کنید.</string>
     <string name="report_send_refused">سرور گزارش اکنون نمی‌تواند این گزارش را بپذیرد. به‌جای آن از GitHub یا هم‌رسانی استفاده کنید.</string>
     <string name="report_send_too_long">این گزارش برای ارسال از اینجا بیش از حد طولانی است. آن را کوتاه کنید یا از هم‌رسانی استفاده کنید.</string>
+    <string name="report_path_github">حساب GitHub دارم</string>
+    <string name="report_path_private">حساب GitHub ندارم</string>
+    <string name="report_github_public_warning">این گزارش در GitHub عمومی خواهد بود. هر کسی می‌تواند آن را بخواند و با نام حساب شما منتشر می‌شود.</string>
+    <string name="report_github_copy">گزارش را کپی کن و GitHub را باز کن</string>
+    <string name="report_github_paste_body">لطفاً گزارش را اینجا بچسبانید.</string>
+    <string name="report_github_copy_note">گزارش در کلیپ‌بورد کپی شد. GitHub را باز کنید و آن را در کادر گزارش بچسبانید.</string>
+    <string name="report_github_clipboard_error">کپی در کلیپ‌بورد ممکن نبود. گزارش را خودتان کپی کنید.</string>
+    <string name="report_email_label">ایمیل تماس (اختیاری — تا بتوانیم پاسخ دهیم)</string>
+    <string name="report_email_error">این یک آدرس ایمیل معتبر نیست. اگر آدرسی ندارید، خالی بگذارید.</string>
+    <string name="report_review_email_line">ایمیل تماس (همراه با گزارش ارسال شده): %1$s</string>
+    <string name="report_private_unavailable">این نسخه نمی‌تواند گزارش‌ها را خصوصی ارسال کند. در عوض گزارش را به اشتراک بگذارید، مثلاً با ایمیل.</string>
     <string name="exit_prompt_title">EvenSteven به‌طور غیرمنتظره متوقف شد</string>
     <string name="exit_prompt_body">یک گزارش کوتاه به رفع آن کمک می‌کند. پیش از ارسال هر چیزی می‌توانید آن را بخوانید.</string>
     <string name="exit_prompt_not_now">اکنون نه</string>

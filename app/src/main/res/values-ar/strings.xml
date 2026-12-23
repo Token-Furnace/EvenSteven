@@ -937,7 +937,6 @@
     <string name="report_share">مشاركة</string>
     <string name="report_github">فتح على GitHub (علني)</string>
     <string name="report_github_note">يفتح متصفحك GitHub مع تعبئة التقرير. بعد أن ترسله هناك يمكن لأي شخص قراءته.</string>
-    <string name="report_github_too_long">هذا التقرير طويل جدًا بالنسبة إلى GitHub. استخدم المشاركة بدلاً من ذلك.</string>
     <string name="report_handed_over">تم تسليمه إلى التطبيق الآخر. لا يستطيع EvenSteven معرفة ما إذا كان قد أُرسل.</string>
     <string name="report_no_app">لا يوجد تطبيق على هذا الهاتف يمكنه فتح هذا.</string>
     <string name="report_save_draft">حفظ المسودة</string>
@@ -956,6 +955,17 @@
     <string name="report_send_no_connection">لم يستجب خادم التقارير. يمكنك المحاولة لاحقًا.</string>
     <string name="report_send_refused">لا يستطيع خادم التقارير قبول هذا التقرير الآن. استخدم GitHub أو المشاركة بدلاً من ذلك.</string>
     <string name="report_send_too_long">هذا التقرير طويل جدًا لإرساله من هنا. اختصره أو استخدم المشاركة بدلاً من ذلك.</string>
+    <string name="report_path_github">لدي حساب GitHub</string>
+    <string name="report_path_private">ليس لدي حساب GitHub</string>
+    <string name="report_github_public_warning">سيكون هذا التقرير علنياً على GitHub. يمكن لأي شخص قراءته، وسيُنشر باسم حسابك.</string>
+    <string name="report_github_copy">انسخ التقرير وافتح GitHub</string>
+    <string name="report_github_paste_body">يرجى لصق التقرير هنا.</string>
+    <string name="report_github_copy_note">نُسخ التقرير إلى الحافظة. افتح GitHub والصقه في حقل التقرير.</string>
+    <string name="report_github_clipboard_error">تعذّر النسخ إلى الحافظة. انسخ التقرير بنفسك.</string>
+    <string name="report_email_label">البريد الإلكتروني للتواصل (اختياري — حتى نتمكن من الرد عليك)</string>
+    <string name="report_email_error">هذا ليس عنوان بريد إلكتروني صالحاً. اتركه فارغاً إذا لم يكن لديك عنوان.</string>
+    <string name="report_review_email_line">البريد الإلكتروني للتواصل (مُرسل مع التقرير): %1$s</string>
+    <string name="report_private_unavailable">هذا الإصدار لا يمكنه إرسال التقارير بشكل خاص. شارك التقرير بدلاً من ذلك، مثلاً بالبريد الإلكتروني.</string>
     <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
     <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
     <string name="exit_prompt_not_now">ليس الآن</string>

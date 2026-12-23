@@ -133,4 +133,50 @@ class ReportIntakeTest {
         assertEquals(Failed(TOO_LONG), intake { error("sent") }.send("x".repeat(16_001)))
         assertTrue(requests.isEmpty())
     }
+
+    @Test
+    fun sendsTheContactEmailWithTheReport() {
+        val text = "### Description"
+        val email = "user@example.com"
+        assertEquals(Accepted("ES-0A1B2C3D"), intake { ReportAnswer(201, accepted) }.send(text, email))
+
+        val second = requests.last()
+        assertEquals("/v1/reports", second.path)
+        val json = JSONObject(String(second.body))
+        assertEquals(setOf("submissionId", "text", "email"), json.keys().asSequence().toSet())
+        assertEquals(email, json.getString("email"))
+        assertEquals(text, json.getString("text"))
+        assertEquals(java.util.UUID.nameUUIDFromBytes("$text\n$email".toByteArray()).toString(), json.getString("submissionId"))
+    }
+
+    @Test
+    fun aBlankEmailIsNoEmailAtAll() {
+        val text = "### Description"
+        assertEquals(Accepted("ES-0A1B2C3D"), intake { ReportAnswer(201, accepted) }.send(text, ""))
+
+        val json = JSONObject(String(requests.last().body))
+        assertEquals(setOf("submissionId", "text"), json.keys().asSequence().toSet())
+        assertEquals(java.util.UUID.nameUUIDFromBytes(text.toByteArray()).toString(), json.getString("submissionId"))
+    }
+
+    @Test
+    fun theEmailChangesTheSubmissionIdButNotTheText() {
+        val first = intake { ReportAnswer(201, accepted) }.send("text", "a@b.co")
+        val second = intake { ReportAnswer(201, accepted) }.send("text", "c@d.co")
+        assertEquals(Accepted("ES-0A1B2C3D"), first)
+        assertEquals(Accepted("ES-0A1B2C3D"), second)
+        val ids = requests.filter { it.path == "/v1/reports" }.map { JSONObject(String(it.body)).getString("submissionId") }
+        assertEquals(2, ids.size)
+        assertTrue(ids[0] != ids[1])
+    }
+
+    @Test
+    fun anInvalidEmailNeverLeavesThePhone() {
+        val broken = ReportIntake(
+            { path, _, _ -> requests += Request(path, emptyMap(), ByteArray(0)); throw IOException() },
+            signer,
+        )
+        assertEquals(Failed(REFUSED), broken.send("text", "not an address"))
+        assertTrue(requests.isEmpty())
+    }
 }

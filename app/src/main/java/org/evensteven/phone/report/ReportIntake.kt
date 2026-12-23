@@ -53,12 +53,17 @@ interface ReportSigner {
 class ReportIntake(private val transport: ReportTransport, private val signer: ReportSigner) {
 
     /**
-     * The submission ID is made from the text. So the same text from this install always has the
+     * The submission ID is made from the text, or from the text together with the
+     * contact e-mail when the user gave one. So the same report from this install always has the
      * same ID, also after a restart, and the intake answers a repeat with the first receipt.
      */
-    fun send(text: String): ReportOutcome {
-        if (!fits(text)) return ReportOutcome.Failed(ReportOutcome.Reason.TOO_LONG)
-        val body = bodyFor(text)
+    fun send(text: String, email: String? = null): ReportOutcome {
+        if (!fits(text, email)) return ReportOutcome.Failed(ReportOutcome.Reason.TOO_LONG)
+        val mail = email?.takeIf { it.isNotBlank() }
+        if (mail != null && !ReportEmail.isValid(mail)) {
+            return ReportOutcome.Failed(ReportOutcome.Reason.REFUSED)
+        }
+        val body = bodyFor(text, mail)
 
         // Up to here the report has not left the phone, so every problem means "failed".
         val headers = try {
@@ -124,13 +129,22 @@ class ReportIntake(private val transport: ReportTransport, private val signer: R
         const val MAX_BODY_BYTES = 24_000
         private val RECEIPT = Regex("ES-[0-9A-Z]{8}")
 
-        fun fits(text: String): Boolean =
-            text.toByteArray().size <= MAX_TEXT_BYTES && bodyFor(text).size <= MAX_BODY_BYTES
+        fun fits(text: String, email: String? = null): Boolean =
+            text.toByteArray().size <= MAX_TEXT_BYTES && bodyFor(text, email).size <= MAX_BODY_BYTES
 
-        private fun bodyFor(text: String): ByteArray = JSONObject()
-            .put("submissionId", UUID.nameUUIDFromBytes(text.toByteArray()).toString())
-            .put("text", text)
-            .toString().toByteArray()
+        private fun bodyFor(text: String, email: String?): ByteArray {
+            val json = JSONObject()
+                .put("submissionId", submissionId(text, email).toString())
+                .put("text", text)
+            email?.takeIf { it.isNotBlank() }?.let { json.put("email", it) }
+            return json.toString().toByteArray()
+        }
+
+        /** Same report, same ID: with an e-mail the text alone is not enough. */
+        private fun submissionId(text: String, email: String?): UUID {
+            val seed = email?.takeIf { it.isNotBlank() }?.let { "$text\n$it" } ?: text
+            return UUID.nameUUIDFromBytes(seed.toByteArray())
+        }
 
         /** null in builds without a client certificate: they have no Send button and never contact the intake. */
         fun of(context: Context): ReportIntake? = from { context.assets.open(it) }

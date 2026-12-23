@@ -887,7 +887,6 @@
     <string name="report_share">分享</string>
     <string name="report_github">在 GitHub 上開啟（公開）</string>
     <string name="report_github_note">瀏覽器會開啟 GitHub 並填好報告。您在那裡提交後，任何人都能閱讀。</string>
-    <string name="report_github_too_long">這份報告對 GitHub 來說太長，請改用「分享」。</string>
     <string name="report_handed_over">已交給其他應用程式。EvenSteven 無法得知是否已傳送。</string>
     <string name="report_no_app">此手機上沒有可以開啟它的應用程式。</string>
     <string name="report_save_draft">儲存草稿</string>
@@ -906,6 +905,17 @@
     <string name="report_send_no_connection">報告伺服器沒有回應。你可以稍後再試。</string>
     <string name="report_send_refused">報告伺服器現在無法接收這份報告，請改用 GitHub 或「分享」。</string>
     <string name="report_send_too_long">這份報告太長，無法從這裡傳送。請縮短，或改用「分享」。</string>
+    <string name="report_path_github">我有 GitHub 帳戶</string>
+    <string name="report_path_private">我沒有 GitHub 帳戶</string>
+    <string name="report_github_public_warning">此報告將在 GitHub 上公開。任何人都可以閱讀，並會以你的帳戶名義發佈。</string>
+    <string name="report_github_copy">複製報告並開啟 GitHub</string>
+    <string name="report_github_paste_body">請將報告貼到這裡。</string>
+    <string name="report_github_copy_note">報告已複製到剪貼板。開啟 GitHub 並將其貼到報告框中。</string>
+    <string name="report_github_clipboard_error">無法複製到剪貼板。請自行複製報告。</string>
+    <string name="report_email_label">聯絡電郵（可選，以便我們回覆你）</string>
+    <string name="report_email_error">這不是有效的電郵地址。如果沒有，請留空。</string>
+    <string name="report_review_email_line">聯絡電郵（隨報告傳送）：%1$s</string>
+    <string name="report_private_unavailable">此建置無法私密傳送報告。請改用分享，例如透過電郵。</string>
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份簡短的報告有助於修正問題。傳送前您可以先閱讀。</string>
     <string name="exit_prompt_not_now">稍後再說</string>

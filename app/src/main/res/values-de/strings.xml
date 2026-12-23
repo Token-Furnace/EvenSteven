@@ -897,7 +897,6 @@
     <string name="report_share">Teilen</string>
     <string name="report_github">Auf GitHub öffnen (öffentlich)</string>
     <string name="report_github_note">Dein Browser öffnet GitHub mit dem ausgefüllten Bericht. Sobald du ihn dort absendest, kann ihn jeder lesen.</string>
-    <string name="report_github_too_long">Dieser Bericht ist zu lang für GitHub. Nutze stattdessen „Teilen“.</string>
     <string name="report_handed_over">An die andere App übergeben. EvenSteven kann nicht erkennen, ob der Bericht gesendet wurde.</string>
     <string name="report_no_app">Keine App auf diesem Telefon kann das öffnen.</string>
     <string name="report_save_draft">Entwurf speichern</string>
@@ -916,6 +915,17 @@
     <string name="report_send_no_connection">Der Berichtsserver hat nicht geantwortet. Du kannst es später noch einmal versuchen.</string>
     <string name="report_send_refused">Der Berichtsserver kann diesen Bericht gerade nicht annehmen. Nutze stattdessen GitHub oder „Teilen“.</string>
     <string name="report_send_too_long">Dieser Bericht ist zu lang, um ihn hier zu senden. Kürze ihn oder nutze stattdessen „Teilen“.</string>
+    <string name="report_path_github">Ich habe ein GitHub-Konto</string>
+    <string name="report_path_private">Ich habe kein GitHub-Konto</string>
+    <string name="report_github_public_warning">Dieser Bericht wird ÖFFENTLICH auf GitHub sein. Jeder kann ihn lesen, und er wird unter deinem Kontonamen veröffentlicht.</string>
+    <string name="report_github_copy">Bericht kopieren und GitHub öffnen</string>
+    <string name="report_github_paste_body">Bitte füge den Bericht hier ein.</string>
+    <string name="report_github_copy_note">Der Bericht liegt in der Zwischenablage. Öffne GitHub und füge ihn in das Berichtsfeld ein.</string>
+    <string name="report_github_clipboard_error">In die Zwischenablage konnte nicht kopiert werden. Kopiere den Bericht selbst.</string>
+    <string name="report_email_label">Kontakt-E-Mail (optional — damit wir dir antworten können)</string>
+    <string name="report_email_error">Das ist keine gültige E-Mail-Adresse. Lasse das Feld leer, wenn du keine hast.</string>
+    <string name="report_review_email_line">Kontakt-E-Mail (mit dem Bericht gesendet): %1$s</string>
+    <string name="report_private_unavailable">Dieser Build kann Berichte nicht privat senden. Teile den Bericht stattdessen, zum Beispiel per E-Mail.</string>
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>

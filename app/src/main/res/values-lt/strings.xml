@@ -917,7 +917,6 @@
     <string name="report_share">Bendrinti</string>
     <string name="report_github">Atidaryti „GitHub“ (vieša)</string>
     <string name="report_github_note">Naršyklė atidarys „GitHub“ su užpildyta ataskaita. Kai ją ten pateiksite, ją galės skaityti bet kas.</string>
-    <string name="report_github_too_long">Ši ataskaita per ilga „GitHub“. Naudokite bendrinimą.</string>
     <string name="report_handed_over">Perduota kitai programai. „EvenSteven“ negali žinoti, ar ji išsiųsta.</string>
     <string name="report_no_app">Šiame telefone nėra programos, galinčios tai atidaryti.</string>
     <string name="report_save_draft">Išsaugoti juodraštį</string>
@@ -936,6 +935,17 @@
     <string name="report_send_no_connection">Ataskaitų serveris neatsakė. Galite bandyti vėliau.</string>
     <string name="report_send_refused">Ataskaitų serveris dabar negali priimti šios ataskaitos. Naudokite „GitHub“ arba bendrinimą.</string>
     <string name="report_send_too_long">Ši ataskaita per ilga siųsti iš čia. Sutrumpinkite ją arba naudokite bendrinimą.</string>
+    <string name="report_path_github">Turiu GitHub paskyrą</string>
+    <string name="report_path_private">Neturiu GitHub paskyros</string>
+    <string name="report_github_public_warning">Ši ataskaita bus VIEŠA GitHub. Bet kas gali ją perskaityti, ir ji bus paskelbta jūsų paskyros vardu.</string>
+    <string name="report_github_copy">Kopijuoti ataskaitą ir atidaryti GitHub</string>
+    <string name="report_github_paste_body">Įklijuokite ataskaitą čia.</string>
+    <string name="report_github_copy_note">Ataskaita nukopijuota į iškarpinę. Atidarykite GitHub ir įklijuokite ją į ataskaitos laukelį.</string>
+    <string name="report_github_clipboard_error">Nepavyko nukopijuoti į iškarpinę. Nukopijuokite ataskaitą patys.</string>
+    <string name="report_email_label">Kontaktinis el. paštas (neprivaloma — kad galėtume jums atsakyti)</string>
+    <string name="report_email_error">Tai nėra tinkamas el. pašto adresas. Palikite tuščią, jei jo neturite.</string>
+    <string name="report_review_email_line">Kontaktinis el. paštas (išsiųstas su ataskaita): %1$s</string>
+    <string name="report_private_unavailable">Šis leidimas negali siųsti ataskaitų privačiai. Vietoj to bendrinkite ataskaitą, pavyzdžiui, el. paštu.</string>
     <string name="exit_prompt_title">„EvenSteven“ netikėtai sustojo</string>
     <string name="exit_prompt_body">Trumpa ataskaita padės tai ištaisyti. Galėsite ją perskaityti prieš išsiunčiant.</string>
     <string name="exit_prompt_not_now">Ne dabar</string>

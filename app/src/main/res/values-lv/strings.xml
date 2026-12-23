@@ -907,7 +907,6 @@
     <string name="report_share">Kopīgot</string>
     <string name="report_github">Atvērt GitHub (publiski)</string>
     <string name="report_github_note">Pārlūks atver GitHub ar aizpildītu ziņojumu. Kad to tur iesniegsiet, to varēs lasīt ikviens.</string>
-    <string name="report_github_too_long">Šis ziņojums ir pārāk garš GitHub. Izmantojiet kopīgošanu.</string>
     <string name="report_handed_over">Nodots citai lietotnei. EvenSteven nevar zināt, vai tas tika nosūtīts.</string>
     <string name="report_no_app">Neviena lietotne šajā tālrunī nevar to atvērt.</string>
     <string name="report_save_draft">Saglabāt melnrakstu</string>
@@ -926,6 +925,17 @@
     <string name="report_send_no_connection">Ziņojumu serveris neatbildēja. Varat mēģināt vēlāk.</string>
     <string name="report_send_refused">Ziņojumu serveris pašlaik nevar pieņemt šo ziņojumu. Izmantojiet GitHub vai kopīgošanu.</string>
     <string name="report_send_too_long">Šis ziņojums ir pārāk garš, lai to nosūtītu no šejienes. Saīsiniet to vai izmantojiet kopīgošanu.</string>
+    <string name="report_path_github">Man ir GitHub konts</string>
+    <string name="report_path_private">Man nav GitHub konta</string>
+    <string name="report_github_public_warning">Šis ziņojums būs PUBLISKS GitHub. Ikviens to var izlasīt, un tas tiks publicēts jūsu konta vārdā.</string>
+    <string name="report_github_copy">Kopēt ziņojumu un atvērt GitHub</string>
+    <string name="report_github_paste_body">Lūdzu, ielīmējiet ziņojumu šeit.</string>
+    <string name="report_github_copy_note">Ziņojums ir nokopēts starpliktuvē. Atveriet GitHub un ielīmējiet to ziņojuma laukā.</string>
+    <string name="report_github_clipboard_error">Nevarēja nokopēt starpliktuvē. Kopējiet ziņojumu paši.</string>
+    <string name="report_email_label">Kontakta e-pasts (neobligāti — lai mēs varētu jums atbildēt)</string>
+    <string name="report_email_error">Tas nav derīgs e-pasta adrese. Atstājiet to tukšu, ja jums tādas nav.</string>
+    <string name="report_review_email_line">Kontakta e-pasts (nosūtīts kopā ar ziņojumu): %1$s</string>
+    <string name="report_private_unavailable">Šī versija nevar sūtīt ziņojumus privāti. Tā vietā kopīgojiet ziņojumu, piemēram, pa e-pastu.</string>
     <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
     <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
     <string name="exit_prompt_not_now">Ne tagad</string>

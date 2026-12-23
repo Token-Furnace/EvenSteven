@@ -917,7 +917,6 @@
     <string name="report_share">Абагуліць</string>
     <string name="report_github">Адкрыць на GitHub (публічна)</string>
     <string name="report_github_note">Браўзер адкрые GitHub з запоўненай справаздачай. Пасля адпраўкі там яе зможа прачытаць любы.</string>
-    <string name="report_github_too_long">Справаздача задоўгая для GitHub. Скарыстайцеся кнопкай «Абагуліць».</string>
     <string name="report_handed_over">Перададзена іншай праграме. EvenSteven не ведае, ці была яна адпраўлена.</string>
     <string name="report_no_app">На гэтым тэлефоне няма праграмы, якая можа гэта адкрыць.</string>
     <string name="report_save_draft">Захаваць чарнавік</string>
@@ -936,6 +935,17 @@
     <string name="report_send_no_connection">Сервер справаздач не адказаў. Можна паспрабаваць пазней.</string>
     <string name="report_send_refused">Сервер справаздач зараз не можа прыняць гэту справаздачу. Скарыстайцеся GitHub або кнопкай «Абагуліць».</string>
     <string name="report_send_too_long">Справаздача задоўгая, каб адправіць яе тут. Скараціце яе або скарыстайцеся кнопкай «Абагуліць».</string>
+    <string name="report_path_github">У мяне ёсць акаўнт GitHub</string>
+    <string name="report_path_private">У мяне няма акаўнта GitHub</string>
+    <string name="report_github_public_warning">Гэты справаздача будзе ПУБЛІЧНАЙ на GitHub. Любы можа яе прачытаць, і яна будзе апублікавана пад імем вашага акаўнта.</string>
+    <string name="report_github_copy">Скапіраваць справаздачу і адкрыць GitHub</string>
+    <string name="report_github_paste_body">Калі ласка, устаўце справаздачу тут.</string>
+    <string name="report_github_copy_note">Справаздача скапіравана ў буфер абмену. Адкрыйце GitHub і ўстаўце яе ў поле справаздачы.</string>
+    <string name="report_github_clipboard_error">Не атрымалася скапіраваць у буфер абмену. Скапіруйце справаздачу самі.</string>
+    <string name="report_email_label">Кантактны e-mail (неабавязкова, каб мы маглі адказаць вам)</string>
+    <string name="report_email_error">Гэта несапраўдны адрас e-mail. Пакіньце поле пустым, калі ў вас яго няма.</string>
+    <string name="report_review_email_line">Кантактны e-mail (адпраўлены са справаздачай): %1$s</string>
+    <string name="report_private_unavailable">Гэты збор не можа адпраўляць справаздачы прыватна. Падзяліцеся справаздачай, напрыклад па e-mail.</string>
     <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
     <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
     <string name="exit_prompt_not_now">Не зараз</string>

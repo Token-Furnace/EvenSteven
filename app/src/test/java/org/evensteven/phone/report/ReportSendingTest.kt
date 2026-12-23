@@ -17,7 +17,7 @@ class ReportSendingTest {
     private val sent = mutableListOf<String>()
 
     private fun send(text: String, outcome: ReportOutcome, earlier: ReportAttempt? = sending.attempt.value): ReportOutcome? {
-        sending.send(text, earlier) { sent += it; outcome }
+        sending.send(text, null, earlier) { t, _ -> sent += t; outcome }
         return sending.attempt.value?.outcome
     }
 
@@ -46,8 +46,8 @@ class ReportSendingTest {
 
     @Test
     fun tapsWhileSendingAndAfterTheReceiptDoNothing() {
-        sending.send("a", null) {
-            sent += it
+        sending.send("a", null, null) { t, _ ->
+            sent += t
             assertNull(send("a", Failed(REFUSED)))
             assertNull(send("b", Failed(REFUSED)))
             Accepted("ES-00000000")
@@ -59,7 +59,23 @@ class ReportSendingTest {
 
     @Test
     fun anUnexpectedErrorEndsAsUnknown() {
-        sending.send("a", null) { error("bug") }
+        sending.send("a", null, null) { _, _ -> error("bug") }
         assertEquals(Unknown(REFUSED), sending.attempt.value?.outcome)
+    }
+
+    @Test
+    fun changingTheEmailCountsAsANewReport() {
+        send("a", Accepted("ES-00000000"))
+        // Same text with a new e-mail is a new report: the accepted attempt no longer matches.
+        sending.send("a", "x@y.z", ReportAttempt("a", Accepted("ES-00000000"), null)) { _, _ -> Accepted("ES-11111111") }
+        assertEquals(Accepted("ES-11111111"), sending.attempt.value?.outcome)
+        assertEquals("x@y.z", sending.attempt.value?.email)
+    }
+
+    @Test
+    fun theSameEmailKeepsTheOldReceipt() {
+        send("a", Accepted("ES-00000000"))
+        sending.send("a", null, ReportAttempt("a", Accepted("ES-00000000"), null)) { _, _ -> Accepted("ES-22222222") }
+        assertEquals(Accepted("ES-00000000"), sending.attempt.value?.outcome)
     }
 }

@@ -1,6 +1,8 @@
 package org.evensteven.phone.report
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -38,6 +40,21 @@ object ReportDelivery {
     fun githubUrl(text: String): String? =
         "$NEW_ISSUE?title=${encode("[Bug] ")}&body=${encode(text)}"
             .takeIf { it.length <= MAX_URL_LENGTH }
+
+    /**
+     * For a report too long for the address bar: the new-issue page carries only
+     * the title and a short "paste here" body; the report itself travels by
+     * clipboard, full and unshortened.
+     */
+    fun githubPasteUrl(pasteBody: String): String =
+        "$NEW_ISSUE?title=${encode("[Bug] ")}&body=${encode(pasteBody)}"
+
+    /** True when the clipboard took [text]; a missing clipboard service says so instead. */
+    fun copy(context: Context, text: String): Boolean {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+        clipboard.setPrimaryClip(ClipData.newPlainText(SUBJECT, text))
+        return true
+    }
 
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
