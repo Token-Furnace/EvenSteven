@@ -72,6 +72,7 @@
     <string name="select_line">Select line</string>
     <string name="choose_line_title">Choose line to call</string>
     <string name="choose_line_for_number">Call %1$s via:</string>
+    <string name="choose_line">Choose line</string>
     <string name="no_lines_available">No SIM cards or SIP accounts available</string>
     <string name="section_sim_cards">SIM Cards</string>
     <string name="section_sip_accounts">SIP Accounts</string>
@@ -86,6 +87,7 @@
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>
+    <string name="messages_sim_unavailable">SIM “%1$s” is unavailable or removed. Your text was not sent and will NOT fall back to another SIM or SIP.</string>
     <string name="route_err_sim_permission">Missing CALL_PHONE permission for SIM calls.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio route refused: BLUETOOTH_CONNECT permission denied.</string>
     <string name="route_error_title_bluetooth">Bluetooth audio not connected</string>

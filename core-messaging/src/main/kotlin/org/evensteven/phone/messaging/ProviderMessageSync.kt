@@ -15,7 +15,11 @@ interface ProviderMessageStore {
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
     fun status(clientRef: String): VoipMessageStatus?
 
-    /** [errorDetail] is a fixed category, never message content, an address, a token or a number. */
+    /**
+     * [errorDetail] is shown beside a failed or unconfirmed message: empty, a
+     * fixed category of this app, or the carrier's short words for why it did
+     * not arrive. Never message content, an address, a token or a number.
+     */
     fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String = "")
 
     /** Messages handed to [ProviderMessagePort.send] without an answer yet. */
@@ -51,7 +55,7 @@ class ProviderMessageSync(
                 is ProviderFetch.Page -> answer
             }
             page.incoming.forEach { if (store.addIncoming(it, firstSync) && !firstSync) added += it }
-            page.statuses.forEach { apply(it.clientRef, it.status) }
+            page.statuses.forEach { apply(it.clientRef, it.status, it.reason) }
             if (page.cursor.isNotEmpty()) store.saveCursor(page.cursor)
             if (!page.more || page.cursor == before) {
                 if (firstSync) store.markHistoryDone()
@@ -119,8 +123,14 @@ class ProviderMessageSync(
         // outside this mapping — and an ambiguous UNKNOWN never overwrites
         // a proven acceptance. UNKNOWN accepting a later ACCEPTED/DELIVERED
         // report stays allowed: that is reconciliation, not regression.
-        if (current == VoipMessageStatus.DELIVERED || current == VoipMessageStatus.FAILED) return
-        if (next == VoipMessageStatus.UNKNOWN && current == VoipMessageStatus.SENT) return
+        // Only a handset receipt corrects a failure: the carrier can call a
+        // message undelivered and still deliver it later.
+        if (current == VoipMessageStatus.DELIVERED) return
+        if (current == VoipMessageStatus.FAILED && next != VoipMessageStatus.DELIVERED) return
+        // With the carrier's words it is not ambiguous: not delivered (yet). No
+        // words, or only our own broken-off send, never undoes an acceptance.
+        val carrierSays = reason.isNotEmpty() && reason != ProviderSendAttempts.SEND_ERROR
+        if (next == VoipMessageStatus.UNKNOWN && current == VoipMessageStatus.SENT && !carrierSays) return
         store.setStatus(clientRef, next, reason)
     }
 

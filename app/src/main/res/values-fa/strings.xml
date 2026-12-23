@@ -59,6 +59,7 @@
     <string name="select_line">انتخاب خط</string>
     <string name="choose_line_title">انتخاب خط تماس</string>
     <string name="choose_line_for_number">تماس با %1$s از طریق:</string>
+    <string name="choose_line">انتخاب خط</string>
     <string name="no_lines_available">هیچ سیم‌کارت یا حساب SIP در دسترس نیست</string>
     <string name="section_sim_cards">سیم‌کارت‌ها</string>
     <string name="section_sip_accounts">حساب‌های SIP</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">لطفاً شماره تلفن یا نشانی SIP وارد کنید.</string>
     <string name="route_err_no_line">هیچ خطی انتخاب نشده است. ابتدا سیم‌کارت یا SIP انتخاب کنید.</string>
     <string name="route_err_sim_unavailable">سیم‌کارت «%1$s» در دسترس نیست. تماس بدون تغییر خط لغو شد.</string>
+    <string name="messages_sim_unavailable">سیم‌کارت «%1$s» در دسترس نیست یا حذف شده است. متن شما ارسال نشد و به هیچ SIM یا SIP دیگری انتقال داده نخواهد شد.</string>
     <string name="route_err_sim_permission">مجوز CALL_PHONE برای تماس سیم‌کارت وجود ندارد.</string>
     <string name="route_err_bluetooth_permission">مسیر صوتی Bluetooth رد شد: مجوز BLUETOOTH_CONNECT وجود ندارد.</string>
     <string name="route_error_title_bluetooth">صدای بلوتوث وصل نیست</string>

@@ -56,7 +56,7 @@ class ProviderMessageServiceFailureSurfaceTest {
         )
         assertTrue(
             "send(): a deliver() exception must finalize the stored row (FAILED/UNKNOWN), not leave it SENDING forever",
-            sendWindow.contains("updateStatus") || deliverWindow().contains("updateStatus")
+            sendWindow.contains("attempts.run(id) { handOver -> deliver(stored, handOver) }")
         )
 
         val retryWindow = windowAfter("fun retry(messageId: String)", "fun forget(")
@@ -66,7 +66,7 @@ class ProviderMessageServiceFailureSurfaceTest {
         )
         assertTrue(
             "retry(): a deliver() exception must finalize the retried row (FAILED/UNKNOWN), not leave it SENDING forever",
-            retryWindow.contains("updateStatus") || deliverWindow().contains("updateStatus")
+            retryWindow.contains("attempts.run(messageId) { handOver -> deliver(message, handOver) }")
         )
     }
 

@@ -59,6 +59,7 @@
     <string name="select_line">בחר קו</string>
     <string name="choose_line_title">בחר קו לשיחה</string>
     <string name="choose_line_for_number">להתקשר אל %1$s דרך:</string>
+    <string name="choose_line">בחר קו</string>
     <string name="no_lines_available">אין כרטיסי SIM או חשבונות SIP זמינים</string>
     <string name="section_sim_cards">כרטיסי SIM</string>
     <string name="section_sip_accounts">חשבונות SIP</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">הזן מספר טלפון או כתובת SIP.</string>
     <string name="route_err_no_line">לא נבחר קו חיוג. בחר תחילה SIM או SIP.</string>
     <string name="route_err_sim_unavailable">כרטיס ה-SIM ”%1$s“ אינו זמין. השיחה בוטלה ללא החלפת קו.</string>
+    <string name="messages_sim_unavailable">כרטיס ה-SIM ”%1$s” אינו זמין או הוסר. הטקסט שלך לא נשלח ולא יועבר לכרטיס SIM או SIP אחר.</string>
     <string name="route_err_sim_permission">חסרה הרשאת CALL_PHONE לשיחות SIM.</string>
     <string name="route_err_bluetooth_permission">נתב השמע Bluetooth נדחה: חסרה הרשאת BLUETOOTH_CONNECT.</string>
     <string name="route_error_title_bluetooth">שמע Bluetooth אינו מחובר</string>

@@ -934,8 +934,13 @@ func TestSocksTurnMidCallRefreshLossEmitsFailureAndClosesPair(t *testing.T) {
 
 	select {
 	case ev := <-rc.failedCh:
-		if !strings.HasPrefix(ev, inst.key+":") {
-			t.Fatalf("unexpected failed event: %q", ev)
+		// Pin the exact reason code, not just event presence or the
+		// key prefix: turn refresh failure surfaces handleTransportDrop's
+		// reason verbatim through the pair's first-loss callback into
+		// OnRelayMediaFailed.
+		want := inst.key + ":turn-refresh-failed"
+		if ev != want {
+			t.Fatalf("failed event = %q, want %q", ev, want)
 		}
 	case <-time.After(4 * time.Second):
 		t.Fatal("timeout waiting for OnRelayMediaFailed on refresh loss")
@@ -3000,5 +3005,124 @@ func TestProxyFailureSingleTerminalOutcomeNoDuplicateCall(t *testing.T) {
 	}
 	if n := acceptCount.Load(); n != 1 {
 		t.Fatalf("registrar accepted %d connections, want exactly 1 (no direct signaling or duplicate leg)", n)
+	}
+}
+
+// TestRebindSocksTurnDateCertAggregatesDateReason pins the rebind
+// date-cause aggregation (issue #598 audit residuals, #625 TURN leg):
+// rebindSocksTurn captures the first certificate-date-classified cause
+// across pairs/SIP-leg redial and emits the media-failed event with
+// exactly that reason instead of the generic turn-rebind-failed. Each
+// case brings up a live SOCKS+TURN relay/pair, swaps the instance's TURN
+// listener to a certificate-date-bad one (existing seam: turnCfg/roots,
+// no production test hooks), then drives the rebind entry point.
+func TestRebindSocksTurnDateCertAggregatesDateReason(t *testing.T) {
+	cases := []struct {
+		name       string
+		notBefore  time.Time
+		notAfter   time.Time
+		wantReason string
+	}{
+		{"expired-turn-cert", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), "tls-cert-date-expired"},
+		{"not-yet-valid-turn-cert", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), "tls-cert-date-not-yet-valid"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, rc := installTestCallbacks(t)
+			cert, pool := testCAAndLeaf(t)
+			sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+			defer closeSip()
+			frames := make(chan string, 8)
+			go func() {
+				for {
+					conn, err := acceptSip()
+					if err != nil {
+						return
+					}
+					go func(c net.Conn) {
+						defer func() { _ = c.Close() }()
+						br := bufio.NewReader(c)
+						for {
+							if _, err := readSipTcpFrame(br); err != nil {
+								return
+							}
+							select {
+							case frames <- "invite":
+							default:
+							}
+						}
+					}(conn)
+				}
+			}()
+
+			turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+			_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			inst := &sipRelayInstance{
+				key:            "socksturn-rebind-dated",
+				transport:      "SOCKS5TURN",
+				remoteHost:     "127.0.0.1",
+				remotePort:     5061,
+				localPort:      5060,
+				ctx:            ctx,
+				cancel:         cancel,
+				tlsRootCAs:     pool,
+				socksMode:      true,
+				socksProxyTls:  true,
+				socksProxyHost: "127.0.0.1",
+				socksProxy:     socksTlsAddr,
+				socksUser:      "socks-user",
+				socksPassword:  "socks-pass",
+				turnMode:       true,
+				turnCfg: &turnConfig{
+					host:      turnSrv.host,
+					port:      turnSrv.port,
+					user:      "turn-user",
+					pass:      "turn-pass",
+					realm:     "lab.realm",
+					transport: "TLS",
+					rootCAs:   pool,
+				},
+			}
+			clientSide, relaySide := net.Pipe()
+			defer func() { _ = clientSide.Close() }()
+			go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+			_, _ = clientSide.Write([]byte(buildTestInvite("rebind-date-1", 1, 45000, 45001, false)))
+			select {
+			case <-frames:
+			case <-time.After(5 * time.Second):
+				t.Fatal("timeout waiting for initial INVITE at the remote SIP server")
+			}
+
+			// Swap the instance's TURN listener to a certificate-date-bad one
+			// before the rebind re-allocates.
+			dateCert, datePool := testCAAndLeafWindow(t, tc.notBefore, tc.notAfter)
+			badTurn := startFakeTurnServer(t, dateCert, "turn-user", "turn-pass", "lab.realm")
+			inst.turnCfg = &turnConfig{
+				host:      badTurn.host,
+				port:      badTurn.port,
+				user:      "turn-user",
+				pass:      "turn-pass",
+				realm:     "lab.realm",
+				transport: "TLS",
+				rootCAs:   datePool,
+			}
+
+			inst.rebindSocksTurn()
+
+			select {
+			case ev := <-rc.failedCh:
+				want := inst.key + ":" + tc.wantReason
+				if ev != want {
+					t.Fatalf("rebind media-failed event = %q, want %q", ev, want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("timeout waiting for aggregated media-failed reason %s on date-cert rebind failure", tc.wantReason)
+			}
+			inst.close()
+		})
 	}
 }

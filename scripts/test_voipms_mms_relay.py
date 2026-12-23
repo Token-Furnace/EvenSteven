@@ -161,7 +161,8 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(self.send(), (200, {"status": "accepted"}))
         self.provider.rows = [row("900", "0", "x" * 300, status="undelivered")]   # what voip.ms says before the receipt
         seen = self.fetch()
-        self.assertEqual(seen["statuses"], [{"ref": "ref-00000001", "status": "accepted"}])
+        self.assertEqual(seen["statuses"], [{"ref": "ref-00000001", "status": "accepted"},
+                                            {"ref": "ref-00000001", "status": "unknown", "reason": "undelivered"}])
         self.provider.rows[0]["carrier_status"] = "Message delivered to handset."
         self.assertEqual(self.fetch(seen["cursor"])["statuses"], [{"ref": "ref-00000001", "status": "delivered"}])
         self.assertEqual(self.send()[1], {"status": "delivered"})

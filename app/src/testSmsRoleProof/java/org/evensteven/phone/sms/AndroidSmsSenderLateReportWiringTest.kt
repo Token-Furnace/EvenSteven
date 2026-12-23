@@ -24,7 +24,7 @@ class AndroidSmsSenderLateReportWiringTest {
     ).first { it.exists() }.readText()
 
     private fun receiverBranch(): String {
-        val start = source.indexOf("private val receiver = object : BroadcastReceiver()")
+        val start = source.indexOf("private fun onReport(")
         assertTrue("missing receiver", start >= 0)
         val end = source.indexOf("override fun send(", start)
         assertTrue("missing send() after the receiver", end > start)
@@ -38,8 +38,8 @@ class AndroidSmsSenderLateReportWiringTest {
         // lookup, so a report whose entry is gone (close() cleared the maps,
         // or an earlier DELIVERED removed it) still routes.
         assertTrue(
-            "receiver must resolve the part id independently of the pending entry",
-            branch.contains("val partId = parsePartKey(key) ?: return"),
+            "the report must be routed by its own part id, not by the pending entry",
+            branch.contains("private fun onReport(partId: OutgoingSmsPartId, report: PartReport)"),
         )
         assertTrue(
             "an OK SENT broadcast must forward to the onSentReport callback",
@@ -60,7 +60,7 @@ class AndroidSmsSenderLateReportWiringTest {
         val branch = receiverBranch()
         assertTrue(
             "an OK DELIVERED broadcast with the pending entry still present keeps onDelivered",
-            branch.contains("pendingPart.partId") && branch.contains("onDelivered"),
+            branch.contains("if (pendingPart != null) onDelivered else onLateDeliveredReport"),
         )
         assertTrue(
             "an OK DELIVERED broadcast with the pending entry gone must reconcile state without side effects",
@@ -80,8 +80,8 @@ class AndroidSmsSenderLateReportWiringTest {
     fun closeDrainsQueuedReportsBeforeClearingTheRegistries() {
         val start = source.indexOf("fun close()")
         assertTrue("missing close()", start >= 0)
-        val end = source.indexOf("private fun ensureReceiverRegistered()", start)
-        assertTrue("missing ensureReceiverRegistered() after close()", end > start)
+        val end = source.indexOf("private fun sentIntent(", start)
+        assertTrue("missing sentIntent() after close()", end > start)
         val window = source.substring(start, end)
         assertTrue(
             "close() must drain already-queued report callbacks before clearing",
