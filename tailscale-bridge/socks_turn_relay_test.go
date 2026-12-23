@@ -310,7 +310,19 @@ func TestEnsureSocksTurnRelayConcurrentAndRotation(t *testing.T) {
 		}
 	}
 
-	// Rotating TURN credentials must replace the relay instead of reusing stale creds.
+	// Rotating TURN credentials (same SOCKS leg) must refresh the relay in
+	// place: same loopback port, same instance, refreshed creds — no
+	// close+recreate, which would churn the port and tear down sessions.
+	mu.Lock()
+	var preRotInst *sipRelayInstance
+	var preRotHash string
+	for _, inst := range relays {
+		if inst.turnMode {
+			preRotInst = inst
+			preRotHash = inst.socksCredHash
+		}
+	}
+	mu.Unlock()
 	rotated := EnsureSocksTurnRelay(
 		"127.0.0.1", 19443, "PROXY_USER_SENTINEL", "PROXY_PASS_SENTINEL", true,
 		"127.0.0.1", 5061,
@@ -320,20 +332,33 @@ func TestEnsureSocksTurnRelayConcurrentAndRotation(t *testing.T) {
 	if rotated <= 0 {
 		t.Fatalf("rotated EnsureSocksTurnRelay returned %d", rotated)
 	}
+	if rotated != first {
+		t.Fatalf("TURN-cred rotation changed the loopback port: got %d, want same %d (in-place refresh, no recreate)", rotated, first)
+	}
 	mu.Lock()
 	var count int
 	var rotatedKey string
 	var gotTurnPass string
+	var postRotInst *sipRelayInstance
+	var postRotHash string
 	for k, inst := range relays {
 		if inst.turnMode {
 			count++
 			rotatedKey = k
 			gotTurnPass = inst.turnCfg.pass
+			postRotInst = inst
+			postRotHash = inst.socksCredHash
 		}
 	}
 	mu.Unlock()
 	if count != 1 {
 		t.Fatalf("expected 1 active SOCKS+TURN relay after rotation, got %d", count)
+	}
+	if postRotInst != preRotInst {
+		t.Fatalf("TURN-cred rotation recreated the relay instance instead of refreshing in place")
+	}
+	if postRotHash == preRotHash {
+		t.Fatalf("socksCredHash not re-stamped after TURN-cred rotation")
 	}
 	if gotTurnPass != "TURN_PASS_ROTATED" {
 		t.Fatalf("TURN credentials did not rotate")
@@ -354,6 +379,156 @@ func TestEnsureSocksTurnRelayConcurrentAndRotation(t *testing.T) {
 	if err == nil {
 		_ = conn.Close()
 		t.Fatal("loopback listener still accepting after StopAllRelays")
+	}
+}
+
+// TestSocksTurnCredRotationInPlaceRebindReadsRefreshedCfg pins #598 residual 1:
+// rotating only the TURN credentials (same SOCKS leg) refreshes the existing
+// relay in place — same port, same instance — and the rebind path re-allocates
+// with the rotated credentials: the fake TURN server, rotated to expect them,
+// only accepts the re-allocation after the in-place refresh. A SOCKS-password
+// change still recreates the relay (negative control).
+func TestSocksTurnCredRotationInPlaceRebindReadsRefreshedCfg(t *testing.T) {
+	installTestCallbacks(t)
+	cert, _, caPath := writeTestCAFile(t)
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "OLD_TURN_PASS", "lab.realm")
+
+	port1 := EnsureSocksTurnRelay(
+		"127.0.0.1", 19443, "proxy-user", "proxy-pass", true,
+		"127.0.0.1", 5061,
+		turnSrv.host, turnSrv.port, "turn-user", "OLD_TURN_PASS", "lab.realm",
+		"TLS", caPath,
+	)
+	if port1 <= 0 {
+		t.Fatalf("EnsureSocksTurnRelay returned %d", port1)
+	}
+	mu.Lock()
+	var inst *sipRelayInstance
+	var preHash string
+	for _, r := range relays {
+		if r.turnMode && r.localPort == port1 {
+			inst = r
+			preHash = r.socksCredHash
+		}
+	}
+	mu.Unlock()
+	if inst == nil {
+		t.Fatal("SOCKS+TURN relay missing from map after EnsureSocksTurnRelay")
+	}
+
+	stubRelay := func() *rtpRelay {
+		t.Helper()
+		lc, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &rtpRelay{localConn: lc, tailConn: tc, lastActive: time.Now()}
+	}
+	pair := &mediaRelayPair{callID: "rot-call", rtp: stubRelay(), rtcp: stubRelay()}
+	inst.mu.Lock()
+	inst.audioRelays = append(inst.audioRelays, pair)
+	inst.mu.Unlock()
+
+	// Baseline: pre-rotation rebind allocates against the fake TURN with the
+	// construction-time credentials.
+	baseAllocs := atomic.LoadInt64(&turnSrv.allocCount)
+	inst.rebindSocksTurn()
+	deadline := time.Now().Add(5 * time.Second)
+	for atomic.LoadInt64(&turnSrv.allocCount) < baseAllocs+2 {
+		if time.Now().After(deadline) {
+			allocs := atomic.LoadInt64(&turnSrv.allocCount) - baseAllocs
+			t.Fatalf("baseline rebind allocated %d TURN allocs, want >= 2", allocs)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if u := turnSrv.lastSeenUser(); u != "turn-user" {
+		t.Fatalf("fake TURN saw username %q, want turn-user", u)
+	}
+
+	// Rotate ONLY the TURN credentials; the SOCKS leg is unchanged.
+	rotated := EnsureSocksTurnRelay(
+		"127.0.0.1", 19443, "proxy-user", "proxy-pass", true,
+		"127.0.0.1", 5061,
+		turnSrv.host, turnSrv.port, "turn-user-rotated", "NEW_TURN_PASS", "lab.realm-rotated",
+		"TLS", caPath,
+	)
+	if rotated <= 0 {
+		t.Fatalf("rotated EnsureSocksTurnRelay returned %d", rotated)
+	}
+	if rotated != port1 {
+		t.Fatalf("TURN-cred rotation changed loopback port %d -> %d, want in-place refresh", port1, rotated)
+	}
+	mu.Lock()
+	var postInst *sipRelayInstance
+	var postHash string
+	for _, r := range relays {
+		if r.turnMode && r.localPort == rotated {
+			postInst = r
+			postHash = r.socksCredHash
+		}
+	}
+	mu.Unlock()
+	if postInst != inst {
+		t.Fatal("TURN-cred rotation recreated the relay instance instead of refreshing in place")
+	}
+	if postHash == preHash {
+		t.Fatal("socksCredHash not re-stamped after TURN-cred rotation")
+	}
+	inst.mu.Lock()
+	gotPass := inst.turnCfg.pass
+	gotUser := inst.turnCfg.user
+	gotRealm := inst.turnCfg.realm
+	inst.mu.Unlock()
+	if gotPass != "NEW_TURN_PASS" || gotUser != "turn-user-rotated" || gotRealm != "lab.realm-rotated" {
+		t.Fatalf("inst.turnCfg not refreshed: user=%q pass=%q realm=%q", gotUser, gotPass, gotRealm)
+	}
+
+	// The fake TURN now expects the rotated credentials; the rebind
+	// re-allocation can only succeed if it reads the refreshed inst.turnCfg
+	// (USERNAME attr recorded by the harness, pass/realm proven by the
+	// MESSAGE-INTEGRITY key md5(user:realm:pass) verification).
+	turnSrv.setTurnCreds("turn-user-rotated", "NEW_TURN_PASS", "lab.realm-rotated")
+	before := atomic.LoadInt64(&turnSrv.allocCount)
+	inst.rebindSocksTurn()
+	deadline = time.Now().Add(5 * time.Second)
+	for atomic.LoadInt64(&turnSrv.allocCount) < before+2 {
+		if time.Now().After(deadline) {
+			allocs := atomic.LoadInt64(&turnSrv.allocCount) - before
+			t.Fatalf("rebind after rotation allocated %d new TURN allocs against the rotated-cred server, want >= 2 (stale credentials reused?)", allocs)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if u := turnSrv.lastSeenUser(); u != "turn-user-rotated" {
+		t.Fatalf("fake TURN saw username %q after rotation, want turn-user-rotated", u)
+	}
+
+	// Negative control: a SOCKS-password change still recreates the relay.
+	rotSocks := EnsureSocksTurnRelay(
+		"127.0.0.1", 19443, "proxy-user", "proxy-pass-rotated", true,
+		"127.0.0.1", 5061,
+		turnSrv.host, turnSrv.port, "turn-user-rotated", "NEW_TURN_PASS", "lab.realm-rotated",
+		"TLS", caPath,
+	)
+	if rotSocks <= 0 {
+		t.Fatalf("socks-rotated EnsureSocksTurnRelay returned %d", rotSocks)
+	}
+	mu.Lock()
+	var socksInst *sipRelayInstance
+	for _, r := range relays {
+		if r.turnMode && r.localPort == rotSocks {
+			socksInst = r
+		}
+	}
+	mu.Unlock()
+	if socksInst == nil {
+		t.Fatal("relay missing after SOCKS-cred rotation")
+	}
+	if socksInst == inst {
+		t.Fatal("SOCKS-password change reused the old relay instance; want close+recreate")
 	}
 }
 
