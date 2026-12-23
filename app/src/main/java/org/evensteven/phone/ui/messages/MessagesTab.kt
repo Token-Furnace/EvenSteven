@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -232,11 +233,13 @@ fun NewMessageUiState.encodeNewMessageUiSaveable(): List<String> = listOf(
     errorText ?: "",
     selectedRegistration.name,
     draftStarted.toString(),
+    attachedPicture ?: "",
 )
 
 /** Inverse of [NewMessageUiState.encodeNewMessageUiSaveable]; null on a wrong shape, never throws. */
 fun decodeNewMessageUiSaveable(saved: List<String>?): NewMessageUiState? {
-    if (saved == null || saved.size != 6) return null
+    // Six fields: saved by the text-only dialog. Seven: a picture waits in it (#1106).
+    if (saved == null || saved.size !in 6..7) return null
     val registration = RegistrationKind.entries.firstOrNull { it.name == saved[4] }
         ?: RegistrationKind.UNREGISTERED
     return NewMessageUiState(
@@ -247,6 +250,7 @@ fun decodeNewMessageUiSaveable(saved: List<String>?): NewMessageUiState? {
         selectedRegistration = registration,
         // Unreadable: keep the sender rather than let it move.
         draftStarted = saved[5].toBooleanStrictOrNull() ?: true,
+        attachedPicture = saved.getOrNull(6)?.ifEmpty { null },
     )
 }
 
@@ -338,6 +342,7 @@ internal fun Blocked.plain(context: Context): String {
 fun MessagesTab(
     conversations: List<VoipConversation>,
     listState: LazyListState,
+    previousNewestKey: MutableState<String?>,
     sipAccounts: List<SipAccount>,
     sipStatuses: Map<String, AccountStatus>,
     onOpenConversation: (VoipConversation) -> Unit,
@@ -353,6 +358,7 @@ fun MessagesTab(
     ThreadList(
         items = items,
         listState = listState,
+        previousNewestKey = previousNewestKey,
         hasEnabledSip = hasEnabledSip,
         onOpen = { index, _ ->
             conversations.getOrNull(index)?.let(onOpenConversation)
@@ -640,96 +646,97 @@ fun MessageThreadSheet(
                 }
             )
 
-            if (conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
+            val simPictures = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
                 !isBlockedThread
-            ) {
-                val pick = androidx.activity.compose.rememberLauncherForActivityResult(
-                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
-                ) { picked ->
-                    if (picked != null) {
-                        // Check sim-loss gate before sending picture (Refs #41)
-                        val gate = computeSimLossGate()
-                        when (gate) {
-                            is Sendable -> {
-                                val words = effectiveState.draftForSendOrNull().orEmpty()
-                                val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
-                                Thread {
-                                    val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
-                                        context, sub, conversation.remoteAddress, picked, words,
-                                    )
-                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
-                                        if (sent) {
-                                            threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
-                                        } else {
-                                            val notSent = context.getString(R.string.messages_mms_picture_not_sent)
-                                            Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
-                                            EvenStevenEvents.text(kind = "toast", text = notSent)
-                                        }
-                                    }
-                                }.start()
-                            }
-                            is Blocked -> {
-                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
-                                blockSend(gate)
-                            }
-                            null -> {
-                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
-                            }
-                        }
-                    } else {
-                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
-                    }
+            val linePictures = !simPictures && conversation.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
+                app.providerMessages.isReady(conversation.accountId)
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            // #974: picking only attaches; the picture leaves on Send.
+            val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+            ) { picked ->
+                if (picked != null) {
+                    threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureAttached(picked.toString()))
                 }
+            }
+            if (simPictures || linePictures) {
                 androidx.compose.material3.TextButton(
                     onClick = {
-                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(true))
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
                                 androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
                             ),
                         )
                     },
-                    modifier = Modifier.testTag("messages_add_picture"),
+                    enabled = !threadState.sendingPicture,
+                    modifier = if (simPictures) {
+                        Modifier.testTag("messages_add_picture")
+                    } else {
+                        Modifier.testTag("line_messages_add_picture")
+                    },
                 ) { androidx.compose.material3.Text(stringResource(R.string.messages_mms_add_picture)) }
             }
 
-            if (conversation.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
-                app.providerMessages.isReady(conversation.accountId)
-            ) {
-                val scope = androidx.compose.runtime.rememberCoroutineScope()
-                val pick = androidx.activity.compose.rememberLauncherForActivityResult(
-                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
-                ) { picked ->
-                    if (picked != null) {
-                        val words = effectiveState.draftForSendOrNull().orEmpty()
-                        scope.launch {
-                            val picture = withContext(Dispatchers.IO) { readPictureForSending(context, picked) }
-                            val res = app.callCoordinator.sendPictures(
-                                conversation.accountId, conversation.remoteAddress, words,
-                                conversation.remoteDisplayName, listOfNotNull(picture),
-                            )
-                            threadState = reduceThreadUiState(
-                                threadState,
-                                ThreadUiEvent.SendOutcomeReceived(outcome = res.toSendOutcome(), clearDraftOnSuccess = true),
-                            )
-                            threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
-                        }
-                    } else {
-                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
-                    }
-                }
-                androidx.compose.material3.TextButton(
-                    onClick = {
-                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(true))
-                        pick.launch(
-                            androidx.activity.result.PickVisualMediaRequest(
-                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+            val sendAttached = attached@{ picked: android.net.Uri ->
+                // A second tap before recomposition must not send twice.
+                if (threadState.sendingPicture) return@attached
+                val words = effectiveState.draftForSendOrNull().orEmpty()
+                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendStarted)
+                if (simPictures) {
+                    // Refs #41: the SIM is checked when Send is tapped, not when the picture was picked.
+                    val gate = computeSimLossGate()
+                    if (gate !is Sendable) {
+                        threadState = reduceThreadUiState(
+                            threadState,
+                            ThreadUiEvent.PictureSendSettled(
+                                words,
+                                SendOutcome.Failed(context.getString(R.string.messages_mms_picture_not_sent)),
                             ),
                         )
-                    },
-                    modifier = Modifier.testTag("line_messages_add_picture"),
-                ) { androidx.compose.material3.Text(stringResource(R.string.messages_mms_add_picture)) }
+                        if (gate is Blocked) blockSend(gate)
+                        return@attached
+                    }
+                    val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
+                    Thread {
+                        val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
+                            context, sub, conversation.remoteAddress, picked, words,
+                        )
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                            threadState = reduceThreadUiState(
+                                threadState,
+                                ThreadUiEvent.PictureSendSettled(
+                                    words,
+                                    if (sent) SendOutcome.Dispatched() else SendOutcome.Failed(notSent),
+                                ),
+                            )
+                            if (!sent) {
+                                Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
+                                EvenStevenEvents.text(kind = "toast", text = notSent)
+                            }
+                        }
+                    }.start()
+                } else {
+                    // Closing the sheet after Send must not drop the picture.
+                    scope.launch(kotlinx.coroutines.NonCancellable, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        val picture = withContext(Dispatchers.IO) { readPictureForSending(context, picked) }
+                        val res = app.callCoordinator.sendPictures(
+                            conversation.accountId, conversation.remoteAddress, words,
+                            conversation.remoteDisplayName, listOfNotNull(picture),
+                        )
+                        val outcome = res.toSendOutcome()
+                        threadState = reduceThreadUiState(
+                            threadState,
+                            ThreadUiEvent.PictureSendSettled(words, outcome),
+                        )
+                        // With the sheet gone nothing else would say the picture was not sent.
+                        if (outcome is SendOutcome.Failed && !shown.get()) {
+                            val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                            Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
+                            EvenStevenEvents.text(kind = "toast", text = notSent)
+                        }
+                    }
+                }
             }
 
             // Compute gate for this render (Refs #41)
@@ -766,9 +773,15 @@ fun MessageThreadSheet(
                             simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnDraftChanged)
                         }
                     },
+                    onRemovePicture = {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
+                    },
                     onSend = {
+                        val attached = composerState.attachedPicture
                         val text = composerState.draftForSendOrNull()
-                        if (text != null) {
+                        if (attached != null) {
+                            if (composerState.canSend) sendAttached(android.net.Uri.parse(attached))
+                        } else if (text != null) {
                             // Re-check gate at send time (Refs #41)
                             val sendGate = computeSimLossGate()
                             if (sendGate is Blocked) {
@@ -878,8 +891,14 @@ fun NewSipMessageDialog(
     carrierOptions: List<AccountOptionUi> = emptyList(),
     lastUsedSenderId: String? = null,
     onSenderUsed: (senderId: String) -> Unit = {},
+    /**
+     * Whether [accountId] can carry a picture (#1106): a SIM always can (the
+     * SIM-loss gate still decides at Send), a SIP line only with its provider
+     * service — the same rule the conversation sheet applies today.
+     */
+    pictureLineReady: (accountId: String) -> Boolean = { it.startsWith("carrier:") },
     /** The outcome may come later; `onResult` answers false when this dialog is no longer shown. */
-    onSend: (accountId: String, target: String, body: String, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
+    onSend: (accountId: String, target: String, body: String, pictureUri: String?, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
     onOpenThread: (accountId: String, target: String, threadKey: String) -> Unit,
     onDismiss: () -> Unit,
     store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
@@ -1025,6 +1044,13 @@ fun NewSipMessageDialog(
         if (event is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)
     }
 
+    // #1106: picking only attaches the picture, exactly as in a conversation (#974).
+    val pickPicture = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { picked ->
+        if (picked != null) onEvent(NewMessageUiEvent.PictureAttached(picked.toString()))
+    }
+
     NewMessageDialogUi(
         state = dialogState,
         accountOptions = accountOptions,
@@ -1037,11 +1063,19 @@ fun NewSipMessageDialog(
             val sendGate = computeNewMessageGate()
             if (payload != null && sendGate is Blocked) {
                 uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(sendGate.plain(dialogContext)))
+            } else if (payload != null && payload.pictureUri != null && !payload.accountId.startsWith("carrier:") &&
+                !pictureLineReady(payload.accountId)
+            ) {
+                // A SIP line without its picture service: say so and keep the picture for a retry (#1106).
+                uiState = reduceNewMessageUiState(
+                    uiState,
+                    NewMessageUiEvent.SendFailed(dialogContext.getString(R.string.messages_mms_picture_not_sent)),
+                )
             } else if (payload != null) {
                 uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
                 val token = NewMessageSends.shared.begin(payload, onSent)
                 sendToken = token
-                onSend(payload.accountId, payload.target, payload.body) { res ->
+                onSend(payload.accountId, payload.target, payload.body, payload.pictureUri) { res ->
                     // Also when the dialog was closed meanwhile: the text left from this line (#820).
                     if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
                     NewMessageSends.shared.settle(token, res)
@@ -1052,6 +1086,15 @@ fun NewSipMessageDialog(
             sendToken?.let(NewMessageSends.shared::forget)
             dismissWithClear()
         },
+        showAddPicture = pictureLineReady(uiState.selectedAccountId),
+        onAddPicture = {
+            pickPicture.launch(
+                androidx.activity.result.PickVisualMediaRequest(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        },
+        onRemovePicture = { onEvent(NewMessageUiEvent.PictureRemoved) },
         // Inside the dialog: beside it the button would lie behind the scrim.
         belowError = {
             // "Choose line" button when carrier+blocked (Refs #41)

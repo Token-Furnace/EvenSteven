@@ -479,7 +479,7 @@ def problems(root):
                     f"app/build.gradle.kts:{line_no}: "
                     "jniLibs.srcDir outside the baresipNative guard"
                 )
-        # #834: the app's only native CMake module (Linphone PCM tap) must
+        # #834: the app's only native CMake module (codec guard, PCM tap) must
         # never be configured for an engine-free build.
         for m in re.finditer(r"src/main/cpp/CMakeLists\.txt", app_build):
             if not _inside_if_guard(app_build, m.start(), "engineFree", negated=True):

@@ -1280,14 +1280,14 @@
               },
               "codeRef": {
                 "type": "string",
-                "pattern": "\\.(kt|xml):\\d+"
+                "pattern": "\\.(kt|xml)#`[^`]+`"
               },
               "dataSource": {
                 "type": "string"
               },
               "dataRef": {
                 "type": "string",
-                "pattern": "\\.(kt|xml):\\d+"
+                "pattern": "\\.(kt|xml)#`[^`]+`"
               },
               "enginePaths": {
                 "type": "object",
@@ -1320,7 +1320,7 @@
               },
               "sourceRef": {
                 "type": "string",
-                "pattern": "\\.(kt|xml):\\d+"
+                "pattern": "\\.(kt|xml)#`[^`]+`"
               }
             },
             "additionalProperties": true

@@ -314,7 +314,23 @@ private fun MessageBubble(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     }
-                )
+                ) else if (pictures.isEmpty() && !item.id.startsWith("mms:")) {
+                    // #1114: a text-less SIP arrival (only a picture or file, or
+                    // one empty piece of a long text) is a stored row with no
+                    // readable text and no picture to render: say so instead
+                    // of an empty bubble. Carrier picture rows keep their
+                    // picture / unavailable / pending rows above.
+                    Text(
+                        text = stringResource(R.string.messages_sip_cannot_show),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (item.isOutgoing) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.testTag("message_cannot_show")
+                    )
+                }
                 if (item.id.endsWith(":pending")) {
                     PicturePendingRow(Modifier.testTag("message_picture_retry_hint"))
                 }
