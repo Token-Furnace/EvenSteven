@@ -255,8 +255,8 @@ class LegDecoderCore(
             // the post-load state, and remember the loss to surface it as one
             // [gap] at the head before the retained backlog is decoded.
             overflowBaselineSet = true
-            startupOverflowEvents = queue.overflowEventCount()
-            markedOverflowEvents = queue.speechOverflowEventCount()
+            startupOverflowEvents = queue.speechOverflowEventCount()
+            markedOverflowEvents = startupOverflowEvents
             startupBacklog = queue.size()
             detector.baselineOverflow(
                 totalEvents = queue.overflowEventCount(),
@@ -571,6 +571,8 @@ class LegDecoderCore(
         currentGeneration = chunk.generation
         lastCapturedAtMs = -1L
         lastChunkSamples = 0
+        // The store may have dropped the last gap as stale: never merge into it.
+        finalsAtLastGap = -1L
         // Still paused: the store drops a gap of an older generation, so the
         // first one may be missing. Say it again for this part of the call.
         if (pauseState == PauseState.PAUSED) emitGap("keep_up")

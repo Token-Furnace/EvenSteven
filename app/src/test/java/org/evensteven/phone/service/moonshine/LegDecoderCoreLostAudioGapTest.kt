@@ -139,6 +139,18 @@ class LegDecoderCoreLostAudioGapTest {
     }
 
     @Test
+    fun anEvictionIsNeverMergedIntoAGapOfAnOlderGeneration() {
+        core.start()
+        push(1); step()
+        generation = 2L // captions off and on while old audio is still queued
+        push(52); step(52)
+        assertEquals("the store drops the stale gap", emptyList<String>(), saved())
+        chunks.generation = 2L
+        push(52); step(52)
+        assertEquals(listOf("[gap]"), saved())
+    }
+
+    @Test
     fun evictedSilenceIsNoLoss() {
         core.start()
         push(1); step()
