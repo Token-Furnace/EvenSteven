@@ -372,6 +372,13 @@ interface PcmTapNative {
      */
     fun sendKeyFrame(callPtr: Long): Int = KEY_FRAME_UNAVAILABLE
 
+    /**
+     * #819: stop answering RTCP PLI key-frame requests for this call's video.
+     * Called at call end so the decoder callback's native pointer cannot dangle.
+     * Default no-op keeps engine-free builds and test fakes compiling.
+     */
+    fun unarmKeyFrameRequests(callPtr: Long) {}
+
     companion object {
         const val KEY_FRAME_ARMED = 1
         /** The peer negotiated RTCP feedback: the SDK does it by itself. */

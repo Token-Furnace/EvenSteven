@@ -192,6 +192,10 @@ class LinphoneEngine(
     // Keys asked to report their next decoded frame, and those that did.
     private val videoFrameAskedKeys = HashSet<String>()
     private val videoFrameSeenKeys = HashSet<String>()
+    // #819: last key-frame arm result per call key, so the 5 s tick retries only
+    // when the stream/decoder was not ready (KEY_FRAME_NO_STREAM / KEY_FRAME_UNAVAILABLE)
+    // and does not log a line every 5 s on a stable arm.
+    private val keyFrameArmResults = HashMap<String, Int>()
 
     // #834: calls that owe the user a reason for having no video.
     private val pendingVideoNotices = HashMap<String, VideoFailure>()
@@ -1414,6 +1418,7 @@ class LinphoneEngine(
                 videoStatsLogKeys.remove(key)
                 videoFrameAskedKeys.remove(key)
                 videoFrameSeenKeys.remove(key)
+                keyFrameArmResults.remove(key)
                 return@postDelayed
             }
             runCatching { logVideoStats(key, call) }
@@ -1424,6 +1429,16 @@ class LinphoneEngine(
             // its picture must not stay frozen longer than this 5 s tick.
             if (call.state == Call.State.StreamsRunning && call.currentParams?.isVideoEnabled == true) {
                 runCatching { videoFeedback?.sendKeyFrame(call.nativePointer) }
+                // #819: if the arm failed because the stream/decoder was not
+                // ready, retry from the tick. Native arm is idempotent
+                // (remove/add), so this covers a stream/decoder that appears
+                // without a new StreamsRunning and flip-recreated decoders.
+                val last = keyFrameArmResults[key]
+                if (last == PcmTapNative.KEY_FRAME_NO_STREAM ||
+                    last == PcmTapNative.KEY_FRAME_UNAVAILABLE
+                ) {
+                    armKeyFrameRequests(call)
+                }
             }
             scheduleVideoStatsLog(key)
         }, VIDEO_STATS_LOG_INTERVAL_MS)
@@ -1431,15 +1446,28 @@ class LinphoneEngine(
 
     // #819: every StreamsRunning can bring a new video stream (upgrade, resume,
     // re-INVITE), so arm again each time; the native side never doubles it.
+    // The result is cached per call key so the 5 s tick retries only when the
+    // stream/decoder was not ready, and the log fires only when the result
+    // actually changes.
     private fun armKeyFrameRequests(call: Call) {
         if (call.currentParams?.isVideoEnabled != true) return
         val result = runCatching { videoFeedback?.armKeyFrameRequests(call.nativePointer) }.getOrNull()
+        val key = keyOf(call)
+        if (key != null && result != null) {
+            val previous = keyFrameArmResults.put(key, result)
+            if (previous == result) return // same arm result as before: no log
+        }
         val how = when (result) {
             PcmTapNative.KEY_FRAME_ARMED -> "info+pli"
             PcmTapNative.KEY_FRAME_NEGOTIATED -> "negotiated"
             else -> "info"
         }
         log("video key-frame requests by=$how category=video")
+    }
+
+    /** #819: drop the key-frame decoder callback's arm so its native pointer cannot dangle at call end. */
+    private fun unarmKeyFrameRequests(call: Call) {
+        runCatching { videoFeedback?.unarmKeyFrameRequests(call.nativePointer) }
     }
 
     private fun logVideoStats(key: String, call: Call) {
@@ -3958,6 +3986,10 @@ class LinphoneEngine(
                 // #834: the AudioStream is stopped (and recreated) on hold.
                 tapRunningKeys.remove(key)
                 tapBridge?.unbind(key)
+                // #819: the stream is stopped on hold and recreated on
+                // resume, so unarm now to drop the decoder callback's native
+                // pointer before it can dangle.
+                unarmKeyFrameRequests(call)
                 localPauseMarker.onPausedConfirmed(key)
                 listener.onSipLocalHoldChanged(key, true)
             }
@@ -3973,6 +4005,9 @@ class LinphoneEngine(
             Call.State.End, Call.State.Error -> {
                 val key = keyOf(call) ?: return
                 unbindTap(key)
+                // #819: unarm the key-frame decoder callback at call end so
+                // its native pointer cannot dangle.
+                unarmKeyFrameRequests(call)
                 val reason = endReasonText(call, message)
                 // Issue #532: an Error resolving a pending video upgrade is
                 // reported as an upgrade rejection too (reason surfacing);
@@ -3986,6 +4021,9 @@ class LinphoneEngine(
             Call.State.Released -> {
                 storedKeyOf(call)?.let { key ->
                     unbindTap(key)
+                    // #819: unarm the key-frame decoder callback at call end
+                    // so its native pointer cannot dangle.
+                    unarmKeyFrameRequests(call)
                     // #532: a bare Released used to collapse to the generic
                     // message and lose the final response. errorInfo is
                     // still on the call here, so keep the code+phrase.
