@@ -1,0 +1,622 @@
+{
+  "accounts": [
+    {
+      "enabled": true,
+      "engine": "NONE",
+      "id": "e1ba129a-dbcb-470e-8e66-187527cf2e3f",
+      "label": "Lab6171",
+      "lastRegisterError": "OK",
+      "registration": "registered",
+      "transport": "TLS",
+      "useEmbeddedTailscale": false
+    },
+    {
+      "enabled": true,
+      "engine": "NONE",
+      "id": "1e1ce918-4a6e-4570-ba90-c00be15011fb",
+      "label": "Lab6012",
+      "lastRegisterError": "OK",
+      "registration": "registered",
+      "transport": "TLS",
+      "useEmbeddedTailscale": false
+    },
+    {
+      "enabled": true,
+      "engine": "NONE",
+      "id": "9cba379a-69ba-42e0-a2a1-4f1a692449ec",
+      "label": "Lab6013Dead",
+      "lastRegisterError": "SIP 503 io error",
+      "registration": "failed",
+      "transport": "TLS",
+      "useEmbeddedTailscale": false
+    }
+  ],
+  "call": {
+    "direction": null,
+    "dtmfBuffer": "",
+    "durationSec": null,
+    "engine": null,
+    "held": false,
+    "isVideo": false,
+    "lineLabel": null,
+    "muted": false,
+    "remoteName": null,
+    "remoteNumber": null,
+    "speaker": false,
+    "state": "idle"
+  },
+  "dialogStack": [
+    "dialpad_sheet"
+  ],
+  "nodes": [
+    {
+      "availableActions": [],
+      "bounds": {
+        "bottom": 2400,
+        "left": 0,
+        "right": 1080,
+        "top": 0
+      },
+      "checked": null,
+      "children": [
+        {
+          "availableActions": [],
+          "bounds": {
+            "bottom": 2400,
+            "left": 0,
+            "right": 1080,
+            "top": 0
+          },
+          "checked": null,
+          "children": [
+            {
+              "availableActions": [],
+              "bounds": {
+                "bottom": 2400,
+                "left": 0,
+                "right": 1080,
+                "top": 0
+              },
+              "checked": null,
+              "children": [
+                {
+                  "availableActions": [
+                    "tap"
+                  ],
+                  "bounds": {
+                    "bottom": 2400,
+                    "left": 0,
+                    "right": 1080,
+                    "top": 0
+                  },
+                  "checked": null,
+                  "children": [],
+                  "clickable": true,
+                  "contentDescription": "Close sheet",
+                  "editable": false,
+                  "enabled": true,
+                  "focused": false,
+                  "kind": "node[0]/node[0]/node[0]/node[0]",
+                  "nodeId": "node[0]/node[0]/node[0]/node[0]",
+                  "ref": "node[0]/node[0]/node[0]/node[0]",
+                  "role": "unknown",
+                  "selected": null,
+                  "stateDescription": null,
+                  "testTag": null,
+                  "text": null,
+                  "value": null
+                },
+                {
+                  "availableActions": [],
+                  "bounds": {
+                    "bottom": 3846,
+                    "left": 0,
+                    "right": 1080,
+                    "top": 2400
+                  },
+                  "checked": null,
+                  "children": [
+                    {
+                      "availableActions": [],
+                      "bounds": {
+                        "bottom": 2527,
+                        "left": 498,
+                        "right": 582,
+                        "top": 2400
+                      },
+                      "checked": null,
+                      "children": [
+                        {
+                          "availableActions": [],
+                          "bounds": {
+                            "bottom": 2469,
+                            "left": 498,
+                            "right": 582,
+                            "top": 2458
+                          },
+                          "checked": null,
+                          "children": [],
+                          "clickable": false,
+                          "contentDescription": "Drag handle",
+                          "editable": false,
+                          "enabled": true,
+                          "focused": false,
+                          "kind": "node[0]/node[0]/node[0]/node[1]/node[0]/node[0]",
+                          "nodeId": "node[0]/node[0]/node[0]/node[1]/node[0]/node[0]",
+                          "ref": "node[0]/node[0]/node[0]/node[1]/node[0]/node[0]",
+                          "role": "unknown",
+                          "selected": null,
+                          "stateDescription": null,
+                          "testTag": null,
+                          "text": null,
+                          "value": null
+                        }
+                      ],
+                      "clickable": false,
+                      "contentDescription": null,
+                      "editable": false,
+                      "enabled": true,
+                      "focused": false,
+                      "kind": "node[0]/node[0]/node[0]/node[1]/node[0]",
+                      "nodeId": "node[0]/node[0]/node[0]/node[1]/node[0]",
+                      "ref": "node[0]/node[0]/node[0]/node[1]/node[0]",
+                      "role": "unknown",
+                      "selected": null,
+                      "stateDescription": null,
+                      "testTag": null,
+                      "text": null,
+                      "value": null
+                    },
+                    {
+                      "availableActions": [
+                        "tap"
+                      ],
+                      "bounds": {
+                        "bottom": 2616,
+                        "left": 385,
+                        "right": 695,
+                        "top": 2527
+                      },
+                      "checked": null,
+                      "children": [
+                        {
+                          "availableActions": [],
+                          "bounds": {
+                            "bottom": 2582,
+                            "left": 422,
+                            "right": 443,
+                            "top": 2561
+                          },
+                          "checked": null,
+                          "children": [],
+                          "clickable": false,
+                          "contentDescription": null,
+                          "editable": false,
+                          "enabled": true,
+                          "focused": false,
+                          "kind": "dialpad_line_selector/node[0]",
+                          "nodeId": "dialpad_line_selector/node[0]",
+                          "ref": "dialpad_line_selector/node[0]",
+                          "role": "unknown",
+                          "selected": null,
+                          "stateDescription": null,
+                          "testTag": null,
+                          "text": null,
+                          "value": null
+                        },
+                        {
+                          "availableActions": [],
+                          "bounds": {
+                            "bottom": 2598,
+                            "left": 459,
+                            "right": 600,
+                            "top": 2545
+                          },
+                          "checked": null,
+                          "children": [],
+                          "clickable": false,
+                          "contentDescription": null,
+                          "editable": false,
+                          "enabled": true,
+                          "focused": false,
+                          "kind": "dialpad_line_selector/node[1]",
+                          "nodeId": "dialpad_line_selector/node[1]",
+                          "ref": "dialpad_line_selector/node[1]",
+                          "role": "unknown",
+                          "selected": null,
+                          "stateDescription": null,
+                          "testTag": null,
+                          "text": null,
+                          "value": null
+                        },
+                        {
+                          "availableActions": [],
+                          "bounds": {
+                            "bottom": 2595,
+                            "left": 611,
+                            "right": 658,
+                            "top": 2548
+                          },
+                          "checked": null,
+                          "children": [],
+                          "clickable": false,
+                          "contentDescription": null,
+                          "editable": false,
+                          "enabled": true,
+                          "focused": false,
+                          "kind": "dialpad_line_selector/node[2]",
+                          "nodeId": "dialpad_line_selector/node[2]",
+                          "ref": "dialpad_line_selector/node[2]",
+                          "role": "unknown",
+                          "selected": null,
+                          "stateDescription": null,
+                          "testTag": null,
+                          "text": null,
+                          "value": null
+                        }
+                      ],
+                      "clickable": true,
+                      "contentDescription": "Select line: ⁦Lab6171⁩",
+                      "editable": false,
+                      "enabled": true,
+                      "focused": false,
+                      "kind": "dialpad_line_selector",
+                      "nodeId": "dialpad_line_selector",
+                      "ref": "dialpad_line_selector",
+                      "role": "button",
+                      "selected": null,
+                      "stateDescription": null,
+                      "testTag": "dialpad_line_selector",
+                      "text": null,
+                      "value": null
+                    },
+                    {
+                      "availableActions": [
+                        "tap"
+                      ],
+                      "bounds": {
+                        "bottom": 2779,
+                        "left": 901,
+                        "right": 1017,
+                        "top": 2663
+                      },
+                      "checked": null,
+                      "children": [
+                        {
+                          "availableActions": [],
+                          "bounds": {
+                            "bottom": 2750,
+                            "left": 930,
+                            "right": 988,
+                            "top": 2692
+                          },
+                          "checked": null,
+                          "children": [],
+                          "clickable": false,
+                          "contentDescription": "Show dialpad",
+                          "editable": false,
+                          "enabled": true,
+                          "focused": false,
+                          "kind": "dialpad_keyboard_mode_toggle/image[0]",
+                          "nodeId": "dialpad_keyboard_mode_toggle/image[0]",
+                          "ref": "dialpad_keyboard_mode_toggle/image[0]",
+                          "role": "image",
+                          "selected": null,
+                          "stateDescription": null,
+                          "testTag": null,
+                          "text": null,
+                          "value": null
+                        }
+                      ],
+                      "clickable": true,
+                      "contentDescription": null,
+                      "editable": false,
+                      "enabled": true,
+                      "focused": false,
+                      "kind": "dialpad_keyboard_mode_toggle",
+                      "nodeId": "dialpad_keyboard_mode_toggle",
+                      "ref": "dialpad_keyboard_mode_toggle",
+                      "role": "unknown",
+                      "selected": null,
+                      "stateDescription": null,
+                      "testTag": "dialpad_keyboard_mode_toggle",
+                      "text": null,
+                      "value": null
+                    },
+                    {
+                      "availableActions": [
+                        "tap",
+                        "text_input"
+                      ],
+                      "bounds": {
+                        "bottom": 0,
+                        "left": 0,
+                        "right": 0,
+                        "top": 0
+                      },
+                      "checked": null,
+                      "children": [],
+                      "clickable": true,
+                      "contentDescription": null,
+                      "editable": true,
+                      "enabled": true,
+                      "focused": true,
+                      "kind": "dialpad_number_textfield",
+                      "nodeId": "dialpad_number_textfield",
+                      "ref": "dialpad_number_textfield",
+                      "role": "unknown",
+                      "selected": null,
+                      "stateDescription": null,
+                      "testTag": "dialpad_number_textfield",
+                      "text": null,
+                      "value": "600"
+                    },
+                    {
+                      "availableActions": [
+                        "tap"
+                      ],
+                      "bounds": {
+                        "bottom": 0,
+                        "left": 0,
+                        "right": 0,
+                        "top": 0
+                      },
+                      "checked": null,
+                      "children": [
+                        {
+                          "availableActions": [],
+                          "bounds": {
+                            "bottom": 0,
+                            "left": 0,
+                            "right": 0,
+                            "top": 0
+                          },
+                          "checked": null,
+                          "children": [],
+                          "clickable": false,
+                          "contentDescription": "Backspace",
+                          "editable": false,
+                          "enabled": true,
+                          "focused": false,
+                          "kind": "dialpad_backspace/image[0]",
+                          "nodeId": "dialpad_backspace/image[0]",
+                          "ref": "dialpad_backspace/image[0]",
+                          "role": "image",
+                          "selected": null,
+                          "stateDescription": null,
+                          "testTag": null,
+                          "text": null,
+                          "value": null
+                        }
+                      ],
+                      "clickable": true,
+                      "contentDescription": null,
+                      "editable": false,
+                      "enabled": true,
+                      "focused": false,
+                      "kind": "dialpad_backspace",
+                      "nodeId": "dialpad_backspace",
+                      "ref": "dialpad_backspace",
+                      "role": "unknown",
+                      "selected": null,
+                      "stateDescription": null,
+                      "testTag": "dialpad_backspace",
+                      "text": null,
+                      "value": null
+                    },
+                    {
+                      "availableActions": [
+                        "tap"
+                      ],
+                      "bounds": {
+                        "bottom": 3730,
+                        "left": 101,
+                        "right": 524,
+                        "top": 3583
+                      },
+                      "checked": null,
+                      "children": [
+                        {
+                          "availableActions": [],
+                          "bounds": {
+                            "bottom": 3683,
+                            "left": 294,
+                            "right": 389,
+                            "top": 3630
+                          },
+                          "checked": null,
+                          "children": [],
+                          "clickable": false,
+                          "contentDescription": null,
+                          "editable": false,
+                          "enabled": true,
+                          "focused": false,
+                          "kind": "dialpad_sip_audio_button/node[0]",
+                          "nodeId": "dialpad_sip_audio_button/node[0]",
+                          "ref": "dialpad_sip_audio_button/node[0]",
+                          "role": "unknown",
+                          "selected": null,
+                          "stateDescription": null,
+                          "testTag": null,
+                          "text": null,
+                          "value": null
+                        }
+                      ],
+                      "clickable": true,
+                      "contentDescription": "Call via SIP: ⁦Audio⁩",
+                      "editable": false,
+                      "enabled": true,
+                      "focused": false,
+                      "kind": "dialpad_sip_audio_button",
+                      "nodeId": "dialpad_sip_audio_button",
+                      "ref": "dialpad_sip_audio_button",
+                      "role": "button",
+                      "selected": null,
+                      "stateDescription": null,
+                      "testTag": "dialpad_sip_audio_button",
+                      "text": null,
+                      "value": null
+                    },
+                    {
+                      "availableActions": [
+                        "tap"
+                      ],
+                      "bounds": {
+                        "bottom": 3730,
+                        "left": 556,
+                        "right": 979,
+                        "top": 3583
+                      },
+                      "checked": null,
+                      "children": [
+                        {
+                          "availableActions": [],
+                          "bounds": {
+                            "bottom": 3683,
+                            "left": 750,
+                            "right": 844,
+                            "top": 3630
+                          },
+                          "checked": null,
+                          "children": [],
+                          "clickable": false,
+                          "contentDescription": null,
+                          "editable": false,
+                          "enabled": true,
+                          "focused": false,
+                          "kind": "dialpad_sip_video_button/node[0]",
+                          "nodeId": "dialpad_sip_video_button/node[0]",
+                          "ref": "dialpad_sip_video_button/node[0]",
+                          "role": "unknown",
+                          "selected": null,
+                          "stateDescription": null,
+                          "testTag": null,
+                          "text": null,
+                          "value": null
+                        }
+                      ],
+                      "clickable": true,
+                      "contentDescription": "Call via SIP: ⁦Video⁩",
+                      "editable": false,
+                      "enabled": true,
+                      "focused": false,
+                      "kind": "dialpad_sip_video_button",
+                      "nodeId": "dialpad_sip_video_button",
+                      "ref": "dialpad_sip_video_button",
+                      "role": "button",
+                      "selected": null,
+                      "stateDescription": null,
+                      "testTag": "dialpad_sip_video_button",
+                      "text": null,
+                      "value": null
+                    },
+                    {
+                      "availableActions": [],
+                      "bounds": {
+                        "bottom": 0,
+                        "left": 0,
+                        "right": 0,
+                        "top": 0
+                      },
+                      "checked": null,
+                      "children": [],
+                      "clickable": false,
+                      "contentDescription": null,
+                      "editable": false,
+                      "enabled": true,
+                      "focused": false,
+                      "kind": "node[0]/node[0]/node[0]/node[1]/node[7]",
+                      "nodeId": "node[0]/node[0]/node[0]/node[1]/node[7]",
+                      "ref": "node[0]/node[0]/node[0]/node[1]/node[7]",
+                      "role": "unknown",
+                      "selected": null,
+                      "stateDescription": null,
+                      "testTag": null,
+                      "text": "Will call ⁦sip:600@10.203.63.1⁩",
+                      "value": null
+                    }
+                  ],
+                  "clickable": false,
+                  "contentDescription": null,
+                  "editable": false,
+                  "enabled": true,
+                  "focused": false,
+                  "kind": "node[0]/node[0]/node[0]/node[1]",
+                  "nodeId": "node[0]/node[0]/node[0]/node[1]",
+                  "ref": "node[0]/node[0]/node[0]/node[1]",
+                  "role": "unknown",
+                  "selected": null,
+                  "stateDescription": null,
+                  "testTag": null,
+                  "text": null,
+                  "value": null
+                }
+              ],
+              "clickable": false,
+              "contentDescription": null,
+              "editable": false,
+              "enabled": true,
+              "focused": false,
+              "kind": "node[0]/node[0]/node[0]",
+              "nodeId": "node[0]/node[0]/node[0]",
+              "ref": "node[0]/node[0]/node[0]",
+              "role": "unknown",
+              "selected": null,
+              "stateDescription": null,
+              "testTag": null,
+              "text": null,
+              "value": null
+            }
+          ],
+          "clickable": false,
+          "contentDescription": null,
+          "editable": false,
+          "enabled": true,
+          "focused": false,
+          "kind": "node[0]/node[0]",
+          "nodeId": "node[0]/node[0]",
+          "ref": "node[0]/node[0]",
+          "role": "unknown",
+          "selected": null,
+          "stateDescription": null,
+          "testTag": null,
+          "text": null,
+          "value": null
+        }
+      ],
+      "clickable": false,
+      "contentDescription": null,
+      "editable": false,
+      "enabled": true,
+      "focused": false,
+      "kind": "node[0]",
+      "nodeId": "node[0]",
+      "ref": "node[0]",
+      "role": "unknown",
+      "selected": null,
+      "stateDescription": null,
+      "testTag": null,
+      "text": null,
+      "value": null
+    }
+  ],
+  "revision": "1797801502470",
+  "screen": "org.evensteven.phone.ui.MainActivity",
+  "session": {
+    "active": true,
+    "transport": "loopback"
+  },
+  "tab": "dialer",
+  "telemetry": {
+    "capturedAtMs": 1797801502470,
+    "linesCount": 4,
+    "pathProfile": {
+      "embeddedTailscaleEnabled": false,
+      "embeddedTailscaleState": "STOPPED",
+      "forceEmergencyViaSim": true
+    },
+    "selectedLineId": "sip:e1ba129a-dbcb-470e-8e66-187527cf2e3f",
+    "sipEngineChoice": null
+  },
+  "v": 1
+}
