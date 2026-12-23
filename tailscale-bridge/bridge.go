@@ -960,7 +960,7 @@ func EnsureSocksTurnRelay(
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
-		emitLog("SOCKS+TURN relay error for " + key + ": " + err.Error())
+		emitLog("SOCKS+TURN relay error for " + redactSocksUsername(key) + ": " + err.Error())
 		return relayTLSDateFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)
