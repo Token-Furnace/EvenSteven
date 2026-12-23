@@ -668,7 +668,7 @@ Entries: 772
 | `messages_empty_state` | state_view/Container |  |  | engine-neutral |
 | `messages_loading_state` | state/Status | No explicit loading UI: while the conversation flow is empty the empty state is shown; there is no spinner or skeleton. |  | engine-neutral |
 | `messages_permission_state` | state/Status | No runtime permission gate in Messages: no READ_SMS, READ_CONTACTS or POST_NOTIFICATIONS request exists here. |  | engine-neutral |
-| `messages_thread_row` | list_item/ListItem |  | tap: open thread sheet and mark thread read, tap delete icon: delete thread | engine-neutral |
+| `messages_thread_row` | list_item/ListItem |  | tap: open thread sheet and mark thread read, tap delete icon: open delete-conversation confirmation dialog | engine-neutral |
 
 ## messages_thread_row
 
