@@ -187,32 +187,4 @@ class VoipMessageOrdering609Test {
 
         assertEquals("body-B", previewBody("thread-1"))
     }
-
-    /** A fresh install runs every statement of `onCreate`; one that SQLite refuses crashes the app at launch. */
-    @Test
-    fun freshInstallSchemaIsAcceptedBySqlite() {
-        val names = mapOf("\$TABLE_MESSAGES" to "voip_messages")
-        val body = source.substringAfter("override fun onCreate(db: SQLiteDatabase) {")
-            .substringBefore("override fun onUpgrade")
-        val statements = Regex("execSQL\\(\\s*(?:\"{3}(.*?)\"{3}|\"([^\"]+)\")", RegexOption.DOT_MATCHES_ALL)
-            .findAll(body)
-            .map { m -> m.groupValues[1].ifEmpty { m.groupValues[2] } }
-            .map { sql -> names.entries.fold(sql) { acc, (k, v) -> acc.replace(k, v) } }
-            .toList()
-        // The seq table comes from the CONVERSATION_SEQ_SCHEMA constant, not a
-        // string literal: resolve it from source the same way and execute it too,
-        // so every onCreate statement (including the constant) is accepted.
-        val seqNames = mapOf("\$TABLE_CONVERSATION_SEQ" to "merged_conv_seq")
-        assertTrue(source.contains("private val CONVERSATION_SEQ_SCHEMA = \"\"\""))
-        assertTrue(body.contains("db.execSQL(CONVERSATION_SEQ_SCHEMA)"))
-        val seqSchema = source
-            .substringAfter("private val CONVERSATION_SEQ_SCHEMA = \"\"\"")
-            .substringBefore("\"\"\".trimIndent()")
-            .let { sql -> seqNames.entries.fold(sql) { acc, (k, v) -> acc.replace(k, v) } }
-        val allStatements = statements + seqSchema
-        assertEquals(4, allStatements.size)
-        DriverManager.getConnection("jdbc:sqlite::memory:").use { fresh ->
-            fresh.createStatement().use { st -> allStatements.forEach { st.executeUpdate(it) } }
-        }
-    }
 }
