@@ -234,6 +234,28 @@ if command -v cc >/dev/null 2>&1; then
   else
     "$WORK/test_pcm_tap_ring"
   fi
+
+  # Host-side event-loop test: stopping an idle loop must neither hang nor
+  # block the caller. Compiled with the event-loop part of the pinned libre
+  # itself (epoll, as on Android), because the defect was in how re_cancel()
+  # treats an idle loop. The rest of libre needs a host TLS library.
+  echo "== engine loop host test"
+  re_src="$WORK/src/re/src"
+  mkdir -p "$WORK/build/host-re"
+  (
+    cd "$WORK/build/host-re"
+    cc -c -O1 -w -D_GNU_SOURCE -DLINUX -DHAVE_EPOLL -DHAVE_PTHREAD -DHAVE_ATOMIC \
+      -DHAVE_UNISTD_H -DHAVE_SELECT -DHAVE_INET6 -DRELEASE \
+      -DOS='"host"' -DARCH='"host"' -DVERSION='"host"' -I"$WORK/src/re/include" \
+      "$re_src"/main/{init,main,method}.c "$re_src"/thread/{posix,thread}.c \
+      "$re_src"/{async,dbg,fmt,hash,list,mbuf,mem,mqueue,net,sa,sys,tmr}/*.c
+    ar rcs libre-loop.a ./*.o
+  )
+  cc -Wall -Wextra -pthread -D_GNU_SOURCE -DHAVE_ATOMIC -DHAVE_PTHREAD -I"$WORK/src/re/include" \
+    -o "$WORK/test_engine_loop" \
+    "$ROOT_DIR/engine-baresip/src/test/cpp/test_engine_loop.c" \
+    "$WORK/build/host-re/libre-loop.a" -lm
+  "$WORK/test_engine_loop"
 else
   echo "== host tests SKIPPED: no host C compiler (cc) on this machine"
 fi
