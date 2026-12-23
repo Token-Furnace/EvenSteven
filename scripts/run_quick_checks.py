@@ -34,12 +34,18 @@ class QuickCheck:
     name: str
     command: tuple[str, ...]
     cwd: str = "."  # relative to the repository root
+    setup: bool = False  # runs alone before the parallel checks
 
 
 CHECKS: tuple[QuickCheck, ...] = (
     QuickCheck(
         "Test release and native alignment checks",
         (sys.executable, "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"),
+    ),
+    QuickCheck(
+        "Generate UI catalog and check coverage (#489 slice A)",
+        (sys.executable, "scripts/build_ui_catalog.py", "--root", "."),
+        setup=True,
     ),
     QuickCheck(
         "Network-free conformance tests (#489 tests 2/3)",
@@ -105,10 +111,6 @@ CHECKS: tuple[QuickCheck, ...] = (
     QuickCheck(
         "Check SIP TLS root bundle freshness (offline)",
         (sys.executable, "-I", "scripts/check_ca_bundle.py"),
-    ),
-    QuickCheck(
-        "Check UI catalog coverage (#489 slice A)",
-        (sys.executable, "scripts/build_ui_catalog.py", "--root", ".", "--check"),
     ),
 )
 
@@ -229,8 +231,13 @@ def run_checks(root: Path, checks: tuple[QuickCheck, ...] = CHECKS, jobs: int = 
     started = time.monotonic()
     workers = max(1, min(jobs, len(checks)))
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
-        futures = [executor.submit(_run_one, root, check) for check in checks]
-        results = [future.result() for future in futures]
+        # Setup checks write files that other checks read: finish them first.
+        setup = {i: _run_one(root, c) for i, c in enumerate(checks) if c.setup}
+        futures = {
+            i: executor.submit(_run_one, root, c)
+            for i, c in enumerate(checks) if not c.setup
+        }
+        results = [setup[i] if c.setup else futures[i].result() for i, c in enumerate(checks)]
 
     failures: list[str] = []
     for index, (check, (rc, elapsed, output)) in enumerate(zip(checks, results), start=1):

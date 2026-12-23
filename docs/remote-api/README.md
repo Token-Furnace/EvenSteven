@@ -9,15 +9,20 @@ hard-blocked, no redaction over an authenticated session).
 
 | file | what |
 |---|---|
-| `ui-catalog.json` | 571 entries: one per screen/tab/dialog/sheet/menu/notification/control/field/state. Each has the proposed testTag `id`, parent, role, label (with string resource), states, actions, code path + file:line, data source + file:line, and baresip/Linphone parity. |
-| `ui-catalog.md` | generated human-readable index of the same catalog. Do not edit by hand. |
+| `ui-catalog.json` | generated, not committed (see below): one per screen/tab/dialog/sheet/menu/notification/control/field/state. Each has the proposed testTag `id`, parent, role, label (with string resource), states, actions, code path + file:line, data source + file:line, and baresip/Linphone parity. |
+| `ui-catalog.md` | generated human-readable index of the same catalog, not committed. Do not edit by hand. |
 | `partials/*.json` | per-area source partials the catalog is merged from (dialer/shell, history, contacts, messages, settings, accounts+network, in-call, notifications/onboarding/screening). |
 | `telemetry-needs.md` | every read our lanes/tests currently make (166 patterns, 515 files mined), mapped to the `seen` field/query that replaces it; 61 gaps become explicit `seen.telemetry.*` fields. |
 | `telemetry-patterns.json` | machine-readable companion of telemetry-needs (pattern, evidence, source files). |
 | `api-schema.json` | JSON Schema (draft 2020-12) for the `seen` tree, `action` requests, wire envelope, and this catalog. |
 | `device-check.md` | S20 + S25 uiautomator comparison against the catalog (redacted). |
 
-Regenerate and verify (both run in CI):
+`ui-catalog.json` and `ui-catalog.md` are build outputs of `partials/*.json`
+and are gitignored. Generate them before reading them (CI does this first).
+A branch that still changes them resolves the merge conflict with
+`git rm --cached docs/remote-api/ui-catalog.json docs/remote-api/ui-catalog.md`.
+
+Generate and verify:
 
 ```
 python3 scripts/build_ui_catalog.py --root .          # merge partials -> json+md, coverage check
