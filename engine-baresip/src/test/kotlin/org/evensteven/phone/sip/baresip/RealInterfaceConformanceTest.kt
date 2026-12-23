@@ -28,6 +28,7 @@ class RealInterfaceConformanceTest {
         "setPcmTapEnabled", // #834 G2 PCM tap engine-level enable
         "movePlayerOffBluetooth", // #831 first half of leaving Bluetooth; Baresip keeps the default (one step)
         "setHangUpOnSilence", // off during an emergency call; Baresip never ends a silent call itself
+        "canUseVideo", // #834 whether video can run on hardware here
     )
 
     private val callbacks = setOf(
@@ -38,6 +39,7 @@ class RealInterfaceConformanceTest {
         "onIncomingRejected", // #49 visible refusal
         "onSipVideoUpgradeRejected", // #532 upgrade-rejection surfacing
         "onSipCameraNotWorking", "onSipVideoDisplayError", // media item (b)
+        "onSipVideoUnavailable", // #834 audio only, with the reason
     )
 
     private fun names(type: Class<*>): Set<String> {
@@ -63,21 +65,22 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe45Operations() {
+    fun realEngineSurfaceIsExactlyThe46Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
-        // + movePlayerOffBluetooth (#831) + setHangUpOnSilence = 45.
-        assertEquals(45, operations.size)
+        // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834) = 46.
+        assertEquals(46, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
     @Test
-    fun realListenerSurfaceIsExactlyThe18Callbacks() {
+    fun realListenerSurfaceIsExactlyThe19Callbacks() {
         // 14 original callbacks + onIncomingRejected (#49)
         // + onSipVideoUpgradeRejected (#532)
-        // + onSipCameraNotWorking/onSipVideoDisplayError (media item b) = 18.
-        assertEquals(18, callbacks.size)
+        // + onSipCameraNotWorking/onSipVideoDisplayError (media item b)
+        // + onSipVideoUnavailable (#834) = 19.
+        assertEquals(19, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }

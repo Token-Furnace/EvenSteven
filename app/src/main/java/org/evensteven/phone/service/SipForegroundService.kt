@@ -99,6 +99,7 @@ class SipForegroundService : Service() {
         val started = attempt.isSuccess
         if (started) {
             recordFgsType(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType)
+            IncomingUnavailableNotice.clear(this)
         } else {
             recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType, attempt.exceptionOrNull())
         }
@@ -115,6 +116,7 @@ class SipForegroundService : Service() {
             runCatching {
                 EvenStevenApp.instance.pushLifecycle.onSipForegroundStartFailed()
             }
+            IncomingUnavailableNotice.show(this, IncomingUnavailableNotice.Reason.START_BLOCKED)
             stopSelf()
             return
         }
@@ -190,6 +192,14 @@ class SipForegroundService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    // Android 15+: a time-limited service type ran out. The system crashes the
+    // app unless the service stops at once, so tell the user and stop.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "fgs_timeout type=$fgsType")
+        IncomingUnavailableNotice.show(this, IncomingUnavailableNotice.Reason.TIME_LIMIT)
+        stopSelf()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -463,6 +473,9 @@ class SipForegroundService : Service() {
             if (result.isFailure) {
                 val cause = result.exceptionOrNull()?.javaClass?.simpleName ?: "Unknown"
                 Log.w(TAG, "fgs_start_denied state=service_start cause=$cause")
+                if (activeInstance == null) {
+                    IncomingUnavailableNotice.show(context, IncomingUnavailableNotice.Reason.START_BLOCKED)
+                }
             }
             return result.isSuccess
         }

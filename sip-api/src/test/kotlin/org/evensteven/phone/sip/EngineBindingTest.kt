@@ -4,6 +4,7 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.VoipMessageStatus
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -98,6 +99,10 @@ class EngineBindingTest {
             calls += "onSipVideoDisplayError:$callKey"
         }
 
+        override fun onSipVideoUnavailable(callKey: String, failure: VideoFailure) {
+            calls += "onSipVideoUnavailable:$callKey:$failure"
+        }
+
         override fun onAudioDevicesChanged() {
             calls += "onAudioDevicesChanged"
         }
@@ -147,6 +152,7 @@ class EngineBindingTest {
         binding.onSipVideoUpgradeRejected("key-1", "SIP 488 Not Acceptable Here")
         binding.onSipCameraNotWorking("key-1")
         binding.onSipVideoDisplayError("key-1")
+        binding.onSipVideoUnavailable("key-1", VideoFailure.NO_HARDWARE_CODEC)
         binding.onAudioDevicesChanged()
         binding.onAudioRouteReported("key-1", AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, null)
         binding.onSipLog("a log line")
@@ -167,6 +173,7 @@ class EngineBindingTest {
         "onSipVideoUpgradeRejected:key-1:SIP 488 Not Acceptable Here",
         "onSipCameraNotWorking:key-1",
         "onSipVideoDisplayError:key-1",
+        "onSipVideoUnavailable:key-1:NO_HARDWARE_CODEC",
         "onAudioDevicesChanged",
         "onAudioRouteReported:key-1:BLUETOOTH:BLUETOOTH:null",
         "onSipLog:a log line",
