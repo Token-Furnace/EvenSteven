@@ -159,8 +159,9 @@ class IncomingRingController(
         if (!unchanged) stopLocked()
         if (!labWavRingEngineActive) syncPlatformSilence(decision)
         if (!unchanged && sound != null) startLocked(sound)
-        // Another app's call begins and ends without telling us.
-        if (sound != null) mainHandler.postDelayed(recheck, RECHECK_MS)
+        // Another app's call begins and ends without telling us, and so does our
+        // SIP engine's hold on the audio mode after its last call.
+        if (sound != null || decision.awaitsSipRelease) mainHandler.postDelayed(recheck, RECHECK_MS)
     }
 
     /**

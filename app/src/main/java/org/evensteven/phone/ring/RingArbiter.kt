@@ -41,8 +41,8 @@ data class PhoneAudio(val mode: CallAudioMode = CallAudioMode.NONE, val voiceStr
  * user took or wants quiet (Telecom and the SIP engine keep reporting them as
  * ringing for a moment). [userOnCall]: the user was on a call while this ring
  * was going on. [sipMode]: our SIP engine set the audio mode and has not
- * released it since; it does so only when its last call is gone. Remembered
- * only while a call rings on: without one nobody watches the release.
+ * released it since. It does so only when its last call is gone, and a new one
+ * that already rings counts: then the mode stays for as long as that one rings.
  */
 data class RingMemory(
     val ringing: Set<String> = emptySet(),
@@ -56,12 +56,15 @@ data class RingMemory(
  * [wanting]: the calls that still want to ring, oldest first. [sound]: the one
  * to hear. [unanswered]: every call Android's own ringer could ring for, also
  * those to be kept quiet. [memory] goes into the next decision.
+ * [awaitsSipRelease]: no SIP call is left but its audio mode is. Decide again
+ * soon, also when nothing rings, or the next app's call would pass for ours.
  */
 data class RingVerdict(
     val wanting: List<RingCall>,
     val sound: RingSound?,
     val unanswered: List<RingCall>,
     val memory: RingMemory,
+    val awaitsSipRelease: Boolean = false,
 )
 
 /**
@@ -98,10 +101,8 @@ fun decideRing(
     val answered = memory.answered intersect byOwner.keys
     val silenced = memory.silenced intersect byOwner.keys
 
-    val sipMode = calls.any { it.transport == RingTransport.SIP && it.occupancy != LineOccupancy.FREE } ||
-        (
-            memory.sipMode && audio.mode == CallAudioMode.COMMUNICATION && memory.ringing.any(byOwner::containsKey)
-            )
+    val sipCall = calls.any { it.transport == RingTransport.SIP && it.occupancy != LineOccupancy.FREE }
+    val sipMode = sipCall || (memory.sipMode && audio.mode == CallAudioMode.COMMUNICATION)
     val userOnCall = ringing.isNotEmpty() && RingPolicy.isCallWaiting(
         others = if (anotherAppTalks(calls, audio, sipMode)) {
             LineOccupancy.ENGAGED
@@ -124,6 +125,7 @@ fun decideRing(
         sound = heard?.let { RingSound(it, callWaiting = userOnCall) },
         unanswered = unanswered,
         memory = RingMemory(ringing, answered, silenced, userOnCall, sipMode),
+        awaitsSipRelease = sipMode && !sipCall,
     )
 }
 

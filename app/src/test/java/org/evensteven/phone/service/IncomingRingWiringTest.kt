@@ -16,6 +16,7 @@ class IncomingRingWiringTest {
             .first { it.exists() }.readText()
 
     private val coordinator = source("service/UnifiedCallCoordinator.kt")
+    private val controller = source("service/IncomingRingController.kt")
     private val cellular = source("telecom/CellularCallManager.kt")
 
     private fun assertOrder(text: String, first: String, second: String) {
@@ -67,5 +68,11 @@ class IncomingRingWiringTest {
         val silenced = coordinator.substringAfter("fun onSipRingSilenced(").substringBefore("\n    }")
         assertTrue("RingSilenceEcho.Listener.SIP_CONNECTION" in silenced)
         assertFalse("onSipRingSilenced(" in coordinator.replaceFirst("fun onSipRingSilenced(", ""))
+    }
+
+    @Test
+    fun thePhonesAudioIsWatchedWhileTheEngineKeepsTheModeOfAnEndedCall() {
+        val sync = controller.substringAfter("fun sync() {").substringBefore("\n    }")
+        assertTrue("if (sound != null || decision.awaitsSipRelease) mainHandler.postDelayed(recheck, RECHECK_MS)" in sync)
     }
 }
