@@ -282,6 +282,34 @@ class RingArbiterTest {
         assertFalse(VoiceStreamHold().talking(live = false, nowMs = 0))
     }
 
+    /** Emulator proof, rows 5 and 6: the engine's tone after a call is no other call. */
+    @Test
+    fun aSignalToneIsOursOnlyShortlyAfterAnAnsweredSipCallEnded() {
+        fun call(owner: String, occupancy: LineOccupancy, transport: RingTransport = RingTransport.SIP) =
+            RingCall(owner, transport, owner, owner, ringing = occupancy == LineOccupancy.FREE, occupancy = occupancy)
+        val sim = call("sim1", LineOccupancy.FREE, RingTransport.CELLULAR)
+        val live = call("sip1", LineOccupancy.ENGAGED)
+        val parked = call("sip1", LineOccupancy.PARKED)
+
+        val tone = EngineEndTone()
+        assertFalse(tone.mayPlay(listOf(live), 0))
+        assertFalse(tone.mayPlay(listOf(parked, sim), 1_000))
+        assertTrue(tone.mayPlay(listOf(sim), 9_000))
+        assertTrue(tone.mayPlay(listOf(sim), 10_999))
+        assertFalse(tone.mayPlay(listOf(sim), 11_000))
+
+        // One of two calls ends while the other goes on.
+        val two = EngineEndTone()
+        assertFalse(two.mayPlay(listOf(live, call("sip2", LineOccupancy.PARKED)), 0))
+        assertTrue(two.mayPlay(listOf(call("sip2", LineOccupancy.PARKED)), 100))
+
+        // A caller who gives up and a SIM call that ends leave no such tone.
+        val other = EngineEndTone()
+        assertFalse(other.mayPlay(listOf(call("sip1", LineOccupancy.FREE)), 0))
+        assertFalse(other.mayPlay(listOf(call("sim2", LineOccupancy.ENGAGED, RingTransport.CELLULAR)), 100))
+        assertFalse(other.mayPlay(emptyList(), 200))
+    }
+
     /** A SIM call during a WhatsApp call, with our SIP call parked before or by it. */
     @Test
     fun anotherAppsCallBesideOurParkedSipCallNeverGetsTheFullRing() {

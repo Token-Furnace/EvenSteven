@@ -23,6 +23,7 @@ import android.util.Log
 import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.ring.AccountRingSettings
 import org.evensteven.phone.ring.CallAudioMode
+import org.evensteven.phone.ring.EngineEndTone
 import org.evensteven.phone.ring.InterruptionFilter
 import org.evensteven.phone.ring.PhoneAudio
 import org.evensteven.phone.ring.ResolvedTone
@@ -81,7 +82,8 @@ class IncomingRingController(
 
     // Android waits for the tone to fade out, up to 3 s when the audio route just
     // changed (emulator proof). The full ring that follows must not wait for it.
-    private val toneReleases = Executors.newSingleThreadExecutor()
+    // Each release has its own thread, or a slow one would keep the next tone beeping.
+    private val toneReleases = Executors.newCachedThreadPool()
 
     // Do Not Disturb caller queries run here; see start().
     private val dndQueries = Executors.newSingleThreadExecutor()
@@ -97,6 +99,7 @@ class IncomingRingController(
     // #844: the single decision on who is heard, and the calls it is made from.
     private val arbiter = RingArbiter()
     private val voiceHold = VoiceStreamHold()
+    private val engineEndTone = EngineEndTone()
     private val sources = LinkedHashMap<RingTransport, () -> List<RingCall>>()
 
     /** Android's answer per ringing call whether Do Not Disturb lets it through; null = it cannot tell. */
@@ -145,7 +148,7 @@ class IncomingRingController(
                 dndPending = call.suppressedByDnd == null && call.owner !in dndVerdicts,
             )
         }
-        val audio = readPhoneAudio()
+        val audio = readPhoneAudio(calls)
         var decision = arbiter.decide(calls, audio, alertLevel)
         if (labWavRingEngineActive && decision.wanting.isNotEmpty()) {
             decision.wanting.forEach {
@@ -175,9 +178,12 @@ class IncomingRingController(
      * enough: Telecom's MODE_RINGTONE hides another app's MODE_IN_COMMUNICATION
      * while a SIM call rings, and our own parked call keeps that mode. So the
      * streams are read too; Android names their usage but not their app. Our
-     * ringtone has another usage, and a [ToneGenerator] is not listed.
+     * ringtone has another usage, and a [ToneGenerator] is not listed. The tone
+     * our SIP engine plays when a call ends is listed: see [EngineEndTone].
      */
-    private fun readPhoneAudio(): PhoneAudio {
+    private fun readPhoneAudio(calls: List<RingCall>): PhoneAudio {
+        val now = SystemClock.elapsedRealtime()
+        val endTone = engineEndTone.mayPlay(calls, now)
         val manager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return PhoneAudio()
         val mode = when (runCatching { manager.mode }.getOrNull()) {
             AudioManager.MODE_IN_COMMUNICATION -> CallAudioMode.COMMUNICATION
@@ -185,15 +191,17 @@ class IncomingRingController(
             AudioManager.MODE_RINGTONE -> CallAudioMode.RINGING
             else -> CallAudioMode.NONE
         }
-        val plays = runCatching {
-            manager.activePlaybackConfigurations.any { it.audioAttributes.usage in CALL_USAGES }
-        }.getOrDefault(false)
+        val usages = runCatching {
+            manager.activePlaybackConfigurations.mapTo(HashSet()) { it.audioAttributes.usage }
+        }.getOrDefault(emptySet())
+        val plays = AudioAttributes.USAGE_VOICE_COMMUNICATION in usages ||
+            (AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING in usages && !endTone)
         val records = runCatching {
             manager.activeRecordingConfigurations.any {
                 it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION
             }
         }.getOrDefault(false)
-        return PhoneAudio(mode, voiceStream = voiceHold.talking(plays || records, SystemClock.elapsedRealtime()))
+        return PhoneAudio(mode, voiceStream = voiceHold.talking(plays || records, now))
     }
 
     /** [environment] as it applies to [call]. */
@@ -640,8 +648,6 @@ class IncomingRingController(
 
         /** How often a ringing phone looks for another app's call. */
         private const val RECHECK_MS = 500L
-        private val CALL_USAGES =
-            setOf(AudioAttributes.USAGE_VOICE_COMMUNICATION, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
 
         // Ring cadence: ~1 s vibrate, ~1 s pause, repeating.
         private val VIBRATION_PATTERN = longArrayOf(0, 1000, 1000)

@@ -166,6 +166,31 @@ class VoiceStreamHold {
     }
 }
 
+/**
+ * Knows when a call signal tone may be our own (#844). Our SIP engine plays one
+ * for about 1.2 s after an answered call ended (emulator proof, rows 5 and 6).
+ * Android lists it as call audio without naming the app, so it would pass for
+ * somebody talking and turn the full ring back into the waiting tone. Only
+ * signal tones are excused, never a voice, and only for [TONE_MS].
+ */
+class EngineEndTone {
+    private var answered = emptySet<String>()
+    private var endedAt: Long? = null
+
+    /** Give it all [calls] at every look: it notices by itself that one ended. */
+    fun mayPlay(calls: List<RingCall>, nowMs: Long): Boolean {
+        val now = calls.filter { it.transport == RingTransport.SIP && it.occupancy != LineOccupancy.FREE }
+            .mapTo(HashSet()) { it.owner }
+        if (!now.containsAll(answered)) endedAt = nowMs
+        answered = now
+        return endedAt?.let { nowMs - it < TONE_MS } ?: false
+    }
+
+    companion object {
+        const val TONE_MS = 2_000L
+    }
+}
+
 /** Keeps the [RingMemory] between two [decideRing] calls and notes what the user does. */
 class RingArbiter {
     private var memory = RingMemory()

@@ -75,8 +75,16 @@ class IncomingRingWiringTest {
 
     @Test
     fun gapsInAnotherAppsVoiceAreBridgedWhereThePhonesAudioIsRead() {
-        val read = controller.substringAfter("private fun readPhoneAudio()").substringBefore("\n    }")
-        assertTrue("voiceStream = voiceHold.talking(plays || records, SystemClock.elapsedRealtime())" in read)
+        val read = controller.substringAfter("private fun readPhoneAudio(").substringBefore("\n    }")
+        assertTrue("voiceStream = voiceHold.talking(plays || records, now)" in read)
+    }
+
+    @Test
+    fun onlyASignalToneIsExcusedAsOurEnginesEndTone() {
+        val read = controller.substringAfter("private fun readPhoneAudio(").substringBefore("\n    }")
+        assertTrue("val endTone = engineEndTone.mayPlay(calls, now)" in read)
+        assertTrue("USAGE_VOICE_COMMUNICATION in usages ||" in read)
+        assertTrue("(AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING in usages && !endTone)" in read)
     }
 
     @Test
@@ -84,6 +92,8 @@ class IncomingRingWiringTest {
         val stop = controller.substringAfter("private fun stopLocked() {").substringBefore("\n    }")
         assertTrue("waitingTone?.let { tone -> toneReleases.execute { runCatching { tone.release() } } }" in stop)
         assertFalse("waitingTone?.release()" in controller)
+        // One slow release must not keep the next tone beeping.
+        assertTrue("toneReleases = Executors.newCachedThreadPool()" in controller)
     }
 
     @Test
