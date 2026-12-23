@@ -742,12 +742,15 @@ class SipForegroundService : Service() {
         /**
          * #878: missed-call notice for [lineLabel]. [accountKey] is the line's
          * ring key ("sip:<id>"); null/unknown keeps the legacy channel.
+         * [duringCall]: another call rings or is up, so no sound and no banner
+         * over its buttons (#1057).
          */
         fun showMissedCallNotification(
             context: Context,
             lineLabel: String,
             caller: String,
-            accountKey: String? = null
+            accountKey: String? = null,
+            duringCall: Boolean = false
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val openMain = PendingIntent.getActivity(
@@ -763,6 +766,7 @@ class SipForegroundService : Service() {
                 .setContentIntent(openMain)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+                .setSilent(duringCall)
                 .build()
             runCatching { nm.notify(MISSED_NOTIFICATION_ID, notif) }
         }

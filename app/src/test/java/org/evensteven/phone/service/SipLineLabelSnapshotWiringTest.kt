@@ -116,9 +116,10 @@ class SipLineLabelSnapshotWiringTest {
     fun everyHistoryWriteIsAccountedFor() {
         // One deliberate exception exists (rejected incoming: no account was
         // chosen, so a constant is the only possible label). The fourth write
-        // is a call blocked by screening (#957), stored with its line label. A
-        // fifth write must be examined rather than silently added.
-        assertEquals(4, Regex("addSipCallRecord\\(").findAll(source).count())
+        // is a call blocked by screening (#957), stored with its line label. The
+        // fifth is a call refused as busy (#1057), labelled the same way. A
+        // sixth write must be examined rather than silently added.
+        assertEquals(5, Regex("addSipCallRecord\\(").findAll(source).count())
         val rejected = rejectedIncoming()
         assertTrue(rejected.contains("accountId = \"\""))
         assertTrue(rejected.contains("accountLabel = \"SIP\""))
