@@ -517,6 +517,11 @@ android {
             } else {
                 listOf("lib/x86/**", "lib/x86_64/**")
             }
+            // #1091: the CMake link stand-in for libmediastreamer2.so is named
+            // libmediastreamer2_linkstub.so so it can never shadow the real
+            // AAR library; AGP still stages it with the other CMake outputs,
+            // so exclude exactly that name from every ABI.
+            excludes += listOf("lib/*/libmediastreamer2_linkstub.so")
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -764,6 +769,13 @@ androidComponents.onVariants { variant ->
             command += listOf("--require-lib", "libsqlcipher.so")
             if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
                 command += listOf("--require-lib", "arm64-v8a/libmsamr.so")
+            }
+            // Issue #5: every engine build ships liblinphone.so; engine-free
+            // drops Linphone by design, so require it only for engine builds.
+            // The ABI-qualified name keeps a lab-only x86_64 ABI from
+            // demanding an arm64 library.
+            if (!engineFree && "arm64-v8a" in shipped64) {
+                command += listOf("--require-lib", "arm64-v8a/liblinphone.so")
             }
             command += nativeInputs.files.map { it.absolutePath }
             command += jniLibDirs.map { it.absolutePath }

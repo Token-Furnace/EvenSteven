@@ -55,9 +55,16 @@ endif()
 # #834: opens Linphone's video codecs by name, hardware only (codec_guard.c).
 # It must be the root of the lookup group that contains libmediastreamer2.so,
 # so it needs a DT_NEEDED entry for it. The real library comes from the AAR and
-# is not visible here: link against an empty stand-in with the same soname,
-# kept outside the output directory so that it is never packaged.
-set(MS2_STANDIN ${CMAKE_CURRENT_BINARY_DIR}/standin/libmediastreamer2.so)
+# is not visible here: link against an empty stand-in with the same soname.
+# The stand-in file never carries the real library's name: AGP copies every
+# CMake-linked .so (file-api link role=libraries) into its native-libs staging
+# folder, where the app module's copy wins over the AAR's, so a stand-in named
+# libmediastreamer2.so silently replaced the real library in the APK (#1091).
+# libmediastreamer2_linkstub.so links exactly the same way (DT_NEEDED comes
+# from -Wl,-soname,libmediastreamer2.so, never from the file name) and is
+# excluded from packaging by name in app/build.gradle.kts, so the stub can
+# never be loaded or shipped; only the link needs it.
+set(MS2_STANDIN ${CMAKE_CURRENT_BINARY_DIR}/standin/libmediastreamer2_linkstub.so)
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/standin/empty.c "")
 add_custom_command(OUTPUT ${MS2_STANDIN}
     COMMAND ${CMAKE_C_COMPILER} --target=${CMAKE_C_COMPILER_TARGET} --sysroot=${CMAKE_SYSROOT}
@@ -65,6 +72,18 @@ add_custom_command(OUTPUT ${MS2_STANDIN}
         -o ${MS2_STANDIN} ${CMAKE_CURRENT_BINARY_DIR}/standin/empty.c
     VERBATIM)
 add_custom_target(ms2_standin DEPENDS ${MS2_STANDIN})
+# AGP hard-links every runtimeFile into CMAKE_LIBRARY_OUTPUT_DIRECTORY (its
+# obj/<abi> staging folder) after the build; a workspace that built the old
+# stand-in name keeps a stale libmediastreamer2.so there, which would win the
+# merge again on a cached rebuild. Drop both names before packaging sees them.
+# Only under AGP (CMAKE_LIBRARY_OUTPUT_DIRECTORY set); host builds never stage.
+if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
+    add_custom_command(TARGET ms2_standin POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -f
+            ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libmediastreamer2.so
+            ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libmediastreamer2_linkstub.so
+        VERBATIM)
+endif()
 
 add_library(evensteven_codecs SHARED codec_guard.c)
 add_dependencies(evensteven_codecs ms2_standin)

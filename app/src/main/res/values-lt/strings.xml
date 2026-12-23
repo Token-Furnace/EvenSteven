@@ -332,7 +332,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -359,6 +359,22 @@
     <string name="messages_delete_single">Ištrinti žinutę</string>
     <string name="messages_delete_conversation_title">Ištrinti pokalbį?</string>
     <string name="messages_delete_conversation_message">Ištrinti pokalbį su %1$s? Visos jo žinutės bus ištrintos. To negalima atšaukti.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Bus ištrinta %1$d žinutė kartu su joje esančia nuotrauka.</item>
+        <item quantity="few">Bus ištrintos %1$d žinutės kartu su jose esančiomis nuotraukomis.</item>
+        <item quantity="many">Bus ištrinta %1$d žinučių kartu su jose esančiomis nuotraukomis.</item>
+        <item quantity="other">Bus ištrintos visos žinutės (%1$d) kartu su jų nuotraukomis.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Ištrinti %1$d žinutę</item>
+        <item quantity="few">Ištrinti %1$d žinutes</item>
+        <item quantity="many">Ištrinti %1$d žinučių</item>
+        <item quantity="other">Ištrinti žinutes (%1$d)</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Jos visam laikui pašalinamos iš šio telefono. Jūsų paslaugų teikėjas ar kitas asmuo gali vis dar turėti kopijų.</string>
+    <string name="messages_delete_conversation_sim">Jos pašalinamos iš bendros šio telefono žinučių saugyklos, todėl kitos programėlės jas taip pat praras. Jūsų operatorius ar kitas asmuo gali vis dar turėti kopijų.</string>
+    <string name="messages_delete_not_default_title">Negalima ištrinti šių žinučių</string>
+    <string name="messages_delete_not_default_message">EvenSteven gali ištrinti pokalbį su %1$s tik tada, kai jis yra jūsų numatytoji žinučių programėlė. Niekas nebuvo ištrinta. Jį galite ištrinti savo žinučių programėlėje.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Nėra</string>

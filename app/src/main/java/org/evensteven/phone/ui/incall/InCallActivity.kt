@@ -569,6 +569,11 @@ class InCallActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        org.evensteven.phone.service.SipForegroundService.onAppVisible(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleActionIntent(intent)

@@ -322,7 +322,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -349,6 +349,18 @@
     <string name="messages_delete_single">Poista viesti</string>
     <string name="messages_delete_conversation_title">Poista keskustelu?</string>
     <string name="messages_delete_conversation_message">Poista keskustelu käyttäjän %1$s kanssa? Kaikki sen viestit poistetaan. Tätä ei voi kumota.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d viesti poistetaan, mukaan lukien siinä oleva kuva.</item>
+        <item quantity="other">Kaikki %1$d viestiä poistetaan kuvineen.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Poista %1$d viesti</item>
+        <item quantity="other">Poista %1$d viestiä</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Ne poistetaan tästä puhelimesta pysyvästi. Palveluntarjoajasi tai toinen osapuoli voi säilyttää kopioita.</string>
+    <string name="messages_delete_conversation_sim">Ne poistetaan tämän puhelimen yhteisestä viestitallennuksesta, joten myös muut sovellukset menettävät ne. Operaattorisi tai toinen osapuoli voi säilyttää kopioita.</string>
+    <string name="messages_delete_not_default_title">Näitä viestejä ei voi poistaa</string>
+    <string name="messages_delete_not_default_message">EvenSteven voi poistaa keskustelun käyttäjän %1$s kanssa vain, kun se on oletusviestisovelluksesi. Mitään ei poistettu. Voit poistaa sen viestisovelluksessasi.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Ei mitään</string>
