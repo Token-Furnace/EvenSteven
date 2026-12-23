@@ -1052,7 +1052,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:200",
       "dataSource": "AvailableLinesSnapshot.labelFor(fav.pinnedLineId) ?: fav.number",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/LineDescriptors.kt:39",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/LineDescriptors.kt:41",
       "enginePaths": {
         "baresip": "not engine-specific; pinned line may be a SIM or SIP line",
         "linphone": "not engine-specific; pinned line may be a SIM or SIP line",

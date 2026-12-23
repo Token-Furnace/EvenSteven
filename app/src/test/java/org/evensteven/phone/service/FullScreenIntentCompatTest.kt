@@ -251,7 +251,7 @@ class FullScreenIntentCompatTest {
         // full "val answerVideoIntent = if (call.incomingVideoOffer)" marker would
         // drop the condition text itself, making the assert below unsatisfiable.
         val answerVideoSection = source.substringAfter("val answerVideoIntent").substringBefore("if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)")
-        assertTrue("Video answer must be conditionally built on incomingVideoOffer", answerVideoSection.contains("if (call.incomingVideoOffer)"))
+        assertTrue("Video answer must be conditionally built on incomingVideoOffer", answerVideoSection.contains("if (InCallLogic.shouldShowAnswerWithVideo(call))"))
         assertTrue("Video answer must be a broadcast PendingIntent", answerVideoSection.contains("PendingIntent.getBroadcast("))
         // Verify it uses request code 4 (avoids collision with answer=1, decline=2)
         assertTrue("Video answer must use request code 4", answerVideoSection.contains("4,"))
@@ -278,7 +278,7 @@ class FullScreenIntentCompatTest {
         val source = mainSource("service/SipForegroundService.kt")
         val fallbackSection = source.substringAfter("val fallback = NotificationCompat.Builder").substringBefore("if (runCatching { nm.notify(CALL_NOTIFICATION_ID, fallback) })")
         assertTrue("Fallback notification must add video answer action when offer present",
-            fallbackSection.contains("call.incomingVideoOffer"))
+            fallbackSection.contains("answerVideoIntent?.let"))
         assertTrue("Fallback video action must use answer_with_video string",
             fallbackSection.contains("R.string.answer_with_video"))
     }

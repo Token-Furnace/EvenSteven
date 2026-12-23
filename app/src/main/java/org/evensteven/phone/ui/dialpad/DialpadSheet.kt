@@ -115,7 +115,7 @@ fun DialpadSheet(
     emergencyDetector: EmergencyNumberDetector,
     contacts: List<DeviceContact>,
     onSelectLine: (CallLineId) -> Unit,
-    dialpadCallFailureLabel: String? = null,
+    dialpadCallFailure: String? = null,
     onClearCallFailure: () -> Unit = {},
     onCall: (number: String, lineId: CallLineId?, displayName: String, withVideo: Boolean) -> Unit,
     onAskLine: (
@@ -164,7 +164,7 @@ fun DialpadSheet(
 
     // #750: a dial-time refusal is inline only; typing or picking a line clears it.
     LaunchedEffect(number) {
-        if (dialpadCallFailureLabel != null) onClearCallFailure()
+        if (dialpadCallFailure != null) onClearCallFailure()
     }
 
     // --- Pure derived state (DialpadDecision.kt / DialpadState.kt) ---
@@ -205,7 +205,9 @@ fun DialpadSheet(
     // #750 Part B: video-button eligibility from the same live snapshot.
     // HIDDEN removes the video buttons entirely; GREY disables them and
     // its reason wins over the generic line reason below (most specific).
-    val videoEligibility = dialpadVideoButtonEligibility(lines, callButtonMode, selectedLineId)
+    val videoEligibility = dialpadVideoButtonEligibility(
+        lines, callButtonMode, selectedLineId, listTapBehavior, sessionPickedLine
+    )
     val videoGreyText: String? = when {
         videoEligibility.state != VideoButtonState.GREY -> null
         videoEligibility.reason == VideoButtonReason.NOT_VIDEO_LINE ->
@@ -214,7 +216,9 @@ fun DialpadSheet(
             R.string.dialpad_line_offline,
             isolateLtr(
                 (if (callButtonMode == DialpadCallButtonMode.SIM_AND_SIP) {
-                    dualAvailability.sip.label
+                    // Name the line that would be dialled, not the first one.
+                    dualSipVideoLine(lines, selectedLineId, listTapBehavior, sessionPickedLine)
+                        ?.let { sipLineAvailability(it).label }.orEmpty()
                 } else {
                     selectedAvailability?.label.orEmpty()
                 }).ifBlank { reasonFallbackLabel }
@@ -223,10 +227,7 @@ fun DialpadSheet(
         else -> null
     }
     val reasonText = when {
-        dialpadCallFailureLabel != null -> stringResource(
-            R.string.dialpad_call_failed_offline,
-            isolateLtr(dialpadCallFailureLabel)
-        )
+        dialpadCallFailure != null -> dialpadCallFailure
         videoGreyText != null -> videoGreyText
         reasonAvailability == null -> null
         else -> {
@@ -248,7 +249,7 @@ fun DialpadSheet(
             stringResource(template, isolateLtr(rawLabel.ifBlank { reasonFallbackLabel }))
         }
     }
-    val failureGrey = dialpadCallFailureLabel != null
+    val failureGrey = dialpadCallFailure != null
     val selectedGrey = !isEmergencyForced &&
         (selectedAvailability?.enabled == false || failureGrey)
     val availabilityUsable = !selectedGrey

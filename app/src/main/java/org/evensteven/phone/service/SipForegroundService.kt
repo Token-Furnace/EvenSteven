@@ -44,6 +44,7 @@ import org.evensteven.phone.remote.RemoteControlStubHandler
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.ui.incall.InCallLogic
 import org.evensteven.phone.ui.MainActivity
 import org.evensteven.phone.ui.incall.InCallActivity
 
@@ -521,7 +522,9 @@ class SipForegroundService : Service() {
             // Video answer PendingIntent: only when there's an incoming video offer.
             // Uses request code 4 to avoid collision with answer (1) and decline (2).
             // Mirrors answer/decline pattern: per-call sipActionUri, extras for id/transport.
-            val answerVideoIntent = if (call.incomingVideoOffer) {
+            // #750 Part B: same predicate as the in-call button, so a switch-off
+            // account gets no "answer with video" action.
+            val answerVideoIntent = if (InCallLogic.shouldShowAnswerWithVideo(call)) {
                 PendingIntent.getBroadcast(
                     context,
                     4,
@@ -601,10 +604,8 @@ class SipForegroundService : Service() {
                 .addAction(0, context.getString(R.string.notif_answer), answerIntent)
                 .addAction(0, context.getString(R.string.notif_decline), declineIntent)
                 .apply {
-                    if (call.incomingVideoOffer) {
-                        answerVideoIntent?.let {
-                            addAction(0, context.getString(R.string.answer_with_video), it)
-                        }
+                    answerVideoIntent?.let {
+                        addAction(0, context.getString(R.string.answer_with_video), it)
                     }
                 }
                 .setOngoing(true)

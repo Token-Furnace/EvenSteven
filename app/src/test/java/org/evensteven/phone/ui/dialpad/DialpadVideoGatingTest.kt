@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.dialpad
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.DialpadCallButtonMode
+import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipLineDescriptor
@@ -76,6 +77,26 @@ class DialpadVideoGatingTest {
         val r = dialpadVideoButtonEligibility(l, DialpadCallButtonMode.SIM_AND_SIP, null)
         assertEquals(VideoButtonState.GREY, r.state)
         assertEquals(VideoButtonReason.NOT_VIDEO_LINE, r.reason)
+    }
+
+    @Test
+    fun dualModeJudgesTheLineReallyDialled() {
+        fun state(aVideo: Boolean, behavior: ListTapBehavior, picked: Boolean = false) =
+            dialpadVideoButtonEligibility(
+                lines(sips = listOf(sip(id = "a", video = aVideo), sip(id = "b", video = !aVideo))),
+                DialpadCallButtonMode.SIM_AND_SIP,
+                CallLineId.Sip("b"),
+                behavior,
+                picked,
+            ).state
+
+        // B is selected, so B decides, whatever the first line allows.
+        assertEquals(VideoButtonState.GREY, state(true, ListTapBehavior.SMART_REMEMBER))
+        assertEquals(VideoButtonState.VISIBLE, state(false, ListTapBehavior.SMART_REMEMBER))
+        assertEquals(VideoButtonState.GREY, state(true, ListTapBehavior.ALWAYS_ASK, picked = true))
+        // Asking: the picker offers the video line, so the button stays usable.
+        assertEquals(VideoButtonState.VISIBLE, state(true, ListTapBehavior.ALWAYS_ASK))
+        assertEquals(VideoButtonState.VISIBLE, state(false, ListTapBehavior.ALWAYS_ASK))
     }
 
     @Test

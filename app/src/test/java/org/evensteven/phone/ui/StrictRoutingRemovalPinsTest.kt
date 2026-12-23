@@ -110,7 +110,7 @@ class StrictRoutingRemovalPinsTest {
         assertTrue(sheet.contains("dialpadDualAvailability("))
         assertTrue(sheet.contains("DialpadReasonLine("))
         assertTrue(sheet.contains("dialpadReasonFor("))
-        assertTrue(sheet.contains("dialpadCallFailureLabel"))
+        assertTrue(sheet.contains("dialpadCallFailure"))
         // Grey binding at call sites: enabled must be gated by availability.
         assertTrue(
             "single call button must bind availability",
@@ -135,8 +135,12 @@ class StrictRoutingRemovalPinsTest {
     fun mainActivity_inlineFailureInsteadOfDialog() {
         val main = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt")
         assertFalse(main.contains("StrictRouteErrorDialog"))
-        assertTrue(main.contains("dialpadCallFailureLabel"))
+        assertTrue(main.contains("dialpadCallFailure"))
         assertTrue(main.contains("CallPlacementResult.Blocked"))
+        // Only an unregistered line "went offline"; every other refusal shows its own message.
+        val blocked = main.substringAfter("is CallPlacementResult.Blocked ->").substringBefore("MainPermissionDecisions")
+        assertTrue(blocked.contains("if (result.lineOffline)"))
+        assertTrue(blocked.contains("result.message"))
     }
 
     @Test

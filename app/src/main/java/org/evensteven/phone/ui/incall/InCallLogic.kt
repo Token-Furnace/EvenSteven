@@ -757,6 +757,13 @@ fun offersVideoTurnOff(call: UnifiedCallInfo): Boolean =
         call.videoEnabled && call.lineId is CallLineId.Sip
 
 /**
+ * Issue #750 Part B: the in-call Video tile follows the account's switch. It
+ * stays while local video is on, so video can always be turned off.
+ */
+fun shouldShowVideoTile(videoEnabled: Boolean, localVideoEnabled: Boolean): Boolean =
+    videoEnabled || localVideoEnabled
+
+/**
  * "Answer with video" button on the incoming screen: SIP, INCOMING phase and a
  * remote video offer. (The original evaluated this inside the INCOMING branch.)
  */
@@ -1203,6 +1210,18 @@ object InCallLogic {
     /** Delegates to the top-level [offersVideoTurnOff]. */
     fun offersVideoTurnOff(call: UnifiedCallInfo): Boolean =
         org.evensteven.phone.ui.incall.offersVideoTurnOff(call)
+
+    /** Delegates to the top-level [shouldShowVideoTile] (issue #750 Part B). */
+    fun shouldShowVideoTile(videoEnabled: Boolean, localVideoEnabled: Boolean): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowVideoTile(videoEnabled, localVideoEnabled)
+
+    /** Delegates to the top-level [shouldShowAnswerWithVideo] call overload. */
+    fun shouldShowAnswerWithVideo(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowAnswerWithVideo(call)
+
+    /** Delegates to the top-level [shouldShowIncomingVideoUpgradeBanner] call overload. */
+    fun shouldShowIncomingVideoUpgradeBanner(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowIncomingVideoUpgradeBanner(call)
 
     /** Delegates to the top-level [shouldShowVideoFailureBanner] (media item b). */
     fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
