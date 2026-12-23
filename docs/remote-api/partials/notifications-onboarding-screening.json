@@ -1040,7 +1040,7 @@
       "conditions": "Action is decided by decideScreeningRoleAction (unsupported first, held before availability). Request re-reads the role at tap time and the launcher callback only re-reads role state; it never requests call-log permissions or changes dialer defaults.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:242",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:281",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:173-290,223,242,243,266,281,282; app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt:12-66; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-105; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:396-403,532-548; app/src/main/res/values/strings.xml:394-397",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:173-290,223,242,243,266,281,282; app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt:12-66; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-105; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:396-403,532-548; app/src/main/res/values/strings.xml:396-399",
       "dataRefAlso": "supported (SDK >= 29), roleAvailable, roleHeld"
     },
     {
@@ -1075,7 +1075,7 @@
       },
       "conditions": "Proof flavor only; release action is UNAVAILABLE (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:568-580).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:347",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:292-354,347; app/src/main/java/org/evensteven/phone/sms/SmsRoleSupport.kt:10-31; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:406-411,550-564; app/src/main/res/values/strings.xml:398-401",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:292-354,347; app/src/main/java/org/evensteven/phone/sms/SmsRoleSupport.kt:10-31; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:406-411,550-564; app/src/main/res/values/strings.xml:400-403",
       "dataRefAlso": "SmsRoleAction (UNAVAILABLE/REQUEST_SMS/OPEN_DEFAULT_APPS_SETTINGS/ALREADY_HELD)"
     },
     {
@@ -1103,7 +1103,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:146",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:134-148; app/src/main/res/values/strings.xml:402"
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:134-148; app/src/main/res/values/strings.xml:404"
     },
     {
       "id": "screening_enable_switch",
@@ -1136,7 +1136,7 @@
       },
       "conditions": "Writes go through LinesAndSettingsSheet.onSetScreeningEnabled which copies onto the persisted config (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:125-127).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:150",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:150-155; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:421-434,1226-1230; app/src/main/res/values/strings.xml:403-404",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:150-155; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:421-434,1226-1230; app/src/main/res/values/strings.xml:405-406",
       "dataRefAlso": "screeningEnabled"
     },
     {
@@ -1166,7 +1166,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:157",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:157-173; app/src/main/res/values/strings.xml:414"
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:157-173; app/src/main/res/values/strings.xml:416"
     },
     {
       "id": "screening_contacts_only_switch",
@@ -1198,7 +1198,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:177",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:175-182; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:125-127; app/src/main/res/values/strings.xml:405-406",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:175-182; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:125-127; app/src/main/res/values/strings.xml:407-408",
       "dataRefAlso": "screeningRejectUnknown"
     },
     {
@@ -1231,7 +1231,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:183",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:183-188; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:125-127; app/src/main/res/values/strings.xml:407-408",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:183-188; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:125-127; app/src/main/res/values/strings.xml:409-410",
       "dataRefAlso": "screeningRejectWithheld"
     },
     {
@@ -1265,7 +1265,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:191",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:122-132,141-148; app/src/main/res/values/strings.xml:409",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:122-132,141-148; app/src/main/res/values/strings.xml:411",
       "dataRefAlso": "numberText"
     },
     {
@@ -1299,7 +1299,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:216",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:127-132,150-159; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:125-127; app/src/main/res/values/strings.xml:410",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:127-132,150-159; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:125-127; app/src/main/res/values/strings.xml:412",
       "dataRefAlso": "explicitDeny, explicitAllow"
     },
     {
@@ -1333,7 +1333,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:223",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:127-132,160-167; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:125-127; app/src/main/res/values/strings.xml:411",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:127-132,160-167; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:125-127; app/src/main/res/values/strings.xml:413",
       "dataRefAlso": "explicitDeny, explicitAllow"
     },
     {
@@ -1430,9 +1430,9 @@
         "respondToCall once per call key (duplicate guard)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:32",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:33",
       "dataSource": "Telecom Call.Details + ScreeningCoordinator + SettingsSnapshot.screening*",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:32",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:33",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
@@ -1440,8 +1440,8 @@
         "parityNote": "not_applicable"
       },
       "conditions": "User-visible effect is only the OS call behavior (ring/silence/no notification); the service itself shows no UI.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:32",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:32-204; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCallResponse.kt:1-103; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCoordinator.kt:56-104; app/src/main/AndroidManifest.xml:168-179",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:33",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:33-226; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCallResponse.kt:1-103; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCoordinator.kt:56-104; app/src/main/AndroidManifest.xml:168-179",
       "dataRefAlso": "callDirection, handlePresentation, contactDisplayName, READ_CONTACTS grant, role snapshot, screening rules"
     },
     {
@@ -1602,7 +1602,7 @@
       },
       "conditions": "visible when parent (PrivacyNoticeDialog) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:537",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:530-539; app/src/main/res/values/strings.xml:356",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:530-539; app/src/main/res/values/strings.xml:358",
       "dataRefAlso": "PRIVACY_POLICY_URL"
     },
     {
@@ -1784,7 +1784,7 @@
       },
       "conditions": "never visible at this base; would label a withheld-number caller only if a future consumer renders screeningCallerPresentationLabelRes",
       "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:99",
-      "stringRef": "app/src/main/res/values/strings.xml:379"
+      "stringRef": "app/src/main/res/values/strings.xml:381"
     },
     {
       "id": "sms_screening_section_header",

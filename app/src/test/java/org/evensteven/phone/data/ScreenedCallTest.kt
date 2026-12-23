@@ -4,7 +4,9 @@ import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ScreenedCallTest {
     private fun row(at: Long, direction: CallDirection = CallDirection.BLOCKED) = UnifiedCallRecord(
@@ -33,5 +35,15 @@ class ScreenedCallTest {
             listOf(row(11_000, CallDirection.MISSED), row(10_000, CallDirection.MISSED)), screened
         )
         assertEquals(listOf(null, "WITHHELD"), rows.map { it.blockReason })
+    }
+
+    @Test fun `block reasons are touched only by the encrypted store code`() {
+        val users = File("src/main/java").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.readText().contains("screened_calls") }
+            .map { it.name }.toSet()
+        assertTrue("UnifiedCallLogRepository.kt" in users)
+        // The #1034 import copies rows from the old file into the same encrypted store.
+        val allowed = setOf("CallHistorySchema.kt", "UnifiedCallLogRepository.kt", "LegacyCallHistoryImport.kt")
+        assertEquals(emptySet<String>(), users - allowed)
     }
 }

@@ -321,6 +321,8 @@
     <string name="messages_copy">Kopeeri sõnum</string>
     <string name="messages_copied">Kopeeritud</string>
     <string name="messages_delete_single">Kustuta sõnum</string>
+    <string name="messages_delete_conversation_title">Kustuta vestlus?</string>
+    <string name="messages_delete_conversation_message">Kustuta vestlus kasutajaga %1$s? Kõik selle sõnumid kustutatakse. Seda ei saa tagasi võtta.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Puudub</string>

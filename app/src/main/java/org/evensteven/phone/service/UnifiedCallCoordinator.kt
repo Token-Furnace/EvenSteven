@@ -3389,7 +3389,11 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP rejected: account not usable")
             return
         }
-        val step = sipIncomingStep(screenSipCall(number, name, accountId), quietSip != null)
+        // Fail open: a screening error must never cost the user the call.
+        val screened = runCatching { screenSipCall(number, name, accountId) }
+            .onFailure { onSipLog("Screening failed, call rings: ${it.javaClass.simpleName}") }
+            .getOrDefault(ScreeningDecision.AllowRing)
+        val step = sipIncomingStep(screened, quietSip != null)
         if (step is SipIncomingStep.LeaveUnanswered) {
             // The engine has already answered 180 Ringing and ends the call itself when
             // nobody answers, so the caller hears ringing and voicemail works.

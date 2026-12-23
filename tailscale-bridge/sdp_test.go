@@ -193,6 +193,21 @@ func TestSdpTurnStripCandidatesAndForceRtcpAddress(t *testing.T) {
 	}
 }
 
+func TestSynthesizeLocalSip503NamesRelayFault(t *testing.T) {
+	req := "INVITE sip:600@pbx.example SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1;branch=z9hG4bK1\r\nCall-ID: c1\r\nCSeq: 1 INVITE\r\n\r\n"
+	for reason, phrase := range map[string]string{
+		"turn-allocate-failed":        "Audio relay unavailable or refused",
+		"tls-cert-date-expired":       "Audio relay certificate has expired",
+		"tls-cert-date-not-yet-valid": "Audio relay certificate is not valid yet",
+		"other":                       "Service Unavailable",
+	} {
+		resp := string(synthesizeLocalSip503(req, reason))
+		if !strings.HasPrefix(resp, "SIP/2.0 503 "+phrase+"\r\n") || !strings.Contains(resp, `text="`+reason+`"`) {
+			t.Errorf("%s: %q", reason, resp)
+		}
+	}
+}
+
 func TestSynthesizeSip503AndDialogEndMeta(t *testing.T) {
 	req := strings.Join([]string{
 		"INVITE sip:200@pbx.example SIP/2.0",

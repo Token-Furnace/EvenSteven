@@ -9,6 +9,7 @@ import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.data.ringAccountKey
+import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.screening.blockReason
 import org.evensteven.phone.screening.CallMatch
 import org.evensteven.phone.screening.CallerIdentity
@@ -50,6 +51,15 @@ class ScreeningCallScreeningService : CallScreeningService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             callDetails.callDirection == Call.Details.DIRECTION_OUTGOING
         ) {
+            // With another app as dialer, this is the only place an emergency
+            // call could be seen, so that the callback window opens. Not proven:
+            // nothing shows that Android calls a screening service for
+            // emergency numbers at all, so nothing may rely on it.
+            noteOutgoingEmergency(
+                number = { callDetails.handle?.schemeSpecificPart },
+                isEmergency = { AndroidEmergencyDetector(this).isEmergencyNumber(it) },
+                note = { EvenStevenApp.instance.settingsRepository.noteEmergencyCall() },
+            )
             return
         }
         // Map the platform direction instead of assuming INCOMING: only a
@@ -97,6 +107,18 @@ class ScreeningCallScreeningService : CallScreeningService() {
                 }
             },
         )
+    }
+}
+
+/** Opens the after-emergency window for an outgoing emergency call. Never throws. */
+internal fun noteOutgoingEmergency(
+    number: () -> String?,
+    isEmergency: (String) -> Boolean,
+    note: () -> Unit,
+) {
+    runCatching {
+        val dialled = number()
+        if (!dialled.isNullOrBlank() && isEmergency(dialled)) note()
     }
 }
 

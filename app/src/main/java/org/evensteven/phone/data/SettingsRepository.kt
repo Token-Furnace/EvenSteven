@@ -628,6 +628,8 @@ class SettingsRepository(context: Context) {
             KEY_RINGBACK_PATH,
             KEY_RINGBACK_NAME,
             KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING,
+            // A restore must not close the after-emergency window, nor a backup carry it.
+            KEY_LAST_EMERGENCY_CALL_MS,
         )
 
         private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "$KEY_PUSH_UP_TOKEN:$pkg"
