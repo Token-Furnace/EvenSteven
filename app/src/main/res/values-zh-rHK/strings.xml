@@ -59,6 +59,7 @@
     <string name="select_line">選擇線路</string>
     <string name="choose_line_title">選擇撥出線路</string>
     <string name="choose_line_for_number">透過以下線路致電 %1$s：</string>
+    <string name="choose_line">選擇線路</string>
     <string name="no_lines_available">沒有可用的 SIM 卡或 SIP 帳戶</string>
     <string name="section_sim_cards">SIM 卡</string>
     <string name="section_sip_accounts">SIP 帳戶</string>
@@ -71,6 +72,7 @@
     <string name="route_err_empty_number">請輸入電話號碼或 SIP 地址。</string>
     <string name="route_err_no_line">未選擇通話線路。請先選擇 SIM 卡或 SIP 帳戶。</string>
     <string name="route_err_sim_unavailable">所選 SIM「%1$s」不可用或已移除。已取消通話，不會切換線路。</string>
+    <string name="messages_sim_unavailable">SIM「%1$s」不可用或已移除。您的文字未發送，且不會回退到另一張 SIM 或 SIP。</string>
     <string name="route_err_sim_permission">缺少 SIM 通話所需的 CALL_PHONE 權限。</string>
     <string name="route_err_bluetooth_permission">藍牙音訊路線被拒絕：缺少 BLUETOOTH_CONNECT 權限。</string>
     <string name="route_err_bluetooth_not_connected">藍牙音訊路由未套用（%1$s）。通話將繼續進行，不使用藍牙。</string>

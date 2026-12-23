@@ -59,6 +59,7 @@
     <string name="select_line">Valitse linja</string>
     <string name="choose_line_title">Valitse soitettava linja</string>
     <string name="choose_line_for_number">Soita %1$s linjalla:</string>
+    <string name="choose_line">Valitse linja</string>
     <string name="no_lines_available">Ei käytettävissä olevia SIM-kortteja tai SIP-tilejä</string>
     <string name="section_sim_cards">SIM-kortit</string>
     <string name="section_sip_accounts">SIP-tilit</string>
@@ -71,6 +72,7 @@
     <string name="route_err_empty_number">Syötä puhelinnumero tai SIP-osoite.</string>
     <string name="route_err_no_line">Linjaa ei ole valittu. Valitse ensin SIM tai SIP.</string>
     <string name="route_err_sim_unavailable">Valittu SIM ”%1$s” ei ole käytettävissä. Puhelu peruttiin vaihtamatta linjaa.</string>
+    <string name="messages_sim_unavailable">SIM ”%1$s” ei ole käytettävissä tai se on poistettu. Viestiäsi ei lähetetty, eikä siihen siirrytä toiseen SIM-korttiin eikä SIP:ään.</string>
     <string name="route_err_sim_permission">SIM-puheluilta puuttuu CALL_PHONE-oikeus.</string>
     <string name="route_err_bluetooth_permission">Bluetooth-äänireitti evätty: BLUETOOTH_CONNECT-oikeus puuttuu.</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth-äärireittiä ei käytetty (%1$s). Puhelu jatkuu ilman Bluetoothia.</string>

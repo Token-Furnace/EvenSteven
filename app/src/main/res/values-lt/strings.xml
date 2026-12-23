@@ -59,6 +59,7 @@
     <string name="select_line">Pasirinkite liniją</string>
     <string name="choose_line_title">Pasirinkite skambučio liniją</string>
     <string name="choose_line_for_number">Skambinti %1$s per:</string>
+    <string name="choose_line">Pasirinkite liniją</string>
     <string name="no_lines_available">Nėra pasiekiamų SIM kortelių ar SIP paskyrų</string>
     <string name="section_sim_cards">SIM kortelės</string>
     <string name="section_sip_accounts">SIP paskyros</string>
@@ -71,6 +72,7 @@
     <string name="route_err_empty_number">Įveskite telefono numerį arba SIP adresą.</string>
     <string name="route_err_no_line">Nepasirinkta jokia linija. Pirmiausia pasirinkite SIM arba SIP.</string>
     <string name="route_err_sim_unavailable">Pasirinkta SIM „%1$s“ nepasiekiama. Skambutis atšauktas be linijos keitimo.</string>
+    <string name="messages_sim_unavailable">SIM „%1$s“ nepasiekiama arba pašalinta. Jūsų tekstas nebuvo išsiųstas ir NEbus peradresuotas į kitą SIM arba SIP.</string>
     <string name="route_err_sim_permission">Trūksta CALL_PHONE leidimo SIM skambučiams.</string>
     <string name="route_err_bluetooth_permission">Bluetooth garso maršrutas atmestas: trūksta BLUETOOTH_CONNECT leidimo.</string>
     <string name="route_err_bluetooth_not_connected">„Bluetooth“ garso maršrutas nebuvo pritaikytas (%1$s). Skambutis tęsiamas be „Bluetooth“.</string>

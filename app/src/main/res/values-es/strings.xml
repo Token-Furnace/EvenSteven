@@ -59,6 +59,7 @@
     <string name="select_line">Elegir línea</string>
     <string name="choose_line_title">Elegir línea para llamar</string>
     <string name="choose_line_for_number">Llamar a %1$s mediante:</string>
+    <string name="choose_line">Elegir línea</string>
     <string name="no_lines_available">No hay tarjetas SIM ni cuentas SIP disponibles</string>
     <string name="section_sim_cards">Tarjetas SIM</string>
     <string name="section_sip_accounts">Cuentas SIP</string>
@@ -71,6 +72,7 @@
     <string name="route_err_empty_number">Introduce un número o dirección SIP.</string>
     <string name="route_err_no_line">No hay línea seleccionada. Elige una SIM o cuenta SIP primero.</string>
     <string name="route_err_sim_unavailable">La SIM «%1$s» no está disponible. Llamada cancelada sin cambiar de línea.</string>
+    <string name="messages_sim_unavailable">La SIM «%1$s» no está disponible o se ha quitado. Su texto no se envió y NO se cambiará a otra SIM ni SIP.</string>
     <string name="route_err_sim_permission">Falta el permiso CALL_PHONE para llamadas SIM.</string>
     <string name="route_err_bluetooth_permission">Ruta de audio Bluetooth rechazada: falta el permiso BLUETOOTH_CONNECT.</string>
     <string name="route_err_bluetooth_not_connected">La ruta de audio Bluetooth no se aplicó (%1$s). La llamada continúa sin Bluetooth.</string>
