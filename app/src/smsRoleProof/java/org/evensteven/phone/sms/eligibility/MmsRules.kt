@@ -103,6 +103,14 @@ internal object MmsRules {
     }
 
     /**
+     * The user deleted the message while it was downloading (issue #1014): its
+     * waiting row is gone and no complete copy replaced it. It must not come
+     * back. [stored] is null when the store did not answer; then the message
+     * is kept.
+     */
+    fun deletedMeanwhile(waitingRowGone: Boolean, stored: List<Stored>?): Boolean = waitingRowGone && stored?.isEmpty() == true
+
+    /**
      * Does a repeated download still owe the user an alert? The complete row
      * takes over the transaction id of its waiting row, and both exist only
      * when the process died between the store and the alert. A waiting row with

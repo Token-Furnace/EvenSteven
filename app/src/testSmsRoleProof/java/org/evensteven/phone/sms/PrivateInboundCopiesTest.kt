@@ -66,7 +66,7 @@ class PrivateInboundCopiesTest {
         assertEquals(3, sql.query("SELECT id FROM inbound_sms WHERE provider_id IS NULL").size)
         sql.execute("INSERT INTO sms_alert (message_id, shown_at) SELECT id, 1 FROM inbound_sms WHERE received_at < ?", listOf(1000L))
 
-        assertTrue(copies.remove(null, setOf(41L), emptySet()))
+        assertTrue(copies.remove(null, setOf(41L), emptyMap()))
 
         assertEquals(listOf("same", "other"), bodies())
         assertEquals(1, sql.query("SELECT id FROM inbound_sms WHERE received_at = 200").size)
@@ -79,8 +79,11 @@ class PrivateInboundCopiesTest {
         assertEquals(DeliveryStatus.HELD_UNCERTAIN, receive("w1", "+15550100", "first", 100))
         assertEquals(DeliveryStatus.HELD_UNCERTAIN, receive("w2", "+15550100", "second", 200))
 
-        assertTrue(copies.remove(null, setOf(41L), setOf(InboxText(1, "+15550100", "first", 100))))
+        assertTrue(copies.remove(null, setOf(41L), mapOf(41L to InboxText(1, "+15550100", "first", 100))))
 
+        assertEquals(listOf("second"), bodies())
+        // Android delivers the same message again: it must not come back.
+        assertEquals(DeliveryStatus.DUPLICATE, receive("w1", "+15550100", "first", 100))
         assertEquals(listOf("second"), bodies())
     }
 
@@ -91,7 +94,7 @@ class PrivateInboundCopiesTest {
         receive("w3", "+15550100", "other sim", 300, sub = 2)
         receive("w4", "+15550101", "other sender", 400)
 
-        assertTrue(copies.remove(CarrierSmsHistoryMapper.carrierThreadKey(1, "+15550100"), emptySet(), emptySet()))
+        assertTrue(copies.remove(CarrierSmsHistoryMapper.carrierThreadKey(1, "+15550100"), emptySet(), emptyMap()))
 
         assertEquals(listOf("other sim", "other sender"), bodies())
     }
@@ -100,6 +103,6 @@ class PrivateInboundCopiesTest {
     fun aCopyThatSurvivesTheDeleteIsReported() {
         receive("w1", "+15550100", "a", 100)
         sql.execute("CREATE TRIGGER keep BEFORE DELETE ON inbound_sms BEGIN SELECT RAISE(IGNORE); END")
-        assertFalse(copies.remove(null, setOf(41L), emptySet()))
+        assertFalse(copies.remove(null, setOf(41L), emptyMap()))
     }
 }

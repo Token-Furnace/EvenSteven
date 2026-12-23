@@ -47,16 +47,16 @@ internal class AndroidCarrierTextStore(private val context: Context) : CarrierTe
         .getOrDefault(false)
         .also { if (!it) smsRoleLogger("SMS_DELETE category=copy_left") }
 
-    private fun inboxTexts(ids: Set<Long>): Set<InboxText> = buildSet {
+    private fun inboxTexts(ids: Set<Long>): Map<Long, InboxText> = buildMap {
         ids.chunked(CHUNK).forEach { chunk ->
             val cursor = context.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
-                arrayOf(Telephony.Sms.SUBSCRIPTION_ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+                arrayOf(Telephony.Sms._ID, Telephony.Sms.SUBSCRIPTION_ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
                 "_id IN (${chunk.joinToString(",")})", null, null,
             ) ?: error("inbox unreadable")
             cursor.use {
                 while (it.moveToNext()) {
-                    add(InboxText(it.getInt(0), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3)))
+                    put(it.getLong(0), InboxText(it.getInt(1), it.getString(2).orEmpty(), it.getString(3).orEmpty(), it.getLong(4)))
                 }
             }
         }

@@ -258,7 +258,7 @@ internal fun deletePrivateInboundCopies(
     context: Context,
     threadKey: String?,
     smsIds: Set<Long>,
-    texts: Set<org.evensteven.phone.sms.InboxText>,
+    texts: Map<Long, org.evensteven.phone.sms.InboxText>,
 ): Boolean = AndroidSmsProofDatabase(context).use { helper ->
     val sql = SmsProofSqlDatabase(helper.writableDatabase)
     // Both create their tables on a phone that never received a text.

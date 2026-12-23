@@ -329,22 +329,24 @@ internal object MmsLive {
                 // A download can finish twice (retried after a process death while
                 // the platform was still busy with the first one). The second
                 // copy is not stored; see MmsRules.isRepeat for what makes it one.
-                var waiting: String? = null; var repeated = false; var owed = true
+                var waiting: String? = null; var repeated = false; var owed = true; var deleted = false
                 val stored = synchronized(rowLock) {
-                    waiting = c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("tr_id"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0).orEmpty() else null }
+                    var rowGone = false // stays false when the store does not answer: then nothing is dropped
+                    waiting = c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("tr_id"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0).orEmpty() else { rowGone = true; null } }
                     // Per SIM: a message to both our numbers has one Message-ID and must show on both.
                     val have = c.contentResolver.query(MMS, arrayOf("tr_id", "m_id"), "m_type=132 AND sub_id=$sub AND ((ct_l=? AND ct_l<>'') OR (m_id=? AND m_id<>'' AND ct_l NOT LIKE '${MmsRules.INCOMPLETE}%'))", arrayOf(loc, r.messageId.orEmpty()), null)
-                        ?.use { q -> buildList { while (q.moveToNext()) add(MmsRules.Stored(q.getString(0).orEmpty(), q.getString(1)?.takeIf(String::isNotBlank))) } }.orEmpty()
-                    repeated = MmsRules.isRepeat(have, waiting, r.messageId)
-                    owed = !repeated || MmsRules.alertStillOwed(have, waiting)
+                        ?.use { q -> buildList { while (q.moveToNext()) add(MmsRules.Stored(q.getString(0).orEmpty(), q.getString(1)?.takeIf(String::isNotBlank))) } }
+                    deleted = MmsRules.deletedMeanwhile(rowGone, have)
+                    repeated = MmsRules.isRepeat(have.orEmpty(), waiting, r.messageId)
+                    owed = !deleted && (!repeated || MmsRules.alertStillOwed(have.orEmpty(), waiting))
                     // What a killed process left half written is replaced now.
                     if (loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
-                    val made = if (repeated) 0L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, (waiting ?: r.transactionId).orEmpty(), loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people, r.messageId)
+                    val made = if (repeated || deleted) 0L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, (waiting ?: r.transactionId).orEmpty(), loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people, r.messageId)
                     if (made >= 0) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
                     made
                 }
                 val tid = waiting ?: r.transactionId
-                log("FETCH category=${if (repeated) "repeated" else "received"} parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
+                log("FETCH category=${if (deleted) "deleted" else if (repeated) "repeated" else "received"} parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
                 // Only ack + alert once stored: a retrieved ack tells the MMSC the
                 // content location is consumed, so acking a failed store loses the message.
                 if (stored < 0) { log("FETCH category=store_failed"); notifyDownloadFailed(c, row, sub); return }

@@ -153,4 +153,12 @@ class MmsRulesTest {
         assertTrue("never enlarged", tried.all { it.first <= 400 })
         assertNull(fit(10, 1600))
     }
+
+    @Test
+    fun aMessageDeletedWhileItDownloadsStaysDeletedButAnUnreadableStoreDropsNothing() {
+        assertTrue(MmsRules.deletedMeanwhile(waitingRowGone = true, stored = emptyList()))
+        assertFalse(MmsRules.deletedMeanwhile(waitingRowGone = false, stored = emptyList()))
+        assertFalse(MmsRules.deletedMeanwhile(waitingRowGone = true, stored = null))
+        assertFalse(MmsRules.deletedMeanwhile(waitingRowGone = true, stored = listOf(MmsRules.Stored("t", "m"))))
+    }
 }
