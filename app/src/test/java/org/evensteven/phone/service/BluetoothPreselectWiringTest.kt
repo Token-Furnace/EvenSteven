@@ -292,6 +292,19 @@ class BluetoothPreselectWiringTest {
             "pre-31 hold-wanted must read headset-profile connected devices",
             engine.contains("proxy.connectedDevices.isNotEmpty()")
         )
+        val holdAvailableFn = body(
+            engine,
+            "private fun scoDeviceAvailableForHold(): Boolean =",
+            "\n    /**\n     * #831 defect 3: the cached BluetoothHeadset profile proxy,"
+        )
+        assertTrue(
+            "the hold helper must branch on API level (listing only on 31+)",
+            holdAvailableFn.contains("Build.VERSION.SDK_INT >= Build.VERSION_CODES.S")
+        )
+        assertTrue(
+            "the pre-31 branch must use the profile-connected signal",
+            holdAvailableFn.contains("bluetoothHeadsetProfileConnected()")
+        )
         val makeCallFn = body(
             engine,
             "override fun makeCall(",
