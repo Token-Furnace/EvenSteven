@@ -1081,7 +1081,7 @@
         "back dismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:99",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:107",
       "dataSource": "UnifiedCallRecord selected row",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:15",
       "enginePaths": {
@@ -1090,7 +1090,7 @@
         "parity": "identical"
       },
       "conditions": "one press on a Recents row opens it (#846)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:99"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:107"
     },
     {
       "id": "recents_call_card_contact_action",
@@ -1113,7 +1113,7 @@
         "no handler -> Toast contact_handoff_no_app"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:183",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:200",
       "dataSource": "ContactActionMapping.editAction",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:33",
       "enginePaths": {
@@ -1122,7 +1122,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_contact_action",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:183"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:200"
     },
     {
       "id": "recents_call_card_call_back",
@@ -1142,7 +1142,7 @@
         "tap -> dismiss sheet, coordinator list-tap policy (choose line / LinePickerDialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:213",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:230",
       "dataSource": "TapSource.Recent(number, displayName, lastLineId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:82",
       "enginePaths": {
@@ -1151,7 +1151,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_call_back",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:213"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:230"
     },
     {
       "id": "recents_call_card_message",
@@ -1169,7 +1169,7 @@
         "tap -> dismiss sheet, ACTION_SENDTO smsto number"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:222",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:239",
       "dataSource": "ContactActionMapping.smsAction",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:49",
       "enginePaths": {
@@ -1178,7 +1178,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_message",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:222"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:239"
     },
     {
       "id": "recents_call_card_copy",
@@ -1196,7 +1196,7 @@
         "tap -> clipboard write + contact_number_copied toast"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:240",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:257",
       "dataSource": "ContactActionMapping.copyAction",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
       "enginePaths": {
@@ -1205,7 +1205,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_copy",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:240"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:257"
     },
     {
       "id": "recents_call_card_star",
@@ -1223,7 +1223,7 @@
         "tap -> addFavorite FavoriteContact + add_to_favorites toast"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:257",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:274",
       "dataSource": "FavoriteContact(name, number, pinnedLineKey)",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:60",
       "enginePaths": {
@@ -1232,7 +1232,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_star",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:257"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:274"
     },
     {
       "id": "recents_call_card_block",
@@ -1251,7 +1251,7 @@
         "SIP-shaped '@' numbers ignored"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:282",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:299",
       "dataSource": "ScreeningConfig.explicitDeny",
       "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:40",
       "enginePaths": {
@@ -1260,7 +1260,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_block",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:282"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:299"
     },
     {
       "id": "recents_call_card_delete",
@@ -1279,7 +1279,7 @@
         "no confirmation dialog (selection-delete precedent)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:291",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:321",
       "dataSource": "UnifiedCallLogRepository.deleteCallRecord",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:254",
       "enginePaths": {
@@ -1288,7 +1288,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_delete",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:321"
     },
     {
       "id": "recents_call_card_action_circle",
@@ -1308,16 +1308,16 @@
         "tap per instance"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:344",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:430",
       "dataSource": "CardActionCircle composable",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:344",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:430",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "shared circle host; each instance tagged recents_call_card_call_back|message|copy|star",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:344"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:430"
     },
     {
       "id": "recents_call_card_details",
@@ -1343,7 +1343,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:144",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:161",
       "dataSource": "UnifiedCallRecord fields",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:15",
       "enginePaths": {
@@ -1352,7 +1352,127 @@
         "parity": "identical"
       },
       "conditions": "date+exact time dd MMM yyyy, HH:mm",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:144"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:161"
+    },
+    {
+      "id": "recents_call_card_report_scamcallcheck",
+      "parent": "recents_call_card",
+      "kind": "button",
+      "role": "report_scamcallcheck",
+      "label": {
+        "text": "Report to ScamCallCheck",
+        "stringResource": "recents_call_card_report_scamcallcheck",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "Report to ScamCallCheck"
+      },
+      "states": [
+        "hidden for ineligible records: outgoing, anonymous/withheld, ambiguous, non-dialable (SIP URIs never collapse to digits), emergency",
+        "visible without any prior lookup result (no background lookup required)"
+      ],
+      "actions": [
+        "tap -> opens affordance dialog (recents_call_card_report_dialog); browser opens only after confirm",
+        "URL from trusted fixed template https://scamcallcheck.com/number/{canonical international digits}#report only, never response links.contribute",
+        "separate flow from local block action, own testTag"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:398",
+      "dataSource": "UnifiedCallRecord direction/remoteNumber/transportType + shared classification facade ScamCallCheckNumbers (engine slice)",
+      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/CallerCountry.kt:252",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "testTag recents_call_card_report_scamcallcheck",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:400"
+    },
+    {
+      "id": "recents_call_card_report_dialog",
+      "parent": "recents_call_card_report_scamcallcheck",
+      "kind": "dialog",
+      "role": "affordance_before_open",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "titleResource": "R.string.recents_call_card_report_scamcallcheck",
+        "affordanceResource": "R.string.report_scamcallcheck_affordance",
+        "handoffResource": "R.string.report_scamcallcheck_unavailable",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "destination scamcallcheck.com + digits-in-URL affordance, %1$s digits"
+      },
+      "states": [
+        "shown before any browser opens; cancel leaves the app",
+        "confirm opens the browser via ACTION_VIEW intent only, no embedded WebView"
+      ],
+      "actions": [
+        "confirm -> Intent(ACTION_VIEW) startActivity FLAG_ACTIVITY_NEW_TASK; failure toast report_scamcallcheck_unavailable",
+        "cancel -> dialog dismissed, nothing opened, nothing submitted"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:429",
+      "dataSource": "ScamCallCheck.reportUrl trusted fixed template",
+      "dataRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheck.kt:26",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "testTag recents_call_card_report_open|recents_call_card_report_cancel",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:429"
+    },
+    {
+      "id": "recents_call_card_report_open",
+      "parent": "recents_call_card_report_dialog",
+      "kind": "button",
+      "role": "confirm_open_browser",
+      "label": {
+        "text": "Open report page",
+        "stringResource": "report_scamcallcheck_open",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "Open report page"
+      },
+      "states": [],
+      "actions": [
+        "tap -> ACTION_VIEW browser intent for the trusted template URL; hosted form opens, app never submits"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:360",
+      "dataSource": "ScamCallCheck.reportUrl trusted fixed template",
+      "dataRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheck.kt:26",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "testTag recents_call_card_report_open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:360"
+    },
+    {
+      "id": "recents_call_card_report_cancel",
+      "parent": "recents_call_card_report_dialog",
+      "kind": "button",
+      "role": "dismiss_without_open",
+      "label": {
+        "text": "Cancel",
+        "stringResource": "cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "Cancel"
+      },
+      "states": [],
+      "actions": [
+        "tap -> dialog dismissed; no browser, nothing submitted"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:368",
+      "dataSource": "local dialog state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:155",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "testTag recents_call_card_report_cancel",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:368"
     }
   ]
 }

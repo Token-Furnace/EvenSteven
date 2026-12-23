@@ -144,6 +144,8 @@ fun LinesAndSettingsSheet(
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onSetScreeningCountries: (CountryChoice) -> Unit,
     onSetScreeningAction: (line: String, rule: CallRule, action: CallAction?) -> Unit,
+    onSetConsentLookupAll: (CallAction) -> Unit,
+    onSetConsentLookupLine: (line: String, action: CallAction?) -> Unit,
     onSetSmsScreeningEnabled: (Boolean) -> Unit,
     onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
     onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
@@ -550,6 +552,16 @@ fun LinesAndSettingsSheet(
                     onRequestScreeningRole = onRequestScreeningRole
                 )
                 SpamListsSettings(canAdd = settings.screeningEnabled)
+            }
+
+            item(key = "consent_lookup", contentType = "settings_block") {
+                ConsentLookupSurface(
+                    actions = settings.screeningActions,
+                    masterScreeningEnabled = settings.screeningEnabled,
+                    lines = consentLookupLines(simInventory, sipAccounts),
+                    onAllLinesChoice = onSetConsentLookupAll,
+                    onLineChoice = onSetConsentLookupLine
+                )
             }
 
             item(key = "sms_screening", contentType = "settings_block") {

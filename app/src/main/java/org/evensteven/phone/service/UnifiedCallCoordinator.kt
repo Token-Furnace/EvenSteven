@@ -109,6 +109,9 @@ import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.screening.scamcallcheck.LineLookupConsent
+import org.evensteven.phone.scamcallcheck.ScamCallCheckLineConsent
+import org.evensteven.phone.scamcallcheck.ScamCallCheckLookups
 import org.evensteven.phone.spamlist.spamListHits
 import org.evensteven.phone.spamlist.spamWarning
 import org.evensteven.phone.telecom.homeCountry
@@ -3634,6 +3637,53 @@ class UnifiedCallCoordinator(
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
         onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
+        // ES-PEI23 RING-FOLD: fire-and-forget ScamCallCheck lookup for this
+        // ringing callId. It starts only AFTER the active leg is published and
+        // FGS/glyph are ordered, so publish/FGS/glyph never wait on budget or
+        // identity (zero pre-ring wait even with a slow contact lookup). Consent
+        // gate FIRST: lookup OFF/unknown/unreadable builds no LookupBudget and
+        // resolves no identityOf (zero wait, fail-closed inside start); when
+        // consented the caller identity is captured at start via the shared
+        // async-executor budget, and the gate is rechecked immediately before
+        // the GET (fetch-time consent/generation/ringing/deadline pins intact).
+        val sccLineKey = if (accountId.isNotBlank()) RingAccountKeys.sip(accountId) else null
+        val sccConsented = ScamCallCheckLineConsent.forLine(
+            sccLineKey, settingsRepository.current.screeningConfig
+        ) == LineLookupConsent.ENABLED
+        runCatching {
+            val sccCaller = if (sccConsented) {
+                val lookups = LookupBudget()
+                val sipCall = SipCaller.incomingCall(
+                    address = number,
+                    displayName = name,
+                    identityOf = { lookups.within(CallerIdentity.LookupError) { screeningIdentity(appContext, it) } },
+                    homeCountry = org.evensteven.phone.scamcallcheck.verifiedHomeCountry(appContext, null as Int?),
+                    afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
+                )
+                ScamCallCheckLookups.callerOf(sipCall, sipAddress = number)
+            } else {
+                org.evensteven.phone.screening.scamcallcheck.ScamCallCheckCaller(
+                    number = SipCaller.phoneNumber(number),
+                    identity = CallerIdentity.ContactsUnavailable,
+                    sipAddress = number,
+                )
+            }
+            ScamCallCheckLookups.start(
+                callKey,
+                sccCaller,
+                settingsRepository.current.screeningConfig,
+                lineKey = sccLineKey,
+                stillRinging = {
+                    val leg = _sipActiveCall.value?.takeIf { it.callId == callKey }
+                        ?: _sipSecondaryLeg.value?.takeIf { it.callId == callKey }
+                    // Published-leg gate only: pre-publish (leg == null) must
+                    // not open a transmission path; the fetch rechecks this
+                    // immediately before the GET and answered/ended legs fail
+                    // it closed (zero GET, no stale verdict).
+                    leg != null && leg.isIncoming && leg.phase == CallPhase.INCOMING
+                },
+            )
+        }
     }
 
     /**
@@ -3862,6 +3912,7 @@ class UnifiedCallCoordinator(
 
     override fun onCallEnded(callKey: String, reason: String) {
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
+        runCatching { org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.endCall(callKey) } // ES-PEI23 call-scoped expiry
         // #834: stop this call's captions pipeline (bounded drain runs on its
         // drain threads, never here); the finished transcript goes with the
         // call-history row written below.
@@ -4399,6 +4450,21 @@ class UnifiedCallCoordinator(
             return true
         }
         return false
+    }
+
+    /**
+     * ES-PEI23: ScamCallCheck verdict for a ringing SIP callId. Applies only
+     * while that same callId is INCOMING (wrong call, answered, ended or late
+     * are discarded) and refreshes the incoming notification so the notice
+     * reaches lock screen while ringing.
+     */
+    internal fun applyScamCallCheckVerdict(callId: String, verdict: org.evensteven.phone.model.ScamCallCheckVerdict): Boolean {
+        val primary = _sipActiveCall.value
+        if (primary?.callId != callId || primary.phase != CallPhase.INCOMING) return false
+        val updated = primary.copy(scamVerdict = verdict)
+        _sipActiveCall.value = updated
+        SipForegroundService.showIncomingCallNotification(appContext, updated)
+        return true
     }
 
     private fun clearSipActiveCall(callKey: String) {

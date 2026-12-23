@@ -1521,6 +1521,20 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
+            onSetConsentLookupAll = { action ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        actions = org.evensteven.phone.ui.settings.withAllLinesLookupChoice(app.settingsRepository.current.screeningActions, action)
+                    )
+                )
+            },
+            onSetConsentLookupLine = { line, action ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        actions = org.evensteven.phone.ui.settings.withLineLookupChoice(app.settingsRepository.current.screeningActions, line, action)
+                    )
+                )
+            },
             onSetSmsScreeningEnabled = { enabled ->
                 app.settingsRepository.setSmsScreeningConfig(
                     app.settingsRepository.current.smsScreeningConfig.copy(enabled = enabled)

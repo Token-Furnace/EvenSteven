@@ -616,6 +616,16 @@ internal fun PixelInCallScreen(
                 }
             }
 
+            // ES-PEI23 ScamCallCheck warning chip: three Steve-approved lines,
+            // only while that same call rings and the verdict is suspicious.
+            // Answer/end leave INCOMING, so the phase gate clears it at once;
+            // the verdict rides the callId-bound call info, so the next call
+            // starts clean. Not in compact landscape incoming (#678 layout).
+            if (!compactIncoming && org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)) {
+                Spacer(Modifier.height(10.dp))
+                ScamCallCheckChip(call = call)
+            }
+
             // ZRTP SAS verification prompt banner
             if (call.transportType == CallTransportType.SIP &&
                 call.mediaEncryption == SipMediaEncryption.ZRTP &&

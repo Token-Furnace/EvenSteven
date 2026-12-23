@@ -420,6 +420,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">تعديل المفضلة</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -638,7 +643,31 @@
         <item quantity="many">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
         <item quantity="other">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
     </plurals>
+    <string name="scam_call_check_headline">احتمال مكالمة مزعجة</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="zero">%1$d تقرير مجتمعي</item>
+        <item quantity="one">%1$d تقرير مجتمعي</item>
+        <item quantity="two">%1$d تقريران مجتمعيان</item>
+        <item quantity="few">%1$d تقارير مجتمعية</item>
+        <item quantity="many">%1$d تقريرًا مجتمعيًا</item>
+        <item quantity="other">%1$d تقرير مجتمعي</item>
+    </plurals>
+    <string name="scam_call_check_attribution">مقدمة من ScamCallCheck</string>
+    <string name="scam_call_check_notification">احتمال مكالمة مزعجة: ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">فحص الرسائل النصية</string>
     <string name="sms_screening_enable_title">فحص الرسائل النصية الواردة</string>
     <string name="sms_screening_enable_subtitle">تساعد في تحديد رسائل SMS الواردة التي يتم تسليمها.</string>
@@ -766,6 +795,7 @@
     <string name="restore_done_tailscale_signin">Tailscale: تمت استعادة الإعدادات وتسجيل الدخول</string>
     <string name="restore_done_tailscale_settings">Tailscale: تمت استعادة الإعدادات. قد تحتاج إلى تسجيل الدخول مرة أخرى.</string>
     <string name="restore_done_prefs">تمت استعادة التفضيلات: %1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">قوائم المكالمات المزعجة: %1$d، التي تحظر: %2$d</string>
     <string name="restore_done_spam_unblocked">القوائم الجديدة على هذا الهاتف تكتفي بالتحذير. فعّل الحظر لها من «قوائم الأرقام المزعجة».</string>
     <string name="restore_done_no_passwords">لا تحتوي هذه النسخة الاحتياطية على كلمات مرور. أدخلها مرة أخرى لكل خط.</string>

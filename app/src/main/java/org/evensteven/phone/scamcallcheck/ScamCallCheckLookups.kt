@@ -1,0 +1,206 @@
+package org.evensteven.phone.scamcallcheck
+
+import android.util.Log
+import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.screeningConfig
+import org.evensteven.phone.screening.IncomingCall
+import org.evensteven.phone.screening.scamcallcheck.LineLookupConsent
+import org.evensteven.phone.screening.ScreeningConfig
+import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckCaller
+import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckEngine
+import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckListener
+import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckLookup
+import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckNumbers
+
+/**
+ * App-side ScamCallCheck lookup facade (ES-PEI23 ENGINE integration points).
+ *
+ * start(callId, caller) computes eligibility via the shared utils, then starts
+ * the callId-bound async lookup. It returns immediately; nothing here blocks
+ * ring or answer. The UI slice registers [listener] to consume results while
+ * the same callId rings; attribution fields ride inside [ScamCallCheckLookup].
+ *
+ * Gate (superseding decision): opt-in switch itself AND the line's lookup
+ * consent ENABLED; unknown/unclear consent never sends (fail-closed).
+ */
+object ScamCallCheckLookups {
+
+    private val lock = Any()
+    private val startedLines = mutableMapOf<String, MutableSet<String>>()
+    private val startedCalls = mutableMapOf<String, CallGate>()
+    private class CallGate(
+        var started: Boolean,
+        var identity: String?,
+        var generation: Long = 0L,
+        var ringing: Boolean = true,
+        var consentLine: String? = null,
+    )
+
+    /**
+     * Owner-store read for the pre-GET consent recheck. Prod leaves it null and
+     * reads the live app store; a harness points it at a fake owner store (the
+     * store itself, never a consent override) so the fail-closed recheck runs
+     * without an Android app instance.
+     */
+    internal var ownerStore: (() -> ScreeningConfig?)? = null
+
+    /** Test seam: fake transport counts GETs without network (mock synthetic only). */
+    internal var testTransport: org.evensteven.phone.screening.scamcallcheck.ScamCallCheckTransport? = null
+
+    /**
+     * Test-isolation seam: clears any cached engine so the next synthetic case
+     * rebinds the fake transport BEFORE engine init. Production path unchanged
+     * (single cached engine in prod). Synthetic cases must install the fake
+     * BEFORE any start; assertSyntheticIsolated fails loudly if a production
+     * transport could still be cached into a synthetic case.
+     */
+    internal fun resetEngineForTest() {
+        engineInit = null
+    }
+
+    internal fun assertSyntheticIsolated() {
+        if (engineInit != null && testTransport == null) {
+            error("production transport cached into synthetic test setup - refusing")
+        }
+    }
+    var listener: ScamCallCheckListener = object : ScamCallCheckListener {
+        override fun onLookupResult(callId: String, lookup: ScamCallCheckLookup) = Unit
+        override fun onLookupUnavailable(callId: String) = Unit
+    }
+
+    private var engineInit: ScamCallCheckEngine? = null
+
+    private fun engine(): ScamCallCheckEngine {
+        val existing = engineInit
+        if (existing != null) return existing
+        synchronized(this) {
+            engineInit?.let { return it }
+            val created = ScamCallCheckEngine(
+                transport = testTransport ?: ScamCallCheckHttpTransport(),
+                // Gate enforced once in start() below (single gate site, line-aware);
+                // the engine core's own transmission default stays false standalone.
+                transmission = { true },
+                logCategory = { msg -> try { Log.i("ScamCallCheck", msg) } catch (t: Throwable) { } },
+            )
+            engineInit = created
+            return created
+        }
+    }
+
+    fun start(
+        callId: String,
+        caller: ScamCallCheckCaller,
+        screeningConfig: ScreeningConfig? = null,
+        lineKey: String? = null,
+        stillRinging: (() -> Boolean)? = null,
+    ) {
+        // Consent resolution first (synchronous-cheap, never blocking ring):
+        // unknown/unclear or OFF => silent resolve-and-return, no lookup, no
+        // one-shot consumed (unknown-first must not burn it), no unavailable.
+        val consent = ScamCallCheckLineConsent.forLine(lineKey, screeningConfig)
+        if (consent != LineLookupConsent.ENABLED) {
+            // A late identity refinement that resolves to a line whose lookup
+            // consent is OFF must cancel any lookup already queued for this
+            // callId under the earlier lineKey: the resolved lineKey binds.
+            synchronized(lock) {
+                val gate = startedCalls[callId]
+                if (gate != null && gate.identity != null && gate.identity != lineKey) {
+                    startedCalls.remove(callId)
+                }
+            }
+            engineInit?.endCall(callId)
+            return
+        }
+        val consentLine = lineKey
+        // Exactly-once per callId AFTER consent, atomic check-and-start: the
+        // first eligible start sends; concurrent duplicate callbacks, concurrent
+        // snapshot refreshes and late identity refinement (handle -> subscription
+        // resolution mid-call) share the single result - identity refinement
+        // must NOT start a second GET (gate stored by callId, identity upgraded
+        // in place). No second GET, no spurious unavailable.
+        synchronized(lock) {
+            val gate = startedCalls[callId]
+            if (gate != null) {
+                // identity refinement mid-call upgrades the gate in place and
+                // still shares the single result - never a second GET.
+                gate.identity = lineKey
+                gate.consentLine = lineKey
+                if (gate.started) return
+                gate.started = true
+            } else {
+                startedCalls[callId] = CallGate(started = true, identity = lineKey).also { it.consentLine = lineKey }
+            }
+        }
+        val skip = ScamCallCheckNumbers.skip(caller, screeningConfig)
+        if (skip != null) {
+            return
+        }
+        val digits = ScamCallCheckNumbers.lookupDigits(caller.number, caller.homeCountry)
+        if (digits == null) {
+            return
+        }
+        // Queue-cancel recheck handed to the transport: consent (live owner
+        // store, fail-closed) must still hold, the call must still be ringing
+        // and its gate current when the GET fires. The executor fetch rechecks
+        // generation + consent + ringing + deadline immediately before the GET;
+        // end/remove callbacks alone are never sufficient.
+        val generation = engine().startLookup(callId, digits, listener) {
+            consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging)
+        }
+        synchronized(lock) {
+            val gate = startedCalls[callId]
+            if (gate != null) {
+                gate.generation = generation
+                gate.ringing = true
+            }
+        }
+    }
+
+    /**
+     * Consent re-read immediately before the GET: revoked => zero transmission.
+     * The live owner store decides; unreadable, error or null consent fails
+     * closed with ZERO transmission - the start-time snapshot never falls back
+     * anywhere in this chain (even when the owner store throws).
+     */
+    private fun consentStill(consentLine: String?): Boolean {
+        val live: ScreeningConfig? = try {
+            val read = ownerStore ?: { EvenStevenApp.instance.settingsRepository.current.screeningConfig }
+            read()
+        } catch (t: Throwable) {
+            null
+        }
+        if (live == null) return false
+        return ScamCallCheckLineConsent.forLine(consentLine, live) == LineLookupConsent.ENABLED
+    }
+
+    private fun gateStillCurrent(callId: String, stillRinging: (() -> Boolean)?): Boolean = synchronized(lock) {
+        val gate = startedCalls[callId]
+        gate != null && gate.started && gate.ringing && (stillRinging ?: { true })()
+    }
+
+    /** The gate's resolved lineKey consent binding (refinement upgrades it in place). */
+    private fun resolvedConsentLine(callId: String): String? = synchronized(lock) {
+        startedCalls[callId]?.consentLine
+    }
+
+    /** Test accessor: gate per callId (internal pin support). */
+    internal fun startedIdentities(callId: String): Set<String> =
+        startedCalls[callId]?.identity?.let { setOf(it) } ?: emptySet()
+
+    /** The call ended/answered: its gate and pending lookup expire with the call. */
+    fun endCall(callId: String) {
+        synchronized(lock) { startedCalls.remove(callId) }
+        engineInit?.endCall(callId)
+    }
+
+    /** Pure mapping from the screening boundary's IncomingCall to the lookup caller. */
+    fun callerOf(call: IncomingCall, sipAddress: String? = null): ScamCallCheckCaller =
+        ScamCallCheckCaller(
+            number = call.number,
+            presentation = call.presentation,
+            identity = call.identity,
+            homeCountry = call.homeCountry,
+            afterEmergencyCall = call.afterEmergencyCall,
+            sipAddress = sipAddress,
+        )
+}

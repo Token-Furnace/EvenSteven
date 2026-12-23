@@ -400,6 +400,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">Muokkaa suosikkia</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -598,7 +603,27 @@
         <item quantity="one">Ohitettuja lukukelvottomia rivejä: %1$d</item>
         <item quantity="other">Ohitettuja lukukelvottomia rivejä: %1$d</item>
     </plurals>
+    <string name="scam_call_check_headline">Mahdollinen roskaposti</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="one">%1$d yhteisön ilmoitus</item>
+        <item quantity="other">%1$d yhteisön ilmoitusta</item>
+    </plurals>
+    <string name="scam_call_check_attribution">Palvelun tarjoaa ScamCallCheck</string>
+    <string name="scam_call_check_notification">Mahdollinen roskaposti: ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">SMS-seulonta</string>
     <string name="sms_screening_enable_title">Seuloa saapuvat tekstit</string>
     <string name="sms_screening_enable_subtitle">Auttaa päättämään, mitkä saapuvat tekstiviestit toimitetaan.</string>
@@ -726,6 +751,7 @@
     <string name="restore_done_tailscale_signin">Tailscale: asetukset ja kirjautuminen palautettu</string>
     <string name="restore_done_tailscale_settings">Tailscale: asetukset palautettu. Sinun on ehkä kirjauduttava uudelleen.</string>
     <string name="restore_done_prefs">Asetukset palautettu: %1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">Roskapuhelulistat: %1$d, joista estäviä: %2$d</string>
     <string name="restore_done_spam_unblocked">Tälle puhelimelle uudet listat vain varoittavat. Ota niiden esto käyttöön roskanumerolistoissa.</string>
     <string name="restore_done_no_passwords">Tässä varmuuskopiossa ei ole salasanoja. Syötä ne uudelleen jokaiselle linjalle.</string>

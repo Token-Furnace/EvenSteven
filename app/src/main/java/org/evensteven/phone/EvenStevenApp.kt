@@ -361,6 +361,21 @@ class EvenStevenApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // ES-PEI23: ScamCallCheck verdict consumer; only a suspicious verdict
+        // surfaces (other levels show nothing), bound to the ringing callId.
+        org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.listener = object : org.evensteven.phone.screening.scamcallcheck.ScamCallCheckListener {
+            override fun onLookupResult(callId: String, lookup: org.evensteven.phone.screening.scamcallcheck.ScamCallCheckLookup) {
+                if (lookup.riskSuspicious) {
+                    org.evensteven.phone.scamcheck.ScamCallCheckSurface.receive(
+                        callId,
+                        org.evensteven.phone.scamcheck.ScamCallCheckSurface.RISK_SUSPICIOUS,
+                        lookup.reportCount,
+                        lookup.canonicalLink.ifEmpty { null },
+                    )
+                }
+            }
+            override fun onLookupUnavailable(callId: String) = Unit
+        }
         // Issue #755 REDIRECT: screen-off is one of the 7.6 idle dimensions.
         ContextCompat.registerReceiver(
             this,
