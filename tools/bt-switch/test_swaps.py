@@ -108,6 +108,10 @@ class Swaps(unittest.TestCase):
         w = World(fail=[("hangup", "PJSIP/100-0000000b")]); w.log_calls = False
         with self.assertRaises(S.Failed): w.run()
         self.assertIn("NOT CLEANED UP: s20 hang up", w.out.getvalue())
+        w = World(); w.log_calls = False; w.at_tap = ("TC@in", "PJSIP/100-0000000c")   # two legs, neither known as ours
+        with self.assertRaises(S.Failed): w.run()
+        self.assertEqual(len(w.up()), 2)
+        self.assertIn("not clear whether it is ours", w.out.getvalue())
 
     def test_lost_pbx_falls_back_to_the_phone(self):
         w = World(fail=[("hangup", f"PJSIP/{e}-0000000b") for e in EXT.values()]); w.run()
@@ -119,8 +123,9 @@ class Swaps(unittest.TestCase):
         self.assertEqual((w.up(), w.out.getvalue().count("loudspeaker"), w.out.getvalue().count("no link")), ([], 1, 1))
 
     def test_speaker_link_during_a_listen(self):
-        w = World(speakers_from=6); w.run(5)                     # 5 = before the first listen, 6 = after it
+        w = World(speakers_from=6); w.run(1)                     # 5 = before the only listen, 6 = after it
         self.assertEqual((w.up(), w.player.call_count), ([], 1))
+        self.assertIn("call audio is linked to alsa_output.speakers", w.out.getvalue())
 
     def test_scorer(self):
         import array, math, random

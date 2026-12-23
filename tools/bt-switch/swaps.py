@@ -15,8 +15,8 @@ Environment, besides ES_SWITCH_PHONES:
                    record start CHANNEL TAG    prints the name of the recording, ending in -in.wav
                    record stop CHANNEL
                    hangup CHANNEL              ends that one leg
-  ES_SWAP_SILENT  optional: names of null sinks where call audio may end up, see laptop_quiet()
                    rec-get NAME                writes that WAV (what the phone sent) to stdout
+  ES_SWAP_SILENT  optional: names of null sinks where call audio may end up, see laptop_quiet()
 """
 import argparse, array, contextlib, json, math, os, re, subprocess, sys, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -60,7 +60,8 @@ def configure():
 
 def laptop_quiet():
     """Stop when call audio is linked to anything but a recorder, for example the laptop speakers. A sink named in ES_SWAP_SILENT
-    is allowed while it is a PipeWire null sink (it has no hardware) that does not feed a sound card or a headset itself."""
+    is allowed while it is a PipeWire null sink (it has no hardware) that does not feed a sound card or a headset itself. Only direct links are seen,
+    not a way out through a loopback or filter node."""
     silent = set(os.environ.get("ES_SWAP_SILENT", "").split())
     if silent: silent &= {k["name"] for k in json.loads(S.cmd("pactl", "--format=json", "list", "sinks"))
                           if k.get("properties", {}).get("factory.name") == "support.null-audio-sink"}
