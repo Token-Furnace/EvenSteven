@@ -1084,6 +1084,8 @@ class BaresipSipEngine(
 
     // ----------------------------------------------------------- messaging
 
+    override val supportsMessages: Boolean get() = port.capabilities().messaging
+
     override fun sendSipMessage(accountId: String, target: String, body: String): String? {
         if (closed) {
             listener.onSipLog("evensteven: sendSipMessage refused: engine closed")

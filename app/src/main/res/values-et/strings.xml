@@ -298,6 +298,7 @@
     <string name="msg_err_account_offline">Sõnumit ei saadetud. SIP-konto „%1$s“ pole võrgus.\n%2$s</string>
     <string name="msg_err_engine_unavailable">Sõnumit ei saadetud. SIP-mootor ei käivitunud.\n%1$s</string>
     <string name="msg_err_engine_refused">Sõnumit ei saadetud. SIP-mootor keeldus sellest põhjust esitamata.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">Sõnumit ei saadetud. See SIP-mootor ei toeta tekstisõnumeid.\n%1$s</string>
     <string name="msg_account_offline">SIP-konto „%1$s“ pole võrgus. Sõnumeid ei saa saata.\n%2$s</string>
     <string name="msgserver_title">Pildid ja pikad sõnumid</string>
     <string name="msgserver_off">Väljas: see liin saab ainult lühikesi sõnumeid</string>

@@ -35,6 +35,7 @@ class TextErrorWordingTest {
         "msg_err_account_offline" to 2,
         "msg_err_engine_unavailable" to 1,
         "msg_err_engine_refused" to 1,
+        "msg_err_engine_no_texts" to 1,
         "msg_account_offline" to 2,
     )
 
@@ -83,6 +84,15 @@ class TextErrorWordingTest {
         assertTrue(send.contains("R.string.msg_err_engine_unavailable, engineInitReason"))
 
         assertFalse(source("ui/messages/MessagesTab.kt").contains("route_err_"))
+    }
+
+    /** #935: an engine without SIP MESSAGE says that, not that it refused. */
+    @Test
+    fun engineWithoutTextsSaysSo() {
+        assertTrue(
+            "if (eng.supportsMessages) R.string.msg_err_engine_refused else R.string.msg_err_engine_no_texts" in
+                source("service/UnifiedCallCoordinator.kt")
+        )
     }
 
     /** One line with an ellipsis would hide the raw reason of a failed text. */

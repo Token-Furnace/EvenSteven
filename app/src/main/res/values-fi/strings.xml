@@ -298,6 +298,7 @@
     <string name="msg_err_account_offline">Viestiä ei lähetetty. SIP-tili ”%1$s” ei ole verkossa.\n%2$s</string>
     <string name="msg_err_engine_unavailable">Viestiä ei lähetetty. SIP-moottori ei käynnistynyt.\n%1$s</string>
     <string name="msg_err_engine_refused">Viestiä ei lähetetty. SIP-moottori hylkäsi sen ilmoittamatta syytä.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">Viestiä ei lähetetty. Tämä SIP-moottori ei tue tekstiviestejä.\n%1$s</string>
     <string name="msg_account_offline">SIP-tili ”%1$s” ei ole verkossa. Viestejä ei voi lähettää.\n%2$s</string>
     <string name="msgserver_title">Kuvat ja pitkät viestit</string>
     <string name="msgserver_off">Pois: tämä linja saa vain lyhyitä viestejä</string>

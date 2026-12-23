@@ -166,6 +166,7 @@ class BaresipMessageFromNameTest {
     fun messagingCapabilityOffRefusesBeforeThePort() {
         port.caps = port.caps.copy(messaging = false)
         sync("Bugs Bunny")
+        assertFalse(engine.supportsMessages)
         assertNull(engine.sendSipMessage("acc-1", "bob", "hello"))
         assertTrue(port.messages.isEmpty())
         assertTrue(listener.logs.any { "SIP messaging unsupported by this baresip build" in it })

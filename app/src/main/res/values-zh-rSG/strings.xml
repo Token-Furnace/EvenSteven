@@ -293,6 +293,7 @@
     <string name="msg_err_account_offline">消息未发送。SIP 账户“%1$s”不在线。\n%2$s</string>
     <string name="msg_err_engine_unavailable">消息未发送。SIP 引擎未能启动。\n%1$s</string>
     <string name="msg_err_engine_refused">消息未发送。SIP 引擎拒绝发送，且未说明原因。\n%1$s</string>
+    <string name="msg_err_engine_no_texts">消息未发送。此 SIP 引擎不支持短信。\n%1$s</string>
     <string name="msg_account_offline">SIP 账户“%1$s”不在线，无法发送消息。\n%2$s</string>
     <string name="msgserver_title">图片和长短信</string>
     <string name="msgserver_off">关闭：此线路只能接收短消息</string>

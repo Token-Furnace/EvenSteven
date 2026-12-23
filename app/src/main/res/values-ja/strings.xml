@@ -293,6 +293,7 @@
     <string name="msg_err_account_offline">メッセージは送信されませんでした。SIPアカウント「%1$s」はオフラインです。\n%2$s</string>
     <string name="msg_err_engine_unavailable">メッセージは送信されませんでした。SIPエンジンを起動できませんでした。\n%1$s</string>
     <string name="msg_err_engine_refused">メッセージは送信されませんでした。SIPエンジンが理由を示さずに拒否しました。\n%1$s</string>
+    <string name="msg_err_engine_no_texts">メッセージは送信されませんでした。このSIPエンジンはテキストメッセージに対応していません。\n%1$s</string>
     <string name="msg_account_offline">SIPアカウント「%1$s」はオフラインです。メッセージを送信できません。\n%2$s</string>
     <string name="msgserver_title">画像と長文メッセージ</string>
     <string name="msgserver_off">オフ: この回線は短いメッセージのみ受信します</string>

@@ -959,7 +959,7 @@
       "dataSource": "MessageItemUi.visibleErrorDetail",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:116",
       "enginePaths": {
-        "baresip": "Detail is the msg_err_* wording recorded by the coordinator (own sentence, raw reason on the next line), e.g. msg_err_account_offline or msg_err_engine_refused.",
+        "baresip": "Detail is the msg_err_* wording recorded by the coordinator (own sentence, raw reason on the next line), e.g. msg_err_account_offline, or msg_err_engine_no_texts because the shipped baresip engine has no SIP MESSAGE.",
         "linphone": "Detail is the SIP code/phrase from ChatMessage errorInfo (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:382-387).",
         "parity": "identical",
         "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:532 Unsupported SIP_MESSAGE) — h-check note."
@@ -1046,7 +1046,8 @@
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",
           "R.string.msg_err_engine_unavailable",
-          "R.string.msg_err_engine_refused"
+          "R.string.msg_err_engine_refused",
+          "R.string.msg_err_engine_no_texts"
         ]
       },
       "states": [
@@ -1594,7 +1595,8 @@
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",
           "R.string.msg_err_engine_unavailable",
-          "R.string.msg_err_engine_refused"
+          "R.string.msg_err_engine_refused",
+          "R.string.msg_err_engine_no_texts"
         ]
       },
       "states": [

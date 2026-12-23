@@ -298,6 +298,7 @@
     <string name="msg_err_account_offline">ئۇچۇر ئەۋەتىلمىدى. SIP ھېساباتى «%1$s» توردا ئەمەس.\n%2$s</string>
     <string name="msg_err_engine_unavailable">ئۇچۇر ئەۋەتىلمىدى. SIP ماتورى قوزغالمىدى.\n%1$s</string>
     <string name="msg_err_engine_refused">ئۇچۇر ئەۋەتىلمىدى. SIP ماتورى سەۋەبىنى ئېيتماي رەت قىلدى.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">ئۇچۇر ئەۋەتىلمىدى. بۇ SIP ماتورى قىسقا ئۇچۇرنى قوللىمايدۇ.\n%1$s</string>
     <string name="msg_account_offline">SIP ھېساباتى «%1$s» توردا ئەمەس. ئۇچۇر ئەۋەتكىلى بولمايدۇ.\n%2$s</string>
     <string name="msgserver_title">رەسىم ۋە ئۇزۇن ئۇچۇرلار</string>
     <string name="msgserver_off">تاقاق: بۇ لىنىيە پەقەت قىسقا ئۇچۇر تاپشۇرۇۋالىدۇ</string>

@@ -318,6 +318,7 @@
     <string name="msg_err_account_offline">لم تُرسل الرسالة. حساب SIP «%1$s» غير متصل.\n%2$s</string>
     <string name="msg_err_engine_unavailable">لم تُرسل الرسالة. تعذّر تشغيل محرك SIP.\n%1$s</string>
     <string name="msg_err_engine_refused">لم تُرسل الرسالة. رفضها محرك SIP دون ذكر السبب.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">لم تُرسل الرسالة. محرك SIP هذا لا يدعم الرسائل النصية.\n%1$s</string>
     <string name="msg_account_offline">حساب SIP «%1$s» غير متصل. لا يمكن إرسال الرسائل.\n%2$s</string>
     <string name="msgserver_title">الصور والرسائل الطويلة</string>
     <string name="msgserver_off">متوقف: يستقبل هذا الخط الرسائل القصيرة فقط</string>

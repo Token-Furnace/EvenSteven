@@ -1911,8 +1911,9 @@ class UnifiedCallCoordinator(
             VoipMessageSendResult.Dispatched(msgId, canonicalThreadKey)
         } else {
             // The account is registered here; the engine only answers null.
+            // #935: say so when the engine cannot send any text.
             val err = appContext.getString(
-                R.string.msg_err_engine_refused,
+                if (eng.supportsMessages) R.string.msg_err_engine_refused else R.string.msg_err_engine_no_texts,
                 SipCallGuards.rawAccountState(registeredStatus.state, registeredStatus.detail)
             )
             voipMessageRepository?.recordOutgoing(

@@ -200,6 +200,12 @@ interface SipEngine {
     fun getAudioCodecs(): List<AudioCodecInfo>
     fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>)
     fun sendSipMessage(accountId: String, target: String, body: String): String?
+
+    /**
+     * False when this engine has no SIP MESSAGE (RFC 3428) at all, so a null
+     * from [sendSipMessage] can be explained to the user.
+     */
+    val supportsMessages: Boolean get() = true
     fun syncAccounts(list: List<SipAccount>)
     fun refreshRegistrations()
     fun onAppForeground()

@@ -321,6 +321,7 @@
     <string name="msg_err_account_offline">Сообщение не отправлено. SIP-аккаунт «%1$s» не в сети.\n%2$s</string>
     <string name="msg_err_engine_unavailable">Сообщение не отправлено. Не удалось запустить SIP-движок.\n%1$s</string>
     <string name="msg_err_engine_refused">Сообщение не отправлено. SIP-движок отклонил его без указания причины.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">Сообщение не отправлено. Этот SIP-движок не поддерживает сообщения.\n%1$s</string>
     <string name="msg_account_offline">SIP-аккаунт «%1$s» не в сети. Сообщения отправить нельзя.\n%2$s</string>
     <string name="msgserver_title">Изображения и длинные сообщения</string>
     <string name="msgserver_off">Выкл.: эта линия получает только короткие сообщения</string>

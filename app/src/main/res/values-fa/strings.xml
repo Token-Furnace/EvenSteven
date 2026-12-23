@@ -298,6 +298,7 @@
     <string name="msg_err_account_offline">پیام ارسال نشد. حساب SIP «%1$s» آنلاین نیست.\n%2$s</string>
     <string name="msg_err_engine_unavailable">پیام ارسال نشد. موتور SIP راه‌اندازی نشد.\n%1$s</string>
     <string name="msg_err_engine_refused">پیام ارسال نشد. موتور SIP بدون اعلام دلیل آن را رد کرد.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">پیام ارسال نشد. این موتور SIP از پیام متنی پشتیبانی نمی‌کند.\n%1$s</string>
     <string name="msg_account_offline">حساب SIP «%1$s» آنلاین نیست. پیام‌ها ارسال نمی‌شوند.\n%2$s</string>
     <string name="msgserver_title">تصویرها و پیام‌های بلند</string>
     <string name="msgserver_off">خاموش: این خط فقط پیام‌های کوتاه می‌گیرد</string>

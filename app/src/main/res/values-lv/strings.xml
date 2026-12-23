@@ -303,6 +303,7 @@
     <string name="msg_err_account_offline">Ziņa nav nosūtīta. SIP konts «%1$s» ir bezsaistē.\n%2$s</string>
     <string name="msg_err_engine_unavailable">Ziņa nav nosūtīta. SIP dzinēju neizdevās palaist.\n%1$s</string>
     <string name="msg_err_engine_refused">Ziņa nav nosūtīta. SIP dzinējs to noraidīja, nenorādot iemeslu.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">Ziņa nav nosūtīta. Šis SIP dzinējs neatbalsta īsziņas.\n%1$s</string>
     <string name="msg_account_offline">SIP konts «%1$s» ir bezsaistē. Ziņas nevar nosūtīt.\n%2$s</string>
     <string name="msgserver_title">Attēli un garas īsziņas</string>
     <string name="msgserver_off">Izslēgts: šī līnija saņem tikai īsus tekstus</string>

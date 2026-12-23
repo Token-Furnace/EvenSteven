@@ -298,6 +298,7 @@
     <string name="msg_err_account_offline">Nachricht nicht gesendet. SIP-Konto „%1$s“ ist offline.\n%2$s</string>
     <string name="msg_err_engine_unavailable">Nachricht nicht gesendet. Die SIP-Engine konnte nicht starten.\n%1$s</string>
     <string name="msg_err_engine_refused">Nachricht nicht gesendet. Die SIP-Engine hat sie ohne Angabe eines Grundes abgelehnt.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">Nachricht nicht gesendet. Diese SIP-Engine unterstützt keine Textnachrichten.\n%1$s</string>
     <string name="msg_account_offline">SIP-Konto „%1$s“ ist offline. Nachrichten können nicht gesendet werden.\n%2$s</string>
     <string name="msgserver_title">Bilder und lange Texte</string>
     <string name="msgserver_off">Aus: diese Leitung bekommt nur kurze Texte</string>

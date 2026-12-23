@@ -298,6 +298,7 @@
     <string name="msg_err_account_offline">Mensaje no enviado. La cuenta SIP «%1$s» no está en línea.\n%2$s</string>
     <string name="msg_err_engine_unavailable">Mensaje no enviado. El motor SIP no pudo iniciarse.\n%1$s</string>
     <string name="msg_err_engine_refused">Mensaje no enviado. El motor SIP lo rechazó sin indicar el motivo.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">Mensaje no enviado. Este motor SIP no admite mensajes de texto.\n%1$s</string>
     <string name="msg_account_offline">La cuenta SIP «%1$s» no está en línea. No se pueden enviar mensajes.\n%2$s</string>
     <string name="msgserver_title">Imágenes y textos largos</string>
     <string name="msgserver_off">Desactivado: esta línea solo recibe textos cortos</string>

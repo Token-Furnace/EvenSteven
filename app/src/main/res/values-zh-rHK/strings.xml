@@ -293,6 +293,7 @@
     <string name="msg_err_account_offline">訊息未傳送。SIP 帳戶「%1$s」離線。\n%2$s</string>
     <string name="msg_err_engine_unavailable">訊息未傳送。SIP 引擎未能啟動。\n%1$s</string>
     <string name="msg_err_engine_refused">訊息未傳送。SIP 引擎拒絕傳送，且未說明原因。\n%1$s</string>
+    <string name="msg_err_engine_no_texts">訊息未傳送。此 SIP 引擎不支援文字訊息。\n%1$s</string>
     <string name="msg_account_offline">SIP 帳戶「%1$s」離線，無法傳送訊息。\n%2$s</string>
     <string name="msgserver_title">圖片和長短訊</string>
     <string name="msgserver_off">關閉：此線路只能接收短訊息</string>

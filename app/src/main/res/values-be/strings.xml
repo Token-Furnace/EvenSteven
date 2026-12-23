@@ -308,6 +308,7 @@
     <string name="msg_err_account_offline">Паведамленне не адпраўлена. SIP-акаўнт «%1$s» не ў сетцы.\n%2$s</string>
     <string name="msg_err_engine_unavailable">Паведамленне не адпраўлена. Не ўдалося запусціць SIP-рухавік.\n%1$s</string>
     <string name="msg_err_engine_refused">Паведамленне не адпраўлена. SIP-рухавік адхіліў яго без тлумачэння прычыны.\n%1$s</string>
+    <string name="msg_err_engine_no_texts">Паведамленне не адпраўлена. Гэты SIP-рухавік не падтрымлівае паведамленні.\n%1$s</string>
     <string name="msg_account_offline">SIP-акаўнт «%1$s» не ў сетцы. Паведамленні нельга адправіць.\n%2$s</string>
     <string name="msgserver_title">Выявы і доўгія паведамленні</string>
     <string name="msgserver_off">Выкл.: гэта лінія атрымлівае толькі кароткія паведамленні</string>
