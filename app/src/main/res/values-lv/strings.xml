@@ -837,6 +837,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">Iepriekšējā zvanu vēsture nav pārvietota</string>
+    <string name="legacy_history_message">Iepriekšējo zvanu vēsturi, izlasi un zvanītāju iezīmes neizdevās pārvietot uz jauno šifrēto krātuvi. Nekas netika izdzēsts: vecā kopija joprojām ir šajā tālrunī. EvenSteven mēģina vēlreiz katrā palaišanas reizē.</string>
     <string name="spam_list_license_callshield">Kods MIT; avota datu noteikumi atšķiras atkarībā no avota — skatiet izdevēja README</string>
     <string name="spam_list_license_opencallshield">Projekts MIT; kopīgojot saglabājiet paziņojumu</string>
     <string name="spam_list_license_spamchile">Sarakstam GPL-2.0; saglabājiet paziņojumus un kopīgojiet izmaiņas saskaņā ar GPL</string>

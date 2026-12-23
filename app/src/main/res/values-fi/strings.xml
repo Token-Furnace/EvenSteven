@@ -827,6 +827,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">Aiempaa puheluhistoriaa ei siirretty</string>
+    <string name="legacy_history_message">Aiempaa puheluhistoriaa, suosikkeja ja soittajien nimilappuja ei voitu siirtää uuteen salattuun tallennustilaan. Mitään ei poistettu: vanha kopio on edelleen tässä puhelimessa. EvenSteven yrittää uudelleen aina käynnistyessään.</string>
     <string name="spam_list_license_callshield">Koodi MIT; lähtötietojen säännöt vaihtelevat lähteen mukaan — katso julkaisijan README</string>
     <string name="spam_list_license_opencallshield">Projekti MIT; säilytä ilmoitus jakaessasi</string>
     <string name="spam_list_license_spamchile">Lista GPL-2.0; säilytä ilmoitukset ja jaa muutokset GPL:n alaisina</string>

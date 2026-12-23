@@ -166,7 +166,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Always composed inside the settings pill",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1050"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1055"
     },
     {
       "id": "main_active_call_banner",
@@ -314,7 +314,7 @@
         "tap"
       ],
       "codePath": "FloatingActionButton onClick { showNewMessageDialog = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1267",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1269",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:105",
       "enginePaths": {
@@ -323,7 +323,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Selected tab == MESSAGES",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1266"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1268"
     },
     {
       "id": "main_tab_favorites",
@@ -444,7 +444,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1322",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1332",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:321",
       "enginePaths": {
@@ -453,7 +453,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1322"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1332"
     },
     {
       "id": "main_messages_unread_badge",
