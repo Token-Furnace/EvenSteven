@@ -260,6 +260,8 @@ internal class EvenStevenCallEventStream(
         nowWallMs: Long = System.currentTimeMillis(),
     ) {
         if (!consultGate()) return
+        // The stream may be switched on mid-call, after the views were bound.
+        reattachRendererWindows()
         watchdog.setVideoActive(isVideoActive(info))
         val plan = planner.onTick(nowMonoMs, watchdog.isVideoActive)
         if (plan.emitStats) {

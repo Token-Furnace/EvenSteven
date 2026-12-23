@@ -161,6 +161,16 @@ class InCallSwitchCameraTileTest {
         )
     }
 
+    @Test
+    fun aStreamSwitchedOnMidCallGetsItsFrameCounter() {
+        // #819: each enabled tick puts the counter on; it does nothing where one is already on.
+        val tick = listOf(
+            File("src/main/java/org/evensteven/phone/diagnostics/EvenStevenCallEventStream.kt"),
+            File("app/src/main/java/org/evensteven/phone/diagnostics/EvenStevenCallEventStream.kt")
+        ).first { it.exists() }.readText().substringAfter("fun onCallTick(").substringBefore("\n    }")
+        assertBefore(tick, "if (!consultGate()) return", "reattachRendererWindows()", "only while the stream is on")
+    }
+
     // ------------------------------------------------- source-presence: per-engine switch mechanism
 
     @Test
