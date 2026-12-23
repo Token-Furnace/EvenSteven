@@ -46,6 +46,14 @@ object InCallCaptionsLogic {
     /** Live window bound (DESIGN-C 1.5); the store already bounds, this is a backstop. */
     const val WINDOW = 100
 
+    /**
+     * True when the call has transcript text to make room for. Not when only the
+     * one-line "no engine" note shows: then the call screen keeps its normal layout.
+     */
+    fun hasTranscript(captions: LiveCaptions?): Boolean =
+        captions != null &&
+            (captions.state != CaptionsState.UNAVAILABLE || captions.segments.isNotEmpty())
+
     fun reduce(captions: LiveCaptions?, locked: Boolean): CaptionsUiState {
         if (captions == null) {
             return CaptionsUiState(visible = false, locked = false, paused = false, stale = false, lines = emptyList())
