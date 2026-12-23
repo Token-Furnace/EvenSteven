@@ -61,15 +61,6 @@ abstract class EventLogDatabase : RoomDatabase() {
         internal fun databaseFile(noBackupFilesDir: File): File =
             File(noBackupFilesDir, "eventlog/$FILE_NAME")
 
-        /**
-         * sqlcipher-android README: "prior to using any portion of the
-         * SQLCipher for Android library, the native SQLCipher core library
-         * must be loaded into the running application process ...
-         * System.loadLibrary(\"sqlcipher\")". Shared loader: the SIP-accounts
-         * store in this module uses the same native core.
-         */
-        private fun ensureNativeLibrary() = ensureSqlCipherLoaded()
-
         private val OPEN_CALLBACK = object : Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 // Best effort only: a failed pragma must never turn a healthy
@@ -97,7 +88,7 @@ abstract class EventLogDatabase : RoomDatabase() {
          * ownership of the array and clears it after keying.
          */
         fun open(context: Context, passphrase: ByteArray): EventLogDatabase {
-            ensureNativeLibrary()
+            SqlCipherNative.ensure()
             val file = databaseFile(context)
             file.parentFile?.mkdirs()
             return Room.databaseBuilder(
