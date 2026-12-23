@@ -165,25 +165,14 @@ data class ScreeningActions(
     )
 
     /**
-     * These choices with the lookups of [phone] as the only ones. A backup never turns a lookup
-     * on: its user agreed to send callers' numbers away on another phone, or at another time.
-     *
-     * A restore can bring a SIP line back under another account id. It then no longer has its own
-     * choice and follows [ALL_LINES]. So a lookup that a SIP line has off is off for all lines
-     * too; lines with their own choice keep it.
+     * These choices with every lookup off that [phone] has off, and no lookup on. For a restore:
+     * the backup's user agreed to send callers' numbers away on another phone or at another time,
+     * and a restore can give a SIP line another account id, so even a choice made here may then
+     * be for another line. The user turns lookups on again.
      */
-    fun withLookupsOf(phone: ScreeningActions): ScreeningActions {
-        val lookups = phone.choices.flatMap { (line, row) ->
-            row.filterKeys { it.isLookup }.map { (rule, action) -> Triple(line, rule, action) }
+    fun withLookupsOffAs(phone: ScreeningActions): ScreeningActions =
+        phone.choices.entries.fold(withoutLookups()) { all, (line, row) ->
+            row.filter { (rule, action) -> rule.isLookup && action != CallAction.WARN }.keys
+                .fold(all) { kept, rule -> kept.with(line, rule, CallAction.OFF) }
         }
-        val same = lookups.fold(withoutLookups()) { all, (line, rule, action) -> all.with(line, rule, action) }
-        return lookups.filter { (line, _, action) -> line.startsWith("sip:") && action != CallAction.WARN }
-            .fold(same) { all, (_, rule, _) -> all.with(ALL_LINES, rule, CallAction.OFF) }
-    }
-
-    /** These choices without a lookup that is on. One that is off stays off. */
-    fun withoutActiveLookups() = ScreeningActions(
-        choices.mapValues { (_, row) -> row.filterNot { (rule, action) -> rule.isLookup && action == CallAction.WARN } }
-            .filterValues { it.isNotEmpty() },
-    )
 }

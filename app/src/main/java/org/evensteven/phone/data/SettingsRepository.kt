@@ -505,7 +505,7 @@ class SettingsRepository(context: Context) {
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
         val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
-        val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles, current.screeningEnabled)
+        val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles)
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
         if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false
