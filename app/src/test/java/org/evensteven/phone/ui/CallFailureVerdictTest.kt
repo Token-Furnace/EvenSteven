@@ -117,7 +117,6 @@ class CallFailureVerdictTest {
                 telecomLabel = "SIP 404",
                 telecomDescription = "Not Found",
                 sipStatus = 404,
-                sipPhrase = "Not Found",
             )
         )
         assertEquals("Not Found", verdict.plainMessage)
@@ -135,7 +134,6 @@ class CallFailureVerdictTest {
                 telecomLabel = "SIP 403",
                 telecomDescription = "Forbidden",
                 sipStatus = 403,
-                sipPhrase = "Forbidden",
             )
         )
         assertEquals("Call not connected", verdict.plainMessage)
