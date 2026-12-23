@@ -62,7 +62,8 @@ import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
-import org.evensteven.phone.model.blockReasonLabelRes
+import org.evensteven.phone.model.screenedRowText
+import androidx.compose.ui.platform.LocalContext
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import java.text.SimpleDateFormat
@@ -334,7 +335,7 @@ private fun RecentRowItem(
     }
     val directionWord = stringResource(callDirectionLabelRes(rec.direction.labelKey))
     val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
-    val blockReason = blockReasonLabelRes(rec.blockReason)?.let { stringResource(it) }
+    val blockReason = LocalContext.current.screenedRowText(rec)
     val resultWord = blockReason ?: resultWordRes?.let { stringResource(it) }
     val talkBackDescription = remember(rowTitle, directionWord, resultWord, timeWord) {
         recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord)

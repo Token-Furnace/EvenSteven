@@ -37,6 +37,16 @@ interface CarrierSmsHistorySupport {
     fun markRead(context: Context, threadKey: String): Boolean
 
     /**
+     * Permanently delete one carrier thread (or the blocked folder) from
+     * Android's SMS and MMS store, with the app's private copies. True only
+     * when all of it is gone. Blocking: off the main thread only.
+     */
+    fun deleteThread(context: Context, threadKey: String): Boolean = false
+
+    /** [deleteThread] for one message id of a carrier thread or the blocked folder. */
+    fun deleteMessage(context: Context, messageId: String): Boolean = false
+
+    /**
      * Send one carrier SMS on the thread's bound subscription.
      * Implementations may block (sent-report latch); callers must
      * invoke off the main thread. [address] is the thread's remote
@@ -155,6 +165,12 @@ object CarrierSmsHistoryHolder {
 
     fun markRead(context: Context, threadKey: String): Boolean =
         impl?.markRead(context, threadKey) ?: false
+
+    fun deleteThread(context: Context, threadKey: String): Boolean =
+        impl?.deleteThread(context, threadKey) ?: false
+
+    fun deleteMessage(context: Context, messageId: String): Boolean =
+        impl?.deleteMessage(context, messageId) ?: false
 
     fun send(
         context: Context,

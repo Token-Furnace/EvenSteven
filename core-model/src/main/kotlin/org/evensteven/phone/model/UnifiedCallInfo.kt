@@ -1,5 +1,11 @@
 package org.evensteven.phone.model
 
+/**
+ * The action and reason of call screening for a call that was not refused, by
+ * the names :screening-core gives them (`CallAction.key` and `RejectReason`).
+ */
+data class ScreeningNote(val action: String, val reason: String)
+
 data class UnifiedCallInfo(
     val callId: String,
     val transportType: CallTransportType,
@@ -101,7 +107,9 @@ data class UnifiedCallInfo(
      * failures and for unparseable or engine-local reasons, so server text
      * never reaches the in-call banner. Cleared together with [videoFailure].
      */
-    val videoFailureDetail: SipFailureText? = null
+    val videoFailureDetail: SipFailureText? = null,
+    /** What call screening decided about this incoming call; null when it rings as usual. */
+    val screening: ScreeningNote? = null
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
