@@ -102,7 +102,7 @@ class CarrierSendPropagationTest {
         val retry = tab.substringAfter("onRetryMessage = retry@").substringBefore("shown.get()")
         assertTrue(
             "the retry removes the failed row, so every line type must settle with the text",
-            retry.contains("ThreadUiEvent.SendSettled(item.body, res.toSendOutcome())") &&
+            retry.contains("ThreadUiEvent.SendSettled(item.body, res.seenFromThread(sentFrom, conversation.accountId).toSendOutcome())") &&
                 !retry.contains("SendOutcomeReceived")
         )
     }

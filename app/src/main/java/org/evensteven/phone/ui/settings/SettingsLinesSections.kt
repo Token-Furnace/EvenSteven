@@ -61,8 +61,8 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.isBuiltInTailscaleOffline
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.SipEngineKind
@@ -368,15 +368,16 @@ internal fun SipAccountCard(
                 append(stringResource(registrationStateLabelRes(state.labelKey)))
                 if (!status?.detail.isNullOrBlank()) {
                     append(" • ")
-                    // Issue #625: a date-shaped failure detail renders the
-                    // localized clock-skew hint with the underlying short
-                    // error instead of the bare TLS error.
+                    // #625: a date-shaped failure detail renders the localized
+                    // clock-skew hint instead of the bare TLS error (helper
+                    // KDoc carries the rationale).
                     val detail = status!!.detail
-                    if (CertDateClockSkew.isClockSkewText(detail)) {
-                        append(stringResource(R.string.cert_date_wrong))
-                        append(" (")
-                        append(detail)
-                        append(")")
+                    val clockLabel = CertDateClockSkew.clockSkewLabel(
+                        detail,
+                        stringResource(R.string.cert_date_wrong)
+                    )
+                    if (clockLabel != null) {
+                        append(clockLabel)
                     } else if (showTurnOnBuiltInTailscale) {
                         // Issue #752: replace the dead-end raw detail
                         // with the localized one-tap remedy (the

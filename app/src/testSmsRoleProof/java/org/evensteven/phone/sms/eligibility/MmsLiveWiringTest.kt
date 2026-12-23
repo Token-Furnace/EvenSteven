@@ -77,7 +77,7 @@ class MmsLiveWiringTest {
 
     @Test
     fun theResultCodeReachesTheOutcomeAndAnUnresolvedGroupIsShown() {
-        assertTrue(live.contains("MmsWire.sendOutcome(ok, st, code, http)"))
+        assertTrue(live.contains("MmsWire.sendOutcome(ok, st, code)"))
         val rows = live.substringAfter("fun rows(")
         assertTrue(rows.contains("MmsRules.groupUnresolved(") && rows.contains("R.string.messages_mms_group_reply_sender_only"))
     }

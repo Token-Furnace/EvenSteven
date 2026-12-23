@@ -3,6 +3,7 @@ package org.evensteven.phone.sms
 import java.sql.Connection
 import java.sql.DriverManager
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
+import org.evensteven.phone.sms.eligibility.AlertOutcome
 import org.evensteven.phone.sms.eligibility.DeliveryStatus
 import org.evensteven.phone.sms.eligibility.DurableSmsDelivery
 import org.evensteven.phone.sms.eligibility.IntakeOutcome
@@ -45,7 +46,7 @@ class PrivateInboundCopiesTest {
     fun close() = connection.close()
 
     private fun receive(identity: String, sender: String, body: String, at: Long, sub: Int = 1): DeliveryStatus =
-        DurableSmsDelivery(store, journal, gateway, SmsRoleGate { true }) { true }.deliver(
+        DurableSmsDelivery(store, journal, gateway, SmsRoleGate { true }) { AlertOutcome.Posted }.deliver(
             IntakeOutcome.Complete(
                 message = AssembledMessage(key = MessageKey(sub, sender, 7), body = body, partCount = 1, completedAt = at),
                 contact = ContactResult.Found,

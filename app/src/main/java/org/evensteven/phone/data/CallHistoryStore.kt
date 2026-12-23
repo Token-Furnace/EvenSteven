@@ -1,6 +1,10 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import android.database.Cursor
+import android.database.DatabaseErrorHandler
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteOpenHelper
@@ -67,6 +71,18 @@ class CallHistoryStore(context: Context) {
         private set
 
     private var passphrase: ByteArray? = null
+
+    @Volatile
+    private var importFailed = false
+
+    private val legacyDir: File get() = appContext.getDatabasePath(LEGACY_DB_NAME).parentFile!!
+
+    /**
+     * True when the old plaintext history is still waiting because it could not
+     * be imported (or this store cannot be used). The user must be told.
+     */
+    val legacyHistoryStranded: Boolean
+        get() = importFailed || (state != State.OK && LegacyCallHistoryFiles.main(legacyDir).exists())
 
     init {
         state = try {
@@ -155,12 +171,94 @@ class CallHistoryStore(context: Context) {
             throw e
         }
         helper = created
-        // No-backcompat (#851): the old plaintext file is never read. Delete it
-        // (and its -wal/-shm/-journal) now that the encrypted store is open, so
-        // plaintext numbers/names do not stay readable on disk.
-        val deleted = LegacyCallHistoryFiles.delete(appContext.getDatabasePath(LEGACY_DB_NAME).parentFile!!)
-        if (deleted.isNotEmpty()) Log.i(TAG, "removed legacy plaintext call-history files: $deleted")
+        // Before any other read or write: the import may renumber stored calls,
+        // which is only safe while nobody holds their ids.
+        importLegacyHistory(created.writableDatabase)
         return created
+    }
+
+    /** Moves the old plaintext history into this store; see [LegacyCallHistoryMove]. */
+    private fun importLegacyHistory(db: SQLiteDatabase) {
+        // Files still there after the move means the cleanup (sync/delete) did
+        // not finish: the copy is safe, but the plaintext residue must be
+        // retried AND told, not silently left (a later start deletes it).
+        importFailed = !legacyMove(db).run() || LegacyCallHistoryFiles.files(legacyDir).isNotEmpty()
+    }
+
+    /**
+     * The user cleared the call history: calls in an old file that is still
+     * waiting must not come back. Call inside the clearing transaction.
+     */
+    fun onCallHistoryCleared(db: SQLiteDatabase) = legacyMove(db).onCallHistoryCleared()
+
+    private fun legacyMove(db: SQLiteDatabase) = LegacyCallHistoryMove(
+        legacyDir,
+        sql(db::execSQL) { db.rawQuery(it, null) },
+        object : LegacyCallHistoryMove.Platform {
+            override fun transaction(block: () -> Unit) {
+                db.beginTransaction()
+                try {
+                    block()
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            }
+
+            override fun readOld(file: File, block: (ImportSql) -> Unit) =
+                openLegacy(file).use { old -> block(sql(old::execSQL) { old.rawQuery(it, null) }) }
+
+            override fun syncStore() {
+                // The checkpoint syncs the write-ahead log and the database file.
+                val busy = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst(); it.getInt(0) }
+                check(busy == 0) { "checkpoint busy" }
+            }
+
+            override fun syncDirectory(directory: File) {
+                val fd = Os.open(directory.path, OsConstants.O_RDONLY, 0)
+                try {
+                    Os.fsync(fd)
+                } finally {
+                    Os.close(fd)
+                }
+            }
+
+            override fun log(message: String) {
+                Log.w(TAG, message)
+            }
+        },
+    )
+
+    /**
+     * Read-write, so SQLite can recover calls still in a -wal or -journal file.
+     * The error handler matters: Android's default one DELETES a damaged database.
+     */
+    private fun openLegacy(file: File): android.database.sqlite.SQLiteDatabase =
+        android.database.sqlite.SQLiteDatabase.openDatabase(
+            file.path,
+            null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or
+                android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            DatabaseErrorHandler { Log.w(TAG, "old call-history database is damaged; kept") },
+        )
+
+    private fun sql(execute: (String, Array<Any?>) -> Unit, query: (String) -> Cursor) = object : ImportSql {
+        override fun exec(sql: String, vararg args: Any?) = execute(sql, arrayOf(*args))
+
+        override fun forEachRow(sql: String, block: (List<Any?>) -> Unit) = query(sql).use { cursor ->
+            while (cursor.moveToNext()) {
+                block(
+                    List(cursor.columnCount) { i ->
+                        when (cursor.getType(i)) {
+                            Cursor.FIELD_TYPE_NULL -> null
+                            Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(i)
+                            Cursor.FIELD_TYPE_STRING -> cursor.getString(i)
+                            else -> throw LegacyImportException("unexpected value type")
+                        }
+                    },
+                )
+            }
+        }
     }
 
     private class CallHistoryOpenHelper(
@@ -172,7 +270,8 @@ class CallHistoryStore(context: Context) {
         passphrase,
         null,
         SCHEMA_VERSION,
-        SCHEMA_VERSION,
+        // minimumSupportedVersion: SQLCipher DELETES an older database. Never raise it.
+        1,
         null,
         null,
         true, // write-ahead logging: readers (UI) never block the single writer
@@ -191,9 +290,8 @@ class CallHistoryStore(context: Context) {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // #851 no-backcompat: the store starts empty at v1. There is no
-            // migration path and the old plaintext database is never read.
-            error("call-history store has no upgrade path ($oldVersion -> $newVersion)")
+            // The helper runs this in one transaction.
+            CallHistorySchema.upgrade(oldVersion, newVersion, db::execSQL)
         }
 
         override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -205,7 +303,7 @@ class CallHistoryStore(context: Context) {
         private const val TAG = "CallHistory"
 
         const val LEGACY_DB_NAME = LegacyCallHistoryFiles.LEGACY_DB_NAME
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = CallHistorySchema.VERSION
         const val KEY_ALIAS = "evensteven_callhistory_key_v1"
         const val PREFS_NAME = "callhistory_key_store"
         const val PREF_WRAPPED_KEY = "wrapped_db_key_v1"
