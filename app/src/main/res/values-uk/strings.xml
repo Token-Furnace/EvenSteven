@@ -539,6 +539,8 @@
     <string name="screening_per_line_contacts_note">Лінії SIP дзвонять як звичайно, доки ви не виберете інше для лінії.</string>
     <string name="screening_per_line_country_note">Не діє, доки дозволено дзвінки звідусіль.</string>
     <string name="screening_per_line_sim_note">EvenSteven не є програмою телефону за умовчанням, тому до дзвінка на SIM застосовується лише найм’якша дія з усіх SIM.</string>
+    <string name="screening_rule_lookup">Онлайн-перевірка: %1$s</string>
+    <string name="screening_per_line_lookup_note">Надсилає номер кожного абонента до %1$s, поки телефон дзвонить. Може лише попереджати.</string>
     <string name="screening_reason_withheld">номер приховано</string>
     <string name="screening_reason_country">країну не дозволено</string>
     <string name="screening_reason_scam">код шахраїв «один гудок»</string>

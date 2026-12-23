@@ -527,6 +527,8 @@
     <string name="screening_per_line_contacts_note">شۇ لىنىيەگە بىرەر نېمە تاللىمىسىڭىز، SIP لىنىيەلىرى نورمال جىرىڭلايدۇ.</string>
     <string name="screening_per_line_country_note">ھەممە يەردىن جىرىڭلاشقا رۇخسەت بولغاندا تەسىرى يوق.</string>
     <string name="screening_per_line_sim_note">EvenSteven كۆڭۈلدىكى تېلېفون ئەپىڭىز ئەمەس، شۇڭا SIM چاقىرىشىغا بارلىق SIM ئىچىدىكى ئەڭ يېنىك مەشغۇلاتلا قوللىنىلىدۇ.</string>
+    <string name="screening_rule_lookup">توردا ئىزدەش: %1$s</string>
+    <string name="screening_per_line_lookup_note">تېلېفون جىرىڭلىغاندا ھەر بىر چاقىرغۇچىنىڭ نومۇرىنى %1$s غا يوللايدۇ. پەقەت ئاگاھلاندۇرالايدۇ.</string>
     <string name="screening_reason_withheld">نومۇر يوشۇرۇن</string>
     <string name="screening_reason_country">دۆلەتكە رۇخسەت يوق</string>
     <string name="screening_reason_scam">بىر قېتىم جىرىڭلاش ئالدامچىلىق كودى</string>

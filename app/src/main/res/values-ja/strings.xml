@@ -521,6 +521,8 @@
     <string name="screening_per_line_contacts_note">SIP 回線は、その回線で選択しない限り通常どおり鳴ります。</string>
     <string name="screening_per_line_country_note">すべての国からの着信を許可している間は効果がありません。</string>
     <string name="screening_per_line_sim_note">EvenSteven が標準の電話アプリではないため、SIM の着信にはすべての SIM のうち最も緩やかな動作だけが適用されます。</string>
+    <string name="screening_rule_lookup">オンライン照会: %1$s</string>
+    <string name="screening_per_line_lookup_note">着信中に発信者の番号を毎回 %1$s に送信します。警告の表示のみ可能です。</string>
     <string name="screening_reason_withheld">番号非通知</string>
     <string name="screening_reason_country">許可されていない国</string>
     <string name="screening_reason_scam">ワン切り詐欺の番号</string>

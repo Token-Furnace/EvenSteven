@@ -527,6 +527,8 @@
     <string name="screening_per_line_contacts_note">خط‌های SIP عادی زنگ می‌خورند مگر اینکه برای آن خط چیزی انتخاب کنید.</string>
     <string name="screening_per_line_country_note">تا وقتی تماس از همه‌جا مجاز است، اثری ندارد.</string>
     <string name="screening_per_line_sim_note">EvenSteven برنامه تلفن پیش‌فرض شما نیست، پس برای تماس سیم‌کارت فقط ملایم‌ترین عملکرد میان همه سیم‌کارت‌ها اجرا می‌شود.</string>
+    <string name="screening_rule_lookup">جستجوی آنلاین: %1$s</string>
+    <string name="screening_per_line_lookup_note">هنگام زنگ خوردن، شماره هر تماس‌گیرنده را به %1$s می‌فرستد. فقط می‌تواند هشدار دهد.</string>
     <string name="screening_reason_withheld">شماره پنهان</string>
     <string name="screening_reason_country">کشور مجاز نیست</string>
     <string name="screening_reason_scam">کد کلاهبرداری تک‌زنگ</string>

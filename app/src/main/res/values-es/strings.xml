@@ -527,6 +527,8 @@
     <string name="screening_per_line_contacts_note">Las líneas SIP suenan normalmente salvo que elijas algo para esa línea.</string>
     <string name="screening_per_line_country_note">Sin efecto mientras puedan sonar llamadas de cualquier lugar.</string>
     <string name="screening_per_line_sim_note">EvenSteven no es tu app de teléfono predeterminada, así que una llamada SIM recibe solo la acción más suave de todas tus SIM.</string>
+    <string name="screening_rule_lookup">Consulta en línea: %1$s</string>
+    <string name="screening_per_line_lookup_note">Envía el número de cada llamada a %1$s mientras suena el teléfono. Solo puede advertir.</string>
     <string name="screening_reason_withheld">número oculto</string>
     <string name="screening_reason_country">país no permitido</string>
     <string name="screening_reason_scam">código de estafa de un tono</string>

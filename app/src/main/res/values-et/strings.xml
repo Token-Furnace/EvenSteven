@@ -527,6 +527,8 @@
     <string name="screening_per_line_contacts_note">SIP-liinid helisevad tavaliselt, kui sa liinile midagi muud ei vali.</string>
     <string name="screening_per_line_country_note">Ei mõju, kuni kõned kõikjalt tohivad heliseda.</string>
     <string name="screening_per_line_sim_note">EvenSteven pole sinu vaikimisi telefonirakendus, seega rakendub SIM-kõnele ainult kõigi SIM-ide leebeim toiming.</string>
+    <string name="screening_rule_lookup">Veebipäring: %1$s</string>
+    <string name="screening_per_line_lookup_note">Saadab iga helistaja numbri teenusele %1$s, kui telefon heliseb. Saab ainult hoiatada.</string>
     <string name="screening_reason_withheld">number peidetud</string>
     <string name="screening_reason_country">riik pole lubatud</string>
     <string name="screening_reason_scam">ühe helina pettuse kood</string>

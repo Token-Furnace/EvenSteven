@@ -32,8 +32,12 @@ import org.evensteven.phone.screening.ScreeningRules
 /** A line the user can set apart; [key] is its ring-settings key. */
 internal data class ScreeningLine(val key: String, val label: String)
 
+/** The services a caller's number can be checked with, and their names as shown. */
+internal val LOOKUP_SERVICES = mapOf(CallRule.lookup("scamcallcheck") to "ScamCallCheck")
+
 /** The rows of the screen, in display order. */
-internal val PER_LINE_RULES = listOf(CallRule.HIDDEN, CallRule.SCAM_CODE, CallRule.COUNTRY, CallRule.NOT_CONTACT)
+internal val PER_LINE_RULES =
+    listOf(CallRule.HIDDEN, CallRule.SCAM_CODE, CallRule.COUNTRY, CallRule.NOT_CONTACT) + LOOKUP_SERVICES.keys
 
 /** One entry of the action list. [action] null means "same as all lines". */
 internal data class ActionOption(val action: CallAction?, val selected: Boolean)
@@ -50,8 +54,12 @@ internal fun actionOptions(
     sdk: Int = Build.VERSION.SDK_INT,
 ): List<ActionOption> {
     val follows = followsAllLines(line, rule)
-    val chosen = if (follows) actions.choices[line]?.get(rule) else ScreeningRules.actionOn(line, rule, actions)
+    val own = actions.choices[line]?.get(rule)
+    // actionOn is what really applies: a stored choice that a lookup cannot have counts as off.
+    val chosen = if (follows && own == null) null else ScreeningRules.actionOn(line, rule, actions)
     val possible = CallAction.entries.filter { action ->
+        // A lookup can only warn, see ScreeningActions.actionFor.
+        if (rule.isLookup) return@filter action == CallAction.OFF || action == CallAction.WARN
         !action.isSilent || !RingAccountKeys.isSim(line) || sdk >= Build.VERSION_CODES.Q || action == chosen
     }
     return (if (follows) listOf<CallAction?>(null) else emptyList<CallAction?>()).plus(possible)
@@ -69,12 +77,13 @@ internal val CallAction.label: Int
         CallAction.REJECT -> R.string.screening_action_reject
     }
 
-@StringRes
-private fun ruleTitle(rule: CallRule): Int = when (rule) {
-    CallRule.HIDDEN -> R.string.screening_rule_hidden
-    CallRule.SCAM_CODE -> R.string.screening_rule_scam
-    CallRule.COUNTRY -> R.string.screening_rule_country
-    else -> R.string.screening_rule_not_contact
+@Composable
+private fun ruleTitle(rule: CallRule): String = when (rule) {
+    CallRule.HIDDEN -> stringResource(R.string.screening_rule_hidden)
+    CallRule.SCAM_CODE -> stringResource(R.string.screening_rule_scam)
+    CallRule.COUNTRY -> stringResource(R.string.screening_rule_country)
+    CallRule.NOT_CONTACT -> stringResource(R.string.screening_rule_not_contact)
+    else -> stringResource(R.string.screening_rule_lookup, LOOKUP_SERVICES.getValue(rule))
 }
 
 @Composable
@@ -150,9 +159,12 @@ internal fun ScreeningPerLineDialog(
                 items(PER_LINE_RULES, key = { it.key }) { rule ->
                     val chosen = actionOptions(line, rule, actions).firstOrNull { it.selected }?.action
                     val note = when {
-                        rule == CallRule.COUNTRY && allowedCountries.isEmpty() -> R.string.screening_per_line_country_note
+                        rule == CallRule.COUNTRY && allowedCountries.isEmpty() ->
+                            stringResource(R.string.screening_per_line_country_note)
                         rule == CallRule.NOT_CONTACT && line == ScreeningActions.ALL_LINES ->
-                            R.string.screening_per_line_contacts_note
+                            stringResource(R.string.screening_per_line_contacts_note)
+                        rule.isLookup ->
+                            stringResource(R.string.screening_per_line_lookup_note, LOOKUP_SERVICES.getValue(rule))
                         else -> null
                     }
                     Column(
@@ -162,7 +174,7 @@ internal fun ScreeningPerLineDialog(
                             .testTag("screening_rule_${rule.key}")
                             .padding(vertical = 10.dp)
                     ) {
-                        Text(stringResource(ruleTitle(rule)), style = MaterialTheme.typography.bodyLarge)
+                        Text(ruleTitle(rule), style = MaterialTheme.typography.bodyLarge)
                         Text(
                             optionLabel(chosen, rule, actions),
                             style = MaterialTheme.typography.bodyMedium,
@@ -170,7 +182,7 @@ internal fun ScreeningPerLineDialog(
                         )
                         note?.let {
                             Text(
-                                stringResource(it),
+                                it,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -201,7 +213,7 @@ internal fun ScreeningPerLineDialog(
     PER_LINE_RULES.firstOrNull { it.key == editingKey }?.let { rule ->
         AlertDialog(
             onDismissRequest = { editingKey = null },
-            title = { Text(stringResource(ruleTitle(rule))) },
+            title = { Text(ruleTitle(rule)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     actionOptions(line, rule, actions).forEach { option ->
