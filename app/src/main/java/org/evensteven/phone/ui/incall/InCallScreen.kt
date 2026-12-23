@@ -651,11 +651,10 @@ internal fun PixelInCallScreen(
             // only while that same call rings and the verdict is suspicious.
             // Answer/end leave INCOMING, so the phase gate clears it at once;
             // the verdict rides the callId-bound call info, so the next call
-            // starts clean. Not in compact landscape incoming (#678 layout):
-            // the visual chip is skipped there, but the accessible warning stays
-            // present as a contentDescription text equivalent, reachable to
-            // TalkBack without displacing the answer/decline controls (zero-size
-            // bounds pin).
+            // starts clean. Compact landscape incoming (#678) renders the
+            // readable chip as a top-edge overlay before the column (nonempty
+            // bounds, answer/decline not displaced), so this in-flow chip is
+            // skipped there.
             if (!compactIncoming &&
                 org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)
             ) {
