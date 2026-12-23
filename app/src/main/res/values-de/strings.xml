@@ -557,6 +557,52 @@
     <string name="screening_reason_scam">Blockiert: Ping-Anruf-Vorwahl</string>
     <string name="screening_reason_number">Blockiert: auf deiner Sperrliste</string>
     <string name="screening_reason_contacts">Blockiert: nicht in Kontakten</string>
+    <string name="spam_list_covers_callshield">CallShield von SysAdminDoc kombiniert FTC/FCC-Beschwerden aus den USA mit Meldungen der Community. Enthält auch gebührenfreie Nummern, die sich die USA und Kanada teilen.</string>
+    <string name="spam_list_covers_colombia">OpenCallShield von jhonsu01 nutzt Einsendungen der Community</string>
+    <string name="spam_list_covers_chile">SpamChile von racuna (seit 2024) konzentriert sich auf überwiegend chilenische Spam-Anrufe</string>
+    <string name="spam_list_covers_paraguay">Lista Hũ von Marcelo Elizeche Landó sammelt Community-Meldungen in Paraguay</string>
+    <string name="spam_lists_title">Spam-Nummernlisten</string>
+    <string name="spam_lists_intro">Dein Telefon lädt die von dir gewählten Listen von deren Herausgebern herunter und prüft Anrufer direkt auf dem Telefon. Kontakte und erlaubte Nummern klingeln immer.</string>
+    <string name="spam_list_add">Hinzufügen</string>
+    <string name="spam_list_address">Listenadresse (https)</string>
+    <string name="spam_list_add_address">Diese Adresse hinzufügen</string>
+    <string name="spam_list_terms_explained">Diese Liste gehört ihrem Herausgeber, nicht EvenSteven. Lies dessen Bedingungen auf seiner Website; mit dem Akzeptieren wird die Liste installiert und heruntergeladen.</string>
+    <string name="spam_list_license">Lizenz: %1$s</string>
+    <string name="spam_list_open_terms">Bedingungen des Herausgebers öffnen</string>
+    <string name="spam_list_terms_attest">Durch Tippen auf „Akzeptieren und installieren“ bestätigst du, dass du die Website des Herausgebers besucht hast und seine Bedingungen akzeptierst. EvenSteven lädt die Liste auf dieses Telefon herunter.</string>
+    <string name="spam_list_accept">Akzeptieren und installieren</string>
+    <string name="spam_list_blocks">Anrufer auf der Liste werden blockiert</string>
+    <string name="spam_list_warns">Anrufer auf der Liste klingeln mit einer Warnung. Einschalten, um sie zu blockieren</string>
+    <string name="spam_list_needs_contacts">Gelistete Anrufer werden erst geprüft, wenn EvenSteven deine Kontakte lesen darf</string>
+    <string name="spam_list_accepted">Bedingungen akzeptiert: %1$s</string>
+    <string name="spam_list_ranges">Enthält Nummernbereiche: trifft auf bis zu %1$s Telefonnummern zu</string>
+    <string name="spam_list_not_downloaded">Noch nicht heruntergeladen, daher wird kein Anrufer erkannt. Tippe auf „Jetzt aktualisieren“</string>
+    <string name="spam_list_update">Jetzt aktualisieren</string>
+    <string name="spam_list_remove">Entfernen</string>
+    <string name="spam_list_error_download">Der letzte Download ist fehlgeschlagen. Eine frühere Kopie wird weiterhin verwendet.</string>
+    <string name="spam_list_error_large">Die Liste ist zu groß. Eine frühere Kopie wird weiterhin verwendet.</string>
+    <string name="spam_list_error_unreadable">Der Download war keine lesbare Nummernliste. Eine frühere Kopie wird weiterhin verwendet.</string>
+    <string name="spam_list_error_shrank">Die neue Liste ist weniger als halb so groß, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
+    <string name="spam_list_error_grew">Die neue Liste ist viel größer als die alte, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
+    <string name="spam_list_error_unsupported">Die neue Liste enthält keine Nummern aus einem unterstützten Land (US, CA, CL, CO, PY). Eine frühere Kopie wird weiterhin verwendet.</string>
+    <string name="spam_list_error_save">Die Liste konnte auf diesem Telefon nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.</string>
+    <string name="screening_reason_spam_list">Blockiert: auf einer Spam-Liste</string>
+    <string name="spam_warning">Möglicher Spam: auf der Liste %1$s</string>
+    <string name="spam_list_duplicate">Diese Liste ist bereits hinzugefügt.</string>
+    <string name="spam_list_full">Höchstzahl an Listen erreicht (%1$d). Entfernen Sie eine, um eine andere hinzuzufügen.</string>
+    <string name="channel_spam_warnings">Spam-Warnungen</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d kanadische Nummer bei unserer Prüfung</item>
+        <item quantity="other">%1$d kanadische Nummern bei unserer Prüfung</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d Eintrag, geprüft %2$s</item>
+        <item quantity="other">%1$d Einträge, geprüft %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="one">Unlesbare Zeilen übersprungen: %1$d</item>
+        <item quantity="other">Unlesbare Zeilen übersprungen: %1$d</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS-Prüfung</string>
     <string name="sms_screening_enable_title">Eingehende SMS prüfen</string>
@@ -687,6 +733,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: Einstellungen und Anmeldung wiederhergestellt</string>
     <string name="restore_done_tailscale_settings">Tailscale: Einstellungen wiederhergestellt. Du musst dich eventuell erneut anmelden.</string>
     <string name="restore_done_prefs">Einstellungen wiederhergestellt: %1$d</string>
+    <string name="restore_done_spam_lists">Spamlisten: %1$d, davon blockierend: %2$d</string>
+    <string name="restore_done_spam_unblocked">Für dieses Telefon neue Listen warnen nur. Aktiviere das Blockieren unter „Spam-Nummernlisten“.</string>
     <string name="restore_done_no_passwords">Diese Sicherung enthält keine Passwörter. Gib sie für jede Leitung erneut ein.</string>
     <string name="restore_offer_title">Aus einer Sicherung wiederherstellen?</string>
     <string name="restore_offer_body">Wenn du eine Sicherung deiner Einstellungen gespeichert hast, kannst du deine Telefonleitungen und Einstellungen jetzt wiederherstellen.</string>
@@ -694,6 +742,7 @@
     <string name="restore_offer_no">Nicht jetzt</string>
     <string name="backup_tailscale_note">Die Datei enthält auch die Tailscale-Anmeldung dieses Telefons. Wenn du sie auf einem anderen Telefon wiederherstellst, verwende nicht beide Telefone gleichzeitig: Sie würden sich gegenseitig stören.</string>
     <string name="backup_plain_no_tailscale">Ohne Passphrase wird die Tailscale-Anmeldung ausgelassen.</string>
+    <string name="backup_plain_no_typed_lists">Selbst eingegebene Adressen von Spamlisten werden weggelassen, weil sie einen privaten Schlüssel enthalten können. Ohne die Adresse kann eine Liste nicht erneut heruntergeladen werden.</string>
     <string name="restore_clash_title">Tailscale-Anmeldung wiederherstellen?</string>
     <string name="restore_clash_body">Dieses Telefon übernimmt die Tailscale-Anmeldung und die Adresse des Telefons, auf dem diese Sicherung erstellt wurde. Wenn jenes Telefon noch benutzt wird, schalte dort zuerst das integrierte Tailscale aus. Bei gleichzeitiger Verwendung stören sie sich gegenseitig.</string>
     <string name="restore_replace_body">Die Telefonleitungen und Einstellungen auf diesem Telefon werden durch die aus der Sicherung ersetzt.</string>
@@ -771,4 +820,20 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="spam_list_license_callshield">Code unter MIT; für Upstream-Daten gelten je nach Quelle unterschiedliche Regeln — siehe README des Herausgebers</string>
+    <string name="spam_list_license_opencallshield">Projekt unter MIT; behalte den Hinweis beim Teilen bei</string>
+    <string name="spam_list_license_spamchile">GPL-2.0 für die Liste; behalte Hinweise bei und teile Änderungen unter der GPL</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: Nennung von Marcelo Elizeche Landó, nicht kommerziell, Weitergabe unter gleichen Bedingungen</string>
+    <string name="spam_list_freshness">Geprüftes Update vom %1$s</string>
+    <string name="spam_list_terms_govern">Für diese Liste gelten die Bedingungen des Herausgebers auf seiner Website.</string>
+    <string name="spam_list_us_limited_ca">Liste für die USA mit begrenzter Abdeckung Kanadas</string>
+    <string name="spam_list_choice_title">Einige Nummern wurden abgelehnt</string>
+    <string name="spam_list_choice_counts">Gültige eindeutige Nummern: %1$d\nAbgelehnt: %2$d\nDuplikate entfernt: %3$d</string>
+    <string name="spam_list_install_valid">Nur gültige Nummern installieren</string>
+    <string name="spam_list_dont_install">Nicht installieren</string>
+    <string name="spam_list_zero_valid">In dieser Liste wurden keine gültigen Nummern gefunden, daher wurde nichts installiert.</string>
+    <string name="spam_list_unsupported_countries">In dieser Liste wurden keine Nummern aus einem unterstützten Land gefunden, daher wurde nichts installiert. Unterstützt werden nur Nummern aus US, CA, CL, CO, PY.</string>
+    <string name="spam_list_add_failed">Die Liste konnte nicht heruntergeladen werden, daher wurde nichts installiert.</string>
+    <string name="spam_list_add_too_large">Die Liste ist zu groß, daher wurde nichts installiert.</string>
+    <string name="spam_list_back">Zurück</string>
 </resources>
