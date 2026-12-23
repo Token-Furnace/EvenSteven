@@ -35,6 +35,9 @@ concurrency:
 #     for the same SHA/tree => parts are skipped on the push duplicate and
 #     restore-proven re-uploads that run's artifacts under this run's names,
 #     so verify-release-16k / release-evidence keep grading real bytes.
+#   Build jobs use !cancelled(), not always(): always() ignores cancellation, so
+#     superseded runs kept holding runners. The two required checks keep
+#     always(): a cancelled part makes build-and-test red, never skipped.
 #   build-and-test: collecting required check (see its script: any part
 #     failed/cancelled/unexpectedly-skipped turns it red).
 
@@ -85,7 +88,7 @@ jobs:
   bridge:
     name: Build Tailscale bridge (.aar) + Go tests
     needs: proof
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -150,7 +153,7 @@ jobs:
   apks:
     name: Build debug & release APKs + bundle verifies
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -296,7 +299,7 @@ jobs:
   enginefree:
     name: Build and verify engine-free release splits (16 KiB)
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -374,7 +377,7 @@ jobs:
   fdroid-sms:
     name: F-Droid + SMS proof variants
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -515,7 +518,7 @@ jobs:
   unit:
     name: Unit tests + script checks
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -629,7 +632,7 @@ jobs:
   launch-smoke:
     name: Fresh install + update launch on an emulator
     needs: [proof, apks]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.apks.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.apks.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -684,7 +687,7 @@ jobs:
   assemble-dist:
     name: Assemble unsigned distribution (dist/)
     needs: [proof, bridge, apks, fdroid-sms]
-    if: ${{ always() && needs.proof.outputs.proven != 'true' && needs.bridge.result == 'success' && needs.apks.result == 'success' && needs['fdroid-sms'].result == 'success' }}
+    if: ${{ !cancelled() && needs.proof.outputs.proven != 'true' && needs.bridge.result == 'success' && needs.apks.result == 'success' && needs['fdroid-sms'].result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -971,7 +974,7 @@ jobs:
   release-evidence:
     name: Assemble release evidence
     needs: [build-and-test, verify-release-16k]
-    if: ${{ always() && needs.build-and-test.result == 'success' && needs.verify-release-16k.result == 'success' }}
+    if: ${{ !cancelled() && needs.build-and-test.result == 'success' && needs.verify-release-16k.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
