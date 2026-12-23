@@ -117,7 +117,12 @@ SEAM_MOVED_DECLS = (
 SEAM_RESURRECT_NAMES = SEAM_IFACES + SEAM_MOVED_DECLS
 # Pre-existing app-side declarations that share a moved name but predate the
 # move (issue #41 outcome enum) — same-name collision, not a resurrection.
-SEAM_RESURRECT_EXEMPT = {("app/src/main/java/org/evensteven/phone/messaging/CarrierSmsSendGateway.kt", "Blocked")}
+SEAM_RESURRECT_EXEMPT = {
+    ("app/src/main/java/org/evensteven/phone/messaging/CarrierSmsSendGateway.kt", "Blocked"),
+    # #41 MessagesSimLoss.Blocked is an unrelated top-level gate verdict type
+    # (same simple name as CallPlacementResult.Blocked nested in :ui).
+    ("app/src/main/java/org/evensteven/phone/ui/messages/MessagesSimLoss.kt", "Blocked"),
+}
 APP_ONLY_FQ_RE = re.compile(
     r"(?<!\w)org\.evensteven\.phone\.(?:diagnostics|service|remote|ring|sms|i18n)"
     r"\.[A-Za-z_$][\w.$]*")
