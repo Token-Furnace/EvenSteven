@@ -559,6 +559,52 @@
     <string name="screening_reason_scam">Blokeeritud: ühe helina pettuse kood</string>
     <string name="screening_reason_number">Blokeeritud: sinu blokeerimisloendis</string>
     <string name="screening_reason_contacts">Blokeeritud: pole kontaktides</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc-i CallShield ühendab USA FTC/FCC kaebused kogukonna aruannetega. Sisaldab ka USA ja Kanada ühiseid tasuta numbreid.</string>
+    <string name="spam_list_covers_colombia">jhonsu01 OpenCallShield kasutab kogukonnalt saadud teateid</string>
+    <string name="spam_list_covers_chile">racuna SpamChile (alates 2024) keskendub peamiselt Tšiilist pärinevatele spamkõnedele</string>
+    <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó Lista Hũ kogub Paraguays kogukonna teateid</string>
+    <string name="spam_lists_title">Rämpskõnede numbriloendid</string>
+    <string name="spam_lists_intro">Telefon laadib sinu valitud loendid alla nende avaldajatelt ja kontrollib helistajaid telefonis. Kontaktid ja lubatud numbrid helisevad alati.</string>
+    <string name="spam_list_add">Lisa</string>
+    <string name="spam_list_address">Loendi aadress (https)</string>
+    <string name="spam_list_add_address">Lisa see aadress</string>
+    <string name="spam_list_terms_explained">See loend kuulub selle avaldajale, mitte EvenStevenile. Loe avaldaja tingimusi tema veebisaidil; nõustumisel loend paigaldatakse ja laaditakse alla.</string>
+    <string name="spam_list_license">Litsents: %1$s</string>
+    <string name="spam_list_open_terms">Ava avaldaja tingimused</string>
+    <string name="spam_list_terms_attest">Puudutades „Nõustu ja paigalda“, kinnitad, et oled avaldaja veebisaiti külastanud ja nõustud tema tingimustega. EvenSteven laadib loendi sellesse telefoni.</string>
+    <string name="spam_list_accept">Nõustu ja paigalda</string>
+    <string name="spam_list_blocks">Loendis olevad helistajad blokeeritakse</string>
+    <string name="spam_list_warns">Loendis olevad helistajad helisevad hoiatusega. Lülita sisse, et neid blokeerida</string>
+    <string name="spam_list_needs_contacts">Loendis olevaid helistajaid ei kontrollita, kuni EvenSteven ei tohi kontakte lugeda</string>
+    <string name="spam_list_accepted">Tingimustega nõustutud: %1$s</string>
+    <string name="spam_list_ranges">Sisaldab numbrivahemikke: vastab kuni %1$s telefoninumbrile</string>
+    <string name="spam_list_not_downloaded">Pole veel alla laaditud, seega ühtegi helistajat ei tuvastata. Puudutage „Värskenda kohe“</string>
+    <string name="spam_list_update">Uuenda kohe</string>
+    <string name="spam_list_remove">Eemalda</string>
+    <string name="spam_list_error_download">Viimane allalaadimine ebaõnnestus. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
+    <string name="spam_list_error_large">Loend on liiga suur. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
+    <string name="spam_list_error_unreadable">Allalaaditu ei olnud loetav numbriloend. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
+    <string name="spam_list_error_shrank">Uus loend on vähem kui poole väiksema mahuga, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
+    <string name="spam_list_error_grew">Uus loend on palju suurem kui varasem, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
+    <string name="spam_list_error_unsupported">Uues loendis pole toetatud riigi (US, CA, CL, CO, PY) numbreid. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
+    <string name="spam_list_error_save">Loendit ei õnnestunud sellesse telefoni salvestada. Kontrolli vaba salvestusruumi ja proovi uuesti.</string>
+    <string name="screening_reason_spam_list">Blokeeritud: rämpskõnede loendis</string>
+    <string name="spam_warning">Võimalik rämpskõne: loendis %1$s</string>
+    <string name="spam_list_duplicate">See loend on juba lisatud.</string>
+    <string name="spam_list_full">Loendite piirarv on täis (%1$d). Teise lisamiseks eemalda üks.</string>
+    <string name="channel_spam_warnings">Rämpskõnede hoiatused</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d Kanada number meie kontrolli ajal</item>
+        <item quantity="other">%1$d Kanada numbrit meie kontrolli ajal</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d kirje, kontrollitud %2$s</item>
+        <item quantity="other">%1$d kirjet, kontrollitud %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="one">Vahele jäetud loetamatuid ridu: %1$d</item>
+        <item quantity="other">Vahele jäetud loetamatuid ridu: %1$d</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS-sõelumine</string>
     <string name="sms_screening_enable_title">Sõelu sissetulevaid sõnumeid</string>
@@ -689,6 +735,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: seaded ja sisselogimine taastatud</string>
     <string name="restore_done_tailscale_settings">Tailscale: seaded taastatud. Võib-olla pead uuesti sisse logima.</string>
     <string name="restore_done_prefs">Eelistused taastatud: %1$d</string>
+    <string name="restore_done_spam_lists">Rämpsloendid: %1$d, blokeerivaid: %2$d</string>
+    <string name="restore_done_spam_unblocked">Selles telefonis uued loendid ainult hoiatavad. Lülita nende blokeerimine sisse rämpsnumbrite loendite all.</string>
     <string name="restore_done_no_passwords">Selles varukoopias pole paroole. Sisesta need uuesti igal liinil.</string>
     <string name="restore_offer_title">Taasta varukoopiast?</string>
     <string name="restore_offer_body">Kui salvestasid seadetest varukoopia, saad oma telefoniliinid ja eelistused kohe tagasi tuua.</string>
@@ -696,6 +744,7 @@
     <string name="restore_offer_no">Mitte praegu</string>
     <string name="backup_tailscale_note">Fail sisaldab ka selle telefoni Tailscale\'i sisselogimist. Kui taastad selle teises telefonis, ära kasuta mõlemat telefoni korraga: need läheksid omavahel konflikti.</string>
     <string name="backup_plain_no_tailscale">Ilma paroolfraasita jäetakse Tailscale\'i sisselogimine välja.</string>
+    <string name="backup_plain_no_typed_lists">Teie sisestatud rämpsnumbrite loendite aadressid jäetakse välja, sest need võivad sisaldada privaatvõtit. Ilma aadressita ei saa loendit uuesti alla laadida.</string>
     <string name="restore_clash_title">Kas taastada Tailscale\'i sisselogimine?</string>
     <string name="restore_clash_body">See telefon võtab üle selle varukoopia teinud telefoni Tailscale\'i sisselogimise ja aadressi. Kui see teine telefon on veel kasutusel, lülita seal esmalt sisseehitatud Tailscale välja. Mõlema korraga kasutamisel lähevad need omavahel konflikti.</string>
     <string name="restore_replace_body">Selle telefoni liinid ja seaded asendatakse varukoopias olevatega.</string>
@@ -773,6 +822,22 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="spam_list_license_callshield">Kood MIT; algandmete reeglid erinevad allika järgi — vaata avaldaja README-d</string>
+    <string name="spam_list_license_opencallshield">Projekt MIT; säilita teade jagamisel</string>
+    <string name="spam_list_license_spamchile">Loendi jaoks GPL-2.0; säilita teated ja jaga muudatusi GPL-i all</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: viita Marcelo Elizeche Landó-le, mitteäriline kasutus, jagamine samadel tingimustel</string>
+    <string name="spam_list_freshness">Kinnitatud värskendus seisuga %1$s</string>
+    <string name="spam_list_terms_govern">Seda loendit reguleerivad avaldaja veebisaidil olevad tingimused.</string>
+    <string name="spam_list_us_limited_ca">USA loend, piiratud Kanada katvusega</string>
+    <string name="spam_list_choice_title">Mõned numbrid lükati tagasi</string>
+    <string name="spam_list_choice_counts">Kehtivad unikaalsed numbrid: %1$d\nTagasi lükatud: %2$d\nDuplikaadid eemaldatud: %3$d</string>
+    <string name="spam_list_install_valid">Paigalda ainult kehtivad numbrid</string>
+    <string name="spam_list_dont_install">Ära paigalda</string>
+    <string name="spam_list_zero_valid">Sellest loendist ei leitud ühtegi kehtivat numbrit, seega ei paigaldatud midagi.</string>
+    <string name="spam_list_unsupported_countries">Sellest loendist ei leitud toetatud riigi numbreid, seega ei paigaldatud midagi. Toetatud on ainult US, CA, CL, CO, PY numbrid.</string>
+    <string name="spam_list_add_failed">Loendit ei saanud alla laadida, seega ei paigaldatud midagi.</string>
+    <string name="spam_list_add_too_large">Loend on liiga suur, seega ei paigaldatud midagi.</string>
+    <string name="spam_list_back">Tagasi</string>
     <!-- Issue #828: Report a problem, opt-in crash prompt. -->
     <string name="report_title">Teata probleemist</string>
     <string name="report_desc_label">Mis juhtus</string>
