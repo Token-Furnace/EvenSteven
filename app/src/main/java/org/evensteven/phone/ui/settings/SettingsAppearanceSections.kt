@@ -855,7 +855,14 @@ private fun captionsEngineStatusText(
             stringResource(R.string.captions_engine_download_needed)
         CaptionsEngineVerdict.Available ->
             if (current == CaptionsEngine.AUTO) {
-                stringResource(R.string.captions_engine_auto_resolved, captionsEngineLabel(resolved))
+                // #984: AUTO never reads "Automatic: Automatic". A bare AUTO
+                // resolution shows the plain label; only a concrete engine
+                // keeps the "Automatic: <engine>" prefix.
+                if (resolved == CaptionsEngine.AUTO) {
+                    stringResource(R.string.captions_engine_auto)
+                } else {
+                    stringResource(R.string.captions_engine_auto_resolved, captionsEngineLabel(resolved))
+                }
             } else {
                 null
             }

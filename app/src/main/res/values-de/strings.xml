@@ -214,7 +214,7 @@
     <string name="faq_q1">Welche Dienste behandeln meine Anrufe?</string>
     <string name="faq_a1">Android und Ihr Mobilfunkanbieter behandeln Mobilfunkanrufe. Internetanrufe nutzen Ihren SIP-Anbieter und können andere Netzdienste kontaktieren. Signalisierung und Medien haben getrennte Verschlüsselungseinstellungen. Manche Einstellungen erlauben unverschlüsselte Anrufe.</string>
     <string name="faq_q2">Wie verhindert striktes Routing falsche Leitungen?</string>
-    <string name="faq_a2">Der Fail-Closed CallRouter macht niemals einen stillen Fallback von SIP auf SIM oder zwischen SIM-Karten.</string>
+    <string name="faq_a2">Fail-Closed-Anrufweiterleitung macht niemals einen stillen Fallback von SIP auf SIM oder zwischen SIM-Karten.</string>
     <string name="faq_q3">Wie werden SIP-Passwörter gespeichert?</string>
     <string name="faq_a3">EvenSteven verschlüsselt gespeicherte SIP-Konten auf Ihrem Gerät mithilfe von Android Keystore. Ihr SIP-Anbieter authentifiziert Ihr Konto. Das Entfernen des Kontos löscht weder Ihre Nachrichten noch Ihren Anrufverlauf.</string>
     <string name="faq_q4">Wie arbeiten SIM und SIP zusammen?</string>
@@ -701,7 +701,7 @@
     <string name="restore_write_failed">Die wiederhergestellten Einstellungen konnten nicht gespeichert werden. Es wurde nichts geändert. Gib etwas Speicherplatz frei und versuche es erneut.</string>
     <string name="ts_restored_signin_invalid">Die Anmeldung aus deiner Sicherung ist nicht mehr gültig. Bitte melde dich erneut an.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Nur zum Testen: während ein Anruf aktiv ist, wird für jede Seite des Anrufs eine separate Audiodatei gespeichert.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Live-Untertitel</string>

@@ -220,7 +220,7 @@
     <string name="faq_q1">אילו שירותים מטפלים בשיחות שלי?</string>
     <string name="faq_a1">Android והספק הסלולרי שלך מטפלים בשיחות נייד. שיחות אינטרנט משתמשות בספק ה-SIP שלך ועלולות ליצור קשר עם שירותי רשת אחרים. לאיתות ולמדיה יש הגדרות הצפנה נפרדות. הגדרות מסוימות מאפשרות שיחות לא מוצפנות.</string>
     <string name="faq_q2">כיצד ניתוב קפדני מונע שיחה מהקו השגוי?</string>
-    <string name="faq_a2">נתב ה-CallRouter עובד במצב Fail-Closed ולעולם אינו עובר בשקט מ-SIP ל-SIM או בין כרטיסי SIM.</string>
+    <string name="faq_a2">נתב השיחות עובד במצב Fail-Closed ולעולם אינו עובר בשקט מ-SIP ל-SIM או בין כרטיסי SIM.</string>
     <string name="faq_q3">כיצד נשמרות סיסמאות ה-SIP?</string>
     <string name="faq_a3">EvenSteven מצפין חשבונות SIP שמורים במכשיר שלך באמצעות Android Keystore. ספק ה-SIP שלך מאמת את החשבון שלך. הסרת החשבון אינה מוחקת את ההודעות או היסטוריית השיחות שלך.</string>
     <string name="faq_q4">כיצד SIM ו-SIP עובדים יחד?</string>
@@ -714,7 +714,7 @@
     <string name="restore_write_failed">לא ניתן היה לשמור את ההגדרות ששוחזרו. שום דבר לא השתנה. פנה מעט שטח אחסון ונסה שוב.</string>
     <string name="ts_restored_signin_invalid">הכניסה מהגיבוי שלך כבר אינה תקפה. היכנס שוב.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">לבדיקה בלבד: שומר קובץ שמע נפרד לכל צד של השיחה בזמן שהשיחה פעילה.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">כתוביות בזמן אמת</string>
