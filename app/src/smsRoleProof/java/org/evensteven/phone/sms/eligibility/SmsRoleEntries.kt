@@ -424,9 +424,8 @@ class ComposeEligibilityActivity : Activity() {
     private var previewImage: ImageView? = null
     private var removePictureButton: Button? = null
 
-    /** Why the picture send that just ended failed, for the screen that is still there (#1106). */
-    @Volatile
-    private var pictureFailure: String? = null
+    /** This screen's own end-of-send watcher, so destroying it cannot unwatched a rebuilt screen's (#1106 review). */
+    private var endWatcher: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -470,7 +469,8 @@ class ComposeEligibilityActivity : Activity() {
     }
 
     override fun onDestroy() {
-        saved?.sendId?.let(composeSends::unwatch)
+        // Only this screen's own watcher: a rebuilt screen has registered its own by now (#1106 review).
+        saved?.sendId?.let { id -> endWatcher?.let { composeSends.unwatch(id, it) } }
         dialog?.dismiss()
         super.onDestroy()
     }
@@ -608,7 +608,6 @@ class ComposeEligibilityActivity : Activity() {
             edit(recipient, body, attachedPicture, getString(R.string.messages_new_picture_too_many_recipients))
             return
         }
-        pictureFailure = null
         val sendId = UUID.randomUUID().toString()
         // Known before the worker starts, so a rebuilt screen never offers Send again.
         composeSends.begin(sendId)
@@ -619,7 +618,8 @@ class ComposeEligibilityActivity : Activity() {
             try {
                 val category = sendPictureFromEntry(app, recipient, body, attachedPicture)
                 smsRoleLogger.logSafely("COMPOSE_SEND category=$category")
-                if (category != "dispatched") pictureFailure = notSent
+                // Process-wide on purpose: the screen that ends this send may be a rebuilt one (#1106 review).
+                if (category != "dispatched") composeSends.fail(sendId, notSent)
             } finally {
                 composeSends.end(sendId)
             }
@@ -635,9 +635,9 @@ class ComposeEligibilityActivity : Activity() {
             .setNegativeButton(R.string.close) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
-        composeSends.watch(sendId) {
+        val watcher: () -> Unit = {
             runOnUiThread {
-                val failure = if (attachedPicture != null) pictureFailure else null
+                val failure = if (attachedPicture != null) composeSends.takeFailure(sendId) else null
                 if (failure != null && !isFinishing) {
                     // The picture did not go out: offer the same words and picture again.
                     saved = ComposeSaved(body, null, attachedPicture)
@@ -647,6 +647,8 @@ class ComposeEligibilityActivity : Activity() {
                 }
             }
         }
+        endWatcher = watcher
+        composeSends.watch(sendId, watcher)
     }
 
     private fun openApp() {

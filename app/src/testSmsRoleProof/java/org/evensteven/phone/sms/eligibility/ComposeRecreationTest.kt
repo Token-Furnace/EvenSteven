@@ -66,6 +66,23 @@ class ComposeRecreationTest {
         )
     }
 
+    /** Review HIGH-1/2: a failure outlives the screen that started the send, but only its own watcher takes it. */
+    @Test
+    fun aRebuiltScreenStillGetsTheFailureAndOnlyItsOwnWatcher() {
+        val told = mutableListOf<String>()
+        sends.begin("id")
+        val oldWatcher: () -> Unit = { told += "old" }
+        sends.watch("id", oldWatcher)
+        // Rotation: the new screen registers its watcher, then the old screen is destroyed.
+        val newWatcher: () -> Unit = { told += (sends.takeFailure("id") ?: "finished") }
+        sends.watch("id", newWatcher)
+        sends.unwatch("id", oldWatcher)
+        sends.fail("id", "not sent")
+        sends.end("id")
+        assertEquals(listOf("not sent"), told)
+        assertEquals(null, sends.takeFailure("id"))
+    }
+
     /** Any app can open the compose screen, so its only way to send is the Send button. */
     @Test
     fun onlyTheSendButtonSends() {

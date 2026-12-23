@@ -2160,7 +2160,7 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { showLinePicker = true }) for sim-loss blocked carrier thread; testTag messages_choose_line",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:798",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:813",
       "dataSource": "isSimLossBlocked == true",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesSimLoss.kt:1",
       "enginePaths": {
@@ -2169,7 +2169,7 @@
         "parity": "cellular-only"
       },
       "conditions": "Shown only when a carrier SMS thread's chosen SIM is gone; opens LinePickerDialog to re-choose line.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:798"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:813"
     },
     {
       "id": "messages_choose_line_new_message",

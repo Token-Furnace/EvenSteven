@@ -27,6 +27,7 @@ internal class ComposeSends {
 
     private val states = mutableMapOf<String, State>()
     private val watchers = mutableMapOf<String, () -> Unit>()
+    private val failures = mutableMapOf<String, String>()
 
     @Synchronized
     fun begin(id: String) {
@@ -57,6 +58,22 @@ internal class ComposeSends {
     fun unwatch(id: String) {
         watchers.remove(id)
     }
+
+    /** Removes [watcher] only while it is still the registered one (rotation race, #1106 review). */
+    @Synchronized
+    fun unwatch(id: String, watcher: () -> Unit) {
+        if (watchers[id] === watcher) watchers.remove(id)
+    }
+
+    /** Why the send [id] failed, remembered process-wide so a rebuilt screen can still offer the retry. */
+    @Synchronized
+    fun fail(id: String, reason: String) {
+        failures[id] = reason
+    }
+
+    /** The failure for [id], taken once: its screen offers the retry, later screens do not repeat it. */
+    @Synchronized
+    fun takeFailure(id: String): String? = failures.remove(id)
 }
 
 /** [requested] is the text of the intent; once something was [saved] it no longer counts. */

@@ -7800,9 +7800,9 @@
         "onDismissRequest -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2128",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2139",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2128",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2139",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7810,7 +7810,7 @@
         "parityNote": "n/a"
       },
       "conditions": "opted in, crash or freeze recorded, no call",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2128"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2139"
     },
     {
       "id": "crash_prompt_body",
@@ -7826,9 +7826,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2131",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2142",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2131",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2142",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7836,7 +7836,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2131"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2142"
     },
     {
       "id": "crash_prompt_review",
@@ -7854,9 +7854,9 @@
         "click -> report dialog, review step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2138",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2149",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2138",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2149",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7864,7 +7864,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2138"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2149"
     },
     {
       "id": "crash_prompt_not_now",
@@ -7882,9 +7882,9 @@
         "click -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2146",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2157",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2146",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2157",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7892,7 +7892,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2146"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2157"
     },
     {
       "id": "settings_sim_allow",

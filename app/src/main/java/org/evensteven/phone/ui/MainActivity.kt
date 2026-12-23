@@ -2002,10 +2002,12 @@ private fun EvenStevenMainScreen(
                     val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
                     sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
                         if (pictureUri != null) {
-                            // One group MMS for every recipient, picture and words together (#1106);
-                            // the carrier path parses and de-duplicates the whole address itself.
+                            // One group MMS for every recipient, picture and words together (#1106):
+                            // one call, with the de-duplicated recipient list as one address.
+                            val people = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                                .distinctRecipients(target).joinToString(";")
                             val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                                .sendPicture(app, subId, target, Uri.parse(pictureUri), body)
+                                .sendPicture(app, subId, people, Uri.parse(pictureUri), body)
                             if (sent) {
                                 VoipMessageSendResult.Dispatched(
                                     "carrier-mms",
@@ -2023,7 +2025,12 @@ private fun EvenStevenMainScreen(
                 } else if (pictureUri != null) {
                     // SIP line: the conversation sheet's rule — a picture leaves only through
                     // the line's provider service, read off the main thread (#1106).
-                    newMessagePictureScope.launch {
+                    // NonCancellable, as in the conversation sheet: disposing the dialog
+                    // mid-send must neither drop the picture nor lose its outcome (#1106 review).
+                    newMessagePictureScope.launch(
+                        kotlinx.coroutines.NonCancellable,
+                        start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED,
+                    ) {
                         val picture = withContext(Dispatchers.IO) {
                             org.evensteven.phone.ui.messages.readPictureForSending(app, Uri.parse(pictureUri))
                         }
@@ -2032,7 +2039,11 @@ private fun EvenStevenMainScreen(
                         } else {
                             app.callCoordinator.sendPictures(accountId, target, body, "", listOf(picture))
                         }
-                        onResult(result)
+                        // A dialog closed meanwhile cannot show the failure: say it on a toast.
+                        if (!onResult(result) && result is VoipMessageSendResult.Failed) {
+                            android.widget.Toast.makeText(app, result.reason, android.widget.Toast.LENGTH_LONG).show()
+                            org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = result.reason)
+                        }
                     }
                 } else {
                     onResult(app.callCoordinator.sendSipMessage(accountId, target, body))
