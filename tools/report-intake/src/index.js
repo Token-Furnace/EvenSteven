@@ -82,12 +82,11 @@ async function issueChallenge(env) {
 
 // The app derives submissionId from the text and, when there is one, the e-mail.
 // Hash the same two parts (the text after redaction) so a retry with either
-// changed is refused. The e-mail cannot contain a newline (controls are
-// refused), so "\n" separates the parts. The hash inputs can still coincide
-// (a text ending in "\n<address>" with no e-mail hashes like the same text
-// with that e-mail), so repeated() also compares the e-mail itself.
+// changed is refused. The leading "0"/"1" separates "no e-mail" from "e-mail
+// present", so a text ending in "\n<address>" cannot hash like the same text
+// with that address as its e-mail; repeated() also compares the e-mail itself.
 function reportHash(text, email) {
-  return sha256Hex(encoder.encode(email ? `${text}\n${email}` : text));
+  return sha256Hex(encoder.encode(email ? `1\n${text}\n${email}` : `0\n${text}`));
 }
 
 async function acceptReport(request, env) {

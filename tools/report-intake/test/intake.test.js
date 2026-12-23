@@ -261,6 +261,18 @@ test('refuses the same submission id with another e-mail', async () => {
   assert.equal((await rows())[0].email, 'one@example.com');
 });
 
+test('a text ending in an address and that address as e-mail are two reports', async () => {
+  // The app seeds submissionId with a "0"/"1" prefix for the two shapes; on
+  // the server both shapes must store, each under its own submission id.
+  const install = newInstall();
+  const address = 'reporter@example.com';
+  assert.equal((await send(install, report(`Froze.\n${address}`))).status, 201);
+  assert.equal((await send(install, reportWithEmail('Froze.', address))).status, 201);
+  const saved = await rows();
+  assert.equal(saved.length, 2);
+  assert.deepEqual(saved.map((row) => row.email).sort(), [null, address]);
+});
+
 test('does not redact the e-mail but still redacts the text', async () => {
   const install = newInstall();
   const email = 'anna@example.org';

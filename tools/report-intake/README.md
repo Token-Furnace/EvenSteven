@@ -21,9 +21,10 @@ It uses only features of Cloudflare's free plan.
    non-empty labels. The server answers `400 bad_request` to anything else; the app
    never sends an invalid address. The signature covers the whole body, including an
    e-mail when one is sent. The app derives `submissionId` as `UUID.nameUUIDFromBytes`
-   of the text, or of `text + "\n" + email` when an e-mail is present, so a changed
-   e-mail gets a new ID; the server also hashes both to refuse the same ID with
-   different content.
+   of `"0\n" + text`, or of `"1\n" + text + "\n" + email` when an e-mail is present,
+   so a changed e-mail gets a new ID and a text ending in an address cannot collide
+   with that address sent as e-mail; the server hashes both parts the same way to
+   refuse the same ID with different content.
 
 | Header | Content |
 |---|---|
