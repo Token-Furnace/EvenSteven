@@ -461,6 +461,7 @@
     <string name="history_declined">مرفوضة</string>
     <string name="history_blocked">محظورة</string>
     <string name="messages_blocked_folder_no_reply">الردود متوقفة في مجلد المحظورة</string>
+    <string name="messages_delete_failed">تعذر حذف كل شيء. ربما ما زالت بعض الرسائل على هذا الهاتف.</string>
     <string name="history_elsewhere">تم الرد على جهاز آخر</string>
     <string name="history_voicemail">البريد الصوتي</string>
     <string name="history_unknown">غير معروفة</string>

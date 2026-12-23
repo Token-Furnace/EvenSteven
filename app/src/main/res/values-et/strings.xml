@@ -433,6 +433,7 @@
     <string name="history_declined">Tagasi lükatud</string>
     <string name="history_blocked">Blokeeritud</string>
     <string name="messages_blocked_folder_no_reply">Vastused on blokeeritud kaustas keelatud</string>
+    <string name="messages_delete_failed">Kõike ei õnnestunud kustutada. Mõned sõnumid võivad veel selles telefonis olla.</string>
     <string name="history_elsewhere">Vastatud mujal</string>
     <string name="history_voicemail">Kõnepost</string>
     <string name="history_unknown">Teadmata</string>

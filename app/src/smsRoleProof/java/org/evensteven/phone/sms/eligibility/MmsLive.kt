@@ -431,6 +431,28 @@ internal object MmsLive {
       }
     }
 
+    private fun peers(who: MmsRules.People, from: String?, own: String?) =
+        if (from == null) MmsRules.sentTo(who.to, own) else MmsRules.participants(from, who.to, who.cc, own)
+
+    /**
+     * Thread key of every stored message, unlimited and with half-stored rows:
+     * what deleting a thread must cover. Null when the store cannot be read.
+     */
+    fun threadKeys(c: Context): Map<Long, String>? =
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "msg_box"), "m_type IN (128,130,132)", null, null)?.use { q ->
+            val numbers = mutableMapOf<Int, List<String>>()
+            buildMap {
+                while (q.moveToNext()) {
+                    val sub = q.getInt(1)
+                    val who = people(c, q.getLong(0))
+                    val own = if (who.to.size + who.cc.size > 1) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
+                    val from = if (q.getInt(2) == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
+                    val address = peers(who, from, own).joinToString(";") { shown(c, it) }
+                    put(q.getLong(0), CarrierSmsHistoryMapper.carrierThreadKey(sub, address))
+                }
+            }
+        }
+
     /** Rows for Messages; id is mms:<row>:<picture part or 0>. */
     fun rows(c: Context): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
         // #609 follow-up: _id insert-order PRIMARY DESC keeps the newest
@@ -442,7 +464,7 @@ internal object MmsLive {
                 val who = people(c, id); val several = who.to.size + who.cc.size > 1
                 val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                 val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
-                val peers = if (from == null) MmsRules.sentTo(who.to, own) else MmsRules.participants(from, who.to, who.cc, own)
+                val peers = peers(who, from, own)
                 c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0) else if (t == "text/plain") text += p.getString(2).orEmpty() } }
                 // In a group the bubble must say who wrote it.
                 if (from != null && peers.size > 1) text = "${shown(c, from)}: $text"

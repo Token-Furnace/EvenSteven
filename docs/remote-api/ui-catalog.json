@@ -10004,7 +10004,8 @@
         "stringResource": null,
         "contentDescriptionResource": "R.string.messages_send",
         "contentDescriptionText": null,
-        "stringResourceBlockedNoReply": "R.string.messages_blocked_folder_no_reply"
+        "stringResourceBlockedNoReply": "R.string.messages_blocked_folder_no_reply",
+        "stringResourceDeleteFailed": "R.string.messages_delete_failed"
       },
       "states": [
         "enabled_online_nonblank",

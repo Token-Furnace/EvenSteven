@@ -447,6 +447,7 @@
     <string name="history_declined">Atmesta</string>
     <string name="history_blocked">Užblokuota</string>
     <string name="messages_blocked_folder_no_reply">Atsakymai užblokuotame aplanke išjungti</string>
+    <string name="messages_delete_failed">Nepavyko ištrinti visko. Kai kurie pranešimai gali būti likę šiame telefone.</string>
     <string name="history_elsewhere">Atsiliepta kitur</string>
     <string name="history_voicemail">Balso paštas</string>
     <string name="history_unknown">Nežinoma</string>
