@@ -550,6 +550,49 @@
     <string name="screening_reason_scam">已封鎖：「響一聲」詐騙區碼</string>
     <string name="screening_reason_number">已封鎖：在您的封鎖清單中</string>
     <string name="screening_reason_contacts">已封鎖：不在聯絡人中</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc 的 CallShield 結合美國 FTC/FCC 投訴與社群報告。也包含美國和加拿大共用的免付費電話號碼。</string>
+    <string name="spam_list_covers_colombia">jhonsu01 的 OpenCallShield 使用社群提交的資料</string>
+    <string name="spam_list_covers_chile">racuna 的 SpamChile（自 2024 年起）主要針對智利的垃圾來電</string>
+    <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó 的 Lista Hũ 收集巴拉圭的社群報告</string>
+    <string name="spam_lists_title">騷擾號碼清單</string>
+    <string name="spam_lists_intro">您的手機會從發布者下載您所選的清單，並在手機上核對來電者。聯絡人及允許的號碼一律會響鈴。</string>
+    <string name="spam_list_add">新增</string>
+    <string name="spam_list_address">清單網址（https）</string>
+    <string name="spam_list_add_address">新增此網址</string>
+    <string name="spam_list_terms_explained">此清單屬於其發布者，並非 EvenSteven 所有。請到發布者的網站閱讀其條款；接受後即會安裝並下載清單。</string>
+    <string name="spam_list_license">授權：%1$s</string>
+    <string name="spam_list_open_terms">開啟發布者的條款</string>
+    <string name="spam_list_terms_attest">輕觸「接受並安裝」，即表示你確認已造訪發布者的網站並接受其條款。EvenSteven 將把清單下載至本手機。</string>
+    <string name="spam_list_accept">接受並安裝</string>
+    <string name="spam_list_blocks">清單上的來電者會被封鎖</string>
+    <string name="spam_list_warns">清單上的來電者會響鈴並顯示警告。開啟即可封鎖</string>
+    <string name="spam_list_needs_contacts">在允許 EvenSteven 讀取聯絡人之前，不會檢查清單中的來電</string>
+    <string name="spam_list_accepted">接受條款時間：%1$s</string>
+    <string name="spam_list_ranges">包含號碼範圍：最多符合 %1$s 個電話號碼</string>
+    <string name="spam_list_not_downloaded">尚未下載，因此不會比對任何來電者。請輕觸「立即更新」</string>
+    <string name="spam_list_update">立即更新</string>
+    <string name="spam_list_remove">移除</string>
+    <string name="spam_list_error_download">上次下載失敗。如有先前的副本，會繼續使用。</string>
+    <string name="spam_list_error_large">清單過大。如有先前的副本，會繼續使用。</string>
+    <string name="spam_list_error_unreadable">下載內容並非可讀取的號碼清單。如有先前的副本，會繼續使用。</string>
+    <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
+    <string name="spam_list_error_grew">新清單比原來大得多，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
+    <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（US, CA, CL, CO, PY）的號碼。如有先前的副本，仍繼續使用。</string>
+    <string name="spam_list_error_save">無法在這支手機上儲存清單。請檢查可用儲存空間後再試一次。</string>
+    <string name="screening_reason_spam_list">已封鎖：在騷擾號碼清單中</string>
+    <string name="spam_warning">疑似騷擾來電：在清單 %1$s 中</string>
+    <string name="spam_list_duplicate">此清單已新增。</string>
+    <string name="spam_list_full">清單數量已達上限（%1$d）。請先移除一個再新增。</string>
+    <string name="channel_spam_warnings">騷擾來電警告</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="other">我們檢查時有 %1$d 個加拿大號碼</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="other">%1$d 個項目，檢查於 %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="other">已略過 %1$d 行無法讀取的內容</item>
+    </plurals>
 
     <string name="sms_screening_section_title">簡訊篩選</string>
     <string name="sms_screening_enable_title">篩選收到的簡訊</string>
@@ -680,6 +723,8 @@
     <string name="restore_done_tailscale_signin">Tailscale：設定和登入已還原</string>
     <string name="restore_done_tailscale_settings">Tailscale：設定已還原。你可能需要重新登入。</string>
     <string name="restore_done_prefs">偏好設定已還原：%1$d</string>
+    <string name="restore_done_spam_lists">騷擾號碼清單：%1$d，其中封鎖：%2$d</string>
+    <string name="restore_done_spam_unblocked">本機新增的清單只會發出警告。可在騷擾號碼清單中開啟封鎖。</string>
     <string name="restore_done_no_passwords">此備份沒有密碼。請在每條線路上重新輸入。</string>
     <string name="restore_offer_title">要從備份還原嗎？</string>
     <string name="restore_offer_body">如果你已儲存設定的備份，現在可以還原電話線路和偏好設定。</string>
@@ -687,6 +732,7 @@
     <string name="restore_offer_no">暫不</string>
     <string name="backup_tailscale_note">此檔案也會保存這支手機的 Tailscale 登入資訊。如果你在另一支手機上還原，請勿同時使用兩支手機，否則會發生衝突。</string>
     <string name="backup_plain_no_tailscale">如果沒有密碼短語，則不會包含 Tailscale 登入資訊。</string>
+    <string name="backup_plain_no_typed_lists">您自行輸入的騷擾號碼清單網址不會儲存，因為網址可能含有私密金鑰。沒有網址就無法重新下載清單。</string>
     <string name="restore_clash_title">還原 Tailscale 登入資訊？</string>
     <string name="restore_clash_body">這支手機將接管建立此備份的手機的 Tailscale 登入資訊和位址。如果那支手機仍在使用，請先在該手機上關閉內建 Tailscale。同時使用兩支手機會發生衝突。</string>
     <string name="restore_replace_body">此手機上的電話線路和設定將被備份中的內容取代。</string>
@@ -787,6 +833,22 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="spam_list_license_callshield">程式碼採用 MIT；上游資料規則因來源而異 — 請參閱發布者的 README</string>
+    <string name="spam_list_license_opencallshield">專案採用 MIT；分享時請保留聲明</string>
+    <string name="spam_list_license_spamchile">清單採用 GPL-2.0；請保留聲明，並在 GPL 下分享修改</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0：署名 Marcelo Elizeche Landó，非商業使用，相同方式分享</string>
+    <string name="spam_list_freshness">截至 %1$s 的已驗證更新</string>
+    <string name="spam_list_terms_govern">發布者網站上的條款適用於此清單。</string>
+    <string name="spam_list_us_limited_ca">美國清單，加拿大涵蓋範圍有限</string>
+    <string name="spam_list_choice_title">部分號碼被拒絕</string>
+    <string name="spam_list_choice_counts">有效唯一號碼：%1$d\n已拒絕：%2$d\n已移除重複項：%3$d</string>
+    <string name="spam_list_install_valid">僅安裝有效號碼</string>
+    <string name="spam_list_dont_install">不安裝</string>
+    <string name="spam_list_zero_valid">此清單中找不到有效號碼，因此未安裝任何內容。</string>
+    <string name="spam_list_unsupported_countries">此清單中找不到受支援國家/地區的號碼，因此未安裝任何內容。僅支援 US, CA, CL, CO, PY 的號碼。</string>
+    <string name="spam_list_add_failed">無法下載清單，因此未安裝任何內容。</string>
+    <string name="spam_list_add_too_large">清單過大，因此未安裝任何內容。</string>
+    <string name="spam_list_back">返回</string>
     <!-- Issue #828: Report a problem, opt-in crash prompt. -->
     <string name="report_title">回報問題</string>
     <string name="report_desc_label">發生了什麼事</string>
