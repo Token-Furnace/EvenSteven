@@ -283,9 +283,24 @@
     <string name="messages_to_hint">SIP URI või number (nt sip:100@pbx.local)</string>
     <string name="messages_input_hint">Sõnum</string>
     <string name="messages_send">Saada</string>
+    <string name="messages_composer_characters">Tähemärke: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Tähemärke: %1$d, SMS-e: %2$d</item>
+        <item quantity="other">Tähemärke: %1$d, SMS-e: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Erimärgid: 70 SMS-i kohta</string>
+    <string name="messages_composer_bytes">%1$d/%2$d baiti</string>
+    <string name="messages_composer_too_long">Selle liini jaoks liiga pikk</string>
+    <string name="messages_composer_picture">saadetakse ühe pildisõnumina</string>
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
     <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
+    <string name="msg_err_account_missing">Sõnumit ei saadetud. SIP-kontot pole enam olemas.\n%1$s</string>
+    <string name="msg_err_account_disabled">Sõnumit ei saadetud. SIP-konto „%1$s“ on keelatud.\n%2$s</string>
+    <string name="msg_err_account_offline">Sõnumit ei saadetud. SIP-konto „%1$s“ pole võrgus.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Sõnumit ei saadetud. SIP-mootor ei käivitunud.\n%1$s</string>
+    <string name="msg_err_engine_refused">Sõnumit ei saadetud. SIP-mootor keeldus sellest põhjust esitamata.\n%1$s</string>
+    <string name="msg_account_offline">SIP-konto „%1$s“ pole võrgus. Sõnumeid ei saa saata.\n%2$s</string>
     <string name="msgserver_title">Pildid ja pikad sõnumid</string>
     <string name="msgserver_off">Väljas: see liin saab ainult lühikesi sõnumeid</string>
     <string name="msgserver_on">Sees, serveri %1$s kaudu</string>

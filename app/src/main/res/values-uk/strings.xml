@@ -291,9 +291,26 @@
     <string name="messages_to_hint">SIP URI або номер (напр. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Повідомлення</string>
     <string name="messages_send">Надіслати</string>
+    <string name="messages_composer_characters">Символів: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Символів: %1$d, SMS: %2$d</item>
+        <item quantity="few">Символів: %1$d, SMS: %2$d</item>
+        <item quantity="many">Символів: %1$d, SMS: %2$d</item>
+        <item quantity="other">Символів: %1$d, SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Особливі символи: 70 на SMS</string>
+    <string name="messages_composer_bytes">Байтів: %1$d з %2$d</string>
+    <string name="messages_composer_too_long">Задовге для цієї лінії</string>
+    <string name="messages_composer_picture">надсилається одним повідомленням із зображенням</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
     <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
+    <string name="msg_err_account_missing">Повідомлення не надіслано. SIP-акаунт більше не існує.\n%1$s</string>
+    <string name="msg_err_account_disabled">Повідомлення не надіслано. SIP-акаунт «%1$s» вимкнено.\n%2$s</string>
+    <string name="msg_err_account_offline">Повідомлення не надіслано. SIP-акаунт «%1$s» не в мережі.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Повідомлення не надіслано. Не вдалося запустити SIP-рушій.\n%1$s</string>
+    <string name="msg_err_engine_refused">Повідомлення не надіслано. SIP-рушій відхилив його без пояснення причини.\n%1$s</string>
+    <string name="msg_account_offline">SIP-акаунт «%1$s» не в мережі. Повідомлення не можна надіслати.\n%2$s</string>
     <string name="msgserver_title">Зображення та довгі повідомлення</string>
     <string name="msgserver_off">Вимк.: ця лінія отримує лише короткі повідомлення</string>
     <string name="msgserver_on">Увімк., через %1$s</string>

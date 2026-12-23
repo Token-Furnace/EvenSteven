@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.smsprovider.SmsEligibility
 import org.evensteven.smsprovider.SmsSubscriptionCandidate
 import org.evensteven.smsprovider.SmsSubscriptionEligibility
@@ -140,7 +141,7 @@ class MessagesSimLossPersistenceTest {
     fun newMessageUiCodecRoundTripsAndFallsBackUnknownEnum() {
         val state = NewMessageUiState(
             selectedAccountId = "carrier:4", target = "+1555", body = "hello",
-            errorText = "nope", selectedRegistration = RegistrationKind.REGISTERED,
+            errorText = "nope", selectedRegistration = RegistrationKind.REGISTERED, draftStarted = true,
         )
         val decoded = decodeNewMessageUiSaveable(state.encodeNewMessageUiSaveable())
         assertNotNull(decoded)
@@ -148,12 +149,62 @@ class MessagesSimLossPersistenceTest {
         assertEquals(state.target, decoded?.target)
         assertEquals(state.body, decoded?.body)
         assertEquals(state.errorText, decoded?.errorText)
+        assertEquals("a started draft keeps its sender after recreation (#820)", true, decoded?.draftStarted)
         assertEquals(RegistrationKind.REGISTERED, decoded?.selectedRegistration)
         assertNull(decodeNewMessageUiSaveable(null))
         assertNull(decodeNewMessageUiSaveable(listOf("a", "b")))
         val renamed = state.encodeNewMessageUiSaveable().toMutableList()
         renamed[4] = "SOME_RENAMED_KIND"
         assertEquals(RegistrationKind.UNREGISTERED, decodeNewMessageUiSaveable(renamed)?.selectedRegistration)
+    }
+
+    // The dialog's draft and #929's last-used sender: a started draft never changes line by itself.
+
+    @Test
+    fun storedDialogDraftStaysOnItsLostSimWhateverSenderWasUsedLast() {
+        val typed = reduceNewMessageUiState(
+            NewMessageUiState(selectedAccountId = "carrier:7", target = "+1555"), NewMessageUiEvent.BodyChanged("keep me")
+        )
+        val store = MemoryComposerSimLossStore()
+        store.saveDialogRecord(typed.draftRecordOrNull())
+
+        // Restart: SIM 7 is gone, the sender rule now says "home".
+        val reopened = seedNewMessageUiState(NewMessageUiState(selectedAccountId = "home"), store.dialogRecord())
+        assertEquals("carrier:7", withComposerSender(reopened, "home").selectedAccountId)
+        assertEquals("+1555", reopened.target)
+        assertEquals("keep me", reopened.body)
+        assertTrue(gateFor(chosenSubId = 7, candidates = listOf(candidate(1))) is Blocked)
+
+        // Only the user's own choice moves it.
+        val chosen = reduceNewMessageUiState(
+            reopened, NewMessageUiEvent.AccountSelected("carrier:1", RegistrationKind.REGISTERED)
+        )
+        assertEquals("carrier:1", chosen.selectedAccountId)
+        assertEquals("keep me", chosen.body)
+    }
+
+    @Test
+    fun untouchedOrSendingDialogStoresNoDraft() {
+        val fresh = NewMessageUiState(selectedAccountId = "home")
+        assertNull(fresh.draftRecordOrNull())
+        assertEquals(fresh, seedNewMessageUiState(fresh, null))
+        assertEquals(fresh, seedNewMessageUiState(fresh, DialogDraftRecord()))
+        // A restart during the send must not offer the text a second time; a failure brings it back.
+        val draft = fresh.copy(target = "600", body = "once", draftStarted = true)
+        val sending = reduceNewMessageUiState(draft, NewMessageUiEvent.SendStarted)
+        assertNull(sending.draftRecordOrNull())
+        assertEquals(
+            DialogDraftRecord("600", "once", "home"),
+            reduceNewMessageUiState(sending, NewMessageUiEvent.SendFailed("no")).draftRecordOrNull()
+        )
+    }
+
+    @Test
+    fun simLossWordsNeverClaimNotSentWhenTheTextMayHaveLeft() {
+        val lost = VoipMessageSendResult.Failed("carrier_send_subscription_lost")
+        assertEquals("SIM 2", simLossFailure(lost, "SIM 2")?.lineLabel)
+        assertNull(simLossFailure(lost.copy(mayHaveLeft = true), "SIM 2"))
+        assertNull(simLossFailure(VoipMessageSendResult.Failed("no_sms_manager"), "SIM 2"))
     }
 
     // ------------------------------------------------------------ (2) restore re-derivation (process restart)
@@ -286,8 +337,8 @@ class MessagesSimLossPersistenceTest {
         val draft = store.draft(threadKey)
         val chosen = store.chosenLineId(threadKey)
         assertEquals("survive me", draft)
-        val chosenSub = chosen?.removePrefix("carrier:")?.toIntOrNull() ?: 7
-        val gate = gateFor(chosenSub, candidates = listOf(candidate(1)))
+        assertEquals("carrier:7", chosen)
+        val gate = gateFor(chosenSubId = 7, candidates = listOf(candidate(1)))
         val restored = simLossLatchRestored(chosen, gate)
 
         assertTrue("still blocked after restart with the SIM gone", restored.blocked)
@@ -306,8 +357,8 @@ class MessagesSimLossPersistenceTest {
         store.saveChosenLineId(threadKey, "carrier:5")
 
         val chosen = store.chosenLineId(threadKey)
-        val sub = chosen?.removePrefix("carrier:")?.toIntOrNull() ?: 5
-        val gate = gateFor(sub, candidates = listOf(candidate(5))) // SIM back, unique
+        assertEquals("carrier:5", chosen)
+        val gate = gateFor(chosenSubId = 5, candidates = listOf(candidate(5))) // SIM back, unique
         assertTrue(gate is Sendable)
         val restored = simLossLatchRestored(chosen, gate)
         assertFalse(restored.blocked)
@@ -380,6 +431,65 @@ class MessagesSimLossPersistenceTest {
         assertTrue(
             "line choice must persist write-through",
             messagesTab.contains("store.saveChosenLineId(conversation.threadKey, simLossLatch.chosenLineId)")
+        )
+    }
+
+    /** The raw category is only known where the carrier send ends; afterwards it is already user text. */
+    @Test
+    fun simLossAtSendTimeIsMappedBeforeTheReasonBecomesUserText() {
+        assertTrue(mainActivity.contains("simLossFailure(it, lineLabel)?.plain(app) ?:"))
+        assertFalse(messagesTab.contains("mapCategory("))
+    }
+
+    @Test
+    fun blockedComposerAlwaysSaysWhy() {
+        assertEquals("SIM gone", simLossSendError(null, "Not confirmed", "SIM gone", "hi"))
+        assertEquals("SIM gone", simLossSendError("Failed (x)", "Not confirmed", "SIM gone", "hi"))
+        assertEquals("Not confirmed (x)", simLossSendError("Not confirmed (x)", "Not confirmed", "SIM gone", "hi"))
+        // Choosing the same blocked line again clears the latch, but not the gate: the reason must stay.
+        val gone = gateFor(chosenSubId = 7, candidates = listOf(candidate(1))) as Blocked
+        val latch = reduceSimLossLatch(simLossLatchRestored("carrier:7", gone), SimLossLatchEvent.OnLineChosen("carrier:7"))
+        assertNull(latch.reason)
+        assertTrue(messagesTab.contains("simLossSendError(threadState.sendError, notConfirmed, gate.plain(context), threadState.draft)"))
+        // Nothing left to send: the last text may just have left, so no "not sent".
+        assertNull(simLossSendError(null, "Not confirmed", "SIM gone", ""))
+    }
+
+    @Test
+    fun textSentFromAnotherLineComesBackWhenItFailed() {
+        val failed = VoipMessageSendResult.Failed("Failed", storedInThread = true)
+        fun draftAfter(sentFrom: String, res: VoipMessageSendResult) = reduceThreadUiState(
+            ThreadUiState(), ThreadUiEvent.SendSettled("hi", res.seenFromThread(sentFrom, "carrier:7").toSendOutcome())
+        ).draft
+        assertEquals("hi", draftAfter("carrier:2", failed))
+        assertEquals("its failed row is in this thread", "", draftAfter("carrier:7", failed))
+        assertEquals("may have left", "", draftAfter("carrier:2", failed.copy(mayHaveLeft = true)))
+    }
+
+    /** Beside the modal dialog a press on the button is a press outside: it would drop the draft. */
+    @Test
+    fun chooseLineButtonIsInsideTheNewMessageDialog() {
+        val slot = messagesTab.substringAfter("NewMessageDialogUi(").substringAfter("belowError = {", "")
+        assertTrue(slot.substringBefore("\n    )\n").contains("messages_choose_line_new_message"))
+    }
+
+    @Test
+    fun blockedRetryLeavesTheFailedRow() {
+        val retry = messagesTab.substringAfter("onRetryMessage = retry@").substringBefore("shown.get()")
+        assertTrue(retry.indexOf("if (gate is Blocked)") in 0 until retry.indexOf(".takeFailed("))
+    }
+
+    @Test
+    fun retryEndsAnEarlierNotSentReasonButKeepsTheDraft() {
+        val blocked = reduceThreadUiState(ThreadUiState(draft = "next"), ThreadUiEvent.SendFailed("SIM gone. Not sent"))
+        val started = reduceThreadUiState(blocked, ThreadUiEvent.SendSucceeded(clearDraftOnSuccess = false))
+        val settled = reduceThreadUiState(started, ThreadUiEvent.SendSettled("old", SendOutcome.Dispatched()))
+        assertNull(settled.sendError)
+        assertEquals("next", settled.draft)
+        val retry = messagesTab.substringAfter("onRetryMessage = retry@").substringBefore("shown.get()")
+        assertTrue(
+            retry.indexOf("SendSucceeded(clearDraftOnSuccess = false)") in
+                retry.indexOf(".takeFailed(")..retry.indexOf("onSend(")
         )
     }
 

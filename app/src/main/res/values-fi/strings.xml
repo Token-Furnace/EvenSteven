@@ -283,9 +283,24 @@
     <string name="messages_to_hint">SIP URI tai numero (esim. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Viesti</string>
     <string name="messages_send">Lähetä</string>
+    <string name="messages_composer_characters">Merkkejä: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Merkkejä: %1$d, tekstiviestejä: %2$d</item>
+        <item quantity="other">Merkkejä: %1$d, tekstiviestejä: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Erikoismerkit: 70 per tekstiviesti</string>
+    <string name="messages_composer_bytes">%1$d/%2$d tavua</string>
+    <string name="messages_composer_too_long">Liian pitkä tälle linjalle</string>
+    <string name="messages_composer_picture">lähetetään yhtenä kuvaviestinä</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
+    <string name="msg_err_account_missing">Viestiä ei lähetetty. SIP-tiliä ei enää ole.\n%1$s</string>
+    <string name="msg_err_account_disabled">Viestiä ei lähetetty. SIP-tili ”%1$s” on poistettu käytöstä.\n%2$s</string>
+    <string name="msg_err_account_offline">Viestiä ei lähetetty. SIP-tili ”%1$s” ei ole verkossa.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Viestiä ei lähetetty. SIP-moottori ei käynnistynyt.\n%1$s</string>
+    <string name="msg_err_engine_refused">Viestiä ei lähetetty. SIP-moottori hylkäsi sen ilmoittamatta syytä.\n%1$s</string>
+    <string name="msg_account_offline">SIP-tili ”%1$s” ei ole verkossa. Viestejä ei voi lähettää.\n%2$s</string>
     <string name="msgserver_title">Kuvat ja pitkät viestit</string>
     <string name="msgserver_off">Pois: tämä linja saa vain lyhyitä viestejä</string>
     <string name="msgserver_on">Päällä, palvelin %1$s</string>

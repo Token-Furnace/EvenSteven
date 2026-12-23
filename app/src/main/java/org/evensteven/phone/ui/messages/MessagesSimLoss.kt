@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
 
 /**
@@ -196,6 +197,30 @@ fun mapCategory(category: String, lineLabel: String?): Blocked? = when (category
         )
     else -> null
 }
+
+/**
+ * [mapCategory] for a finished send. Null when part of the text may have left:
+ * the sim-loss words say "not sent", which would invite a second copy.
+ */
+fun simLossFailure(failure: VoipMessageSendResult.Failed, lineLabel: String?): Blocked? =
+    if (failure.mayHaveLeft) null else mapCategory(failure.reason, lineLabel)
+
+/**
+ * What a blocked composer shows: [blockReason], which says "not sent". So not
+ * without a [draft] it can mean (the last text may just have been sent), and
+ * not over a [current] that says an earlier text is not confirmed
+ * ([notConfirmed], possibly with a category): both would invite a second copy.
+ */
+fun simLossSendError(current: String?, notConfirmed: String, blockReason: String, draft: String): String? =
+    if (draft.isBlank() || current?.startsWith(notConfirmed) == true) current else blockReason
+
+/**
+ * The result as the thread on [threadLine] sees it. A carrier thread belongs to
+ * one SIM, so a text sent from another line has its failed row in that line's
+ * thread: here it must come back into the composer.
+ */
+fun VoipMessageSendResult.seenFromThread(sentFrom: String, threadLine: String): VoipMessageSendResult =
+    if (this is VoipMessageSendResult.Failed && sentFrom != threadLine) copy(storedInThread = false) else this
 
 // ---------------------------------------------------------------------------
 // SimLossLatch: pure block latch for the composer
