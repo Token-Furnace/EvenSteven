@@ -314,6 +314,8 @@
     <string name="msgserver_confirm">%1$s نىڭ رەسىم ۋە ئۇزۇن ئۇچۇرلىرى %2$s ئارقىلىق ئېلىنسۇنمۇ؟</string>
     <string name="msgserver_bad">بۇ جۈپلەش كودى ئەمەس</string>
     <string name="msgserver_failed">جۈپلەش مەغلۇپ بولدى. يېڭى كود كۆرسىتىپ قايتا سىناڭ.</string>
+    <string name="mailbox_no_number">بۇ يەرگە تېخى ئۇچۇر كېلەلمەيدۇ: يۇقىرىغا بۇ لىنىيەنىڭ 10 خانىلىق تېلېفون نومۇرىنى (DID) كىرگۈزۈڭ.</string>
+    <string name="mailbox_other_number">باشقا نومۇرغا ئەۋەتىلگەن ئۇچۇرلار كەلدى، ئۇلار كۆرسىتىلمىدى. يۇقىرىدىكى 10 خانىلىق تېلېفون نومۇرىنى (DID) تەكشۈرۈڭ.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -580,6 +582,8 @@
     <string name="messages_mms_group_reply_sender_only">گۇرۇپپا ئۇچۇرى، لېكىن ئۆزىڭىزنىڭ نومۇرى نامەلۇم. جاۋاب پەقەت ئەۋەتكۈچىگىلا بارىدۇ.</string>
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
+    <string name="messages_unreadable_sender">نامەلۇم ئەۋەتكۈچى</string>
+    <string name="messages_unreadable_body">بىر تېكىست ئۇچۇر كەلدى، لېكىن ئوقۇغىلى بولمىدى. ئۇ مۇلازىمەت تەمىنلىگۈچىنىڭ تور بېكىتىدە بولۇشى مۇمكىن.</string>
     <string name="messages_mms_picture_not_downloaded">رەسىم ئۇچۇرى چۈشۈرۈلمىدى</string>
     <string name="messages_mms_picture_description">رەسىم %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">قوشۇمچە</string>

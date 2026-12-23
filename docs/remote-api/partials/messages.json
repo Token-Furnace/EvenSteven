@@ -480,7 +480,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:249",
       "dataSource": "ThreadListItemUi.threadKey -> onDeleteConversation -> VoipMessageRepository.deleteThread",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:158",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:216",
       "enginePaths": {
         "baresip": "No engine call; local repository delete only.",
         "linphone": "No engine call; local repository delete only.",
@@ -511,7 +511,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:521",
       "dataSource": "Selected VoipConversation, its List<VoipMessage> from VoipMessageRepository.getMessagesForThread, SipAccount + AccountStatus",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:123",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:181",
       "enginePaths": {
         "baresip": "Container only; message list is fed by baresip inbound events and send results.",
         "linphone": "Container only; message list is fed by Linphone inbound events and send results.",
@@ -683,7 +683,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:141",
       "dataSource": "VoipMessageRepository.deleteThread(threadKey)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:158",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:216",
       "enginePaths": {
         "baresip": "No engine call; local delete.",
         "linphone": "No engine call; local delete.",
@@ -1128,7 +1128,7 @@
       },
       "conditions": "Enabled = canSend; tint primary when enabled, 40% onSurfaceVariant when disabled. Send trims the draft and no-ops when it trims empty.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:581",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1634"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1636"
     },
     {
       "id": "messages_action_dialog",
@@ -1237,7 +1237,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:466",
       "dataSource": "MessageItemUi.id -> VoipMessageRepository.deleteMessage",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:153",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:211",
       "enginePaths": {
         "baresip": "No engine call; local DB delete.",
         "linphone": "No engine call; local DB delete.",
@@ -2197,6 +2197,36 @@
       },
       "conditions": "Shown only when new message dialog has a carrier chip selected but that SIM is gone; opens LinePickerDialog to re-choose line.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1058"
+    },
+    {
+      "id": "messages_unreadable_notice",
+      "parent": "messages_tab",
+      "kind": "list_item",
+      "role": "ListItem",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_unreadable_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceSender": "R.string.messages_unreadable_sender"
+      },
+      "states": [
+        "read",
+        "unread"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:488",
+      "dataSource": "ProviderIncoming.unreadable",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/NtfyMailboxPort.kt:181",
+      "enginePaths": {
+        "baresip": "none (provider mailbox)",
+        "linphone": "none (provider mailbox)",
+        "parity": "engine-neutral",
+        "parityNote": "no engine effect"
+      },
+      "conditions": "A mailbox entry whose content is gone, too large or not on the mailbox server (#925).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:488"
     }
   ]
 }

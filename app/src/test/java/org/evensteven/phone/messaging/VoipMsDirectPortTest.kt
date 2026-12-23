@@ -85,6 +85,19 @@ class VoipMsDirectPortTest {
     }
 
     @Test
+    fun `outgoing body goes out exactly as typed with no markers or hidden chars`() {
+        body = accepted.toByteArray()
+        val typed = "Exactly typed body §42 — rule"
+        port.send(message(text = typed))
+        val sent = requests.single()
+        val json = JSONObject(sent.substringAfter("\r\n\r\n"))
+        assertEquals(typed, json.getString("text"))
+        assertFalse(json.has("cid"))
+        assertFalse(json.has("marker"))
+        assertFalse(json.has("tracking"))
+    }
+
+    @Test
     fun `the picture rides inside the request as a data address`() {
         val bytes = byteArrayOf(1, 2, 3, 4)
         body = accepted.toByteArray()

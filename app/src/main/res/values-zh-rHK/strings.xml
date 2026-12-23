@@ -309,6 +309,8 @@
     <string name="msgserver_confirm">經 %2$s 接收 %1$s 的圖片和長短訊？</string>
     <string name="msgserver_bad">這不是配對代碼</string>
     <string name="msgserver_failed">配對失敗。請顯示新代碼後再試一次。</string>
+    <string name="mailbox_no_number">目前無法在此接收短訊：請在上方輸入此線路的 10 位數電話號碼 (DID)。</string>
+    <string name="mailbox_other_number">收到傳給其他號碼的短訊，未予顯示。請檢查上方的 10 位數電話號碼 (DID)。</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -573,6 +575,8 @@
     <string name="messages_mms_group_reply_sender_only">群組訊息，但您自己的號碼不明。回覆只會傳送給寄件人。</string>
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>
+    <string name="messages_unreadable_sender">未知寄件人</string>
+    <string name="messages_unreadable_body">收到一則短訊，但無法讀取。您或可在服務供應商網站上查看。</string>
     <string name="messages_mms_picture_not_downloaded">圖片訊息未下載</string>
     <string name="messages_mms_picture_description">圖片 %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">附件</string>

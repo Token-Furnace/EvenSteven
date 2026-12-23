@@ -41,6 +41,7 @@ class ProviderMessageSyncJ4bTest {
     }
 
     private class FakeStore(private var saved: String = "c0") : ProviderMessageStore {
+        override fun announce(message: ProviderIncoming) = Unit
         val messages = linkedMapOf<String, ProviderIncoming>()
         val statuses = mutableMapOf<String, VoipMessageStatus>()
         val outbox = mutableMapOf<String, ProviderOutgoing>()
