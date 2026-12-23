@@ -66,6 +66,7 @@ import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CaptionsEngine
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -175,6 +176,10 @@ fun LinesAndSettingsSheet(
     onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
     onSetCaptionsEnabled: (Boolean) -> Unit = {}, // #834 live captions toggle
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {}, // #834 captions engine choice
+    pendingNearAudio: Int = 0, // #834 calls whose own side waits to be written up
+    onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
+    onDeleteSavedNearAudio: () -> Unit = {},
+    onCheckCaptionSpeed: (() -> Unit)? = null,
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {}, // NPU-transcript spike toggle
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
@@ -613,6 +618,12 @@ fun LinesAndSettingsSheet(
                     captionsEngine = settings.captionsEngine,
                     onSetCaptionsEnabled = onSetCaptionsEnabled,
                     onSetCaptionsEngine = onSetCaptionsEngine,
+                    captionSpeed = settings.captionSpeed,
+                    slowPhoneCaptions = settings.slowPhoneCaptions,
+                    pendingNearAudio = pendingNearAudio,
+                    onSetSlowPhoneCaptions = onSetSlowPhoneCaptions,
+                    onDeleteSavedNearAudio = onDeleteSavedNearAudio,
+                    onCheckCaptionSpeed = onCheckCaptionSpeed,
                     onSetTranscriptTapEnabled = onSetTranscriptTapEnabled,
                     recordings = recordings,
                     onDeleteRecording = onDeleteRecording,
