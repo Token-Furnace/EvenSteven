@@ -177,6 +177,21 @@ enum class LineTransportKind {
 }
 
 /**
+ * Cellular service availability of a SIM line, read from the platform
+ * telephony state (no parallel inventory). [UNKNOWN] is the fail-safe
+ * default for an already-qualified line when the platform cannot report
+ * service state: presence in [AvailableLinesSnapshot] has always meant
+ * callable, and CallRouter still refuses a vanished handle.
+ */
+enum class SimServiceState {
+    UNKNOWN,
+    IN_SERVICE,
+    OUT_OF_SERVICE,
+    AIRPLANE_MODE,
+    SIM_ABSENT
+}
+
+/**
  * Pure JVM-safe descriptor of a cellular SIM line (used by strict CallRouter and UI).
  */
 data class SimLineDescriptor(
@@ -185,7 +200,8 @@ data class SimLineDescriptor(
     val systemLabel: String,
     val customName: String = "",
     val phoneNumber: String = "",
-    val highlightColor: Int = 0
+    val highlightColor: Int = 0,
+    val serviceState: SimServiceState = SimServiceState.UNKNOWN
 ) {
     val effectiveLabel: String
         get() = customName.trim().ifBlank {

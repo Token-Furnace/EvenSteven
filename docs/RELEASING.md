@@ -152,18 +152,25 @@ SMS asset until `aapt2 dump badging` shows a `+5/+6/+7` code.
 
 ### v1.2.0 — Daily driver
 
-The first release. Done when all three P1 goals pass on Steve's phones and
-the phones have been used daily for a few days without a release-blocking
-bug:
+The first release. Scope is confirmed and features are frozen: anything not
+listed here goes to v1.3.0. Done when these pass on Steve's phones and the
+phones have been used daily for a few days without a release-blocking bug:
 
-1. SIP over TLS through an authenticated SOCKS5 connection with relay-only
-   TURN media (#52, #53).
-2. Built-in Tailscale: sign-in, route and two-way audio (#377, #365, #366).
-3. The S25 uses EvenSteven as the default SMS/MMS app (#39, #41, #42, #450
-   and the ship gates in [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)).
+1. Release blockers: Bluetooth call audio and route switching (#831), visible
+   reason for a failed call (#833), per-account ringtone (#844).
+2. SIP video calling.
+3. Call screening with spam lists and per-line settings (#957, #958).
+4. Solid texting between SIM and SIP lines in both directions: accurate
+   multi-part texts, pictures, and failures that are shown (#41, #42, #450,
+   #738, #747, #803, #804, #925, #935, #950, #952, #962, #964, #973, #974,
+   #1014; ship gates in [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md),
+   which links the test matrix).
+5. SIP call transcription, including the live API stream (#834).
+6. Lines and texts survive app updates (#1002, #1003).
+7. Calling over Tailscale, SOCKS5 and relay (#52, #53, #377, #365, #366).
 
-Also: foreground service types and cold boot (#2), privacy notice (#4) and
-the 16 KB checks (#5).
+Checks: call encryption (#50), local relay security (#491), privacy policy
+(#4), landscape controls (#678) and published source that matches the build.
 
 ## 4. Release checklist
 
@@ -228,7 +235,7 @@ GitHub never builds or signs the published APKs.
 
 ```sh
 git checkout --detach vX.Y.Z && git status --porcelain   # must be empty
-gradle clean :app:assembleRelease -PabiSplits=true --no-daemon --console=plain
+gradle clean :app:assembleRelease -PabiSplits=true -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
 # non-Play SMS asset, only when its ship gates pass AND its versionCode
 # offsets are fixed (section 1, "SMS asset"):
 gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain
@@ -236,11 +243,16 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true 
 
 - [ ] Rename to `evensteven-X.Y.Z-<abi>.apk` (`universal`, `arm64-v8a`,
       `armeabi-v7a`) and, for SMS, the name in SMS-NONPLAY-RELEASE.md.
-- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-zipalign <apk>`
-      on the signed universal and arm64 APKs — for the standard release
-      and, when built, the non-Play SMS ship splits (CI: "Verify
-      non-Play SMS ship splits (16 KiB)") and the engine-free release
-      splits (CI: "Build and verify engine-free release splits").
+- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib libmoonshine.so --require-lib libmoonshine-jni.so --require-lib libonnxruntime.so --require-lib libevensteven_tap.so --require-zipalign <apk>`
+      on the signed universal and arm64 APKs of the standard release
+      (CI: "Build and verify captions release splits"). `-PmoonshineEngine`
+      and `-PlinphoneTapNative` add live captions (issue #834); without
+      both, captions cannot work in the published app.
+- [ ] The same command without the four `libmoonshine*`, `libonnxruntime`
+      and `libevensteven_tap` requirements for, when built, the non-Play
+      SMS ship splits (CI: "Verify non-Play SMS ship splits (16 KiB)") and
+      the engine-free release splits (CI: "Build and verify engine-free
+      release splits"). Those builds do not carry captions.
 - [ ] `apksigner verify --verbose --print-certs <apk>` on every APK. The
       signer SHA-256 must equal the release certificate digest (section 9).
       Without `keystore.properties` Gradle silently builds an unsigned

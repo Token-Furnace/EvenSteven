@@ -26,12 +26,39 @@ data class UnifiedCallRecord(
     val timestampMs: Long,
     val durationSec: Long,
     val personalLabel: String? = null,
+    /** Name of the screening reason when EvenSteven itself blocked this call. */
+    val blockReason: String? = null,
     /**
      * Additive and defaulted, last for positional compatibility: persisted SIP
      * history stores only direction and name source, so legacy rows decode
      * with [CallOutcome.UNKNOWN].
      */
-    val outcome: CallOutcome = CallOutcome.UNKNOWN
+    val outcome: CallOutcome = CallOutcome.UNKNOWN,
+    /**
+     * Additive and defaulted, last for positional compatibility: the raw
+     * failure cause chain captured at end, mirrored 1:1 from svc-e's
+     * CauseChain as pure primitives. Null when the call did not fail.
+     */
+    val failureFields: CallFailureFields? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: the verbatim
+     * row/list text for this failed call (exactly what OS/network reported,
+     * never empty when present). Null when the call did not fail.
+     */
+    val failureVerbatim: String? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: the main
+     * reason line for this failed call, exactly as reported
+     * ([CallFailureDisplay.reasonMain]). Null when the call did not fail or no
+     * reason is known.
+     */
+    val failureReasonMain: String? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: the small
+     * code line shown under the main reason ([CallFailureDisplay.codeLine]).
+     * Null when the call did not fail or no code is known.
+     */
+    val failureCodeLine: String? = null
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"

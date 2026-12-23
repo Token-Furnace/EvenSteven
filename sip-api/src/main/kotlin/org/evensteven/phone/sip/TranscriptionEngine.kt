@@ -64,6 +64,9 @@ class TranscriptionEngine(
     private val preStartBuffer = ArrayDeque<PcmChunk>()
     private var preStartSamples = 0L
 
+    /** Sides switched off with [setDecoding]; kept for a backend that binds later. */
+    private val decodingOff = HashSet<PcmTapDirection>()
+
     /** Evicted pre-start samples per direction, reported as a gap when flushing. */
     private val preStartDropped = LinkedHashMap<PcmTapDirection, Long>()
 
@@ -290,6 +293,7 @@ class TranscriptionEngine(
     fun pushPcm(chunk: PcmChunk) {
         val target: Transcriber
         synchronized(lock) {
+            if (chunk.direction in decodingOff) return
             val current = active
             val buffering = current == null || flushing
             if (buffering && !stopped && !exhausted) {
@@ -303,6 +307,26 @@ class TranscriptionEngine(
             target = current
         }
         safe { target.pushPcm(chunk) }
+    }
+
+    /**
+     * Stops or starts decoding one side, any time in the call and from any
+     * thread. While off its pushed audio is neither kept nor counted as lost.
+     */
+    fun setDecoding(direction: PcmTapDirection, on: Boolean) {
+        synchronized(lock) {
+            if (on) {
+                decodingOff.remove(direction)
+            } else {
+                decodingOff.add(direction)
+                preStartSamples -= preStartBuffer.filter { it.direction == direction }.sumOf { it.samples.size }
+                preStartBuffer.removeAll { it.direction == direction }
+                preStartDropped.remove(direction)
+            }
+            // Under the lock, so two quick switches reach the backend in order.
+            // A backend that is just starting was told the state from before this.
+            (active ?: binding)?.let { backend -> safe { backend.setDecoding(direction, on) } }
+        }
     }
 
     /**
@@ -359,6 +383,9 @@ class TranscriptionEngine(
             // Reserve before start(): a backend's start() that re-enters the
             // engine must see the reservation and never double-bind.
             binding = candidate
+            for (direction in PcmTapDirection.entries) {
+                safe { candidate.setDecoding(direction, direction !in decodingOff) }
+            }
             val startError = runCatching { candidate.start(); null as Throwable? }.getOrElse { it }
             binding = null
             if (startError != null) {

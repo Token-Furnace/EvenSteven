@@ -17,3 +17,22 @@
 # Issue #834: JNI bridge of the Linphone PCM tap. libevensteven_tap.so resolves
 # these class/method names at runtime, so R8 must not rename or strip them.
 -keep class org.evensteven.phone.sip.LinphoneTapNative { *; }
+
+# Issue #828: problem reports carry stack lines without messages. Line numbers
+# are what lets `retrace` and the build's mapping.txt turn them into real names.
+-keepattributes LineNumberTable,SourceFile
+-renamesourcefileattribute SourceFile
+
+# #834: libmoonshine-jni.so looks these classes, fields and constructors up by
+# name, and the AAR ships no rules of its own. Without this the shrunk release
+# build loses live captions while debug builds keep working.
+-keep class ai.moonshine.voice.JNI { *; }
+-keep class ai.moonshine.voice.Transcriber { *; }
+-keep class ai.moonshine.voice.Transcript { *; }
+-keep class ai.moonshine.voice.TranscriptLine { *; }
+-keep class ai.moonshine.voice.TranscriberOption { *; }
+-keep class ai.moonshine.voice.WordTiming { *; }
+-keep class ai.moonshine.voice.Speaker* { *; }
+-keep class ai.moonshine.voice.SpeechClip { *; }
+-keep class ai.moonshine.voice.Tts* { *; }
+-dontwarn ai.moonshine.voice.**

@@ -159,29 +159,28 @@ internal object MmsWire {
      */
     enum class SendOutcome { ACCEPTED, UNCONFIRMED, FAILED }
 
-    fun sendOutcome(ok: Boolean, st: Int, code: Int = 0, http: Int = 0): SendOutcome = when {
+    fun sendOutcome(ok: Boolean, st: Int, code: Int = 0): SendOutcome = when {
         st >= 0 && st != 0x80 -> SendOutcome.FAILED
         ok && st == 0x80 -> SendOutcome.ACCEPTED
-        !ok && st < 0 && neverTaken(code, http) -> SendOutcome.FAILED
+        !ok && st < 0 && neverTaken(code) -> SendOutcome.FAILED
         else -> SendOutcome.UNCONFIRMED
     }
 
     /**
-     * SmsManager.MMS_ERROR_* results that prove the message was not taken.
-     *
+     * SmsManager.MMS_ERROR_* results that prove the message was not taken:
      * 7..12 (configuration, no data network, invalid or inactive SIM, data
-     * disabled, MMS disabled by the carrier) are refusals before the upload.
-     * HTTP_FAILURE (4) proves it only with a 3xx or 4xx answer. RFC 9110
-     * section 15.5: "The 4xx (Client Error) class of status code indicates
-     * that the client seems to have erred"; 5xx may come from a gateway that
-     * lost the answer (15.6.5: "did not receive a timely response from an
-     * upstream server"). Without a status the connection broke, perhaps after
-     * the upload. The platform then tries again by itself and reports only the
-     * last attempt, so UNABLE_CONNECT_MMS (3) and INVALID_APN (2) may hide an
-     * upload too (AOSP MmsRequest.execute). IO_ERROR (5) is also reported when
-     * the carrier's answer could not be handed to us.
+     * disabled, MMS disabled by the carrier), refusals before the upload.
+     *
+     * HTTP_FAILURE (4) proves nothing, whatever the status. The platform
+     * tries the upload again by itself and reports only the last attempt
+     * (AOSP MmsRequest.execute), so the carrier may have accepted an earlier
+     * one (issue #952). RFC 9110 section 15.5: "The 4xx (Client Error) class
+     * of status code indicates that the client seems to have erred", which
+     * is an answer to that one request only. The same holds for
+     * UNABLE_CONNECT_MMS (3) and INVALID_APN (2). IO_ERROR (5) is also
+     * reported when the carrier's answer could not be handed to us.
      */
-    private fun neverTaken(code: Int, http: Int): Boolean = code in 7..12 || (code == 4 && http in 300..499)
+    private fun neverTaken(code: Int): Boolean = code in 7..12
 
     /**
      * True only for the negative resp_st marker MmsLive writes on the

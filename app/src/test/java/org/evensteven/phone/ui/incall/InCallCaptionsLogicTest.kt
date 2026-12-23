@@ -36,6 +36,21 @@ class InCallCaptionsLogicTest {
         assertTrue(ui.lines.isEmpty())
     }
 
+    // ---------------------------------------------------------- UNAVAILABLE
+
+    @Test
+    fun `no engine is said as unavailable, not as paused`() {
+        val ui = InCallCaptionsLogic.reduce(
+            snapshot(state = CaptionsState.UNAVAILABLE),
+            locked = false,
+        )
+
+        assertTrue(ui.visible)
+        assertTrue(ui.unavailable)
+        assertFalse(ui.paused)
+        assertTrue(ui.stale)
+    }
+
     // ----------------------------------------------------------------- LIVE
 
     @Test
@@ -180,6 +195,35 @@ class InCallCaptionsLogicTest {
     }
 
     @Test
+    fun `one paused side is named and the other side stays live`() {
+        val ui = InCallCaptionsLogic.reduce(
+            snapshot(partials = mapOf(FAR to partial(FAR)), pausedSides = setOf(NEAR)),
+            locked = false,
+        )
+
+        assertEquals(NEAR, ui.pausedSide)
+        assertFalse(ui.paused)
+        assertFalse(ui.stale)
+        assertEquals(1, ui.lines.size)
+    }
+
+    @Test
+    fun `both sides paused show the general message only`() {
+        val ui = InCallCaptionsLogic.reduce(snapshot(pausedSides = setOf(NEAR, FAR)), locked = false)
+
+        assertTrue(ui.paused)
+        assertEquals(null, ui.pausedSide)
+    }
+
+    @Test
+    fun `a paused side is not shown on the lock screen`() {
+        val ui = InCallCaptionsLogic.reduce(snapshot(pausedSides = setOf(NEAR)), locked = true)
+
+        assertTrue(ui.locked)
+        assertEquals(null, ui.pausedSide)
+    }
+
+    @Test
     fun `paused with no segments is still visible and stale`() {
         val ui = InCallCaptionsLogic.reduce(
             snapshot(state = CaptionsState.PAUSED_CANT_KEEP_UP),
@@ -318,11 +362,20 @@ class InCallCaptionsLogicTest {
 
     // -------------------------------------------------------------- HELPERS
 
+    @Test
+    fun `transcript layout only when there is text to show, not for the no-engine note`() {
+        assertEquals(false, InCallCaptionsLogic.hasTranscript(null))
+        assertEquals(false, InCallCaptionsLogic.hasTranscript(snapshot(state = CaptionsState.UNAVAILABLE)))
+        assertEquals(true, InCallCaptionsLogic.hasTranscript(snapshot(state = CaptionsState.UNAVAILABLE, segments = listOf(final(1)))))
+        assertEquals(true, InCallCaptionsLogic.hasTranscript(snapshot()))
+    }
+
     private fun snapshot(
         state: CaptionsState = CaptionsState.LIVE,
         segments: List<CaptionSegment> = emptyList(),
         partials: Map<CaptionDirection, CaptionPartial> = emptyMap(),
-    ) = LiveCaptions(callKey = "call-1", state = state, segments = segments, partials = partials)
+        pausedSides: Set<CaptionDirection> = emptySet(),
+    ) = LiveCaptions(callKey = "call-1", state = state, segments = segments, partials = partials, pausedSides = pausedSides)
 
     private fun final(
         seq: Long,

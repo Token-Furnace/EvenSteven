@@ -143,6 +143,11 @@
 
         <!-- Default Phone App InCallService (GSM / VoLTE / VoWiFi / CDMA) -->
         <service
+            android:name=".spamlist.SpamListRefreshJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".telecom.EvenStevenInCallService"
             android:enabled="true"
             android:exported="true"
@@ -150,6 +155,14 @@
             <meta-data
                 android:name="android.telecom.IN_CALL_SERVICE_UI"
                 android:value="true" />
+            <!-- #844 S25 SIM-ring fix: this InCallService implements ringing,
+                 so Telecom must not run its own ringer for SIM calls; the app
+                 rings every SIM policy (default included) and retries silencing
+                 any OEM ringer that starts anyway. True from Android 13 only:
+                 older versions cannot tell the app who Do Not Disturb lets through. -->
+            <meta-data
+                android:name="android.telecom.IN_CALL_SERVICE_RINGING"
+                android:value="@bool/in_call_service_ringing" />
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
@@ -184,6 +197,12 @@
             android:stopWithTask="false"
             android:foregroundServiceType="phoneCall|dataSync|camera" />
 
+        <!-- #834: writes up the saved own side after a call. On-device only. -->
+        <service
+            android:name=".service.NearWriteUpJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".service.BootReceiver"
             android:enabled="true"
@@ -214,6 +233,13 @@
         <!-- Ensure Linphone's optional Firebase service is never merged (Zero GMS) -->
         <service
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
+            tools:node="remove" />
+
+        <!-- #834: the Moonshine library's own microphone prompt is never used.
+             The class exists only in builds with the engine, hence the ignore. -->
+        <activity
+            android:name="ai.moonshine.voice.MicrophonePermissionActivity"
+            tools:ignore="MissingClass"
             tools:node="remove" />
     </application>
 </manifest>

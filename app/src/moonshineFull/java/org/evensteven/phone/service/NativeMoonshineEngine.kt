@@ -107,6 +107,7 @@ internal class NativeMoonshineEngine(
     private fun doLoad() {
         var loaded: NativeTranscriber? = null
         var reason: String? = null
+        val startedNs = System.nanoTime()
         try {
             val t = NativeTranscriber()
             t.setUpdateInterval(UPDATE_INTERVAL_SEC)
@@ -134,11 +135,15 @@ internal class NativeMoonshineEngine(
                 }
             }
         }
+        log("model load ok=${loaded != null} ms=${(System.nanoTime() - startedNs) / 1_000_000}")
         toClose?.let { runCatching { it.close() } }
         loadLatch.countDown()
     }
 
     fun transcriberOrNull(): NativeTranscriber? = synchronized(lock) { transcriber }
+
+    /** True when the model will never load in this instance. */
+    fun loadFailed(): Boolean = synchronized(lock) { state == LoadState.FAILED }
 
     fun awaitLoaded(timeoutMs: Long = LOAD_TIMEOUT_MS): NativeTranscriber? {
         transcriberOrNull()?.let { return it }

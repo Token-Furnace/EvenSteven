@@ -16,9 +16,21 @@ import androidx.activity.compose.setContent
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,9 +40,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
@@ -43,7 +59,7 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.remote.RegisterRemoteControlHost
-import org.evensteven.phone.ui.components.StrictRouteErrorDialog
+import org.evensteven.phone.ui.components.callFailureLine
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
 /**
@@ -80,10 +96,12 @@ class InCallActivity : ComponentActivity() {
             // #834: coordinator-owned live captions (process-scoped, so it
             // survives lock/background/rotation); filtered to the primary call.
             val liveCaptions by app.callCoordinator.liveCaptions.collectAsState()
+            val captionPlans by app.callCoordinator.captionPlans.collectAsState()
             // #56: actual Android audio route sampled while a SIP call exists;
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
-            val strictError by app.callCoordinator.lastStrictError.collectAsState()
+            val callNotice by app.callCoordinator.lastCallError.collectAsState()
+            val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -156,6 +174,18 @@ class InCallActivity : ComponentActivity() {
                 } else if (!granted && pending != null) {
                     // Media item (b): a denied camera permission used to drop
                     // the video action silently.
+                    // Also reached with no prompt when the denial is permanent.
+                    // "Answer with video" must not leave the call ringing.
+                    val current = currentPrimary
+                    if (current != null &&
+                        pending.answersWithAudioOnDenial(current.callId, current.transportType)
+                    ) {
+                        app.callCoordinator.answerCurrentOrById(
+                            pending.callId,
+                            pending.transport,
+                            withVideo = false
+                        )
+                    }
                     Toast.makeText(
                         this@InCallActivity,
                         R.string.in_call_camera_permission_denied,
@@ -181,6 +211,9 @@ class InCallActivity : ComponentActivity() {
                         )
                     }
                 } else {
+                    // A quick second tap: Android refuses a second prompt at once, which
+                    // would look like a denial before the user has chosen.
+                    if (pendingVideoAction?.canRunFor(call.callId, call.transportType) == true) return
                     pendingVideoAction = PendingVideoRequest(call.callId, call.transportType, action)
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
@@ -222,6 +255,27 @@ class InCallActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
+                var spareHeightPx by remember { mutableStateOf(0) }
+                var bannerUp by remember { mutableStateOf(false) }
+                val room = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    InCallLogic.hasRoomForFailureBanner(
+                        spareDp = spareHeightPx.toDp().value,
+                        // InCallNoticeBanner: two text lines or the Close button, and its paddings.
+                        bannerDp = maxOf(
+                            48f, 2 * MaterialTheme.typography.bodyMedium.lineHeight.toDp().value
+                        ) + 28f,
+                        bannerUp = bannerUp,
+                        showKeypad = showKeypad,
+                        otherNotice = callNotice != null
+                    )
+                }
+                val failureBanner = callFailure?.takeIf { room && InCallLogic.showsFailureBanner(it, callState) }
+                androidx.compose.runtime.DisposableEffect(failureBanner) {
+                    IncomingCallUiVisibility.failureBanner.value = failureBanner
+                    onDispose { IncomingCallUiVisibility.failureBanner.value = null }
+                }
+                androidx.compose.runtime.SideEffect { bannerUp = failureBanner != null }
+                NoticesAboveCall(ownSpace = failureBanner != null, screen = {
                 if (primary != null) {
                     PixelInCallScreen(
                         call = primary,
@@ -347,6 +401,7 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onEndParticipant = { legId -> app.callCoordinator.endConferenceParticipant(legId) },
+                        onSpareHeight = { spareHeightPx = it },
                         recordingEnabled = recordingEnabled,
                         recordingActive = sipRecordingActive,
                         onToggleRecording = {
@@ -413,24 +468,39 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        // #833: the question fills the room a failure banner needs, so it
+                        // waits until the user has closed the failure.
+                        captionPlan = captionPlans[primary.callId]?.takeIf { settings.captionsEnabled }?.let {
+                            if (InCallLogic.showsFailureBanner(callFailure, callState)) it.copy(ask = false) else it
+                        },
+                        onSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
                         presentationAllowsName = primary.callerNameAllowsName,
                         captions = liveCaptions?.takeIf { it.callKey == primary.callId }
                     )
                 }
 
-            // #532 follow-up: the strict error must surface while the user is
-            // in-call, not only back in MainActivity. Same single coordinator
-            // state and dismiss/consume semantics as MainActivity's
-            // StrictRouteErrorDialog: one error instance shows one dialog, and
-            // dismissing (or the activity tearing down) consumes it once so no
-            // surface re-shows it after rotation or on return.
-            strictError?.let { err ->
-                StrictRouteErrorDialog(
-                    message = err.message,
-                    titleRes = err.titleRes,
-                    onDismiss = { app.callCoordinator.consumeStrictError() }
-                )
-            }
+            }, notices = {
+            // #532 follow-up + #750: in-call notices surface non-modally as an
+            // inline banner instead of a dialog; dismiss still consumes the
+            // shared coordinator flow once so no surface re-shows it.
+            // #833: a failed call is a banner here too, never the dialog, which
+            // would cover Answer/Decline or the controls of the call on screen.
+            // While a call rings, or without room for it beside the controls, the
+            // failure waits in its slot; if it is not closed here, the main screen opens the full dialog after the call.
+                callNotice?.let { err ->
+                    InCallNoticeBanner(
+                        message = err.message,
+                        onDismiss = { app.callCoordinator.consumeCallError() }
+                    )
+                }
+                failureBanner?.let { chain ->
+                    InCallNoticeBanner(
+                        message = callFailureLine(hostContext, org.evensteven.phone.ui.chainToFailureVerdict(chain)),
+                        onDismiss = { app.callCoordinator.consumeLastCallFailure() },
+                        kind = "failure"
+                    )
+                }
+            })
             }
 
             // Issue #60 consent flow: explicit per-call agreement, declinable.
@@ -560,5 +630,75 @@ class InCallActivity : ComponentActivity() {
                 proximityWakeLock?.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
             }
         }
+    }
+}
+
+/**
+ * #750: non-modal in-call notice (replaces the removed blocked-call dialog).
+ * One short inline card with a Close action; never a dialog.
+ */
+@Composable
+private fun InCallNoticeBanner(
+    message: String,
+    onDismiss: () -> Unit,
+    kind: String = "notice"
+) {
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("in_call_${kind}_banner")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                // The far end chooses the reason text; it must not fill the screen.
+                maxLines = if (kind == "failure") 2 else 4,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("in_call_${kind}_close")
+            ) {
+                Text(stringResource(R.string.close))
+            }
+        }
+    }
+}
+
+/**
+ * #833: with [ownSpace] the notices push the call screen down, so they lie over
+ * none of its buttons. Otherwise they lie on top and leave its size alone.
+ */
+@Composable
+private fun NoticesAboveCall(
+    ownSpace: Boolean,
+    screen: @Composable () -> Unit,
+    notices: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (ownSpace) Modifier.statusBarsPadding() else Modifier)
+    ) {
+        Column(
+            modifier = Modifier
+                .zIndex(1f)
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, if (ownSpace) placeable.height else 0) { placeable.place(0, 0) }
+                }
+                .statusBarsPadding()
+        ) { notices() }
+        Box(modifier = Modifier.weight(1f)) { screen() }
     }
 }
