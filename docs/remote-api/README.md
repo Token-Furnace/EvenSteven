@@ -56,7 +56,8 @@ git add docs/remote-api/partials
 
 It merges each partial entry by entry (line numbers never count as a change)
 and turns remaining `path:line` refs into anchors. Review the lines it prints
-(`both sides changed`, `attached by proximity`, `stale ref`) and paste the
+(`both sides changed`, `deleted on one side`, `attached by proximity`,
+`stale ref`): they name everything that was dropped. Paste the
 anchors named by any `uncovered interactive site` error.
 
 Coverage is script-verified: 100% of interactive sites

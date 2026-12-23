@@ -802,7 +802,7 @@
         "text": null,
         "stringResource": "R.string.captions_speaker_line",
         "contentDescriptionResource": null,
-        "contentDescriptionText": "spoken = stringResource(R.string.captions_speaker_line, speaker, line.text)"
+        "contentDescriptionText": "spoken = stringResource(R.string.captions_speaker_line, speaker, line.text), applied as semantics contentDescription"
       },
       "states": [
         "line1",

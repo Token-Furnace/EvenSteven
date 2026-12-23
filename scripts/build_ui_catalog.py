@@ -371,18 +371,28 @@ def shape(value):
 
 
 def merge_entry(tree, base, ours, theirs):
-    """Three-way merge of one entry; line numbers never count as a change."""
+    """Three-way merge of one entry; line numbers never count as a change.
+
+    Returns the entry and a note for everything a side wrote that was dropped.
+    """
     def resolves(value):
         refs = [r for t in strings_of(value) for r in ANCHOR_RE.findall(t)]
         return all(tree.source(rel) and tree.source(rel).has(a) for rel, a in refs)
 
-    merged, clashes = {}, []
+    def brief(v):
+        text = "(removed)" if v is missing else json.dumps(v, ensure_ascii=False)
+        return text if len(text) <= 160 else text[:157] + "..."
+
+    merged, notes = {}, []
     missing = object()  # an explicit null is a value and must survive
     for key in list(theirs) + [k for k in ours if k not in theirs]:
         b, o, t = (side.get(key, missing) for side in (base, ours, theirs))
         if key == "codeRefAlso":
-            both = [x for v in (t, o) if v is not missing and v
-                    for x in ([v] if isinstance(v, str) else v) if resolves(x)]
+            cited = [x for v in (t, o) if v is not missing and v
+                     for x in ([v] if isinstance(v, str) else v)]
+            both = [x for x in cited if resolves(x)]
+            notes += [f"stale ref dropped: {key}: {x}"
+                      for x in dict.fromkeys(cited) if x not in both]
             if both:
                 merged[key] = list(dict.fromkeys(both))
             continue
@@ -395,15 +405,16 @@ def merge_entry(tree, base, ours, theirs):
             value = o
         elif ours_changed and look(o) != look(t):
             value = o
-            clashes.append(key)
+            notes.append(f"both sides changed: {key}: kept {brief(o)}, dropped {brief(t)}")
         elif (is_coverage_key(key) and t is not missing and o is not missing
               and not resolves(t) and resolves(o)):
             value = o  # this branch changed the cited control
+            notes.append(f"stale ref dropped: {key}: kept {brief(o)}, dropped {brief(t)}")
         else:
             value = t
         if value is not missing:
             merged[key] = value
-    return merged, clashes
+    return merged, notes
 
 
 def merge_partial(tree, base, ours, theirs):
@@ -418,13 +429,16 @@ def merge_partial(tree, base, ours, theirs):
     entries = []
     for eid in order:
         if eid in o and eid in t:
-            entry, clashes = merge_entry(tree, b.get(eid, {}), o[eid], t[eid])
-            for key in clashes:
-                print(f"both sides changed, kept the unconverted side: {eid}: {key}")
+            entry, notes = merge_entry(tree, b.get(eid, {}), o[eid], t[eid])
+            for note in notes:
+                print(f"{eid}: {note}")
         else:
             side = o if eid in o else t
             if eid in b and shape(side[eid]) == shape(b[eid]):
                 continue  # deleted on the other side
+            if eid in b:
+                print(f"{eid}: deleted on one side, changed on the other: kept; "
+                      "delete it by hand if its control is gone")
             entry = side[eid]
         entries.append(entry)
     return {**theirs, "entries": entries}

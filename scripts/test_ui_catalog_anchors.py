@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from build_ui_catalog import REQUIRED, main
+from build_ui_catalog import REQUIRED, Tree, main, merge_partial
 
 KT = "app/src/main/java/demo/Screen.kt"
 SOURCE = """package demo
@@ -144,6 +144,43 @@ class AnchorTest(unittest.TestCase):
         first = json.loads(self.partial.read_text())["entries"][0]
         self.assertEqual((first["codeRef"], first["role"]), (SAVE, "changed here"))
         self.assertIn("dataSource", first)
+
+
+class MergeNotes(unittest.TestCase):
+    """Nothing a side wrote is dropped without a line in the output."""
+
+    def merge(self, base, ours, theirs):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / KT
+            source.parent.mkdir(parents=True)
+            source.write_text(SOURCE)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                merged = merge_partial(Tree(Path(tmp)), *({"entries": e} for e in (base, ours, theirs)))
+        return merged["entries"], out.getvalue()
+
+    def test_dropped_text_is_printed(self):
+        sides = [dict(entry("save", SAVE), role=role) for role in ("old", "mine", "yours")]
+        entries, out = self.merge(*([e] for e in sides))
+        self.assertEqual(entries[0]["role"], "mine")
+        self.assertIn('save: both sides changed: role: kept "mine", dropped "yours"', out)
+
+    def test_deleted_here_changed_there_is_printed(self):
+        base, changed = entry("save", SAVE), dict(entry("save", SAVE), role="yours")
+        entries, out = self.merge([base], [], [changed])
+        self.assertEqual(entries, [changed])
+        self.assertIn("save: deleted on one side, changed on the other", out)
+        self.assertEqual(self.merge([base], [], [base]), ([], ""))
+
+    def test_dropped_stale_ref_is_printed(self):
+        gone = f"{KT}#`Gone`"
+        base = entry("save", SAVE)
+        entries, out = self.merge([base], [base], [dict(base, codeRefAlso=[PICK, gone])])
+        self.assertEqual(entries[0]["codeRefAlso"], [PICK])
+        self.assertIn(f"save: stale ref dropped: codeRefAlso: {gone}", out)
+        entries, out = self.merge([base], [base], [dict(base, codeRef=gone)])
+        self.assertEqual(entries[0]["codeRef"], SAVE)
+        self.assertIn("save: stale ref dropped: codeRef", out)
 
 
 if __name__ == "__main__":
