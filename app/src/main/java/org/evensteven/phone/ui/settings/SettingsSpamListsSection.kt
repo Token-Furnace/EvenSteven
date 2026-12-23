@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ internal fun SpamListsSettings(canAdd: Boolean) {
     val pendingAdd by store.pendingAdd.collectAsState()
     val addError by store.addError.collectAsState()
     val adding by store.adding.collectAsState()
+    val addRefusal by store.addRefusal.collectAsState()
     val homeCode = remember(context) { CallerCountry.callingCode(homeCountry(context)) }
     // A plain thread, so leaving Settings does not stop a download.
     fun background(work: () -> Unit) { thread(name = "spam-list-settings") { work() } }
@@ -75,12 +77,14 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         pendingAdd = pendingAdd,
         addError = addError,
         adding = adding,
+        addRefusal = addRefusal,
         onAccept = { offer ->
             background {
                 when (store.beginAdd(offer)) {
                     is AddOutcome.Installed -> schedule()
                     is AddOutcome.NeedsChoice -> Unit // pendingAdd flow shows the choice
-                    is AddOutcome.Refused, is AddOutcome.RefusedByRule -> Unit // addError / refusal shown
+                    // addError / addRefusal show the reason.
+                    is AddOutcome.Refused, is AddOutcome.RefusedByRule, AddOutcome.Busy -> Unit
                 }
             }
         },
@@ -151,6 +155,7 @@ internal fun SpamListsSection(
     pendingAdd: PendingAdd? = null,
     addError: SpamListError? = null,
     adding: Boolean = false,
+    addRefusal: SpamListRefusal? = null,
     onConfirmAdd: (PendingAdd) -> Unit = {},
     onDismissAdd: () -> Unit = {},
     onConfirmRefresh: (id: String, expectedHash: String?) -> Unit = { _, _ -> },
@@ -234,6 +239,7 @@ internal fun SpamListsSection(
             }
             if (adding) Note(stringResource(R.string.messages_mms_downloading))
             addError?.let { Text(stringResource(addErrorText(it)), color = MaterialTheme.colorScheme.error) }
+            addRefusal?.let { Text(refusalText(it), color = MaterialTheme.colorScheme.error) }
             val typed = SpamListCatalog.fromAddress(address, homeCountryCode)
             OutlinedTextField(
                 value = address,
@@ -252,6 +258,7 @@ internal fun SpamListsSection(
         TermsStep(
             offer,
             refusal = SpamListStore.refusal(lists, offer),
+            busy = adding,
             onDismiss = { asking = null },
             onAccept = {
                 asking = null
@@ -271,7 +278,11 @@ internal fun SpamListsSection(
             onDismiss = onDismissAdd,
         )
     }
-    reviewId?.let { id ->
+    // A refresh that resolved itself must not leave the dialog to pop up later.
+    LaunchedEffect(lists, reviewId) {
+        if (lists.none { it.id == reviewId && it.pendingValid != null }) reviewId = null
+    }
+    reviewId?.takeIf { pendingAdd == null }?.let { id ->
         lists.firstOrNull { it.id == id && it.pendingValid != null }?.let { list ->
             ChoiceStep(
                 name = list.offer.name,
@@ -341,7 +352,7 @@ private fun ChoiceStep(
 }
 
 @Composable
-private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, onDismiss: () -> Unit, onAccept: () -> Unit) {
+private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, busy: Boolean, onDismiss: () -> Unit, onAccept: () -> Unit) {
     val browser = LocalUriHandler.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -363,13 +374,7 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, onDismiss
                 TextButton(onClick = { runCatching { browser.openUri(offer.termsUrl) } }, modifier = Modifier.testTag("spam_list_open_terms")) {
                     Text(stringResource(R.string.spam_list_open_terms))
                 }
-                refusal?.let {
-                    val why = when (it) {
-                        SpamListRefusal.DUPLICATE -> stringResource(R.string.spam_list_duplicate)
-                        SpamListRefusal.FULL -> stringResource(R.string.spam_list_full, SpamListStore.MAX_LISTS)
-                    }
-                    Text(why, color = MaterialTheme.colorScheme.error)
-                }
+                refusal?.let { Text(refusalText(it), color = MaterialTheme.colorScheme.error) }
                 // Self-attestation sits immediately above the confirm button.
                 Text(stringResource(R.string.spam_list_terms_attest))
             }
@@ -377,7 +382,7 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, onDismiss
         // One explicit self-attestation action (#958): the button label states
         // the user visited the publisher site and accepts its terms. Opening
         // the terms link above is optional and never gates this button.
-        confirmButton = { TextButton(onClick = onAccept, enabled = refusal == null, modifier = Modifier.testTag("spam_list_accept")) { Text(stringResource(R.string.spam_list_accept)) } },
+        confirmButton = { TextButton(onClick = onAccept, enabled = refusal == null && !busy, modifier = Modifier.testTag("spam_list_accept")) { Text(stringResource(R.string.spam_list_accept)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("spam_list_cancel")) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
@@ -420,6 +425,12 @@ private fun SubscribedList(
 }
 
 /** Nothing is installed after a failed add, so there is no earlier copy to mention. */
+@Composable
+private fun refusalText(refusal: SpamListRefusal) = when (refusal) {
+    SpamListRefusal.DUPLICATE -> stringResource(R.string.spam_list_duplicate)
+    SpamListRefusal.FULL -> stringResource(R.string.spam_list_full, SpamListStore.MAX_LISTS)
+}
+
 private fun addErrorText(error: SpamListError) = when (error) {
     SpamListError.NOT_A_LIST -> R.string.spam_list_zero_valid
     else -> errorText(error)

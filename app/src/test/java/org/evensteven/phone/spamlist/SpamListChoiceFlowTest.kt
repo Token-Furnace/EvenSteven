@@ -2,6 +2,7 @@ package org.evensteven.phone.spamlist
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,7 +45,8 @@ class SpamListChoiceFlowTest {
         assertEquals(1, pending.duplicateCount)
         // Nothing persisted: no subscription, no acceptance, no copy file.
         assertTrue(store.lists.value.isEmpty())
-        assertNull(store.pendingAdd.value?.takeIf { it !== pending })
+        assertSame(pending, store.pendingAdd.value)
+        assertEquals(emptyList<String>(), folder.root.walk().filter { it.name.endsWith(".txt") }.map { it.name }.toList())
         val installed = store.confirmAddValid(pending)!!
         assertEquals(1, fetches) // confirm must not fetch again
         assertEquals(2, installed.count)

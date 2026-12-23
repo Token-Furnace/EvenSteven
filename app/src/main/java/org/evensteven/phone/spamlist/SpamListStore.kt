@@ -6,6 +6,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +67,8 @@ internal sealed interface AddOutcome {
     data class NeedsChoice(val pending: PendingAdd) : AddOutcome
     data class Refused(val error: SpamListError) : AddOutcome
     data class RefusedByRule(val refusal: SpamListRefusal) : AddOutcome
+    /** Another download is still running; the screen disables Accept meanwhile. */
+    data object Busy : AddOutcome
 }
 
 /** Why an accepted list cannot be added. */
@@ -99,6 +102,13 @@ internal class SpamListStore(
     /** True while [beginAdd] downloads, so the screen can say so. */
     private val _adding = MutableStateFlow(false)
     val adding: StateFlow<Boolean> = _adding.asStateFlow()
+
+    private val _addRefusal = MutableStateFlow<SpamListRefusal?>(null)
+    /** A rule that applied only once the download had finished. */
+    val addRefusal: StateFlow<SpamListRefusal?> = _addRefusal.asStateFlow()
+
+    /** Latest refresh started per list: an older download that finishes late is dropped. */
+    private val refreshes = ConcurrentHashMap<String, Int>()
 
     @Volatile
     private var numbers: Map<String, SpamList> = emptyMap()
@@ -143,13 +153,15 @@ internal class SpamListStore(
      * outside the lock, so a slow server never holds up the other lists.
      */
     fun beginAdd(offer: SpamListOffer): AddOutcome {
+        // One download at a time, so one choice can never replace another unseen.
+        if (!_adding.compareAndSet(false, true)) return AddOutcome.Busy
         _addError.value = null
+        _addRefusal.value = null
         _pendingAdd.value = null
         // Saving before the saved lists were read would overwrite them.
         if (loaded.count > 0) load()
-        refusal(_lists.value, offer)?.let { return AddOutcome.RefusedByRule(it) }
-        _adding.value = true
         return try {
+            refusal(_lists.value, offer)?.let { return refuseByRule(it) }
             fetchAndAdd(offer)
         } finally {
             _adding.value = false
@@ -193,6 +205,11 @@ internal class SpamListStore(
         return AddOutcome.Refused(error)
     }
 
+    private fun refuseByRule(refusal: SpamListRefusal): AddOutcome {
+        _addRefusal.value = refusal
+        return AddOutcome.RefusedByRule(refusal)
+    }
+
     /**
      * Installs the held validated snapshot exactly as fetched — no second
      * fetch. [expected] must be the very instance the dialog displayed: if a
@@ -209,6 +226,7 @@ internal class SpamListStore(
     }
 
     /** Discards a held snapshot: no subscription, no acceptance, no partial copy. */
+    @Synchronized
     fun dismissPendingAdd() {
         _pendingAdd.value = null
     }
@@ -216,7 +234,7 @@ internal class SpamListStore(
     /** Checks the rules again: another list may have been added during the download. */
     @Synchronized
     private fun install(offer: SpamListOffer, parsed: SpamList, etag: String?, lastModified: String?): AddOutcome {
-        refusal(_lists.value, offer)?.let { return AddOutcome.RefusedByRule(it) }
+        refusal(_lists.value, offer)?.let { return refuseByRule(it) }
         return try {
             AddOutcome.Installed(installSnapshot(offer, parsed, etag, lastModified))
         } catch (e: IOException) {
@@ -260,16 +278,26 @@ internal class SpamListStore(
     /** [acceptSmaller] is for a refresh the user asked for: the list may really have shrunk. */
     fun refresh(id: String, acceptSmaller: Boolean = false) {
         val list = _lists.value.firstOrNull { it.id == id } ?: return
+        val turn = refreshes.merge(id, 1, Int::plus)
+        fun superseded() = refreshes[id] != turn
         val response = try {
             fetch(list)
         } catch (e: TooLargeException) {
-            return fail(id, SpamListError.TOO_LARGE)
+            return failUnless(superseded(), id, SpamListError.TOO_LARGE)
         } catch (e: IOException) {
-            return fail(id, SpamListError.NETWORK)
+            return failUnless(superseded(), id, SpamListError.NETWORK)
         } catch (e: IllegalArgumentException) {
             // An address Java cannot connect to, such as a port above 65535.
-            return fail(id, SpamListError.NETWORK)
+            return failUnless(superseded(), id, SpamListError.NETWORK)
         }
+        synchronized(this) {
+            if (superseded()) return
+            apply(list, response, acceptSmaller)
+        }
+    }
+
+    private fun apply(list: SubscribedSpamList, response: SpamListResponse, acceptSmaller: Boolean) {
+        val id = list.id
         // RFC 9110 section 15.4.5: 304 means our stored copy is still current.
         if (response.code == HttpURLConnection.HTTP_NOT_MODIFIED && id in numbers) {
             return update(id) { it.copy(updatedMs = nowMs(), error = null) }
@@ -287,7 +315,6 @@ internal class SpamListStore(
                     return
                 }
                 if (!acceptSmaller && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
-                clearPendingFile(id)
                 store(id, result.valid, response)
             }
         }
@@ -396,6 +423,8 @@ internal class SpamListStore(
             return fail(id, SpamListError.INCOMPLETE)
         }
         numbers = numbers + (id to parsed)
+        // Only now: a failed write keeps the held snapshot usable.
+        clearPendingFile(id)
         update(id) {
             it.copy(
                 count = parsed.size, updatedMs = nowMs(), error = null,
@@ -404,6 +433,11 @@ internal class SpamListStore(
                 pendingEtag = null, pendingLastModified = null, pendingHash = null,
             )
         }
+    }
+
+    @Synchronized
+    private fun failUnless(superseded: Boolean, id: String, error: SpamListError) {
+        if (!superseded) fail(id, error)
     }
 
     private fun fail(id: String, error: SpamListError) = update(id) { it.copy(error = error) }
