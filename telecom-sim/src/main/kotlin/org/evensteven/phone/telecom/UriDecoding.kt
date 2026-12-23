@@ -21,9 +21,11 @@ package org.evensteven.phone.telecom
  *   of input -> one U+FFFD, rest consumed; first following char not
  *   hex -> U+FFFD + U+0000, both consumed; first hex + second not
  *   hex -> U+FFFD + char(hex value of first), all three consumed.
- *   The consume-count on shapes the probe set does not cover (e.g.
- *   "%G%41") is ambiguous between the two readings that fit every
- *   probed row; this follows the consume-2 reading above.
+ *   Two readings fit every probed row; they diverge only on the
+ *   unprobed trailing shape '%' + single non-hex char at end of
+ *   input (e.g. "%G"): this kernel emits one U+FFFD there
+ *   (extrapolating the probed truncated fills), the AOSP-structured
+ *   reading emits U+FFFD+U+0000.
  */
 fun decodeNumber(schemeSpecificPart: String): String {
     if (schemeSpecificPart.isEmpty()) return ""
