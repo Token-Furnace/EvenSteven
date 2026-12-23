@@ -613,5 +613,127 @@ def argparse_ns(**kwargs):
     return argparse.Namespace(**kwargs)
 
 
+class TestResolvePhoneSerialGrantRevert(unittest.TestCase):
+    """#818 follow-up: revert standing Tailscale grants once repair restores route."""
+
+    SER = "SER"
+    TAILNET = "100.64.0.1:5555"
+
+    def setUp(self):
+        self.events = []
+        self.repair_calls = []
+        self.sleep_calls = []
+        self.run_cmd_calls = []
+        self.adb_seq = {}
+        self._saved_attrs = {
+            "_adb_try_serial": M._adb_try_serial,
+            "_repair_tailscale_via": M._repair_tailscale_via,
+            "_run_cmd": M._run_cmd,
+        }
+        self._saved_sleep = M.time.sleep
+        self._saved_via = os.environ.pop(M.DEFAULT_PHONE_VIA_ENV, None)
+        M._adb_try_serial = self._fake_adb_try_serial
+        M._repair_tailscale_via = self._fake_repair_tailscale_via
+        M._run_cmd = self._fake_run_cmd
+        M.time.sleep = self._fake_sleep
+
+    def tearDown(self):
+        M._adb_try_serial = self._saved_attrs["_adb_try_serial"]
+        M._repair_tailscale_via = self._saved_attrs["_repair_tailscale_via"]
+        M._run_cmd = self._saved_attrs["_run_cmd"]
+        M.time.sleep = self._saved_sleep
+        if self._saved_via is None:
+            os.environ.pop(M.DEFAULT_PHONE_VIA_ENV, None)
+        else:
+            os.environ[M.DEFAULT_PHONE_VIA_ENV] = self._saved_via
+
+    # -- fakes -------------------------------------------------------------
+
+    def _fake_adb_try_serial(self, serial, *args, **kwargs):
+        seq = self.adb_seq.get(serial) or [True]
+        result = seq.pop(0) if seq else True
+        self.events.append(("adb_try", serial, result))
+        return result
+
+    def _fake_repair_tailscale_via(self, serial):
+        self.repair_calls.append(serial)
+        self.events.append(("repair", serial))
+
+    def _fake_sleep(self, seconds):
+        self.sleep_calls.append(seconds)
+        self.events.append(("sleep", seconds))
+
+    def _fake_run_cmd(self, cmd, **kwargs):
+        self.run_cmd_calls.append((cmd, kwargs))
+        self.events.append(("run_cmd", cmd))
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    # -- helpers ----------------------------------------------------------
+
+    @staticmethod
+    def _revert_calls(calls, serial=None):
+        out = []
+        for cmd, kwargs in calls:
+            if not (isinstance(cmd, list) and len(cmd) >= 5 and cmd[0] == "adb"
+                    and cmd[1] == "-s" and cmd[3] == "shell"):
+                continue
+            if serial is not None and cmd[2] != serial:
+                continue
+            if "RUN_ANY_IN_BACKGROUND default" not in cmd[4] or "whitelist -com.tailscale.ipn" not in cmd[4]:
+                continue
+            out.append((cmd, kwargs))
+        return out
+
+    # -- tests -------------------------------------------------------------
+
+    def test_happy_path_reverts_grants_after_successful_retry(self):
+        entry = {"serial": self.SER, "tailnet": self.TAILNET, "lan": ""}
+        self.adb_seq = {self.TAILNET: [False, True], self.SER: [True]}
+        resolved = M.resolve_phone_serial("phone818", entry)
+        self.assertEqual(self.TAILNET, resolved)
+        self.assertEqual([self.SER], self.repair_calls)
+        reverts = self._revert_calls(self.run_cmd_calls)
+        self.assertEqual(1, len(reverts))
+        cmd, kwargs = reverts[0]
+        self.assertEqual(self.TAILNET, cmd[2])
+        self.assertIn("RUN_ANY_IN_BACKGROUND default", cmd[4])
+        self.assertIn("whitelist -com.tailscale.ipn", cmd[4])
+        self.assertEqual(10, kwargs.get("timeout"))
+
+        def idx_of(pred):
+            for i, e in enumerate(self.events):
+                if pred(e):
+                    return i
+            return -1
+
+        i_repair = idx_of(lambda e: e[0] == "repair" and e[1] == self.SER)
+        i_sleep = idx_of(lambda e: e[0] == "sleep" and e[1] == 8)
+        i_retry = idx_of(lambda e: e[0] == "adb_try" and e[1] == self.TAILNET and e[2] is True)
+        i_rev = idx_of(lambda e: e[0] == "run_cmd" and e[1] is cmd)
+        self.assertGreaterEqual(i_repair, 0)
+        self.assertGreaterEqual(i_sleep, 0)
+        self.assertGreaterEqual(i_retry, 0)
+        self.assertGreaterEqual(i_rev, 0)
+        self.assertTrue(i_repair < i_sleep < i_retry < i_rev)
+
+    def test_retry_failure_keeps_grants_and_returns_alt(self):
+        entry = {"serial": self.SER, "tailnet": self.TAILNET, "lan": ""}
+        self.adb_seq = {self.TAILNET: [False, False], self.SER: [True]}
+        resolved = M.resolve_phone_serial("phone818", entry)
+        self.assertEqual(self.SER, resolved)
+        self.assertEqual([self.SER], self.repair_calls)
+        self.assertEqual([], self._revert_calls(self.run_cmd_calls))
+
+    def test_helper_builds_single_revert_shell_argv_timeout10(self):
+        M._revert_tailscale_grants("SERX818")
+        self.assertEqual(1, len(self.run_cmd_calls))
+        cmd, kwargs = self.run_cmd_calls[0]
+        self.assertEqual(["adb", "-s", "SERX818", "shell", cmd[4]], cmd)
+        payload = cmd[4]
+        self.assertIn("RUN_ANY_IN_BACKGROUND default", payload)
+        self.assertIn("whitelist -com.tailscale.ipn", payload)
+        self.assertEqual(10, kwargs.get("timeout"))
+
+
 if __name__ == "__main__":
     unittest.main()

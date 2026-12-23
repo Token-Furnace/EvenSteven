@@ -623,6 +623,15 @@ def _repair_tailscale_via(serial: str) -> None:
     _run_cmd(cmd, timeout=15)
 
 
+def _revert_tailscale_grants(serial: str) -> None:
+    cmd = [
+        "adb", "-s", serial, "shell",
+        "cmd appops set com.tailscale.ipn RUN_ANY_IN_BACKGROUND default; "
+        "dumpsys deviceidle whitelist -com.tailscale.ipn",
+    ]
+    _run_cmd(cmd, timeout=10)
+
+
 def resolve_phone_serial(name: str, entry: dict) -> str:
     """Resolve a phone device entry to a working adb serial/hostport.
 
@@ -652,7 +661,9 @@ def resolve_phone_serial(name: str, entry: dict) -> str:
                 _repair_tailscale_via(alt)
                 time.sleep(8)
                 if _adb_try_serial(tailnet):
+                    _revert_tailscale_grants(tailnet)
                     return tailnet
+                # retry failed: route not restored, keep grants for next repair (re-granted idempotently there)
             return alt
     return serial or lan or tailnet
 
