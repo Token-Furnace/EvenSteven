@@ -22,7 +22,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.screening.RecentlyDialled
 import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionDirection
@@ -848,6 +850,34 @@ class UnifiedCallLogRepository(
         }
         return list
     }
+
+    /**
+     * True when the user dialled [number] within [RecentlyDialled.WINDOW_MS], on any
+     * line. Reads the stored history, because a call can be what starts the app and
+     * [callLogs] is still empty then. A source that cannot be read adds nothing.
+     */
+    fun wasRecentlyDialled(number: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val since = (nowMs - RecentlyDialled.WINDOW_MS).toString()
+        return RecentlyDialled.contains(sipNumbersDialledSince(since), number) ||
+            RecentlyDialled.contains(simNumbersDialledSince(since), number)
+    }
+
+    private fun sipNumbersDialledSince(sinceMs: String): List<String> = runCatching {
+        readableDatabase.rawQuery(
+            "SELECT remote_number FROM sip_call_logs WHERE direction = ? AND timestamp_ms >= ?",
+            arrayOf(CallDirection.OUTGOING.name, sinceMs)
+        ).use { c -> buildList { while (c.moveToNext()) SipCaller.phoneNumber(c.getString(0))?.let(::add) } }
+    }.getOrDefault(emptyList())
+
+    private fun simNumbersDialledSince(sinceMs: String): List<String> = runCatching {
+        appContext.contentResolver.query(
+            CallLog.Calls.CONTENT_URI,
+            arrayOf(CallLog.Calls.NUMBER),
+            "${CallLog.Calls.TYPE} = ? AND ${CallLog.Calls.DATE} >= ?",
+            arrayOf(CallLog.Calls.OUTGOING_TYPE.toString(), sinceMs),
+            null
+        )?.use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }
+    }.getOrNull().orEmpty()
 
     /** Records why Android was told to block a SIM call that started at [startedMs]. */
     fun recordScreenedSimCall(startedMs: Long, reason: RejectReason) {

@@ -125,12 +125,12 @@ class RecentsCallCardWiringTest {
     @Test
     fun blockActionReusesSettingsEditorEntryRule() {
         assertTrue(
-            "block normalizes like the settings editor",
-            hostSource.contains("screeningNumberKey(entry)")
+            "block uses the same list edit as the settings editor",
+            hostSource.contains("withScreenedNumber(config.explicitDeny, config.explicitAllow, rec.remoteNumber, block)")
         )
         assertTrue(
-            "SIP-shaped numbers are ignored, never collapsed to digits",
-            hostSource.contains("!entry.contains('@')")
+            "no Block button for a caller that cannot be blocked",
+            hostSource.contains("canScreenNumber(rec.remoteNumber)")
         )
     }
 

@@ -180,6 +180,9 @@ import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
+import org.evensteven.phone.ui.settings.canScreenNumber
+import org.evensteven.phone.ui.settings.isNumberBlocked
+import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1654,22 +1657,26 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            onBlock = { number ->
-                // Same entry rule as the settings editor: SIP-shaped text is
-                // ignored (never collapse a URI to digits), blank stays out.
-                val entry = number.trim().replace(",", "")
-                val key = org.evensteven.phone.ui.settings.screeningNumberKey(entry)
-                if (key.isNotEmpty() && !entry.contains('@')) {
-                    val cur = app.settingsRepository.current
-                    app.settingsRepository.setScreeningConfig(
-                        cur.screeningConfig.copy(
-                            explicitDeny = cur.screeningConfig.explicitDeny + entry,
-                            explicitAllow = cur.screeningConfig.explicitAllow
-                                .filterNot { org.evensteven.phone.ui.settings.screeningNumberKey(it) == key }
-                                .toSet()
+            blocked = if (canScreenNumber(rec.remoteNumber)) {
+                isNumberBlocked(settings.screeningExplicitDeny, rec.remoteNumber)
+            } else null,
+            onSetBlocked = { block ->
+                val config = app.settingsRepository.current.screeningConfig
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, rec.remoteNumber, block)
+                    ?.let { (deny, allow) ->
+                        app.settingsRepository.setScreeningConfig(
+                            config.copy(explicitDeny = deny, explicitAllow = allow)
                         )
-                    )
-                }
+                        // The changed button shows the state; the message says what happened,
+                        // and that a SIM call still rings while the role is missing.
+                        if (block) {
+                            val roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
+                                screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS
+                            val message = context.getString(R.string.history_blocked) + ": " + rec.remoteNumber +
+                                if (roleMissing) "\n" + context.getString(R.string.screening_role_missing) else ""
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
             },
             onDelete = {
                 app.callLogRepository.deleteCallRecord(rec)

@@ -98,6 +98,15 @@ class CountryPickerDialogTest {
     }
 
     @Test
+    fun clearAllDuringASearchLeavesHiddenCountriesTicked() {
+        rule.onNodeWithTag("country_picker_search").performTextInput("jamai")
+        click("country_picker_clear_all")
+        rule.onNodeWithTag("country_picker_JM").assertIsOff()
+        click("country_picker_save")
+        assertEquals(CallerCountry.all - "JM", saved!!.storedCountries)
+    }
+
+    @Test
     fun scamCodesAreListedAndOneCanBeLeftOut() {
         click("country_picker_scam_switch")
         click("country_picker_scam_876")

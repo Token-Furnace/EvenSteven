@@ -63,6 +63,10 @@ class ScreeningCallScreeningService : CallScreeningService() {
                 callDetails.toIncomingCall(
                     context = this,
                     afterEmergencyCall = EvenStevenApp.instance.settingsRepository.isAfterEmergencyCall(),
+                    recentlyDialled = {
+                        EvenStevenApp.instance.settingsRepository.current.screeningEnabled &&
+                            EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(it)
+                    },
                 )
             },
             coordinator = { call ->
@@ -114,7 +118,11 @@ internal fun callerIdentity(
  * ContentResolver would be blocking IO inside onScreenCall and is therefore
  * not done here; identity attribution follows [callerIdentity].
  */
-internal fun Call.Details.toIncomingCall(context: Context, afterEmergencyCall: Boolean): IncomingCall {
+internal fun Call.Details.toIncomingCall(
+    context: Context,
+    afterEmergencyCall: Boolean,
+    recentlyDialled: (String) -> Boolean = { false },
+): IncomingCall {
     val number = handle?.schemeSpecificPart
     val telecomName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) contactDisplayName else null
     return IncomingCall(
@@ -129,6 +137,7 @@ internal fun Call.Details.toIncomingCall(context: Context, afterEmergencyCall: B
         },
         homeCountry = homeCountry(context),
         afterEmergencyCall = afterEmergencyCall,
+        recentlyDialled = !number.isNullOrBlank() && recentlyDialled(number),
     )
 }
 

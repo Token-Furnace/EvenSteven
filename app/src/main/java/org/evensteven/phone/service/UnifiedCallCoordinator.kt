@@ -3365,7 +3365,14 @@ class UnifiedCallCoordinator(
         val blockReason = sipBlockReason(number, name)
         if (blockReason != null) {
             onSipLog("Incoming SIP blocked by screening: $blockReason")
-            engine?.decline(callKey)
+            // 486, not 603: this block speaks for this phone only, and the same
+            // number may ring other people's phones.
+            // RFC 3261 section 21.6.2, 603 Decline: "This status response is returned
+            // only if the client knows that no other end point will answer the request."
+            // Section 16.7 step 5: on a 6xx "the stateful proxy SHOULD cancel all client
+            // pending transactions". Section 21.4.24, 486 Busy Here: the callee is
+            // "not willing or able to take additional calls at this end system".
+            engine?.decline(callKey, busy = true)
             callLogRepository.addSipCallRecord(
                 remoteNumber = number,
                 remoteName = name.ifBlank { number },
@@ -3443,7 +3450,9 @@ class UnifiedCallCoordinator(
      * Telecom itself rings), so the same rules are applied here before ringing.
      */
     private fun sipBlockReason(address: String, displayName: String): RejectReason? {
-        if (!settingsRepository.current.screeningEnabled) return null
+        // The user's own block list applies even while screening is off.
+        val config = settingsRepository.current.screeningConfig
+        if (!config.enabled && config.explicitDeny.isEmpty()) return null
         return EvenStevenApp.instance.screeningCoordinator.sipBlockReason(
             SipCaller.incomingCall(
                 address = address,
@@ -3451,6 +3460,7 @@ class UnifiedCallCoordinator(
                 identityOf = { screeningIdentity(appContext, it) },
                 homeCountry = homeCountry(appContext),
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
+                recentlyDialled = { config.enabled && callLogRepository.wasRecentlyDialled(it) },
             )
         )
     }

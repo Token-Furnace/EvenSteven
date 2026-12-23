@@ -20,6 +20,13 @@ class CountryPickerTest {
         assertEquals(3, countryPresets(null).size)
     }
 
+    @Test fun `select all and clear all reach only what a search shows`() {
+        val names = mapOf("JM" to "Jamaica", "CA" to "Canada", "CM" to "Cameroon")
+        assertEquals(setOf("JM"), shownCountries(names, " jamai "))
+        assertEquals(names.keys, shownCountries(names, ""))
+        assertEquals(emptySet<String>(), shownCountries(names, "zzz"))
+    }
+
     @Test fun `continent box has three states`() {
         assertEquals(ToggleableState.Off, groupState(CountryGroup.EUROPE, CANADA_AND_US))
         assertEquals(ToggleableState.Indeterminate, groupState(CountryGroup.NORTH_AMERICA, CANADA_AND_US))

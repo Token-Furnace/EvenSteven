@@ -84,7 +84,10 @@ fun RecentsCallCardSheet(
     contacts: List<DeviceContact>,
     onCallBack: () -> Unit,
     onStar: () -> Unit,
-    onBlock: (String) -> Unit,
+    /** Whether this caller's number is on the block list; null when it has no number to block. */
+    blocked: Boolean?,
+    /** Blocks the number, or allows it again when it is blocked. */
+    onSetBlocked: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     // #834: opens the stored transcript of this call; null when the call has none.
@@ -275,13 +278,15 @@ fun RecentsCallCardSheet(
                 }
                 Spacer(Modifier.height(8.dp))
             }
-            OutlinedButton(
-                onClick = { onBlock(record.remoteNumber) },
-                modifier = Modifier.fillMaxWidth().testTag("recents_call_card_block")
-            ) {
-                Text(stringResource(R.string.screening_block_number))
+            blocked?.let {
+                OutlinedButton(
+                    onClick = { onSetBlocked(!it) },
+                    modifier = Modifier.fillMaxWidth().testTag("recents_call_card_block")
+                ) {
+                    Text(stringResource(if (it) R.string.screening_allow_number else R.string.screening_block_number))
+                }
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(8.dp))
             OutlinedButton(
                 onClick = {
                     onDelete()

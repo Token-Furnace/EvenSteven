@@ -98,7 +98,8 @@ feature disable/enable cycles.
 
 ### Call screening (incoming cellular and SIP calls)
 
-Everything is off by default and decided on the phone. For cellular calls
+Everything is off by default and decided on the phone; only numbers you block
+yourself are blocked even while screening is off. For cellular calls
 Settings offers the independent Android `CALL_SCREENING` role (explicit
 opt-in; granting it leaves the default Phone, SMS and dialer roles
 unchanged). SIP calls need no role. Policy: screen incoming calls,
@@ -106,7 +107,8 @@ contacts-only (cellular only, silently rejects unsaved callers), reject
 withheld numbers, countries that may ring, one-ring scam codes, plus
 per-number block/allow lists (mutually exclusive; removing an entry reverses it).
 Evaluation order: 48 hours after an emergency call everything rings >
-withheld-number rule > explicit block > explicit allow > saved contact >
+withheld-number rule > explicit block > explicit allow or a number you dialled
+in the last 7 days > saved contact >
 the remaining rules (contacts-only, scam codes, countries) > allow.
 A withheld call carries no number to match, so the block/allow lists do not
 apply to it. +1 numbers are told apart by area code; toll-free and unknown
@@ -114,7 +116,8 @@ codes ring. The scam codes are the ten area codes in the
 [US FTC warning](https://consumer.ftc.gov/consumer-alerts/2014/02/one-ring-cell-phone-scam-can-ding-your-wallet).
 Uncertainty fails open: missing role/contacts/caller details, a stale or
 revoked role, or a reached deadline lets the call ring instead of rejecting
-it. Blocked calls stay in Recents with the reason. Outgoing calls are not screened.
+it. A blocked SIP call is answered 486, so other phones on the same number keep
+ringing. Blocked calls stay in Recents with the reason. Outgoing calls are not screened.
 
 For call history (#15): `:app` -> `:data` -> `:core-model`, where
 `:data` is a pure-JVM module holding the Android-free `HistorySnapshot`

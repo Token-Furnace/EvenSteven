@@ -200,6 +200,7 @@ object SipCaller {
         identityOf: (String) -> CallerIdentity,
         homeCountry: String?,
         afterEmergencyCall: Boolean,
+        recentlyDialled: (String) -> Boolean = { false },
     ): IncomingCall {
         val hidden = isAnonymous(address) ||
             (address.isBlank() && displayName.equals("Anonymous", ignoreCase = true))
@@ -210,6 +211,7 @@ object SipCaller {
             identity = number?.let(identityOf) ?: CallerIdentity.ContactsUnavailable,
             homeCountry = homeCountry,
             afterEmergencyCall = afterEmergencyCall,
+            recentlyDialled = number != null && recentlyDialled(number),
         )
     }
 
