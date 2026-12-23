@@ -13,7 +13,8 @@ gradle :app:bundleSmsRoleProofRelease -PplayShip=true -PsmsRoleProof=true -PsmsP
 ```
 
 A missing flag stops the build. The version code is `B*10`
-([RELEASING.md](RELEASING.md) section 1). Play never accepts a code twice, so
+([RELEASING.md](RELEASING.md) section 1), with `B` at least 15: the first
+bundle is 150, above every lab build on the test phones. Play never accepts a code twice, so
 raise `B` between uploads.
 
 ## Checks

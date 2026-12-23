@@ -537,7 +537,9 @@ if (enableAbiSplits) {
     ) + if (moonshineEngine && moonshineEmulatorAbi) mapOf("x86_64" to 4) else emptyMap()
     androidComponents {
         onVariants { variant ->
-            val baseCode = android.defaultConfig.versionCode ?: 12
+            // Test phones already run lab builds up to 127, so a Play bundle starts
+            // at B = 15 (v1.2.0) even while main still carries a lower B.
+            val baseCode = (android.defaultConfig.versionCode ?: 12).let { if (playShip) maxOf(it, 15) else it }
             variant.outputs.forEach { output ->
                 val abiFilter = output.filters
                     .find { it.filterType == FilterConfiguration.FilterType.ABI }
