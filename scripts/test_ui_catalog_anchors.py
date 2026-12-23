@@ -1,0 +1,112 @@
+"""The UI catalog cites sites by anchor: moved lines pass, new controls fail."""
+
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from build_ui_catalog import REQUIRED, main
+
+KT = "app/src/main/java/demo/Screen.kt"
+SOURCE = """package demo
+
+fun Screen(onSave: () -> Unit, onPick: () -> Unit) {
+    Button(onClick = onSave) { Text("save") }
+    DropdownMenuItem(onClick = onPick)
+}
+"""
+SAVE = f"{KT}#`Screen|call:Button|onClick=onSave`"
+PICK = f"{KT}#`Screen|call:DropdownMenuItem|onClick=onPick`"
+
+
+def entry(eid, ref):
+    e = {k: "x" for k in REQUIRED}
+    e.update(id=eid, label={}, states=[], actions=["tap"], codeRef=ref,
+             sourceRef=f"{KT}#`Screen`", dataRef=f"{KT}#`Screen`")
+    return e
+
+
+class AnchorTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.source = self.root / KT
+        self.partial = self.root / "docs/remote-api/partials/demo.json"
+        for f in (self.source, self.partial):
+            f.parent.mkdir(parents=True)
+        self.source.write_text(SOURCE)
+        self.write(entry("save", SAVE), entry("pick", PICK))
+
+    def write(self, *entries):
+        self.partial.write_text(
+            json.dumps({"area": "demo", "entries": list(entries)}, indent=2) + "\n")
+
+    def run_tool(self, mode="--check"):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            rc = main(["--root", str(self.root), mode])
+        return rc, out.getvalue()
+
+    def edit(self, old, new):
+        self.source.write_text(self.source.read_text().replace(old, new))
+
+    def assert_clean(self):
+        rc, out = self.run_tool()
+        self.assertEqual(rc, 0, out)
+
+    def assert_fails(self, needle):
+        rc, out = self.run_tool()
+        self.assertEqual(rc, 1, out)
+        self.assertIn(needle, out)
+
+    def test_shifting_lines_passes(self):
+        self.assert_clean()
+        self.edit("package demo\n", "package demo\n" + "\n// moved\n" * 40)
+        self.edit("    DropdownMenuItem", "    val spacer = 1\n\n    DropdownMenuItem")
+        self.assert_clean()
+
+    def test_new_button_in_cited_function_fails(self):
+        self.edit("    DropdownMenuItem", "    Button(onClick = onPick) {}\n    DropdownMenuItem")
+        self.assert_fails("add " + f"{KT}#`Screen|call:Button|onClick=onPick`")
+
+    def test_identical_second_button_fails(self):
+        self.edit("    DropdownMenuItem", "    Button(onClick = onSave) {}\n    DropdownMenuItem")
+        self.assert_fails(f"{KT}#`Screen|call:Button|onClick=onSave~2`")
+
+    def test_identical_sites_are_told_apart_by_testtag(self):
+        self.edit("    DropdownMenuItem",
+                  '    Button(onClick = onSave, modifier = Modifier.testTag("again")) {}\n'
+                  "    DropdownMenuItem")
+        self.assert_fails(f"{KT}#`Screen|call:Button|onClick=onSave~tag=again`")
+
+    def test_new_switch_without_onclick_fails(self):
+        self.edit("    DropdownMenuItem", "    Switch(checked = true, onCheckedChange = {})\n    DropdownMenuItem")
+        self.assert_fails("call:Switch")
+
+    def test_function_anchor_does_not_cover_a_site(self):
+        self.write(entry("save", f"{KT}#`Screen`"), entry("pick", PICK))
+        self.assert_fails("uncovered interactive site")
+
+    def test_line_number_refs_are_rejected(self):
+        self.write(entry("save", f"{KT}:4"), entry("pick", PICK))
+        self.assert_fails("line number ref")
+
+    def test_convert_rewrites_line_refs_and_is_idempotent(self):
+        save = entry("save", f"{KT}:4")
+        save.update(conditions="shown always (line 4); see (:5)", dataRef=f"{KT}:3,5")
+        self.write(save)  # the menu item has no entry; it is within 8 lines
+        rc, out = self.run_tool("--convert")
+        self.assertEqual(rc, 0, out)
+        converted = self.partial.read_text()
+        self.assertIn(SAVE, converted)
+        self.assertIn(PICK, converted)
+        self.assertNotIn("line 4", converted)
+        self.assertEqual(self.run_tool("--convert")[0], 0)
+        self.assertEqual(self.partial.read_text(), converted)
+
+
+if __name__ == "__main__":
+    unittest.main()
