@@ -59,6 +59,7 @@
     <string name="select_line">Vali liin</string>
     <string name="choose_line_title">Vali helistamise liin</string>
     <string name="choose_line_for_number">Helista %1$s kaudu:</string>
+    <string name="choose_line">Vali liin</string>
     <string name="no_lines_available">Saadaolevaid SIM-kaarte ega SIP-kontosid pole</string>
     <string name="section_sim_cards">SIM-kaardid</string>
     <string name="section_sip_accounts">SIP-kontod</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">Sisesta telefoninumber või SIP-aadress.</string>
     <string name="route_err_no_line">Kõneliini pole valitud. Vali esmalt SIM või SIP.</string>
     <string name="route_err_sim_unavailable">Valitud SIM „%1$s“ pole saadaval. Kõne katkestati ilma liini vahetamata.</string>
+    <string name="messages_sim_unavailable">SIM „%1$s“ pole saadaval või on eemaldatud. Teie teksti ei saadetud ja seda EI suunata teisele SIM-le ega SIP-le.</string>
     <string name="route_err_sim_permission">SIM-kõnedeks puudub CALL_PHONE luba.</string>
     <string name="route_err_bluetooth_permission">Bluetooth heliroute keelatud: BLUETOOTH_CONNECT luba puudub.</string>
     <string name="route_error_title_bluetooth">Bluetooth-heli pole ühendatud</string>
