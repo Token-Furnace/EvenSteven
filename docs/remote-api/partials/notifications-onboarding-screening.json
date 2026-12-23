@@ -4243,6 +4243,66 @@
       },
       "conditions": "ScreeningPerLineDialog is open",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`"
+    },
+    {
+      "id": "channel_incoming_unavailable",
+      "parent": "IncomingUnavailableNotice",
+      "kind": "other",
+      "role": "notification_channel",
+      "label": {
+        "text": "Incoming calls unavailable",
+        "stringResource": "R.string.channel_incoming_unavailable",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "id evensteven_incoming_unavailable",
+        "IMPORTANCE_DEFAULT"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt#`show`",
+      "dataSource": "IncomingUnavailableNotice.show",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt#`show`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Created when the notice is first shown.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt#`show`"
+    },
+    {
+      "id": "notif_incoming_unavailable",
+      "parent": "IncomingUnavailableNotice",
+      "kind": "notification",
+      "role": "incoming_calls_unavailable",
+      "label": {
+        "text": "Incoming internet calls are off",
+        "stringResource": "R.string.notif_incoming_off_title; R.string.notif_incoming_off_start_blocked; R.string.notif_incoming_off_time_limit",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "start blocked",
+        "time limit reached"
+      ],
+      "actions": [
+        "click -> MainActivity, which starts the service again"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt#`show`",
+      "dataSource": "IncomingUnavailableNotice.show",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt#`show`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "The registration foreground service could not start or timed out.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/IncomingUnavailableNotice.kt#`show`"
     }
   ]
 }

@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video pole saadaval</string>
     <string name="in_call_camera_failed">Kaamera pole saadaval - teie pilti ei saadeta</string>
     <string name="in_call_video_display_failed">Videokuva probleem - te ei pruugi teist inimest näha</string>
+    <string name="in_call_video_no_hardware">Ainult heli - selle telefoni videoriistvara pole saadaval</string>
+    <string name="in_call_video_no_shared_codec">Ainult heli - telefonidel pole ühist kasutatavat videovormingut</string>
     <string name="in_call_connection_lost">Ühendus katkes</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
@@ -909,4 +911,8 @@
     <string name="exit_prompt_title">EvenSteven peatus ootamatult</string>
     <string name="exit_prompt_body">Lühike aruanne aitab selle parandada. Saad seda enne saatmist lugeda.</string>
     <string name="exit_prompt_not_now">Mitte praegu</string>
+    <string name="channel_incoming_unavailable">Sissetulevad kõned pole saadaval</string>
+    <string name="notif_incoming_off_title">Sa ei saa internetikõnesid vastu võtta</string>
+    <string name="notif_incoming_off_start_blocked">Android ei lubanud EvenStevenil taustal edasi töötada. Ühenduse taastamiseks ava rakendus.</string>
+    <string name="notif_incoming_off_time_limit">Androidi taustatöö ajapiirang sai täis. Ühenduse taastamiseks ava rakendus.</string>
 </resources>

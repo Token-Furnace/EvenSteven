@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">הווידאו אינו זמין</string>
     <string name="in_call_camera_failed">המצלמה אינה זמינה - התמונה שלך אינה נשלחית</string>
     <string name="in_call_video_display_failed">בעיית תצוגת וידאו - ייתכן שלא תראו את הצד השני</string>
+    <string name="in_call_video_no_hardware">שמע בלבד - חומרת הווידאו של הטלפון הזה אינה זמינה</string>
+    <string name="in_call_video_no_shared_codec">שמע בלבד - לשני הטלפונים אין פורמט וידאו משותף שמיש</string>
     <string name="in_call_connection_lost">החיבור אבד</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
@@ -928,4 +930,8 @@
     <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
     <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
     <string name="exit_prompt_not_now">לא עכשיו</string>
+    <string name="channel_incoming_unavailable">שיחות נכנסות אינן זמינות</string>
+    <string name="notif_incoming_off_title">אי אפשר לקבל שיחות אינטרנט</string>
+    <string name="notif_incoming_off_start_blocked">Android לא אפשר ל-EvenSteven להמשיך לפעול ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
+    <string name="notif_incoming_off_time_limit">הגעת למגבלת הזמן של Android לפעולה ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
 </resources>

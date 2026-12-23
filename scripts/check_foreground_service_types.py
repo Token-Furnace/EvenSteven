@@ -591,17 +591,17 @@ def resolve_type_expr(expr, pos, masked, decls, depth=0):
         return resolve_type_expr(init, decl.pos, masked, decls, depth + 1)
     if "FgsTypePolicy.stateMask" in expr:
         # Pure cross-file policy (issue #2): FgsTypePolicy.stateMask can only
-        # return DATA_SYNC (REGISTRATION_IDLE, boot-originated start),
+        # return SPECIAL_USE (idle registration),
         # PHONE_CALL, PHONE_CALL|CAMERA, or null for RINGING (callers
         # must not pass the ringing null to startForeground; the call-site
         # guard/elvis turns absent masks into the pre-API-34 literal 0).
-        # The conservative superset is DATA_SYNC|PHONE_CALL|CAMERA, audited
+        # The conservative superset is SPECIAL_USE|PHONE_CALL|CAMERA, audited
         # like a compound expression; a literal 0 / elvis branch makes the
         # site a zero site for the allowlist instead.
         if _has_literal_zero_branch(expr):
             return set(), False, ZERO_BRANCH_REASON
         return {
-            "FOREGROUND_SERVICE_TYPE_DATA_SYNC",
+            "FOREGROUND_SERVICE_TYPE_SPECIAL_USE",
             "FOREGROUND_SERVICE_TYPE_PHONE_CALL",
             "FOREGROUND_SERVICE_TYPE_CAMERA",
         }, False, None

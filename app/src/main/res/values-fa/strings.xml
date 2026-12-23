@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">ویدیو در دسترس نیست</string>
     <string name="in_call_camera_failed">دوربین در دسترس نیست - تصویر شما ارسال نمی‌شود</string>
     <string name="in_call_video_display_failed">خطای نمایش ویدیو - ممکن است طرف دیگر را نبینید</string>
+    <string name="in_call_video_no_hardware">فقط صدا - سخت‌افزار ویدیوی این تلفن در دسترس نیست</string>
+    <string name="in_call_video_no_shared_codec">فقط صدا - دو تلفن قالب ویدیوی مشترک قابل استفاده‌ای ندارند</string>
     <string name="in_call_connection_lost">اتصال قطع شد</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
@@ -909,4 +911,8 @@
     <string name="exit_prompt_title">EvenSteven به‌طور غیرمنتظره متوقف شد</string>
     <string name="exit_prompt_body">یک گزارش کوتاه به رفع آن کمک می‌کند. پیش از ارسال هر چیزی می‌توانید آن را بخوانید.</string>
     <string name="exit_prompt_not_now">اکنون نه</string>
+    <string name="channel_incoming_unavailable">تماس‌های ورودی در دسترس نیست</string>
+    <string name="notif_incoming_off_title">نمی‌توانید تماس اینترنتی دریافت کنید</string>
+    <string name="notif_incoming_off_start_blocked">Android اجازه نداد EvenSteven در پس‌زمینه فعال بماند. برای اتصال دوباره، برنامه را باز کنید.</string>
+    <string name="notif_incoming_off_time_limit">به محدودیت زمانی پس‌زمینه Android رسیدید. برای اتصال دوباره، برنامه را باز کنید.</string>
 </resources>
