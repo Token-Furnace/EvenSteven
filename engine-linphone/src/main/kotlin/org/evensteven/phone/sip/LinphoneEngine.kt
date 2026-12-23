@@ -1743,6 +1743,8 @@ class LinphoneEngine(
             videoWindows.rebind()
             log("Camera switched")
             true
+        }.onFailure { err ->
+            log("Camera switch error: ${err.javaClass.simpleName}")
         }.getOrDefault(false)
     }
 

@@ -27,15 +27,22 @@ internal class VideoWindowBinder(
      * Attaches the bound views again. Each goes through null first, because
      * the core may ignore a window it believes is already set. A view that is
      * not bound stays unbound: a hidden remote picture must not return (#631).
+     * If clearing one view fails, that view is still set again and the other
+     * view still gets its turn; the first failure is thrown at the end.
      */
     fun rebind() {
-        remote?.let {
-            setRemote(null)
-            setRemote(it)
+        try {
+            remote?.let { reattach(setRemote, it) }
+        } finally {
+            preview?.let { reattach(setPreview, it) }
         }
-        preview?.let {
-            setPreview(null)
-            setPreview(it)
+    }
+
+    private fun reattach(set: (Any?) -> Unit, view: Any) {
+        try {
+            set(null)
+        } finally {
+            set(view)
         }
     }
 }

@@ -141,19 +141,18 @@ fun shouldShowRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
 /**
  * The front/back camera-switch tile is offered only when the local camera is
  * sending and the engine can switch to another device (a second real camera or
- * an engine-reported capability). A held call or a remote-video-off peer
- * follows the same gate: [localVideoEnabled] is false while the local camera is
- * paused/stopped, and [canSwitchCamera] is false when there is no second device
- * or the engine reports no switch capability. SIP-only gating stays at the
+ * an engine-reported capability). [canSwitchCamera] is false when there is no
+ * second device or the engine reports no switch capability. Hold is checked by
+ * the call overload, because [localVideoEnabled] stays true on a held call. SIP-only gating stays at the
  * call site (the tile is only composed inside the SIP control deck), so this
  * predicate stays transport-neutral like [shouldShowLocalVideoPip].
  */
 fun shouldShowSwitchCameraTile(localVideoEnabled: Boolean, canSwitchCamera: Boolean): Boolean =
     localVideoEnabled && canSwitchCamera
 
-/** Null call never shows the tile; otherwise delegates to the primitive form. */
+/** Null or held call never offers a flip; otherwise delegates to the primitive form. */
 fun shouldShowSwitchCameraTile(call: UnifiedCallInfo?): Boolean =
-    call != null &&
+    call != null && !call.isOnHold &&
         shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)
 
 // ---------------------------------------------------------------------------

@@ -1269,7 +1269,7 @@ internal fun PixelInCallScreen(
                                         onToggleVideo()
                                     }
                                 )
-                                if (InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)) {
+                                if (InCallLogic.shouldShowSwitchCameraTile(call)) {
                                     PixelControlTile(
                                         icon = Icons.Rounded.Cameraswitch,
                                         label = stringResource(R.string.switch_camera),
@@ -1334,7 +1334,7 @@ internal fun PixelInCallScreen(
                     .padding(top = 64.dp, end = 16.dp)
                     .size(width = 104.dp, height = 148.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .clickable(enabled = call.canSwitchCamera) {
+                    .clickable(enabled = InCallLogic.shouldShowSwitchCameraTile(call)) {
                         EvenStevenEvents.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
                         onSwitchCamera()
                     }

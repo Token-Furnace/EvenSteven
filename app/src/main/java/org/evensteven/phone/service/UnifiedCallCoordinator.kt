@@ -2487,6 +2487,8 @@ class UnifiedCallCoordinator(
     }
 
     fun switchSipCamera() {
+        // The camera is paused on hold; a flip there would restart it.
+        if (_sipActiveCall.value?.isOnHold == true) return
         engine?.switchCamera()
         // The flip binds the views again, which removes the frame counter.
         evenStevenEventStream.reattachRendererWindows()

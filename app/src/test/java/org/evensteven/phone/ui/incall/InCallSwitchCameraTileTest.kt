@@ -109,7 +109,7 @@ class InCallSwitchCameraTileTest {
         assertTrue(
             "shouldShowSwitchCameraTile gate missing",
             screen.contains(
-                "InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)"
+                "InCallLogic.shouldShowSwitchCameraTile(call)"
             )
         )
         // ... inside the SIP control deck (controlsShown && SIP), matching the
