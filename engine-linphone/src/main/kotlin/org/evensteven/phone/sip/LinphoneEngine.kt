@@ -2582,6 +2582,8 @@ class LinphoneEngine(
     }
 
     private fun applyAudioRoute(key: String?, route: AudioRoute, mayRetry: Boolean) {
+        val linkWaitDone = bluetoothLinkWaitDone
+        bluetoothLinkWaitDone = false
         // #845: a lab-fed call runs the SDK's file filters instead of
         // soundcards; device route changes would fight that graph. This is
         // the only place that selects output/capture devices, so returning
@@ -2592,8 +2594,6 @@ class LinphoneEngine(
             return
         }
         val call = if (key == null) core.currentCall else calls[key] ?: return
-        val linkWaitDone = bluetoothLinkWaitDone
-        bluetoothLinkWaitDone = false
         if (route != AudioRoute.BLUETOOTH) {
             // Another call's wait stays: that call still wants the headset.
             if (key == null || pendingBluetoothLink?.first == key) cancelBluetoothLinkWait()
