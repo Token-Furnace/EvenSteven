@@ -1783,6 +1783,36 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 	s.localPort = ln.Addr().(*net.TCPAddr).Port
 	localProxyAddr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
 
+	// Issue #598 (parity with the startSocksTunnel eager probe, #625):
+	// one probe dial so a certificate-date failure on the remote TLS
+	// leg surfaces NOW as the EnsureSipRelay date code instead of being
+	// swallowed per-connection (handleTlsConnection drops dial errors)
+	// and rendering as a bare "Built-in Tailscale offline" later.
+	// Non-date probe failures (remote unreachable, slow) do NOT fail
+	// creation — the lazy per-connection dial keeps today's behavior.
+	// A successful probe connection is closed immediately; it carries
+	// no frames.
+	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
+	probeCtx, probeCancel := context.WithTimeout(ctx, relayProbeTimeout)
+	probePlain, probeErr := s.dialTCPImpl(probeCtx, remoteTarget)
+	if probeErr == nil {
+		var probeTLS net.Conn
+		probeTLS, probeErr = dialSipRemoteTLS(probeCtx, probePlain, s.remoteHost, s.tlsRootCAs)
+		if probeErr == nil {
+			_ = probeTLS.Close()
+		} else {
+			_ = probePlain.Close()
+		}
+	}
+	probeCancel()
+	if probeErr != nil {
+		if relayTLSDateFailureCode(probeErr) != -1 {
+			_ = ln.Close()
+			return probeErr
+		}
+		emitLog("SIP relay probe dial failed (continuing lazy): " + s.redactedLogKey() + ": " + probeErr.Error())
+	}
+
 	go func() {
 		for {
 			clientConn, err := ln.Accept()
