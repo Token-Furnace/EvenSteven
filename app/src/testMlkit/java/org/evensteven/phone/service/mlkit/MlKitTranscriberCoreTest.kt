@@ -73,7 +73,10 @@ class MlKitTranscriberCoreTest {
     fun mainThreadReportsPendingInsteadOfBlocking() {
         val verdict = core(status = { MlKitFeatureStatus.AVAILABLE }, onMainThread = { true })
             .isAvailable()
-        assertTrue(verdict.available)
+        // #834 defect A: a pending probe is NOT availability - AUTO must defer
+        // it, never bind ML Kit optimistically and never fall back afterwards.
+        assertFalse(verdict.available)
+        assertTrue(verdict.pending)
         assertTrue(verdict.reason.orEmpty().contains("pending"))
     }
 

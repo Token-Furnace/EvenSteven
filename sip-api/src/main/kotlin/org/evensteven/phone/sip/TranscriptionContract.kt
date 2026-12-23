@@ -29,11 +29,18 @@ enum class TranscriptionBackendId {
  * a [reason] (unavailable reasons are typed values, never silent); a backend
  * that reports unavailable without a reason violates the contract and the
  * engine records it loudly before skipping.
+ *
+ * [pending] marks a backend whose ASYNCHRONOUS availability probe (for example
+ * ML Kit's suspending `checkStatus`) has not answered yet. A pending backend is
+ * NOT available: the engine defers it instead of binding it optimistically and
+ * retries when the probe reports back. Pending is only meaningful with
+ * [available] == false.
  */
 data class BackendAvailability(
     val backend: TranscriptionBackendId,
     val available: Boolean,
     val reason: String?,
+    val pending: Boolean = false,
 )
 
 /** How a backend consumes audio: pushed chunks or a pulled per-leg stream. */
@@ -72,6 +79,24 @@ interface Transcriber {
 
     /** Verdict including the honest reason when unavailable. Never throws. */
     fun isAvailable(): BackendAvailability
+
+    /**
+     * Non-blocking CACHED availability, or null when this backend has no
+     * cached fact yet (#834). The engine's retry path must never run a
+     * blocking probe on a drain thread, so a backend whose probe is
+     * asynchronous (ML Kit `checkStatus`) exposes its cached verdict here and
+     * returns null while the probe is in flight. The default null means "no
+     * cheap cached fact" - the engine then only uses [isAvailable] at start.
+     */
+    fun peekAvailability(): BackendAvailability? = null
+
+    /**
+     * True when [peekAvailability] is a real cached check for this backend
+     * (#834): the engine may then refuse to bind while the cache is empty
+     * instead of trusting a possibly in-flight [isAvailable]. Default false
+     * keeps synchronous backends on the [isAvailable] path.
+     */
+    val availabilityPeekSupported: Boolean get() = false
 
     /**
      * Optional provisioning/check step (model files present, library loads);
@@ -135,4 +160,12 @@ interface TranscriptionListener {
      * text; the UI renders a `[gap]` marker.
      */
     fun onGap(backend: TranscriptionBackendId, direction: PcmTapDirection, category: String) {}
+
+    /**
+     * An asynchronous availability probe finished (#834): [backend]'s cached
+     * verdict changed. The engine uses this as the retry trigger so a
+     * deferred AUTO candidate is bound as soon as it is provably available -
+     * no polling. Category-only fact, never audio or text.
+     */
+    fun onBackendAvailabilityChanged(backend: TranscriptionBackendId) {}
 }
