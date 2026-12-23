@@ -39,7 +39,8 @@ fun NewMessageDialogUi(
     offlineWarningText: String?,
     onEvent: (NewMessageUiEvent) -> Unit,
     onSendClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    belowError: @Composable () -> Unit = {}
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -50,7 +51,8 @@ fun NewMessageDialogUi(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (accountOptions.isEmpty()) {
+                // A started draft stays visible with its reason when its last line is gone (#41).
+                if (accountOptions.isEmpty() && !state.draftStarted) {
                     Text(
                         text = stringResource(R.string.messages_no_sip_hint),
                         style = MaterialTheme.typography.bodyMedium,
@@ -103,6 +105,7 @@ fun NewMessageDialogUi(
                         onValueChange = { onEvent(NewMessageUiEvent.TargetChanged(it)) },
                         label = { Text(stringResource(R.string.messages_to_hint)) },
                         singleLine = true,
+                        enabled = !state.sending,
                         modifier = Modifier.fillMaxWidth().testTag("messages_new_target")
                     )
 
@@ -112,6 +115,7 @@ fun NewMessageDialogUi(
                         label = { Text(stringResource(R.string.messages_input_hint)) },
                         minLines = 2,
                         maxLines = 4,
+                        enabled = !state.sending,
                         modifier = Modifier.fillMaxWidth().testTag("messages_new_body")
                     )
 
@@ -130,6 +134,7 @@ fun NewMessageDialogUi(
                             color = MaterialTheme.colorScheme.error
                         )
                     }
+                    belowError()
                 }
             }
         },

@@ -934,8 +934,13 @@ func TestSocksTurnMidCallRefreshLossEmitsFailureAndClosesPair(t *testing.T) {
 
 	select {
 	case ev := <-rc.failedCh:
-		if !strings.HasPrefix(ev, inst.key+":") {
-			t.Fatalf("unexpected failed event: %q", ev)
+		// Pin the exact reason code, not just event presence or the
+		// key prefix: turn refresh failure surfaces handleTransportDrop's
+		// reason verbatim through the pair's first-loss callback into
+		// OnRelayMediaFailed.
+		want := inst.key + ":turn-refresh-failed"
+		if ev != want {
+			t.Fatalf("failed event = %q, want %q", ev, want)
 		}
 	case <-time.After(4 * time.Second):
 		t.Fatal("timeout waiting for OnRelayMediaFailed on refresh loss")
@@ -1791,12 +1796,15 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 	clientSide, relaySide := net.Pipe()
 	defer func() { _ = clientSide.Close() }()
 	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	sendSip(t, clientSide, engineRegister)
 	var rc net.Conn
 	select {
 	case rc = <-remote:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no remote leg")
 	}
+	rcIn := bufio.NewReader(rc)
+	readSip(t, rc, rcIn, "REGISTER ")
 	inv := strings.Replace(buildTestInvite("inbound-1", 1, 43000, 43001, false), "SIP/2.0/TCP", "SIP/2.0/TLS", 1)
 	const sentVia = "203.0.113.9:5061"
 	if addr, _ := extractTopVia(inv); addr != "" {
@@ -1823,7 +1831,7 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 	_ = body
 	go func() { _, _ = clientSide.Write([]byte(ok)) }()
 	_ = rc.SetDeadline(time.Now().Add(5 * time.Second))
-	back, err := readSipTcpFrame(bufio.NewReader(rc))
+	back, err := readSipTcpFrame(rcIn)
 	if err != nil {
 		t.Fatalf("answer never reached the remote: %v", err)
 	}
@@ -2297,9 +2305,13 @@ type gatedConn struct {
 	deadline time.Time
 	dead     chan struct{}
 	deadHit  chan struct{}
-	deadOnce sync.Once
 }
 
+func newGatedConn(c net.Conn) *gatedConn {
+	return &gatedConn{Conn: c, gate: make(chan struct{}), dead: make(chan struct{}), deadHit: make(chan struct{}, 1)}
+}
+
+// SetReadDeadline wakes a Read that is already waiting, as net.Conn does.
 func (g *gatedConn) SetReadDeadline(t time.Time) error {
 	g.mu.Lock()
 	g.deadline = t
@@ -2309,7 +2321,10 @@ func (g *gatedConn) SetReadDeadline(t time.Time) error {
 			close(g.dead)
 			g.dead = nil
 		}
-		g.deadOnce.Do(func() { close(g.deadHit) })
+		select {
+		case g.deadHit <- struct{}{}:
+		default:
+		}
 	} else if g.dead == nil {
 		g.dead = make(chan struct{})
 	}
@@ -2322,6 +2337,9 @@ func (g *gatedConn) Read(b []byte) (int, error) {
 	dead := g.dead
 	dl := g.deadline
 	g.mu.Unlock()
+	if dead == nil {
+		return 0, os.ErrDeadlineExceeded
+	}
 	select {
 	case <-g.gate:
 	case <-dead:
@@ -2342,6 +2360,9 @@ func (g *gatedConn) Read(b []byte) (int, error) {
 // still be parsed so the call's media/TURN allocation is released.
 func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	_, _ = installTestCallbacks(t)
+	oldGrace := adoptPeekGrace
+	adoptPeekGrace = 30 * time.Millisecond // nothing is sent before the dial here
+	defer func() { adoptPeekGrace = oldGrace }()
 	dialStarted := make(chan struct{})
 	failDial := make(chan error, 1)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -2377,7 +2398,7 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	relaySide := &gatedConn{Conn: relayRaw, gate: make(chan struct{}), deadHit: make(chan struct{})}
+	relaySide := newGatedConn(relayRaw)
 
 	handleDone := make(chan struct{})
 	go func() {
@@ -2386,6 +2407,10 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	}()
 
 	<-dialStarted
+	select { // the relay looked for a first message before it dialled; that deadline is not the one below
+	case <-relaySide.deadHit:
+	default:
+	}
 	bye := "BYE sip:echo@example.invalid SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1:40000;branch=z9hG4bK-bye\r\n" +
 		"Call-ID: ended-call\r\nCSeq: 3 BYE\r\nContent-Length: 0\r\n\r\n"
 	if _, err := engine.Write([]byte(bye)); err != nil {
@@ -2401,6 +2426,53 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	<-handleDone
 	if !ended.isClosed() {
 		t.Fatal("#573 race: BYE after the failed SOCKS dial never parsed, media of the ended call still allocated")
+	}
+	if other.isClosed() {
+		t.Fatal("media of another call released")
+	}
+}
+
+// TestByeAsFirstMessageReleasesMediaWhenSocksDialFails: the relay reads the
+// engine's first message before it dials (#1020). A BYE in that message must
+// still end the media of its call when the proxy is down (#573).
+func TestByeAsFirstMessageReleasesMediaWhenSocksDialFails(t *testing.T) {
+	_, _ = installTestCallbacks(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key: "bye-first", transport: "SOCKS5TURN",
+		remoteHost: "127.0.0.1", remotePort: 5061,
+		ctx: ctx, cancel: cancel, socksMode: true, turnMode: true, turnCfg: &turnConfig{},
+		dialSocksRemoteFn: func(context.Context) (net.Conn, error) { return nil, io.EOF },
+	}
+	ended, other := stubRelayPair(t, "ended-call"), stubRelayPair(t, "other-call")
+	defer other.close()
+	ended.markEstablished()
+	other.markEstablished()
+	inst.audioRelays = []*mediaRelayPair{ended, other}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	engine, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	relaySide, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.Write([]byte("BYE sip:echo@example.invalid SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:40000;branch=z9hG4bK-bye\r\n" +
+		"Call-ID: ended-call\r\nCSeq: 3 BYE\r\nContent-Length: 0\r\n\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	if !ended.isClosed() {
+		t.Fatal("BYE read before the failed dial did not release the media of its call")
 	}
 	if other.isClosed() {
 		t.Fatal("media of another call released")
@@ -2933,5 +3005,124 @@ func TestProxyFailureSingleTerminalOutcomeNoDuplicateCall(t *testing.T) {
 	}
 	if n := acceptCount.Load(); n != 1 {
 		t.Fatalf("registrar accepted %d connections, want exactly 1 (no direct signaling or duplicate leg)", n)
+	}
+}
+
+// TestRebindSocksTurnDateCertAggregatesDateReason pins the rebind
+// date-cause aggregation (issue #598 audit residuals, #625 TURN leg):
+// rebindSocksTurn captures the first certificate-date-classified cause
+// across pairs/SIP-leg redial and emits the media-failed event with
+// exactly that reason instead of the generic turn-rebind-failed. Each
+// case brings up a live SOCKS+TURN relay/pair, swaps the instance's TURN
+// listener to a certificate-date-bad one (existing seam: turnCfg/roots,
+// no production test hooks), then drives the rebind entry point.
+func TestRebindSocksTurnDateCertAggregatesDateReason(t *testing.T) {
+	cases := []struct {
+		name       string
+		notBefore  time.Time
+		notAfter   time.Time
+		wantReason string
+	}{
+		{"expired-turn-cert", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), "tls-cert-date-expired"},
+		{"not-yet-valid-turn-cert", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), "tls-cert-date-not-yet-valid"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, rc := installTestCallbacks(t)
+			cert, pool := testCAAndLeaf(t)
+			sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+			defer closeSip()
+			frames := make(chan string, 8)
+			go func() {
+				for {
+					conn, err := acceptSip()
+					if err != nil {
+						return
+					}
+					go func(c net.Conn) {
+						defer func() { _ = c.Close() }()
+						br := bufio.NewReader(c)
+						for {
+							if _, err := readSipTcpFrame(br); err != nil {
+								return
+							}
+							select {
+							case frames <- "invite":
+							default:
+							}
+						}
+					}(conn)
+				}
+			}()
+
+			turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+			_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			inst := &sipRelayInstance{
+				key:            "socksturn-rebind-dated",
+				transport:      "SOCKS5TURN",
+				remoteHost:     "127.0.0.1",
+				remotePort:     5061,
+				localPort:      5060,
+				ctx:            ctx,
+				cancel:         cancel,
+				tlsRootCAs:     pool,
+				socksMode:      true,
+				socksProxyTls:  true,
+				socksProxyHost: "127.0.0.1",
+				socksProxy:     socksTlsAddr,
+				socksUser:      "socks-user",
+				socksPassword:  "socks-pass",
+				turnMode:       true,
+				turnCfg: &turnConfig{
+					host:      turnSrv.host,
+					port:      turnSrv.port,
+					user:      "turn-user",
+					pass:      "turn-pass",
+					realm:     "lab.realm",
+					transport: "TLS",
+					rootCAs:   pool,
+				},
+			}
+			clientSide, relaySide := net.Pipe()
+			defer func() { _ = clientSide.Close() }()
+			go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+			_, _ = clientSide.Write([]byte(buildTestInvite("rebind-date-1", 1, 45000, 45001, false)))
+			select {
+			case <-frames:
+			case <-time.After(5 * time.Second):
+				t.Fatal("timeout waiting for initial INVITE at the remote SIP server")
+			}
+
+			// Swap the instance's TURN listener to a certificate-date-bad one
+			// before the rebind re-allocates.
+			dateCert, datePool := testCAAndLeafWindow(t, tc.notBefore, tc.notAfter)
+			badTurn := startFakeTurnServer(t, dateCert, "turn-user", "turn-pass", "lab.realm")
+			inst.turnCfg = &turnConfig{
+				host:      badTurn.host,
+				port:      badTurn.port,
+				user:      "turn-user",
+				pass:      "turn-pass",
+				realm:     "lab.realm",
+				transport: "TLS",
+				rootCAs:   datePool,
+			}
+
+			inst.rebindSocksTurn()
+
+			select {
+			case ev := <-rc.failedCh:
+				want := inst.key + ":" + tc.wantReason
+				if ev != want {
+					t.Fatalf("rebind media-failed event = %q, want %q", ev, want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("timeout waiting for aggregated media-failed reason %s on date-cert rebind failure", tc.wantReason)
+			}
+			inst.close()
+		})
 	}
 }

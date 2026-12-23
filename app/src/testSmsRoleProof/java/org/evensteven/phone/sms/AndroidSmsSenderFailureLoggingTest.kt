@@ -31,8 +31,8 @@ class AndroidSmsSenderFailureLoggingTest {
 
     @Test
     fun deliveryReportFailureIsRecordedNotDropped() {
-        val start = source.indexOf("DELIVERED_ACTION ->")
-        assertTrue("missing DELIVERED_ACTION branch", start >= 0)
+        val start = source.indexOf("PartReport.NOT_DELIVERED ->")
+        assertTrue("missing NOT_DELIVERED branch", start >= 0)
         val end = source.indexOf("override fun send(", start)
         assertTrue("missing send() after the receiver", end > start)
         val branch = source.substring(start, end)

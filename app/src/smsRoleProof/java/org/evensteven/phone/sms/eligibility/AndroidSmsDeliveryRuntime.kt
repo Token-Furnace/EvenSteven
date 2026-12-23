@@ -1,5 +1,6 @@
 package org.evensteven.phone.sms.eligibility
 
+import org.evensteven.phone.sms.isUnconfirmedSend
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -19,6 +20,7 @@ import org.evensteven.smspersistence.SqliteSmsStore
 import org.evensteven.phone.screening.withSharedCallScreeningLists
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsinbound.InboundAlertMode
 
@@ -38,13 +40,21 @@ internal fun deliverOnAndroid(
     log: (String) -> Unit = smsRoleLogger,
 ) {
     val role = AndroidSmsRoleGate(context)
-    when (role.checkHeld("delivery_runtime", log)) {
+    val gate = role.checkHeldWithError("delivery_runtime", log)
+    when (gate.check) {
         GateCheck.HELD -> Unit
         GateCheck.ROLE_LOST -> {
             log.logSafely("ROLE_LOST category=delivery_runtime")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.EXIT_ROLE_LOST, f = mapOf("stage" to "delivery_runtime"))
             return
         }
-        GateCheck.EXCEPTION -> return // gate_exception already logged
+        GateCheck.EXCEPTION -> {
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.SmsRxCode.EXIT_GATE_EXCEPTION,
+                f = FlightSmsRxRecorder.exceptionFields(gate.error).plus("stage" to "delivery_runtime"),
+            )
+            return // gate_exception already logged
+        }
     }
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
@@ -96,6 +106,10 @@ internal fun deliverOnAndroid(
                     ),
                 )
                 log.logSafely("SMS_SCREENED category=blocked reason=${reason.name}")
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.SmsRxCode.EXIT_SCREENING_BLOCKED,
+                    f = mapOf("reason" to reason.name, "stage" to "delivery_runtime"),
+                )
                 return
             }
             else -> Unit // Allow / NoResponse: fail open, existing path
@@ -108,13 +122,21 @@ internal fun deliverOnAndroid(
             store, journal, gateway, role, log = log,
             alertMode = smsAlertModeFor(context),
         ) { _tag ->
+            // Pure alert posting; the single ALERT_POSTED/ALERT_SUPPRESSED record is
+            // DurableSmsDelivery's one-per-decision emit (spec B.5).
             when (role.checkHeld("delivery_runtime", log)) {
-                GateCheck.HELD -> postCarrierSmsAlert(context, complete)
+                GateCheck.HELD -> {
+                    val posted = postCarrierSmsAlert(context, complete)
+                    if (posted) AlertOutcome.Posted
+                    else AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+                }
                 GateCheck.ROLE_LOST -> {
                     log.logSafely("ROLE_LOST category=delivery_runtime")
-                    false
+                    AlertOutcome.Suppressed("role_lost")
                 }
-                GateCheck.EXCEPTION -> false // gate_exception already logged
+                GateCheck.EXCEPTION -> {
+                    AlertOutcome.Suppressed("gate_exception")
+                }
             }
         }.deliver(complete)
     }
@@ -423,34 +445,64 @@ class CarrierSmsReplyReceiver : android.content.BroadcastReceiver() {
                 "CARRIER_REPLY category=" +
                     result?.javaClass?.simpleName?.lowercase(),
             )
-            val manager = context.getSystemService(NotificationManager::class.java)
-            if (threadKey == null || manager == null) return@Thread
             // The system keeps a notification that was replied to until the app
             // updates it, so a plain cancel leaves it in the shade. Update it:
-            // sent = goes away by itself, failed = stays and says so.
-            val sent = result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched
-            val open = android.app.PendingIntent.getActivity(
-                context, notifId,
-                android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
-                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
-                },
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
-            )
-            manager.notify(
-                threadKey, notifId,
-                Notification.Builder(context, "sms_carrier")
-                    .setSmallIcon(android.R.drawable.stat_notify_chat)
-                    .setContentTitle(address)
-                    .setContentText(if (sent) text else context.getString(R.string.notif_carrier_not_sent, text))
-                    .setContentIntent(open)
-                    .setAutoCancel(true)
-                    .setOnlyAlertOnce(true)
-                    .setVisibility(Notification.VISIBILITY_PRIVATE)
-                    .apply { if (sent) setTimeoutAfter(1_000) }
-                    .build(),
-            )
+            // sent = goes away by itself, otherwise it stays and says so.
+            if (threadKey != null) postCarrierSendResult(context, threadKey, notifId, address, text, result)
         }.start()
     }
+}
+
+/**
+ * Says in the shade how a text sent from outside the app ended. "Not sent" is
+ * only claimed when that is known. False when it could not be shown.
+ */
+internal fun postCarrierSendResult(
+    context: Context,
+    threadKey: String,
+    notifId: Int,
+    address: String,
+    text: String,
+    result: org.evensteven.phone.messaging.VoipMessageSendResult?,
+): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    val sent = result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched
+    val open = android.app.PendingIntent.getActivity(
+        context, notifId,
+        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        },
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        threadKey, notifId,
+        Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(address)
+            .setContentText(if (sent) text else carrierSendProblem(context, text, result))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .apply { if (sent) setTimeoutAfter(1_000) }
+            .build(),
+    )
+    return manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+}
+
+internal fun carrierSendProblem(
+    context: Context,
+    text: String,
+    result: org.evensteven.phone.messaging.VoipMessageSendResult?,
+): String = if (result.isUnconfirmedSend()) {
+    context.getString(R.string.msg_status_not_confirmed) + ": " + text
+} else {
+    context.getString(R.string.notif_carrier_not_sent, text)
 }
