@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video nav pieejams</string>
     <string name="in_call_camera_failed">Kamera nav pieejama - jūsu attēls netiek sūtīts</string>
     <string name="in_call_video_display_failed">Video attēlošanas problēma - jūs, iespējams, neredzat otru personu</string>
+    <string name="in_call_video_no_hardware">Tikai audio - šī tālruņa video aparatūra nav pieejama</string>
+    <string name="in_call_video_no_shared_codec">Tikai audio - tālruņiem nav kopīga izmantojama video formāta</string>
     <string name="in_call_connection_lost">Savienojums zaudēts</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
@@ -717,7 +719,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -919,4 +921,8 @@
     <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
     <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
     <string name="exit_prompt_not_now">Ne tagad</string>
+    <string name="channel_incoming_unavailable">Ienākošie zvani nav pieejami</string>
+    <string name="notif_incoming_off_title">Jūs nevarat saņemt interneta zvanus</string>
+    <string name="notif_incoming_off_start_blocked">Android neļāva EvenSteven darboties fonā. Atveriet lietotni, lai atjaunotu savienojumu.</string>
+    <string name="notif_incoming_off_time_limit">Sasniegts Android fona darbības laika ierobežojums. Atveriet lietotni, lai atjaunotu savienojumu.</string>
 </resources>

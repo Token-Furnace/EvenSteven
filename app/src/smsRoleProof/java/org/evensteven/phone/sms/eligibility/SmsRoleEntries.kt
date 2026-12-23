@@ -365,9 +365,8 @@ class ComposeEligibilityActivity : Activity() {
         }
         val body = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
         saved = savedInstanceState?.getString(STATE_TEXT)?.let { ComposeSaved(it, savedInstanceState.getString(STATE_SEND)) }
-        when (val step = composeStep(body.ifBlank { linkBody() }, sendAtOnce = !link && body.isNotBlank(), saved, composeSends)) {
+        when (val step = composeStep(body.ifBlank { linkBody() }, saved, composeSends)) {
             is ComposeStep.Edit -> edit(recipient, step.text)
-            is ComposeStep.Send -> send(recipient, step.text)
             is ComposeStep.Sending -> showSending(recipient, step.text, step.sendId)
             is ComposeStep.Interrupted -> {
                 smsRoleLogger.logSafely("COMPOSE_SEND category=interrupted")
@@ -399,7 +398,7 @@ class ComposeEligibilityActivity : Activity() {
         ?: intent.data?.encodedSchemeSpecificPart?.substringAfter('?', "")?.split('&')
             ?.firstOrNull { it.startsWith("body=") }?.removePrefix("body=")?.let(Uri::decode).orEmpty()
 
-    /** No text yet, or text chosen by a web page: the user writes and presses Send. */
+    /** Any text here was chosen by another app or a web page: nothing is sent until the user presses Send. */
     private fun edit(recipient: String, text: String) {
         val field = EditText(this).apply {
             setHint(R.string.messages_input_hint)
