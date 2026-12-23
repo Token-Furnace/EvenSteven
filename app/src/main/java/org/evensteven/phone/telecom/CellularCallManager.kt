@@ -1479,13 +1479,19 @@ class CellularCallManager(
 
         val isIncoming = info.phase == CallPhase.INCOMING
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val banner = incomingBanner.place(
-            callId = info.callId,
-            isIncoming = isIncoming,
-            callScreenVisible = IncomingCallUiVisibility.visible.value,
-            wouldReopenScreen = isKeyguardLocked || pm?.isInteractive == false,
-            ringsQuietly = info.ringsQuietly,
-        )
+        val banner = if (notificationId == CELLULAR_NOTIFICATION_ID) {
+            incomingBanner.place(
+                callId = info.callId,
+                isIncoming = isIncoming,
+                callScreenVisible = IncomingCallUiVisibility.visible.value,
+                wouldReopenScreen = isKeyguardLocked || pm?.isInteractive == false,
+                ringsQuietly = info.ringsQuietly,
+            )
+        } else {
+            // The separate quiet notification never carries a heads-up banner and
+            // must not change the main notification's banner state.
+            IncomingBannerState.Placement(headsUp = false, cancelFirst = false)
+        }
         val channelId = if (banner.headsUp) CHANNEL_CELL_INCOMING else CHANNEL_CELL_ONGOING
         if (banner.cancelFirst) nm.cancel(CELLULAR_NOTIFICATION_ID)
 

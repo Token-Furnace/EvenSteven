@@ -39,7 +39,8 @@ class IncomingBannerState {
     /**
      * [wouldReopenScreen]: display off or locked. A banner raised again then fires
      * the full-screen intent and reopens the screen the user just left, so a call
-     * that is already quiet stays quiet.
+     * that is already quiet stays quiet. [ringsQuietly]: the call was silenced by
+     * screening, so it never gets a heads-up banner.
      */
     fun place(
         callId: String,
