@@ -871,4 +871,30 @@
     <string name="spam_list_add_failed">Не удалось скачать список, поэтому ничего не установлено.</string>
     <string name="spam_list_add_too_large">Список слишком большой, поэтому ничего не установлено.</string>
     <string name="spam_list_back">Назад</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Сообщить о проблеме</string>
+    <string name="report_desc_label">Что произошло</string>
+    <string name="report_steps_label">Как воспроизвести</string>
+    <string name="report_expected_label">Чего вы ожидали</string>
+    <string name="report_intro">Ничего не отправляется, пока вы не проверите отчёт и не выберете способ отправки.</string>
+    <string name="report_include_crash">Добавить сведения о последнем сбое или зависании</string>
+    <string name="report_names_warning">Проверьте, нет ли имён и других личных данных. Удалить всё автоматически невозможно.</string>
+    <string name="report_opt_in_title">Предлагать отчёт после сбоя или зависания</string>
+    <string name="report_opt_in_body">Выключено, пока вы не включите. Сведения остаются на этом телефоне, пока вы их не отправите.</string>
+    <string name="report_review">Проверить отчёт</string>
+    <string name="report_share">Поделиться</string>
+    <string name="report_github">Открыть на GitHub (публично)</string>
+    <string name="report_github_note">Браузер откроет GitHub с заполненным отчётом. После отправки там его сможет прочитать любой.</string>
+    <string name="report_github_too_long">Отчёт слишком длинный для GitHub. Используйте «Поделиться».</string>
+    <string name="report_handed_over">Передано другому приложению. EvenSteven не знает, был ли отчёт отправлен.</string>
+    <string name="report_no_app">На этом телефоне нет приложения, которое может это открыть.</string>
+    <string name="report_save_draft">Сохранить черновик</string>
+    <string name="report_delete_draft">Удалить черновик</string>
+    <string name="report_drafts_title">Сохранённые черновики</string>
+    <string name="report_load_draft">Загрузить черновик</string>
+    <string name="report_preview_title">Будет передан именно этот текст</string>
+    <string name="report_sanitized_warning">Некоторые введённые сведения удалены ради конфиденциальности.</string>
+    <string name="exit_prompt_title">EvenSteven неожиданно остановился</string>
+    <string name="exit_prompt_body">Короткий отчёт поможет это исправить. Вы сможете прочитать его до отправки.</string>
+    <string name="exit_prompt_not_now">Не сейчас</string>
 </resources>

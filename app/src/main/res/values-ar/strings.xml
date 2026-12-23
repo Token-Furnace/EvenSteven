@@ -878,4 +878,30 @@
     <string name="spam_list_add_failed">تعذّر تنزيل القائمة، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_add_too_large">القائمة كبيرة جدًا، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_back">رجوع</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">الإبلاغ عن مشكلة</string>
+    <string name="report_desc_label">ماذا حدث</string>
+    <string name="report_steps_label">خطوات إعادة المشكلة</string>
+    <string name="report_expected_label">ما الذي توقعته</string>
+    <string name="report_intro">لن يُرسل أي شيء حتى تراجع التقرير وتختار طريقة إرساله.</string>
+    <string name="report_include_crash">تضمين تفاصيل آخر تعطل أو تجمّد</string>
+    <string name="report_names_warning">تحقق من عدم وجود أسماء أو تفاصيل خاصة أخرى. لا يمكن إزالتها كلها تلقائيًا.</string>
+    <string name="report_opt_in_title">عرض إرسال تقرير بعد التعطل أو التجمّد</string>
+    <string name="report_opt_in_body">متوقف ما لم تشغّله. تبقى التفاصيل على هذا الهاتف حتى ترسلها.</string>
+    <string name="report_review">مراجعة التقرير</string>
+    <string name="report_share">مشاركة</string>
+    <string name="report_github">فتح على GitHub (علني)</string>
+    <string name="report_github_note">يفتح متصفحك GitHub مع تعبئة التقرير. بعد أن ترسله هناك يمكن لأي شخص قراءته.</string>
+    <string name="report_github_too_long">هذا التقرير طويل جدًا بالنسبة إلى GitHub. استخدم المشاركة بدلاً من ذلك.</string>
+    <string name="report_handed_over">تم تسليمه إلى التطبيق الآخر. لا يستطيع EvenSteven معرفة ما إذا كان قد أُرسل.</string>
+    <string name="report_no_app">لا يوجد تطبيق على هذا الهاتف يمكنه فتح هذا.</string>
+    <string name="report_save_draft">حفظ المسودة</string>
+    <string name="report_delete_draft">حذف المسودة</string>
+    <string name="report_drafts_title">المسودات المحفوظة</string>
+    <string name="report_load_draft">تحميل المسودة</string>
+    <string name="report_preview_title">هذا هو النص الذي ستتم مشاركته بالضبط</string>
+    <string name="report_sanitized_warning">أُزيلت بعض التفاصيل التي أدخلتها حفاظًا على الخصوصية.</string>
+    <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
+    <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
+    <string name="exit_prompt_not_now">ليس الآن</string>
 </resources>

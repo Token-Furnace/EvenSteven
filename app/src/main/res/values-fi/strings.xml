@@ -838,4 +838,30 @@
     <string name="spam_list_add_failed">Listaa ei voitu ladata, joten mitään ei asennettu.</string>
     <string name="spam_list_add_too_large">Lista on liian suuri, joten mitään ei asennettu.</string>
     <string name="spam_list_back">Takaisin</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Ilmoita ongelmasta</string>
+    <string name="report_desc_label">Mitä tapahtui</string>
+    <string name="report_steps_label">Vaiheet ongelman toistamiseen</string>
+    <string name="report_expected_label">Mitä odotit</string>
+    <string name="report_intro">Mitään ei lähetetä, ennen kuin tarkistat raportin ja valitset lähetystavan.</string>
+    <string name="report_include_crash">Liitä viimeisimmän kaatumisen tai jumiutumisen tiedot</string>
+    <string name="report_names_warning">Tarkista, ettei mukana ole nimiä tai muita yksityisiä tietoja. Kaikkia ei voi poistaa automaattisesti.</string>
+    <string name="report_opt_in_title">Tarjoa raporttia kaatumisen tai jumiutumisen jälkeen</string>
+    <string name="report_opt_in_body">Pois päältä, ellet ota käyttöön. Tiedot pysyvät tässä puhelimessa, kunnes lähetät ne.</string>
+    <string name="report_review">Tarkista raportti</string>
+    <string name="report_share">Jaa</string>
+    <string name="report_github">Avaa GitHubissa (julkinen)</string>
+    <string name="report_github_note">Selain avaa GitHubin valmiiksi täytetyllä raportilla. Kun lähetät sen siellä, kuka tahansa voi lukea sen.</string>
+    <string name="report_github_too_long">Raportti on liian pitkä GitHubiin. Käytä jakamista.</string>
+    <string name="report_handed_over">Annettu toiselle sovellukselle. EvenSteven ei voi tietää, lähetettiinkö se.</string>
+    <string name="report_no_app">Mikään tämän puhelimen sovellus ei voi avata tätä.</string>
+    <string name="report_save_draft">Tallenna luonnos</string>
+    <string name="report_delete_draft">Poista luonnos</string>
+    <string name="report_drafts_title">Tallennetut luonnokset</string>
+    <string name="report_load_draft">Lataa luonnos</string>
+    <string name="report_preview_title">Juuri tämä teksti jaetaan</string>
+    <string name="report_sanitized_warning">Joitakin antamiasi tietoja poistettiin yksityisyyden suojaamiseksi.</string>
+    <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
+    <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
+    <string name="exit_prompt_not_now">Ei nyt</string>
 </resources>

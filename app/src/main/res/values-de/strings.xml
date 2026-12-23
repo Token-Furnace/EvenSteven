@@ -838,4 +838,30 @@
     <string name="spam_list_add_failed">Die Liste konnte nicht heruntergeladen werden, daher wurde nichts installiert.</string>
     <string name="spam_list_add_too_large">Die Liste ist zu groß, daher wurde nichts installiert.</string>
     <string name="spam_list_back">Zurück</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Problem melden</string>
+    <string name="report_desc_label">Was ist passiert</string>
+    <string name="report_steps_label">Schritte zum Nachstellen</string>
+    <string name="report_expected_label">Was du erwartet hast</string>
+    <string name="report_intro">Es wird nichts gesendet, bis du den Bericht geprüft und einen Sendeweg gewählt hast.</string>
+    <string name="report_include_crash">Details zum letzten Absturz oder Einfrieren beifügen</string>
+    <string name="report_names_warning">Prüfe auf Namen und andere private Angaben. Sie lassen sich nicht alle automatisch entfernen.</string>
+    <string name="report_opt_in_title">Nach Absturz oder Einfrieren einen Bericht anbieten</string>
+    <string name="report_opt_in_body">Aus, solange du es nicht einschaltest. Die Details bleiben auf diesem Telefon, bis du sie sendest.</string>
+    <string name="report_review">Bericht prüfen</string>
+    <string name="report_share">Teilen</string>
+    <string name="report_github">Auf GitHub öffnen (öffentlich)</string>
+    <string name="report_github_note">Dein Browser öffnet GitHub mit dem ausgefüllten Bericht. Sobald du ihn dort absendest, kann ihn jeder lesen.</string>
+    <string name="report_github_too_long">Dieser Bericht ist zu lang für GitHub. Nutze stattdessen „Teilen“.</string>
+    <string name="report_handed_over">An die andere App übergeben. EvenSteven kann nicht erkennen, ob der Bericht gesendet wurde.</string>
+    <string name="report_no_app">Keine App auf diesem Telefon kann das öffnen.</string>
+    <string name="report_save_draft">Entwurf speichern</string>
+    <string name="report_delete_draft">Entwurf löschen</string>
+    <string name="report_drafts_title">Gespeicherte Entwürfe</string>
+    <string name="report_load_draft">Entwurf laden</string>
+    <string name="report_preview_title">Genau dieser Text wird geteilt</string>
+    <string name="report_sanitized_warning">Einige eingegebene Angaben wurden aus Datenschutzgründen entfernt.</string>
+    <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
+    <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
+    <string name="exit_prompt_not_now">Nicht jetzt</string>
 </resources>

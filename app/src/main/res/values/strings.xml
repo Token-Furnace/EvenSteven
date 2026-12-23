@@ -857,4 +857,30 @@
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
     <string name="legacy_history_title">Earlier call history not moved</string>
     <string name="legacy_history_message">Your earlier call history, favorites and caller labels could not be moved to the new encrypted storage. Nothing was deleted: the old copy is still on this phone. EvenSteven tries again each time it starts.</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Report a problem</string>
+    <string name="report_desc_label">What happened</string>
+    <string name="report_steps_label">Steps to reproduce</string>
+    <string name="report_expected_label">What you expected</string>
+    <string name="report_intro">Nothing is sent until you review the report and choose how to send it.</string>
+    <string name="report_include_crash">Include details of the last crash or freeze</string>
+    <string name="report_names_warning">Check for names and other private details. They cannot all be removed automatically.</string>
+    <string name="report_opt_in_title">Offer a report after a crash or freeze</string>
+    <string name="report_opt_in_body">Off unless you turn it on. The details stay on this phone until you send them.</string>
+    <string name="report_review">Review report</string>
+    <string name="report_share">Share</string>
+    <string name="report_github">Open on GitHub (public)</string>
+    <string name="report_github_note">Your browser opens GitHub with the report filled in. Once you submit it there, anyone can read it.</string>
+    <string name="report_github_too_long">This report is too long for GitHub. Use Share instead.</string>
+    <string name="report_handed_over">Handed to the other app. EvenSteven cannot tell whether it was sent.</string>
+    <string name="report_no_app">No app on this phone can open this.</string>
+    <string name="report_save_draft">Save draft</string>
+    <string name="report_delete_draft">Delete draft</string>
+    <string name="report_drafts_title">Saved drafts</string>
+    <string name="report_load_draft">Load draft</string>
+    <string name="report_preview_title">This is the exact text that will be shared</string>
+    <string name="report_sanitized_warning">Some details you entered were removed for privacy.</string>
+    <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
+    <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
+    <string name="exit_prompt_not_now">Not now</string>
 </resources>

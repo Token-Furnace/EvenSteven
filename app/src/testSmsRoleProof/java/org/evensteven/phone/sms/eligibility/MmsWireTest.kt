@@ -221,15 +221,23 @@ class MmsWireTest {
         assertEquals(MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, 0x81))
         // Refused before the upload: no configuration, no data, no SIM, data off, MMS off.
         for (code in 7..12) assertEquals("code $code", MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -1, code))
-        for (http in listOf(302, 400, 403, 413)) assertEquals("http $http", MmsWire.SendOutcome.FAILED, MmsWire.sendOutcome(false, -1, 4, http))
+    }
+
+    /**
+     * Issue #952: Android uploads again by itself and reports only the last
+     * try, so a 3xx or 4xx does not show that the first try was refused.
+     */
+    @Test
+    fun sendOutcome_anHttpAnswerOfTheLastTryDoesNotProveARefusal() {
+        // MMS_ERROR_HTTP_FAILURE (4) is the same answer for every HTTP status.
+        assertEquals(MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, 4))
     }
 
     @Test
     fun sendOutcome_aConnectionLostAfterTheUploadIsUnconfirmed() {
-        assertEquals("connection broke, no HTTP answer", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, 4, 0))
-        assertEquals("gateway lost the answer", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, 4, 504))
+        assertEquals("connection broke or gateway lost the answer", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, 4))
         // Unspecified, APN or network lost on the platform's own second try, answer not handed over, retry, future codes.
-        for (code in listOf(0, 1, 2, 3, 5, 6, 13, 99)) assertEquals("code $code", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, code))
+        for (code in listOf(0, 1, 2, 3, 4, 5, 6, 13, 99)) assertEquals("code $code", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -1, code))
         assertEquals("accepted answer with an error is never sent, nor resent", MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, 0x80, 5))
         assertEquals(MmsWire.SendOutcome.UNCONFIRMED, MmsWire.sendOutcome(false, -2, 5))
     }
