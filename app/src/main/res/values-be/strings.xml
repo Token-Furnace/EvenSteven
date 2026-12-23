@@ -90,6 +90,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Дазвол на камеру адхілены - відэа не запушчана</string>
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">Выклік ад %1$s адхілены: гэтая лінія патрабуе шыфравання, а абанент яго не прапанаваў.</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>
     <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
 
@@ -427,6 +428,10 @@
     <string name="privacy_policy">Палітыка прыватнасці</string>
     <string name="privacy_unavailable">Ні адзін браўзер не змог адкрыць палітыку прыватнасці.</string>
     <string name="sip_account_store_unreadable">Не ўдалося прачытаць захаваныя лініі, таму змены не былі захаваны, а існуючыя лініі засталіся без змен.</string>
+    <string name="lines_store_closed">Не ўдаецца адкрыць вашы лініі SIP. Яны ўсё яшчэ на гэтым тэлефоне. Змены не захоўваюцца.</string>
+    <string name="lines_store_restart_hint">Калі паўтор не дапамагае, перазапусціце тэлефон і паспрабуйце зноў.</string>
+    <string name="lines_store_start_fresh">Пачаць нанава і захаваць старыя даныя</string>
+    <string name="lines_store_fresh_warning">Праграма пачне зусім без ліній, нават без тых, што былі да абнаўлення. Іх даныя застануцца на гэтым тэлефоне, але ніхто не зможа іх прачытаць, калі іх ключ сапраўды страчаны. Вы можаце ўвесці лініі зноў або аднавіць іх, калі маеце рэзервовую копію.</string>
     <string name="history_outgoing">Выходны выклік</string>
     <string name="history_missed">Прапушчаны выклік</string>
     <string name="history_declined">Адхілена</string>
