@@ -213,11 +213,14 @@ class VoipConnection(
         repeatBluetoothAfterQuickReturn(currentRoute, headsetAvailable = AudioRoute.BLUETOOTH in available)
         // #599: forward Telecom mute (headset/car/system) to engine + UI.
         // withOwner already scoped this to the owning connection's call id.
-        onSipTelecomMuteUpdated(it, state.isMuted)
+        if (telecomMute.changed(state.isMuted)) onSipTelecomMuteUpdated(it, state.isMuted)
     }
 
+    /** #1056: see [TelecomMuteChange]. */
+    private val telecomMute = TelecomMuteChange()
+
     override fun onMuteStateChanged(muted: Boolean) = withOwner {
-        onSipTelecomMuteUpdated(it, muted)
+        if (telecomMute.changed(muted)) onSipTelecomMuteUpdated(it, muted)
     }
 
     override fun onAnswer() = withOwner { answerSipCall(it) }

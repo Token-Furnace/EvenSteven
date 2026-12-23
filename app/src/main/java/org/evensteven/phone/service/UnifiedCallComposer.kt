@@ -28,11 +28,15 @@ object UnifiedCallComposer {
      * must be primary so the next Swap targets the other leg. Equal hold states
      * keep the pre-#449 order. A call that rings quietly is never primary over
      * a call that does not.
+     *
+     * While both ring, [ringingFrontCallId] names the one the user swapped to
+     * the front (#1050). Answer and Decline act on the primary call.
      */
     fun compose(
         cellPrimary: UnifiedCallInfo?,
         cellSecondary: SecondaryCallInfo?,
-        sipCall: UnifiedCallInfo?
+        sipCall: UnifiedCallInfo?,
+        ringingFrontCallId: String? = null
     ): UnifiedCallState = when {
         cellPrimary != null && sipCall != null -> {
             when {
@@ -41,6 +45,8 @@ object UnifiedCallComposer {
                 sipCall.ringsQuietly && !cellPrimary.ringsQuietly ->
                     UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
                 sipCall.phase == CallPhase.INCOMING && cellPrimary.phase != CallPhase.INCOMING ->
+                    UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
+                sipCall.phase == CallPhase.INCOMING && sipCall.callId == ringingFrontCallId ->
                     UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
                 // #449: after a cellular<->SIP swap the held cellular leg stayed
                 // primary, so a second Swap re-ran the same plan and left both

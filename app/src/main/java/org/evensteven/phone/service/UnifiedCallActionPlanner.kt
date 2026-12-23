@@ -2,7 +2,9 @@ package org.evensteven.phone.service
 
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.UnifiedCallInfo
 
 /** Pure transport resolution and swap planning for unified call actions. */
 object UnifiedCallActionPlanner {
@@ -11,6 +13,12 @@ object UnifiedCallActionPlanner {
         CELLULAR_SWAP,
         CELLULAR_HOLD_SIP_UNHOLD,
         SIP_HOLD_CELLULAR_TOGGLE,
+
+        /** Hold one SIP call and resume the other; [SipSwapPolicy] says which is which. */
+        SIP_SWAP,
+
+        /** Both calls ring: only change which one Answer and Decline act on. */
+        SWITCH_RINGING,
         NONE
     }
 
@@ -75,19 +83,76 @@ object UnifiedCallActionPlanner {
         return null
     }
 
+    /** A planned swap of two SIP calls. [holdCallId] is null when both are already held. */
+    data class SipSwap(val holdCallId: String?, val resumeCallId: String)
+
+    /**
+     * #1056: which of two SIP calls to hold and which to resume. The front call is
+     * not always the one being talked on: a second outgoing call starts beside the
+     * held first one, which stays in front.
+     *
+     * Null means "do nothing": a call that is not established, a conference, a
+     * request still waiting for its confirmation, or a talking call that cannot be
+     * held now. Resuming the other one then would leave two calls talking at once.
+     */
+    object SipSwapPolicy {
+        fun plan(front: UnifiedCallInfo, other: UnifiedCallInfo): SipSwap? {
+            if (front.isConference || other.isConference) return null
+            if (front.holdPending || other.holdPending) return null
+            return when {
+                other.canResume && front.localHold == LocalHoldState.HELD -> SipSwap(null, other.callId)
+                other.canResume && front.canHold -> SipSwap(front.callId, other.callId)
+                front.canResume && other.canHold -> SipSwap(other.callId, front.callId)
+                else -> null
+            }
+        }
+
+        /**
+         * A hold or resume that was never confirmed (UNCERTAIN) blocks the swap. Swap then
+         * only changes which call is in front, so the user can still end either of them.
+         */
+        fun switchesFrontOnly(front: UnifiedCallInfo, other: UnifiedCallInfo): Boolean {
+            val calls = listOf(front, other)
+            return calls.none { it.isConference } &&
+                calls.all { it.localHold == LocalHoldState.HELD || it.localHold == LocalHoldState.UNCERTAIN } &&
+                calls.any { it.localHold == LocalHoldState.UNCERTAIN }
+        }
+
+        /**
+         * May the front call be resumed by itself, beside [other]? Not while the
+         * other call talks, is still being set up, or waits for a hold or resume to
+         * be confirmed. A hold that was never confirmed (UNCERTAIN) is no hold: that
+         * call may still be sending. A call held by its far end cannot be held by us as well, so
+         * it does not block the way back to the front call.
+         */
+        fun mayResumeBeside(other: UnifiedCallInfo?): Boolean =
+            other == null || other.isConference ||
+                (other.isOnHold && !other.holdPending && other.localHold != LocalHoldState.UNCERTAIN)
+    }
+
+    /**
+     * #1050: a swap never answers. Resuming a call that still rings accepts it,
+     * so hold and resume are planned only when neither call is ringing.
+     */
     fun planSwap(
         primaryTransport: CallTransportType?,
         secondaryTransport: CallTransportType?,
+        primaryPhase: CallPhase? = null,
         secondaryPhase: CallPhase? = null
     ): SwapAction = when {
+        // #1050: while both ring, a swap only changes the front call.
+        primaryPhase == CallPhase.INCOMING && secondaryPhase == CallPhase.INCOMING &&
+            primaryTransport != secondaryTransport -> SwapAction.SWITCH_RINGING
         // A ringing call can be answered or declined, not held or resumed.
-        secondaryPhase == CallPhase.INCOMING -> SwapAction.NONE
+        primaryPhase == CallPhase.INCOMING || secondaryPhase == CallPhase.INCOMING -> SwapAction.NONE
         primaryTransport == CallTransportType.CELLULAR &&
             secondaryTransport == CallTransportType.CELLULAR -> SwapAction.CELLULAR_SWAP
         primaryTransport == CallTransportType.CELLULAR &&
             secondaryTransport == CallTransportType.SIP -> SwapAction.CELLULAR_HOLD_SIP_UNHOLD
         primaryTransport == CallTransportType.SIP &&
             secondaryTransport == CallTransportType.CELLULAR -> SwapAction.SIP_HOLD_CELLULAR_TOGGLE
+        primaryTransport == CallTransportType.SIP &&
+            secondaryTransport == CallTransportType.SIP -> SwapAction.SIP_SWAP
         else -> SwapAction.NONE
     }
 
@@ -204,8 +269,12 @@ object UnifiedCallActionPlanner {
         }
     }
 
-    fun shouldPauseSipOnCellularIncoming(sipPhase: CallPhase?, sipIsOnHold: Boolean): Boolean =
-        sipPhase == CallPhase.ACTIVE && !sipIsOnHold
+    /** A call whose resume is only waiting for its confirmation (#1056) is about to talk: pause it too. */
+    fun shouldPauseSipOnCellularIncoming(
+        sipPhase: CallPhase?,
+        sipIsOnHold: Boolean,
+        resumePending: Boolean = false
+    ): Boolean = resumePending || (sipPhase == CallPhase.ACTIVE && !sipIsOnHold)
 
     fun shouldStopCustomRingback(cellPhase: CallPhase?): Boolean =
         cellPhase != CallPhase.DIALING && cellPhase != CallPhase.CONNECTING
