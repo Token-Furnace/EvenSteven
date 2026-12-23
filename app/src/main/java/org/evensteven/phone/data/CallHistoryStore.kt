@@ -179,7 +179,10 @@ class CallHistoryStore(context: Context) {
 
     /** Moves the old plaintext history into this store; see [LegacyCallHistoryMove]. */
     private fun importLegacyHistory(db: SQLiteDatabase) {
-        importFailed = !legacyMove(db).run()
+        // Files still there after the move means the cleanup (sync/delete) did
+        // not finish: the copy is safe, but the plaintext residue must be
+        // retried AND told, not silently left (a later start deletes it).
+        importFailed = !legacyMove(db).run() || LegacyCallHistoryFiles.files(legacyDir).isNotEmpty()
     }
 
     /**

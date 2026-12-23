@@ -194,9 +194,31 @@ class LegacyCallHistoryMoveTest {
     @Test
     fun companionsWithoutTheMainFileAreRemoved() {
         old.delete()
-        val wal = File(dir, old.name + "-wal").apply { writeText("x") }
+        listOf("-wal", "-shm", "-journal").forEach { File(dir, old.name + it).writeText("x") }
         assertTrue(move().run())
-        assertFalse(wal.exists())
+        assertEquals(emptyList<File>(), LegacyCallHistoryFiles.files(dir))
         assertEquals(emptyList<Any?>(), names())
+    }
+
+    @Test
+    fun anUnreadableOldFileIsKeptAndReported() {
+        assertFalse(move("read") { throw SecurityException("denied") }.run())
+        assertTrue(old.exists())
+        assertEquals(emptyList<Any?>(), flags())
+        assertEquals(emptyList<Any?>(), names())
+        // The next start can still import it.
+        assertTrue(move().run())
+        assertMovedOnce()
+    }
+
+    @Test
+    fun theStoreStillTakesNewCallsAfterAFailedMove() {
+        old.writeBytes(ByteArray(8192) { 0x55 })
+        assertFalse(move().run())
+        store.run(
+            "INSERT INTO sip_call_logs (remote_number, remote_name, account_id, account_label," +
+                " direction, timestamp_ms, duration_sec) VALUES ('new', 'new', 'a', 'a', 'MISSED', 3, 0)",
+        )
+        assertEquals(listOf<Any?>("new"), names())
     }
 }

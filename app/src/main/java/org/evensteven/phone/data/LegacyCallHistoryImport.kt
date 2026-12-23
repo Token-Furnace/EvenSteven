@@ -87,12 +87,15 @@ object LegacyCallHistoryImport {
         if (present.isEmpty()) return emptyMap() // created, but never written
         checkReadable(legacy, present)
 
-        // Parent and child ids change in separate statements below.
+        // Parent and child ids change in separate statements below. SQLite
+        // switches this pragma off again at COMMIT or ROLLBACK, so it cannot
+        // leak into later writes on the same connection.
         store.exec("PRAGMA defer_foreign_keys = ON")
         val counts = LinkedHashMap<String, Long>()
         fun has(table: Table) = table.name in present
 
         if (!skipCalls) {
+            pruneStoreOrphans(store)
             val callLimit = makeRoom(legacy, store, CALLS) { by ->
                 store.exec("UPDATE sip_call_transcript_meta SET call_id = call_id + $by")
                 store.exec("UPDATE sip_call_transcript_segments SET call_id = call_id + $by")
@@ -122,6 +125,23 @@ object LegacyCallHistoryImport {
         if (has(FAVORITES)) counts[FAVORITES.name] = importFavorites(legacy, store)
         if (has(LABELS)) counts[LABELS.name] = importLabels(legacy, store)
         return counts
+    }
+
+    /**
+     * Store rows that reference a call id which no longer exists can never be
+     * displayed. They would also collide with the old ids the import brings
+     * back: a transcript PK failure, a deferred-FK failure at commit, or - worse -
+     * an orphan silently adopted by an unrelated imported call. Same rule as
+     * the old-side filter ([HAS_CALL]); only undisplayable rows are removed.
+     */
+    private fun pruneStoreOrphans(store: ImportSql) {
+        for (table in listOf(TRANSCRIPT_META, TRANSCRIPT_SEGMENTS)) {
+            store.exec("DELETE FROM ${table.name} WHERE call_id NOT IN (SELECT id FROM sip_call_logs)")
+        }
+        store.exec(
+            "DELETE FROM merged_call_seq WHERE source = ? AND source_id NOT IN (SELECT id FROM sip_call_logs)",
+            MergedSeqOrdering.SOURCE_SIP_CALL,
+        )
     }
 
     private fun legacyTables(legacy: ImportSql): Set<String> {
