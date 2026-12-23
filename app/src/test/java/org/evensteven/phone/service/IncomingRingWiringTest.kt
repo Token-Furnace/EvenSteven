@@ -101,4 +101,19 @@ class IncomingRingWiringTest {
         val sync = controller.substringAfter("fun sync() {").substringBefore("\n    }")
         assertTrue("if (sound != null || decision.awaitsSipRelease) mainHandler.postDelayed(recheck, RECHECK_MS)" in sync)
     }
+
+    @Test
+    fun screeningReachesTheRingDecisionOfBothTransports() {
+        val sip = coordinator.substringAfter("private fun sipRingCalls()").substringBefore("\n        }")
+        assertTrue("screenedSilent = call.ringsQuietly" in sip)
+        assertTrue("screeningTone = call.usesScreeningTone" in sip)
+        val sim = cellular.substringAfter("private fun ringCalls()").substringBefore("\n    }")
+        assertTrue("screened.isQuiet(call)" in sim)
+        assertTrue("screeningTone = screened.note(call)" in sim)
+        // Hidden calls too, or Android's own ringer would not be kept quiet for them.
+        assertFalse("topLevelCalls()" in sim)
+        assertOrder(cellular.substringAfter("val isIncoming = call.stateCompat()"), "screenRingingCall(call)", "incomingRing.sync()")
+        // Every line's settings go through the one place that knows the tone for unwanted callers.
+        assertTrue(controller.split("repository.get(").size == 3)
+    }
 }

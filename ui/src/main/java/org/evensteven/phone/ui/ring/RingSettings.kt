@@ -121,6 +121,24 @@ data class RingDecision(
  */
 object RingPolicy {
 
+    /**
+     * The settings of [line] with the tone for unwanted callers. Without such a
+     * tone the line keeps its own. A silent or vibrate-only line, or a phone that
+     * is not in normal ringer mode, never gets louder by it.
+     */
+    fun withScreeningTone(
+        line: AccountRingSettings,
+        screening: AccountRingSettings,
+        ringerMode: RingerMode,
+    ): AccountRingSettings =
+        if (line.silent || line.vibrateOnly || ringerMode != RingerMode.NORMAL ||
+            screening.tone == RingTone.SystemDefault
+        ) {
+            line
+        } else {
+            line.copy(tone = screening.tone)
+        }
+
     /** DND filters that still let calls alert. ALARMS/NONE suppress call alerts. */
     fun dndAllowsCallAlert(filter: InterruptionFilter, callerPassesDnd: Boolean? = null): Boolean =
         when (filter) {
@@ -357,6 +375,9 @@ object RingAccountKeys {
     const val SIM_SLOT_PREFIX = "sim-slot:"
     const val SIM_HANDLE_PREFIX = "sim-handle:"
     const val SIM_UNKNOWN = "sim:unknown"
+
+    /** Not a line: holds the one tone for callers the user wants to recognise as unwanted. */
+    const val SCREENING = "screening"
 
     fun sip(accountId: String): String = SIP_PREFIX + accountId
 
