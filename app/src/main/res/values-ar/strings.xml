@@ -586,6 +586,11 @@
         <item quantity="other">%1$d إدخال، تم التحقق %2$s</item>
     </plurals>
     <plurals name="spam_list_skipped">
+        <item quantity="zero">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
+        <item quantity="one">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
+        <item quantity="two">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
+        <item quantity="few">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
+        <item quantity="many">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
         <item quantity="other">الصفوف غير المقروءة التي تم تخطيها: %1$d</item>
     </plurals>
 

@@ -554,6 +554,7 @@
         <item quantity="other">%1$d kirjet, kontrollitud %2$s</item>
     </plurals>
     <plurals name="spam_list_skipped">
+        <item quantity="one">Vahele jäetud loetamatuid ridu: %1$d</item>
         <item quantity="other">Vahele jäetud loetamatuid ridu: %1$d</item>
     </plurals>
 

@@ -570,6 +570,9 @@
         <item quantity="other">%1$d רשומות, נבדק %2$s</item>
     </plurals>
     <plurals name="spam_list_skipped">
+        <item quantity="one">שורות לא קריאות שדולגו: %1$d</item>
+        <item quantity="two">שורות לא קריאות שדולגו: %1$d</item>
+        <item quantity="many">שורות לא קריאות שדולגו: %1$d</item>
         <item quantity="other">שורות לא קריאות שדולגו: %1$d</item>
     </plurals>
 

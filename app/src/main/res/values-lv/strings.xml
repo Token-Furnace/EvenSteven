@@ -562,6 +562,8 @@
         <item quantity="other">%1$d ieraksti, pārbaudīts %2$s</item>
     </plurals>
     <plurals name="spam_list_skipped">
+        <item quantity="zero">Izlaistas nelasāmas rindas: %1$d</item>
+        <item quantity="one">Izlaistas nelasāmas rindas: %1$d</item>
         <item quantity="other">Izlaistas nelasāmas rindas: %1$d</item>
     </plurals>
 

@@ -554,6 +554,7 @@
         <item quantity="other">%1$d مورد، بررسی‌شده %2$s</item>
     </plurals>
     <plurals name="spam_list_skipped">
+        <item quantity="one">%1$d ردیف ناخوانا نادیده گرفته شد</item>
         <item quantity="other">%1$d ردیف ناخوانا نادیده گرفته شد</item>
     </plurals>
 

@@ -583,6 +583,9 @@
         <item quantity="other">%1$d записи, проверено %2$s</item>
     </plurals>
     <plurals name="spam_list_skipped">
+        <item quantity="one">Пропущено нечитаемых строк: %1$d</item>
+        <item quantity="few">Пропущено нечитаемых строк: %1$d</item>
+        <item quantity="many">Пропущено нечитаемых строк: %1$d</item>
         <item quantity="other">Пропущено нечитаемых строк: %1$d</item>
     </plurals>
 
