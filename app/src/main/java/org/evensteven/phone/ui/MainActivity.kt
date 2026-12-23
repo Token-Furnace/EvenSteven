@@ -1384,7 +1384,12 @@ private fun EvenStevenMainScreen(
     val restoreController = org.evensteven.phone.ui.settings.rememberBackupRestoreController()
     var showRestoreOffer by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(
-            org.evensteven.phone.ui.settings.RestoreOffer.shouldOffer(context, app.sipAccountRepository.getAccounts().isNotEmpty())
+            org.evensteven.phone.ui.settings.RestoreOffer.shouldOffer(
+                context,
+                // Lines that cannot be opened are not a fresh install: the notice with Retry must be seen first.
+                app.sipAccountRepository.getAccounts().isNotEmpty() ||
+                    app.sipAccountRepository.storeState.value != org.evensteven.phone.data.LineStoreState.OK,
+            )
         )
     }
     if (showRestoreOffer) {
