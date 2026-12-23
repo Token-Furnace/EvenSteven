@@ -1,12 +1,15 @@
 package org.evensteven.phone.ui
 
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
@@ -20,6 +23,8 @@ import org.evensteven.phone.ui.messages.AccountOptionUi
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.RegistrationKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -44,7 +49,7 @@ class MessagingUiStateTest {
         messages = messages,
         account = null,
         accountStatus = null,
-        onSend = { _, _, _, _ -> VoipMessageSendResult.Failed("unused") },
+        onSend = { _, _, _, _, _ -> },
         onCallPeer = { _, _, _ -> },
         onDeleteMessage = {},
         onDeleteThread = {},
@@ -70,7 +75,8 @@ class MessagingUiStateTest {
                 sipStatuses = emptyMap(),
                 // With no line at all the dialog shows only a hint, no fields.
                 carrierOptions = listOf(AccountOptionUi("carrier:1", "SIM", RegistrationKind.REGISTERED)),
-                onSend = { _, _, _ -> VoipMessageSendResult.Failed("unused") },
+                onSend = { _, _, _, _ -> },
+                onOpenThread = { _, _, _ -> },
                 onDismiss = {}
             )
         }
@@ -79,6 +85,34 @@ class MessagingUiStateTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("messages_new_target").assertTextContains("600")
         compose.onNodeWithTag("messages_new_body").assertTextContains("keep me")
+    }
+
+    @Test
+    fun sendOnItsWayStaysBlockedAfterRecreationAndSettlesThere() {
+        var sends = 0
+        var settle: (VoipMessageSendResult) -> Boolean = { false }
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            NewSipMessageDialog(
+                sipAccounts = emptyList(),
+                sipStatuses = emptyMap(),
+                carrierOptions = listOf(AccountOptionUi("carrier:1", "SIM", RegistrationKind.REGISTERED)),
+                onSend = { _, _, _, onResult ->
+                    sends++
+                    settle = onResult
+                },
+                onOpenThread = { _, _, _ -> },
+                onDismiss = {}
+            )
+        }
+        compose.onNodeWithTag("messages_new_target").performTextInput("600")
+        compose.onNodeWithTag("messages_new_body").performTextInput("once")
+        compose.onNodeWithTag("messages_new_send").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("messages_new_send").assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(settle(VoipMessageSendResult.Failed("no service"))) }
+        compose.onNodeWithTag("messages_new_send").assertIsEnabled()
+        assertEquals(1, sends)
     }
 
     @Test

@@ -127,6 +127,8 @@ func TestRelayTLSDateFailureCode(t *testing.T) {
 		{"text not yet valid combined", errors.New("x509: certificate has expired or is not yet valid: current time 2026-01-01 00:00:00 +0000 UTC is before 2027-01-01 00:00:00 +0000 UTC"), -3},
 		{"text expired marker only", errors.New("tls: failed to verify certificate: x509: certificate has expired"), -2},
 		{"text not yet valid marker only", errors.New("tls: failed to verify certificate: x509: certificate is not yet valid"), -3},
+		{"text bare expired no certificate", errors.New("SIP 403 subscription expired"), -1},
+		{"text password has expired", errors.New("password has expired"), -1},
 		{"conn refused", errors.New("dial tcp 127.0.0.1:5061: connect: connection refused"), -1},
 		{"typed other invalid", x509.CertificateInvalidError{Detail: "x509: cannot verify signature"}, -1},
 	}
@@ -273,6 +275,93 @@ func TestEnsureSocksRelayCertDateCodes(t *testing.T) {
 				t.Fatalf("EnsureSocksRelay = %d, want %s", got, tc.label)
 			}
 			StopAllRelays()
+		})
+	}
+}
+
+// TestStartTlsTunnelCertDateProbe pins the #598 parity fix: the
+// direct embedded-Tailscale TLS leg eager-probes at creation, so a
+// certificate-date failure surfaces at startTlsTunnel (EnsureSipRelay
+// maps it to -2/-3) instead of being swallowed per-connection and
+// rendering as a bare offline detail. A healthy registrar starts.
+func TestStartTlsTunnelCertDateProbe(t *testing.T) {
+	cases := []struct {
+		name      string
+		notBefore time.Time
+		notAfter  time.Time
+		want      int // relayTLSDateFailureCode(start error); 0 = success
+	}{
+		{"expired", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), -2},
+		{"not yet valid", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), -3},
+		{"valid", time.Now().Add(-time.Hour), time.Now().Add(time.Hour), 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cert, pool, _ := testCAAndLeafWindowPEM(t, tc.notBefore, tc.notAfter)
+			tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
+			defer closeFn()
+			go func() {
+				for {
+					conn, err := accept()
+					if err != nil {
+						return
+					}
+					go func(c net.Conn) {
+						defer func() { _ = c.Close() }()
+						_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+						buf := make([]byte, 64)
+						_, _ = c.Read(buf)
+					}(conn)
+				}
+			}()
+			_, portStr, err := net.SplitHostPort(tlsAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			port, err := strconv.Atoi(portStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			inst := &sipRelayInstance{
+				transport: "TLS", remoteHost: "127.0.0.1", remotePort: port,
+				tlsRootCAs: pool,
+				ctx:        ctx, cancel: cancel,
+				dialTCP: func(ctx context.Context, target string) (net.Conn, error) {
+					var d net.Dialer
+					return d.DialContext(ctx, "tcp", target)
+				},
+			}
+			err = inst.startTlsTunnel(ctx)
+			if tc.want == 0 {
+				if err != nil {
+					t.Fatalf("startTlsTunnel = %v, want success", err)
+				}
+				defer inst.close()
+				if inst.localPort <= 0 {
+					t.Fatalf("localPort = %d, want > 0", inst.localPort)
+				}
+				// Accept loop is live: a loopback dial connects.
+				conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second)
+				if derr != nil {
+					t.Fatalf("loopback dial after successful start = %v, want success", derr)
+				}
+				_ = conn.Close()
+				return
+			}
+			if err == nil {
+				t.Fatalf("startTlsTunnel succeeded, want date code %d", tc.want)
+			}
+			if got := relayTLSDateFailureCode(err); got != tc.want {
+				t.Fatalf("startTlsTunnel error code = %d (err %v), want %d", got, err, tc.want)
+			}
+			// The probe failure closed the listener: no accept loop
+			// survives a date-failed creation.
+			if conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second); derr == nil {
+				_ = conn.Close()
+				t.Fatal("loopback dial after date-failed start succeeded, want listener closed")
+			}
 		})
 	}
 }

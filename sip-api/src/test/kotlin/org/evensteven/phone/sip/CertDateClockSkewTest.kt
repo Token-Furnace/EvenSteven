@@ -89,6 +89,15 @@ class CertDateClockSkewTest {
     }
 
     @Test
+    fun nonCertificateExpiryStaysNull() {
+        // Issue #598: bare expiry words without a certificate word are
+        // not clock-skew hints — no wrong "date is wrong" rendering.
+        assertNull(CertDateClockSkew.classifyText("SIP 403 subscription expired"))
+        assertNull(CertDateClockSkew.classifyText("password has expired"))
+        assertNull(CertDateClockSkew.classifyText("relay token expired; renew enrollment"))
+    }
+
+    @Test
     fun unrelatedTextStaysNull() {
         assertNull(CertDateClockSkew.classifyText("connection refused"))
         assertNull(CertDateClockSkew.classifyText(""))

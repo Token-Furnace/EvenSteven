@@ -433,6 +433,10 @@ func TestPeerGateAcceptLoopRefusesForeignCred(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer inst.close()
+			// Startup may dial once eagerly (the #625/#598 cert-date
+			// probes in the socks/tls tunnels); the gate property under
+			// test is that the foreign connection below adds no dial.
+			baseline := dials.Load()
 			conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second)
 			if err != nil {
 				t.Fatal(err)
@@ -442,8 +446,8 @@ func TestPeerGateAcceptLoopRefusesForeignCred(t *testing.T) {
 			if _, err := conn.Read(make([]byte, 16)); err == nil {
 				t.Fatal("foreign-cred connection not closed by accept loop")
 			}
-			if n := dials.Load(); n != 0 {
-				t.Fatalf("upstream dialed %d times, want 0", n)
+			if n := dials.Load(); n != baseline {
+				t.Fatalf("upstream dialed %d times after start (baseline %d), want no new dial from the foreign-cred connection", n, baseline)
 			}
 		})
 	}

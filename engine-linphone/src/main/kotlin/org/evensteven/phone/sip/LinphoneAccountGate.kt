@@ -239,6 +239,24 @@ fun linphoneAccountGate(
     } else {
         null
     }
+    // Issue #598: certificate-date failure on the embedded-Tailscale
+    // TLS leg (EnsureSipRelay -2/-3, #625 parity) renders the same
+    // dedicated clock-skew refusal as the plugin legs instead of the
+    // generic offline detail. The codes are never usable ports.
+    val tlsDateCause = when (relayPort) {
+        SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED -> CertDateCause.EXPIRED
+        SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID -> CertDateCause.NOT_YET_VALID
+        else -> null
+    }
+    if (tlsDateCause != null) {
+        return LinphoneAccountGate.Refused(
+            state = RegistrationState.ERROR,
+            detail = "Signaling proxy unavailable" +
+                CertDateClockSkew.detailSuffix(tlsDateCause),
+            log = "account signaling proxy refused: fields=signalingProxyType certDate=" +
+                tlsDateCause,
+        )
+    }
     if (routeSpec.proxy == null && routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
         return LinphoneAccountGate.Refused(
             state = RegistrationState.UNREGISTERED,

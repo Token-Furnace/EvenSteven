@@ -98,6 +98,7 @@ fun NewMessageDialogUi(
                         onValueChange = { onEvent(NewMessageUiEvent.TargetChanged(it)) },
                         label = { Text(stringResource(R.string.messages_to_hint)) },
                         singleLine = true,
+                        enabled = !state.sending,
                         modifier = Modifier.fillMaxWidth().testTag("messages_new_target")
                     )
 
@@ -107,6 +108,7 @@ fun NewMessageDialogUi(
                         label = { Text(stringResource(R.string.messages_input_hint)) },
                         minLines = 2,
                         maxLines = 4,
+                        enabled = !state.sending,
                         modifier = Modifier.fillMaxWidth().testTag("messages_new_body")
                     )
 

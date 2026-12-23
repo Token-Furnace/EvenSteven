@@ -222,7 +222,8 @@ fun initialNewMessageUiState(
 fun VoipMessageSendResult.toSendOutcome(): SendOutcome = when (this) {
     is VoipMessageSendResult.Dispatched ->
         SendOutcome.Dispatched(externalMessageId = externalMessageId, threadKey = threadKey)
-    is VoipMessageSendResult.Failed -> SendOutcome.Failed(reason = reason)
+    is VoipMessageSendResult.Failed ->
+        SendOutcome.Failed(reason = reason, textStaysOut = storedInThread || mayHaveLeft)
 }
 
 /**

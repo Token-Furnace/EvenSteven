@@ -35,7 +35,7 @@ class SipMessageSendFailureSurfaceTest {
         assertTrue("engine sendSipMessage call missing", engineCall >= 0)
         val refusal = window.substring(engineCall)
         val failedRecord = refusal.indexOf("status = VoipMessageStatus.FAILED")
-        val failedReturn = refusal.indexOf("VoipMessageSendResult.Failed(err)")
+        val failedReturn = refusal.indexOf("VoipMessageSendResult.Failed(err, storedInThread = voipMessageRepository != null)")
         assertTrue(
             "null engine result must record the outgoing row FAILED",
             failedRecord >= 0
