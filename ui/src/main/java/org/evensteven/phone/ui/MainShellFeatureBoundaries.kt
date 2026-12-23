@@ -11,7 +11,7 @@ data class MainShellPlan(
     val showNewMessageDialog: Boolean,
     val showFavoriteEditor: Boolean,
     val showCallFailure: Boolean,
-    val showStrictError: Boolean = false
+    val showStrictRefusalSheet: Boolean = false
 )
 
 object MainShellFeatureBoundaries {
@@ -24,7 +24,7 @@ object MainShellFeatureBoundaries {
         showAddFavoriteDialog: Boolean,
         hasEditingFavorite: Boolean,
         failurePresent: Boolean = false,
-        strictErrorPresent: Boolean = false
+        strictRefusalSheetPresent: Boolean = false
     ): MainShellPlan = MainShellPlan(
         tab = state.tab,
         fabAction = state.fabAction(),
@@ -36,6 +36,6 @@ object MainShellFeatureBoundaries {
         showNewMessageDialog = showNewMessageDialog,
         showFavoriteEditor = showAddFavoriteDialog || hasEditingFavorite,
         showCallFailure = failurePresent,
-        showStrictError = strictErrorPresent
+        showStrictRefusalSheet = strictRefusalSheetPresent
     )
 }

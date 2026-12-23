@@ -972,7 +972,8 @@ private fun EvenStevenMainScreen(
         showNewMessageDialog = showNewMessageDialog,
         showAddFavoriteDialog = showAddFavoriteDialog,
         hasEditingFavorite = editingFavorite != null,
-        failurePresent = failurePresent
+        failurePresent = failurePresent,
+        strictRefusalSheetPresent = showStrictRefusalSheet
     )
 
     Scaffold(
@@ -2046,7 +2047,7 @@ private fun EvenStevenMainScreen(
         )
     }
 
-    if (showStrictRefusalSheet) {
+    if (shellPlan.showStrictRefusalSheet) {
         ProviderIssueSheet(
             issue = refusalNow!!,
             fill = strictRefusalFill ?: ProviderIssueFill(),
