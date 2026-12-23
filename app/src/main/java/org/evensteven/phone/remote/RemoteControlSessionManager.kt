@@ -63,6 +63,17 @@ class RemoteControlSessionManager(
     @Volatile
     var onStopRequested: (() -> Unit)? = null
 
+    /**
+     * #624 HOLD: session-driven auto-enable/auto-off for the debug event
+     * stream (#507 pattern). Fired true when a session opens on an idle
+     * manager (authenticated first request only), false when the last session
+     * closes, the idle timer expires or stopAll ends the sessions. The app
+     * wires it to the stream's master switch; it is never fired by anything
+     * but these session lifecycle transitions.
+     */
+    @Volatile
+    var onEventStreamAutoEnable: ((Boolean) -> Unit)? = null
+
     private var idleCancel: IdleScheduler.Cancel? = null
 
     val isBannerVisible: Boolean
@@ -75,19 +86,25 @@ class RemoteControlSessionManager(
 
     @Synchronized
     fun onSessionOpened(transport: RemoteControlTransport) {
+        val wasIdle = _state.value.activeSessionCount == 0
         if (!_state.value.isEnabled) {
             reduce(RemoteControlIndicatorEvent.Enabled)
         }
         reduce(RemoteControlIndicatorEvent.SessionOpened(transport))
         reduce(RemoteControlIndicatorEvent.RequestObserved(clockMs()))
         scheduleIdleTimer()
+        // #624 HOLD: idle -> active is the authenticated session-open transition.
+        if (wasIdle) onEventStreamAutoEnable?.invoke(true)
     }
 
     @Synchronized
     fun onSessionClosed(transport: RemoteControlTransport) {
+        val hadSessions = _state.value.activeSessionCount > 0
         reduce(RemoteControlIndicatorEvent.SessionClosed(transport))
         if (_state.value.activeSessionCount == 0) {
             cancelIdleTimer()
+            // #624 HOLD: last session closed -> auto-off.
+            if (hadSessions) onEventStreamAutoEnable?.invoke(false)
         }
     }
 
@@ -107,16 +124,22 @@ class RemoteControlSessionManager(
      */
     @Synchronized
     fun expireSession() {
+        val hadSession = _state.value.activeSessionCount > 0
         cancelIdleTimer()
         reduce(RemoteControlIndicatorEvent.Disabled)
+        // #624 HOLD: idle expiry ends the session -> auto-off.
+        if (hadSession) onEventStreamAutoEnable?.invoke(false)
     }
 
     /** Banner tap / settings kill switch: end session AND close listener. */
     @Synchronized
     fun stopAll() {
         val wasActive = _state.value.isEnabled || _state.value.activeSessionCount > 0
+        val hadSession = _state.value.activeSessionCount > 0
         cancelIdleTimer()
         reduce(RemoteControlIndicatorEvent.Disabled)
+        // #624 HOLD: session end -> auto-off (same transitions as onStopRequested).
+        if (hadSession) onEventStreamAutoEnable?.invoke(false)
         if (wasActive) {
             onStopRequested?.invoke()
         }

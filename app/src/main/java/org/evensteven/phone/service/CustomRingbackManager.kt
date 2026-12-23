@@ -4,7 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
-import android.provider.OpenableColumns
+import org.evensteven.phone.data.AudioFileStore
 import org.evensteven.phone.data.SettingsRepository
 import java.io.File
 
@@ -21,7 +21,7 @@ object CustomRingbackManager {
         settingsRepository: SettingsRepository,
         uri: Uri
     ): Result<String> = runCatching {
-        val fileName = resolveFileName(context, uri)
+        val fileName = AudioFileStore.displayName(context, uri)
         val displayName = fileName.substringBeforeLast('.').ifBlank { "Custom Ringback" }
         val ext = fileName.substringAfterLast('.', "mp3").lowercase()
             .filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
@@ -32,11 +32,7 @@ object CustomRingbackManager {
             if (oldPath != destFile.absolutePath) File(oldPath).delete()
         }
 
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            destFile.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        } ?: error("Failed to open audio file")
+        AudioFileStore.copyTo(context, uri, destFile)
 
         val shortName = displayName.take(36)
         settingsRepository.setCustomRingbackFile(
@@ -89,18 +85,5 @@ object CustomRingbackManager {
             mediaPlayer?.release()
         }
         mediaPlayer = null
-    }
-
-    private fun resolveFileName(context: Context, uri: Uri): String {
-        runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (idx >= 0) return cursor.getString(idx) ?: "ringback.mp3"
-                    }
-                }
-        }
-        return uri.lastPathSegment ?: "ringback.mp3"
     }
 }

@@ -14,7 +14,9 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.feature.FeatureAction
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.OptionalFeature
+import org.evensteven.feature.labelKey
 import org.evensteven.phone.R
+import org.evensteven.phone.model.featureActionLabelRes
 
 /**
  * Settings rows for optional features (issue #13 activation wiring).
@@ -55,21 +57,11 @@ fun FeatureSettingsSection(
             Row {
                 presentation.actions.forEach { action ->
                     TextButton(onClick = { onAction(presentation.feature, action) }) {
-                        Text(stringResource(featureActionLabelRes(action)))
+                        Text(stringResource(featureActionLabelRes(action.labelKey)))
                     }
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
     }
-}
-
-private fun featureActionLabelRes(action: FeatureAction): Int = when (action) {
-    FeatureAction.INSTALL -> R.string.feature_install
-    FeatureAction.CANCEL -> R.string.cancel
-    FeatureAction.START -> R.string.feature_start
-    FeatureAction.STOP -> R.string.feature_stop
-    FeatureAction.ENABLE -> R.string.feature_enable
-    FeatureAction.DISABLE -> R.string.feature_disable
-    FeatureAction.UNINSTALL -> R.string.feature_uninstall
 }

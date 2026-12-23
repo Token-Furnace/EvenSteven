@@ -6,7 +6,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -15,6 +18,8 @@ import net_matrix_emu_runner as runner_emu
 
 HERE = Path(__file__).resolve().parent
 SHIM = HERE / "net_matrix_shim"
+sys.path.insert(0, str(SHIM))
+import mock_backend  # noqa: E402
 
 
 def make_args(**overrides):
@@ -67,7 +72,10 @@ class _RunnerHarness:
         )
 
     def close(self):
-        self.td.cleanup()
+        try:
+            self.runner.stop_backend()
+        finally:
+            self.td.cleanup()
 
 
 class TestCellSelection(unittest.TestCase):
@@ -117,6 +125,92 @@ class TestMockShimDevice(unittest.TestCase):
         self.assertEqual(row["rx_packets"], 120)
         self.assertEqual(row["tx_packets"], 240)
         self.assertEqual(row["leak_count"], 0)
+
+
+class TestBackendTeardown(unittest.TestCase):
+    def test_teardown_stops_backend_and_cleans_files(self):
+        h = _RunnerHarness("linphone__tailnet-only__baseline-call")
+        try:
+            cell = h.cells[0]
+            row = h.runner.evaluate_cell(cell, h.runner.evidence_dir_for(cell))
+            self.assertEqual(row["status"], "PASS")
+            pid_file = h.run_dir / "backend.pid"
+            port_file = h.run_dir / "backend.port"
+            self.assertTrue(port_file.is_file(), "backend.port missing while backend runs")
+            self.assertTrue(pid_file.is_file(), "backend.pid missing while backend runs")
+            record = mock_backend.read_backend_pid(h.run_dir)
+            self.assertIsNotNone(record)
+            pid, starttime = record
+            self.assertTrue(mock_backend.backend_alive(h.run_dir))
+            self.assertTrue(h.runner.stop_backend())
+            # Poll until the backend is confirmed gone (dead, zombie or reused
+            # pid); a one-shot liveness check races process exit and flakes.
+            deadline = time.time() + 10
+            while time.time() < deadline:
+                if mock_backend._backend_state(pid, starttime, h.run_dir) in ("dead", "reused"):
+                    break
+                time.sleep(0.05)
+            self.assertIn(
+                mock_backend._backend_state(pid, starttime, h.run_dir),
+                ("dead", "reused"),
+                "mock backend still running after teardown",
+            )
+            self.assertFalse(port_file.exists(), "backend.port left after teardown")
+            self.assertFalse(pid_file.exists(), "backend.pid left after teardown")
+            # double stop is harmless
+            self.assertFalse(h.runner.stop_backend())
+            self.assertFalse(mock_backend.stop_backend(h.run_dir))
+        finally:
+            h.close()
+
+    def test_shim_keeps_backend_alive_across_invocations(self):
+        h = _RunnerHarness("linphone__tailnet-only__baseline-call")
+        try:
+            p1 = h.runner.start_forward()
+            pid1 = int((h.run_dir / "backend.pid").read_text().split()[0])
+            h.runner.remove_forward(p1)
+            p2 = h.runner.start_forward()
+            pid2 = int((h.run_dir / "backend.pid").read_text().split()[0])
+            h.runner.remove_forward(p2)
+            self.assertEqual(pid1, pid2, "per-invocation shims must not restart the backend")
+        finally:
+            h.close()
+
+    def test_stop_backend_without_backend_is_harmless(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.assertFalse(mock_backend.stop_backend(Path(td)))
+            self.assertFalse(mock_backend.stop_backend(Path(td)))
+
+    def test_stop_backend_never_kills_a_reused_pid(self):
+        # A pid file pointing at an unrelated live process must not kill it.
+        foreign = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                rd = Path(td)
+                (rd / "backend.pid").write_text(f"{foreign.pid} -", encoding="ascii")
+                (rd / "backend.port").write_text("1", encoding="ascii")
+                self.assertFalse(mock_backend.stop_backend(rd))
+                self.assertIsNone(foreign.poll(), "stop_backend killed an unrelated process")
+                self.assertFalse((rd / "backend.pid").exists())
+                self.assertFalse((rd / "backend.port").exists())
+        finally:
+            foreign.terminate()
+            foreign.wait()
+
+    def test_pid_alive_does_not_race_process_exit(self):
+        # If /proc/<pid>/stat disappears between kill(0) and the read, the pid
+        # must count as dead.  The old code returned True here, which is what
+        # made the one-shot teardown assert flake.
+        original = mock_backend._proc_stat_fields
+
+        def vanished(pid):
+            raise FileNotFoundError(pid)
+
+        mock_backend._proc_stat_fields = vanished
+        try:
+            self.assertFalse(mock_backend._pid_alive(os.getpid()))
+        finally:
+            mock_backend._proc_stat_fields = original
 
 
 class TestVerdictWiring(unittest.TestCase):
@@ -171,6 +265,7 @@ class TestVerdictWiring(unittest.TestCase):
             self.assertEqual(row["status"], "FAIL")
             self.assertNotEqual(row["status"], "PASS")
         finally:
+            h.runner.stop_backend()
             h.td.cleanup()
 
     def test_stub_control_blocked(self):
@@ -199,6 +294,7 @@ class TestVerdictWiring(unittest.TestCase):
             self.assertEqual(row["status"], "BLOCKED")
             self.assertNotEqual(row["status"], "PASS")
         finally:
+            h.runner.stop_backend()
             h.td.cleanup()
 
     def test_loopback_peer_refused_pass(self):

@@ -27,15 +27,19 @@ import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningCoordinator
 import org.evensteven.phone.telecom.ScreeningRoleSnapshotSource
 import org.evensteven.phone.data.SettingsRepository
+import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
+import org.evensteven.phone.diagnostics.EvenStevenEventStreamGate
+import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
 import org.evensteven.phone.messaging.VoipMsDirectConfig
 import org.evensteven.phone.messaging.VoipMsDirectPort
+import org.evensteven.phone.messaging.VoipMsDualPort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -75,6 +79,8 @@ import java.io.File
 class EvenStevenApp : Application() {
 
     lateinit var settingsRepository: SettingsRepository
+        private set
+    lateinit var ringSettingsRepository: RingSettingsRepository
         private set
     lateinit var simRepository: SimRepository
         private set
@@ -214,6 +220,11 @@ class EvenStevenApp : Application() {
         prepareTrustStore = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         // Opaque host handle: the contract module has no Android import.
         applicationContext = this,
+        debugBuild = BuildConfig.DEBUG,
+        fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+        smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+        isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
+        sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
     )
 
@@ -355,11 +366,28 @@ class EvenStevenApp : Application() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         settingsRepository = SettingsRepository(this)
+        // #844: per-account ring settings (each SIP account / SIM), read by
+        // the incoming-ring controller and the settings sheet.
+        ringSettingsRepository = RingSettingsRepository(this)
+        // #624 HOLD rework: runtime master switch (pref debugEventStreamEnabled,
+        // OFF by default) is the single source of truth in every variant,
+        // consulted per emission. No build-type term: one app, one build.
+        EvenStevenEvents.gateProvider = {
+            EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
+        }
+        EvenStevenEvents.setEnabled(EvenStevenEvents.isGateEnabled())
         // #489 W4: session manager + pairing store. Transport (W1/W5) sets
         // remoteControlSessionManager.onStopRequested and drives
         // onSessionOpened/onRequestObserved; nothing listens until then.
         remoteControlSessionManager =
             org.evensteven.phone.remote.RemoteControlSessionManager()
+        // #624 HOLD rework: an authenticated remote-control session auto-enables
+        // the debug event stream (#507 pattern) and session end auto-offs it;
+        // both go through the same master switch as the person-at-phone toggle
+        // (SettingsRepository.setDebugEventStreamEnabled, uiapi's seam).
+        remoteControlSessionManager.onEventStreamAutoEnable = { enable ->
+            settingsRepository.setDebugEventStreamEnabled(enable)
+        }
         // #489 W6: banner tap / kill switch / idle timeout close the W1
         // listener (contract: tapping the indicator ends the session).
         remoteControlSessionManager.onStopRequested = {
@@ -412,11 +440,24 @@ class EvenStevenApp : Application() {
             accounts = { sipAccountRepository.getVoipMsTokens().keys + sipAccountRepository.getMessageRelays().keys },
             portOf = { id ->
                 val account = sipAccountRepository.getAccount(id)
-                sipAccountRepository.getVoipMsTokens()[id]?.takeIf { account?.enabled == true }?.let { token ->
-                    VoipMsDirectPort(VoipMsDirectConfig(token, from = account!!.cleanUser))
-                } ?: sipAccountRepository.getMessageRelays()[id]
+                val token = sipAccountRepository.getVoipMsTokens()[id]
+                    ?.takeIf { account?.enabled == true }
+                val relay = sipAccountRepository.getMessageRelays()[id]
                     ?.takeIf { it.isUsable && account?.enabled == true }
-                    ?.let(::RelayMessagePort)
+                when {
+                    token != null && relay != null -> {
+                        val config = VoipMsDirectConfig(
+                            token,
+                            from = sipAccountRepository.getVoipMsDid(id),
+                        )
+                        VoipMsDualPort(config, VoipMsDirectPort(config), RelayMessagePort(relay))
+                    }
+                    token != null -> VoipMsDirectPort(
+                        VoipMsDirectConfig(token, from = sipAccountRepository.getVoipMsDid(id)),
+                    )
+                    relay != null -> RelayMessagePort(relay)
+                    else -> null
+                }
             },
             // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
             wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
@@ -510,6 +551,7 @@ class EvenStevenApp : Application() {
             simRepository = simRepository,
             sipAccountRepository = sipAccountRepository,
             settingsRepository = settingsRepository,
+            ringSettingsRepository = ringSettingsRepository,
             callLogRepository = callLogRepository,
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,

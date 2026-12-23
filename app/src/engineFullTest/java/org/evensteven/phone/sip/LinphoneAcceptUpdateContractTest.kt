@@ -23,7 +23,7 @@ class LinphoneAcceptUpdateContractTest {
     ).first { it.exists() }.readText()
 
     private fun linphone(): String =
-        readRepoFile("src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt")
+        readRepoFile("../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt")
 
     @Test
     fun setVideoEnabledPendingRemoteUpgradeCapturesAcceptUpdateRcAndBranches() {

@@ -6,8 +6,9 @@ package org.evensteven.remotecontrol
  * `seen.get` / `action.tap` / `action.text` / `action.key` /
  * `action.long_press` / `action.swipe`; `session.*` belongs to the
  * transport/indicator lanes and never reaches this planner).
- * LONG_PRESS/SWIPE are representable so the planner can refuse them
- * with a structured UNSUPPORTED_ACTION instead of a parse failure.
+ * LONG_PRESS stays representable so the planner can refuse it with a
+ * structured UNSUPPORTED_ACTION instead of a parse failure; SWIPE is
+ * planned (headless-scroll fallback, see [planSwipe]).
  */
 enum class RemoteControlActionKind {
     SEEN,
@@ -44,6 +45,13 @@ internal val REMOTE_CONTROL_KEY_ALLOWLIST = setOf(
     "dpad_up", "dpad_down", "dpad_left", "dpad_right", "dpad_center",
     "escape", "tab",
 )
+
+/**
+ * Swipe gesture directions accepted on the wire (#502 actionPayload
+ * `direction` enum + [RemoteControlActionPayload] swipe branch, same
+ * strings: up/down/left/right — gesture direction, NOT content scroll).
+ */
+internal val REMOTE_CONTROL_SWIPE_DIRECTIONS = setOf("up", "down", "left", "right")
 
 /** Schema `keyCode` wire names (uppercase) -> internal key names. */
 internal val REMOTE_CONTROL_WIRE_KEYCODES = mapOf(
@@ -356,6 +364,12 @@ sealed class RemoteControlActionPlan {
     data class SetText(val nodeId: String, val text: String) : RemoteControlActionPlan()
     data class KeyPress(val key: String) : RemoteControlActionPlan()
     data class Dtmf(val nodeId: String, val digit: Char) : RemoteControlActionPlan()
+    /**
+     * Headless scroll fallback: page the [nodeId] container in [direction]
+     * (wire gesture direction; the app-side semantics executor maps it to
+     * content scroll).
+     */
+    data class Swipe(val nodeId: String, val direction: String) : RemoteControlActionPlan()
     data class Rejected(val reason: Reason) : RemoteControlActionPlan()
 
     enum class Reason {
@@ -367,7 +381,14 @@ sealed class RemoteControlActionPlan {
         UNSUPPORTED_ACTION,
     }
 
-    /** #502 api-schema `errorBody.code` for this reason (transport-owned mapping). */
+    /**
+     * #502 api-schema `errorBody.code` for this reason (transport-owned mapping).
+     *
+     * F-07 (RECON-507): the planner has no interruption concept and never
+     * maps any refusal to a `failed`-family outcome. Interruption
+     * outcomes (`interrupted`, never `failed-real-bug`) are owned by the
+     * session/transport layer; nothing here may emit them.
+     */
     fun wireErrorCode(): String = when (this) {
         is Rejected -> when (reason) {
             Reason.EMERGENCY_NUMBER -> "EMERGENCY_NUMBER_BLOCKED"
@@ -422,10 +443,19 @@ object RemoteControlActionPlanner {
         if (emergencyBlocked(snapshot, request)) {
             return RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.EMERGENCY_NUMBER)
         }
+        // Meta-only snapshots (bg capture without a window) carry no
+        // actionable nodes: refuse every non-SEEN plan deterministically
+        // instead of resolving the placeholder root or dispatching keys
+        // against a stale/again-live view (review hazard: TOCTOU between
+        // captureSeen's root read and execute()'s).
+        if (!snapshot.rootAvailable && request.kind != RemoteControlActionKind.SEEN) {
+            return RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.TARGET_NOT_FOUND)
+        }
         return when (request.kind) {
             RemoteControlActionKind.SEEN -> RemoteControlActionPlan.Seen
-            RemoteControlActionKind.LONG_PRESS, RemoteControlActionKind.SWIPE ->
+            RemoteControlActionKind.LONG_PRESS ->
                 RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.UNSUPPORTED_ACTION)
+            RemoteControlActionKind.SWIPE -> planSwipe(snapshot, request)
             RemoteControlActionKind.KEY -> {
                 val key = request.key
                 if (key == null || key !in REMOTE_CONTROL_KEY_ALLOWLIST) {
@@ -455,8 +485,11 @@ object RemoteControlActionPlanner {
         ) {
             return true
         }
-        val dialpadArmed = request.targetId in DIALPAD_CALL_BUTTON_IDS ||
-            (request.kind == RemoteControlActionKind.KEY && request.key == "enter")
+        // SWIPE never places a call: scrolling a call button (or any other
+        // fromRef) must not arm the dialpad-value block below.
+        val dialpadArmed = request.kind != RemoteControlActionKind.SWIPE &&
+            (request.targetId in DIALPAD_CALL_BUTTON_IDS ||
+                (request.kind == RemoteControlActionKind.KEY && request.key == "enter"))
         if (dialpadArmed) {
             val dialedNode = snapshot.findByTestTag(DIALPAD_NUMBER_FIELD_ID)
                 ?: snapshot.findByTestTag(DIALPAD_NUMBER_DISPLAY_ID)
@@ -486,6 +519,39 @@ object RemoteControlActionPlanner {
             return RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE)
         }
         return RemoteControlActionPlan.Tap(node.nodeId)
+    }
+
+    /**
+     * Headless-scroll fallback plan (#502 action.swipe): page the [fromRef]
+     * container in [direction]. Validation mirrors [planTap] shape order
+     * (blank ref -> INVALID_REQUEST before any tree walk, unknown ref ->
+     * TARGET_NOT_FOUND); direction must be one of
+     * [REMOTE_CONTROL_SWIPE_DIRECTIONS] (parser allowlist, nothing else)
+     * and `toRef` must be non-blank exactly because the payload parser
+     * (#502 swipe branch) requires it — its VALUE is not used here: the
+     * scroll acts on fromRef only, toRef is the client's destination hint.
+     * The snapshot has no scrollable flag, so node state is re-checked
+     * live at dispatch time (executor refuses nodes without scroll
+     * actions); existence here is tag/id resolution only.
+     */
+    private fun planSwipe(
+        snapshot: SeenScreenSnapshot,
+        request: RemoteControlActionRequest,
+    ): RemoteControlActionPlan {
+        val fromRef = request.targetId?.takeIf { it.isNotBlank() }
+            ?: return RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST)
+        val direction = request.key ?: "up" // payload writer defaults direction "up"
+        if (direction !in REMOTE_CONTROL_SWIPE_DIRECTIONS) {
+            return RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST)
+        }
+        if (request.text.isNullOrBlank()) {
+            // Parser requires non-blank toRef (#502 swipe branch); keep the
+            // planner fail-closed for direct in-process callers.
+            return RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST)
+        }
+        val node = snapshot.findByTestTag(fromRef) ?: snapshot.findByNodeId(fromRef)
+            ?: return RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.TARGET_NOT_FOUND)
+        return RemoteControlActionPlan.Swipe(node.nodeId, direction)
     }
 
     private fun planText(

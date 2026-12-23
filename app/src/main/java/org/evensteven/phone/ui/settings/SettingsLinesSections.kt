@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui.settings
 
+import android.media.RingtoneManager
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -38,11 +40,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,13 +61,59 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.isBuiltInTailscaleOffline
+import org.evensteven.phone.ring.AccountRingSettings
+import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.SipEngineKind
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.network.TailscaleMonitor
+import java.io.File
 
 // ---------- SIM lines section (narrow inputs; parent owns LazyColumn keys/contentTypes) ----------
+
+/**
+ * #844: one-line ring summary for a line card ("Default", "Silent",
+ * "Custom + vibrate", an actual preinstalled tone title, ...). Single place so
+ * SIM and SIP cards stay consistent. A custom tone whose file is gone reads as
+ * missing - the ring resolver falls back to the system default at call time, so
+ * the summary must not claim a working custom tone.
+ */
+@Composable
+internal fun ringSummaryText(settings: AccountRingSettings?): String {
+    val s = settings ?: AccountRingSettings.DEFAULT
+    val customFileExists = remember(s.tone) {
+        (s.tone as? RingTone.Custom)?.let { File(it.path).exists() } ?: true
+    }
+    val state = ringSummaryState(s, customFileExists)
+    val base = when (state.kind) {
+        RingSummaryKind.SILENT -> stringResource(R.string.ring_summary_silent)
+        RingSummaryKind.VIBRATE_ONLY -> stringResource(R.string.ring_summary_vibrate_only)
+        RingSummaryKind.CUSTOM -> stringResource(R.string.ring_summary_custom)
+        RingSummaryKind.CUSTOM_MISSING -> stringResource(R.string.ring_summary_custom_missing)
+        RingSummaryKind.TONE ->
+            preinstalledToneTitle((s.tone as RingTone.Preinstalled).uri)
+                ?: stringResource(R.string.ring_summary_tone)
+        RingSummaryKind.DEFAULT -> stringResource(R.string.ring_summary_default)
+    }
+    return if (state.extraVibrate) {
+        stringResource(R.string.ring_summary_vibrate_suffix, base)
+    } else {
+        base
+    }
+}
+
+/** #844: the device's own title for a preinstalled ringtone, so the card names the actual choice. */
+@Composable
+private fun preinstalledToneTitle(uri: String): String? {
+    val context = LocalContext.current
+    return remember(uri) {
+        runCatching {
+            RingtoneManager.getRingtone(context, Uri.parse(uri))?.getTitle(context)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+}
 
 @Composable
 internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
@@ -85,7 +135,14 @@ internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
 }
 
 @Composable
-internal fun SimLineCard(sim: SimLineDescriptor, onRenameClick: (SimLineDescriptor) -> Unit) {
+internal fun SimLineCard(
+    sim: SimLineDescriptor,
+    ringSummary: String,
+    onRenameClick: (SimLineDescriptor) -> Unit,
+    onRingClick: (SimLineDescriptor) -> Unit
+) {
+    // #844: the visible text is the summary; TalkBack also gets the line name.
+    val ringDescription = stringResource(R.string.ring_button_a11y, sim.effectiveLabel, ringSummary)
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -126,6 +183,19 @@ internal fun SimLineCard(sim: SimLineDescriptor, onRenameClick: (SimLineDescript
                     text = sub,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TextButton(
+                onClick = { onRingClick(sim) },
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier
+                    .testTag("sim_ring_button")
+                    .semantics { contentDescription = ringDescription }
+            ) {
+                Text(
+                    text = stringResource(R.string.ring_button, ringSummary),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -178,9 +248,12 @@ internal fun SipSectionHeader(
 internal fun SipAccountCard(
     acc: SipAccount,
     status: AccountStatus?,
+    // #844: defaulted so existing previews/tests keep compiling unchanged.
+    ringSummary: String = "",
     onToggle: (SipAccount, Boolean) -> Unit,
     onEditClick: (SipAccount) -> Unit,
     onDeleteClick: (String) -> Unit,
+    onRingClick: (SipAccount) -> Unit = {},
     // Issue #752: one-tap remedy for the built-in-offline refusal. The
     // parent wires this to the same enable path as the Network card
     // switch; shown only when built-in Tailscale is actually off.
@@ -202,6 +275,8 @@ internal fun SipAccountCard(
     // dead-end raw detail. Disabled lines never show it (#546 above).
     val showTurnOnBuiltInTailscale =
         acc.enabled && !builtInTailscaleEnabled && status?.isBuiltInTailscaleOffline() == true
+    // #844: the visible text is the summary; TalkBack also gets the line name.
+    val ringDescription = stringResource(R.string.ring_button_a11y, acc.effectiveLabel, ringSummary)
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -280,44 +355,43 @@ internal fun SipAccountCard(
             }
 
             Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // A disabled account (issue #546) never shows Online/Offline registration
-                // wording: it is not a registration failure, and any stale detail is dropped.
-                val detailText = if (!acc.enabled) {
-                    stringResource(R.string.reg_disabled)
-                } else buildString {
-                    append(stringResource(state.labelRes))
-                    if (!status?.detail.isNullOrBlank()) {
-                        append(" • ")
-                        // Issue #625: a date-shaped failure detail renders the
-                        // localized clock-skew hint with the underlying short
-                        // error instead of the bare TLS error.
-                        val detail = status!!.detail
-                        if (CertDateClockSkew.isClockSkewText(detail)) {
-                            append(stringResource(R.string.cert_date_wrong))
-                            append(" (")
-                            append(detail)
-                            append(")")
-                        } else if (showTurnOnBuiltInTailscale) {
-                            // Issue #752: replace the dead-end raw detail
-                            // with the localized one-tap remedy (the
-                            // whole line is the button below).
-                            append(stringResource(R.string.turn_on_builtin_tailscale))
-                        } else {
-                            append(detail)
-                        }
+            // A disabled account (issue #546) never shows Online/Offline registration
+            // wording: it is not a registration failure, and any stale detail is dropped.
+            val detailText = if (!acc.enabled) {
+                stringResource(R.string.reg_disabled)
+            } else buildString {
+                append(stringResource(registrationStateLabelRes(state.labelKey)))
+                if (!status?.detail.isNullOrBlank()) {
+                    append(" • ")
+                    // Issue #625: a date-shaped failure detail renders the
+                    // localized clock-skew hint with the underlying short
+                    // error instead of the bare TLS error.
+                    val detail = status!!.detail
+                    if (CertDateClockSkew.isClockSkewText(detail)) {
+                        append(stringResource(R.string.cert_date_wrong))
+                        append(" (")
+                        append(detail)
+                        append(")")
+                    } else if (showTurnOnBuiltInTailscale) {
+                        // Issue #752: replace the dead-end raw detail
+                        // with the localized one-tap remedy (the
+                        // whole line is the button below).
+                        append(stringResource(R.string.turn_on_builtin_tailscale))
+                    } else {
+                        append(detail)
                     }
                 }
+            }
+            // #983: at large font the status gets its own full width and wraps.
+            val largeFont = LocalDensity.current.fontScale >= 1.3f
+            val statusLines = if (largeFont) Int.MAX_VALUE else 1
+            val statusLine: @Composable (Modifier) -> Unit = { statusModifier ->
                 if (showTurnOnBuiltInTailscale) {
                     // Issue #752: the status line itself is the one-tap
                     // action (same enable path as the Network switch).
                     TextButton(
                         onClick = onTurnOnBuiltInTailscale,
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = statusModifier
                             .testTag("settings_sip_turn_on_builtin_tailscale"),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                     ) {
@@ -325,7 +399,7 @@ internal fun SipAccountCard(
                             text = detailText,
                             style = MaterialTheme.typography.labelSmall,
                             color = statusColor,
-                            maxLines = 1,
+                            maxLines = statusLines,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -334,7 +408,28 @@ internal fun SipAccountCard(
                         text = detailText,
                         style = MaterialTheme.typography.labelSmall,
                         color = statusColor,
-                        modifier = Modifier.weight(1f),
+                        modifier = statusModifier,
+                        maxLines = statusLines,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (largeFont) statusLine(Modifier.fillMaxWidth())
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (largeFont) Spacer(Modifier.weight(1f)) else statusLine(Modifier.weight(1f))
+                TextButton(
+                    onClick = { onRingClick(acc) },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .testTag("sip_ring_button")
+                        .semantics { contentDescription = ringDescription }
+                ) {
+                    Text(
+                        text = stringResource(R.string.ring_button, ringSummary),
+                        style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

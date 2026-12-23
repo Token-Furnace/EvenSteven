@@ -1,12 +1,15 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import org.evensteven.phone.data.backup.PrefsCheckpoint
+import org.evensteven.phone.data.backup.putAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -17,6 +20,8 @@ import org.evensteven.phone.routing.RoutingPolicy
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.shell.settings.ShellPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
 
 
@@ -63,7 +68,8 @@ class SettingsRepository(context: Context) {
     private fun load(): AppSettings {
         val base = SettingsSnapshotMapper.map(
             values = prefs.all,
-            themeMode = shellPreferences.themeMode
+            themeMode = shellPreferences.themeMode,
+            captionsDefault = CaptionsBuildDefaults.enabled
         )
         // #36 screening policy decodes from the same prefs map via its codec
         // (rebased onto the #211 mapper load; AppSettings defaults stay fail-open).
@@ -178,6 +184,18 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(embeddedTailscaleEnabled = enabled)
     }
 
+    /**
+     * Issue #783 follow-up: a backup restore brought back a Tailscale node sign-in.
+     * Until the node next reaches RUNNING (or the user signs in/out), a NEEDS_LOGIN
+     * means that saved sign-in is no longer valid and the UI must say so. Device-only:
+     * never exported, kept across restores (see [DEVICE_ONLY_KEYS]).
+     */
+    var embeddedTsRestoredSignInPending: Boolean
+        get() = prefs.getBoolean(KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING, value).commit()
+        }
+
     fun setEmbeddedTailscaleConfig(hostname: String, controlUrl: String) {
         val cleanHost = SettingsValueEncoder.encodeEmbeddedTailscaleHostname(hostname)
         val cleanControl = SettingsValueEncoder.encodeEmbeddedTailscaleControlUrl(controlUrl)
@@ -257,8 +275,40 @@ class SettingsRepository(context: Context) {
 
     fun setPushUnifiedEndpoint(endpoint: String) {
         val clean = SettingsValueEncoder.encodePushUnifiedEndpoint(endpoint)
-        prefs.edit().putString(KEY_PUSH_UNIFIED_ENDPOINT, clean).apply()
+        val pkg = _settings.value.pushDistributorPackage
+        val editor = prefs.edit()
+        editor.putString(KEY_PUSH_UNIFIED_ENDPOINT, clean) // legacy mirror for current distributor
+        if (pkg.isNotBlank()) editor.putString("push_unified_endpoint:$pkg", clean)
+        editor.apply()
         _settings.value = _settings.value.copy(pushUnifiedEndpoint = clean)
+    }
+
+    fun setPushUnifiedEndpoint(distributorPackage: String, endpoint: String) {
+        val clean = SettingsValueEncoder.encodePushUnifiedEndpoint(endpoint)
+        val editor = prefs.edit()
+        editor.putString("push_unified_endpoint:$distributorPackage", clean)
+        if (distributorPackage.isNotBlank() &&
+            distributorPackage == _settings.value.pushDistributorPackage
+        ) {
+            // Current distributor: keep the legacy mirror and the live snapshot
+            // in sync so leaving/retiring cannot resurrect a stale endpoint.
+            editor.putString(KEY_PUSH_UNIFIED_ENDPOINT, clean)
+            _settings.value = _settings.value.copy(pushUnifiedEndpoint = clean)
+        }
+        editor.apply()
+    }
+
+    fun getPushUnifiedEndpoint(distributorPackage: String): String {
+        val perPkg = prefs.getString("push_unified_endpoint:$distributorPackage", null)
+        if (!perPkg.isNullOrBlank()) return perPkg
+        // Legacy fallback only for the current distributor's slot.
+        return if (distributorPackage.isNotBlank() &&
+            distributorPackage == _settings.value.pushDistributorPackage
+        ) prefs.getString(KEY_PUSH_UNIFIED_ENDPOINT, null).orEmpty() else ""
+    }
+
+    fun removePushToken(distributorPackage: String) {
+        prefs.edit().remove("push_up_token:$distributorPackage").apply()
     }
 
     fun setPushNtfyConfig(serverUrl: String, topic: String) {
@@ -297,6 +347,27 @@ class SettingsRepository(context: Context) {
 
     fun isRecordingConsentEnabled(): Boolean = _settings.value.recordingConsentEnabled
 
+    fun setCaptionsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CAPTIONS, enabled).apply()
+        _settings.value = _settings.value.copy(captionsEnabled = enabled)
+    }
+
+    fun isCaptionsEnabled(): Boolean = _settings.value.captionsEnabled
+
+    fun setCaptionsEngine(engine: CaptionsEngine) {
+        prefs.edit().putString(KEY_CAPTIONS_ENGINE, engine.name).apply()
+        _settings.value = _settings.value.copy(captionsEngine = engine)
+    }
+
+    fun captionsEngine(): CaptionsEngine = _settings.value.captionsEngine
+
+    fun setTranscriptTapEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
+        _settings.value = _settings.value.copy(transcriptTapEnabled = enabled)
+    }
+
+    fun isTranscriptTapEnabled(): Boolean = _settings.value.transcriptTapEnabled
+
     fun setSmsSavedSendersOnly(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SMS_SAVED_SENDERS_ONLY, SettingsValueEncoder.encodeSmsSavedSendersOnly(enabled)).apply()
         _settings.value = _settings.value.copy(smsSavedSendersOnly = enabled)
@@ -306,6 +377,24 @@ class SettingsRepository(context: Context) {
         prefs.edit().putBoolean(KEY_FSI_EXPLAINER_DISMISSED, SettingsValueEncoder.encodeBoolean(dismissed)).apply()
         _settings.value = _settings.value.copy(fsiExplainerDismissed = dismissed)
     }
+
+    /**
+     * #489/#624 debug stream master switch: OFF by default, the single runtime
+     * source of truth in every variant (no build-type term). This setter is
+     * the seam for the person-at-phone toggle (uiapi) and for the
+     * authenticated-session auto-enable/auto-off (#507 pattern); it re-syncs
+     * the emitter's dispatcher flag immediately so a flip off silences the
+     * very next emission.
+     */
+    fun setDebugEventStreamEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DEBUG_EVENT_STREAM, SettingsValueEncoder.encodeBoolean(enabled)).apply()
+        _settings.value = _settings.value.copy(debugEventStreamEnabled = enabled)
+        org.evensteven.phone.diagnostics.EvenStevenEvents.setEnabled(
+            org.evensteven.phone.diagnostics.EvenStevenEvents.isGateEnabled()
+        )
+    }
+
+    fun isDebugEventStreamEnabled(): Boolean = _settings.value.debugEventStreamEnabled
 
     /** Stores the raw value verbatim; unknown strings are preserved, never mapped to a default. Null removes the key (absent). */
     fun setSipEngineChoiceRaw(raw: String?) {
@@ -362,11 +451,115 @@ class SettingsRepository(context: Context) {
         )
     }
 
-    fun getOrCreatePushToken(): String {
-        val existing = prefs.getString(KEY_PUSH_UP_TOKEN, null)
+    /**
+     * Settings backup (issue #783): every preference of the settings and SMS-screening files
+     * as typed entries, minus values that only make sense on this install (push token,
+     * custom ringback file). Secrets never live here (they are in SipAccountRepository).
+     */
+    fun exportPrefs(): JSONObject = JSONObject()
+        .put("settings", typedPrefs(prefs.all))
+        .put("smsScreening", typedPrefs(smsPrefs.all))
+
+    /** True when [backup] parses completely; used to validate before any write. */
+    fun canRestorePrefs(backup: JSONObject): Boolean = runCatching {
+        parseTyped(backup.getJSONObject("settings"))
+        parseTyped(backup.optJSONObject("smsScreening") ?: JSONObject())
+    }.isSuccess
+
+    /** Captures both preference files and the theme; the returned action puts them back after a failed restore. */
+    fun checkpoint(): () -> Unit {
+        val main = PrefsCheckpoint(prefs)
+        val sms = PrefsCheckpoint(smsPrefs)
+        val theme = shellPreferences.themeMode
+        return {
+            main.rollback()
+            sms.rollback()
+            shellPreferences.themeMode = theme
+            _settings.value = load()
+        }
+    }
+
+    /**
+     * Replaces both preference files with [backup] (from [exportPrefs]) and reloads state. False
+     * when it is unusable or a write failed; the caller then undoes it with [checkpoint].
+     */
+    fun restorePrefs(backup: JSONObject): Boolean {
+        val main = backup.optJSONObject("settings") ?: return false
+        val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
+        val mainOps = try { parseTyped(main) } catch (_: Exception) { return false }
+        val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
+        val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
+        if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false
+        if (!smsPrefs.edit().clear().putAll(smsOps).commit()) return false
+        shellPreferences.themeMode = runCatching {
+            ThemeMode.valueOf(mainOps["theme_mode"] as? String ?: "")
+        }.getOrDefault(ThemeMode.SYSTEM)
+        _settings.value = load()
+        return true
+    }
+
+    private fun typedPrefs(all: Map<String, *>): JSONObject {
+        val out = JSONObject()
+        for ((k, v) in all) {
+            if (isDeviceOnlyKey(k)) continue
+            val entry = when (v) {
+                is Boolean -> JSONObject().put("t", "b").put("v", v)
+                is String -> JSONObject().put("t", "s").put("v", v)
+                is Int -> JSONObject().put("t", "i").put("v", v)
+                is Long -> JSONObject().put("t", "l").put("v", v)
+                is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                is Set<*> -> JSONObject().put("t", "set").put("v", JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            out.put(k, entry)
+        }
+        return out
+    }
+
+    private fun parseTyped(obj: JSONObject): Map<String, Any> {
+        val out = HashMap<String, Any>()
+        for (k in obj.keys()) {
+            if (isDeviceOnlyKey(k)) continue
+            val e = obj.getJSONObject(k)
+            out[k] = when (e.getString("t")) {
+                "b" -> e.getBoolean("v")
+                "s" -> e.getString("v")
+                "i" -> e.getInt("v")
+                "l" -> e.getLong("v")
+                "f" -> e.getDouble("v").toFloat()
+                "set" -> e.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                else -> throw IllegalArgumentException("type")
+            }
+        }
+        return out
+    }
+
+    fun getOrCreatePushToken(): String = getOrCreatePushToken(null)
+
+    fun getOrCreatePushToken(distributorPackage: String?): String {
+        val pkg = distributorPackage?.takeIf { it.isNotBlank() }
+            ?: _settings.value.pushDistributorPackage.takeIf { it.isNotBlank() }
+        if (pkg == null) {
+            val legacyExisting = prefs.getString(KEY_PUSH_UP_TOKEN, null)
+            if (!legacyExisting.isNullOrBlank()) return legacyExisting
+            val legacyCreated = UUID.randomUUID().toString()
+            prefs.edit().putString(KEY_PUSH_UP_TOKEN, legacyCreated).apply()
+            return legacyCreated
+        }
+        val key = KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg)
+        val existing = prefs.getString(key, null)
         if (!existing.isNullOrBlank()) return existing
+        val legacy = prefs.getString(KEY_PUSH_UP_TOKEN, null)
+        if (!legacy.isNullOrBlank()) {
+            // Migration-safe: adopt the legacy single token once - the legacy key
+            // is consumed so the NEXT distributor mints its own fresh token
+            // (per-registration tokens, spec: "the token is different for each
+            // registration"); the first-touch distributor keeps working.
+            prefs.edit().putString(key, legacy).remove(KEY_PUSH_UP_TOKEN).apply()
+            return legacy
+        }
         val created = UUID.randomUUID().toString()
-        prefs.edit().putString(KEY_PUSH_UP_TOKEN, created).apply()
+        prefs.edit().putString(key, created).apply()
         return created
     }
 
@@ -400,9 +593,28 @@ class SettingsRepository(context: Context) {
         private const val KEY_PUSH_RFC8599 = SettingsSnapshotMapper.KEY_PUSH_RFC8599
         private const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
+        private const val KEY_CAPTIONS = SettingsSnapshotMapper.KEY_CAPTIONS
+        private const val KEY_CAPTIONS_ENGINE = SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE
+        private const val KEY_TRANSCRIPT_TAP = SettingsSnapshotMapper.KEY_TRANSCRIPT_TAP
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
+        private const val KEY_DEBUG_EVENT_STREAM = SettingsSnapshotMapper.KEY_DEBUG_EVENT_STREAM
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
+        private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
+        /** Not exported and kept across a restore: they describe this install, not the user's choices. */
+        private val DEVICE_ONLY_KEYS = setOf(
+            KEY_PUSH_UP_TOKEN,
+            KEY_RINGBACK_ENABLED,
+            KEY_RINGBACK_PATH,
+            KEY_RINGBACK_NAME,
+            KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING,
+        )
+
+        private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "$KEY_PUSH_UP_TOKEN:$pkg"
+
+        /** Push tokens exist once per distributor (`push_up_token:<package>`), so match the prefix too. */
+        private fun isDeviceOnlyKey(key: String): Boolean =
+            key in DEVICE_ONLY_KEYS || key.startsWith("$KEY_PUSH_UP_TOKEN:")
     }
 }

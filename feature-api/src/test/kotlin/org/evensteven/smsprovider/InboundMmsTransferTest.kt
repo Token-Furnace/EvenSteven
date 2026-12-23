@@ -73,12 +73,15 @@ class InboundMmsTransferTest {
         maxMessageBytes: Long = 1_000,
         gate: () -> Boolean = { true },
         released: MutableList<InboundMmsMessage> = mutableListOf(),
+        releaseTempOverride: ((InboundMmsMessage) -> Unit)? = null,
+        logs: MutableList<String> = mutableListOf(),
     ): MmsTransferController = MmsTransferController(
         fetcher = fetcher,
         maxPartBytes = maxPartBytes,
         maxMessageBytes = maxMessageBytes,
         accessGate = gate,
-        releaseTemp = { released += it },
+        releaseTemp = releaseTempOverride ?: { released += it },
+        log = { logs += it },
     )
 
     // ---- ordering, previews, construction ----
@@ -396,6 +399,37 @@ class InboundMmsTransferTest {
         controller.interrupt(1, "txn-secret-1")
         assertEquals(1, released.size)
         assertEquals(MmsTransferFailure.INTERRUPTED, done?.failure)
+    }
+
+    @Test
+    fun cleanupFailureLogsCategoryOnce() {
+        // J4 (S25): a throwing temp release must log its category once
+        // (exception class only, never exception text) and the release
+        // must still be counted exactly once.
+        val logs = mutableListOf<String>()
+        var releaseAttempts = 0
+        val controller = controller(
+            FakeFetcher(),
+            releaseTempOverride = {
+                releaseAttempts++
+                throw RuntimeException("secret cleanup detail")
+            },
+            logs = logs,
+        )
+        controller.onDelivery(message())
+
+        assertTrue(controller.releaseTemp(1, "txn-secret-1"))
+        assertEquals(1, releaseAttempts)
+        assertEquals(
+            listOf("CLEANUP_FAILED category=release_temp error=RuntimeException"),
+            logs,
+        )
+        assertFalse(logs.single().contains("secret"))
+
+        // Already released: no second attempt, no second log line.
+        assertFalse(controller.releaseTemp(1, "txn-secret-1"))
+        assertEquals(1, releaseAttempts)
+        assertEquals(1, logs.size)
     }
 
     @Test

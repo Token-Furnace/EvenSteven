@@ -20,7 +20,9 @@ class BaresipSipEngineFactoryProvider : SipEngineFactoryProvider {
 
     override fun create(context: SipEngineFactoryContext): SipEngine =
         BaresipSipEngine(
-            port = NativeBaresipDialogPort(NativeBaresipPort()),
+            // Tap decorator outermost: it owns the PCM pull drain and
+            // delegates every other operation down the existing chain.
+            port = NativeBaresipTapPort(NativeBaresipDialogPort(NativeBaresipPort())),
             listener = context.listener,
             // Issue #45 F2 delivery confinement: native events must land on
             // the main thread via this poster, never inline on the baresip

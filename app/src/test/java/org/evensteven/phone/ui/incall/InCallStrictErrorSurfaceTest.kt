@@ -58,8 +58,8 @@ class InCallStrictErrorSurfaceTest {
             incall.contains("InCallNoticeBanner(")
         )
         assertTrue(
-            "notice message must be the collected error",
-            incall.contains("message = errorMsg")
+            "notice message must be the collected error state",
+            incall.contains("message = err.message")
         )
         assertTrue(
             "dismiss must consume the shared coordinator flow once",
@@ -79,7 +79,9 @@ class InCallStrictErrorSurfaceTest {
 
     @Test
     fun noticeBlock_sitsOutsidePrimaryRenderGuard_andDerivesFromFlowOnly() {
-        val guardClose = "presentationAllowsName = primary.callerNameAllowsName\n                    )\n                }"
+        val guardClose = "presentationAllowsName = primary.callerNameAllowsName,\n" +
+            "                        captions = liveCaptions?.takeIf { it.callKey == primary.callId }\n" +
+            "                    )\n                }"
         assertTrue(
             "InCallActivity must still render the in-call screen",
             incall.contains(guardClose)
@@ -87,7 +89,7 @@ class InCallStrictErrorSurfaceTest {
         val afterScreen = incall.substringAfter(guardClose).substringBefore("if (showRecordingConsent) {")
         assertTrue(
             "notice must render after the primary==null render guard",
-            afterScreen.contains("callNotice?.let { errorMsg ->")
+            afterScreen.contains("callNotice?.let { err ->")
         )
         assertTrue(
             "notice wiring must sit between screen render and consent flow",

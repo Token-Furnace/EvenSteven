@@ -98,13 +98,14 @@ data class UnifiedCallInfo(
     val pinnedAudioOnlyProvider: Boolean? = null,
     /**
      * Additive and defaulted, last for positional compatibility (issue #595
-     * R4): bounded, engine-neutral detail for [videoFailure] when the engine's
-     * rejection reason parsed to a SIP final response (e.g. "SIP 488"). Null
-     * for camera/display failures and for unparseable or engine-local
-     * reasons, so free-text engine or server text never reaches the in-call
-     * banner. Cleared together with [videoFailure].
+     * R4, reshaped by #833): the two-line failure presentation for
+     * [videoFailure] when the engine's rejection reason parsed to a SIP final
+     * response - main line = the reason phrase exactly as received, code line
+     * = `SIP 488` (+ `Q.850 n` from a Reason header). Null for camera/display
+     * failures and for unparseable or engine-local reasons, so server text
+     * never reaches the in-call banner. Cleared together with [videoFailure].
      */
-    val videoFailureDetail: String? = null
+    val videoFailureDetail: SipFailureText? = null
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
