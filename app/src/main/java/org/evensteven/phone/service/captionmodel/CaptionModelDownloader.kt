@@ -1,4 +1,4 @@
-package org.evensteven.phone.service.moonshine
+package org.evensteven.phone.service.captionmodel
 
 import java.io.File
 import java.io.FileOutputStream
@@ -7,20 +7,25 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 /**
- * Fetches the pinned Moonshine model files into the model directory (#834).
+ * Fetches the pinned files of one caption model pack into its model
+ * directory (#834). This is the one downloader for every pack (Moonshine and
+ * Nemotron): the pack only supplies its [hashes] and [sizes] through
+ * [CaptionModelPackSpec]; resume, cancel, free-space and hash checks live
+ * here once.
  *
- * Release APKs carry the engine but not the 269 MB model, so the user downloads
- * it once, from settings, never during a call. Pure JVM: the HTTP call is behind
+ * Release APKs carry an engine but not the model, so the user downloads it
+ * once, from settings, never during a call. Pure JVM: the HTTP call is behind
  * [open], so resume, cancel and verification are unit tested without a network.
  *
- * Every file is checked against its pinned SHA-256 before it gets its real name,
- * so a truncated or changed file on the server can never reach the engine. An
- * interrupted file stays as `<name>.part` and the next run continues it.
+ * Every file is checked against its pinned SHA-256 before it gets its real
+ * name, so a truncated or changed file on the server can never reach the
+ * engine. An interrupted file stays as `<name>.part` and the next run
+ * continues it.
  */
-class MoonshineModelDownloader(
+class CaptionModelDownloader(
     private val open: Open,
-    private val hashes: Map<String, String> = MoonshineModelManifest.SHA256,
-    private val sizes: Map<String, Long> = MoonshineModelManifest.SIZES,
+    private val hashes: Map<String, String>,
+    private val sizes: Map<String, Long>,
     private val freeBytes: (File) -> Long = File::getUsableSpace,
 ) {
     /** One HTTP answer. [resumed] is true only when the server honoured the offset (206). */
@@ -46,7 +51,7 @@ class MoonshineModelDownloader(
         isCancelled: () -> Boolean = { false },
         onProgress: (Long) -> Unit = {},
     ): Outcome {
-        val stager = MoonshineModelStager(hashes)
+        val stager = CaptionModelStager(hashes)
         if (stager.isStaged(dir)) return Outcome.Ready
         if (!dir.isDirectory && !dir.mkdirs()) return Outcome.Failed(Reason.STORAGE)
 
@@ -64,8 +69,8 @@ class MoonshineModelDownloader(
         if (isCancelled()) return Outcome.Cancelled
         // The stager re-checks every hash and writes the sentinel the engine trusts.
         return when (stager.stage(open = { null }, targetDir = dir)) {
-            is MoonshineModelStager.Outcome.Ready -> Outcome.Ready
-            is MoonshineModelStager.Outcome.Failed -> {
+            is CaptionModelStager.Outcome.Ready -> Outcome.Ready
+            is CaptionModelStager.Outcome.Failed -> {
                 // Right size but wrong content: drop it so a retry starts clean.
                 missingOrBad(dir).forEach { File(dir, it).delete() }
                 Outcome.Failed(Reason.CORRUPT)

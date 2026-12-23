@@ -787,6 +787,11 @@
     <string name="captions_download_failed_space">فضای خالی کافی برای مدل گفتار وجود ندارد.</string>
     <string name="captions_download_failed_file">مدل گفتار ذخیره نشد. دوباره تلاش کنید.</string>
     <string name="captions_delete_model">حذف مدل گفتار</string>
+    <string name="captions_download_size_pack">One-time download of %1$d MB. English only.</string>
+    <string name="captions_download_mobile_data">This uses your internet connection and may use mobile data.</string>
+    <string name="captions_model_notice_nemotron">Licensed by NVIDIA Corporation under the NVIDIA Open Model License</string>
+    <string name="captions_delete_other_model">Delete the unused %1$s speech model</string>
+    <string name="captions_engine_nemotron">Nemotron</string>
     <string name="captions_sim_unavailable">برای تماس‌های همراه (SIM) در دسترس نیست</string>
     <string name="captions_sim_info_body">Android به برنامه‌هایی مانند این اجازه نمی‌دهد صدای تماس‌های همراه (SIM) را بشنوند. فقط نرم‌افزاری که در خود تلفن تعبیه شده است می‌تواند. تماس‌های SIP از داخل این برنامه عبور می‌کنند، بنابراین می‌توان آن‌ها را به متن تبدیل کرد.</string>
     <string name="captions_sim_info_description">چرا زیرنویس برای %1$s در دسترس نیست</string>

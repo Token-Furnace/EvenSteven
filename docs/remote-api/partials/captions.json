@@ -1375,7 +1375,7 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:94",
-      "dataSource": "MoonshineModelProvisioner.state",
+      "dataSource": "CaptionModelProvisioner.state",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:258",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
@@ -1404,7 +1404,7 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:106",
-      "dataSource": "MoonshineModelProvisioner.state",
+      "dataSource": "CaptionModelProvisioner.state",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:258",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
@@ -1433,7 +1433,7 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:121",
-      "dataSource": "MoonshineModelProvisioner.state",
+      "dataSource": "CaptionModelProvisioner.state",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:258",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
@@ -1462,7 +1462,7 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:115",
-      "dataSource": "MoonshineModelProvisioner.state",
+      "dataSource": "CaptionModelProvisioner.state",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:258",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
@@ -1491,7 +1491,7 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:116",
-      "dataSource": "MoonshineModelProvisioner.state",
+      "dataSource": "CaptionModelProvisioner.state",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:258",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
@@ -1520,7 +1520,7 @@
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:124",
-      "dataSource": "MoonshineModelProvisioner.state",
+      "dataSource": "CaptionModelProvisioner.state",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:258",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
@@ -1558,6 +1558,35 @@
       },
       "conditions": "DeleteCaptionsModelButton in the engine picker Moonshine row, when model files exist (complete or partial download) and no download is running; testTag settings_captions_delete_model",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:135"
+    },
+    {
+      "id": "settings_captions_delete_other_model",
+      "parent": "settings_appearance",
+      "kind": "button",
+      "role": "delete_other_model",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_delete_other_model",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "default"
+      ],
+      "actions": [
+        "tap deletes the unused other caption model pack"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "dataSource": "CaptionModelPacks.other(chosenPack) directory exists",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "DeleteOtherCaptionsModelButton under the captions switch, when the pack CaptionCapability.choose did not choose has files on disk and no download is running; testTag settings_captions_delete_other_model",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt"
     },
     {
       "id": "settings_captions_sim_row",

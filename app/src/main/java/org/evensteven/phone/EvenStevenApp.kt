@@ -67,7 +67,8 @@ import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.CaptionSpeeds
-import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
+import org.evensteven.phone.service.CaptionModelPack
+import org.evensteven.phone.service.captionmodel.CaptionModelProvisioner
 import org.evensteven.phone.service.NearWriteUps
 import org.evensteven.phone.service.captionSpeedCheck
 import org.evensteven.phone.service.nearWriteUpEngine
@@ -633,7 +634,9 @@ class EvenStevenApp : Application() {
                 wanted = settingsRepository.settings.map {
                     it.captionsEnabled && it.captionsEngine in CaptionSpeeds.ENGINES
                 },
-                modelReady = MoonshineModelProvisioner.state.map { it == MoonshineModelProvisioner.State.Ready },
+                modelReady = CaptionModelProvisioner.state.map {
+                    it is CaptionModelProvisioner.State.Ready && it.pack == CaptionModelPack.MOONSHINE
+                },
                 inCall = callCoordinator.callState.map { it.hasActiveCall },
             )
         }

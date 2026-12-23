@@ -6,7 +6,7 @@ import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
 import org.evensteven.phone.service.moonshine.MoonshineBackendCore
 import org.evensteven.phone.service.moonshine.MoonshineConfig
-import org.evensteven.phone.service.moonshine.MoonshineModelStager
+import org.evensteven.phone.service.captionmodel.CaptionModelStager
 import org.evensteven.phone.sip.BackendAvailability
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmChunk
@@ -97,9 +97,9 @@ class MoonshineTranscriber(
             val verdict = isAvailable()
             if (!verdict.available && !verdict.pending) return verdict
             when (val staged = stageMoonshineModel(modelFiles)) {
-                is MoonshineModelStager.Outcome.Failed ->
+                is CaptionModelStager.Outcome.Failed ->
                     return BackendAvailability(id, false, "model staging failed: ${staged.reason}")
-                is MoonshineModelStager.Outcome.Ready -> Unit
+                is CaptionModelStager.Outcome.Ready -> Unit
             }
             val (loaded, reason) = native.loadBlocking()
             return if (loaded) {
@@ -119,8 +119,8 @@ class MoonshineTranscriber(
         // load thread - disk I/O, never the caller - then load.
         native.startLoadAfter {
             when (val staged = stageMoonshineModel(modelFiles)) {
-                is MoonshineModelStager.Outcome.Failed -> staged.reason
-                is MoonshineModelStager.Outcome.Ready -> null
+                is CaptionModelStager.Outcome.Failed -> staged.reason
+                is CaptionModelStager.Outcome.Ready -> null
             }
         }
         core.start()

@@ -787,6 +787,11 @@
     <string name="captions_download_failed_space">ئاۋاز مودېلى ئۈچۈن يېتەرلىك بوش ساقلاش بوشلۇقى يوق.</string>
     <string name="captions_download_failed_file">ئاۋاز مودېلىنى ساقلىغىلى بولمىدى. قايتا سىناڭ.</string>
     <string name="captions_delete_model">ئاۋاز مودېلىنى ئۆچۈرۈش</string>
+    <string name="captions_download_size_pack">One-time download of %1$d MB. English only.</string>
+    <string name="captions_download_mobile_data">This uses your internet connection and may use mobile data.</string>
+    <string name="captions_model_notice_nemotron">Licensed by NVIDIA Corporation under the NVIDIA Open Model License</string>
+    <string name="captions_delete_other_model">Delete the unused %1$s speech model</string>
+    <string name="captions_engine_nemotron">Nemotron</string>
     <string name="captions_sim_unavailable">كۆچمە (SIM) چاقىرىقلىرىدا ئىشلەتكىلى بولمايدۇ</string>
     <string name="captions_sim_info_body">Android بۇنىڭغا ئوخشاش ئەپلەرنىڭ كۆچمە (SIM) چاقىرىقلىرىنىڭ ئاۋازىنى ئاڭلىشىغا يول قويمايدۇ. پەقەت تېلېفونغا ئىچىگە ئورنىتىلغان يۇمشاق دېتاللا ئاڭلىيالايدۇ. SIP چاقىرىقلىرى بۇ ئەپ ئارقىلىق ئۆتىدۇ، شۇڭا ئۇلارنى تېكىستكە ئايلاندۇرغىلى بولىدۇ.</string>
     <string name="captions_sim_info_description">%1$s ئۈچۈن خەت ئاستىنى نېمىشقا ئىشلەتكىلى بولمايدۇ</string>

@@ -33,7 +33,7 @@ A passing CI run alone cannot authorize publication.
 - [ ] Live-caption-specific (issue #834), for builds with
   `-PmoonshineEngine`: confirm the Data safety answers for on-device speech
   recognition, stored call text, the one-time model download from
-  `download.moonshine.ai` (IP address and Android User-Agent reach that host)
+  `download.moonshine.ai` or, for the Nemotron pack, `huggingface.co` (IP address and Android User-Agent reach that host)
   and reading captions over remote control; verify the in-app consent dialog.
   Also cover the encrypted audio of the user's own side that is stored until it
   is written up (slow phones, only after the user chooses it).

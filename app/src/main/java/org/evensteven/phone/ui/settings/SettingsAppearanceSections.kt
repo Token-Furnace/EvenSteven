@@ -63,7 +63,12 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.ui.seam.MoonshineBundledFlag
 import org.evensteven.phone.service.MlKitModeAvailability
 import org.evensteven.phone.service.mlKitModeAvailability
-import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
+import org.evensteven.phone.service.CaptionCapability
+import org.evensteven.phone.service.CaptionModelPack
+import org.evensteven.phone.service.captionmodel.CaptionModelPacks
+import org.evensteven.phone.service.captionmodel.CaptionModelProvisioner
+import org.evensteven.phone.service.nemotron.NemotronModelFiles
+import org.evensteven.phone.service.nemotronEngineBundled
 import org.evensteven.phone.service.moonshineModelPresent
 
 /**
@@ -253,12 +258,21 @@ internal fun AppearanceSettingsSection(
     val context = LocalContext.current
     var mlkitRuntime by remember { mutableStateOf<MlKitModeAvailability?>(null) }
     var moonshineRuntimePresent by remember { mutableStateOf<Boolean?>(null) }
+    var nemotronRuntimePresent by remember { mutableStateOf<Boolean?>(null) }
+    // The one pack settings may offer to download (#834): the capability choice.
+    val chosenPack = CaptionCapability.choose(
+        nemotronEngineBundled = nemotronEngineBundled(),
+        moonshineEngineBundled = moonshineFlag.moonshineEngineBundled(),
+    )
     var showCaptionsConsent by remember { mutableStateOf(false) }
     var downloadFromPicker by remember { mutableStateOf(false) }
-    val modelDownload by MoonshineModelProvisioner.state.collectAsState()
+    val modelDownload by CaptionModelProvisioner.state.collectAsState()
     // The model can arrive or be deleted while settings is open.
-    LaunchedEffect(modelDownload is MoonshineModelProvisioner.State.Running) {
+    LaunchedEffect(modelDownload is CaptionModelProvisioner.State.Running) {
         moonshineRuntimePresent = withContext(Dispatchers.IO) { moonshineModelPresent(context) }
+        nemotronRuntimePresent = withContext(Dispatchers.IO) {
+            NemotronModelFiles(context.filesDir).present()
+        }
     }
     LaunchedEffect(showCaptionsEnginePicker) {
         if (showCaptionsEnginePicker) {
@@ -269,13 +283,22 @@ internal fun AppearanceSettingsSection(
     }
     val engineFacts =
         captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent, moonshineFlag)
-    // Captions cannot run yet and Moonshine only misses its model.
-    val captionsNeedDownload = when (captionsEngine) {
-        CaptionsEngine.AUTO ->
-            CaptionsEngineAvailability.resolveAuto(engineFacts) == CaptionsEngine.AUTO
-        else -> captionsEngine == CaptionsEngine.MOONSHINE
-    } && CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, engineFacts) ==
-        CaptionsEngineVerdict.NeedsProvisioning
+    // Captions cannot run yet and the chosen pack only misses its model. The
+    // Moonshine branch is the existing engine-facts check; Nemotron has no
+    // CaptionsEngine entry yet (Task A), so the AUTO/MOONSHINE selections are
+    // the ones that may need its pack.
+    val captionsNeedDownload = when (chosenPack) {
+        CaptionModelPack.MOONSHINE -> (when (captionsEngine) {
+            CaptionsEngine.AUTO ->
+                CaptionsEngineAvailability.resolveAuto(engineFacts) == CaptionsEngine.AUTO
+            else -> captionsEngine == CaptionsEngine.MOONSHINE
+        } && CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, engineFacts) ==
+            CaptionsEngineVerdict.NeedsProvisioning)
+        CaptionModelPack.NEMOTRON ->
+            (captionsEngine == CaptionsEngine.AUTO || captionsEngine == CaptionsEngine.MOONSHINE) &&
+                nemotronRuntimePresent != true
+        CaptionModelPack.NONE -> false
+    }
 
     Spacer(Modifier.height(14.dp))
     HorizontalDivider()
@@ -445,9 +468,23 @@ internal fun AppearanceSettingsSection(
     )
     CaptionsDownloadStatus(
         state = modelDownload,
-        onCancel = MoonshineModelProvisioner::cancel,
-        onRetry = { MoonshineModelProvisioner.start(context) },
+        onCancel = CaptionModelProvisioner::cancel,
+        onRetry = {
+            (modelDownload as? CaptionModelProvisioner.State.Failed)?.let { failed ->
+                CaptionModelProvisioner.start(context, failed.pack)
+            }
+        },
     )
+    // The other pack is never offered for download, only for freeing space.
+    val otherPack = CaptionModelPacks.other(chosenPack)
+    if (otherPack != null &&
+        CaptionModelProvisioner.modelDir(context, otherPack).isDirectory &&
+        modelDownload !is CaptionModelProvisioner.State.Running
+    ) {
+        DeleteOtherCaptionsModelButton(captionPackName(otherPack)) {
+            CaptionModelProvisioner.delete(context, otherPack)
+        }
+    }
     CaptionsSimLineRows(simLabels)
     // Waiting audio stays deletable after captions are switched off.
     if (captionsEnabled || pendingNearAudio > 0) {
@@ -561,9 +598,15 @@ internal fun AppearanceSettingsSection(
     if (showCaptionsConsent) {
         CaptionsConsentDialog(
             downloadNeeded = captionsNeedDownload || downloadFromPicker,
+            pack = chosenPack,
             onConfirm = {
                 onSetCaptionsEnabled(true)
-                if (captionsNeedDownload || downloadFromPicker) MoonshineModelProvisioner.start(context)
+                if (captionsNeedDownload || downloadFromPicker) {
+                    CaptionModelProvisioner.start(
+                        context,
+                        if (chosenPack == CaptionModelPack.NONE) CaptionModelPack.MOONSHINE else chosenPack,
+                    )
+                }
                 showCaptionsConsent = false
                 downloadFromPicker = false
             },
@@ -584,7 +627,7 @@ internal fun AppearanceSettingsSection(
             },
             onDismiss = { showCaptionsEnginePicker = false },
             onProvisionEngine = { engine ->
-                if (engine == CaptionsEngine.MOONSHINE) {
+                if (engine == CaptionsEngine.MOONSHINE && chosenPack != CaptionModelPack.NONE) {
                     // Captions may be on from a build without an engine, so the
                     // model never arrives without the consent dialog.
                     downloadFromPicker = true
@@ -593,12 +636,13 @@ internal fun AppearanceSettingsSection(
                 }
             },
             onDeleteModel = {
-                MoonshineModelProvisioner.delete(context)
+                CaptionModelProvisioner.delete(context, CaptionModelPack.MOONSHINE)
                 moonshineRuntimePresent = false
                 showCaptionsEnginePicker = false
             },
-            modelDeletable = MoonshineModelProvisioner.modelDir(context).isDirectory &&
-                modelDownload !is MoonshineModelProvisioner.State.Running,
+            modelDeletable = CaptionModelProvisioner.modelDir(context, CaptionModelPack.MOONSHINE).isDirectory &&
+                modelDownload !is CaptionModelProvisioner.State.Running,
+            pack = chosenPack,
         )
     }
 }
@@ -760,6 +804,7 @@ private fun CaptionsEnginePickerDialog(
     onProvisionEngine: ((CaptionsEngine) -> Unit)? = null,
     onDeleteModel: () -> Unit = {},
     modelDeletable: Boolean = false,
+    pack: CaptionModelPack = CaptionModelPack.MOONSHINE,
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -814,14 +859,33 @@ private fun CaptionsEnginePickerDialog(
                                 )
                                 CaptionsEngineVerdict.NeedsProvisioning -> {
                                     Text(
-                                        text = if (engine == CaptionsEngine.MOONSHINE) {
+                                        text = if (engine == CaptionsEngine.MOONSHINE && pack == CaptionModelPack.MOONSHINE) {
                                             stringResource(R.string.captions_download_size, CAPTIONS_MODEL_MB)
+                                        } else if (engine == CaptionsEngine.MOONSHINE) {
+                                            stringResource(R.string.captions_download_size_pack, captionsPackMb(pack))
                                         } else {
                                             stringResource(R.string.captions_engine_download_needed)
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    // The chosen pack only (#834): the mobile-data warning
+                                    // and (for Nemotron) its licence notice sit next to
+                                    // its download button.
+                                    if (engine == CaptionsEngine.MOONSHINE && pack != CaptionModelPack.NONE) {
+                                        Text(
+                                            text = stringResource(R.string.captions_download_mobile_data),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (pack == CaptionModelPack.NEMOTRON) {
+                                            Text(
+                                                text = stringResource(R.string.captions_model_notice_nemotron),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                     // Provisioning lives in settings only, never mid-call.
                                     TextButton(
                                         onClick = { onProvisionEngine?.invoke(engine) },

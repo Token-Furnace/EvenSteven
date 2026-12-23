@@ -1,14 +1,16 @@
-package org.evensteven.phone.service.moonshine
+package org.evensteven.phone.service.captionmodel
 
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
-import org.evensteven.phone.service.moonshine.MoonshineModelDownloader.Body
-import org.evensteven.phone.service.moonshine.MoonshineModelDownloader.Open
-import org.evensteven.phone.service.moonshine.MoonshineModelDownloader.Outcome
-import org.evensteven.phone.service.moonshine.MoonshineModelDownloader.Reason
+import org.evensteven.phone.service.captionmodel.CaptionModelDownloader.Body
+import org.evensteven.phone.service.captionmodel.CaptionModelDownloader.Open
+import org.evensteven.phone.service.captionmodel.CaptionModelDownloader.Outcome
+import org.evensteven.phone.service.captionmodel.CaptionModelDownloader.Reason
+import org.evensteven.phone.service.captionmodel.CaptionModelStager
+import org.evensteven.phone.service.moonshine.MoonshineModelManifest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,8 +19,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** The one-time model download of release builds (#834), against a fake server. */
-class MoonshineModelDownloaderTest {
+/** The one-time model download of release builds (#834), against a fake server: the
+ * shared caption-model downloader/stager every pack uses. */
+class CaptionModelDownloaderTest {
 
     @get:Rule
     val tmp = TemporaryFolder()
@@ -45,14 +48,14 @@ class MoonshineModelDownloaderTest {
             }
         }
 
-    private fun downloader(open: Open, free: Long = Long.MAX_VALUE) = MoonshineModelDownloader(
+    private fun downloader(open: Open, free: Long = Long.MAX_VALUE) = CaptionModelDownloader(
         open = open,
         hashes = files.mapValues { sha(it.value) },
         sizes = files.mapValues { it.value.size.toLong() },
         freeBytes = { free },
     )
 
-    private fun staged() = MoonshineModelStager(files.mapValues { sha(it.value) }).isStaged(dir)
+    private fun staged() = CaptionModelStager(files.mapValues { sha(it.value) }).isStaged(dir)
 
     private fun part(name: String) = File(dir, "$name.part")
 

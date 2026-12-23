@@ -807,6 +807,11 @@
     <string name="captions_download_failed_space">Недастаткова вольнага месца для маўленчай мадэлі.</string>
     <string name="captions_download_failed_file">Не ўдалося захаваць маўленчую мадэль. Паспрабуйце яшчэ раз.</string>
     <string name="captions_delete_model">Выдаліць маўленчую мадэль</string>
+    <string name="captions_download_size_pack">One-time download of %1$d MB. English only.</string>
+    <string name="captions_download_mobile_data">This uses your internet connection and may use mobile data.</string>
+    <string name="captions_model_notice_nemotron">Licensed by NVIDIA Corporation under the NVIDIA Open Model License</string>
+    <string name="captions_delete_other_model">Delete the unused %1$s speech model</string>
+    <string name="captions_engine_nemotron">Nemotron</string>
     <string name="captions_sim_unavailable">Недаступна для мабільных (SIM) выклікаў</string>
     <string name="captions_sim_info_body">Android не дазваляе такім праграмам, як гэтая, чуць гук мабільных (SIM) выклікаў. Гэта можа толькі праграмнае забеспячэнне, убудаванае ў тэлефон. Выклікі SIP праходзяць праз гэтую праграму, таму іх можна пераўтварыць у тэкст.</string>
     <string name="captions_sim_info_description">Чаму субцітры недаступныя для %1$s</string>

@@ -787,6 +787,11 @@
     <string name="captions_download_failed_space">Vapaata tallennustilaa ei ole tarpeeksi puhemallille.</string>
     <string name="captions_download_failed_file">Puhemallia ei voitu tallentaa. Yritä uudelleen.</string>
     <string name="captions_delete_model">Poista puhemalli</string>
+    <string name="captions_download_size_pack">One-time download of %1$d MB. English only.</string>
+    <string name="captions_download_mobile_data">This uses your internet connection and may use mobile data.</string>
+    <string name="captions_model_notice_nemotron">Licensed by NVIDIA Corporation under the NVIDIA Open Model License</string>
+    <string name="captions_delete_other_model">Delete the unused %1$s speech model</string>
+    <string name="captions_engine_nemotron">Nemotron</string>
     <string name="captions_sim_unavailable">Ei saatavilla mobiilipuheluissa (SIM)</string>
     <string name="captions_sim_info_body">Android ei anna tämänkaltaisten sovellusten kuulla mobiilipuheluiden (SIM) ääntä. Vain puhelimeen sisäänrakennettu ohjelmisto pystyy siihen. SIP-puhelut kulkevat tämän sovelluksen läpi, joten ne voidaan muuntaa tekstiksi.</string>
     <string name="captions_sim_info_description">Miksi tekstitykset eivät ole saatavilla: %1$s</string>

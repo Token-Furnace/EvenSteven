@@ -10,7 +10,7 @@ package org.evensteven.phone.service.moonshine
  * Model and code are MIT (Moonshine).
  *
  * The files are bundled as APK assets (lab builds, `-PmoonshineModelsDir`) or
- * downloaded once on the user's request ([MoonshineModelProvisioner]) from the
+ * downloaded once on the user's request (`CaptionModelProvisioner`) from the
  * publisher's dated, unchanging directory [BASE_URL]. Calls never use the
  * network for captions, and the library's own AssetDownloader is never used.
  */

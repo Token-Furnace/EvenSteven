@@ -9,7 +9,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.service.moonshine.MoonshineModelManifest
-import org.evensteven.phone.service.moonshine.MoonshineModelStager
+import org.evensteven.phone.service.captionmodel.CaptionModelStager
 import org.evensteven.phone.service.moonshine.MoonshineSpeedCheck
 import org.evensteven.phone.service.moonshine.MoonshineWriteUp
 import org.evensteven.phone.sip.PcmTapDirection
@@ -97,7 +97,7 @@ private fun loadMoonshine(context: Context, timeoutMs: Long, cancelled: () -> Bo
     if (!files.isStaged() && !files.isBundled()) return null
     val native = NativeMoonshineEngine(files.modelDir)
     native.startLoadAfter {
-        val failure = (stageMoonshineModel(files) as? MoonshineModelStager.Outcome.Failed)?.reason
+        val failure = (stageMoonshineModel(files) as? CaptionModelStager.Outcome.Failed)?.reason
         // A call that started during the copy loads the model itself: not twice at once.
         failure ?: if (cancelled()) "cancelled" else null
     }
@@ -121,7 +121,7 @@ private fun loadMoonshine(context: Context, timeoutMs: Long, cancelled: () -> Bo
 private val stagingLock = Any()
 
 /** One at a time: a call and a check or write-up must not write the same model files at once. */
-internal fun stageMoonshineModel(files: MoonshineModelFiles): MoonshineModelStager.Outcome =
+internal fun stageMoonshineModel(files: MoonshineModelFiles): CaptionModelStager.Outcome =
     synchronized(stagingLock) { files.stage() }
 
 private const val LOAD_POLL_MS = 20L

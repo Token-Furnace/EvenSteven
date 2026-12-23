@@ -1,13 +1,15 @@
-package org.evensteven.phone.service.moonshine
+package org.evensteven.phone.service.captionmodel
 
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
 
 /**
- * Stages the pinned Moonshine model files from a bundle (APK assets in the
- * app, a fake opener in tests) into a filesystem directory with SHA-256
- * verification and an atomic sentinel (#834, DESIGN-B 4).
+ * Stages the pinned files of one caption model pack (from a bundle - APK
+ * assets in the app, a fake opener in tests - or from the files a download
+ * already fetched and verified) into a filesystem directory with SHA-256
+ * verification and an atomic sentinel (#834, DESIGN-B 4). This is the one
+ * stager for every pack; the pack only supplies its expected hashes.
  *
  * Pure JVM - no Android imports - so the copy/verify/atomicity logic is unit
  * tested with a fake asset source. The ORT session takes a filesystem path
@@ -15,15 +17,15 @@ import java.security.MessageDigest
  * live in filesDir before the transcriber loads them.
  *
  * Nothing here downloads: a missing file is a typed failure, never a fetch.
- * The user-started download is [MoonshineModelDownloader].
+ * The user-started download is [CaptionModelDownloader].
  *
  * Crash safety: each file is copied to a temp name in the same directory,
  * hashed while copying, and only renamed into place when the hash matches.
  * The sentinel is written last, also via temp + rename, so a partial staging
  * is never trusted: the next run re-verifies and recopies what is missing.
  */
-class MoonshineModelStager(
-    private val expectedHashes: Map<String, String> = MoonshineModelManifest.SHA256,
+class CaptionModelStager(
+    private val expectedHashes: Map<String, String>,
 ) {
 
     sealed interface Outcome {

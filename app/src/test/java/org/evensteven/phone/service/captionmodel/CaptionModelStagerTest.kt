@@ -1,4 +1,4 @@
-package org.evensteven.phone.service.moonshine
+package org.evensteven.phone.service.captionmodel
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,7 +14,7 @@ import java.security.MessageDigest
  * atomic sentinel, re-stage on tamper, typed failure on hash mismatch or a
  * missing bundle. The Android asset opener is replaced by a map.
  */
-class MoonshineModelStagerTest {
+class CaptionModelStagerTest {
 
     @get:Rule
     val tmp = TemporaryFolder()
@@ -25,7 +25,7 @@ class MoonshineModelStagerTest {
         "streaming_config.json" to """{"arch":"medium-streaming"}""".toByteArray(),
     )
     private val hashes = bundled.mapValues { (_, bytes) -> sha256(bytes) }
-    private val stager = MoonshineModelStager(expectedHashes = hashes)
+    private val stager = CaptionModelStager(expectedHashes = hashes)
     private val target: File get() = File(tmp.root, "models/moonshine/medium-streaming-en")
 
     private fun opener(bytes: Map<String, ByteArray> = bundled): (String) -> java.io.InputStream? =
@@ -38,8 +38,8 @@ class MoonshineModelStagerTest {
     @Test
     fun stagesEveryFileAndWritesSentinel() {
         val outcome = stager.stage(opener(), target)
-        assertTrue(outcome is MoonshineModelStager.Outcome.Ready)
-        val ready = outcome as MoonshineModelStager.Outcome.Ready
+        assertTrue(outcome is CaptionModelStager.Outcome.Ready)
+        val ready = outcome as CaptionModelStager.Outcome.Ready
         assertEquals(bundled.keys, ready.copied.toSet())
         for ((name, bytes) in bundled) {
             assertEquals(name, bytes.toList(), File(target, name).readBytes().toList())
@@ -52,7 +52,7 @@ class MoonshineModelStagerTest {
     fun secondStageSkipsAfterSentinel() {
         stager.stage(opener(), target)
         val again = stager.stage(opener(), target)
-        val ready = again as MoonshineModelStager.Outcome.Ready
+        val ready = again as CaptionModelStager.Outcome.Ready
         assertTrue("nothing recopied", ready.copied.isEmpty())
         assertEquals(bundled.keys, ready.verified.toSet())
     }
@@ -61,10 +61,10 @@ class MoonshineModelStagerTest {
     fun hashMismatchFailsAndLeavesNoSentinel() {
         val bad = bundled + ("encoder.ort" to ByteArray(128) { 1 })
         val outcome = stager.stage(opener(bad), target)
-        assertTrue(outcome is MoonshineModelStager.Outcome.Failed)
+        assertTrue(outcome is CaptionModelStager.Outcome.Failed)
         assertEquals(
             "model file hash mismatch: encoder.ort",
-            (outcome as MoonshineModelStager.Outcome.Failed).reason,
+            (outcome as CaptionModelStager.Outcome.Failed).reason,
         )
         assertTrue("no sentinel on failure", !File(target, ".staged").exists())
         assertTrue("bad file never renamed into place", !File(target, "encoder.ort").exists())
@@ -76,7 +76,7 @@ class MoonshineModelStagerTest {
         val outcome = stager.stage(opener(partial), target)
         assertEquals(
             "model file not bundled: encoder.ort",
-            (outcome as MoonshineModelStager.Outcome.Failed).reason,
+            (outcome as CaptionModelStager.Outcome.Failed).reason,
         )
     }
 
@@ -85,7 +85,7 @@ class MoonshineModelStagerTest {
         stager.stage(opener(), target)
         File(target, "adapter.ort").writeBytes(ByteArray(10))
         val again = stager.stage(opener(), target)
-        val ready = again as MoonshineModelStager.Outcome.Ready
+        val ready = again as CaptionModelStager.Outcome.Ready
         assertEquals(listOf("adapter.ort"), ready.copied)
     }
 

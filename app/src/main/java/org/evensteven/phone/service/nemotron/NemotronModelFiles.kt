@@ -3,10 +3,14 @@ package org.evensteven.phone.service.nemotron
 import java.io.File
 
 /**
- * The model files of the lab engine (#834). They are never in the APK or the
- * repository: `adb` puts them into the app's private files folder. The sizes
- * catch an interrupted copy, which would crash the native loader; the SHA-256
- * values are for the person who copies them.
+ * The model files of the Nemotron engine (#834) and the single source of
+ * their directory and file names, sizes and SHA-256 values:
+ * [NemotronModelManifest] derives its pinned sets from [FILES], and the
+ * shared downloader (`CaptionModelDownloader`) verifies every downloaded
+ * file against them. Lab builds may also hand-copy the files into the app's
+ * private files folder with `adb`; the sizes then catch an interrupted copy,
+ * which would crash the native loader. They are never in the APK or the
+ * repository.
  */
 class NemotronModelFiles(filesDir: File) {
     val dir: File = File(filesDir, "models/$DIR_NAME")

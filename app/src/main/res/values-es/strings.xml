@@ -790,6 +790,11 @@
     <string name="captions_download_failed_space">No hay suficiente almacenamiento libre para el modelo de voz.</string>
     <string name="captions_download_failed_file">No se pudo guardar el modelo de voz. Inténtalo de nuevo.</string>
     <string name="captions_delete_model">Eliminar el modelo de voz</string>
+    <string name="captions_download_size_pack">One-time download of %1$d MB. English only.</string>
+    <string name="captions_download_mobile_data">This uses your internet connection and may use mobile data.</string>
+    <string name="captions_model_notice_nemotron">Licensed by NVIDIA Corporation under the NVIDIA Open Model License</string>
+    <string name="captions_delete_other_model">Delete the unused %1$s speech model</string>
+    <string name="captions_engine_nemotron">Nemotron</string>
     <string name="captions_sim_unavailable">No disponible para llamadas móviles (SIM)</string>
     <string name="captions_sim_info_body">Android no permite que aplicaciones como esta oigan el audio de las llamadas móviles (SIM). Solo puede hacerlo el software integrado en el teléfono. Las llamadas SIP pasan por esta aplicación, por eso se pueden convertir en texto.</string>
     <string name="captions_sim_info_description">Por qué no hay subtítulos disponibles para %1$s</string>

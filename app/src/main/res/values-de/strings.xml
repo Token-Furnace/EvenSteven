@@ -787,6 +787,11 @@
     <string name="captions_download_failed_space">Nicht genug freier Speicher für das Sprachmodell.</string>
     <string name="captions_download_failed_file">Das Sprachmodell konnte nicht gespeichert werden. Versuche es noch einmal.</string>
     <string name="captions_delete_model">Sprachmodell löschen</string>
+    <string name="captions_download_size_pack">One-time download of %1$d MB. English only.</string>
+    <string name="captions_download_mobile_data">This uses your internet connection and may use mobile data.</string>
+    <string name="captions_model_notice_nemotron">Licensed by NVIDIA Corporation under the NVIDIA Open Model License</string>
+    <string name="captions_delete_other_model">Delete the unused %1$s speech model</string>
+    <string name="captions_engine_nemotron">Nemotron</string>
     <string name="captions_sim_unavailable">Für Mobilfunkanrufe (SIM) nicht verfügbar</string>
     <string name="captions_sim_info_body">Android lässt Apps wie diese den Ton von Mobilfunkanrufen (SIM) nicht hören. Das kann nur Software, die ins Telefon eingebaut ist. SIP-Anrufe laufen durch diese App, deshalb können sie in Text umgewandelt werden.</string>
     <string name="captions_sim_info_description">Warum Untertitel für %1$s nicht verfügbar sind</string>

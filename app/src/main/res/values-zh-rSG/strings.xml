@@ -777,6 +777,11 @@
     <string name="captions_download_failed_space">可用存储空间不足，无法容纳语音模型。</string>
     <string name="captions_download_failed_file">无法保存语音模型。请重试。</string>
     <string name="captions_delete_model">删除语音模型</string>
+    <string name="captions_download_size_pack">One-time download of %1$d MB. English only.</string>
+    <string name="captions_download_mobile_data">This uses your internet connection and may use mobile data.</string>
+    <string name="captions_model_notice_nemotron">Licensed by NVIDIA Corporation under the NVIDIA Open Model License</string>
+    <string name="captions_delete_other_model">Delete the unused %1$s speech model</string>
+    <string name="captions_engine_nemotron">Nemotron</string>
     <string name="captions_sim_unavailable">不适用于移动网络（SIM）通话</string>
     <string name="captions_sim_info_body">Android 不允许此类应用获取移动网络（SIM）通话的声音。只有手机内置的软件可以。SIP 通话经由本应用传输，因此可以转为文字。</string>
     <string name="captions_sim_info_description">为什么 %1$s 无法使用字幕</string>

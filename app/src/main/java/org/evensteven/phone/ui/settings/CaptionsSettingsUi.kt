@@ -35,21 +35,38 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.SlowPhoneCaptions
-import org.evensteven.phone.service.moonshine.MoonshineModelDownloader.Reason
+import org.evensteven.phone.service.CaptionModelPack
+import org.evensteven.phone.service.captionmodel.CaptionModelDownloader.Reason
+import org.evensteven.phone.service.captionmodel.CaptionModelPacks
+import org.evensteven.phone.service.captionmodel.CaptionModelProvisioner.State
 import org.evensteven.phone.service.moonshine.MoonshineModelManifest
-import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner.State
 
 internal val CAPTIONS_MODEL_MB: Int =
     (MoonshineModelManifest.SIZES.values.sum() / 1_000_000L).toInt()
 
+/** Size in whole MB of the pack settings may offer; NONE falls back to the Moonshine size. */
+internal fun captionsPackMb(pack: CaptionModelPack): Int =
+    CaptionModelPacks.spec(pack)?.totalMb ?: CAPTIONS_MODEL_MB
+
+/** User-facing pack name; proper nouns stay identical in every locale. */
+@Composable
+internal fun captionPackName(pack: CaptionModelPack): String = when (pack) {
+    CaptionModelPack.NEMOTRON -> stringResource(R.string.captions_engine_nemotron)
+    CaptionModelPack.MOONSHINE -> stringResource(R.string.captions_engine_moonshine)
+    CaptionModelPack.NONE -> ""
+}
+
 /**
  * Asked every time captions are switched on (#834): both people are written
- * down, and only the user can tell the other person. [downloadNeeded] adds the
- * model download, so its size is known before any byte is fetched.
+ * down, and only the user can tell the other person. [downloadNeeded] adds
+ * the download of the one pack [pack] settings may offer, so its size (and,
+ * for Nemotron, its licence notice) is known before any byte is fetched.
+ * [pack] defaults to Moonshine so existing callers keep the Moonshine wording.
  */
 @Composable
 internal fun CaptionsConsentDialog(
     downloadNeeded: Boolean,
+    pack: CaptionModelPack = CaptionModelPack.MOONSHINE,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -62,9 +79,23 @@ internal fun CaptionsConsentDialog(
                 Text(stringResource(R.string.captions_consent_body))
                 if (downloadNeeded) {
                     Text(
-                        stringResource(R.string.captions_download_size, CAPTIONS_MODEL_MB),
+                        if (pack == CaptionModelPack.MOONSHINE) {
+                            stringResource(R.string.captions_download_size, CAPTIONS_MODEL_MB)
+                        } else {
+                            stringResource(R.string.captions_download_size_pack, captionsPackMb(pack))
+                        },
                         modifier = Modifier.padding(top = 12.dp),
                     )
+                    Text(
+                        stringResource(R.string.captions_download_mobile_data),
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    if (pack == CaptionModelPack.NEMOTRON) {
+                        Text(
+                            stringResource(R.string.captions_model_notice_nemotron),
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
                 }
             }
         },
@@ -93,7 +124,7 @@ internal fun CaptionsDownloadStatus(state: State, onCancel: () -> Unit, onRetry:
                 stringResource(
                     R.string.captions_download_progress,
                     (fraction * 100).toInt(),
-                    CAPTIONS_MODEL_MB,
+                    (state.totalBytes.coerceAtLeast(1L) / 1_000_000L).toInt(),
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("settings_captions_download_progress"),
@@ -125,7 +156,7 @@ internal fun CaptionsDownloadStatus(state: State, onCancel: () -> Unit, onRetry:
                 modifier = Modifier.testTag("settings_captions_download_retry"),
             ) { Text(stringResource(R.string.captions_engine_download_model)) }
         }
-        State.Idle, State.Ready -> Unit
+        State.Idle, is State.Ready -> Unit
     }
 }
 
@@ -135,6 +166,15 @@ internal fun DeleteCaptionsModelButton(onDelete: () -> Unit) {
         onClick = onDelete,
         modifier = Modifier.testTag("settings_captions_delete_model"),
     ) { Text(stringResource(R.string.captions_delete_model)) }
+}
+
+/** Frees the pack settings did not choose; it is offered for deletion only, never for download. */
+@Composable
+internal fun DeleteOtherCaptionsModelButton(otherPackName: String, onDelete: () -> Unit) {
+    TextButton(
+        onClick = onDelete,
+        modifier = Modifier.testTag("settings_captions_delete_other_model"),
+    ) { Text(stringResource(R.string.captions_delete_other_model, otherPackName)) }
 }
 
 /**
