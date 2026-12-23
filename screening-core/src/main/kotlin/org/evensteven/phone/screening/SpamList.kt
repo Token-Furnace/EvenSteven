@@ -9,6 +9,24 @@ sealed interface SpamListParse {
 }
 
 /**
+ * Outcome of strict validation (#958): the accepted snapshot plus the three
+ * counts the install-choice UI must show verbatim. Wholesale failures reuse
+ * [SpamListParse.Failed] problems (web page, incomplete, too many, and
+ * mostly-unreadable — the last keeps the safeguard that a garbage file is
+ * refused outright instead of offering its valid-looking tail).
+ */
+sealed interface SpamListValidation {
+    data class Accepted(
+        val valid: SpamList,
+        val validCount: Int,
+        val rejectedCount: Int,
+        val duplicateCount: Int,
+    ) : SpamListValidation
+
+    data class Failed(val problem: SpamListProblem) : SpamListValidation
+}
+
+/**
  * Phone numbers and number ranges of one list, as full international digits
  * without the `+` (ITU-T E.164: at most 15 digits, so each fits in a Long).
  */
@@ -74,6 +92,78 @@ object SpamListParser {
             bad > rows * MAX_BAD_SHARE -> SpamListParse.Failed(SpamListProblem.MOSTLY_UNREADABLE)
             else -> SpamListParse.Ok(SpamList.of(entries))
         }
+    }
+
+    /**
+     * Strict parse for install/refresh validation (#958): every row must be
+     * valid FOR ITS RESOLVED COUNTRY (see CallerCountry.isValidForCountry)
+     * and, when [declaredScopeIso] is non-empty, inside that scope. With an
+     * empty scope (a typed custom address) only verifiable international
+     * rows pass — bare national rows are rejected, never guessed from the
+     * device. Garbage is rejected, never coerced into digits; ambiguous
+     * rows (unassigned area code, unknown prefix) are dropped. Duplicates
+     * of accepted entries collapse and are counted separately.
+     */
+    fun parseValidated(
+        text: String,
+        declaredScopeIso: Set<String>,
+        homeCountryCode: String?,
+    ): SpamListValidation {
+        val body = text.removePrefix("\uFEFF").trim()
+        if (body.startsWith("<")) return SpamListValidation.Failed(SpamListProblem.WEB_PAGE)
+        val json = body.startsWith("[") || body.startsWith("{")
+        if (json && body.last() != (if (body[0] == '[') ']' else '}')) {
+            return SpamListValidation.Failed(SpamListProblem.INCOMPLETE)
+        }
+        val entries = HashSet<String>()
+        var rejected = 0
+        var duplicates = 0
+        var rows = 0
+        for (raw in if (json) jsonValues(body) else lineValues(body)) {
+            rows++
+            val entry = validatedEntry(raw, declaredScopeIso, homeCountryCode)
+            when {
+                entry == null -> rejected++
+                !entries.add(entry) -> duplicates++
+            }
+            if (entries.size > MAX_ENTRIES) return SpamListValidation.Failed(SpamListProblem.TOO_MANY)
+        }
+        return when {
+            // Zero valid rows: refuse outright (explanation via the error).
+            // With at least one valid row the caller gets the counts and the
+            // user's explicit install-valid-only choice decides — the legacy
+            // mostly-unreadable share guard lives only in [parse].
+            entries.isEmpty() -> SpamListValidation.Failed(
+                if (rejected > rows * MAX_BAD_SHARE) SpamListProblem.MOSTLY_UNREADABLE
+                else SpamListProblem.NO_NUMBERS
+            )
+            else -> SpamListValidation.Accepted(SpamList.of(entries), entries.size, rejected, duplicates)
+        }
+    }
+
+    private fun validatedEntry(raw: String, declaredScopeIso: Set<String>, homeCountryCode: String?): String? {
+        val value = raw.trim()
+        if (!PHONE_CHARACTERS.matches(value)) return null
+        if (value.endsWith("*")) {
+            val digits = value.filter { it in '0'..'9' }
+            val shortest = if (digits.startsWith("1")) 7 else SpamList.MIN_RANGE_DIGITS
+            if (!value.startsWith("+") || digits.length !in shortest..15) return null
+            val iso = CallerCountry.countryForPrefix(digits) ?: return null
+            if (declaredScopeIso.isNotEmpty() && iso !in declaredScopeIso) return null
+            // Provably valid range (#958 review): prefix alone never enough.
+            if (!CallerCountry.isValidRangePrefix(digits, iso)) return null
+            return "$digits*"
+        }
+        val digits = validatedDigits(value, declaredScopeIso, homeCountryCode) ?: return null
+        val iso = CallerCountry.countryForInternationalDigits(digits) ?: return null
+        if (declaredScopeIso.isNotEmpty() && iso !in declaredScopeIso) return null
+        return digits.takeIf { CallerCountry.isValidForCountry(it, iso) }
+    }
+
+    private fun validatedDigits(value: String, declaredScopeIso: Set<String>, homeCountryCode: String?): String? {
+        val explicit = value.startsWith("+") || value.filter { it in '0'..'9' }.startsWith("00")
+        if (!explicit && declaredScopeIso.isEmpty()) return null
+        return internationalDigits(value, homeCountryCode)
     }
 
     private fun jsonValues(body: String): Sequence<String> {

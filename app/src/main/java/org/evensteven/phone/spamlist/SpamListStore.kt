@@ -15,6 +15,7 @@ import org.evensteven.phone.screening.SpamList
 import org.evensteven.phone.screening.SpamListParse
 import org.evensteven.phone.screening.SpamListParser
 import org.evensteven.phone.screening.SpamListProblem
+import org.evensteven.phone.screening.SpamListValidation
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,7 +32,41 @@ internal data class SubscribedSpamList(
     val etag: String? = null,
     val lastModified: String? = null,
     val error: SpamListError? = null,
+    /** Declared coverage scope (ISO), persisted; empty = verifiable-international only. */
+    val scopeCountries: Set<String> = emptySet(),
+    /** Pending validated refresh awaiting the user's choice (#958), null when none. */
+    val pendingValid: Int? = null,
+    val pendingRejected: Int? = null,
+    val pendingDuplicates: Int? = null,
+    val pendingEtag: String? = null,
+    val pendingLastModified: String? = null,
+    /** SHA-256 hex of the pending snapshot file, for stale-dialog identity. */
+    val pendingHash: String? = null,
 )
+
+/** A validated but not yet installed snapshot for a new list (#958). */
+internal data class PendingAdd(
+    val offer: SpamListOffer,
+    val snapshot: SpamList,
+    val validCount: Int,
+    val rejectedCount: Int,
+    val duplicateCount: Int,
+    val etag: String?,
+    val lastModified: String?,
+)
+
+internal fun sha256Hex(text: String): String =
+    java.security.MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+/** Outcome of [SpamListStore.beginAdd]: exactly one install path, never partial. */
+internal sealed interface AddOutcome {
+    data class Installed(val list: SubscribedSpamList) : AddOutcome
+    data class NeedsChoice(val pending: PendingAdd) : AddOutcome
+    data class Refused(val error: SpamListError) : AddOutcome
+    data class RefusedByRule(val refusal: SpamListRefusal) : AddOutcome
+}
 
 /** Why an accepted list cannot be added. */
 internal enum class SpamListRefusal { DUPLICATE, FULL }
@@ -54,6 +89,16 @@ internal class SpamListStore(
 ) {
     private val _lists = MutableStateFlow<List<SubscribedSpamList>>(emptyList())
     val lists: StateFlow<List<SubscribedSpamList>> = _lists.asStateFlow()
+
+    private val _pendingAdd = MutableStateFlow<PendingAdd?>(null)
+    val pendingAdd: StateFlow<PendingAdd?> = _pendingAdd.asStateFlow()
+
+    private val _addError = MutableStateFlow<SpamListError?>(null)
+    val addError: StateFlow<SpamListError?> = _addError.asStateFlow()
+
+    /** True while [beginAdd] downloads, so the screen can say so. */
+    private val _adding = MutableStateFlow(false)
+    val adding: StateFlow<Boolean> = _adding.asStateFlow()
 
     @Volatile
     private var numbers: Map<String, SpamList> = emptyMap()
@@ -86,8 +131,120 @@ internal class SpamListStore(
         // Saving before the saved lists were read would overwrite them.
         if (loaded.count > 0) load()
         if (refusal(_lists.value, offer) != null) return null
-        return SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = nowMs())
+        return SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = nowMs(), scopeCountries = offer.scopeCountries)
             .also { save(_lists.value + it) }
+    }
+
+    /**
+     * One-step validated install (#958): fetch once, validate strictly, then
+     * either install the exact snapshot (clean), hold it as pending choice
+     * (invalid rows present — nothing persisted, no acceptance stamped), or
+     * refuse. Duplicates alone never reach the choice state. The download runs
+     * outside the lock, so a slow server never holds up the other lists.
+     */
+    fun beginAdd(offer: SpamListOffer): AddOutcome {
+        _addError.value = null
+        _pendingAdd.value = null
+        // Saving before the saved lists were read would overwrite them.
+        if (loaded.count > 0) load()
+        refusal(_lists.value, offer)?.let { return AddOutcome.RefusedByRule(it) }
+        _adding.value = true
+        return try {
+            fetchAndAdd(offer)
+        } finally {
+            _adding.value = false
+        }
+    }
+
+    private fun fetchAndAdd(offer: SpamListOffer): AddOutcome {
+        val temp = SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = 0)
+        val response = try {
+            fetch(temp)
+        } catch (e: TooLargeException) {
+            return refuseAdd(SpamListError.TOO_LARGE)
+        } catch (e: IOException) {
+            return refuseAdd(SpamListError.NETWORK)
+        } catch (e: IllegalArgumentException) {
+            return refuseAdd(SpamListError.NETWORK)
+        }
+        val body = response.body
+        if (response.code != HttpURLConnection.HTTP_OK || body == null) {
+            return refuseAdd(SpamListError.SERVER)
+        }
+        return when (val result = SpamListParser.parseValidated(
+            body.toString(Charsets.UTF_8), offer.scopeCountries, offer.countryCode)) {
+            is SpamListValidation.Failed -> refuseAdd(errorFor(result.problem))
+            is SpamListValidation.Accepted ->
+                if (result.rejectedCount == 0) {
+                    install(offer, result.valid, response.etag, response.lastModified)
+                } else {
+                    val pending = PendingAdd(
+                        offer, result.valid, result.validCount, result.rejectedCount, result.duplicateCount,
+                        response.etag, response.lastModified,
+                    )
+                    _pendingAdd.value = pending
+                    AddOutcome.NeedsChoice(pending)
+                }
+        }
+    }
+
+    private fun refuseAdd(error: SpamListError): AddOutcome {
+        _addError.value = error
+        return AddOutcome.Refused(error)
+    }
+
+    /**
+     * Installs the held validated snapshot exactly as fetched — no second
+     * fetch. [expected] must be the very instance the dialog displayed: if a
+     * newer download replaced the pending snapshot, the stale confirm is a
+     * no-op instead of installing numbers the user never saw (#958 review).
+     */
+    @Synchronized
+    fun confirmAddValid(expected: PendingAdd): SubscribedSpamList? {
+        val pending = _pendingAdd.value ?: return null
+        if (pending !== expected) return null
+        _pendingAdd.value = null
+        val outcome = install(pending.offer, pending.snapshot, pending.etag, pending.lastModified)
+        return (outcome as? AddOutcome.Installed)?.list
+    }
+
+    /** Discards a held snapshot: no subscription, no acceptance, no partial copy. */
+    fun dismissPendingAdd() {
+        _pendingAdd.value = null
+    }
+
+    /** Checks the rules again: another list may have been added during the download. */
+    @Synchronized
+    private fun install(offer: SpamListOffer, parsed: SpamList, etag: String?, lastModified: String?): AddOutcome {
+        refusal(_lists.value, offer)?.let { return AddOutcome.RefusedByRule(it) }
+        return try {
+            AddOutcome.Installed(installSnapshot(offer, parsed, etag, lastModified))
+        } catch (e: IOException) {
+            refuseAdd(SpamListError.INCOMPLETE)
+        }
+    }
+
+    private fun installSnapshot(
+        offer: SpamListOffer,
+        parsed: SpamList,
+        etag: String?,
+        lastModified: String?,
+    ): SubscribedSpamList {
+        val list = SubscribedSpamList(
+            id = UUID.randomUUID().toString(),
+            offer = offer,
+            termsAcceptedMs = nowMs(),
+            count = parsed.size,
+            updatedMs = nowMs(),
+            etag = etag,
+            lastModified = lastModified,
+            scopeCountries = offer.scopeCountries,
+        )
+        // Copy first, then index: an IO failure leaves no phantom subscription.
+        replace(copyOf(list.id), parsed.toText())
+        numbers = numbers + (list.id to parsed)
+        save(_lists.value + list)
+        return list
     }
 
     @Synchronized
@@ -95,6 +252,7 @@ internal class SpamListStore(
         save(_lists.value.filterNot { it.id == id })
         numbers = numbers - id
         copyOf(id).delete()
+        clearPendingFile(id)
     }
 
     fun setBlock(id: String, block: Boolean) = update(id) { it.copy(block = block) }
@@ -118,12 +276,21 @@ internal class SpamListStore(
         }
         val body = response.body
         if (response.code != HttpURLConnection.HTTP_OK || body == null) return fail(id, SpamListError.SERVER)
-        val parsed = when (val result = SpamListParser.parse(body.toString(Charsets.UTF_8), list.offer.countryCode)) {
-            is SpamListParse.Ok -> result.list
-            is SpamListParse.Failed -> return fail(id, errorFor(result))
+        when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
+            is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
+            is SpamListValidation.Accepted -> {
+                if (result.rejectedCount > 0) {
+                    // #958: keep the last good copy untouched; hold the validated
+                    // snapshot as explicit-choice pending state (no background
+                    // dialog, no silent activation of a changed list).
+                    holdPending(id, result, response)
+                    return
+                }
+                if (!acceptSmaller && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
+                clearPendingFile(id)
+                store(id, result.valid, response)
+            }
         }
-        if (!acceptSmaller && parsed.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
-        store(id, parsed, response)
     }
 
     fun refreshAll() = _lists.value.forEach { refresh(it.id) }
@@ -137,8 +304,83 @@ internal class SpamListStore(
             ?.let { SpamListHit(it.offer.name, it.block) }
     }
 
-    private fun errorFor(failed: SpamListParse.Failed) =
-        when (failed.problem) {
+    /** Scope of a list saved before scopes were recorded: what the catalog declares for that address. */
+    private fun catalogScope(url: String): Set<String> =
+        SpamListCatalog.offers.firstOrNull { it.url == url }?.scopeCountries.orEmpty()
+
+    @Synchronized
+    private fun holdPending(id: String, result: SpamListValidation.Accepted, response: SpamListResponse) {
+        // Removed while the download ran.
+        if (_lists.value.none { it.id == id }) return
+        try {
+            replace(pendingOf(id), result.valid.toText())
+        } catch (e: IOException) {
+            return fail(id, SpamListError.INCOMPLETE)
+        }
+        update(id) {
+            it.copy(
+                error = null,
+                pendingValid = result.validCount,
+                pendingRejected = result.rejectedCount,
+                pendingDuplicates = result.duplicateCount,
+                pendingEtag = response.etag,
+                pendingLastModified = response.lastModified,
+                pendingHash = sha256Hex(result.valid.toText()),
+            )
+        }
+    }
+
+    /** Installs the held validated refresh snapshot exactly; no second fetch. */
+    @Synchronized
+    fun confirmRefreshValid(id: String, expectedHash: String? = null, forceAcceptSmaller: Boolean = false): Boolean {
+        val list = _lists.value.firstOrNull { it.id == id } ?: return false
+        if (list.pendingValid == null) return false
+        val text = runCatching { pendingOf(id).readText() }.getOrNull() ?: return false
+        // Identity + shrink protection (#958 review): the dialog must confirm
+        // the exact snapshot it displayed; a material shrink needs the
+        // dialog's explicit force (counts were shown), never background paths.
+        if (expectedHash != null && sha256Hex(text) != expectedHash) return false
+        if (!forceAcceptSmaller && list.pendingValid * 2 < list.count) return false
+        val parsed = (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.list ?: return false
+        if (parsed.size != list.pendingValid) return false
+        try {
+            replace(copyOf(id), parsed.toText())
+        } catch (e: IOException) {
+            return false
+        }
+        numbers = numbers + (id to parsed)
+        clearPendingFile(id)
+        update(id) {
+            it.copy(
+                count = parsed.size, updatedMs = nowMs(), error = null,
+                etag = list.pendingEtag, lastModified = list.pendingLastModified,
+                pendingValid = null, pendingRejected = null, pendingDuplicates = null,
+                pendingEtag = null, pendingLastModified = null, pendingHash = null,
+            )
+        }
+        return true
+    }
+
+    /** Discards a held refresh snapshot; the current copy stays untouched. */
+    @Synchronized
+    fun dismissRefreshPending(id: String) {
+        clearPendingFile(id)
+        update(id) {
+            it.copy(
+                pendingValid = null, pendingRejected = null, pendingDuplicates = null,
+                pendingEtag = null, pendingLastModified = null, pendingHash = null,
+            )
+        }
+    }
+
+    private fun clearPendingFile(id: String) {
+        runCatching { pendingOf(id).delete() }
+    }
+
+    private fun errorFor(failed: SpamListParse.Failed) = errorFor(failed.problem)
+
+    private fun errorFor(problem: SpamListProblem) =
+        when (problem) {
             SpamListProblem.INCOMPLETE -> SpamListError.INCOMPLETE
             SpamListProblem.TOO_MANY -> SpamListError.TOO_LARGE
             else -> SpamListError.NOT_A_LIST
@@ -158,6 +400,8 @@ internal class SpamListStore(
             it.copy(
                 count = parsed.size, updatedMs = nowMs(), error = null,
                 etag = response.etag, lastModified = response.lastModified,
+                pendingValid = null, pendingRejected = null, pendingDuplicates = null,
+                pendingEtag = null, pendingLastModified = null, pendingHash = null,
             )
         }
     }
@@ -183,6 +427,7 @@ internal class SpamListStore(
 
     private fun index() = File(dir, "lists.json")
     private fun copyOf(id: String) = File(dir, "$id.txt")
+    private fun pendingOf(id: String) = File(dir, "$id.pending.txt")
 
     private fun toJson(l: SubscribedSpamList) = JSONObject()
         .put("id", l.id).put("name", l.offer.name).put("url", l.offer.url)
@@ -190,6 +435,11 @@ internal class SpamListStore(
         .putOpt("license", l.offer.license).putOpt("countryCode", l.offer.countryCode)
         .put("block", l.block).put("count", l.count).put("updatedMs", l.updatedMs)
         .putOpt("etag", l.etag).putOpt("lastModified", l.lastModified).putOpt("error", l.error?.name)
+        .put("scopeCountries", l.scopeCountries.joinToString(","))
+        .putOpt("pendingValid", l.pendingValid).putOpt("pendingRejected", l.pendingRejected)
+        .putOpt("pendingDuplicates", l.pendingDuplicates)
+        .putOpt("pendingEtag", l.pendingEtag).putOpt("pendingLastModified", l.pendingLastModified)
+        .putOpt("pendingHash", l.pendingHash)
 
     private fun fromJson(o: JSONObject): SubscribedSpamList {
         fun text(key: String) = if (o.has(key)) o.getString(key) else null
@@ -203,6 +453,14 @@ internal class SpamListStore(
             block = o.getBoolean("block"), count = o.getInt("count"), updatedMs = o.getLong("updatedMs"),
             etag = text("etag"), lastModified = text("lastModified"),
             error = SpamListError.entries.firstOrNull { it.name == text("error") },
+            scopeCountries = text("scopeCountries")?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+                ?: catalogScope(o.getString("url")),
+            pendingValid = if (o.has("pendingValid")) o.getInt("pendingValid") else null,
+            pendingRejected = if (o.has("pendingRejected")) o.getInt("pendingRejected") else null,
+            pendingDuplicates = if (o.has("pendingDuplicates")) o.getInt("pendingDuplicates") else null,
+            pendingEtag = text("pendingEtag"),
+            pendingLastModified = text("pendingLastModified"),
+            pendingHash = text("pendingHash"),
         )
     }
 

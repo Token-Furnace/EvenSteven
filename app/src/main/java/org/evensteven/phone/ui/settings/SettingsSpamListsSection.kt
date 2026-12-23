@@ -1,10 +1,14 @@
 package org.evensteven.phone.ui.settings
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -16,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,10 +29,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import kotlin.concurrent.thread
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.screening.CallerCountry
+import org.evensteven.phone.screening.CountryGroup
+import org.evensteven.phone.spamlist.AddOutcome
+import org.evensteven.phone.spamlist.OfferPlacement
+import org.evensteven.phone.spamlist.PendingAdd
 import org.evensteven.phone.spamlist.SpamListCatalog
 import org.evensteven.phone.spamlist.SpamListError
 import org.evensteven.phone.spamlist.SpamListOffer
@@ -35,6 +48,7 @@ import org.evensteven.phone.spamlist.SpamListRefreshJob
 import org.evensteven.phone.spamlist.SpamListRefusal
 import org.evensteven.phone.spamlist.SpamListStore
 import org.evensteven.phone.spamlist.SubscribedSpamList
+import org.evensteven.phone.spamlist.groupOffers
 import org.evensteven.phone.telecom.homeCountry
 
 /** [SpamListsSection] on the app's own store. */
@@ -43,6 +57,9 @@ internal fun SpamListsSettings(canAdd: Boolean) {
     val context = LocalContext.current.applicationContext
     val store = EvenStevenApp.instance.spamLists
     val lists by store.lists.collectAsState()
+    val pendingAdd by store.pendingAdd.collectAsState()
+    val addError by store.addError.collectAsState()
+    val adding by store.adding.collectAsState()
     val homeCode = remember(context) { CallerCountry.callingCode(homeCountry(context)) }
     // A plain thread, so leaving Settings does not stop a download.
     fun background(work: () -> Unit) { thread(name = "spam-list-settings") { work() } }
@@ -55,14 +72,24 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         lists = lists,
         canAdd = canAdd,
         homeCountryCode = homeCode,
+        pendingAdd = pendingAdd,
+        addError = addError,
+        adding = adding,
         onAccept = { offer ->
             background {
-                store.add(offer)?.let {
-                    schedule()
-                    store.refresh(it.id)
+                when (store.beginAdd(offer)) {
+                    is AddOutcome.Installed -> schedule()
+                    is AddOutcome.NeedsChoice -> Unit // pendingAdd flow shows the choice
+                    is AddOutcome.Refused, is AddOutcome.RefusedByRule -> Unit // addError / refusal shown
                 }
             }
         },
+        onConfirmAdd = { pending ->
+            background {
+                if (store.confirmAddValid(pending) != null) schedule()
+            }
+        },
+        onDismissAdd = { store.dismissPendingAdd() },
         onSetBlock = { id, block -> background { store.setBlock(id, block) } },
         onUpdateNow = { id -> background { store.refresh(id, acceptSmaller = true) } },
         onRemove = { id ->
@@ -71,12 +98,47 @@ internal fun SpamListsSettings(canAdd: Boolean) {
                 schedule()
             }
         },
+        onConfirmRefresh = { id, hash ->
+            background { store.confirmRefreshValid(id, expectedHash = hash, forceAcceptSmaller = true) }
+        },
+        onDismissRefresh = { id -> background { store.dismissRefreshPending(id) } },
     )
 }
 
+/** Drill-down level for suggested lists (#958): one level visible at a time. */
+private sealed interface Drill {
+    data object Root : Drill
+    data class Continent(val group: CountryGroup) : Drill
+    data class Country(val group: CountryGroup, val iso: String) : Drill
+}
+
+private fun encodeDrill(drill: Drill): String = when (drill) {
+    Drill.Root -> "root"
+    is Drill.Continent -> "continent:${drill.group.name}"
+    is Drill.Country -> "country:${drill.group.name}:${drill.iso}"
+}
+
+private fun decodeDrill(key: String): Drill {
+    val parts = key.split(":")
+    return when (parts.firstOrNull()) {
+        "continent" -> parts.getOrNull(1)
+            ?.let { runCatching { CountryGroup.valueOf(it) }.getOrNull() }
+            ?.let { Drill.Continent(it) } ?: Drill.Root
+        "country" -> {
+            val group = parts.getOrNull(1)?.let { runCatching { CountryGroup.valueOf(it) }.getOrNull() }
+            val iso = parts.getOrNull(2)
+            if (group != null && !iso.isNullOrEmpty()) Drill.Country(group, iso) else Drill.Root
+        }
+        else -> Drill.Root
+    }
+}
+
 /**
- * Spam-number lists the user picked (#958). Choosing one opens the terms step;
- * [onAccept] is the only way to a download and runs after "I accept".
+ * Spam-number lists the user picked (#958). Installed lists stay directly
+ * manageable at the top; suggestions open by drill-down (continent ->
+ * country -> providers) so Settings never becomes a long catalogue.
+ * Choosing a provider opens the terms step; [onAccept] (validated in the
+ * store) is the only way to a download and runs after the attestation.
  */
 @Composable
 internal fun SpamListsSection(
@@ -86,28 +148,92 @@ internal fun SpamListsSection(
     onSetBlock: (id: String, block: Boolean) -> Unit,
     onUpdateNow: (id: String) -> Unit,
     onRemove: (id: String) -> Unit,
+    pendingAdd: PendingAdd? = null,
+    addError: SpamListError? = null,
+    adding: Boolean = false,
+    onConfirmAdd: (PendingAdd) -> Unit = {},
+    onDismissAdd: () -> Unit = {},
+    onConfirmRefresh: (id: String, expectedHash: String?) -> Unit = { _, _ -> },
+    onDismissRefresh: (id: String) -> Unit = {},
     canAdd: Boolean = true,
 ) {
     var address by remember { mutableStateOf("") }
     var asking by remember { mutableStateOf<SpamListOffer?>(null) }
+    var reviewId by remember { mutableStateOf<String?>(null) }
+    var drillKey by rememberSaveable { mutableStateOf("root") }
+    val drill: Drill = decodeDrill(drillKey)
+    fun setDrill(next: Drill) {
+        drillKey = encodeDrill(next)
+    }
+
+    val visibleOffers = remember(lists) {
+        SpamListCatalog.offers.filter { offer -> lists.none { it.offer.url == offer.url } }
+    }
+    val grouped = remember(visibleOffers) { groupOffers(visibleOffers) }
+    // A drilled-to country whose last offer just got installed falls back a level.
+    val current = drill
+    val resolved: Drill = when (current) {
+        Drill.Root -> Drill.Root
+        is Drill.Continent ->
+            if (grouped.any { it.group == current.group }) current else Drill.Root
+        is Drill.Country ->
+            if (grouped.any { c -> c.group == current.group && c.countries.any { it.iso == current.iso } }) current
+            else if (grouped.any { it.group == current.group }) Drill.Continent(current.group)
+            else Drill.Root
+    }
+    BackHandler(enabled = resolved != Drill.Root) {
+        setDrill(
+            when (resolved) {
+                is Drill.Country -> Drill.Continent(resolved.group)
+                else -> Drill.Root
+            }
+        )
+    }
 
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         SettingsSectionHeader(title = stringResource(R.string.spam_lists_title))
         Note(stringResource(R.string.spam_lists_intro))
         lists.forEach { list ->
-            SubscribedList(list, onSetBlock, onUpdateNow, onRemove)
+            SubscribedList(list, onSetBlock, onUpdateNow, onRemove, onReviewUpdate = { reviewId = it })
         }
         if (canAdd) {
-            SpamListCatalog.offers.filter { offer -> lists.none { it.offer.url == offer.url } }.forEach { offer ->
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(offer.name)
-                        offer.covers?.let { Note(stringResource(it)) }
-                        offer.canadianNumbers?.let { Note(pluralStringResource(R.plurals.spam_list_canadian, it, it)) }
+            when (val level = resolved) {
+                Drill.Root -> grouped.forEach { continent ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable { setDrill(Drill.Continent(continent.group)) }
+                            .padding(vertical = 14.dp)
+                            .testTag("spam_list_continent"),
+                    ) {
+                        Text(regionName(continent.group.unM49), Modifier.weight(1f))
+                        Note(continent.listCount.toString())
                     }
-                    TextButton(onClick = { asking = offer }, modifier = Modifier.testTag("spam_list_add")) { Text(stringResource(R.string.spam_list_add)) }
+                }
+                is Drill.Continent -> {
+                    BackRow { setDrill(Drill.Root) }
+                    grouped.first { it.group == level.group }.countries.forEach { country ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { setDrill(Drill.Country(level.group, country.iso)) }
+                                .padding(vertical = 14.dp)
+                                .testTag("spam_list_country"),
+                        ) {
+                            Text(regionName(country.iso), Modifier.weight(1f))
+                            Note(country.offers.size.toString())
+                        }
+                    }
+                }
+                is Drill.Country -> {
+                    BackRow { setDrill(Drill.Continent(level.group)) }
+                    val placements = grouped.first { it.group == level.group }
+                        .countries.first { it.iso == level.iso }.offers
+                    placements.forEach { placement ->
+                        OfferRow(placement) { asking = placement.offer }
+                    }
                 }
             }
+            if (adding) Note(stringResource(R.string.messages_mms_downloading))
+            addError?.let { Text(stringResource(addErrorText(it)), color = MaterialTheme.colorScheme.error) }
             val typed = SpamListCatalog.fromAddress(address, homeCountryCode)
             OutlinedTextField(
                 value = address,
@@ -134,6 +260,84 @@ internal fun SpamListsSection(
             },
         )
     }
+    pendingAdd?.let { pending ->
+        ChoiceStep(
+            name = pending.offer.name,
+            validCount = pending.validCount,
+            rejectedCount = pending.rejectedCount,
+            duplicateCount = pending.duplicateCount,
+            dismissRes = R.string.spam_list_dont_install,
+            onConfirm = { onConfirmAdd(pending) },
+            onDismiss = onDismissAdd,
+        )
+    }
+    reviewId?.let { id ->
+        lists.firstOrNull { it.id == id && it.pendingValid != null }?.let { list ->
+            ChoiceStep(
+                name = list.offer.name,
+                validCount = list.pendingValid ?: 0,
+                rejectedCount = list.pendingRejected ?: 0,
+                duplicateCount = list.pendingDuplicates ?: 0,
+                dismissRes = R.string.spam_list_keep_current,
+                onConfirm = { reviewId = null; onConfirmRefresh(id, list.pendingHash) },
+                onDismiss = { reviewId = null; onDismissRefresh(id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackRow(onBack: () -> Unit) {
+    TextButton(onClick = onBack, modifier = Modifier.testTag("spam_list_back")) {
+        Text(stringResource(R.string.spam_list_back))
+    }
+}
+
+@Composable
+private fun OfferRow(placement: OfferPlacement, onAdd: () -> Unit) {
+    val offer = placement.offer
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(offer.name)
+            offer.covers?.let { Note(stringResource(it)) }
+            if (placement.limitedCanada) Note(stringResource(R.string.spam_list_us_limited_ca))
+            offer.canadianNumbers?.let { Note(pluralStringResource(R.plurals.spam_list_canadian, it, it)) }
+        }
+        TextButton(onClick = onAdd, modifier = Modifier.testTag("spam_list_add")) { Text(stringResource(R.string.spam_list_add)) }
+    }
+}
+
+/** Validation choice (#958): counts first, then an explicit either/or. */
+@Composable
+private fun ChoiceStep(
+    name: String,
+    validCount: Int,
+    rejectedCount: Int,
+    duplicateCount: Int,
+    dismissRes: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.spam_list_choice_title)) },
+        text = {
+            Column {
+                Text(name)
+                Text(stringResource(R.string.spam_list_choice_counts, validCount, rejectedCount, duplicateCount))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag("spam_list_install_valid")) {
+                Text(stringResource(R.string.spam_list_install_valid))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("spam_list_dont_install")) {
+                Text(stringResource(dismissRes))
+            }
+        },
+    )
 }
 
 @Composable
@@ -143,15 +347,22 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, onDismiss
         onDismissRequest = onDismiss,
         title = { Text(offer.name) },
         text = {
-            Column {
-                Text(stringResource(R.string.spam_list_terms_explained))
-                offer.license?.let { Note(stringResource(R.string.spam_list_license, it)) }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                // Suggested lists say who maintains them; a typed address gets the general note.
+                Text(stringResource(offer.covers ?: R.string.spam_list_terms_explained))
+                offer.licenseSummary?.let { Note(stringResource(it)) }
+                    ?: offer.license?.let { Note(stringResource(R.string.spam_list_license, it)) }
+                Note(stringResource(R.string.spam_list_terms_govern))
+                offer.verifiedUpdateMs?.let { ms ->
+                    // A calendar date stored as midnight UTC; local time would show the day before in the Americas.
+                    val whenText = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
+                        .apply { timeZone = TimeZone.getTimeZone("UTC") }
+                        .format(Date(ms))
+                    Note(stringResource(R.string.spam_list_freshness, whenText))
+                }
                 TextButton(onClick = { runCatching { browser.openUri(offer.termsUrl) } }, modifier = Modifier.testTag("spam_list_open_terms")) {
                     Text(stringResource(R.string.spam_list_open_terms))
                 }
-                Note(offer.termsUrl)
-                // Self-attestation sits immediately above the confirm button.
-                Text(stringResource(R.string.spam_list_terms_attest))
                 refusal?.let {
                     val why = when (it) {
                         SpamListRefusal.DUPLICATE -> stringResource(R.string.spam_list_duplicate)
@@ -159,6 +370,8 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, onDismiss
                     }
                     Text(why, color = MaterialTheme.colorScheme.error)
                 }
+                // Self-attestation sits immediately above the confirm button.
+                Text(stringResource(R.string.spam_list_terms_attest))
             }
         },
         // One explicit self-attestation action (#958): the button label states
@@ -173,8 +386,9 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, onDismiss
 private fun SubscribedList(
     list: SubscribedSpamList,
     onSetBlock: (String, Boolean) -> Unit,
-    onUpdateNow: (String) -> Unit,
+    onUpdate: (String) -> Unit,
     onRemove: (String) -> Unit,
+    onReviewUpdate: (String) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         SettingsSwitchRow(
@@ -190,13 +404,25 @@ private fun SubscribedList(
             Note(pluralStringResource(R.plurals.spam_list_status, list.count, list.count, checked))
         }
         list.error?.let { Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error) }
+        if (list.pendingValid != null) {
+            Note(stringResource(R.string.spam_list_update_pending))
+            TextButton(onClick = { onReviewUpdate(list.id) }, modifier = Modifier.testTag("spam_list_review_update")) {
+                Text(stringResource(R.string.spam_list_review_update))
+            }
+        }
         val accepted = DateUtils.getRelativeTimeSpanString(list.termsAcceptedMs).toString()
         Note(stringResource(R.string.spam_list_accepted, accepted))
         Row {
-            TextButton(onClick = { onUpdateNow(list.id) }, modifier = Modifier.testTag("spam_list_update")) { Text(stringResource(R.string.spam_list_update)) }
+            TextButton(onClick = { onUpdate(list.id) }, modifier = Modifier.testTag("spam_list_update")) { Text(stringResource(R.string.spam_list_update)) }
             TextButton(onClick = { onRemove(list.id) }, modifier = Modifier.testTag("spam_list_remove")) { Text(stringResource(R.string.spam_list_remove)) }
         }
     }
+}
+
+/** Nothing is installed after a failed add, so there is no earlier copy to mention. */
+private fun addErrorText(error: SpamListError) = when (error) {
+    SpamListError.NOT_A_LIST -> R.string.spam_list_zero_valid
+    else -> errorText(error)
 }
 
 private fun errorText(error: SpamListError) = when (error) {

@@ -1,0 +1,156 @@
+package org.evensteven.phone.spamlist
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * #958 validation choice flow: clean installs in one step; invalid rows hold
+ * an explicit choice with nothing persisted; confirm installs the exact
+ * validated snapshot with no second fetch; refresh keeps the last good copy.
+ */
+class SpamListChoiceFlowTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val offer = SpamListOffer(
+        "Mine", "https://example.org/a.txt", "https://example.org/",
+        countryCode = "1", scopeCountries = setOf("US", "CA"),
+    )
+    private var fetches = 0
+    private var answer: () -> SpamListResponse = { ok("+12025550143\n+12025550144\n") }
+    private fun ok(text: String) = SpamListResponse(200, text.toByteArray(), "\"v1\"", null)
+    private fun open() = SpamListStore(folder.root, { fetches++; answer() }, { 1_000L }).apply { load() }
+
+    @Test fun cleanListInstallsInOneStepWithOneFetch() {
+        val store = open()
+        val outcome = store.beginAdd(offer)
+        val installed = (outcome as AddOutcome.Installed).list
+        assertEquals(1, fetches)
+        assertEquals(2, installed.count)
+        assertEquals(1_000L, installed.termsAcceptedMs)
+        assertEquals(1, open().lists.value.size)
+        assertTrue(store.find("+12025550143", null) != null)
+    }
+
+    @Test fun invalidRowsHoldChoiceWithNothingPersisted() {
+        answer = { ok("+12025550143\n+14165550143\nnot-a-number\n+19995550143\n+12025550143\n") }
+        val store = open()
+        val pending = (store.beginAdd(offer) as AddOutcome.NeedsChoice).pending
+        assertEquals(2, pending.validCount) // US + CA both in scope {"US","CA"}
+        assertEquals(2, pending.rejectedCount) // garbage + unknown area code
+        assertEquals(1, pending.duplicateCount)
+        // Nothing persisted: no subscription, no acceptance, no copy file.
+        assertTrue(store.lists.value.isEmpty())
+        assertNull(store.pendingAdd.value?.takeIf { it !== pending })
+        val installed = store.confirmAddValid(pending)!!
+        assertEquals(1, fetches) // confirm must not fetch again
+        assertEquals(2, installed.count)
+        assertTrue(store.find("+14165550143", null) != null)
+        assertNull(store.find("+19995550143", null))
+    }
+
+    @Test fun dismissingChoiceInstallsNothing() {
+        answer = { ok("+12025550143\nbogus-row-here\n") }
+        val store = open()
+        store.beginAdd(offer)
+        store.dismissPendingAdd()
+        assertNull(store.pendingAdd.value)
+        assertTrue(store.lists.value.isEmpty())
+        assertTrue(open().lists.value.isEmpty())
+    }
+
+    @Test fun zeroValidIsRefusedWithExplanationError() {
+        answer = { ok("garbage-one\ngarbage-two\n") }
+        val store = open()
+        val outcome = store.beginAdd(offer)
+        assertEquals(AddOutcome.Refused(SpamListError.NOT_A_LIST), outcome)
+        assertTrue(store.lists.value.isEmpty())
+        assertEquals(SpamListError.NOT_A_LIST, store.addError.value)
+    }
+
+    @Test fun duplicatesAloneInstallClean() {
+        answer = { ok("+12025550143\n+12025550143\n202-555-0144\n") }
+        val store = open()
+        val outcome = store.beginAdd(offer)
+        val installed = (outcome as AddOutcome.Installed).list
+        assertEquals(2, installed.count)
+        assertEquals(1, fetches)
+    }
+
+    @Test fun refreshWithInvalidRowsKeepsLastGoodUntilChoice() {
+        val store = open()
+        val id = (store.beginAdd(offer) as AddOutcome.Installed).list.id
+        answer = { ok("+12025550199\nbroken-row\n") }
+        store.refresh(id)
+        val held = store.lists.value.single()
+        assertEquals(2, held.count) // last good count untouched
+        assertEquals(1, held.pendingValid)
+        assertEquals(1, held.pendingRejected)
+        assertTrue(store.find("+12025550143", null) != null)
+        assertNull(store.find("+12025550199", null))
+        // Pending survives restart via persisted fields + snapshot file.
+        val reopened = open()
+        assertEquals(1, reopened.lists.value.single().pendingValid)
+        val fetchesBeforeConfirm = fetches
+        // Stale-dialog identity: a hash that is not the held snapshot installs nothing.
+        assertTrue(!reopened.confirmRefreshValid(id, expectedHash = "bogus"))
+        assertTrue(reopened.confirmRefreshValid(id))
+        assertEquals(fetchesBeforeConfirm, fetches) // confirm installs the snapshot, no second fetch
+        assertTrue(reopened.find("+12025550199", null) != null)
+        assertNull(reopened.find("+12025550143", null))
+        assertNull(open().lists.value.single().pendingValid)
+    }
+
+    @Test fun refreshDismissKeepsCurrentList() {
+        val store = open()
+        val id = (store.beginAdd(offer) as AddOutcome.Installed).list.id
+        answer = { ok("+12025550199\nbroken-row\n") }
+        store.refresh(id)
+        store.dismissRefreshPending(id)
+        val kept = store.lists.value.single()
+        assertNull(kept.pendingValid)
+        assertTrue(store.find("+12025550143", null) != null)
+        assertNull(store.find("+12025550199", null))
+    }
+
+    @Test fun typedAddressKeepsItsOpenScopeOnRefresh() {
+        val typed = offer.copy(url = "https://example.org/b.txt", scopeCountries = emptySet())
+        answer = { ok("+12025550143\n+14165550143\n") }
+        val store = open()
+        store.beginAdd(typed)
+        // Also after a restart: the saved empty scope is not replaced by a guess.
+        val reopened = open()
+        val list = reopened.lists.value.single()
+        reopened.refresh(list.id)
+        assertEquals(2, reopened.lists.value.single().count)
+        assertNull(reopened.lists.value.single().pendingValid)
+    }
+
+    @Test fun declaredScopeSurvivesRestartAndRefresh() {
+        open().beginAdd(offer.copy(scopeCountries = setOf("US")))
+        val store = open()
+        assertEquals(setOf("US"), store.lists.value.single().scopeCountries)
+        answer = { ok("+12025550143\n+12025550144\n+14165550143\n") }
+        store.refresh(store.lists.value.single().id)
+        assertEquals(1, store.lists.value.single().pendingRejected)
+    }
+
+    @Test fun otherListsStayUsableDuringASlowDownload() {
+        val store = open()
+        store.beginAdd(offer)
+        val id = store.lists.value.single().id
+        answer = {
+            // Another thread changes a list while this download runs.
+            val other = kotlin.concurrent.thread { store.setBlock(id, true) }
+            other.join(5_000)
+            assertTrue(!other.isAlive)
+            ok("+12025550145\n")
+        }
+        store.beginAdd(offer.copy(url = "https://example.org/c.txt"))
+        assertEquals(2, store.lists.value.size)
+        assertTrue(store.lists.value.first().block)
+    }
+}

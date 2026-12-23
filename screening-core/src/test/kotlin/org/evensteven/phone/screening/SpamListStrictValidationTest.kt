@@ -1,0 +1,165 @@
+package org.evensteven.phone.screening
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * #958 strict validation: valid-FOR-REGION shapes only (Steve 2026-12-22).
+ * All numbers are synthetic made-up shapes; several use the 555 fiction
+ * range. Expected counts pin the choice-popup numbers (valid/rejected/dup).
+ */
+class SpamListStrictValidationTest {
+
+    private fun accepted(text: String, scope: Set<String>, home: String? = null): SpamListValidation.Accepted =
+        SpamListParser.parseValidated(text, scope, home) as SpamListValidation.Accepted
+
+    @Test fun usAndCaByAreaCode() {
+        val ok = accepted("+12025550143\n+14165550143\n", setOf("US", "CA"))
+        assertEquals(2, ok.validCount)
+        assertEquals(0, ok.rejectedCount)
+        assertEquals("US", CallerCountry.countryForInternationalDigits("12025550143"))
+        assertEquals("CA", CallerCountry.countryForInternationalDigits("14165550143"))
+    }
+
+    @Test fun unknownAreaCodeRejectedNotGuessed() {
+        // 999 is unassigned in the NANP metadata (table comment).
+        val ok = accepted("+19995550143\n+12025550143\n", setOf("US", "CA"))
+        assertEquals(1, ok.validCount)
+        assertEquals(1, ok.rejectedCount)
+    }
+
+    @Test fun nanpShapeRejectsBadNpaAndExchange() {
+        // Exchange starting with 1 invalid in real NANP even for a known area code.
+        val ok = accepted("+12021550143\n+12025550143\n", setOf("US"))
+        assertEquals(1, ok.validCount)
+        assertEquals(1, ok.rejectedCount)
+    }
+
+    @Test fun canadaNumberOutsideUsScopeRejected() {
+        val ok = accepted("+14165550143\n+12025550143\n", setOf("US"))
+        assertEquals(1, ok.validCount)
+        assertEquals(1, ok.rejectedCount)
+    }
+
+    @Test fun chileShape() {
+        val ok = accepted("+56221234567\n", setOf("CL")) // metadata mobile example 221234567
+        assertEquals(1, ok.validCount)
+        val bad = accepted("+56112345678\n+56912345\n+56221234567\n", setOf("CL"))
+        assertEquals(1, bad.validCount)
+        assertEquals(2, bad.rejectedCount)
+    }
+
+    @Test fun colombiaShape() {
+        val ok = accepted("+573001234567\n+576015551234\n", setOf("CO"))
+        assertEquals(2, ok.validCount)
+        val bad = accepted("+572001234567\n+57300123\n+573001234567\n", setOf("CO"))
+        assertEquals(1, bad.validCount)
+        assertEquals(2, bad.rejectedCount)
+    }
+
+    @Test fun paraguayShape() {
+        val ok = accepted("+595981123456\n", setOf("PY"))
+        assertEquals(1, ok.validCount)
+        val bad = accepted("+595201234567\n+595101234567\n+595981123456\n", setOf("PY"))
+        assertEquals(1, bad.validCount)
+        assertEquals(2, bad.rejectedCount)
+    }
+
+    @Test fun customNoScopeAcceptsOnlyVerifiableInternational() {
+        // Bare national digits are rejected without a declared scope (no
+        // guessing from the device); an explicit +57 mobile passes.
+        val ok = accepted("3001234567\n+573001234567\n", emptySet())
+        assertEquals(1, ok.validCount)
+        assertEquals(1, ok.rejectedCount)
+    }
+
+    @Test fun garbageIsRejectedNotCoerced() {
+        val ok = accepted("call-me-now\n+1 (202) 555-0143\n", setOf("US"))
+        assertEquals(1, ok.validCount)
+        assertEquals(1, ok.rejectedCount)
+    }
+
+    @Test fun duplicatesCountedSeparatelyAndFormatsCollapse() {
+        val ok = accepted("+12025550143\n202-555-0143\n+12025550143\n", setOf("US"), home = "1")
+        assertEquals(1, ok.validCount)
+        assertEquals(2, ok.duplicateCount)
+        assertEquals(0, ok.rejectedCount)
+    }
+
+    @Test fun rangePrefixAloneNeverProvesValidity() {
+        // Reviewer example: +56000* has a CL prefix but its fixed national
+        // digits are invalid for every completion — rejected at range level.
+        val ok = accepted("+56000*\n+56221234567\n", setOf("CL"))
+        assertEquals(1, ok.validCount)
+        assertEquals(1, ok.rejectedCount)
+        val nanp = accepted("+1202555*\n+1999555*\n", setOf("US"))
+        assertEquals(1, nanp.validCount)
+        assertEquals(1, nanp.rejectedCount)
+    }
+
+    @Test fun rangesRespectScopeAndShape() {
+        val ok = accepted("+1202555*\n+1416555*\n", setOf("US"))
+        assertEquals(1, ok.validCount)
+        assertEquals(1, ok.rejectedCount)
+        assertTrue(ok.valid.contains("12025550143"))
+    }
+
+    @Test fun unsupportedCountryFailsClosed() {
+        // GB (+44) has no encoded national-shape pattern: unverifiable rows
+        // are dropped, never admitted on prefix+length alone.
+        val ok = accepted("+442071234567\n+12025550143\n", setOf("GB", "US"))
+        assertEquals(1, ok.validCount)
+        assertEquals(1, ok.rejectedCount)
+    }
+
+    @Test fun generalDescOnlyMatchesAreRejectedByTypePatterns() {
+        // CO 6000000000 matches generalDesc (60xx + 6) but no fixed/mobile type.
+        val co = accepted("+576000000000\n+573001234567\n", setOf("CO"))
+        assertEquals(1, co.validCount)
+        assertEquals(1, co.rejectedCount)
+        // CL 12300-branch exists only in generalDesc, no fixed/mobile type.
+        val cl = accepted("+5612300123456\n+56221234567\n", setOf("CL"))
+        assertEquals(1, cl.validCount)
+        assertEquals(1, cl.rejectedCount)
+        // PY 6-digit national starting 61: generalDesc-only length, no type.
+        val py = accepted("+595612345\n+595981123456\n", setOf("PY"))
+        assertEquals(1, py.validCount)
+        assertEquals(1, py.rejectedCount)
+    }
+
+    @Test fun rangeNeedsWitnessCompletion() {
+        val ok = accepted("+56221*\n+56000*\n+56221234567\n", setOf("CL"))
+        assertEquals(2, ok.validCount) // witnessed range + full mobile number
+        assertEquals(1, ok.rejectedCount) // +56000* has no valid completion
+        // Too-short ranges are rejected by the legacy minimum-length rule
+        // before any witness logic runs.
+        val short = accepted("+569*\n+56221234567\n", setOf("CL"))
+        assertEquals(1, short.validCount)
+        assertEquals(1, short.rejectedCount)
+    }
+
+    @Test fun mostlyGarbageWithOneValidStillReturnsCounts() {
+        // Choice-flow contract: any valid row returns Accepted with counts
+        // (the legacy mostly-unreadable share guard lives only in parse()).
+        val result = SpamListParser.parseValidated(
+            "+12025550143\njunk-one\njunk-two\njunk-three\njunk-four\n",
+            setOf("US"),
+            null,
+        ) as SpamListValidation.Accepted
+        assertEquals(1, result.validCount)
+        assertEquals(4, result.rejectedCount)
+    }
+
+    @Test fun zeroValidWholesaleFails() {
+        val result = SpamListParser.parseValidated(
+            "junk-one\njunk-two\n",
+            setOf("US"),
+            null,
+        )
+        assertEquals(
+            SpamListValidation.Failed(SpamListProblem.MOSTLY_UNREADABLE),
+            result,
+        )
+    }
+}
