@@ -86,7 +86,9 @@ data class ThreadListItemUi(
     val unreadCount: Int,
     val timestampMs: Long,
     val accountLabel: String,
-    val registrationKind: RegistrationKind
+    val registrationKind: RegistrationKind,
+    /** True when the blank preview is a text-less SIP placeholder (#1114), not a picture message. */
+    val previewIsCannotShow: Boolean = false
 ) {
     /** LazyColumn key — identical to [threadKey], as in the original. */
     val key: String get() = threadKey

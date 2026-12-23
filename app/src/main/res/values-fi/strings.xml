@@ -674,6 +674,7 @@
     <string name="messages_mms_group_reply_sender_only">Ryhmäviesti, mutta omaa numeroasi ei tiedetä. Vastaus menee vain lähettäjälle.</string>
     <string name="messages_mms_picture_unavailable">Kuva ei ole käytettävissä</string>
     <string name="messages_mms_picture_message">Kuvaviesti</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Tuntematon lähettäjä</string>
     <string name="messages_unreadable_body">Tekstiviesti saapui, mutta sitä ei voitu lukea. Se saattaa vielä näkyä palveluntarjoajan verkkosivustolla.</string>
     <string name="messages_mms_picture_not_downloaded">Kuvaa ei ladattu</string>

@@ -767,7 +767,8 @@
         "text": "message body",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceCannotShow": "R.string.messages_sip_cannot_show"
       },
       "states": [
         "incoming_start_aligned",
@@ -785,7 +786,7 @@
         "linphone": "Inbound SIP MESSAGE: LinphoneEngine.handleIncomingSipMessage (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt#`LinphoneEngine`) -> UnifiedCallCoordinator.onSipMessageReceived -> VoipMessageRepository.recordIncoming.",
         "parity": "identical"
       },
-      "conditions": "No status indicator, retry or error detail for incoming messages (outgoing-only gating). combinedClickable onClick is a no-op; only long-press does something.",
+      "conditions": "No status indicator, retry or error detail for incoming messages (outgoing-only gating). combinedClickable onClick is a no-op; only long-press does something. A blank body with no picture (text-less SIP arrival stored as a placeholder row, #1114) shows R.string.messages_sip_cannot_show instead of an empty bubble.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
     },
     {

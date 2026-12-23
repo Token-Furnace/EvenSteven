@@ -674,6 +674,7 @@
     <string name="messages_mms_group_reply_sender_only">گۇرۇپپا ئۇچۇرى، لېكىن ئۆزىڭىزنىڭ نومۇرى نامەلۇم. جاۋاب پەقەت ئەۋەتكۈچىگىلا بارىدۇ.</string>
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">نامەلۇم ئەۋەتكۈچى</string>
     <string name="messages_unreadable_body">بىر تېكىست ئۇچۇر كەلدى، لېكىن ئوقۇغىلى بولمىدى. ئۇ مۇلازىمەت تەمىنلىگۈچىنىڭ تور بېكىتىدە بولۇشى مۇمكىن.</string>
     <string name="messages_mms_picture_not_downloaded">رەسىم ئۇچۇرى چۈشۈرۈلمىدى</string>

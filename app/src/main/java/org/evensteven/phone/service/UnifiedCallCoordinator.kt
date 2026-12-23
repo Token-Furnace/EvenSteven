@@ -4894,7 +4894,16 @@ class UnifiedCallCoordinator(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
-                body = saved.body.ifBlank { appContext.getString(R.string.messages_mms_picture_message) },
+                body = saved.body.ifBlank {
+                    // #1114: a text-less SIP message is stored as a placeholder
+                    // row; the shade must say it cannot be shown, not call it
+                    // a picture. Blank provider rows really are pictures.
+                    if (saved.transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE) {
+                        appContext.getString(R.string.messages_sip_cannot_show)
+                    } else {
+                        appContext.getString(R.string.messages_mms_picture_message)
+                    }
+                },
                 threadKey = saved.threadKey,
                 accountKey = account?.let { RingAccountKeys.sip(it.id) }
             )

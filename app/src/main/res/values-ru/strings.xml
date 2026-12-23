@@ -707,6 +707,7 @@
     <string name="messages_mms_group_reply_sender_only">Групповое сообщение, но ваш собственный номер неизвестен. Ответ получит только отправитель.</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Неизвестный отправитель</string>
     <string name="messages_unreadable_body">Пришло текстовое сообщение, но его не удалось прочитать. Возможно, оно ещё есть на сайте вашего оператора.</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>

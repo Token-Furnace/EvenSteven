@@ -2,6 +2,8 @@ package org.evensteven.phone.ui
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -94,6 +96,7 @@ class MessagesThreadDeleteConfirmTest {
                 ThreadList(
                     items = listOf(threadItem()),
                     listState = rememberLazyListState(),
+                    previousNewestKey = remember { mutableStateOf<String?>(null) },
                     hasEnabledSip = true,
                     onOpen = { _, _ -> },
                     onDeleteConversation = { deleted += it },

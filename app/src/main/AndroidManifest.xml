@@ -111,10 +111,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Handles ACTION_CALL intents with strict routing checks -->
+        <!-- Handles ACTION_CALL intents with strict routing checks. Only callers that hold
+             CALL_PHONE may start it; a start without the permission is denied. -->
         <activity
             android:name=".ui.CallIntentActivity"
             android:exported="true"
+            android:permission="android.permission.CALL_PHONE"
             android:noHistory="true"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.EvenSteven.Transparent">
