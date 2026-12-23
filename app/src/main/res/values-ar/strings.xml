@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">الفيديو غير متاح</string>
     <string name="in_call_camera_failed">الكاميرا غير متاحة - صورتك لا تُرسل</string>
     <string name="in_call_video_display_failed">مشكلة في عرض الفيديو - قد لا ترى الطرف الآخر</string>
+    <string name="in_call_video_no_hardware">صوت فقط - مكوّن الفيديو في هذا الهاتف غير متاح</string>
+    <string name="in_call_video_no_shared_codec">صوت فقط - لا توجد صيغة فيديو مشتركة صالحة بين الهاتفين</string>
     <string name="in_call_connection_lost">انقطع الاتصال</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
@@ -754,7 +756,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -956,4 +958,8 @@
     <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
     <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
     <string name="exit_prompt_not_now">ليس الآن</string>
+    <string name="channel_incoming_unavailable">المكالمات الواردة غير متاحة</string>
+    <string name="notif_incoming_off_title">لا يمكنك استقبال مكالمات الإنترنت</string>
+    <string name="notif_incoming_off_start_blocked">لم يسمح Android لتطبيق EvenSteven بالاستمرار في العمل في الخلفية. افتح التطبيق لإعادة الاتصال.</string>
+    <string name="notif_incoming_off_time_limit">تم بلوغ الحد الزمني للعمل في الخلفية في Android. افتح التطبيق لإعادة الاتصال.</string>
 </resources>

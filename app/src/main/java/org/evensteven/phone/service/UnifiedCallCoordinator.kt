@@ -4520,6 +4520,13 @@ class UnifiedCallCoordinator(
         onSipLog("sip_video_display_error")
     }
 
+    override fun onSipVideoUnavailable(callKey: String, failure: VideoFailure) {
+        updateSipCallById(callKey) { current ->
+            SipCallTransitions.videoFailure(current, callKey, failure)
+        }
+        onSipLog("sip_video_unavailable reason=${failure.name}")
+    }
+
     override fun onAudioDevicesChanged() {
         val info = _sipActiveCall.value ?: return
         val updated = SipCallTransitions.audioDevicesUpdated(

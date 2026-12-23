@@ -9,13 +9,12 @@ import org.junit.Test
 /** Issue #41: rotating the compose screen, or losing the process, neither loses a text nor offers it twice. */
 class ComposeRecreationTest {
     private val sends = ComposeSends()
-    private fun step(saved: ComposeSaved?, sendAtOnce: Boolean = false, sends: ComposeSends = this.sends) =
-        composeStep("from the link", sendAtOnce, saved, sends)
+    private fun step(saved: ComposeSaved?, sends: ComposeSends = this.sends) =
+        composeStep("from the link", saved, sends)
 
     @Test
-    fun aFirstScreenEditsALinkAndSendsAnExplicitText() {
+    fun aFirstScreenOnlyPrefillsTheTextOfTheIntent() {
         assertEquals(ComposeStep.Edit("from the link"), step(null))
-        assertEquals(ComposeStep.Send("from the link"), step(null, sendAtOnce = true))
     }
 
     @Test
@@ -28,13 +27,11 @@ class ComposeRecreationTest {
     @Test
     fun aStartedSendIsNeverOfferedOrStartedAgain() {
         val saved = ComposeSaved("mine", "id")
-        for (sendAtOnce in listOf(false, true)) {
-            assertEquals("process died", ComposeStep.Interrupted("mine"), step(saved, sendAtOnce, ComposeSends()))
-        }
+        assertEquals("process died", ComposeStep.Interrupted("mine"), step(saved, ComposeSends()))
         sends.begin("id")
-        for (sendAtOnce in listOf(false, true)) assertEquals(ComposeStep.Sending("mine", "id"), step(saved, sendAtOnce))
+        assertEquals(ComposeStep.Sending("mine", "id"), step(saved))
         sends.end("id")
-        for (sendAtOnce in listOf(false, true)) assertEquals(ComposeStep.Done, step(saved, sendAtOnce))
+        assertEquals(ComposeStep.Done, step(saved))
     }
 
     @Test
@@ -49,6 +46,22 @@ class ComposeRecreationTest {
         assertEquals(listOf("new"), told)
         sends.watch("id") { told += "late" }
         assertEquals("ended between two screens", listOf("new", "late"), told)
+    }
+
+    /** Any app can open the compose screen, so its only way to send is the Send button. */
+    @Test
+    fun onlyTheSendButtonSends() {
+        val path = "src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt"
+        val source = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
+        val activity = source.substringAfter("class ComposeEligibilityActivity").substringBefore("private fun entrySim(")
+        val calls = activity.lines().filter { Regex("""(?<!fun )\b(send|sendFromEntry)\(""").containsMatchIn(it) }.map { it.trim() }
+        assertEquals(
+            listOf(
+                ".setPositiveButton(R.string.messages_send) { _, _ -> send(recipient, field.text.toString()) }",
+                "val category = sendFromEntry(app, recipient, body)",
+            ),
+            calls,
+        )
     }
 
     /** The Activity needs a device; pin that it saves and restores through the rules above. */

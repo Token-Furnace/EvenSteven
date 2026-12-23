@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
@@ -73,16 +76,17 @@ internal fun InCallCaptions(
     lockedOverride: Boolean? = null,
     /** What happens to the user's own side in this call. */
     near: NearCaptions = NearCaptions.LIVE,
+    listMaxHeight: Dp = 120.dp,
 ) {
     if (captions == null) return
     val observedLocked = rememberKeyguardLocked()
     val locked = lockedOverride ?: observedLocked
     val ui = InCallCaptionsLogic.reduce(captions, locked)
-    CaptionRegion(ui = ui, near = near, modifier = modifier)
+    CaptionRegion(ui = ui, near = near, modifier = modifier, listMaxHeight = listMaxHeight)
 }
 
 @Composable
-private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Modifier = Modifier) {
+private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Modifier, listMaxHeight: Dp) {
     if (!ui.visible) return
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -102,12 +106,15 @@ private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Mod
                 )
                 return@Column
             }
-            Text(
-                text = stringResource(R.string.captions_experimental),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("incall_captions_experimental"),
-            )
+            // Without an engine there are no words to miss; the failure banner (#833) needs the height.
+            if (!ui.unavailable) {
+                Text(
+                    text = stringResource(R.string.captions_experimental),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("incall_captions_experimental"),
+                )
+            }
             val nearText = when (near) {
                 NearCaptions.LIVE -> null
                 NearCaptions.SAVE_FOR_LATER -> stringResource(R.string.captions_near_later)
@@ -175,13 +182,13 @@ private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Mod
                         .testTag("incall_captions_unavailable"),
                 )
             }
-            CaptionList(ui)
+            CaptionList(ui, listMaxHeight)
         }
     }
 }
 
 @Composable
-private fun CaptionList(ui: CaptionsUiState) {
+private fun CaptionList(ui: CaptionsUiState, maxHeight: Dp) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var pinned by remember { mutableStateOf(true) }
@@ -199,7 +206,7 @@ private fun CaptionList(ui: CaptionsUiState) {
         if (ui.lines.isEmpty()) return@LaunchedEffect
         pinned = InCallCaptionsLogic.pinAfterNewFinal(pinned, atBottom)
         if (InCallCaptionsLogic.shouldAutoScroll(pinned)) {
-            listState.animateScrollToItem(ui.lines.lastIndex)
+            listState.scrollToEnd(ui.lines.lastIndex)
         }
     }
     Box {
@@ -207,7 +214,7 @@ private fun CaptionList(ui: CaptionsUiState) {
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 120.dp)
+                .heightIn(max = maxHeight)
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .testTag("incall_captions_list"),
         ) {
@@ -219,7 +226,7 @@ private fun CaptionList(ui: CaptionsUiState) {
             TextButton(
                 onClick = {
                     pinned = true
-                    scope.launch { listState.animateScrollToItem(ui.lines.lastIndex) }
+                    scope.launch { listState.scrollToEnd(ui.lines.lastIndex) }
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -229,6 +236,12 @@ private fun CaptionList(ui: CaptionsUiState) {
             }
         }
     }
+}
+
+/** Ends at the last word, also when the last line is taller than the list. */
+private suspend fun LazyListState.scrollToEnd(lastIndex: Int) {
+    animateScrollToItem(lastIndex)
+    scrollBy(100_000f)
 }
 
 @Composable
