@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import kotlinx.coroutines.runBlocking
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
@@ -158,9 +157,8 @@ class RecentsListScrollTest {
         composeRule.waitForIdle()
 
         // Scroll deep so the first visible row is far from the top
-        runBlocking {
-            listState.scrollToItem(15)
-        }
+        // On the UI thread: scrolling from the test thread can collide with a measure pass.
+        composeRule.runOnIdle { listState.requestScrollToItem(15) }
         composeRule.waitForIdle()
 
         // Verify we're scrolled down (Person 15 at top)
@@ -200,7 +198,7 @@ class RecentsListScrollTest {
         }
         composeRule.waitForIdle()
         if (scrollTo > 0) {
-            runBlocking { listState.scrollToItem(scrollTo) }
+            composeRule.runOnIdle { listState.requestScrollToItem(scrollTo) }
             composeRule.waitForIdle()
         }
 

@@ -63,6 +63,7 @@ class MessagesListScrollTest {
             // On the UI thread: scrolling from the test thread can collide with a measure pass.
             composeRule.runOnIdle { listState.requestScrollToItem(scrollTo) }
             composeRule.waitForIdle()
+            assertEquals("setup", scrollTo, listState.firstVisibleItemIndex)
         }
     }
 
@@ -123,7 +124,8 @@ class MessagesListScrollTest {
         show(scrollTo = 10)
         insertNew()
         composeRule.onNodeWithText("Person 10").assertIsDisplayed()
-        assertEquals(11, listState.firstVisibleItemIndex)
+        val visible = listState.layoutInfo.visibleItemsInfo.map { "${it.index}:${it.key}@${it.offset}" }
+        assertEquals("visible $visible", 11, listState.firstVisibleItemIndex)
     }
 
     @Test
@@ -131,6 +133,7 @@ class MessagesListScrollTest {
         show(scrollTo = 10)
         moveToTop("Person 18")
         composeRule.onNodeWithText("Person 10").assertIsDisplayed()
-        assertEquals(11, listState.firstVisibleItemIndex)
+        val visible = listState.layoutInfo.visibleItemsInfo.map { "${it.index}:${it.key}@${it.offset}" }
+        assertEquals("visible $visible", 11, listState.firstVisibleItemIndex)
     }
 }
