@@ -101,6 +101,10 @@ interface VoipEngineListener {
      * engine has already declined/will decline the call; this callback
      * makes the refusal visible (log + history) instead of silent. No
      * account was chosen and no default was substituted.
+     *
+     * Issue #50: also used, with [tier] =
+     * [EncryptionGuard.REJECTED_UNPROTECTED_OFFER], when the line requires
+     * encryption and the caller offered unencrypted media.
      */
     fun onIncomingRejected(
         callKey: String,
@@ -330,6 +334,14 @@ interface SipEngine {
      */
     fun sendDtmf(key: String, digit: Char): Boolean
     fun setAudioRoute(key: String?, route: AudioRoute)
+
+    /**
+     * #831: first half of leaving Bluetooth. Moves only the call's player to
+     * [route] while the headset link is still up. Returns true when it did;
+     * the caller then waits [BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS]
+     * before it releases the headset and calls [setAudioRoute].
+     */
+    fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean = false
     fun availableRoutes(): Set<AudioRoute>
 
     /**

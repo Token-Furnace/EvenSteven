@@ -25,6 +25,9 @@ object ScreeningConfigCodec {
     const val KEY_FOREIGN_PREFIXES = "screening_foreign_prefixes"
     const val KEY_EXPLICIT_DENY = "screening_explicit_deny"
     const val KEY_EXPLICIT_ALLOW = "screening_explicit_allow"
+    const val KEY_ALLOWED_COUNTRIES = "screening_allowed_countries"
+    const val KEY_REJECT_SCAM_CODES = "screening_reject_scam_codes"
+    const val KEY_SCAM_CODE_EXCEPTIONS = "screening_scam_code_exceptions"
 
     fun decode(map: Map<String, Any?>): ScreeningConfig {
         return ScreeningConfig(
@@ -34,6 +37,9 @@ object ScreeningConfigCodec {
             foreignPrefixes = decodeStringSet(map[KEY_FOREIGN_PREFIXES]),
             explicitDeny = decodeStringSet(map[KEY_EXPLICIT_DENY]),
             explicitAllow = decodeStringSet(map[KEY_EXPLICIT_ALLOW]),
+            allowedCountries = decodeStringSet(map[KEY_ALLOWED_COUNTRIES]),
+            rejectScamCodes = map[KEY_REJECT_SCAM_CODES] as? Boolean ?: false,
+            scamCodeExceptions = decodeStringSet(map[KEY_SCAM_CODE_EXCEPTIONS]),
         )
     }
 
@@ -45,6 +51,9 @@ object ScreeningConfigCodec {
             KEY_FOREIGN_PREFIXES to encodeStringSet(config.foreignPrefixes),
             KEY_EXPLICIT_DENY to encodeStringSet(config.explicitDeny),
             KEY_EXPLICIT_ALLOW to encodeStringSet(config.explicitAllow),
+            KEY_ALLOWED_COUNTRIES to encodeStringSet(config.allowedCountries),
+            KEY_REJECT_SCAM_CODES to config.rejectScamCodes,
+            KEY_SCAM_CODE_EXCEPTIONS to encodeStringSet(config.scamCodeExceptions),
         )
     }
 

@@ -1,5 +1,6 @@
 package org.evensteven.phone.model
 
+import org.evensteven.phone.screening.RejectReason
 import androidx.annotation.StringRes
 import org.evensteven.feature.FeatureAction
 import org.evensteven.phone.R
@@ -116,6 +117,7 @@ fun callDirectionLabelRes(key: String): Int = when (key) {
     CallDirection.INCOMING.name -> R.string.phase_incoming
     CallDirection.OUTGOING.name -> R.string.history_outgoing
     CallDirection.MISSED.name -> R.string.history_missed
+    CallDirection.FAILED.name -> R.string.history_failed
     CallDirection.REJECTED.name -> R.string.history_declined
     CallDirection.BLOCKED.name -> R.string.history_blocked
     CallDirection.ANSWERED_ELSEWHERE.name -> R.string.history_elsewhere
@@ -145,4 +147,15 @@ fun featureActionLabelRes(key: String): Int = when (key) {
     FeatureAction.DISABLE.name -> R.string.feature_disable
     FeatureAction.UNINSTALL.name -> R.string.feature_uninstall
     else -> error("Unmapped FeatureAction label key: $key")
+}
+
+/** Why EvenSteven blocked a call, from the stored [RejectReason] name. */
+@StringRes
+fun blockReasonLabelRes(reason: String?): Int? = when (reason) {
+    RejectReason.WITHHELD.name -> R.string.screening_reason_withheld
+    RejectReason.FOREIGN.name -> R.string.screening_reason_country
+    RejectReason.SCAM_CODE.name -> R.string.screening_reason_scam
+    RejectReason.EXPLICIT_DENY.name -> R.string.screening_reason_number
+    RejectReason.UNKNOWN.name -> R.string.screening_reason_contacts
+    else -> null
 }

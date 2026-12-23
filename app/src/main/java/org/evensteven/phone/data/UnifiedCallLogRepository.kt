@@ -5,6 +5,9 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.CallLog
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
@@ -21,7 +24,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
+import org.evensteven.phone.model.CallFailureFields
+import org.evensteven.phone.screening.RecentlyDialled
+import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionKind
@@ -31,7 +40,13 @@ import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.isFailureClass
 import org.evensteven.phone.R
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -90,8 +105,32 @@ class UnifiedCallLogRepository(
     private val _favorites = MutableStateFlow<List<FavoriteContact>>(emptyList())
     val favorites: StateFlow<List<FavoriteContact>> = _favorites.asStateFlow()
 
+    /**
+     * Android writes a blocked SIM call to its log some time after the screening
+     * answer, and no call of ours ends then, so only this tells us to show it (#957).
+     */
+    private val systemCallLogObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        private val handler = Handler(Looper.getMainLooper())
+        private val refresh = Runnable { refreshAll() }
+
+        override fun onChange(selfChange: Boolean) {
+            handler.removeCallbacks(refresh)
+            handler.postDelayed(refresh, CALL_LOG_CHANGE_DELAY_MS)
+        }
+    }
+    private val observingSystemCallLog = AtomicBoolean(false)
+
     init {
         refreshAll()
+    }
+
+    /** Every permission or role change ends in [refreshAll], so access gained later is noticed. */
+    private fun observeSystemCallLog() {
+        if (!DefaultDialerHelper.hasCallLogAccess(appContext)) return
+        if (!observingSystemCallLog.compareAndSet(false, true)) return
+        runCatching {
+            appContext.contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, systemCallLogObserver)
+        }.onFailure { observingSystemCallLog.set(false) }
     }
 
     // Called on the main thread from resume and the dialer-change receiver.
@@ -105,6 +144,7 @@ class UnifiedCallLogRepository(
     }
 
     fun refreshAll() {
+        observeSystemCallLog()
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
             // Quarantined/unavailable store: reads are empty, nothing to refresh.
@@ -136,6 +176,8 @@ class UnifiedCallLogRepository(
                             .thenByDescending(UnifiedCallRecord::timestampMs)
                     )
                     ?.take(300)
+                    // Without call-log access these rows are published as they are.
+                    ?.let { withBlockReasons(it, readScreenedCalls()) }
                 val merged = if (sipLogs == null) {
                     emptyList()
                 } else {
@@ -143,7 +185,7 @@ class UnifiedCallLogRepository(
                     // and wall reorders under clock jumps, so sort by the
                     // persisted unified seq (failure: empty map, wall-only
                     // for this publication).
-                    val encounter = sipLogs + readSystemCellularLogs(gen)
+                    val encounter = withBlockReasons(sipLogs + readSystemCellularLogs(gen), readScreenedCalls())
                     val seqs = runCatching { assignMergedCallSeqs(encounter) }
                         .getOrDefault(emptyMap())
                     sortMergedCallRecords(encounter, seqs).take(300)
@@ -198,16 +240,19 @@ class UnifiedCallLogRepository(
         // UnifiedCallInfo pass its nameSource explicitly; the default keeps
         // any other caller on the pre-v3 UNKNOWN behaviour.
         nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
-        // #834: optional finished transcript. The row, meta and segments
-        // commit in ONE transaction after the bounded end-of-call drain
-        // (DESIGN-C 3.3/5.3). Rejected/missed calls pass none.
-        transcript: ClosedTranscript? = null
+        // #834: transcript that is ready after the end-of-call caption drain,
+        // which can take several seconds. The call row does not wait for it:
+        // the transcript is attached in its own transaction when it is done.
+        // Rejected/missed calls pass none.
+        transcriptFuture: CompletableFuture<ClosedTranscript?>? = null,
+        blockReason: RejectReason? = null,
+        // #833 cause carry: failure-snapshot JSON for this SIP history row.
+        // Additive defaulted param LAST so all existing callers are unchanged
+        // compile-wise; null stores NULL (legacy decode exactly as before).
+        causeJson: String? = null
     ) {
-        // Captured on the caller thread: a delete/clear scheduled after this
-        // point bumps the epoch and rejects the transcript (the call row is
-        // still written, matching today's record-the-call behaviour).
-        val capturedEpoch = transcriptWriteGuard.currentEpoch()
         ioScope.launch {
+            var rowId = -1L
             historyWriteMutex.withLock {
                 if (!store.isReady) return@withLock
                 val db = writableDatabase
@@ -220,13 +265,49 @@ class UnifiedCallLogRepository(
                     put("timestamp_ms", timestampMs)
                     put("duration_sec", durationSec)
                     put("name_source", nameSource.name)
+                    put("cause", causeJson)
                 }
                 db.beginTransaction()
                 try {
-                    val rowId = db.insert("sip_call_logs", null, values)
+                    rowId = db.insert("sip_call_logs", null, values)
                     check(rowId != -1L) { "sip_call_logs insert failed" }
-                    if (transcript != null && transcriptWriteGuard.mayWrite(rowId, capturedEpoch)) {
-                        writeTranscriptRows(db, rowId, transcript)
+                    // A reason that cannot be stored must not cost the call its row.
+                    blockReason?.let {
+                        runCatching { insertScreenedCall(db, CallTransportType.SIP, timestampMs, it) }
+                    }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            }
+            refreshAll()
+            if (rowId == -1L) return@launch
+            transcriptFuture?.thenAccept { transcript ->
+                if (transcript != null) attachTranscript(rowId, transcript)
+            }
+        }
+    }
+
+    /**
+     * #834: adds the finished transcript to a call row that is already there.
+     * Deleted or cleared in the meantime means no transcript either: ids are
+     * AUTOINCREMENT, so [callId] can never belong to a later call. The epoch is
+     * not compared across the drain: deleting another call in those seconds
+     * must not cost this one its transcript.
+     */
+    private fun attachTranscript(callId: Long, transcript: ClosedTranscript) {
+        ioScope.launch {
+            historyWriteMutex.withLock {
+                if (!store.isReady) return@withLock
+                val db = writableDatabase
+                db.beginTransaction()
+                try {
+                    val rowExists = db.rawQuery(
+                        "SELECT 1 FROM sip_call_logs WHERE id = ?", arrayOf(callId.toString())
+                    ).use { it.moveToFirst() }
+                    val epoch = transcriptWriteGuard.currentEpoch()
+                    if (rowExists && transcriptWriteGuard.mayWrite(callId, epoch)) {
+                        writeTranscriptRows(db, callId, transcript)
                     }
                     db.setTransactionSuccessful()
                 } finally {
@@ -276,8 +357,8 @@ class UnifiedCallLogRepository(
                 put("t_ms", segment.tMs)
                 put("end_ms", segment.endMs)
             }
-            // insertOrThrow: a violating segment fails the whole transaction,
-            // including the call row (DESIGN-C 6.2 atomicity).
+            // insertOrThrow: a violating segment fails the whole transcript;
+            // the call row is already stored (DESIGN-C 6.2 atomicity).
             db.insertOrThrow("sip_call_transcript_segments", null, segmentValues)
         }
     }
@@ -366,6 +447,7 @@ class UnifiedCallLogRepository(
                     db.delete("sip_call_transcript_segments", null, null)
                     db.delete("sip_call_transcript_meta", null, null)
                     db.delete("sip_call_logs", null, null)
+                    db.delete("screened_calls", "transport = ?", arrayOf(CallTransportType.SIP.name))
                     // #609 merged seq: a history wipe drops its seq rows too, so a
                     // repopulated history reseeds instead of inheriting stale seqs.
                     db.delete(
@@ -602,7 +684,7 @@ class UnifiedCallLogRepository(
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
-                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source " +
+                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source, cause " +
                     // #609 follow-up: id (AUTOINCREMENT, persisted at insert) is
                     // PRIMARY so the LIMIT-200 cap is arrival-newest: a backward
                     // clock jump must not let wall-newest-200 drop just-arrived
@@ -635,7 +717,11 @@ class UnifiedCallLogRepository(
                                 // than inventing provenance.
                                 nameSource = runCatching {
                                     CallerNameSource.valueOf(cursor.getString(8).orEmpty())
-                                }.getOrDefault(CallerNameSource.UNKNOWN)
+                                }.getOrDefault(CallerNameSource.UNKNOWN),
+                                // #833 cause carry: column added after
+                                // name_source (index 9); NULL legacy rows pass
+                                // null through and decode exactly as before.
+                                cause = cursor.getString(9)
                             ),
                             // The stored account_label is the call-time
                             // snapshot; only legacy blank rows fall back to
@@ -736,8 +822,171 @@ class UnifiedCallLogRepository(
                 }
             }
         }
-        return list
+        return annotateOutgoingFailureJoins(list)
     }
+
+    // ------------------------------------------------------------------
+    // #833 honest call-failure reporting: the FAILED join
+    // ------------------------------------------------------------------
+
+    /**
+     * #833 cellular failure persistence (b-fix3 defect 4 carry): stores the
+     * captured cause chain as captured so readSystemCellularLogs can annotate
+     * the matching outgoing system row. Annotation only: no refreshAll here
+     * (a refresh would re-read and re-annotate; the join is read-side only).
+     */
+    fun noteCallFailure(chain: org.evensteven.phone.sip.CauseChain) {
+        // B4 repair: only a real failed OUTGOING call is persisted for the
+        // Recents FAILED join. Normal answered hangups and incoming ends
+        // (which CellularCallManager also publishes) are never stored, so
+        // the join can never relabel a successful call FAILED.
+        if (!isFailureClass(chain)) return
+        ioScope.launch {
+            if (!store.isReady) return@launch
+            writableDatabase.insert(
+                "call_failures",
+                null,
+                ContentValues().apply {
+                    put("ended_at_ms", chain.endedAtMs)
+                    put("chain_json", chainJson(chain))
+                    // transport keeps its CELLULAR default.
+                }
+            )
+            writableDatabase.execSQL(CallHistorySchema.CALL_FAILURES_TRIM)
+        }
+    }
+
+    /** Encodes the captured chain as compact JSON, nulls omitted, v=1. */
+    private fun chainJson(chain: org.evensteven.phone.sip.CauseChain): String = org.json.JSONObject().apply {
+        put("v", 1)
+        put("telecomCode", chain.telecomCode)
+        chain.telecomLabel?.let { put("telecomLabel", it) }
+        chain.telecomDescription?.let { put("telecomDescription", it) }
+        chain.telecomReason?.let { put("telecomReason", it) }
+        chain.telephonyCause?.let { put("telephonyCause", it) }
+        put("telephonyCauseDefaulted", chain.telephonyCauseDefaulted)
+        chain.preciseCause?.let { put("preciseCause", it) }
+        put("preciseCauseDefaulted", chain.preciseCauseDefaulted)
+        chain.imsCode?.let { put("imsCode", it) }
+        chain.imsExtra?.let { put("imsExtra", it) }
+        chain.imsExtraText?.let { put("imsExtraText", it) }
+        put("imsAbsent", chain.imsAbsent)
+        chain.sipStatus?.let { put("sipStatus", it) }
+        chain.sipReasonProtocol?.let { put("sipReasonProtocol", it) }
+        chain.sipReasonCause?.let { put("sipReasonCause", it) }
+        chain.sipReasonText?.let { put("sipReasonText", it) }
+        put("provisionalOnly", chain.provisionalOnly)
+        chain.classKey?.let { put("classKey", it) }
+        put("endedAtMs", chain.endedAtMs)
+        chain.lastProvisionalCodes?.let { put("lastProvisionalCodes", org.json.JSONArray(it)) }
+        put("waitDurationMs", chain.waitDurationMs)
+        chain.retryAdvice?.let { put("retryAdvice", it) }
+        chain.blame?.let { put("blame", it) }
+        put("isIncoming", chain.isIncoming)
+        put("neverConnected", chain.neverConnected)
+    }.toString()
+
+    /**
+     * True when a decoded stored snapshot is itself a real failed outgoing
+     * call, by reconstructing the gate's [CauseChain] from the mirrored
+     * [CallFailureFields] (sipPhrase/retryAdvice/blame do not drive the
+     * gate and are not reconstructed).
+     */
+    private fun snapshotIsFailureClass(fields: CallFailureFields): Boolean = isFailureClass(
+        CauseChain(
+            telecomCode = fields.telecomCode,
+            telecomLabel = fields.telecomLabel,
+            telecomDescription = fields.telecomDescription,
+            telecomReason = fields.telecomReason,
+            telephonyCause = fields.telephonyCause,
+            telephonyCauseDefaulted = fields.telephonyCauseDefaulted,
+            preciseCause = fields.preciseCause,
+            preciseCauseDefaulted = fields.preciseCauseDefaulted,
+            imsCode = fields.imsCode,
+            imsExtra = fields.imsExtra,
+            imsExtraText = fields.imsExtraText,
+            imsAbsent = fields.imsAbsent,
+            sipStatus = fields.sipStatus,
+            sipReasonProtocol = fields.sipReasonProtocol,
+            sipReasonCause = fields.sipReasonCause,
+            sipReasonText = fields.sipReasonText,
+            provisionalOnly = fields.provisionalOnly,
+            classKey = fields.classKey,
+            endedAtMs = fields.endedAtMs,
+            isIncoming = fields.isIncoming,
+            neverConnected = fields.neverConnected,
+        )
+    )
+
+    /**
+     * Annotates outgoing CELLULAR rows whose call end matches a stored
+     * call_failures row inside the join window around the row's expected
+     * end (DATE + duration; see CallFailureJoin). Only stored captures
+     * that are themselves failure-class annotate (see the filter below).
+     * Never-connected (durationSec == 0) outgoing rows claim failure rows
+     * first; each system row annotates at most the single nearest failure
+     * row, and a failure row claimed by an earlier (never-connected) row
+     * is not reused. INCOMING/MISSED/REJECTED and every other provider
+     * type are never annotated; legacy rows without a matching failure
+     * stay exactly today (no copy).
+     */
+    private fun annotateOutgoingFailureJoins(rows: List<UnifiedCallRecord>): List<UnifiedCallRecord> {
+        // B4 repair: defense in depth at the join - a stored capture only
+        // annotates when it is itself a real failed outgoing call under
+        // the same gate the dialog uses. This also neutralizes non-failure
+        // captures stored before the noteCallFailure gate existed.
+        val failures = readCallFailures().filter { stored ->
+            CallFailureJoin.decodeFailureSnapshot(stored.chainJson)
+                ?.let { snapshotIsFailureClass(it.fields) } == true
+        }
+        if (failures.isEmpty()) return rows
+        val outgoing = rows.indices.filter { joinableOutgoing(rows[it]) }
+        if (outgoing.isEmpty()) return rows
+        val offered = outgoing.map { CallFailureJoin.OutgoingRow(rows[it].timestampMs, rows[it].durationSec) }
+        val claims = CallFailureJoin.claimFailureJoins(offered, failures)
+        if (claims.isEmpty()) return rows
+        val byId = failures.associateBy { it.id }
+        val result = rows.toMutableList()
+        for ((pos, failureId) in claims) {
+            val rowIdx = outgoing[pos]
+            val stored = byId[failureId] ?: continue
+            val snapshot = checkNotNull(CallFailureJoin.decodeFailureSnapshot(stored.chainJson))
+            val row = rows[rowIdx]
+            result[rowIdx] = row.copy(
+                // FAILED replaces OUTGOING on the row UI (row shows FAILED state).
+                direction = CallDirection.FAILED,
+                outcome = CallOutcome.FAILED,
+                failureFields = snapshot.fields,
+                failureVerbatim = CallFailureDisplay.verbatimRowText(snapshot.fields, CallTransportType.CELLULAR)
+            )
+        }
+        return result
+    }
+
+    private fun joinableOutgoing(row: UnifiedCallRecord): Boolean =
+        row.transportType == CallTransportType.CELLULAR &&
+            row.systemCallLogId != null &&
+            row.direction == CallDirection.OUTGOING
+
+    /** Stored cellular failure captures, oldest id first; empty when unreadable. */
+    private fun readCallFailures(): List<CallFailureJoin.StoredCallFailure> = runCatching {
+        readableDatabase.rawQuery(
+            "SELECT id, ended_at_ms, chain_json FROM call_failures WHERE transport = 'CELLULAR' ORDER BY id ASC",
+            null
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        CallFailureJoin.StoredCallFailure(
+                            id = cursor.getLong(0),
+                            endedAtMs = cursor.getLong(1),
+                            chainJson = cursor.getString(2).orEmpty()
+                        )
+                    )
+                }
+            }
+        }
+    }.getOrDefault(emptyList())
 
     /**
      * #609 merged-seq adapter (call-log DB): one AUTOINCREMENT seq per
@@ -830,6 +1079,76 @@ class UnifiedCallLogRepository(
         return list
     }
 
+    /**
+     * True when the user dialled [number] within [RecentlyDialled.WINDOW_MS], on any
+     * line. Reads the stored history, because a call can be what starts the app and
+     * [callLogs] is still empty then. A failed read throws, so that the caller can
+     * let the call ring instead of taking the number for never dialled.
+     */
+    fun wasRecentlyDialled(number: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val since = (nowMs - RecentlyDialled.WINDOW_MS).toString()
+        return dialledLately(
+            number,
+            sipNumbers = { sipNumbersDialledSince(since) },
+            simNumbers = { simNumbersDialledSince(since) },
+            simHistoryAllowed = ContextCompat.checkSelfPermission(
+                appContext, Manifest.permission.READ_CALL_LOG
+            ) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+
+    private fun sipNumbersDialledSince(sinceMs: String): List<String> =
+        readableDatabase.rawQuery(
+            // FAILED is an outgoing call that did not get through (#833): still dialled.
+            "SELECT remote_number FROM sip_call_logs WHERE direction IN (?, ?) AND timestamp_ms >= ?",
+            arrayOf(CallDirection.OUTGOING.name, CallDirection.FAILED.name, sinceMs)
+        ).use { c -> buildList { while (c.moveToNext()) SipCaller.dialledNumber(c.getString(0))?.let(::add) } }
+
+    private fun simNumbersDialledSince(sinceMs: String): List<String> {
+        val cursor = appContext.contentResolver.query(
+            CallLog.Calls.CONTENT_URI,
+            arrayOf(CallLog.Calls.NUMBER),
+            "${CallLog.Calls.TYPE} = ? AND ${CallLog.Calls.DATE} >= ?",
+            arrayOf(CallLog.Calls.OUTGOING_TYPE.toString(), sinceMs),
+            null
+        )
+        // A null cursor means the provider died, which is not an empty history.
+        return checkNotNull(cursor) { "call log not readable" }
+            .use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }
+    }
+
+    /** Records why Android was told to block a SIM call that started at [startedMs]. */
+    fun recordScreenedSimCall(startedMs: Long, reason: RejectReason) {
+        ioScope.launch {
+            historyWriteMutex.withLock {
+                runCatching { insertScreenedCall(writableDatabase, CallTransportType.CELLULAR, startedMs, reason) }
+            }
+            refreshAll()
+        }
+    }
+
+    private fun insertScreenedCall(
+        db: SQLiteDatabase, transport: CallTransportType, startedMs: Long, reason: RejectReason
+    ) {
+        db.insertOrThrow("screened_calls", null, ContentValues().apply {
+            put("transport", transport.name)
+            put("timestamp_ms", startedMs)
+            put("reason", reason.name)
+        })
+        db.execSQL(
+            "DELETE FROM screened_calls WHERE id NOT IN " +
+                "(SELECT id FROM screened_calls ORDER BY id DESC LIMIT $MAX_SCREENED_CALLS)"
+        )
+    }
+
+    private fun readScreenedCalls(): List<ScreenedCall> = runCatching {
+        readableDatabase.rawQuery("SELECT transport, timestamp_ms, reason FROM screened_calls", null).use { c ->
+            buildList {
+                while (c.moveToNext()) add(ScreenedCall(c.getString(0), c.getLong(1), c.getString(2)))
+            }
+        }
+    }.getOrDefault(emptyList())
+
     private fun readCallerLabels(): Map<String, String> {
         val labels = HashMap<String, String>()
         runCatching {
@@ -847,4 +1166,10 @@ class UnifiedCallLogRepository(
         return labels
     }
 
+    companion object {
+        private const val MAX_SCREENED_CALLS = 500
+
+        /** One call can change several log columns in a row; one refresh is enough. */
+        private const val CALL_LOG_CHANGE_DELAY_MS = 180L
+    }
 }
