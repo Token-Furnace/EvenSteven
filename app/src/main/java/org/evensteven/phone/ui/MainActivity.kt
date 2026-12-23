@@ -183,7 +183,10 @@ import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
+import org.evensteven.phone.ui.settings.isNumberBlocked
+import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -527,9 +530,12 @@ private fun EvenStevenMainScreen(
     // Independent CALL_SCREENING role (#35): on return ONLY re-read the
     // screening role state. Never request call-log permissions and never
     // refresh dialer/SIM state here - those belong to the dialer launcher.
+    var screeningRoleDenied by remember { mutableStateOf(false) }
     val screeningRoleLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
+        // Android answers a repeatedly denied request at once, with no dialog (#957).
+        screeningRoleDenied = result.resultCode != android.app.Activity.RESULT_OK
         screeningRoleAction =
             decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
     }
@@ -728,7 +734,8 @@ private fun EvenStevenMainScreen(
             // call-log side effects.
             when (decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))) {
                 ScreeningRoleAction.REQUEST_SCREENING ->
-                    DefaultDialerHelper.createRequestCallScreeningRoleIntent(context)?.let { intent ->
+                    (if (screeningRoleDenied) DefaultDialerHelper.createDefaultAppsSettingsIntent()
+                    else DefaultDialerHelper.createRequestCallScreeningRoleIntent(context))?.let { intent ->
                         screeningRoleLauncher.launch(intent)
                     }
                 ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS ->
@@ -1466,11 +1473,22 @@ private fun EvenStevenMainScreen(
                 app.settingsRepository.setScreeningConfig(
                     app.settingsRepository.current.screeningConfig.copy(enabled = enabled)
                 )
+                // Without the role Android never asks us about cellular calls; this is a no-op when held (#957).
+                if (enabled) requestScreeningRole()
             },
             onSetScreeningRejectUnknown = { rejectUnknown ->
                 app.settingsRepository.setScreeningConfig(
                     app.settingsRepository.current.screeningConfig.copy(
                         rejectUnknown = rejectUnknown
+                    )
+                )
+            },
+            onSetScreeningCountries = { choice ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        allowedCountries = choice.storedCountries,
+                        rejectScamCodes = choice.blockScamCodes,
+                        scamCodeExceptions = choice.scamCodeExceptions
                     )
                 )
             },
@@ -1640,6 +1658,8 @@ private fun EvenStevenMainScreen(
 
     // Recents call card (#846): one press on a row opens everything behind it.
     selectedCallForCard?.let { rec ->
+        // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
+        val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
         RecentsCallCardSheet(
             record = rec,
             contacts = deviceContacts,
@@ -1662,22 +1682,24 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            onBlock = { number ->
-                // Same entry rule as the settings editor: SIP-shaped text is
-                // ignored (never collapse a URI to digits), blank stays out.
-                val entry = number.trim().replace(",", "")
-                val key = org.evensteven.phone.ui.settings.screeningNumberKey(entry)
-                if (key.isNotEmpty() && !entry.contains('@')) {
-                    val cur = app.settingsRepository.current
-                    app.settingsRepository.setScreeningConfig(
-                        cur.screeningConfig.copy(
-                            explicitDeny = cur.screeningConfig.explicitDeny + entry,
-                            explicitAllow = cur.screeningConfig.explicitAllow
-                                .filterNot { org.evensteven.phone.ui.settings.screeningNumberKey(it) == key }
-                                .toSet()
+            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it) },
+            onSetBlocked = { block ->
+                val config = app.settingsRepository.current.screeningConfig
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block)
+                    ?.let { (deny, allow) ->
+                        app.settingsRepository.setScreeningConfig(
+                            config.copy(explicitDeny = deny, explicitAllow = allow)
                         )
-                    )
-                }
+                        // The changed button shows the state; the message says what happened,
+                        // and that a SIM call still rings while the role is missing.
+                        if (block) {
+                            val roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
+                                screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS
+                            val message = context.getString(R.string.history_blocked) + ": " + phoneNumber +
+                                if (roleMissing) "\n" + context.getString(R.string.screening_role_missing) else ""
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
             },
             onDelete = {
                 app.callLogRepository.deleteCallRecord(rec)
