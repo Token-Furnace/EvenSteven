@@ -170,6 +170,8 @@ class UnifiedCallLogRepository(
         migrateCallLog(oldVersion, newVersion, CALL_LOG_MIGRATIONS) {
             if (!isAppliedMigration(it, hasCause)) db.execSQL(it)
         }
+        // Early #957 test builds were version 6 with screened_calls but no cause.
+        if (oldVersion == 6 && !hasCause) db.execSQL(SIP_CAUSE_ALTER)
     }
 
     fun refreshAll() {
