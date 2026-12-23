@@ -679,7 +679,7 @@
     <string name="restore_write_failed">Palautettuja asetuksia ei voitu tallentaa. Mitään ei muutettu. Vapauta tallennustilaa ja yritä uudelleen.</string>
     <string name="ts_restored_signin_invalid">Varmuuskopion kirjautuminen ei ole enää voimassa. Kirjaudu uudelleen.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Vain testaukseen: tallentaa aktiivisen puhelun aikana erillisen äänitiedoston puhelun kummallekin osapuolelle.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Reaaliaikaiset tekstitykset</string>

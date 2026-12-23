@@ -707,7 +707,7 @@
     <string name="restore_write_failed">تعذّر حفظ الإعدادات المستعادة. لم يتم تغيير أي شيء. وفّر بعض مساحة التخزين وحاول مرة أخرى.</string>
     <string name="ts_restored_signin_invalid">لم يعد تسجيل الدخول من نسختك الاحتياطية صالحًا. يُرجى تسجيل الدخول مرة أخرى.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">للاختبار فقط: يحفظ ملف صوت منفصلاً لكل طرف من أطراف المكالمة أثناء نشاط المكالمة.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">التسميات التوضيحية المباشرة</string>

@@ -693,7 +693,7 @@
     <string name="restore_write_failed">Atkurtų nustatymų išsaugoti nepavyko. Niekas nebuvo pakeista. Atlaisvinkite vietos saugykloje ir bandykite dar kartą.</string>
     <string name="ts_restored_signin_invalid">Prisijungimas iš jūsų kopijos nebegalioja. Prisijunkite dar kartą.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Tik testavimui: kol skambutis aktyvus, įrašo atskirą garso failą kiekvienai skambučio pusei.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Tiesioginiai subtitrai</string>

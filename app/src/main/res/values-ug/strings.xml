@@ -679,7 +679,7 @@
     <string name="restore_write_failed">ئەسلىگە قايتۇرۇلغان تەڭشەكلەرنى ساقلىغىلى بولمىدى. ھېچ نەرسە ئۆزگەرتىلمىدى. ساقلاش بوشلۇقىنى بىكارلاپ قايتا سىناپ بېقىڭ.</string>
     <string name="ts_restored_signin_invalid">زاپاسىڭىزدىكى كىرىش ئەمدى ئىناۋەتلىك ئەمەس. قايتا كىرىڭ.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">سىناق ئۈچۈنلا: چاقىرىق ئاكتىپ بولغاندا، چاقىرىقنىڭ ھەر بىر تەرىپى ئۈچۈن ئايرىم ئاۋاز ھۆججىتىنى ساقلايدۇ.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">نەق مەيدان خەت ئاستى</string>

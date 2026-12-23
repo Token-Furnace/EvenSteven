@@ -672,7 +672,7 @@
     <string name="restore_write_failed">復元した設定を保存できませんでした。何も変更されていません。ストレージの空き容量を増やして、もう一度お試しください。</string>
     <string name="ts_restored_signin_invalid">バックアップのサインインは無効になっています。もう一度サインインしてください。</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">テスト専用: アクティブな通話中、通話の両側それぞれの音声を個別の音声ファイルとして保存します。</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">ライブ字幕</string>

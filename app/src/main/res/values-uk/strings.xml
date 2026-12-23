@@ -693,7 +693,7 @@
     <string name="restore_write_failed">Не вдалося зберегти відновлені налаштування. Нічого не змінено. Звільніть місце у сховищі та спробуйте знову.</string>
     <string name="ts_restored_signin_invalid">Вхід із вашої копії більше не дійсний. Увійдіть знову.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Лише для тестування: зберігає окремий аудіофайл для кожної сторони виклику, поки виклик активний.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Живі субтитри</string>

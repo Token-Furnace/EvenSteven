@@ -672,7 +672,7 @@
     <string name="restore_write_failed">无法保存恢复的设置。未做任何更改。请释放一些存储空间，然后重试。</string>
     <string name="ts_restored_signin_invalid">备份中的登录信息已失效。请重新登录。</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">仅用于测试: 通话进行时，为通话的每一侧分别保存单独的音频文件。</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">实时字幕</string>

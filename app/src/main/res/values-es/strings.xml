@@ -679,7 +679,7 @@
     <string name="restore_write_failed">No se pudieron guardar los ajustes restaurados. No se ha cambiado nada. Libera algo de almacenamiento e inténtalo de nuevo.</string>
     <string name="ts_restored_signin_invalid">El inicio de sesión de tu copia ya no es válido. Inicia sesión de nuevo.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Solo para pruebas: guarda un archivo de audio independiente para cada lado de la llamada mientras la llamada está activa.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Subtítulos en directo</string>

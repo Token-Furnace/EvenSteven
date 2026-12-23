@@ -235,7 +235,7 @@
     <string name="faq_q4">Как работают вместе SIM и SIP?</string>
     <string name="faq_a4">EvenSteven выступает системным телефоном (InCallService) для GSM/VoLTE/VoWiFi/CDMA и параллельно запускает изолированный Self-Managed ConnectionService + движок Linphone для SIP.</string>
     <string name="faq_q5">Как работают свои гудки, Nothing Glyph и OLED Чёрная тема?</string>
-    <string name="faq_a5">Свои гудки проигрывают выбранный локальный аудиофайл во время дозвона (USAGE_VOICE_COMMUNICATION). Nothing Glyph запускает фирменные паттерны на Nothing Phone без сторонних SDK. Тема OLED Pitch Black использует истинный #000000 с сохранением акцентов Material You.</string>
+    <string name="faq_a5">Свои гудки проигрывают выбранный локальный аудиофайл во время дозвона. Nothing Glyph запускает фирменные паттерны на Nothing Phone без сторонних SDK. Тема OLED Pitch Black использует истинный #000000 с сохранением акцентов Material You.</string>
     <string name="faq_q6">Какие технологии и открытые компоненты используются в EvenSteven?</string>
     <string name="faq_a6">EvenSteven использует Kotlin, Jetpack Compose, Android Telecom и Linphone для интернет-звонков. Его дизайн опирается на Fossify Phone и LibreDial.</string>
     <plurals name="recents_selected_count">
@@ -706,7 +706,7 @@
     <string name="restore_write_failed">Не удалось сохранить восстановленные настройки. Ничего не изменено. Освободите место в хранилище и попробуйте снова.</string>
     <string name="ts_restored_signin_invalid">Вход из вашей копии больше не действителен. Войдите снова.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Только для тестирования: сохраняет отдельный аудиофайл для каждой стороны вызова, пока вызов активен.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Живые субтитры</string>

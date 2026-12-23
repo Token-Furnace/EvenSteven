@@ -693,7 +693,7 @@
     <string name="restore_write_failed">Не ўдалося захаваць адноўленыя наладкі. Нічога не зменена. Вызваліце месца ў сховішчы і паспрабуйце зноў.</string>
     <string name="ts_restored_signin_invalid">Уваход з вашай копіі больш не дзейнічае. Увайдзіце зноў.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Толькі для тэсціравання: захоўвае асобны аўдыяфайл для кожнага боку выкліку, пакуль выклік актыўны.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Жывыя субцітры</string>
