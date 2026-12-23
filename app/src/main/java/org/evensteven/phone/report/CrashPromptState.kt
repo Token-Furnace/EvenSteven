@@ -24,14 +24,15 @@ object CrashPromptState {
         dir = crashDir
     }
 
-    /** MainActivity.onStart: read the persisted flag once on foreground. */
-    fun foregroundReadOnce(): Boolean {
+    /**
+     * MainActivity.onStart. The flag stays on disk until the user answers, so a
+     * prompt held back by a call survives the end of the process.
+     */
+    fun onForeground(): Boolean {
         val d = dir ?: return false
-        val seen = CrashCapture.readPending(d)
-        CrashCapture.clearPending(d)
-        // Only ever switched on here: turning the phone starts the activity again,
-        // and that must not take away a prompt nobody has answered yet.
-        if (seen) _pending.value = true
+        // Reading the record also deletes one that is older than a week.
+        val seen = LastFailure.read(d) != null && CrashCapture.readPending(d)
+        _pending.value = seen
         return seen
     }
 
@@ -41,7 +42,9 @@ object CrashPromptState {
         consumed()
     }
 
+    /** The user answered the prompt, or opted out. */
     fun consumed() {
+        dir?.let(CrashCapture::clearPending)
         _pending.value = false
     }
 }

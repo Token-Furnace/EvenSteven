@@ -33,7 +33,7 @@ class CrashCaptureHandlerTest {
         val handler = CrashCapture.CaptureHandler(
             prev = prev,
             writeRecord = { written.add(it); true },
-            setPending = { prompted = true },
+            setPending = { prompted = it },
             shouldPrompt = { true },
             buildRecord = { nowMs, th -> fakeRecord(nowMs, th) },
         )
@@ -61,7 +61,7 @@ class CrashCaptureHandlerTest {
         val handler = CrashCapture.CaptureHandler(
             prev = null,
             writeRecord = { true },
-            setPending = { prompted = true },
+            setPending = { prompted = it },
             shouldPrompt = { false },
             buildRecord = { nowMs, th -> fakeRecord(nowMs, th) },
         )

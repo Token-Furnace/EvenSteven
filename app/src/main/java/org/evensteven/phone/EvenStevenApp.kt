@@ -76,7 +76,9 @@ import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
 import org.evensteven.phone.feature.createAppFeatureManager
 import org.evensteven.phone.report.CrashReportingOptIn
+import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
+import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
 
@@ -356,7 +358,13 @@ class EvenStevenApp : Application() {
         instance = this
         // Issue #828: does nothing until the user opted in. Synchronous so the
         // prompt is ready before MainActivity.onStart asks for it.
-        runCatching { if (isMainProcess()) CrashReportingOptIn.start(this) }
+        runCatching {
+            if (isMainProcess()) {
+                CrashReportingOptIn.start(this)
+                // Creating the list deletes drafts older than a week.
+                thread(name = "report-expiry") { runCatching { ReportDraftStore.of(this).list() } }
+            }
+        }
         // Issue #755 REDIRECT: screen-off is one of the 7.6 idle dimensions.
         ContextCompat.registerReceiver(
             this,

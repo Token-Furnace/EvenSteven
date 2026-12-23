@@ -1,6 +1,7 @@
 package org.evensteven.phone.report
 
 import org.json.JSONObject
+import android.content.Context
 import java.io.File
 import java.util.UUID
 
@@ -78,4 +79,8 @@ class ReportDraftStore(private val dir: File) {
     }.getOrNull()
 
     private fun fileName(id: String) = "draft-$id.json"
+
+    companion object {
+        fun of(context: Context) = ReportDraftStore(File(context.filesDir, "report-drafts"))
+    }
 }

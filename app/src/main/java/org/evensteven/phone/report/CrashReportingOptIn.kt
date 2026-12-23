@@ -39,6 +39,8 @@ object CrashReportingOptIn {
         // First run only sets the "seen up to here" mark, so deaths from
         // before the opt-in are never offered.
         ProcessExitReader.readUnseen(context)
+        // Deletes a record older than a week, also when no screen asks for it.
+        LastFailure.read(CrashCapture.crashDir(context))
     }
 
     /** Everything recorded, including the "seen up to here" mark. */

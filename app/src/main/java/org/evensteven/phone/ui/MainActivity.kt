@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity() {
     // waits for the next time the app is opened.
     override fun onStart() {
         super.onStart()
-        if (intentEvents.value == null) CrashPromptState.foregroundReadOnce()
+        if (intentEvents.value == null) CrashPromptState.onForeground()
     }
 
     private fun parseIntent(intent: Intent?) {

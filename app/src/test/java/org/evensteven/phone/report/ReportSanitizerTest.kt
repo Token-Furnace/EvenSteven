@@ -96,10 +96,40 @@ class ReportSanitizerTest {
     }
 
     @Test
+    fun stripsNumbersAsAsianAndRightToLeftKeyboardsTypeThem() {
+        assertRemoved("call \uFF10\uFF19\uFF10\uFF0D\uFF11\uFF12\uFF13\uFF14\uFF0D\uFF15\uFF16\uFF17\uFF18 failed", "\uFF11\uFF12\uFF13\uFF14")
+        assertRemoved("call 090\u22121234\u22125678 failed", "1234", "5678")
+        assertRemoved("call 090\u30FC1234\u30FC5678 failed", "1234", "5678")
+        assertRemoved("call \u200E090\u200E-\u200E1234\u200E-5678 failed", "1234", "5678")
+    }
+
+    @Test
+    fun stripsIpv6NextToAColon() {
+        assertRemoved("server:2001:db8::1 is down", "2001", "db8")
+        assertRemoved("ip:2001:db8:0:1:2:3:4:5 is down", "2001", "db8")
+        assertRemoved("2001:db8::1: timeout", "2001", "db8")
+    }
+
+    @Test
+    fun stripsNamedAccountsAndPasswords() {
+        assertRemoved("extension is 6109", "6109")
+        assertRemoved("extension number 6109", "6109")
+        assertRemoved("extensions 6109 and 6110", "6109", "6110")
+        assertRemoved("ext6109", "6109")
+        assertRemoved("username: alice", "alice")
+        assertRemoved("password hunter2 fails", "hunter2")
+        assertRemoved("Passwort: hunter2", "hunter2")
+        assertRemoved("\u5BC6\u7801\uFF1Ahunter2", "hunter2")
+        assertRemoved("server \u043F\u0440\u0438\u043C\u0435\u0440.\u0440\u0444 is down", "\u043F\u0440\u0438\u043C\u0435\u0440")
+    }
+
+    @Test
     fun ordinaryTechnicalTextStays() {
         listOf(
             "Call dropped at 12:34:56 after 30 seconds, error 404.",
             "Since version 1.1.9 the speaker button does nothing",
+            "The password field is empty and the user list std::vector is short",
+            "The extension list opens slowly",
             "Call to 911 screen: button too small",
         ).forEach { text ->
             val out = ReportSanitizer.sanitizeFreeText(text)

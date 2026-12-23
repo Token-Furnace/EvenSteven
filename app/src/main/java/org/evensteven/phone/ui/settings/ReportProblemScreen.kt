@@ -43,7 +43,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import java.io.File
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.phone.report.CrashCapture
@@ -66,7 +65,7 @@ private const val MAX_FIELD_LENGTH = 1_000
 @Composable
 fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val store = remember { ReportDraftStore(File(context.filesDir, "report-drafts")) }
+    val store = remember { ReportDraftStore.of(context) }
     var crash by remember { mutableStateOf(LastFailure.read(CrashCapture.crashDir(context))) }
     var optedIn by remember { mutableStateOf(CrashReportingOptIn.isEnabled(context)) }
     var drafts by remember { mutableStateOf(store.list()) }
@@ -119,7 +118,11 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (drafts.isNotEmpty()) {
+                    // Loading replaces the fields, so it is offered only when that loses nothing.
+                    val typed = Triple(description, steps, expected)
+                    val nothingToLose = typed == Triple("", "", "") ||
+                        drafts.any { Triple(it.description, it.steps, it.expected) == typed }
+                    if (drafts.isNotEmpty() && nothingToLose) {
                         Text(text = stringResource(R.string.report_drafts_title))
                         drafts.forEach { draft ->
                             TextButton(

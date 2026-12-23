@@ -88,7 +88,8 @@ object CrashCapture {
                 if (enabled()) {
                     val record = buildRecord(nowMs, throwable)
                     writeRecord(record)
-                    if (shouldPrompt(nowMs)) setPending(true)
+                    // false also withdraws an unanswered prompt: no prompt loop.
+                    setPending(shouldPrompt(nowMs))
                 }
             } catch (_: Throwable) {
                 // failure-safe: capture must never break the crash path
@@ -148,10 +149,10 @@ object CrashCapture {
 
     internal fun deleteRecord(dir: File): Boolean = File(dir, RECORD_FILE).delete()
 
-    /** Persisted pending-crash flag; cleared once read on foreground (CrashPromptState). */
+    /** Persisted pending-crash flag; cleared once the user answered (CrashPromptState). */
     internal fun readPending(dir: File): Boolean = runCatching {
         JSONObject(File(dir, PENDING_FILE).readText()).optBoolean("pending", false)
     }.getOrDefault(false)
 
-    fun clearPending(dir: File) = writePendingFile(dir, false)
+    fun clearPending(dir: File): Boolean = File(dir, PENDING_FILE).delete()
 }

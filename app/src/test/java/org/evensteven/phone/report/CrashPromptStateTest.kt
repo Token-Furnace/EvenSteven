@@ -17,24 +17,47 @@ class CrashPromptStateTest {
     fun reset() = CrashPromptState.consumed()
 
     private fun crashed() {
+        record(System.currentTimeMillis())
+    }
+
+    private fun record(atMs: Long) {
         CrashPromptState.bind(folder.root)
+        CrashCapture.writeRecordFile(
+            folder.root,
+            CrashRecord("1.2.0", 1, 35, "IllegalStateException", "java.lang", emptyList(), atMs, 1),
+        )
         CrashCapture.writePendingFile(folder.root, true)
     }
 
     @Test
     fun promptSurvivesASecondStartOfTheActivity() {
         crashed()
-        CrashPromptState.foregroundReadOnce()
-        CrashPromptState.foregroundReadOnce() // the phone was turned
+        CrashPromptState.onForeground()
+        CrashPromptState.onForeground() // the phone was turned
         assertTrue(CrashPromptState.pending.value)
     }
 
     @Test
     fun anAnsweredPromptDoesNotComeBack() {
         crashed()
-        CrashPromptState.foregroundReadOnce()
+        CrashPromptState.onForeground()
         CrashPromptState.discard()
-        CrashPromptState.foregroundReadOnce()
+        CrashPromptState.onForeground()
         assertFalse(CrashPromptState.pending.value)
+    }
+
+    @Test
+    fun anUnansweredPromptSurvivesTheEndOfTheProcess() {
+        crashed()
+        CrashPromptState.onForeground()
+        assertTrue(CrashCapture.readPending(folder.root))
+    }
+
+    @Test
+    fun aRecordOlderThanAWeekIsDeletedWithoutAPrompt() {
+        record(System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1000)
+        CrashPromptState.onForeground()
+        assertFalse(CrashPromptState.pending.value)
+        assertTrue(CrashCapture.readLastRecord(folder.root) == null)
     }
 }
