@@ -17,6 +17,9 @@ app/libs/*.aar
 app/libs/*.jar
 # Staged by scripts/build-baresip.sh; never commit native payloads to base.
 engine-baresip/src/main/jniLibs/
+# #834 lab: Qualcomm runtime libraries are staged only via
+# -PnemotronNpuLibs and must never be committed (proprietary lab build).
+libQnn*.so
 .DS_Store
 Thumbs.db
 

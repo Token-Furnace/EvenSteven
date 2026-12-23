@@ -4,6 +4,6 @@ import android.content.Context
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.Transcriber
 
-/** The lab engine of `-PnemotronSherpaAar` builds (#834); its stub twin returns nothing. */
+/** Lab NPU build (`-PnemotronNpuLibs`, #834): NPU first, CPU engine as fallback. */
 fun nemotronBackends(context: Context, sink: CaptionSink): List<Transcriber> =
-    listOf(NemotronTranscriber(context, sink))
+    listOf(NpuOrCpuTranscriber(context, sink))

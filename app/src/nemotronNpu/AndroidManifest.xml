@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Issue #834 (lab): only builds with -PnemotronNpuLibs merge this
+         file. The service runs in this app's own :npu process (same
+         signing identity, so no permission is needed), is not exported,
+         and EvenStevenApp returns early in that process. -->
+    <application>
+        <service
+            android:name="org.evensteven.phone.service.npu.NpuCaptionsService"
+            android:exported="false"
+            android:process=":npu" />
+    </application>
+</manifest>

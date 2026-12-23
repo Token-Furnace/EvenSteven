@@ -12,6 +12,7 @@ import org.evensteven.phone.service.nemotron.TwoSideLoop
 import org.evensteven.phone.sip.BackendAvailability
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmChunk
+import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.RtfSnapshot
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriberCapability
@@ -83,6 +84,9 @@ class NemotronTranscriber(context: Context, sink: CaptionSink) : Transcriber {
     }
 
     override fun pushPcm(chunk: PcmChunk) = core.pushPcm(chunk)
+
+    override fun setDecoding(direction: PcmTapDirection, on: Boolean) =
+        core.setDecoding(direction, on)
 
     /** Bounded: a pass that hangs never holds up the end of the call. */
     override fun stop() {
