@@ -2488,6 +2488,8 @@ class UnifiedCallCoordinator(
 
     fun switchSipCamera() {
         engine?.switchCamera()
+        // The flip binds the views again, which removes the frame counter.
+        evenStevenEventStream.reattachRendererWindows()
     }
 
     fun verifyZrtpSas(verified: Boolean) {

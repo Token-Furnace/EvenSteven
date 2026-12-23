@@ -1626,11 +1626,13 @@ class LinphoneEngine(
 
     // ---------------------------------------------------------------- Video & Encryption Controls
 
+    private val videoWindows = VideoWindowBinder(
+        setRemote = { core.nativeVideoWindowId = it },
+        setPreview = { core.nativePreviewWindowId = it }
+    )
+
     override fun setVideoWindows(remoteView: Any?, previewView: Any?) {
-        runCatching {
-            core.nativeVideoWindowId = remoteView
-            core.nativePreviewWindowId = previewView
-        }
+        runCatching { videoWindows.bind(remoteView, previewView) }
     }
 
     override fun setVideoEnabled(key: String, enabled: Boolean) {
@@ -1737,6 +1739,8 @@ class LinphoneEngine(
         val next = cameras[(idx + 1) % cameras.size]
         return runCatching {
             core.videoDevice = next
+            // #819/#825: the restarted camera needs its views attached again.
+            videoWindows.rebind()
             log("Camera switched")
             true
         }.getOrDefault(false)

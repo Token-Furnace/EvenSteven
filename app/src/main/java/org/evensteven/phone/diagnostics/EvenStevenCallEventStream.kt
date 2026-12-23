@@ -3,6 +3,7 @@ package org.evensteven.phone.diagnostics
 import android.graphics.SurfaceTexture
 import android.os.SystemClock
 import android.view.TextureView
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -289,6 +290,9 @@ internal class EvenStevenCallEventStream(
         }
     }
 
+    private var remoteView = WeakReference<TextureView>(null)
+    private var previewView = WeakReference<TextureView>(null)
+
     /** Renderer frame evidence (TextureView update); ignored unless enabled and video is active. */
     fun onFrame(stream: EvenStevenFrameStream, nowMonoMs: Long = clock()) {
         val enabled = isEnabled()
@@ -303,26 +307,29 @@ internal class EvenStevenCallEventStream(
 
     /**
      * Feeds the watchdog from the in-call TextureViews (remote -> SHOWN,
-     * preview -> SENT). Attached only while the stream is switched on; the
-     * listener only counts texture updates, it never touches the surface
-     * content or lifecycle. Views are accepted as Any? so the coordinator
-     * keeps no UI type dependency.
+     * preview -> SENT). Attached only while the stream is switched on, and
+     * always after the engine has bound the same views: a TextureView has one
+     * listener, and Linphone uses it to learn when the surface is ready.
+     * Views are accepted as Any? so the coordinator keeps no UI type dependency.
      */
     fun attachRendererWindows(remote: Any?, preview: Any?) {
-        if (!isEnabled()) return
-        (remote as? TextureView)?.surfaceTextureListener = rendererListener(EvenStevenFrameStream.SHOWN)
-        (preview as? TextureView)?.surfaceTextureListener = rendererListener(EvenStevenFrameStream.SENT)
+        remoteView = WeakReference(remote as? TextureView)
+        previewView = WeakReference(preview as? TextureView)
+        reattachRendererWindows()
     }
 
-    private fun rendererListener(stream: EvenStevenFrameStream): TextureView.SurfaceTextureListener =
-        object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) = Unit
-            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
-            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = true
-            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                onFrame(stream)
-            }
-        }
+    /** Call after the engine bound the views again (camera flip, #819). */
+    fun reattachRendererWindows() {
+        if (!isEnabled()) return
+        remoteView.get()?.let { countFrames(it, EvenStevenFrameStream.SHOWN) }
+        previewView.get()?.let { countFrames(it, EvenStevenFrameStream.SENT) }
+    }
+
+    private fun countFrames(view: TextureView, stream: EvenStevenFrameStream) {
+        val current = view.surfaceTextureListener
+        if (current is FrameCountingListener) return
+        view.surfaceTextureListener = FrameCountingListener(current) { onFrame(stream) }
+    }
 
     private fun emitFrame(signal: EvenStevenFrameSignal) {
         when (signal) {
@@ -365,5 +372,31 @@ internal class EvenStevenCallEventStream(
         const val KIND_NO_FRAME: String = "no_frame_2s"
         const val KIND_RUNNING_AGAIN: String = "running_again"
         const val KIND_FPS: String = "fps"
+    }
+}
+
+/**
+ * Counts picture updates and passes every callback on to [engineListener].
+ * Replacing the engine's listener instead would hide "surface ready" from
+ * Linphone and leave the picture black (#819).
+ */
+internal class FrameCountingListener(
+    private val engineListener: TextureView.SurfaceTextureListener?,
+    private val onFrame: () -> Unit
+) : TextureView.SurfaceTextureListener {
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+        engineListener?.onSurfaceTextureAvailable(surface, width, height)
+    }
+
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+        engineListener?.onSurfaceTextureSizeChanged(surface, width, height)
+    }
+
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean =
+        engineListener?.onSurfaceTextureDestroyed(surface) ?: true
+
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+        engineListener?.onSurfaceTextureUpdated(surface)
+        onFrame()
     }
 }
