@@ -181,6 +181,7 @@ class LegDecoderCoreTest {
         assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
         assertEquals("exactly one gap for the detection", 1, sink.gaps.size)
         assertEquals("backlog discarded on pause", 0, core.queueSize())
+        assertEquals("the user is told once", listOf(PcmTapDirection.NEAR to true), sink.pauses)
 
         decoder.costPerFeedMs = 40 // RTF 0.5: the probe can now succeed
         repeat(3) {
@@ -190,6 +191,7 @@ class LegDecoderCoreTest {
         }
         assertEquals("three good probes", LegDecoderCore.PauseState.RESUMING, core.pauseState())
         assertEquals(3L, core.probesRun)
+        assertEquals("notice goes when decoding goes on", listOf(true, false), sink.pauses.map { it.second })
 
         // Clear hold: keep a shallow queue so occupancy stays below 25% and
         // decode at RTF 0.5 for well over the 3 s hold.
@@ -200,6 +202,7 @@ class LegDecoderCoreTest {
         }
         assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
         assertEquals("no extra gap on resume", 1, sink.gaps.size)
+        assertEquals(2, sink.pauses.size)
     }
 
     @Test
@@ -241,6 +244,7 @@ class LegDecoderCoreTest {
         assertEquals(2, sink.gaps.size)
         assertTrue(core.isAntiFlapLocked())
         assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
+        assertEquals("the notice is back and stays", listOf(true, false, true), sink.pauses.map { it.second })
         val probesBefore = core.probesRun
         clock.advance(10_000)
         push(16)

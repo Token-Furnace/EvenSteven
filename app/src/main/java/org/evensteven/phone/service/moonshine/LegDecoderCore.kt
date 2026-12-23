@@ -57,6 +57,13 @@ class LegDecoderCore(
     private var pendingAudioSec = 0.0
 
     private var pauseState = PauseState.RUNNING
+        set(value) {
+            // RESUMING decodes again, so only PAUSED means "no captions".
+            val was = field == PauseState.PAUSED
+            field = value
+            val now = value == PauseState.PAUSED
+            if (was != now) sink.onKeepUpPause(direction, now)
+        }
     private val probeBuffer = ArrayList<ShortArray>()
     private var lastProbeAtMs = 0L
     private var goodProbeStreak = 0
