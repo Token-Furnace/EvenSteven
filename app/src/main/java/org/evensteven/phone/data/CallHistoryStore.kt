@@ -3,6 +3,8 @@ package org.evensteven.phone.data
 import android.content.Context
 import android.database.Cursor
 import android.database.DatabaseErrorHandler
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteOpenHelper
@@ -175,74 +177,54 @@ class CallHistoryStore(context: Context) {
         return created
     }
 
-    /**
-     * Moves the old plaintext history into this store. Every step can be
-     * interrupted and simply runs again at the next start:
-     * 1. copy, verify and set [FLAG_IMPORTED] in one transaction;
-     * 2. force that transaction onto the disk;
-     * 3. delete the old files;
-     * 4. clear the flag.
-     * With the flag set, the old file is a leftover to delete, never to import
-     * twice. A failure keeps the old file; new calls are still recorded.
-     */
+    /** Moves the old plaintext history into this store; see [LegacyCallHistoryMove]. */
     private fun importLegacyHistory(db: SQLiteDatabase) {
-        importFailed = false
-        if (LegacyCallHistoryFiles.files(legacyDir).isEmpty() && !hasFlag(db, FLAG_IMPORTED)) return
-        try {
-            db.beginTransaction()
-            try {
-                // Looked up under the write lock: another process may have just finished.
-                val old = LegacyCallHistoryFiles.main(legacyDir)
-                if (!hasFlag(db, FLAG_IMPORTED) && old.exists()) {
-                    val rows = openLegacy(old).use { legacy ->
-                        LegacyCallHistoryImport.run(
-                            sql(legacy::execSQL) { legacy.rawQuery(it, null) },
-                            sql(db::execSQL) { db.rawQuery(it, null) },
-                            skipCalls = hasFlag(db, FLAG_SKIP_CALLS),
-                        )
-                    }
-                    setFlag(db, FLAG_IMPORTED)
-                    Log.i(TAG, "old call history copied and verified, rows: $rows")
-                }
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
-            }
-        } catch (e: Exception) {
-            importFailed = true
-            // Only our own messages are free of row data.
-            val reason = (e as? LegacyImportException)?.message ?: e.javaClass.simpleName
-            Log.w(TAG, "old call history NOT imported ($reason); old file kept, next try at next start")
-            return
-        }
-        try {
-            // In WAL mode a commit can still be lost with the power; the
-            // checkpoint syncs it. Only then may the original go.
-            val busy = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst(); it.getInt(0) }
-            check(busy == 0) { "checkpoint busy" }
-            LegacyCallHistoryFiles.delete(legacyDir)
-            check(LegacyCallHistoryFiles.files(legacyDir).isEmpty()) { "old file not deleted" }
-            db.execSQL("DELETE FROM legacy_import_state")
-            Log.i(TAG, "old plaintext call-history files removed")
-        } catch (e: Exception) {
-            Log.w(TAG, "old call history is imported, but its files remain (${e.javaClass.simpleName}); retry at next start")
-        }
+        importFailed = !legacyMove(db).run()
     }
 
     /**
-     * The user cleared the call history. If the old file is still waiting, its
-     * calls must not come back with a later import. Call inside the clearing
-     * transaction.
+     * The user cleared the call history: calls in an old file that is still
+     * waiting must not come back. Call inside the clearing transaction.
      */
-    fun onCallHistoryCleared(db: SQLiteDatabase) {
-        if (LegacyCallHistoryFiles.main(legacyDir).exists()) setFlag(db, FLAG_SKIP_CALLS)
-    }
+    fun onCallHistoryCleared(db: SQLiteDatabase) = legacyMove(db).onCallHistoryCleared()
 
-    private fun hasFlag(db: SQLiteDatabase, flag: String): Boolean =
-        db.rawQuery("SELECT 1 FROM legacy_import_state WHERE flag = ?", arrayOf(flag)).use { it.moveToFirst() }
+    private fun legacyMove(db: SQLiteDatabase) = LegacyCallHistoryMove(
+        legacyDir,
+        sql(db::execSQL) { db.rawQuery(it, null) },
+        object : LegacyCallHistoryMove.Platform {
+            override fun transaction(block: () -> Unit) {
+                db.beginTransaction()
+                try {
+                    block()
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            }
 
-    private fun setFlag(db: SQLiteDatabase, flag: String) =
-        db.execSQL("INSERT OR IGNORE INTO legacy_import_state (flag) VALUES (?)", arrayOf<Any?>(flag))
+            override fun readOld(file: File, block: (ImportSql) -> Unit) =
+                openLegacy(file).use { old -> block(sql(old::execSQL) { old.rawQuery(it, null) }) }
+
+            override fun syncStore() {
+                // The checkpoint syncs the write-ahead log and the database file.
+                val busy = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst(); it.getInt(0) }
+                check(busy == 0) { "checkpoint busy" }
+            }
+
+            override fun syncDirectory(directory: File) {
+                val fd = Os.open(directory.path, OsConstants.O_RDONLY, 0)
+                try {
+                    Os.fsync(fd)
+                } finally {
+                    Os.close(fd)
+                }
+            }
+
+            override fun log(message: String) {
+                Log.w(TAG, message)
+            }
+        },
+    )
 
     /**
      * Read-write, so SQLite can recover calls still in a -wal or -journal file.
@@ -316,8 +298,6 @@ class CallHistoryStore(context: Context) {
 
     companion object {
         private const val TAG = "CallHistory"
-        private const val FLAG_IMPORTED = "imported"
-        private const val FLAG_SKIP_CALLS = "skip_calls"
 
         const val LEGACY_DB_NAME = LegacyCallHistoryFiles.LEGACY_DB_NAME
         const val SCHEMA_VERSION = CallHistorySchema.VERSION

@@ -46,19 +46,16 @@ class CallHistoryEncryptionPinsTest {
     }
 
     @Test
-    fun theOldFileIsDeletedOnlyAfterAVerifiedImportIsOnDisk() {
-        val source = source("src/main/java/org/evensteven/phone/data/CallHistoryStore.kt")
-        val steps = listOf(
-            "created.writableDatabase\n        } catch",
-            "LegacyCallHistoryImport.run(",
-            "setFlag(db, FLAG_IMPORTED)",
-            "db.setTransactionSuccessful()",
-            "wal_checkpoint(TRUNCATE)",
-            "LegacyCallHistoryFiles.delete(",
-            "DELETE FROM legacy_import_state",
-        ).map { step -> source.indexOf(step).also { assertTrue("missing: $step", it >= 0) } }
-        assertEquals("steps out of order", steps.sorted(), steps)
-        assertEquals("one deletion only", steps[5], source.lastIndexOf("LegacyCallHistoryFiles.delete("))
+    fun theOldFileIsDeletedInOnePlaceAndOnlyByTheTestedMove() {
+        // The order of its steps is proven in LegacyCallHistoryMoveTest.
+        val hits = File("src/main/java").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.readText().contains("LegacyCallHistoryFiles.delete(") }
+            .map { it.name }.toList()
+        assertEquals(listOf("LegacyCallHistoryMove.kt"), hits)
+        val store = source("src/main/java/org/evensteven/phone/data/CallHistoryStore.kt")
+        assertTrue(store.contains("wal_checkpoint(TRUNCATE)"))
+        assertTrue(store.contains("check(busy == 0)"))
+        assertTrue(store.contains("Os.fsync("))
     }
 
     @Test
