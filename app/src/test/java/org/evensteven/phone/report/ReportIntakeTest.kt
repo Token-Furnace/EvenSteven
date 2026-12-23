@@ -84,7 +84,7 @@ class ReportIntakeTest {
         assertEquals(Accepted("ES-0A1B2C3D"), answer(201, accepted))
         for (status in listOf(400, 401, 403, 429)) assertEquals("$status", Failed(REFUSED), answer(status))
         assertEquals(Failed(TOO_LONG), answer(413))
-        assertEquals(Failed(REFUSED), answer(409, """{"error":"submission_changed"}"""))
+        assertEquals(Unknown(REFUSED), answer(409, """{"error":"submission_changed"}"""))
         assertEquals(Unknown(REFUSED), answer(409, """{"error":"challenge_used"}"""))
         for (status in listOf(302, 404, 500, 502, 503, 524)) assertEquals("$status", Unknown(REFUSED), answer(status))
     }
@@ -129,6 +129,7 @@ class ReportIntakeTest {
         assertTrue(ReportIntake.fits("x".repeat(16_000)))
         assertTrue(ReportIntake.fits("ß".repeat(8_000)))
         assertFalse(ReportIntake.fits("ß".repeat(8_000) + "x"))
+        assertFalse(ReportIntake.fits("\"".repeat(12_000)))
         assertEquals(Failed(TOO_LONG), intake { error("sent") }.send("x".repeat(16_001)))
         assertTrue(requests.isEmpty())
     }

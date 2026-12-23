@@ -58,8 +58,7 @@ class ReportIntake(private val transport: ReportTransport, private val signer: R
      */
     fun send(text: String): ReportOutcome {
         if (!fits(text)) return ReportOutcome.Failed(ReportOutcome.Reason.TOO_LONG)
-        val submissionId = UUID.nameUUIDFromBytes(text.toByteArray()).toString()
-        val body = JSONObject().put("submissionId", submissionId).put("text", text).toString().toByteArray()
+        val body = bodyFor(text)
 
         // Up to here the report has not left the phone, so every problem means "failed".
         val headers = try {
@@ -104,8 +103,8 @@ class ReportIntake(private val transport: ReportTransport, private val signer: R
             200, 201 -> json.optString("receipt").takeIf { RECEIPT.matches(it) && json.optString("status") == "accepted" }
                 ?.let { ReportOutcome.Accepted(it) } ?: ReportOutcome.Unknown(reason)
             400, 401, 403, 413, 429 -> ReportOutcome.Failed(reason)
-            // "challenge_used" means this request arrived twice; the first one may have been stored.
-            409 -> if (json.optString("error") == "submission_changed") ReportOutcome.Failed(reason) else ReportOutcome.Unknown(reason)
+            // 409 is not a failure: "challenge_used" means this request arrived twice, and
+            // "submission_changed" that a report with this ID is stored already.
             // 503 also covers a storage failure in the middle of saving. Anything else is not from our protocol.
             else -> ReportOutcome.Unknown(reason)
         }
@@ -120,9 +119,18 @@ class ReportIntake(private val transport: ReportTransport, private val signer: R
         /** Shown to the user as the destination. */
         val HOST = ADDRESS.removePrefix("https://")
         const val MAX_TEXT_BYTES = 16_000
+
+        /** The intake's limit for the whole request; quotes and line breaks take two bytes in JSON. */
+        const val MAX_BODY_BYTES = 24_000
         private val RECEIPT = Regex("ES-[0-9A-Z]{8}")
 
-        fun fits(text: String): Boolean = text.toByteArray().size <= MAX_TEXT_BYTES
+        fun fits(text: String): Boolean =
+            text.toByteArray().size <= MAX_TEXT_BYTES && bodyFor(text).size <= MAX_BODY_BYTES
+
+        private fun bodyFor(text: String): ByteArray = JSONObject()
+            .put("submissionId", UUID.nameUUIDFromBytes(text.toByteArray()).toString())
+            .put("text", text)
+            .toString().toByteArray()
 
         /** null in builds without a client certificate: they have no Send button and never contact the intake. */
         fun of(context: Context): ReportIntake? = from { context.assets.open(it) }
