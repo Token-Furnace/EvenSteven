@@ -118,8 +118,9 @@ class SipLineLabelSnapshotWiringTest {
         // chosen, so a constant is the only possible label). The fourth write
         // (#833) is a dial refused because the line is not registered: no call
         // and no INVITE snapshot exist, so the label the router refused with is
-        // stored. A fifth write must be examined rather than silently added.
-        assertEquals(4, Regex("addSipCallRecord\\(").findAll(source).count())
+        // stored. The fifth is a call blocked by screening (#957), stored with its
+        // line label. A sixth write must be examined rather than silently added.
+        assertEquals(5, Regex("addSipCallRecord\\(").findAll(source).count())
         val refused = section("private fun recordLineNotOnline(", "private fun executeDecision(")
         assertTrue(refused.contains("accountLabel = error.accountLabel"))
         assertFalse(refused.contains("sipAccountRepository"))

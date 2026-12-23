@@ -41,14 +41,14 @@ class B833BusyCarryPinsTest {
         val seam = "val conn = sipConnections.remove(callKey)"
         val seamIdx = ucc.indexOf(seam)
         assertTrue("onCallEnded busy carry conn capture remove-once present", seamIdx >= 0)
-        val after = ucc.substring(seamIdx, seamIdx + 1800)
+        val after = ucc.substring(seamIdx).substringBefore("val secondaryInfo = _sipSecondaryLeg.value")
         assertTrue("registered-conn path calls markDisconnected", after.contains("conn.markDisconnected("))
         assertTrue("carries cause=cause", after.contains("cause = cause,"))
         assertTrue("carries label=telecomText.label", after.contains("label = telecomText.label,"))
         assertTrue("carries description=telecomText.description", after.contains("description = telecomText.description,"))
         assertTrue("carries reason=telecomText.reason", after.contains("reason = telecomText.reason"))
         assertTrue("carry branch gated pendingEnd==null && !alreadyEnded",
-            after.contains("else if (pendingEnd == null && !alreadyEnded)"))
+            after.contains("else if (pendingEnd == null && !alreadyEnded && endedInfo != null)"))
         assertTrue("carry publishes via reportCallFailure(CauseChain(",
             after.contains("reportCallFailure(") && after.contains("CauseChain("))
         // remove-once: the seam appears in onCallEnded (and requestSipEnd finish uses remove(callId))
@@ -111,5 +111,38 @@ class B833BusyCarryPinsTest {
         assertTrue("row is FAILED", record.contains("direction = CallDirection.FAILED"))
         assertTrue("row carries the line state", record.contains("lineStateText(error)"))
         assertTrue("row carries the cause", record.contains("causeJson = failureSnapshotJson("))
+    }
+
+    /** #833 + #834: an ended call is one row write that carries both the cause and the late transcript. */
+    @Test
+    fun endedSipCall_rowCarriesCauseAndTranscript_onBothPaths() {
+        val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+        val writes = Regex("addSipCallRecord\\((.*?)\\n\\s*\\)\\n", RegexOption.DOT_MATCHES_ALL)
+            .findAll(ucc).map { it.groupValues[1] }
+            .filter { it.contains("durationSec = ended.durationSec") }.toList()
+        assertTrue("secondary and primary leg each write a row, found ${writes.size}", writes.size == 2)
+        writes.forEach {
+            assertTrue("row carries the cause",
+                it.contains("causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)"))
+            assertTrue("row carries the transcript", it.contains("transcriptFuture = transcriptFuture"))
+        }
+    }
+
+    /** #833 + #957: our own 486 to a blocked or busy incoming call must not open the failure dialog. */
+    @Test
+    fun endOfUntrackedCall_publishesNoFailure() {
+        val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+        val ended = ucc.substringAfter("override fun onCallEnded(callKey: String, reason: String) {")
+        val gate = ended.substringBefore("reportCallFailure(").substringAfterLast("} else if (").substringBefore(") {")
+        assertTrue("only a tracked call reports a failure, gate: $gate", gate.contains("endedInfo != null"))
+    }
+
+    /** #833 + #957: a busy or failed call was still dialled, so the call back must ring. */
+    @Test
+    fun failedSipCall_countsAsRecentlyDialled() {
+        val query = read("app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt")
+            .substringAfter("private fun sipNumbersDialledSince(").substringBefore("private fun simNumbersDialledSince(")
+        assertTrue(query.contains("direction IN (?, ?)"))
+        assertTrue(query.contains("CallDirection.OUTGOING.name, CallDirection.FAILED.name"))
     }
 }

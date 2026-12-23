@@ -49,8 +49,8 @@ class SipBusyCarryPublishTest {
     @Test
     fun carry_gatedByAlreadyEndedAndPendingEndNull() {
         assertTrue(
-            "carry branch must be gated on pendingEnd == null and !alreadyEnded",
-            coordinator.contains("else if (pendingEnd == null && !alreadyEnded)")
+            "carry branch must be gated on pendingEnd == null, !alreadyEnded and a tracked call",
+            coordinator.contains("else if (pendingEnd == null && !alreadyEnded && endedInfo != null)")
         )
     }
 
@@ -60,7 +60,7 @@ class SipBusyCarryPublishTest {
         // elsewhere in the file and must not satisfy these pins.
         val carry = body(
             coordinator,
-            "else if (pendingEnd == null && !alreadyEnded)",
+            "else if (pendingEnd == null && !alreadyEnded && endedInfo != null)",
             "val secondaryInfo = _sipSecondaryLeg.value"
         ).lines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
         assertTrue(

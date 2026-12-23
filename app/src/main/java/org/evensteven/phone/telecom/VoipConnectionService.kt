@@ -210,6 +210,7 @@ class VoipConnection(
         }.ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
 
         onSipAudioRouteUpdated(currentRoute, available)
+        repeatBluetoothAfterQuickReturn(currentRoute, headsetAvailable = AudioRoute.BLUETOOTH in available)
         // #599: forward Telecom mute (headset/car/system) to engine + UI.
         // withOwner already scoped this to the owning connection's call id.
         onSipTelecomMuteUpdated(it, state.isMuted)

@@ -26,6 +26,8 @@ data class UnifiedCallRecord(
     val timestampMs: Long,
     val durationSec: Long,
     val personalLabel: String? = null,
+    /** Name of the screening reason when EvenSteven itself blocked this call. */
+    val blockReason: String? = null,
     /**
      * Additive and defaulted, last for positional compatibility: persisted SIP
      * history stores only direction and name source, so legacy rows decode
