@@ -110,6 +110,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -189,6 +190,8 @@ import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
+import org.evensteven.phone.ui.settings.ReportProblemDialog
+import org.evensteven.phone.report.CrashPromptState
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.evensteven.phone.ui.theme.EvenStevenTheme
@@ -214,10 +217,13 @@ class MainActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
-                EvenStevenMainScreen(
-                    incomingEvent = pendingEvent,
-                    onConsumeIncomingEvent = { intentEvents.value = null }
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    EvenStevenMainScreen(
+                        incomingEvent = pendingEvent,
+                        onConsumeIncomingEvent = { intentEvents.value = null }
+                    )
+                    CrashPromptHost()
+                }
             }
         }
     }
@@ -234,9 +240,12 @@ class MainActivity : ComponentActivity() {
     }
 
     // #833: while this screen is up it shows a failed call itself.
+    // Issue #828: a number or call to act on comes first; the crash prompt then
+    // waits for the next time the app is opened.
     override fun onStart() {
         super.onStart()
         org.evensteven.phone.service.MainScreenVisibility.started.value++
+        if (intentEvents.value == null) CrashPromptState.onForeground()
     }
 
     override fun onStop() {
@@ -2000,6 +2009,54 @@ private fun EvenStevenMainScreen(
             verdict = verdict,
             onDismiss = { app.callCoordinator.consumeLastCallFailure() }
         )
+    }
+}
+
+/** Issue #828: offers a report after a crash or freeze, never during a call. */
+@Composable
+private fun CrashPromptHost() {
+    val pending by CrashPromptState.pending.collectAsState()
+    val callState by EvenStevenApp.instance.callCoordinator.callState.collectAsState()
+    var showReportProblem by rememberSaveable { mutableStateOf(false) }
+
+    if (pending && callState.primaryCall == null) {
+        AlertDialog(
+            onDismissRequest = { CrashPromptState.discard() },
+            title = { Text(stringResource(R.string.exit_prompt_title)) },
+            text = { Text(stringResource(R.string.exit_prompt_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        CrashPromptState.consumed()
+                        showReportProblem = true
+                    },
+                    modifier = Modifier.testTag("crash_prompt_review"),
+                ) {
+                    Text(stringResource(R.string.report_review))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { CrashPromptState.discard() },
+                    modifier = Modifier.testTag("crash_prompt_not_now"),
+                ) {
+                    Text(stringResource(R.string.exit_prompt_not_now))
+                }
+            },
+        )
+    }
+    // A call hides the report; what was typed is back after the call.
+    val typed = rememberSaveableStateHolder()
+    if (showReportProblem && callState.primaryCall == null) {
+        typed.SaveableStateProvider("report") {
+            ReportProblemDialog(
+                startWithReview = true,
+                onDismiss = {
+                    showReportProblem = false
+                    typed.removeState("report")
+                },
+            )
+        }
     }
 }
 

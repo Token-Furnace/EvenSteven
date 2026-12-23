@@ -764,4 +764,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">报告问题</string>
+    <string name="report_desc_label">发生了什么</string>
+    <string name="report_steps_label">重现步骤</string>
+    <string name="report_expected_label">您期望的结果</string>
+    <string name="report_intro">在您检查报告并选择发送方式之前，不会发送任何内容。</string>
+    <string name="report_include_crash">附上最近一次崩溃或卡死的详情</string>
+    <string name="report_names_warning">请检查是否有姓名或其他隐私信息，它们无法全部自动删除。</string>
+    <string name="report_opt_in_title">崩溃或卡死后提示发送报告</string>
+    <string name="report_opt_in_body">除非您开启，否则保持关闭。详情会留在此手机上，直到您发送。</string>
+    <string name="report_review">检查报告</string>
+    <string name="report_share">分享</string>
+    <string name="report_github">在 GitHub 上打开（公开）</string>
+    <string name="report_github_note">浏览器会打开 GitHub 并填好报告。您在那里提交后，任何人都可以阅读。</string>
+    <string name="report_github_too_long">此报告对 GitHub 来说太长，请改用“分享”。</string>
+    <string name="report_handed_over">已交给其他应用。EvenSteven 无法得知是否已发送。</string>
+    <string name="report_no_app">此手机上没有可以打开它的应用。</string>
+    <string name="report_save_draft">保存草稿</string>
+    <string name="report_delete_draft">删除草稿</string>
+    <string name="report_drafts_title">已保存的草稿</string>
+    <string name="report_load_draft">载入草稿</string>
+    <string name="report_preview_title">将分享的正是以下文字</string>
+    <string name="report_sanitized_warning">为保护隐私，已删除您输入的部分内容。</string>
+    <string name="exit_prompt_title">EvenSteven 意外停止</string>
+    <string name="exit_prompt_body">一份简短的报告有助于修复问题。发送前您可以先阅读。</string>
+    <string name="exit_prompt_not_now">以后再说</string>
 </resources>

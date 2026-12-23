@@ -7,6 +7,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.map
 import android.widget.Toast
 import android.app.Application
+import android.os.Build
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -78,7 +79,10 @@ import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
 import org.evensteven.phone.feature.createAppFeatureManager
+import org.evensteven.phone.report.CrashReportingOptIn
+import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
+import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
 
@@ -356,6 +360,15 @@ class EvenStevenApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Issue #828: does nothing until the user opted in. Synchronous so the
+        // prompt is ready before MainActivity.onStart asks for it.
+        runCatching {
+            if (isMainProcess()) {
+                CrashReportingOptIn.start(this)
+                // Creating the list deletes drafts older than a week.
+                thread(name = "report-expiry") { runCatching { ReportDraftStore.of(this).list() } }
+            }
+        }
         // Issue #755 REDIRECT: screen-off is one of the 7.6 idle dimensions.
         ContextCompat.registerReceiver(
             this,
@@ -675,6 +688,16 @@ class EvenStevenApp : Application() {
         val gone = voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).map { it.id }
         voipMessageRepository.deleteThread(threadKey)
         providerMessages.forget(gone)
+    }
+
+    /** True when this process is the app's main process (single-writer guard). */
+    private fun isMainProcess(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            applicationInfo.processName
+        }
+        return name == packageName
     }
 
     companion object {

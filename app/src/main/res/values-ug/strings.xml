@@ -771,4 +771,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">مەسىلە مەلۇم قىلىش</string>
+    <string name="report_desc_label">نېمە يۈز بەردى</string>
+    <string name="report_steps_label">قايتا پەيدا قىلىش باسقۇچلىرى</string>
+    <string name="report_expected_label">نېمىنى كۈتكەن ئىدىڭىز</string>
+    <string name="report_intro">دوكلاتنى تەكشۈرۈپ، ئەۋەتىش ئۇسۇلىنى تاللىمىغۇچە ھېچنېمە ئەۋەتىلمەيدۇ.</string>
+    <string name="report_include_crash">ئاخىرقى يىمىرىلىش ياكى قېتىپ قېلىش تەپسىلاتىنى قوشۇش</string>
+    <string name="report_names_warning">ئىسىم ۋە باشقا شەخسىي ئۇچۇرلارنىڭ بار-يوقلۇقىنى تەكشۈرۈڭ. ھەممىسىنى ئاپتوماتىك چىقىرىۋەتكىلى بولمايدۇ.</string>
+    <string name="report_opt_in_title">يىمىرىلىش ياكى قېتىپ قېلىشتىن كېيىن دوكلات تەۋسىيە قىلىش</string>
+    <string name="report_opt_in_body">سىز ئاچمىسىڭىز تاقاق تۇرىدۇ. تەپسىلاتلار سىز ئەۋەتكۈچە مۇشۇ تېلېفوندا قالىدۇ.</string>
+    <string name="report_review">دوكلاتنى تەكشۈرۈش</string>
+    <string name="report_share">ھەمبەھىرلەش</string>
+    <string name="report_github">GitHub دا ئېچىش (ئاشكارا)</string>
+    <string name="report_github_note">توركۆرگۈڭىز GitHub نى تولدۇرۇلغان دوكلات بىلەن ئاچىدۇ. ئۇ يەردە يوللىسىڭىز، ھەركىم ئوقۇيالايدۇ.</string>
+    <string name="report_github_too_long">بۇ دوكلات GitHub ئۈچۈن بەك ئۇزۇن. ئۇنىڭ ئورنىغا ھەمبەھىرلەشنى ئىشلىتىڭ.</string>
+    <string name="report_handed_over">باشقا ئەپكە تاپشۇرۇلدى. EvenSteven ئۇنىڭ ئەۋەتىلگەن-ئەۋەتىلمىگەنلىكىنى بىلەلمەيدۇ.</string>
+    <string name="report_no_app">بۇ تېلېفوندا بۇنى ئاچالايدىغان ئەپ يوق.</string>
+    <string name="report_save_draft">ئارگىنالنى ساقلاش</string>
+    <string name="report_delete_draft">ئارگىنالنى ئۆچۈرۈش</string>
+    <string name="report_drafts_title">ساقلانغان ئارگىناللار</string>
+    <string name="report_load_draft">ئارگىنالنى يۈكلەش</string>
+    <string name="report_preview_title">دەل مۇشۇ تېكىست ھەمبەھىرلىنىدۇ</string>
+    <string name="report_sanitized_warning">شەخسىيەتنى قوغداش ئۈچۈن سىز كىرگۈزگەن بەزى تەپسىلاتلار چىقىرىۋېتىلدى.</string>
+    <string name="exit_prompt_title">EvenSteven ئويلىمىغان يەردىن توختاپ قالدى</string>
+    <string name="exit_prompt_body">قىسقا دوكلات ئۇنى تۈزىتىشكە ياردەم بېرىدۇ. ئەۋەتىشتىن بۇرۇن ئۇنى ئوقۇيالايسىز.</string>
+    <string name="exit_prompt_not_now">ھازىر ئەمەس</string>
 </resources>
