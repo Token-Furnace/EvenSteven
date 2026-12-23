@@ -3,10 +3,12 @@ package org.evensteven.phone.sms.eligibility
 /** What the compose screen keeps when Android rebuilds it; [sendId] is set once Send was pressed. */
 internal data class ComposeSaved(val text: String, val sendId: String?)
 
-/** What a new or rebuilt compose screen does. Only [Edit] offers Send. */
+/**
+ * What a new or rebuilt compose screen does. Only [Edit] offers Send, and there is
+ * no step that sends: any app can open this screen, so only the user's press may.
+ */
 internal sealed interface ComposeStep {
     data class Edit(val text: String) : ComposeStep
-    data class Send(val text: String) : ComposeStep
     data class Sending(val text: String, val sendId: String) : ComposeStep
 
     /** The process died during the send: the text may have gone out, so say that and never send again. */
@@ -53,8 +55,8 @@ internal class ComposeSends {
 }
 
 /** [requested] is the text of the intent; once something was [saved] it no longer counts. */
-internal fun composeStep(requested: String, sendAtOnce: Boolean, saved: ComposeSaved?, sends: ComposeSends): ComposeStep {
-    if (saved == null) return if (sendAtOnce) ComposeStep.Send(requested) else ComposeStep.Edit(requested)
+internal fun composeStep(requested: String, saved: ComposeSaved?, sends: ComposeSends): ComposeStep {
+    if (saved == null) return ComposeStep.Edit(requested)
     val sendId = saved.sendId ?: return ComposeStep.Edit(saved.text)
     return when (sends.state(sendId)) {
         ComposeSends.State.RUNNING -> ComposeStep.Sending(saved.text, sendId)
