@@ -81,6 +81,17 @@ class SmsRoleProofManifest(unittest.TestCase):
         self.assertEqual(respond["permission"], "android.permission.SEND_RESPOND_VIA_MESSAGE")
         self.assertIn("android.intent.action.RESPOND_VIA_MESSAGE", respond["actions"])
 
+        role_lost = comps["org.evensteven.phone.sms.eligibility.SmsRoleLostReceiver"]
+        self.assertEqual(role_lost["enabled"], "true")
+        self.assertEqual(role_lost["exported"], "true")
+        self.assertIn("android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED", role_lost["actions"])
+
+        rejected = comps["org.evensteven.phone.sms.eligibility.SmsRejectedReceiver"]
+        self.assertEqual(rejected["enabled"], "true")
+        self.assertEqual(rejected["exported"], "true")
+        self.assertIn("android.provider.Telephony.SMS_REJECTED", rejected["actions"])
+        self.assertIn("android.provider.Telephony.SIM_FULL", rejected["actions"])
+
     def test_release_manifest_has_no_sms_activation_surface(self):
         perms = permissions(self.release)
         for perm in (

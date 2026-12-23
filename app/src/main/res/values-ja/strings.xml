@@ -330,6 +330,9 @@
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">返信</string>
     <string name="notif_carrier_not_sent">未送信: %1$s</string>
+    <string name="notif_sms_role_lost">EvenSteven is no longer your SMS app. Texts arrive in the other app.</string>
+    <string name="notif_sms_storage_failed">A message from %1$s could not be saved. It is kept in EvenSteven.</string>
+    <string name="notif_sms_receive_failed">A text could not be received. Storage may be full.</string>
     <string name="enter_number_or_sip">番号またはSIPアドレスを入力</string>
     <string name="dialpad_keyboard_open">SIPアドレスを入力</string>
     <string name="dialpad_keypad_open">ダイヤルパッドを表示</string>

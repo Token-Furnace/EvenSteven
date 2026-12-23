@@ -358,6 +358,9 @@
     <string name="msg_status_not_confirmed">Не подтверждено</string>
     <string name="notif_carrier_reply">Ответить</string>
     <string name="notif_carrier_not_sent">Не отправлено: %1$s</string>
+    <string name="notif_sms_role_lost">EvenSteven is no longer your SMS app. Texts arrive in the other app.</string>
+    <string name="notif_sms_storage_failed">A message from %1$s could not be saved. It is kept in EvenSteven.</string>
+    <string name="notif_sms_receive_failed">A text could not be received. Storage may be full.</string>
     <string name="enter_number_or_sip">Введите номер или SIP-адрес</string>
     <string name="dialpad_keyboard_open">Введите SIP-адрес</string>
     <string name="dialpad_keypad_open">Показать клавиатуру</string>
