@@ -203,6 +203,9 @@ object CallRouter {
     fun extractEmergencyCandidate(input: String): String =
         DialStringNormalizer.extractEmergencyCandidate(input)
 
+    fun reachesEmergencyNumber(input: String, isEmergency: (String) -> Boolean): Boolean =
+        DialStringNormalizer.reachesEmergencyNumber(input, isEmergency)
+
     fun normalizeCellularNumber(input: String): String =
         DialStringNormalizer.normalizeCellularNumber(input)
 

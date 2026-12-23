@@ -383,4 +383,10 @@ interface SipEngine {
      * Default no-op for engines/fakes without plugin-relayed calls.
      */
     fun terminateRelayCallsOnFailure(relayKey: String, reason: String) = Unit
+
+    /**
+     * Whether the engine may end a call by itself because no audio arrives.
+     * Applies to all its calls. Default no-op for engines without such a timer.
+     */
+    fun setHangUpOnSilence(enabled: Boolean) = Unit
 }
