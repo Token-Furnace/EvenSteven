@@ -141,6 +141,9 @@ class SettingsScreeningConfigCodecTest {
         ScreeningConfigCodec.KEY_FOREIGN_PREFIXES,
         ScreeningConfigCodec.KEY_EXPLICIT_DENY,
         ScreeningConfigCodec.KEY_EXPLICIT_ALLOW,
+        ScreeningConfigCodec.KEY_ALLOWED_COUNTRIES,
+        ScreeningConfigCodec.KEY_REJECT_SCAM_CODES,
+        ScreeningConfigCodec.KEY_SCAM_CODE_EXCEPTIONS,
     )
 
     /**
@@ -162,7 +165,7 @@ class SettingsScreeningConfigCodecTest {
             setOf("sms_saved_senders_only"),
             messagingKeys(),
         )
-        assertEquals(6, screeningKeys().size)
+        assertEquals(9, screeningKeys().size)
         assertTrue(
             "overlap=${screeningKeys().intersect(messagingKeys())}",
             screeningKeys().intersect(messagingKeys()).isEmpty(),
