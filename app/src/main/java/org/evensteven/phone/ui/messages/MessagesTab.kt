@@ -898,7 +898,7 @@ internal fun ConversationScrollToBottom(
     // Captured during COMPOSITION (before the new items layout) so
     // `canScrollForward` still reflects the pre-insert position: keyed retention
     // shifts firstVisibleItemIndex after layout, which would hide "was at bottom".
-    val shouldScrollToBottom = remember(items.size) {
+    val shouldScrollToBottom = remember(threadKey, items.size) {
         conversationScrollDecision(
             previousSize = previousMessageSize.value,
             newSize = items.size,
@@ -906,7 +906,7 @@ internal fun ConversationScrollToBottom(
             lastItemIsOwn = items.lastOrNull()?.isOutgoing == true
         )
     }
-    LaunchedEffect(items.size) {
+    LaunchedEffect(threadKey, items.size) {
         // Record before animating: a change landing while this effect is
         // suspended must still compare against the size it replaced.
         previousMessageSize.value = items.size

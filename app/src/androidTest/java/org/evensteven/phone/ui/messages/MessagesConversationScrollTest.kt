@@ -58,14 +58,14 @@ class MessagesConversationScrollTest {
     private fun conversationHost(
         itemsState: MutableState<List<MessageItemUi>>,
         listState: LazyListState,
-        threadKey: String = "acc-1|alice@pbx.local"
+        threadKeyState: MutableState<String> = mutableStateOf("acc-1|alice@pbx.local")
     ) {
         MaterialTheme {
             Box(Modifier.height(350.dp).fillMaxWidth()) {
                 ConversationScrollToBottom(
                     items = itemsState.value,
                     listState = listState,
-                    threadKey = threadKey
+                    threadKey = threadKeyState.value
                 )
                 ThreadConversation(
                     title = "Alice",
@@ -176,4 +176,38 @@ class MessagesConversationScrollTest {
         awaitIdle { atEnd(listState) }
         composeRule.onNodeWithText("row 20 own").assertIsDisplayed()
     }
+    @Test
+    fun directThreadSwitchSameSizeOpensAtNewest() {
+        // Checker residual: switching threads directly (send-in-other-thread /
+        // open-thread) with an unchanged item count must still open at the
+        // newest message — the capture/effect are keyed on (threadKey, size).
+        val listState = LazyListState()
+        val itemsA = overflowItems(20)
+        val itemsState = mutableStateOf(itemsA)
+        val threadKeyState = mutableStateOf("acc-1|alice@pbx.local")
+        composeRule.setContent { conversationHost(itemsState, listState, threadKeyState) }
+        composeRule.waitForIdle()
+        assert(atEnd(listState)) { "setup: thread A should open at bottom" }
+
+        runBlocking { listState.scrollToItem(5) }
+        composeRule.waitForIdle()
+        // Incoming arrival in A while scrolled up: decision false for size 21.
+        composeRule.runOnIdle { itemsState.value = itemsA + bubble(20, body = "incoming while up") }
+        composeRule.waitForIdle()
+        assert(listState.firstVisibleItemIndex == 5) {
+            "setup: arrival while scrolled up must preserve position, was ${listState.firstVisibleItemIndex}"
+        }
+
+        // Direct switch to thread B with the SAME item count (21).
+        val itemsB = List(21) { bubble(it, body = "other $it") }
+        composeRule.runOnIdle {
+            threadKeyState.value = "acc-1|bob@pbx.local"
+            itemsState.value = itemsB
+        }
+        composeRule.waitForIdle()
+
+        assert(atEnd(listState)) { "thread switch must open at newest, firstVisible=${listState.firstVisibleItemIndex}" }
+        composeRule.onNodeWithText("other 20").assertIsDisplayed()
+    }
+
 }
