@@ -5274,16 +5274,16 @@
         "click: closes the message and calls the same number on the same line"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:89",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:69",
       "dataSource": "onCallAgain",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:52",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:50",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "call_failure_dialog is shown and trying again is not certainly pointless (offersCallAgain, #833)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:89",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:69",
       "area": "dialer-shell"
     },
     {
@@ -5302,16 +5302,16 @@
         "click: closes the message; never redials"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:105",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:85",
       "dataSource": "onDismiss",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:51",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:49",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "call_failure_dialog is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:105",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:85",
       "area": "dialer-shell"
     },
     {
@@ -9446,8 +9446,8 @@
       "kind": "banner",
       "role": "Banner",
       "label": {
-        "text": "failed-call title, code and reason",
-        "stringResource": "R.string.call_fail_title_failed",
+        "text": "failed-call reason, code under it",
+        "stringResource": "R.string.call_not_connected",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -11260,28 +11260,27 @@
       "role": "call_failure",
       "label": {
         "text": null,
-        "stringResource": "R.string.call_fail_title_failed",
+        "stringResource": "R.string.call_not_connected",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "title: neutral failed-call title, R.string.call_fail_title_failed",
-        "main line: reason exactly as reported",
-        "small line: exact code, hidden when blank",
+        "main line: reason exactly as reported, or R.string.call_not_connected when it is missing or vague",
+        "small line: exact code; for a vague reason the reported text goes before it",
         "stays until closed"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:53",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:47",
       "dataSource": "FailureVerdict",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:50",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:48",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "A failed outgoing call; never incoming, user-cancelled or normally ended calls (#833)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:53",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:47",
       "area": "dialer-shell"
     },
     {

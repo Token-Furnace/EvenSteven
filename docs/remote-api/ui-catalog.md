@@ -535,7 +535,7 @@ Entries: 879
 | `captions_speaker_far` | text/captions_speaker | R.string.captions_speaker_far | display speaker distance | engine-neutral |
 | `captions_speaker_line` | text/captions_speaker | R.string.captions_speaker_line | display speaker line | engine-neutral |
 | `captions_speaker_near` | text/captions_speaker | R.string.captions_speaker_near | display speaker distance | engine-neutral |
-| `in_call_failure_banner` | banner/Banner | R.string.call_fail_title_failed |  | engine-neutral |
+| `in_call_failure_banner` | banner/Banner | R.string.call_not_connected |  | engine-neutral |
 | `in_call_notice_banner` | banner/Banner | callNotice message |  | engine-neutral |
 | `incall_action_answer_intent` | behavior/notification_answer_entry |  |  | cellular-only |
 | `incall_audio_route_dialog` | dialog/audio_output_picker | R.string.audio_route_title |  | cellular-only |
@@ -642,7 +642,7 @@ Entries: 879
 
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
-| `call_failure_dialog` | dialog/call_failure | R.string.call_fail_title_failed |  | identical |
+| `call_failure_dialog` | dialog/call_failure | R.string.call_not_connected |  | identical |
 | `contact_card_sheet` | sheet/Dialog |  | swipe | engine-neutral |
 | `dialpad_sheet` | sheet/Dialog |  | swipe | engine-neutral |
 | `favorite_editor_dialog` | dialog/Dialog | R.string.add_favorite_title |  | engine-neutral |
