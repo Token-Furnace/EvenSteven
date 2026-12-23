@@ -402,6 +402,21 @@ class InboundMmsTransferTest {
     }
 
     @Test
+    fun aForgottenRecordIsGoneWithItsTempStorageAndOnlyIt() {
+        val released = mutableListOf<InboundMmsMessage>()
+        val controller = controller(FakeFetcher(), released = released)
+        controller.onDelivery(message())
+        controller.onDelivery(message(transactionId = "txn-2"))
+
+        assertTrue(controller.forget(1, "txn-secret-1"))
+
+        assertEquals(null, controller.record(1, "txn-secret-1"))
+        assertEquals(1, released.size)
+        assertEquals("txn-2", controller.records().single().message.transactionId)
+        assertFalse(controller.forget(1, "txn-secret-1"))
+    }
+
+    @Test
     fun cleanupFailureLogsCategoryOnce() {
         // J4 (S25): a throwing temp release must log its category once
         // (exception class only, never exception text) and the release

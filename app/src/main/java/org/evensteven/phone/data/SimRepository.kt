@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Process
 import android.telecom.PhoneAccountHandle
 import org.evensteven.phone.data.backup.PrefsCheckpoint
+import org.evensteven.phone.ui.ring.RingAccountKeys
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
@@ -177,3 +178,7 @@ class SimRepository(context: Context) {
         const val NAME_PREFIX = "sim_name_"
     }
 }
+
+/** The key this SIM has in the ring and screening settings. */
+internal val BoundSimLine<PhoneAccountHandle>.ringAccountKey: String
+    get() = RingAccountKeys.sim(subscriptionId, descriptor.slotIndex, descriptor.id.handleId)

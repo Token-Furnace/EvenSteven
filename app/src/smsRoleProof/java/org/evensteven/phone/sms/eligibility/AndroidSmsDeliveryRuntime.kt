@@ -274,6 +274,29 @@ internal fun loadBlockedCarrierMessages(
     }.getOrDefault(emptyList())
 }
 
+/** [org.evensteven.phone.sms.PrivateInboundCopies.remove] on the app's own database (issue #1014). */
+internal fun deletePrivateInboundCopies(
+    context: Context,
+    threadKey: String?,
+    smsIds: Set<Long>,
+    texts: Map<Long, org.evensteven.phone.sms.InboxText>,
+): Boolean = AndroidSmsProofDatabase(context).use { helper ->
+    val sql = SmsProofSqlDatabase(helper.writableDatabase)
+    // Both create their tables on a phone that never received a text.
+    SqliteSmsStore(sql)
+    SqliteDeliveryJournal(sql)
+    org.evensteven.phone.sms.PrivateInboundCopies(sql).remove(threadKey, smsIds, texts)
+}
+
+/** Deletes one blocked text, or with a null [id] the whole blocked folder. */
+internal fun deletePrivateBlockedCopies(context: Context, id: Long?) {
+    AndroidSmsProofDatabase(context).use { helper ->
+        val sql = SmsProofSqlDatabase(helper.writableDatabase)
+        SqliteSmsStore(sql)
+        if (id == null) sql.execute("DELETE FROM blocked_sms") else sql.execute("DELETE FROM blocked_sms WHERE id = ?", listOf(id))
+    }
+}
+
 private class AndroidSmsProofDatabase(context: Context) :
     SQLiteOpenHelper(context, "sms-delivery-proof-v1.db", null, 1) {
     // Each donor schema runs in a transaction on the same private connection.
