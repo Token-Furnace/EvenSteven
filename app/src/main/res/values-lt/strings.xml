@@ -333,6 +333,8 @@
     <string name="messages_copy">Kopijuoti žinutę</string>
     <string name="messages_copied">Nukopijuota</string>
     <string name="messages_delete_single">Ištrinti žinutę</string>
+    <string name="messages_delete_conversation_title">Ištrinti pokalbį?</string>
+    <string name="messages_delete_conversation_message">Ištrinti pokalbį su %1$s? Visos jo žinutės bus ištrintos. To negalima atšaukti.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Nėra</string>

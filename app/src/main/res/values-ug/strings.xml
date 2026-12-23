@@ -325,6 +325,8 @@
     <string name="messages_copy">ئۇچۇرنى كۆچۈرۈش</string>
     <string name="messages_copied">كۆچۈرۈلدى</string>
     <string name="messages_delete_single">ئۇچۇرنى ئۆچۈرۈش</string>
+    <string name="messages_delete_conversation_title">سۆھبەت ئۆچۈرۈلسۇن؟</string>
+    <string name="messages_delete_conversation_message">%1$s بىلەن بولغان سۆھبەت ئۆچۈرۈلسۇن؟ ئۇنىڭ بارلىق ئۇچۇرلىرى ئۆچۈرۈلىدۇ. بۇنى قايتۇرغىلى بولمايدۇ.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">يوق</string>
