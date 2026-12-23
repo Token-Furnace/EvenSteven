@@ -31,3 +31,35 @@ Without `--mode` it still refuses every SMS permission and entry point.
   permissions with the role; the app never asks for them separately.
 - SMS access stops when the role is lost.
 - The declaration, demo video, Data safety answers and privacy page match the build.
+
+## Store listing (Play only)
+
+The shared `fastlane` text also serves builds without SIM texting, so the Play
+listing has its own text.
+
+Short description:
+
+> Calls and texts for your SIM and internet lines in one app
+
+Add to the full description:
+
+> Use EvenSteven as your default phone and SMS app. Send and receive texts and
+> picture messages on your SIM, and texts on your SIP and voip.ms lines. SIM
+> texting works only while EvenSteven is your default SMS app.
+
+## Data safety: messages
+
+| Play data type | Answer |
+|---|---|
+| SMS or MMS | Collected, optional, app functionality |
+| Other in-app messages | Collected, optional, app functionality |
+| Photos | Collected, optional, app functionality |
+
+Text for the privacy page and the reviewer notes:
+
+> Texts on a SIM line go only through your mobile carrier. Texts on a SIP or
+> voip.ms line go over the internet to that provider. If you set up a message
+> relay or an ntfy mailbox for a voip.ms line, long texts and pictures on that
+> line also pass through that server.
+
+Never state that messages do not leave the phone.
