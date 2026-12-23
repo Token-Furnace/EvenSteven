@@ -65,6 +65,7 @@ import org.evensteven.phone.push.SipAccountWebPushKeyProvider
 import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
+import org.evensteven.phone.service.NearWriteUps
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
 import androidx.core.content.ContextCompat
@@ -94,6 +95,9 @@ class EvenStevenApp : Application() {
     lateinit var sipAccountRepository: SipAccountRepository
         private set
     lateinit var callLogRepository: UnifiedCallLogRepository
+        private set
+    /** #834: the user's own side of a call, saved on slow phones and written up after it. */
+    lateinit var nearWriteUps: NearWriteUps
         private set
     lateinit var voipMessageRepository: VoipMessageRepository
         private set
@@ -446,6 +450,12 @@ class EvenStevenApp : Application() {
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)
+        nearWriteUps = NearWriteUps(
+            context = this,
+            callLog = callLogRepository,
+            inCall = { ::callCoordinator.isInitialized && callCoordinator.callState.value.hasActiveCall },
+        )
+        nearWriteUps.start()
         voipMessageRepository = VoipMessageRepository(this)
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)

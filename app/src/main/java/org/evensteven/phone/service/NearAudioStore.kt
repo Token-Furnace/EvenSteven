@@ -17,6 +17,12 @@ interface NearAudioWriter {
     /** 16 kHz mono. [tMs] is the time since call connect of the first sample. Drain thread only. */
     fun append(tMs: Long, samples: ShortArray)
 
+    /**
+     * The call row exists but audio may still be coming in: tie the two together
+     * now, so that an app kill before [commit] does not lose the audio.
+     */
+    fun bind(callRowId: Long) {}
+
     /** Call ended and its row exists: queue the write-up for [callRowId]. */
     fun commit(callRowId: Long)
 
