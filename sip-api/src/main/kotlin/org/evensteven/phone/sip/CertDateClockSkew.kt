@@ -91,11 +91,11 @@ object CertDateClockSkew {
     /**
      * Render-seam suffix for refusal details (#598 audit cell E): a detail
      * already naming a certificate date failure renders " — <wrongText>
-     * (<detail>)" so call/message refusal surfaces show the localized
+     * (<detail>)" so the call refusal surface shows the localized
      * clock-skew hint with the underlying short error instead of the bare TLS
      * error; any other non-blank detail keeps the plain " — <detail>" shape
-     * and null/blank stays empty. Byte-identical to the inline seams it
-     * replaces.
+     * and null/blank stays empty. (The message gate renders its own
+     * upstream two-line form; see CertDateRenderSeamTest.)
      */
     fun clockSkewDetailSuffix(detail: String?, wrongText: String): String = when {
         detail.isNullOrBlank() -> ""
