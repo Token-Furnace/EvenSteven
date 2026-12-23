@@ -87,6 +87,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -322,12 +323,17 @@ internal fun PixelInCallScreen(
         controlsVisible = true
         controlsInteraction += 1L
     }
+    // Only a connected call fades: while it dials or rings, the progress must stay in view.
+    val fadingStage = showVideoStage && call.phase == CallPhase.ACTIVE
     val controlsShown = InCallLogic.controlsPanelVisible(
-        showVideoStage, a11yEnabled, controlsVisible,
+        fadingStage, a11yEnabled, controlsVisible,
         keypadVisible = keypadVisible, callOnHold = call.isOnHold
     )
-    LaunchedEffect(showVideoStage, a11yEnabled, controlsInteraction, keypadVisible, call.isOnHold, videoMoreOpen) {
-        if (InCallLogic.autoHideEligible(showVideoStage, a11yEnabled) &&
+    // The ZRTP code is a key: a new code to compare brings the controls back.
+    LaunchedEffect(
+        fadingStage, a11yEnabled, controlsInteraction, keypadVisible, call.isOnHold, videoMoreOpen, call.zrtpSasToken
+    ) {
+        if (InCallLogic.autoHideEligible(fadingStage, a11yEnabled) &&
             !InCallLogic.autoHideSuppressedByMode(keypadVisible, call.isOnHold) &&
             !videoMoreOpen
         ) {
@@ -470,6 +476,7 @@ internal fun PixelInCallScreen(
                         textColor = Color.White
                     )
                 },
+                securityNotice = { ZrtpBanner(call) { showZrtpDialog = true } },
                 notices = {
                     VideoUpgradeBanner(call, onRespondVideoUpgrade)
                     if (InCallLogic.shouldShowVideoFailureBanner(call)) {
@@ -695,51 +702,7 @@ internal fun PixelInCallScreen(
             }
 
             // ZRTP SAS verification prompt banner
-            if (call.transportType == CallTransportType.SIP &&
-                call.mediaEncryption == SipMediaEncryption.ZRTP &&
-                call.zrtpSasToken.isNotBlank() &&
-                !call.encryptionVerified &&
-                call.phase == CallPhase.ACTIVE
-            ) {
-                Spacer(Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFE37400).copy(alpha = 0.20f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .testTag(InCallTags.ZRTP_BANNER)
-                        .clickable {
-                            EvenStevenEvents.press(InCallTags.ZRTP_BANNER)
-                            showZrtpDialog = true
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Rounded.LockOpen,
-                            contentDescription = null,
-                            tint = Color(0xFFE37400),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.zrtp_sas_banner, call.zrtpSasToken),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = {
-                            EvenStevenEvents.press(InCallTags.ZRTP_VERIFY_ACTION)
-                            showZrtpDialog = true
-                        }) {
-                            Text(stringResource(R.string.zrtp_verify_action))
-                        }
-                    }
-                }
-            }
+            ZrtpBanner(call) { showZrtpDialog = true }
 
             // Incoming remote video upgrade banner during active audio call
             VideoUpgradeBanner(call, onRespondVideoUpgrade)
@@ -1536,6 +1499,57 @@ internal fun PixelInCallScreen(
                 }
             }
         )
+    }
+}
+
+/** The ZRTP code nobody has compared yet, with Verify. */
+@Composable
+private fun ZrtpBanner(call: UnifiedCallInfo, onVerify: () -> Unit) {
+    if (call.transportType == CallTransportType.SIP &&
+        call.mediaEncryption == SipMediaEncryption.ZRTP &&
+        call.zrtpSasToken.isNotBlank() &&
+        !call.encryptionVerified &&
+        call.phase == CallPhase.ACTIVE
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFFE37400).copy(alpha = 0.20f)
+                .compositeOver(MaterialTheme.colorScheme.background),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .testTag(InCallTags.ZRTP_BANNER)
+                .clickable {
+                    EvenStevenEvents.press(InCallTags.ZRTP_BANNER)
+                    onVerify()
+                }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Rounded.LockOpen,
+                    contentDescription = null,
+                    tint = Color(0xFFE37400),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.zrtp_sas_banner, call.zrtpSasToken),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    EvenStevenEvents.press(InCallTags.ZRTP_VERIFY_ACTION)
+                    onVerify()
+                }) {
+                    Text(stringResource(R.string.zrtp_verify_action))
+                }
+            }
+        }
     }
 }
 

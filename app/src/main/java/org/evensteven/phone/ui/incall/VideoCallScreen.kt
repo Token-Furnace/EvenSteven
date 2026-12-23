@@ -58,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -65,11 +66,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -82,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -92,9 +96,14 @@ import org.evensteven.phone.diagnostics.InCallEventSites
 import org.evensteven.phone.diagnostics.InCallTags
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.audioRouteLabelRes
+import org.evensteven.phone.model.callPhaseLabelRes
+import org.evensteven.phone.model.labelKey
 
 /** Corner the self preview rests in. Physical corners: they do not flip in right-to-left. */
 enum class SelfViewCorner(val right: Boolean, val bottom: Boolean) {
@@ -188,6 +197,8 @@ internal fun VideoCallOverlay(
     /** #833: height in pixels a failure banner above this screen may take; 0 for none. */
     onSpareHeight: (Int) -> Unit,
     status: @Composable () -> Unit,
+    /** The ZRTP code to compare; comes and goes with the bar, the lock in the status says the rest. */
+    securityNotice: @Composable () -> Unit,
     /** Things the user must see at once: a video request, a failure, a second call. */
     notices: @Composable () -> Unit,
     participants: @Composable () -> Unit,
@@ -205,7 +216,15 @@ internal fun VideoCallOverlay(
         val reportSpare by rememberUpdatedState(onSpareHeight)
         LaunchedEffect(sparePx) { reportSpare(sparePx) }
         DisposableEffect(Unit) { onDispose { reportSpare(0) } }
-        val captionRoom = if (captions != null && !sideBar) 88.dp else 0.dp
+        val density = LocalDensity.current
+        var noticesHeight by remember { mutableIntStateOf(0) }
+        var captionsHeight by remember { mutableIntStateOf(0) }
+        // A floor, so the preview does not jump with every short caption line.
+        val captionRoom = if (captionsHeight == 0) 0.dp else {
+            with(density) { captionsHeight.toDp() + 8.dp }.coerceAtLeast(if (sideBar) 60.dp else 88.dp)
+        }
+        // End call keeps its full size in a narrow split window; the bar gives way.
+        val barButton = ((areaWidth - 92.dp) / 4).coerceIn(24.dp, BAR_BUTTON)
 
         if (!remoteVideoLive) {
             RemoteVideoOff(call, onToggleHold, Modifier.align(Alignment.Center))
@@ -221,7 +240,8 @@ internal fun VideoCallOverlay(
                 width = w,
                 height = h,
                 insetRight = if (sideBar) BAR_CLEARANCE.value else 12f,
-                insetBottom = if (sideBar) 12f else (BAR_CLEARANCE + captionRoom).value,
+                insetTop = 52f + with(density) { noticesHeight.toDp() }.value,
+                insetBottom = ((if (sideBar) 12.dp else BAR_CLEARANCE) + captionRoom).value,
                 onCorner = onSelfViewCorner,
                 onPreviewView = onPreviewView,
                 onSwitchCamera = onSwitchCamera,
@@ -232,6 +252,7 @@ internal fun VideoCallOverlay(
         VideoSubtitles(
             captions = captions,
             maxHeight = areaHeight * 0.3f,
+            onHeight = { captionsHeight = it },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .absolutePadding(
@@ -245,7 +266,8 @@ internal fun VideoCallOverlay(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                // Beside the bar, never under it: a notice has buttons at its right end.
+                .absolutePadding(left = 12.dp, right = if (sideBar) BAR_CLEARANCE else 12.dp, top = 8.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -271,6 +293,14 @@ internal fun VideoCallOverlay(
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         status()
+                        if (call.transportType == CallTransportType.SIP && call.mediaEncryption != SipMediaEncryption.NONE) {
+                            Icon(
+                                if (call.encryptionVerified) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                contentDescription = call.mediaEncryption.shortLabel,
+                                tint = if (call.encryptionVerified) Color(0xFF81C995) else Color(0xFFFDBA5C),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
                 // These two stay when the bar fades: the user must never wonder.
@@ -299,7 +329,10 @@ internal fun VideoCallOverlay(
                     )
                 }
             }
-            notices()
+            Column(Modifier.onSizeChanged { noticesHeight = it.height }) {
+                AnimatedVisibility(controlsShown, enter = fadeIn(), exit = fadeOut()) { Column { securityNotice() } }
+                notices()
+            }
         }
 
         val panelOpen = keypadVisible || moreOpen
@@ -329,6 +362,13 @@ internal fun VideoCallOverlay(
                             onToggleKeypad()
                         }
                     } else {
+                        Text(
+                            text = listOf(call.lineLabel, call.remoteNumber, call.detailBadge)
+                                .filter { it.isNotBlank() }.joinToString(" \u00b7 "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).testTag("incall_video_line")
+                        )
                         val run = { action: () -> Unit -> onMoreOpen(false); action() }
                         if (InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)) {
                             MoreRow(Icons.Rounded.Cameraswitch, stringResource(R.string.switch_camera), "incall_video_flip") {
@@ -364,7 +404,8 @@ internal fun VideoCallOverlay(
                             MoreRow(
                                 if (call.encryptionVerified) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                                 stringResource(R.string.zrtp_dialog_title),
-                                InCallTags.ENCRYPTION_CHIP
+                                InCallTags.ENCRYPTION_CHIP,
+                                state = onOff(call.encryptionVerified)
                             ) { run(onVerifyEncryption) }
                         }
                         MoreRow(Icons.Rounded.Info, stringResource(R.string.call_stats_title), InCallTags.STATS) { run(onStats) }
@@ -380,14 +421,16 @@ internal fun VideoCallOverlay(
                 label = stringResource(R.string.mute),
                 active = call.isMuted,
                 state = onOff(call.isMuted),
-                tag = InCallTags.MUTE
+                tag = InCallTags.MUTE,
+                width = if (sideBar) BAR_BUTTON else barButton
             ) { onInteraction(); onToggleMute() }
             BarButton(
                 icon = audioRouteIcon(routeDisplay.primary),
                 label = stringResource(audioRouteLabelRes(routeDisplay.primary.labelKey)),
                 active = routeDisplay.primary != AudioRoute.EARPIECE,
                 state = if (routeDisplay.pending) stringResource(R.string.audio_route_pending) else null,
-                tag = InCallTags.AUDIO_ROUTE
+                tag = InCallTags.AUDIO_ROUTE,
+                width = if (sideBar) BAR_BUTTON else barButton
             ) { onInteraction(); onAudioRoute() }
             BarButton(
                 icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
@@ -395,14 +438,16 @@ internal fun VideoCallOverlay(
                 active = !call.localVideoEnabled,
                 enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
                 state = onOff(call.localVideoEnabled),
-                tag = InCallTags.VIDEO
+                tag = InCallTags.VIDEO,
+                width = if (sideBar) BAR_BUTTON else barButton
             ) { onInteraction(); onToggleVideo() }
             BarButton(
                 icon = Icons.Rounded.MoreVert,
                 label = stringResource(R.string.in_call_more),
                 active = moreOpen,
                 state = onOff(moreOpen),
-                tag = "incall_video_more"
+                tag = "incall_video_more",
+                width = if (sideBar) BAR_BUTTON else barButton
             ) {
                 onInteraction()
                 if (keypadVisible) onToggleKeypad()
@@ -427,7 +472,7 @@ internal fun VideoCallOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // The space stays when the bar fades, so End call never moves under a finger.
-                Box(Modifier.size(width = BAR_BUTTON * 4, height = BAR_BUTTON)) {
+                Box(Modifier.size(width = barButton * 4, height = BAR_BUTTON)) {
                     androidx.compose.animation.AnimatedVisibility(controlsShown, enter = fadeIn(), exit = fadeOut()) {
                         Row(Modifier.clip(CircleShape).background(OVERLAY)) { buttons() }
                     }
@@ -450,13 +495,14 @@ private fun BarButton(
     active: Boolean,
     state: String?,
     tag: String,
+    width: Dp,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(BAR_BUTTON)
+            .size(width, BAR_BUTTON)
             .padding(2.dp)
             .clip(CircleShape)
             .background(if (active) Color.White else Color.Transparent)
@@ -506,17 +552,26 @@ private fun EndCallButton(call: UnifiedCallInfo, onInteraction: () -> Unit, onHa
 }
 
 @Composable
-private fun MoreRow(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) {
+private fun MoreRow(
+    icon: ImageVector,
+    label: String,
+    tag: String,
+    enabled: Boolean = true,
+    state: String? = null,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable {
+            .alpha(if (enabled) 1f else 0.4f)
+            .clickable(enabled = enabled) {
                 InCallEventSites.pressButton(EvenStevenEvents.dispatcher, tag)
                 onClick()
             }
             .testTag(tag)
+            .semantics { state?.let { stateDescription = it } }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -543,19 +598,30 @@ private fun RemoteVideoOff(call: UnifiedCallInfo, onToggleHold: () -> Unit, modi
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = stringResource(if (call.isOnHold) R.string.phase_on_hold else R.string.in_call_remote_video_off),
+            text = stringResource(
+                when {
+                    call.isOnHold -> R.string.phase_on_hold
+                    // Not connected yet: say how far the call is, not that a picture is missing.
+                    call.phase != CallPhase.ACTIVE -> callPhaseLabelRes(call.phase.labelKey)
+                    else -> R.string.in_call_remote_video_off
+                }
+            ),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("incall_remote_video_off")
         )
-        if (call.isOnHold && call.canToggleHold) {
+        // Stays, greyed out, until the other side confirms the resume.
+        if (call.isOnHold && (call.canToggleHold || call.holdPending)) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.widthIn(max = 240.dp)
             ) {
-                MoreRow(Icons.Rounded.PlayArrow, stringResource(R.string.resume), InCallTags.HOLD, onToggleHold)
+                MoreRow(
+                    Icons.Rounded.PlayArrow, stringResource(R.string.resume), InCallTags.HOLD,
+                    enabled = call.canToggleHold
+                ) { onToggleHold() }
             }
         }
     }
@@ -571,6 +637,7 @@ private fun SelfView(
     width: Float,
     height: Float,
     insetRight: Float,
+    insetTop: Float,
     insetBottom: Float,
     onCorner: (SelfViewCorner) -> Unit,
     onPreviewView: (TextureView?) -> Unit,
@@ -580,7 +647,7 @@ private fun SelfView(
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
     val restX = if (corner.right) areaWidth - width - insetRight else 12f
-    val restY = if (corner.bottom) areaHeight - height - insetBottom else 52f
+    val restY = if (corner.bottom) areaHeight - height - insetBottom else insetTop
     val drop by rememberUpdatedState {
         val target = SelfViewCorner.nearest(
             restX + dragX + width / 2, restY + dragY + height / 2, areaWidth, areaHeight
@@ -634,51 +701,61 @@ private fun SelfView(
  * privacy rule as [InCallCaptions]: nothing said is composed while locked.
  */
 @Composable
-private fun VideoSubtitles(captions: LiveCaptions?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+private fun VideoSubtitles(captions: LiveCaptions?, maxHeight: Dp, onHeight: (Int) -> Unit, modifier: Modifier) {
     if (captions == null) return
     val ui = InCallCaptionsLogic.reduce(captions, rememberKeyguardLocked())
     if (!ui.visible) return
     val near = stringResource(R.string.captions_speaker_near)
     val far = stringResource(R.string.captions_speaker_far)
     val paused = stringResource(R.string.captions_paused_cant_keep_up)
-    val lines = when {
-        ui.locked -> listOf(stringResource(R.string.captions_locked_placeholder))
-        else -> listOfNotNull(
-            paused.takeIf { ui.paused },
-            ui.pausedSide?.let {
-                stringResource(R.string.captions_speaker_line, if (it == CaptionDirection.NEAR) near else far, paused)
-            },
-            stringResource(R.string.captions_no_engine).takeIf { ui.unavailable },
-        ) + ui.lines.takeLast(2).map { line ->
-            if (line.isGap) stringResource(R.string.captions_gap)
-            else stringResource(
-                R.string.captions_speaker_line,
-                if (line.direction == CaptionDirection.NEAR) near else far,
-                line.text
-            )
-        }
-    }
-    if (lines.isEmpty()) return
-    Box(
+    val gapText = stringResource(R.string.captions_gap)
+    val gapSpoken = stringResource(R.string.captions_gap_description)
+    val states = if (ui.locked) listOf(stringResource(R.string.captions_locked_placeholder)) else listOfNotNull(
+        paused.takeIf { ui.paused },
+        ui.pausedSide?.let {
+            stringResource(R.string.captions_speaker_line, if (it == CaptionDirection.NEAR) near else far, paused)
+        },
+        stringResource(R.string.captions_no_engine).takeIf { ui.unavailable },
+    )
+    val lines = if (ui.locked) emptyList() else ui.lines.takeLast(2)
+    if (states.isEmpty() && lines.isEmpty()) return
+    val height by rememberUpdatedState(onHeight)
+    DisposableEffect(Unit) { onDispose { height(0) } }
+    Column(
         modifier = modifier
             .widthIn(max = 560.dp)
             .heightIn(max = maxHeight)
+            .onSizeChanged { height(it.height) }
             .clip(RoundedCornerShape(10.dp))
             .background(OVERLAY)
-            .clipToBounds()
-            .testTag("incall_video_subtitles"),
-        contentAlignment = Alignment.BottomCenter
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("incall_video_subtitles")
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier
-                .wrapContentHeight(Alignment.Bottom, unbounded = true)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            lines.forEach {
-                Text(it, style = MaterialTheme.typography.bodyLarge, color = Color.White, textAlign = TextAlign.Center)
+        states.forEach { SubtitleText(it) }
+        // Only what was said is cut when it is too long, and only at its start.
+        Box(Modifier.clipToBounds(), contentAlignment = Alignment.BottomCenter) {
+            Column(
+                modifier = Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                lines.forEach { line ->
+                    if (line.isGap) SubtitleText(gapText, Modifier.semantics { contentDescription = gapSpoken })
+                    else SubtitleText(
+                        stringResource(
+                            R.string.captions_speaker_line,
+                            if (line.direction == CaptionDirection.NEAR) near else far,
+                            line.text
+                        )
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun SubtitleText(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.bodyLarge, color = Color.White, textAlign = TextAlign.Center)
 }

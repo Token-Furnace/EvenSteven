@@ -2787,9 +2787,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:593",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:600",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:593",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:600",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2797,8 +2797,8 @@
         "parityNote": "same"
       },
       "conditions": "incoming call on a list",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:593",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:593"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:600",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:600"
     },
     {
       "id": "notif_spam_warning",

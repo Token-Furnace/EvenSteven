@@ -8,16 +8,20 @@ import android.graphics.Paint
 import android.view.TextureView
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -29,6 +33,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import org.evensteven.phone.model.AudioRoute
@@ -40,8 +46,11 @@ import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.LocalHoldState
+import org.evensteven.phone.model.SecondaryCallInfo
+import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,7 +96,15 @@ class VideoCallScreenTest {
         partials = emptyMap()
     )
 
-    private fun show(aid: Boolean, landscape: Boolean = false, font: Float = 1f, captions: LiveCaptions? = null) {
+    private val second = SecondaryCallInfo(
+        callId = "call-2", transportType = CallTransportType.SIP, remoteName = "Bob Example",
+        remoteNumber = "+15550101", phase = CallPhase.ON_HOLD, lineLabel = "Home line"
+    )
+
+    private fun show(
+        aid: Boolean, landscape: Boolean = false, font: Float = 1f, captions: LiveCaptions? = null,
+        secondary: SecondaryCallInfo? = null, width: Dp = Dp.Unspecified,
+    ) {
         if (landscape) {
             rule.runOnUiThread { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             rule.waitUntil(10_000) { rule.activity.resources.configuration.run { screenWidthDp > screenHeightDp } }
@@ -96,8 +113,8 @@ class VideoCallScreenTest {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
                 MaterialTheme(darkColorScheme()) {
-                    PixelInCallScreen(
-                        call = call, secondary = null, isOled = false, showKeypad = keypad,
+                    Box(Modifier.width(width)) { PixelInCallScreen(
+                        call = call, secondary = secondary, isOled = false, showKeypad = keypad,
                         onToggleKeypad = { keypad = !keypad }, onAnswer = {}, onAnswerVideo = {}, onDecline = {},
                         onHangup = { hangups++ }, onToggleMute = { call = call.copy(isMuted = !call.isMuted) },
                         onToggleHold = {}, onToggleVideo = {}, onRespondVideoUpgrade = {}, onSwitchCamera = {},
@@ -106,7 +123,7 @@ class VideoCallScreenTest {
                         onSelectAudioRoute = {}, dtmfTyped = "", onDtmfDigit = {}, presentationAllowsName = true,
                         captions = captions,
                         accessibilityAidOverride = aid,
-                    )
+                    ) }
                 }
             }
         }
@@ -247,11 +264,60 @@ class VideoCallScreenTest {
 
     @Test
     fun heldCallShowsNoPictureAndOffersResume() {
-        call = call.copy(phase = CallPhase.ON_HOLD, localHold = LocalHoldState.HELD)
         show(aid = false)
+        assertNotNull(views[0])
+        call = call.copy(phase = CallPhase.ON_HOLD, localHold = LocalHoldState.HELD)
+        rule.waitForIdle()
         rule.onNodeWithTag("incall_remote_video_off").assertIsDisplayed()
         rule.onNodeWithTag("incall_hold").assertIsDisplayed()
         assertEquals(null, views[0])
         shot("portrait-held")
+        call = call.copy(localHold = LocalHoldState.PENDING_RESUME)
+        rule.onNodeWithTag("incall_hold").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun noticesStandBesideTheLandscapeBar() {
+        call = call.copy(incomingVideoOffer = true)
+        show(aid = true, landscape = true, secondary = second)
+        shot("landscape-second-call")
+        val banner = rule.onNodeWithTag("incall_secondary_banner").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(banner.right <= rule.onNodeWithTag("incall_mute").getBoundsInRoot().left)
+    }
+
+    @Test
+    fun selfViewStaysClearOfANotice() {
+        show(aid = true, secondary = second)
+        shot("portrait-second-call")
+        val banner = rule.onNodeWithTag("incall_secondary_banner").getBoundsInRoot()
+        assertTrue(rule.onNodeWithTag("incall_camera_pip").getBoundsInRoot().top >= banner.bottom)
+    }
+
+    @Test
+    fun narrowWindowKeepsEndCallWhole() {
+        show(aid = true, width = 240.dp)
+        val end = rule.onNodeWithTag("incall_hangup_button").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("$end", end.right - end.left >= 59.dp && end.right <= 240.dp)
+        assertTrue(rule.onNodeWithTag("incall_video_more").getBoundsInRoot().right <= end.left)
+    }
+
+    @Test
+    fun ringingCallKeepsItsProgress() {
+        call = call.copy(phase = CallPhase.RINGING, remoteVideoEnabled = false)
+        show(aid = false)
+        Thread.sleep(CONTROLS_AUTO_HIDE_MS + 1_500)
+        rule.onNodeWithTag("incall_video_status").assertIsDisplayed()
+        shot("portrait-ringing")
+    }
+
+    @Test
+    fun zrtpCodeIsShownUntilTheBarFades() {
+        call = call.copy(mediaEncryption = SipMediaEncryption.ZRTP, zrtpSasToken = "ab12")
+        show(aid = false)
+        rule.onNodeWithTag("incall_zrtp_banner").assertIsDisplayed()
+        shot("portrait-zrtp")
+        waitGone("incall_zrtp_banner")
+        call = call.copy(zrtpSasToken = "cd34")
+        rule.waitUntil(2_000) { rule.onAllNodesWithTag("incall_zrtp_banner").fetchSemanticsNodes().isNotEmpty() }
     }
 }
