@@ -107,6 +107,7 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.CaptionSink
@@ -3079,7 +3080,29 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #831: the second half of leaving Bluetooth; a newer request replaces it.
+    private var bluetoothLeaveJob: Job? = null
+
+    /**
+     * #831: on the way off Bluetooth the player moves first, and the headset is
+     * released (Telecom, communication device) shortly after. See
+     * [BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS].
+     */
     private fun selectSipAudioRoute(route: AudioRoute) {
+        bluetoothLeaveJob?.cancel()
+        bluetoothLeaveJob = null
+        val callId = _sipActiveCall.value?.callId ?: return
+        if (engine?.movePlayerOffBluetooth(callId, route) != true) {
+            applySipAudioRoute(route)
+            return
+        }
+        bluetoothLeaveJob = scope.launch {
+            delay(BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS)
+            if (_sipActiveCall.value?.callId == callId) applySipAudioRoute(route)
+        }
+    }
+
+    private fun applySipAudioRoute(route: AudioRoute) {
         val info = _sipActiveCall.value ?: return
         // #56 slice 7 Bluetooth-denial guard: refuse BEFORE any dispatch or
         // request-state transition, so a denied Bluetooth request never reaches

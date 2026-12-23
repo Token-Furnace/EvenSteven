@@ -234,6 +234,9 @@ class LinphoneEngine(
     private var playerRebuildKey: String? = null
     private var playerRebuildNudge = false
 
+    // #831: call whose player already left Bluetooth (movePlayerOffBluetooth), until its route is applied.
+    private var playerMovedOffBluetoothKey: String? = null
+
     // #831: this app's own communication device choices, withdrawn at the latest
     // when the last call ends: a phone device (see selectPhoneCommDevice) or the headset.
     private var phoneCommDeviceSelected = false
@@ -2505,6 +2508,23 @@ class LinphoneEngine(
      * on the built-in microphone. Output is applied first (this is what starts SCO / switches the
      * communication device on Android), then the paired capture device.
      */
+    override fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean {
+        val call = calls[key]
+        if (route == AudioRoute.BLUETOOTH || labAudioKey != null || closedFlag || key in endedKeys ||
+            call == null || call.state != Call.State.StreamsRunning
+        ) return false
+        val current = call.outputAudioDevice ?: return false
+        if (toAudioDeviceKind(current.type) != AudioDeviceKind.BLUETOOTH) return false
+        val output = selectAudioDevices(route, current.id).output ?: return false
+        if (toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH) return false
+        cancelBluetoothRetry()
+        cancelPlayerRebuild()
+        playerMovedOffBluetoothKey = key
+        call.outputAudioDevice = output
+        log("audio player moved to ${route.name} before the headset is released")
+        return true
+    }
+
     override fun setAudioRoute(key: String?, route: AudioRoute) {
         cancelBluetoothRetry()
         applyAudioRoute(key, route, mayRetry = true)
@@ -2707,7 +2727,12 @@ class LinphoneEngine(
         // route must not leave Android's comm device on a dead BT SCO.
         val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key, clearFailedBefore = !mayRetry)
         // Read before the assignment below: afterwards the SDK reports the new device.
-        val previousOutputKind = currentOutput?.type?.let(::toAudioDeviceKind)
+        val previousOutputKind = if (key != null && playerMovedOffBluetoothKey == key) {
+            AudioDeviceKind.BLUETOOTH
+        } else {
+            currentOutput?.type?.let(::toAudioDeviceKind)
+        }
+        playerMovedOffBluetoothKey = null
         if (call != null) {
             call.outputAudioDevice = output
         } else {

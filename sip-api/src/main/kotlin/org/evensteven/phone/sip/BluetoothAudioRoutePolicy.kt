@@ -233,6 +233,14 @@ object BluetoothAudioRoutePolicy {
         clearFailedBefore && route != AudioRoute.BLUETOOTH
 
     /**
+     * #831: how long the headset link stays up after the player was told to
+     * leave it. The SDK's old audio track is pinned to the headset and must be
+     * gone before the link drops: on the S20 it otherwise keeps the shared
+     * output on Bluetooth, and every new earpiece track is cut (about 36 times).
+     */
+    const val PLAYER_MOVE_WAIT_MS = 150L
+
+    /**
      * #831: wait before the player rebuild. S20 log: after a restart storm the
      * last blocked audio track was freed 1.25 s after Bluetooth was confirmed;
      * opening a stream before that fails again.
