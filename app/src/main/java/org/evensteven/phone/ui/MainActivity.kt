@@ -545,7 +545,13 @@ private fun EvenStevenMainScreen(
     ) { granted ->
         val action = pendingCameraAction
         pendingCameraAction = null
-        if (granted) action?.invoke()
+        if (granted) {
+            action?.invoke()
+        } else if (action != null) {
+            // #970: after two denials Android answers without a dialog, so a
+            // silent return leaves the Video button looking dead.
+            Toast.makeText(context, R.string.in_call_camera_permission_denied, Toast.LENGTH_SHORT).show()
+        }
     }
 
     val placeCallAndCloseDialpad: (String, CallLineId?, String, Boolean) -> Unit =
