@@ -17,7 +17,8 @@ import org.evensteven.phone.model.AudioRoute
  * It only covers that short window. Android does not say why it reports the phone,
  * so once the new link was up, a report of the phone is always obeyed. Known limit:
  * the phone chosen in the system's own picker BEFORE the new link is up looks the
- * same as the fallback and gets one repeat.
+ * same as the fallback and gets one repeat. Phone, Bluetooth, Phone, Bluetooth
+ * within a moment counts as [State.Asked.linkKept] and gets none.
  *
  * Times are elapsed-realtime milliseconds. Not thread safe: main thread only.
  */
@@ -33,8 +34,8 @@ class BluetoothQuickReturn {
          * Bluetooth was chosen after [left].
          * [linkKept]: before the headset was released, so no old link is closing and
          * a report of the phone can only be a choice made elsewhere.
-         * [answered]: Telecom has reported Bluetooth or the phone since. Until then a
-         * report of the route just left is the late echo of the earlier tap.
+         * [answered]: Telecom has reported another route than the one just left. Until
+         * then a report of that route is the late echo of the earlier tap.
          */
         data class Asked(
             val left: Left,
@@ -68,7 +69,7 @@ class BluetoothQuickReturn {
             val atMs: Long
         ) : Event
 
-        /** The delay is over. [callActive]: not held and not ended. */
+        /** The delay is over. [callActive]: not held and not ended; it may still be ringing. */
         data class RepeatDue(val callId: String?, val callActive: Boolean) : Event
     }
 
@@ -139,6 +140,8 @@ class BluetoothQuickReturn {
             val unchanged = if (planned) State.Planned(asked) else asked
             if (event.callId != asked.left.callId) return unchanged
             if (!event.headsetAvailable) return State.Idle
+            // The late report of the first tap: not a choice, and not the fallback either.
+            if (!asked.answered && event.route == asked.left.route) return unchanged
             return when (event.route) {
                 // Without a link, an earlier report of the phone was an old one.
                 AudioRoute.BLUETOOTH -> if (event.linkUp) State.Idle else asked.copy(answered = true)
@@ -147,9 +150,8 @@ class BluetoothQuickReturn {
                     asked.linkKept || event.atMs - asked.atMs > FALLBACK_WINDOW_MS -> State.Idle
                     else -> State.Planned(asked.copy(answered = true))
                 }
-                // The fallback goes to the phone. Any other route is somebody's choice,
-                // unless it is the late report of the route the user just left.
-                else -> if (!asked.answered && event.route == asked.left.route) unchanged else State.Idle
+                // The fallback goes to the phone. Any other route is somebody's choice.
+                else -> State.Idle
             }
         }
     }

@@ -3295,7 +3295,11 @@ class UnifiedCallCoordinator(
         bluetoothRepeatJob = scope.launch {
             delay(BluetoothQuickReturn.REPEAT_DELAY_MS)
             val call = _sipActiveCall.value
-            val active = call?.phase == CallPhase.ACTIVE && !call.isOnHold
+            // The route buttons work before the other side answers, so the repeat does too.
+            val active = call?.isOnHold == false && when (call.phase) {
+                CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE -> true
+                else -> false
+            }
             val action = bluetoothQuickReturn.on(BluetoothQuickReturn.Event.RepeatDue(call?.callId, active))
             if (action != BluetoothQuickReturn.Action.REPEAT) return@launch
             Log.i(TAG, "bluetooth requested again: the old headset link ended after the request")
