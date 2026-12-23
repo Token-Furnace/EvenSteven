@@ -59,6 +59,7 @@
     <string name="select_line">Izvēlieties līniju</string>
     <string name="choose_line_title">Izvēlieties zvana līniju</string>
     <string name="choose_line_for_number">Zvanīt %1$s caur:</string>
+    <string name="choose_line">Izvēlēties līniju</string>
     <string name="no_lines_available">Nav pieejamu SIM karšu vai SIP kontu</string>
     <string name="section_sim_cards">SIM kartes</string>
     <string name="section_sip_accounts">SIP konti</string>
@@ -71,6 +72,7 @@
     <string name="route_err_empty_number">Ievadiet tālruņa numuru vai SIP adresi.</string>
     <string name="route_err_no_line">Nav izvēlēta zvana līnija. Vispirms izvēlieties SIM vai SIP.</string>
     <string name="route_err_sim_unavailable">Izvēlētā SIM «%1$s» nav pieejama. Zvans atcelts bez līnijas maiņas.</string>
+    <string name="messages_sim_unavailable">SIM «%1$s» nav pieejama vai ir noņemta. Jūsu teksts netika nosūtīts un tiks NEsūtīts uz citu SIM vai SIP.</string>
     <string name="route_err_sim_permission">Trūkst CALL_PHONE atļaujas SIM zvaniem.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio maršruts liegts: trūkst BLUETOOTH_CONNECT atļaujas.</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth audio maršruts netika piemērots (%1$s). Zvans turpinās bez Bluetooth.</string>
@@ -289,9 +291,25 @@
     <string name="messages_to_hint">SIP URI vai numurs (piem. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Ziņa</string>
     <string name="messages_send">Sūtīt</string>
+    <string name="messages_composer_characters">Rakstzīmes: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="zero">Rakstzīmes: %1$d, SMS: %2$d</item>
+        <item quantity="one">Rakstzīmes: %1$d, SMS: %2$d</item>
+        <item quantity="other">Rakstzīmes: %1$d, SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Īpašās rakstzīmes: 70 vienā SMS</string>
+    <string name="messages_composer_bytes">Baiti: %1$d no %2$d</string>
+    <string name="messages_composer_too_long">Pārāk garš šai līnijai</string>
+    <string name="messages_composer_picture">tiek sūtīts kā viena attēla ziņa</string>
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
     <string name="msg_err_too_large">Pārāk gara vai pārāk liela sūtīšanai šajā līnijā</string>
+    <string name="msg_err_account_missing">Ziņa nav nosūtīta. SIP konts vairs neeksistē.\n%1$s</string>
+    <string name="msg_err_account_disabled">Ziņa nav nosūtīta. SIP konts «%1$s» ir atspējots.\n%2$s</string>
+    <string name="msg_err_account_offline">Ziņa nav nosūtīta. SIP konts «%1$s» ir bezsaistē.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Ziņa nav nosūtīta. SIP dzinēju neizdevās palaist.\n%1$s</string>
+    <string name="msg_err_engine_refused">Ziņa nav nosūtīta. SIP dzinējs to noraidīja, nenorādot iemeslu.\n%1$s</string>
+    <string name="msg_account_offline">SIP konts «%1$s» ir bezsaistē. Ziņas nevar nosūtīt.\n%2$s</string>
     <string name="msgserver_title">Attēli un garas īsziņas</string>
     <string name="msgserver_off">Izslēgts: šī līnija saņem tikai īsus tekstus</string>
     <string name="msgserver_on">Ieslēgts, caur %1$s</string>

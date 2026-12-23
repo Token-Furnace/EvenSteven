@@ -531,7 +531,11 @@ func Logout() {
 
 // EnsureSipRelay opens (or reuses) a local loopback SIP+RTP relay on 127.0.0.1:<port>
 // forwarding traffic to remoteHost:remotePort inside the embedded Tailnet.
-// Returns the local port (> 0), or -1 if Tailscale is not running or relay creation fails.
+// Returns the local port (> 0), -2/-3 when the remote TLS setup failed
+// on a certificate date error (expired / not yet valid — see
+// relayTLSDateFailureCode; issue #598 parity with the SOCKS legs,
+// #625), or -1 if Tailscale is not running or relay creation fails
+// otherwise (fail-closed: callers must refuse registration).
 //
 // For TLS transport the bridge terminates TLS: liblinphone speaks plaintext
 // to the loopback leg and the bridge dials the remote with verified TLS
@@ -555,7 +559,12 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	}
 	key := fmt.Sprintf("%s:%d:%s", strings.ToLower(strings.TrimSpace(remoteHost)), remotePort, t)
 
+	// Double-checked insertion, mirroring EnsureSocksRelay: capture
+	// the run/stop generations before creation (which now includes
+	// the startTlsTunnel eager probe dial, widening the race window)
+	// and re-check them under mu at insertion below.
 	mu.Lock()
+	capturedRunGen, capturedStopGen := runGen, relayStopGen
 	if existing, ok := relays[key]; ok {
 		port := existing.localPort
 		mu.Unlock()
@@ -575,14 +584,23 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	inst, err := startSipRelay(context.Background(), srv, GetTailscaleIP, strings.TrimSpace(remoteHost), remotePort, t, tlsRootCAs)
 	if err != nil {
 		emitLog("SIP relay error for " + key + ": " + err.Error())
-		return -1
+		// -2/-3 on a certificate-date failure (eager probe in
+		// startTlsTunnel), -1 otherwise — same contract as EnsureSocks*.
+		return relayTLSDateFailureCode(err)
 	}
 
 	mu.Lock()
-	if server == nil {
+	if runGen != capturedRunGen || relayStopGen != capturedStopGen || server == nil {
+		// Stop/StopAllRelays raced creation: do not resurrect.
 		mu.Unlock()
 		inst.close()
 		return -1
+	}
+	if existing, ok := relays[key]; ok {
+		port := existing.localPort
+		mu.Unlock()
+		inst.close()
+		return port
 	}
 	relays[key] = inst
 	port := inst.localPort
@@ -735,7 +753,12 @@ func relayTLSDateFailureCode(err error) int {
 		return -2
 	case strings.Contains(msg, "is before"):
 		return -3
-	case strings.Contains(msg, "certificate has expired") || strings.Contains(msg, "has expired"):
+	case strings.Contains(msg, "certificate") && strings.Contains(msg, "has expired"):
+		// Bare "has expired" alone is not a clock-skew hint (#598):
+		// non-certificate texts ("password has expired", "subscription
+		// has expired") must stay generic. Real x509 verdicts carry the
+		// "is after" phrase above or the typed Detail, so requiring the
+		// certificate word here loses no true positive.
 		return -2
 	case strings.Contains(msg, "is not yet valid") || strings.Contains(msg, "not valid until"):
 		return -3
@@ -960,7 +983,7 @@ func EnsureSocksTurnRelay(
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
-		emitLog("SOCKS+TURN relay error for " + key + ": " + err.Error())
+		emitLog("SOCKS+TURN relay error for " + redactSocksUsername(key) + ": " + err.Error())
 		return relayTLSDateFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)

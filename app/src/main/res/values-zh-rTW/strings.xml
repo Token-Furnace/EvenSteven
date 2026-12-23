@@ -59,6 +59,7 @@
     <string name="select_line">選擇線路</string>
     <string name="choose_line_title">選擇撥號線路</string>
     <string name="choose_line_for_number">透過以下線路撥打 %1$s：</string>
+    <string name="choose_line">選擇線路</string>
     <string name="no_lines_available">沒有可用的 SIM 卡或 SIP 帳號</string>
     <string name="section_sim_cards">SIM 卡</string>
     <string name="section_sip_accounts">SIP 帳號</string>
@@ -71,6 +72,7 @@
     <string name="route_err_empty_number">請輸入電話號碼或 SIP 位址。</string>
     <string name="route_err_no_line">未選擇通話線路。請先選擇 SIM 卡或 SIP 帳號。</string>
     <string name="route_err_sim_unavailable">所選 SIM「%1$s」無法使用或已移除。已取消通話，不切換線路。</string>
+    <string name="messages_sim_unavailable">SIM「%1$s」無法使用或已移除。您的文字未發送，且不會回退到另一張 SIM 或 SIP。</string>
     <string name="route_err_sim_permission">缺少 SIM 通話所需的 CALL_PHONE 權限。</string>
     <string name="route_err_bluetooth_permission">藍牙音訊路線被拒絕：缺少 BLUETOOTH_CONNECT 權限。</string>
     <string name="route_err_bluetooth_not_connected">藍牙音訊路由未套用（%1$s）。通話將繼續進行，不使用藍牙。</string>
@@ -281,9 +283,23 @@
     <string name="messages_to_hint">SIP URI 或號碼（例如 sip:100@pbx.local）</string>
     <string name="messages_input_hint">訊息</string>
     <string name="messages_send">傳送</string>
+    <string name="messages_composer_characters">%1$d 個字元</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="other">%1$d 個字元，將以 %2$d 則簡訊傳送</item>
+    </plurals>
+    <string name="messages_composer_special_characters">特殊字元：每則簡訊 70 個字元</string>
+    <string name="messages_composer_bytes">%1$d / %2$d 位元組</string>
+    <string name="messages_composer_too_long">對此線路來說太長</string>
+    <string name="messages_composer_picture">以一則圖片訊息傳送</string>
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
     <string name="msg_err_too_large">內容過長或過大，無法透過此線路傳送</string>
+    <string name="msg_err_account_missing">訊息未傳送。SIP 帳號已不存在。\n%1$s</string>
+    <string name="msg_err_account_disabled">訊息未傳送。SIP 帳號「%1$s」已停用。\n%2$s</string>
+    <string name="msg_err_account_offline">訊息未傳送。SIP 帳號「%1$s」未上線。\n%2$s</string>
+    <string name="msg_err_engine_unavailable">訊息未傳送。SIP 引擎無法啟動。\n%1$s</string>
+    <string name="msg_err_engine_refused">訊息未傳送。SIP 引擎拒絕傳送，且未說明原因。\n%1$s</string>
+    <string name="msg_account_offline">SIP 帳號「%1$s」未上線，無法傳送訊息。\n%2$s</string>
     <string name="msgserver_title">圖片和長簡訊</string>
     <string name="msgserver_off">關閉：此線路只能接收短訊息</string>
     <string name="msgserver_on">已開啟，透過 %1$s</string>

@@ -140,6 +140,7 @@ import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
+import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.data.sortMergedConversations
@@ -175,8 +176,11 @@ import org.evensteven.phone.ui.contacts.ContactCardSheet
 import org.evensteven.phone.ui.dialpad.DialpadSheet
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
+import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
+import org.evensteven.phone.ui.messages.plain
+import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
@@ -367,7 +371,12 @@ private fun EvenStevenMainScreen(
             restore = { runCatching { RecentsFilter.valueOf(it) }.getOrDefault(RecentsFilter.ALL) }
         )
     ) { mutableStateOf(RecentsFilter.ALL) }
-    var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedRecentKeys by rememberSaveable(
+        stateSaver = Saver(
+            save = { it.toList() },
+            restore = { (it as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet() }
+        )
+    ) { mutableStateOf<Set<String>>(emptySet()) }
     var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
     // #834: the exact Recents row that opened the contact card (kept even when
     // a contact matched) and the row whose transcript sheet is open.
@@ -392,12 +401,35 @@ private fun EvenStevenMainScreen(
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var showAddFavoriteDialog by remember { mutableStateOf(false) }
     var editingFavorite by remember { mutableStateOf<FavoriteContact?>(null) }
-    var contactsRefreshTick by remember { mutableIntStateOf(0) }
+    var contactsRefreshTick by rememberSaveable { mutableIntStateOf(0) }
     // #9: String? is Bundle-saveable, so the open thread survives recreation.
-    // The draft text itself (MessagesTab threadState) is still lost; deferred.
     var activeMessageThreadKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // #41 persistence leg: the new-message dialog carries draft fields (target/
+    // body/line chip), so it must survive recreation like the open thread key.
     var showNewMessageDialog by rememberSaveable { mutableStateOf(false) }
-    var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
+    var pendingLinePick by rememberSaveable(
+        stateSaver = Saver(
+            save = { pick ->
+                pick?.let {
+                    listOf(
+                        it.number, it.displayName, it.filterKind?.name ?: "",
+                        it.withVideo.toString(), it.fromIntent.toString()
+                    )
+                }
+            },
+            restore = { saved ->
+                if (saved == null || saved.size != 5) null
+                else PendingLinePick(
+                    number = saved[0],
+                    displayName = saved[1],
+                    filterKind = saved[2].ifEmpty { null }
+                        ?.let { name -> LineTransportKind.entries.firstOrNull { it.name == name } },
+                    withVideo = saved[3].toBooleanStrictOrNull() ?: false,
+                    fromIntent = saved[4].toBooleanStrictOrNull() ?: false,
+                )
+            }
+        )
+    ) { mutableStateOf<PendingLinePick?>(null) }
     // #750: refused dial -> inline reason under the dialpad (no modal).
     var dialpadCallFailure by remember { mutableStateOf<String?>(null) }
     var dialpadRefusedLine by remember { mutableStateOf<CallLineId?>(null) }
@@ -496,6 +528,14 @@ private fun EvenStevenMainScreen(
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
+        refreshContactsPermission()
+        hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
+        app.simRepository.refreshSims()
+        app.callLogRepository.refreshAll()
+    }
+
+    // #981: an "Allow" button must never do nothing.
+    val requestOrOpenAppInfo = rememberPermissionOrAppInfo {
         refreshContactsPermission()
         hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
         app.simRepository.refreshSims()
@@ -728,6 +768,12 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #971: Back clears a search before it leaves the app. Declared first, so
+    // the handlers below (and on screens opened later) take priority.
+    BackHandler(enabled = searchQuery.isNotEmpty()) {
+        searchQuery = ""
+    }
+
     // Exit Recents multi-select mode cleanly on back press or tab switch
     BackHandler(enabled = selectedRecentKeys.isNotEmpty()) {
         selectedRecentKeys = emptySet()
@@ -802,7 +848,7 @@ private fun EvenStevenMainScreen(
         if (query.raw.isBlank()) favorites
         else favorites.filterIndexed { i, favorite ->
             TelephoneSearch.matchesFavorite(favorite, query, favoriteDigits[i]) ||
-                favorite.name.contains(query.raw, ignoreCase = true)
+                TelephoneSearch.literalContains(favorite.name, query.raw)
         }
     }
 
@@ -816,8 +862,8 @@ private fun EvenStevenMainScreen(
             }
             matchesFilter && (query.raw.isBlank() ||
                 TelephoneSearch.matchesRecent(rec, query, recentDigits[i]) ||
-                rec.remoteName.contains(query.raw, ignoreCase = true) ||
-                rec.lineLabel.contains(query.raw, ignoreCase = true))
+                TelephoneSearch.literalContains(rec.remoteName, query.raw) ||
+                TelephoneSearch.literalContains(rec.lineLabel, query.raw))
         }
     }
 
@@ -830,16 +876,16 @@ private fun EvenStevenMainScreen(
         else deviceContacts.filter { contact ->
             TelephoneSearch.matchesContact(contact, query) ||
                 TelephoneSearch.matchesContactT9(contact, query) ||
-                contact.name.contains(query.raw, ignoreCase = true)
+                TelephoneSearch.literalContains(contact.name, query.raw)
         }
     }
 
     val filteredConversations = remember(conversations, searchQuery) {
         if (searchQuery.isBlank()) conversations
         else conversations.filter { c ->
-            c.remoteDisplayName.contains(searchQuery, ignoreCase = true) ||
-                c.remoteAddress.contains(searchQuery, ignoreCase = true) ||
-                c.lastMessagePreview.contains(searchQuery, ignoreCase = true)
+            TelephoneSearch.literalContains(c.remoteDisplayName, searchQuery) ||
+                TelephoneSearch.literalContains(c.remoteAddress, searchQuery) ||
+                TelephoneSearch.literalContains(c.lastMessagePreview, searchQuery)
         }
     }
 
@@ -1332,9 +1378,7 @@ private fun EvenStevenMainScreen(
                         hasPhone = hasPhonePermission
                     ),
                     onRequestPermission = {
-                        permissionsLauncher.launch(
-                            MainPermissionDecisions.contactsTabPermissions().toTypedArray()
-                        )
+                        requestOrOpenAppInfo(MainPermissionDecisions.contactsTabPermissions().toTypedArray())
                     },
                     onOpenContactCard = { contact -> selectContact(contact) },
                     onQuickCall = { contact ->
@@ -1556,6 +1600,9 @@ private fun EvenStevenMainScreen(
             onSetSmsSavedSendersOnly = { savedSendersOnly ->
                 app.settingsRepository.setSmsSavedSendersOnly(savedSendersOnly)
             },
+            onAllowSimAccess = {
+                requestOrOpenAppInfo(arrayOf(Manifest.permission.READ_PHONE_STATE))
+            },
             onRenameSim = { id, newName ->
                 app.simRepository.setCustomName(id, newName)
                 app.callLogRepository.refreshAll()
@@ -1774,34 +1821,36 @@ private fun EvenStevenMainScreen(
                 }
             }
             val acc = sipAccounts.firstOrNull { it.id == conv.accountId }
+            val composerStore = remember { PrefsComposerSimLossStore(context) }
             MessageThreadSheet(
                 conversation = conv,
                 messages = threadMessages,
                 account = acc,
                 accountStatus = sipStatuses[conv.accountId],
-                onSend = { accountId, target, body, displayName ->
+                simInventory = simInventory,
+                onSend = { accountId, target, body, displayName, onResult ->
                     if (threadKey == org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
-                        VoipMessageSendResult.Failed(
-                            context.getString(R.string.messages_blocked_folder_no_reply),
+                        onResult(
+                            VoipMessageSendResult.Failed(
+                                context.getString(R.string.messages_blocked_folder_no_reply),
+                            )
                         )
                     } else if (isCarrier) {
-                        // Carrier send blocks on the sent-report latch:
-                        // run off-thread, optimistic dispatch now, honest
-                        // provider-row status after refresh on completion.
                         val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
-                        Thread {
-                            org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                        sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
+                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
                                 .send(app, subId, target, body)
-                            android.os.Handler(android.os.Looper.getMainLooper())
-                                .post { carrierVersion++ }
-                        }.start()
-                        VoipMessageSendResult.Dispatched("carrier-pending", threadKey)
+                            sent ?: VoipMessageSendResult.Failed("sms_unavailable")
+                        }
                     } else {
-                        app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
+                        onResult(
+                            app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
+                        )
                     }
                 },
                 onCallPeer = { accountId, target, displayName ->
                     applyNav(snapshotNav().closeMessageThread())
+                    composerStore.clear(threadKey)
                     app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
                 },
                 onDeleteMessage = { msgId ->
@@ -1814,6 +1863,7 @@ private fun EvenStevenMainScreen(
                 },
                 onDeleteThread = {
                     applyNav(snapshotNav().closeMessageThread())
+                    composerStore.clear(threadKey)
                     if (!isCarrier) {
                         app.deleteMessageThread(threadKey)
                     }
@@ -1821,7 +1871,14 @@ private fun EvenStevenMainScreen(
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey
                 },
-                onDismiss = { applyNav(snapshotNav().closeMessageThread()) }
+                onDismiss = {
+                    applyNav(snapshotNav().closeMessageThread())
+                    composerStore.clear(threadKey)
+                },
+                onSentInOtherThread = { otherKey ->
+                    composerStore.clear(threadKey)
+                    applyNav(snapshotNav().openMessageThread(otherKey))
+                }
             )
         }
     }
@@ -1830,6 +1887,8 @@ private fun EvenStevenMainScreen(
         NewSipMessageDialog(
             sipAccounts = sipAccounts,
             sipStatuses = sipStatuses,
+            lastUsedSenderId = settings.lastMessageSenderId,
+            onSenderUsed = app.settingsRepository::setLastMessageSender,
             carrierOptions = remember(simInventory) {
                 if (org.evensteven.phone.sms.CarrierSmsHistoryHolder.available() &&
                     org.evensteven.phone.sms.SmsRoleSupportHolder.actionFor(app) ==
@@ -1849,35 +1908,29 @@ private fun EvenStevenMainScreen(
                     emptyList()
                 }
             },
-            onSend = { accountId, target, body ->
-                val result = if (accountId.startsWith("carrier:")) {
+            onSend = { accountId, target, body, onResult ->
+                if (accountId.startsWith("carrier:")) {
                     val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
-                    Thread {
-                        org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                    sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
+                        val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
                             .send(app, subId, target, body)
-                        android.os.Handler(android.os.Looper.getMainLooper())
-                            .post { carrierVersion++ }
-                    }.start()
-                    VoipMessageSendResult.Dispatched(
-                        externalMessageId = "carrier-pending",
-                        threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
-                            .carrierThreadKey(subId, target),
-                    )
+                        sent ?: VoipMessageSendResult.Failed("sms_unavailable")
+                    }
                 } else {
-                    app.callCoordinator.sendSipMessage(accountId, target, body)
+                    onResult(app.callCoordinator.sendSipMessage(accountId, target, body))
                 }
-                if (result is VoipMessageSendResult.Dispatched) {
-                    applyNav(
-                        snapshotNav().openMessageThread(
-                            result.threadKey.ifBlank {
-                                VoipMessageRepository.threadKeyOf(accountId, target)
-                            }
-                        )
-                    )
-                }
-                result
             },
-            onDismiss = { showNewMessageDialog = false }
+            onOpenThread = { accountId, target, threadKey ->
+                val key = threadKey.ifBlank {
+                    accountId.removePrefix("carrier:").toIntOrNull()
+                        ?.takeIf { accountId.startsWith("carrier:") }
+                        ?.let { org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(it, target) }
+                        ?: VoipMessageRepository.threadKeyOf(accountId, target)
+                }
+                applyNav(snapshotNav().openMessageThread(key))
+            },
+            onDismiss = { showNewMessageDialog = false },
+            simInventory = simInventory,
         )
     }
 
@@ -1914,6 +1967,32 @@ private fun EvenStevenMainScreen(
         )
     }
 }
+
+private fun simLabel(simInventory: SimInventory, subscriptionId: Int): String? =
+    simInventory.bindings.firstOrNull { it.subscriptionId == subscriptionId }?.descriptor?.effectiveLabel
+
+/** [org.evensteven.phone.sms.sendCarrierText] on a worker thread; [app] outlives the screen, so a toast still works. */
+private fun sendCarrierTextFromCompose(
+    app: Context,
+    lineLabel: String?,
+    onResult: (VoipMessageSendResult) -> Boolean,
+    send: () -> VoipMessageSendResult,
+) = org.evensteven.phone.sms.sendCarrierText(
+    background = { work -> Thread(work, "carrier-text-send").start() },
+    main = { work -> android.os.Handler(android.os.Looper.getMainLooper()).post(work) },
+    failureText = {
+        // A SIM lost at send time gets the same plain words as one lost before it (#41).
+        simLossFailure(it, lineLabel)?.plain(app) ?: org.evensteven.phone.sms.carrierFailureText(
+            it, app.getString(R.string.msg_status_failed), app.getString(R.string.msg_status_not_confirmed),
+        )
+    },
+    notify = { text ->
+        android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
+        org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = text)
+    },
+    onResult = onResult,
+    send = send,
+)
 
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
