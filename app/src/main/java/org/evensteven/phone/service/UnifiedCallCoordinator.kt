@@ -220,6 +220,7 @@ class UnifiedCallCoordinator(
     /** #834: where the own side is saved on slow phones; null saves nothing. */
     private val nearAudioStore: () -> NearAudioStore? = { null },
     private val captionSpeeds: () -> CaptionSpeeds? = { null },
+    private val onLineRegistered: (accountId: String) -> Unit = {},
 ) : VoipEngineListener {
 
     private val engineFactoryRegistry = SipEngineFactoryRegistry(sipEngineFactories)
@@ -3583,6 +3584,7 @@ class UnifiedCallCoordinator(
     override fun onRegistrationChanged(status: AccountStatus) {
         _accountStatuses.value = _accountStatuses.value + (status.accountId to status)
         SipForegroundService.updateStatusNotification(appContext)
+        if (status.state == RegistrationState.REGISTERED) onLineRegistered(status.accountId)
     }
 
     override fun onIncomingCall(
