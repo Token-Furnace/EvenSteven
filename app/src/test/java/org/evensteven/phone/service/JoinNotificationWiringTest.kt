@@ -40,7 +40,7 @@ class JoinNotificationWiringTest {
         // helper BEFORE the foreground notification is shown, so a completed
         // set's joined text (not the raw piece) is what the user sees.
         val announce = section(
-            "fun announceIncomingMessage(saved: VoipMessage)",
+            "fun announceIncomingMessage(saved: VoipMessage, unsaved: Boolean = false)",
             "private fun notificationBodyFor(saved: VoipMessage)"
         )
         assertBefore(
@@ -57,7 +57,7 @@ class JoinNotificationWiringTest {
         // delegates to JoinNotificationPolicy) is the value handed to the
         // notification as `body = body` -- not saved.body.
         val announce = section(
-            "fun announceIncomingMessage(saved: VoipMessage)",
+            "fun announceIncomingMessage(saved: VoipMessage, unsaved: Boolean = false)",
             "private fun notificationBodyFor(saved: VoipMessage)"
         )
         assertTrue(
@@ -117,12 +117,12 @@ class JoinNotificationWiringTest {
         // markThreadRead must appear before the notification-show call in the
         // method (it lives in the earlier if-branch).
         val announce = section(
-            "fun announceIncomingMessage(saved: VoipMessage)",
+            "fun announceIncomingMessage(saved: VoipMessage, unsaved: Boolean = false)",
             "private fun notificationBodyFor(saved: VoipMessage)"
         )
         assertTrue(
             "announceIncomingMessage must guard on the active thread key",
-            announce.contains("if (activeMessageThreadKey == saved.threadKey)")
+            announce.contains("if (!unsaved && activeMessageThreadKey == saved.threadKey)")
         )
         assertTrue(
             "on-screen branch must mark the thread read",
