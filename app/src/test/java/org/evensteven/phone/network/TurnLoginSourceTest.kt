@@ -14,6 +14,10 @@ class TurnLoginSourceTest {
     private val hour = 3_600_000L
     private val line = SipAccount(
         id = "a",
+        displayName = "a",
+        username = "a",
+        password = "",
+        domain = "sip.example.test",
         mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
         turnRelayUsername = " https://login.example/v1/turn ",
         turnRelayPassword = "TOKEN_SENTINEL",
