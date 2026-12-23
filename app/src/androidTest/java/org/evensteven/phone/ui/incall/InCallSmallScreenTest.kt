@@ -200,6 +200,11 @@ class InCallSmallScreenTest {
         )
         capture(name)
         composeRule.onNodeWithTag("incall_captions_region").assertDoesNotExist()
+        // In view without scrolling the call screen, and clear of the controls.
+        composeRule.onNodeWithTag("incall_slow_captions").assertIsDisplayed()
+        val card = composeRule.onNodeWithTag("incall_slow_captions").getUnclippedBoundsInRoot()
+        val hangUp = composeRule.onNodeWithTag("incall_hangup_button").getUnclippedBoundsInRoot()
+        assertTrue("question $card runs into the controls $hangUp", card.bottom <= hangUp.top)
         listOf("later", "other", "off", "dismiss").forEach {
             composeRule.onNodeWithTag("incall_slow_captions_$it").performScrollTo().assertIsDisplayed()
         }

@@ -106,12 +106,15 @@ private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Mod
                 )
                 return@Column
             }
-            Text(
-                text = stringResource(R.string.captions_experimental),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("incall_captions_experimental"),
-            )
+            // Without an engine there are no words to miss; the failure banner (#833) needs the height.
+            if (!ui.unavailable) {
+                Text(
+                    text = stringResource(R.string.captions_experimental),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("incall_captions_experimental"),
+                )
+            }
             val nearText = when (near) {
                 NearCaptions.LIVE -> null
                 NearCaptions.SAVE_FOR_LATER -> stringResource(R.string.captions_near_later)

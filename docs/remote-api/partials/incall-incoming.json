@@ -3391,7 +3391,10 @@
         "parityNote": "shared dismiss semantics"
       },
       "conditions": "Always shown inside the failure banner.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`InCallNoticeBanner|call:TextButton|onClick=onDismiss`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`InCallNoticeBanner|call:TextButton|onClick=onDismiss`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`InCallNoticeBanner|call:TextButton|onClick=onDismiss`"
+      ]
     },
     {
       "id": "route_error_cellular_failed",
