@@ -23,7 +23,7 @@ class CallFailuresStoreTest {
         Class.forName("org.sqlite.JDBC")
         path = Files.createTempFile("call-failures", ".db")
         connection = DriverManager.getConnection("jdbc:sqlite:${path!!}").also { conn ->
-            conn.createStatement().use { stmt -> stmt.execute(UnifiedCallLogRepository.CALL_FAILURES_SCHEMA) }
+            conn.createStatement().use { stmt -> stmt.execute(CallHistorySchema.CALL_FAILURES) }
         }
     }
 
@@ -55,7 +55,7 @@ class CallFailuresStoreTest {
             }
         }
         assertEquals(60, count())
-        db().createStatement().use { stmt -> stmt.execute(UnifiedCallLogRepository.CALL_FAILURES_TRIM) }
+        db().createStatement().use { stmt -> stmt.execute(CallHistorySchema.CALL_FAILURES_TRIM) }
         assertEquals(50, count())
         val kept = db().createStatement().use { stmt ->
             stmt.executeQuery("SELECT id FROM call_failures ORDER BY id").use { rs ->
