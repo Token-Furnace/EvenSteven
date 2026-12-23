@@ -336,6 +336,8 @@
     <string name="messages_copy">Kopioi viesti</string>
     <string name="messages_copied">Kopioitu leikepöydälle</string>
     <string name="messages_delete_single">Poista viesti</string>
+    <string name="messages_delete_conversation_title">Poista keskustelu?</string>
+    <string name="messages_delete_conversation_message">Poista keskustelu käyttäjän %1$s kanssa? Kaikki sen viestit poistetaan. Tätä ei voi kumota.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Ei mitään</string>
