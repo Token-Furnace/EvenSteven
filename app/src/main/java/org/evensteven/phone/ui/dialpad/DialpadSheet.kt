@@ -78,6 +78,7 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.ListTapBehavior
+import org.evensteven.phone.sip.VideoButtonEligibility
 import org.evensteven.phone.sip.VideoButtonReason
 import org.evensteven.phone.sip.VideoButtonState
 import org.evensteven.phone.routing.EmergencyNumberDetector
