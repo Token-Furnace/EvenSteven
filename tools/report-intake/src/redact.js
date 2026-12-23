@@ -3,9 +3,13 @@
  * strict one; the user saw its result. This one catches what an altered or older
  * app lets through, and has to leave stack lines and dates alone.
  */
-const PATTERNS = [
+// First, because they reach past the commas and semicolons that end a word below.
+const ADDRESSES = [
   /(?<![\w])(?:sips?|tel|smsto|sms|mmsto|mms|im|xmpp|mailto):[^\s]+/giu,
   /(?<![\w])(?:[a-z][a-z0-9+.-]{1,20}:\/\/|www\.)[^\s]+/giu,
+];
+
+const PATTERNS = [
   /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])/gu,
   /(?<![\w:])(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}(?![\w:])/giu,
   /(?<![\w:])(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?![\w:])/giu,
@@ -20,5 +24,6 @@ const PATTERNS = [
 const removeUserAtHost = (text) =>
   text.replace(/[^\s<>"'(),;]+/gu, (word) => (/^@*[^@]+@+[^@]/u.test(word) ? '[removed]' : word));
 
-export const redact = (text) =>
-  PATTERNS.reduce((t, pattern) => t.replace(pattern, '[removed]'), removeUserAtHost(text));
+const removeAll = (patterns, text) => patterns.reduce((t, pattern) => t.replace(pattern, '[removed]'), text);
+
+export const redact = (text) => removeAll(PATTERNS, removeUserAtHost(removeAll(ADDRESSES, text)));

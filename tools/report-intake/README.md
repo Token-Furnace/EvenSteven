@@ -11,7 +11,8 @@ It uses only features of Cloudflare's free plan.
    challenge is valid for 5 minutes and works once.
 2. `POST /v1/reports`, `Content-Type: application/json`, body
    `{"submissionId": "<lowercase UUID>", "text": "<the reviewed text>"}`. The text has
-   at most 16,000 UTF-8 bytes.
+   at most 16,000 UTF-8 bytes. Rarely, a shorter one is also `too_large`: when removing very
+   many private details makes it longer than 24,000.
 
 | Header | Content |
 |---|---|
@@ -35,6 +36,8 @@ stored, not read by anybody.
 
 After a timeout the app does not know whether the report arrived. It says so, and
 retries with the same `submissionId` and a new challenge; that never stores it twice.
+(If a new version of the redaction is deployed in between, the retry can get
+`submission_changed` although the report is stored.)
 
 ## What protects it, and what does not
 
@@ -61,7 +64,7 @@ retries with the same `submissionId` and a new challenge; that never stores it t
 | Hash of a blocked install's public key | until the block is lifted |
 
 Network addresses are not stored; Cloudflare's rate limiter holds them briefly in
-memory, and its firewall log keeps calls it blocked, with their address, for a limited time.
+memory, and its firewall log keeps calls it blocked, with their address, for up to 31 days.
 The Worker writes no logs. Cloudflare keeps D1 recovery copies for 7 days on
 the free plan, so a deleted report is completely gone after at most 7 more days.
 

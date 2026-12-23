@@ -151,20 +151,24 @@ async function store(db, report) {
   if (await db.prepare('SELECT 1 FROM blocked_keys WHERE key_id = ?').bind(keyId).first()) {
     throw new Refusal(403, 'not_allowed');
   }
+  const earlier = await findSubmission(db, keyId, submissionId);
+  const day = Math.floor(now / 86_400_000);
+  const known = await db.prepare('SELECT 1 FROM reports WHERE key_id = ? AND created_at < ? LIMIT 1')
+    .bind(keyId, day * 86_400_000).first();
+  const budgets = [
+    [`key:${keyId}`, LIMITS.perKeyPerDay],
+    // A flood from freshly made keys uses up this part, not all of the day's budget.
+    ...(known ? [] : [['new', LIMITS.newSendersPerDay]]),
+    ['all', LIMITS.reportsPerDay],
+  ];
+  // Look before the first write: refused reports must not use up the daily free writes.
+  if (!earlier) for (const [scope, limit] of budgets) await requireBudget(db, day, scope, limit);
+
   const used = await db.prepare('INSERT INTO used_challenges VALUES (?, ?) ON CONFLICT DO NOTHING')
     .bind(report.challengeId, report.challengeExpiry).run();
   if (used.meta.changes === 0) throw new Refusal(409, 'challenge_used');
-
-  const earlier = await findSubmission(db, keyId, submissionId);
   if (earlier) return repeated(earlier, textHash);
-
-  const today = now - (now % 86_400_000);
-  const known = await db.prepare('SELECT 1 FROM reports WHERE key_id = ? AND created_at < ? LIMIT 1')
-    .bind(keyId, today).first();
-  await count(db, now, `key:${keyId}`, LIMITS.perKeyPerDay);
-  // A flood from freshly made keys uses up this part, not all of the day's budget.
-  if (!known) await count(db, now, 'new', LIMITS.newSendersPerDay);
-  await count(db, now, 'all', LIMITS.reportsPerDay);
+  for (const [scope, limit] of budgets) await count(db, day, scope, limit);
 
   const receipt = newReceipt();
   const expiresAt = now + LIMITS.retentionMs;
@@ -186,9 +190,13 @@ function repeated(row, textHash) {
   return json(200, { receipt: row.receipt, status: 'accepted', expiresAt: row.expires_at });
 }
 
+async function requireBudget(db, day, scope, limit) {
+  const row = await db.prepare('SELECT n FROM counters WHERE day = ? AND scope = ?').bind(day, scope).first();
+  if ((row?.n ?? 0) >= limit) throw new Refusal(429, 'rate_limited');
+}
+
 /** Counts one report, or refuses once [limit] is reached. One statement, so it cannot race. */
-async function count(db, now, scope, limit) {
-  const day = Math.floor(now / 86_400_000);
+async function count(db, day, scope, limit) {
   const row = await db.prepare(
     `INSERT INTO counters VALUES (?, ?, 1)
      ON CONFLICT (day, scope) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n`,

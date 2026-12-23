@@ -198,7 +198,13 @@ test('one install can be blocked alone', async () => {
 test('daily limits: per install, new installs, all', async () => {
   const known = newInstall();
   for (let i = 0; i < LIMITS.perKeyPerDay; i++) assert.equal((await send(known, report())).status, 201);
+  const dump = async () => JSON.stringify([
+    (await db.prepare('SELECT * FROM used_challenges ORDER BY hash').all()).results,
+    (await db.prepare('SELECT * FROM counters ORDER BY scope').all()).results,
+  ]);
+  const before = await dump();
   assert.equal((await send(known, report())).answer, '429 rate_limited');
+  assert.equal(await dump(), before, 'a refused report writes nothing');
 
   const second = newInstall();
   await send(second, report());
@@ -270,6 +276,11 @@ test('stores no address and removes private details again', async () => {
     dump.push(...(await db.prepare(`SELECT * FROM ${table}`).all()).results);
   }
   for (const value of [...seeded, '203.0.113.9', 'hunter2']) assert.ok(!JSON.stringify(dump).includes(value), value);
+});
+
+test('removes addresses with commas and semicolons whole', () => {
+  assert.equal(redact('at https://maps.example/@44.6488,-63.5752,17z now'), 'at [removed] now');
+  assert.equal(redact('sip:anna@pbx.example;user=bob'), '[removed]');
 });
 
 test('leaves dates, versions and stack lines readable', () => {
