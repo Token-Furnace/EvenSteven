@@ -13,7 +13,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import android.content.ComponentName
-import android.os.Process
 import android.telecom.PhoneAccountHandle
 import org.evensteven.phone.R
 import org.evensteven.phone.data.BoundSimLine
@@ -60,7 +59,7 @@ class MessagingUiStateTest {
                 ),
                 handle = PhoneAccountHandle(
                     ComponentName("com.example.test", "TestService"),
-                    Process.myUserHandle(),
+                    "1",
                 ),
                 subscriptionId = 1,
             )
@@ -136,7 +135,7 @@ class MessagingUiStateTest {
                 simInventory = simInventory,
                 store = store,
                 // A SIP line: a SIM needs the text role and a real card to pass the gate (#41).
-                sipAccounts = listOf(SipAccount(id = "acct", displayName = "Lab", username = "lab", domain = "pbx.local")),
+                sipAccounts = listOf(SipAccount(id = "acct", displayName = "Lab", username = "lab", password = "", domain = "pbx.local")),
                 sipStatuses = mapOf("acct" to AccountStatus("acct", RegistrationState.REGISTERED)),
                 onSend = { _, _, _, onResult ->
                     sends++
