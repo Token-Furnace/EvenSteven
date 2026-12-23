@@ -208,6 +208,8 @@ internal fun PixelInCallScreen(
      * (playback == null && capture == null) (#831 D2); false keeps legacy.
      */
     engineReportUnavailable: Boolean = false,
+    // #831: the Bluetooth chosen for this call never connected.
+    bluetoothChoiceFailed: Boolean = false,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
     /**
@@ -276,7 +278,8 @@ internal fun PixelInCallScreen(
         actualAtMs = actualRoutesObservedAtElapsedMs,
         confirmedAtMs = confirmedAtMs,
         requestedAtMs = requestedAtMs,
-        engineReportUnavailable = engineReportUnavailable
+        engineReportUnavailable = engineReportUnavailable,
+        bluetoothChoiceFailed = bluetoothChoiceFailed
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during

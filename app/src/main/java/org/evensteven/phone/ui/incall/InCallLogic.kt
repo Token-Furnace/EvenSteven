@@ -510,7 +510,8 @@ fun reportedRouteDisplay(
     confirmedAtMs: Long? = null,
     requestedAtMs: Long? = null,
     engineReportUnavailable: Boolean = false,
-    actualAtMs: Long? = null
+    actualAtMs: Long? = null,
+    bluetoothChoiceFailed: Boolean = false
 ): ReportedRouteDisplay {
     // #56 slice 6: stale actual observations expire after the settle window;
     // expired sides are treated as null everywhere below (selection, pending,
@@ -591,7 +592,9 @@ fun reportedRouteDisplay(
     } else {
         null
     }
-    val switchFailed = reportUnavailable && requested != null &&
+    // Or the system took back the user's Bluetooth choice, so that wanted and actual
+    // agree again (BluetoothChoiceWatch).
+    val switchFailed = bluetoothChoiceFailed || reportUnavailable && requested != null &&
         actualPlayback != null && actualPlayback != requested &&
         (requestAgeMs == null || requestAgeMs > ACTUAL_ROUTE_CONFIRM_GRACE_MS)
     val playback = effectiveActualPlayback ?: confirmedPlayback
@@ -1249,7 +1252,8 @@ object InCallLogic {
         confirmedAtMs: Long? = null,
         requestedAtMs: Long? = null,
         engineReportUnavailable: Boolean = false,
-        actualAtMs: Long? = null
+        actualAtMs: Long? = null,
+        bluetoothChoiceFailed: Boolean = false
     ): ReportedRouteDisplay =
         org.evensteven.phone.ui.incall.reportedRouteDisplay(
             requested = requested,
@@ -1262,7 +1266,8 @@ object InCallLogic {
             confirmedAtMs = confirmedAtMs,
             requestedAtMs = requestedAtMs,
             engineReportUnavailable = engineReportUnavailable,
-            actualAtMs = actualAtMs
+            actualAtMs = actualAtMs,
+            bluetoothChoiceFailed = bluetoothChoiceFailed
         )
 
     /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */
