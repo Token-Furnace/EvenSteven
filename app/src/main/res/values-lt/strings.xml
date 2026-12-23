@@ -929,4 +929,7 @@
     <string name="exit_prompt_title">„EvenSteven“ netikėtai sustojo</string>
     <string name="exit_prompt_body">Trumpa ataskaita padės tai ištaisyti. Galėsite ją perskaityti prieš išsiunčiant.</string>
     <string name="exit_prompt_not_now">Ne dabar</string>
+    <string name="unencrypted_call_title">NEŠIFRUOTAS SKAMBUTIS</string>
+    <string name="unencrypted_call_audio">Šio skambučio garsas nešifruojamas.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP nešifruojamas, šis skambutis taip pat.</string>
 </resources>

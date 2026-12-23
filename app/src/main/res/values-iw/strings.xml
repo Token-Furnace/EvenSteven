@@ -928,4 +928,7 @@
     <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
     <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
     <string name="exit_prompt_not_now">לא עכשיו</string>
+    <string name="unencrypted_call_title">שיחה לא מוצפנת</string>
+    <string name="unencrypted_call_audio">הקול בשיחה הזו אינו מוצפן.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP אינו מוצפן, וגם השיחה הזו אינה מוצפנת.</string>
 </resources>

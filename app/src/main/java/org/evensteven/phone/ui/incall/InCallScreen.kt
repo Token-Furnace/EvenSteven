@@ -137,6 +137,7 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.protection
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.audioRouteLabelRes
@@ -474,6 +475,8 @@ internal fun PixelInCallScreen(
                 .padding(horizontal = 24.dp, vertical = if (transcript && shortWindow) 8.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Outside the scrolling part, so it can never leave the screen (#50).
+            UnencryptedCallBanner(call.protection)
             // A call must always be answerable and endable (#1083): the bottom
             // controls are measured first and keep their place; everything
             // above takes the height that is left and scrolls when it does

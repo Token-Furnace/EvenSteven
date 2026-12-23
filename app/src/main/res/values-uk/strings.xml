@@ -929,4 +929,7 @@
     <string name="exit_prompt_title">EvenSteven неочікувано зупинився</string>
     <string name="exit_prompt_body">Короткий звіт допоможе це виправити. Ви зможете прочитати його перед надсиланням.</string>
     <string name="exit_prompt_not_now">Не зараз</string>
+    <string name="unencrypted_call_title">НЕЗАШИФРОВАНИЙ ДЗВІНОК</string>
+    <string name="unencrypted_call_audio">Звук цього дзвінка не зашифровано.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP не зашифровано, і цей дзвінок також.</string>
 </resources>
