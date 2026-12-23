@@ -147,6 +147,20 @@ class InCallSwitchCameraTileTest {
         )
     }
 
+    @Test
+    fun flipIsRefusedOnHoldAndAttachesThePreviewAgain() {
+        // #819: hold check, then the flip, then the frame counter goes back on.
+        val flip = coordinator.substringAfter("fun switchSipCamera()").substringBefore("\n    }")
+        assertBefore(flip, "isOnHold == true) return", "engine?.switchCamera()", "hold must be checked before the flip")
+        assertBefore(flip, "engine?.switchCamera()", "reattachRendererWindows()", "the counter goes on after the engine bound the view")
+        assertBefore(
+            switchCameraBody(),
+            "core.videoDevice = next",
+            "videoWindows.rebindPreview()",
+            "the preview must be attached again after the camera changed"
+        )
+    }
+
     // ------------------------------------------------- source-presence: per-engine switch mechanism
 
     @Test

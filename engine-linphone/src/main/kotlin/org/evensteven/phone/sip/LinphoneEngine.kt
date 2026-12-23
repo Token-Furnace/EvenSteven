@@ -1739,8 +1739,8 @@ class LinphoneEngine(
         val next = cameras[(idx + 1) % cameras.size]
         return runCatching {
             core.videoDevice = next
-            // #819/#825: the restarted camera needs its views attached again.
-            videoWindows.rebind()
+            // #819/#825: the restarted camera needs its preview attached again.
+            videoWindows.rebindPreview()
             log("Camera switched")
             true
         }.onFailure { err ->
