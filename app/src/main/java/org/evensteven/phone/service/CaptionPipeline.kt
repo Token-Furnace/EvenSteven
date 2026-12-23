@@ -10,6 +10,7 @@ import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.sip.ActualModeEvidenceProvider
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
+import org.evensteven.phone.sip.DrainResult
 import org.evensteven.phone.sip.GapEvent
 import org.evensteven.phone.sip.LegPcmWriter
 import org.evensteven.phone.sip.PcmChunk
@@ -17,6 +18,7 @@ import org.evensteven.phone.sip.PcmChunkSink
 import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.PcmTapQueue
 import org.evensteven.phone.sip.PcmTapSink
+import org.evensteven.phone.sip.PullTranscriber
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.TranscriptionEngine
@@ -222,7 +224,25 @@ class CaptionPipeline(
                     ),
                 )
             }
+            // No engine at all: the captions region says so instead of looking
+            // live forever. A single backend's report first goes through the
+            // engine's AUTO fallback; only the final AllBackends is terminal.
+            if (reason == UnavailableReason.AllBackends) {
+                store.setState(CaptionsState.UNAVAILABLE)
+            }
+            engine.onBackendUnavailable(reason)
             onUnavailable(reason)
+        }
+
+        override fun onBackendAvailabilityChanged(backend: TranscriptionBackendId) {
+            // A deferred AUTO candidate's async probe answered: bind it now if
+            // it is provably available and surface the ACTUAL engine.
+            engine.onBackendAvailabilityChanged(backend)
+            val bound = engine.activeBackend()
+            if (bound != null) {
+                store.setState(CaptionsState.LIVE)
+                logLine("captions engine=${captionEngineLogName(bound)} bound")
+            }
         }
 
         override fun onGap(
@@ -234,7 +254,9 @@ class CaptionPipeline(
         }
     }
 
-    private val engine = TranscriptionEngine(
+    // Explicit type: the listener above refers back to this engine, so
+    // inference alone is recursive (the probe callback closes the loop).
+    private val engine: TranscriptionEngine = TranscriptionEngine(
         backendFactory(CaptionBackendContext(store, listener, { generation.get() })),
         listener,
         requested,
@@ -327,7 +349,8 @@ class CaptionPipeline(
         // fakes). Category-only: backend identity, never transcript text and
         // never the call key.
         logLine("captions engine=${captionEngineLogName(engine.activeBackend())} started")
-        val hasConsumer = engine.activeBackend() != null || debugWavSink != null
+        val hasConsumer = engine.activeBackend() != null || debugWavSink != null ||
+            (captionsOn.get() && engine.canStillBind())
         if (!hasConsumer) {
             // Nothing consumes the ring: no drain threads, honest no-op.
             finishCall()
@@ -463,6 +486,9 @@ class CaptionPipeline(
         var writer: LegPcmWriter? = null
         try {
             while (true) {
+                // Non-blocking, rate-limited: give a deferred AUTO candidate a
+                // chance with its cached verdict before draining this pass.
+                engine.retryPending()
                 val stopping = !running.get()
                 val captionsLive = captionsOn.get()
                 if (!captionsLive && writer != null) {
@@ -486,6 +512,12 @@ class CaptionPipeline(
                 }
                 val result = if (current != null) {
                     stream.drainToWriter(current, maxSamples = 2048)
+                } else if (engine.activeBackend() is PullTranscriber) {
+                    // A PULL backend is bound but its leg writer is not ready:
+                    // never drain the ring into a push no-op (that is silent
+                    // loss). The audio stays in the ring; a ring overflow is
+                    // surfaced as a [gap] by the seam itself.
+                    DrainResult(0, 0, 0, false)
                 } else {
                     stream.drainToCallback(sink, maxChunks = 2)
                 }
