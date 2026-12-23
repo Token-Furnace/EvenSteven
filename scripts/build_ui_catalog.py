@@ -449,8 +449,10 @@ def convert(root, partials):
                     "docs/remote-api/partials").split()
         ours = {n: json.loads(git(root, "show", f"HEAD:{n}")) for n in names}
         problems += convert_data(ours_tree, list(ours.values()))
+        # Not stage 1: with several merge bases it holds conflict markers.
+        fork = (git(root, "merge-base", "HEAD", "MERGE_HEAD") or "").strip()
         for name in conflicted:
-            base = git(root, "show", f":1:{name}")
+            base = git(root, "show", f"{fork}:{name}") if fork else None
             theirs = git(root, "show", f":3:{name}")
             if name not in ours or theirs is None:
                 problems.append(f"{name}: deleted on one side; resolve by hand")
