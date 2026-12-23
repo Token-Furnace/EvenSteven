@@ -544,6 +544,61 @@ if (enableAbiSplits) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// #831: Linphone SDK volume-hack no-op.
+//
+// The pinned prebuilt AAR (org.linphone:linphone-sdk-android, declared by
+// :engine-linphone) runs adjustSuggestedStreamVolume + adjustStreamVolume
+// pairs from native soundcard open. On a route switch the pair can land on
+// different devices and step the call volume instead of cancelling it.
+// linphone-patch/ carries that one Java method with a no-op body and a script
+// that repackages the upstream AAR deterministically (native libraries stay
+// byte-identical). :app excludes the unpatched artifact from :engine-linphone
+// and puts the repackaged AAR on the classpath instead.
+// ---------------------------------------------------------------------------
+val linphoneUpstream: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    description = "Pinned upstream Linphone SDK AAR, input of patchLinphoneAar (#831)"
+}
+dependencies {
+    // Literal coordinate, not the version-catalog SDK alias: the engine-free
+    // guard check (scripts/check_engine_free.py) owns the rule that :app never
+    // declares it; this configuration only locates the upstream AAR to patch.
+    linphoneUpstream("org.linphone:linphone-sdk-android:${libs.versions.linphone.get()}")
+}
+
+val linphonePatchedAar = layout.buildDirectory.file(
+    "linphone-patch/linphone-sdk-android-${libs.versions.linphone.get()}-volume-hack.aar"
+)
+// android.jar of the compile SDK: the patched Java source is compiled against
+// the SDK classes plus the platform classes it still references.
+val androidJarForPatch = providers.provider {
+    android.sdkDirectory.resolve("platforms/android-${android.compileSdk}/android.jar")
+}
+val patchLinphoneAar = tasks.register<org.gradle.api.tasks.Exec>("patchLinphoneAar") {
+    group = "build"
+    description = "#831: repackage the Linphone SDK AAR with the volume-hack no-op"
+    inputs.files(linphoneUpstream)
+    inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/build-linphone-aar.py"))
+    inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/MediastreamerAndroidContext.java"))
+    inputs.file(androidJarForPatch)
+    // The class bytes come from the daemon's javac; a different JDK is a
+    // different input even when the AAR and the source are unchanged.
+    inputs.property("jdkVersion", providers.systemProperty("java.version"))
+    outputs.file(linphonePatchedAar)
+    doFirst {
+        commandLine(
+            "python3",
+            rootProject.file("linphone-patch/build-linphone-aar.py").absolutePath,
+            "--upstream", linphoneUpstream.singleFile.absolutePath,
+            "--android-jar", androidJarForPatch.get().absolutePath,
+            "--output", linphonePatchedAar.get().asFile.absolutePath,
+        )
+    }
+}
+
 dependencies {
     implementation(project(":core-model"))
     implementation(project(":core-routing"))
@@ -562,13 +617,27 @@ dependencies {
     // #851 event-log foundation: encrypted Room/SQLCipher storage shared by
     // every lane. Foundation only in this slice - no producer is wired yet.
     implementation(project(":eventlog"))
+    // #851 step 3 (store A): call history opens its own SQLCipher database
+    // through the same key-management mechanism the :eventlog foundation
+    // provides; the native core comes from this one dependency.
+    implementation(libs.sqlcipher.android)
+    // sqlcipher-android declares androidx.sqlite at runtime scope only; its
+    // SQLiteOpenHelper/SQLiteDatabase implement those supertypes, so the
+    // compile classpath needs it explicitly (2.7.0 = what Room 2.8.5 uses).
+    implementation(libs.androidx.sqlite)
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
     implementation(project(":screening-core"))
     implementation(project(":sip-api"))
     if (!engineFree) {
         implementation(project(":engine-baresip"))
-        implementation(project(":engine-linphone"))
+        // #831: :engine-linphone declares the pinned SDK as api(); exclude the
+        // unpatched artifact here and ship the repackaged AAR (patchLinphoneAar)
+        // instead, so no build can end up with both copies on the classpath.
+        implementation(project(":engine-linphone")) {
+            exclude(group = "org.linphone", module = "linphone-sdk-android")
+        }
+        implementation(files(patchLinphoneAar))
     }
     implementation(project(":shell-ui"))
     implementation(project(":ui"))
