@@ -74,6 +74,12 @@ class FlightWriter(
     @Volatile
     private var writerIdle = true
 
+    /** Set once any record could not be written, flushed or fsynced, and never cleared: a
+     * later successful fsync proves nothing about the earlier failure, so [flushAwait]
+     * stays false for the rest of this instance. */
+    @Volatile
+    private var durabilityFailed = false
+
     private var writer: BufferedWriter? = null
     private var currentFile: File? = null
     private var currentBytes: Long = 0L
@@ -155,7 +161,8 @@ class FlightWriter(
      * writer thread): the durable flush+fsync of the barrier is the writer loop's
      * flushNow(fsyncToo = true) on marker consumption, released with this call's latch
      * before this method returns. Returns false when the marker could not even be
-     * offered (queue full) or a wait timed out: the caller must then treat buffered
+     * offered (queue full), a wait timed out, or any write, flush or fsync has failed on
+     * this instance: the caller must then treat buffered
      * records as not durable and must not persist a seen-mark that assumes they are
      * on disk.
      */
@@ -163,7 +170,7 @@ class FlightWriter(
         if (Thread.currentThread() == thread) {
             // the writer thread itself: its writes/flushes are already serialized here,
             // and the loop owns every flushNow - nothing to wait for, nothing to re-flush
-            return true
+            return !durabilityFailed
         }
         val marker = FlightEvent(
             seq = Long.MIN_VALUE,
@@ -205,7 +212,7 @@ class FlightWriter(
             if (System.nanoTime() >= deadline) return false
             LockSupport.parkNanos(1_000_000L)
         }
-        return true
+        return !durabilityFailed
     }
 
     // ------------------------------------------------------------------
@@ -242,6 +249,7 @@ class FlightWriter(
                         writeEvent(event)
                     } catch (e: Exception) {
                         // one bad event must not kill the writer thread
+                        durabilityFailed = true
                     }
                 } finally {
                     writerIdle = true // loop at rest: flushNow (flush+fsync) fully done
@@ -254,9 +262,12 @@ class FlightWriter(
             writerIdle = false
             try {
                 if (pendingDrop.get() > 0L) writeDropRecord()
+            } catch (e: Exception) {
+                durabilityFailed = true
+            } finally {
+                // a failed drop record must not cost the buffered records
                 flushNow(fsyncToo = false)
                 closeStream()
-            } finally {
                 writerIdle = true
             }
         }
@@ -273,7 +284,13 @@ class FlightWriter(
     }
 
     private fun writeEvent(event: FlightEvent) {
-        if (pendingDrop.get() > 0L) writeDropRecord()
+        if (pendingDrop.get() > 0L) {
+            try {
+                writeDropRecord()
+            } catch (e: Exception) {
+                durabilityFailed = true // the count stays pending; still write this event
+            }
+        }
         val stamped = event.copy(seq = sequenceStore.next())
         if (stamped.id != null) writtenSeqById[stamped.id] = stamped.seq // filled at write time
         val line = FlightCodec.encodeLine(stamped)
@@ -291,10 +308,12 @@ class FlightWriter(
     }
 
     private fun writeDropRecord() {
+        // take the sequence number first: if the store throws, the count stays pending
+        val seq = sequenceStore.next()
         val n = pendingDrop.getAndSet(0L)
         if (n <= 0L) return
         val ev = FlightEvent(
-            seq = sequenceStore.next(),
+            seq = seq,
             wall = FlightWall.formatUtcMs(clock.nowMs()),
             mono = monoNow(),
             boot = boot,
@@ -303,7 +322,12 @@ class FlightWriter(
             code = RecorderCode.DROPPED,
             f = mapOf("n" to n),
         )
-        emitLine(ev, FlightCodec.encodeLine(ev))
+        try {
+            emitLine(ev, FlightCodec.encodeLine(ev))
+        } catch (e: Exception) {
+            pendingDrop.addAndGet(n)
+            throw e
+        }
     }
 
     private fun emitLine(event: FlightEvent, line: String) {
@@ -325,6 +349,8 @@ class FlightWriter(
             currentBytes += lineBytes
             return current
         }
+        // the barrier only fsyncs the current segment: make this one durable before leaving it
+        flushNow(fsyncToo = true)
         closeStream()
         currentBytes = lineBytes
         val next = File(directory, "fr-${boot}-${event.seq}.jsonl")
@@ -349,6 +375,7 @@ class FlightWriter(
             lastFlushMs = clock.nowMs()
         } catch (e: Exception) {
             // the record path never throws
+            durabilityFailed = true
         }
         // caps see written truth only once the buffer is pushed: enforce on every flush.
         // The segment this writer still appends to is protected: deleting it would unlink
@@ -360,6 +387,7 @@ class FlightWriter(
         try {
             writer?.close()
         } catch (e: Exception) {
+            durabilityFailed = true
         }
         writer = null
         currentFile = null
