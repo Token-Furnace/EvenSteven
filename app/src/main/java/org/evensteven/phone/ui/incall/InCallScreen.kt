@@ -1316,8 +1316,15 @@ internal fun PixelInCallScreen(
                                         // route is still unconfirmed/unobserved the
                                         // tile tells TalkBack the change is pending;
                                         // otherwise null keeps the exact old shape.
-                                        stateDescription = if (routeDisplay.pending) {
-                                            stringResource(R.string.audio_route_pending)
+                                        stateDescription = when {
+                                            routeDisplay.switchFailed ->
+                                                stringResource(R.string.audio_route_switch_failed)
+                                            routeDisplay.pending ->
+                                                stringResource(R.string.audio_route_pending)
+                                            else -> null
+                                        },
+                                        warningText = if (routeDisplay.switchFailed) {
+                                            stringResource(R.string.audio_route_switch_failed)
                                         } else {
                                             null
                                         },
