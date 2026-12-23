@@ -889,7 +889,8 @@ class SyntheticSipEchoServer:
                 self.stats["rtp_invalid"] += 1
                 return None
             self._count_rx(data)
-            return data if any(c.echo for c in self._calls.values()) else None
+            # Plain packets do not say which call they belong to: with one call on hold, echo none.
+            return data if all(c.echo for c in self._calls.values()) else None
 
     def _count_rx(self, plain: bytes) -> None:
         self.stats["rtp_rx_packets"] += 1
@@ -904,6 +905,8 @@ class SyntheticSipEchoServer:
         """
         head = f"v=0\r\no=- 1 1 IN IP4 {self.host}\r\ns=echo\r\nc=IN IP4 {self.host}\r\nt=0 0\r\n"
         parts = re.split(r"(?m)^(?=m=)", offer.replace("\r\n", "\n"))
+        if offer.strip() and len(parts) == 1:
+            return None  # a body without any stream is no offer
         old = self._calls.get(cid)
         out, call = "", None
         for sec in parts[1:]:

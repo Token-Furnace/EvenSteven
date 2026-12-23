@@ -222,7 +222,8 @@ class SyntheticPeersLoopbackTest(unittest.TestCase):
                 self.assertIsNotNone(echo(up.protect(rtp(1))))
                 self.assertGreater(sip.stats["rtp_rx_peak"], 0)
                 # A refused re-INVITE leaves the call as it was.
-                self.assertTrue(send("INVITE", sdp("RTP/SAVP")).startswith("SIP/2.0 488 "))
+                for refused in (sdp("RTP/SAVP"), "v=0\r\ns=-\r\nt=0 0\r\n"):
+                    self.assertTrue(send("INVITE", refused).startswith("SIP/2.0 488 "))
                 self.assertIsNotNone(echo(up.protect(rtp(2))))
                 # Hold: the answer mirrors the direction and nothing comes back.
                 for offered, answered in (("sendonly", "recvonly"), ("inactive", "inactive"), ("recvonly", "sendonly")):

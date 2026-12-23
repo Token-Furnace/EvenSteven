@@ -60,6 +60,8 @@ with mandatory SRTP gets real two-way media. `stats.json` shows `srtp_calls`, `s
 `rtp_rx_packets`, `rtp_tx_packets` and `rtp_rx_peak` (loudest PCMU sample received, plain or SRTP).
 `srtp_calls` counts Call-IDs, not new keys within a call. `rtp_invalid` counts what is not RTP and
 packets that arrive when no call is up; neither is echoed. A call on hold is counted but not echoed.
+All calls share one RTP port: several SRTP calls work at once (the key tells them apart), but run plain
+RTP calls one at a time and not beside an SRTP call.
 Faults while it runs: `touch STATE_DIR/kill-socks` drops all proxied connections once;
 TURN Allocate is refused while `STATE_DIR/turn-refuse` exists.
 
