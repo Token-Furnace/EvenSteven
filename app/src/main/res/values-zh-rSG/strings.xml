@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">通话被拒绝：%1$s</string>
     <string name="sip_incoming_unencrypted_refused">已拒绝来自 %1$s 的通话：此线路要求加密，但对方未提供加密。</string>
     <string name="route_err_cellular_failed">通过 Android Telecom 发起 SIM 呼叫失败。</string>
+    <string name="call_fail_title_failed">通话失败</string>
     <string name="route_err_remote_emergency">远程控制无法拨打紧急电话。请在本设备上拨打。</string>
     <string name="dialpad_line_offline">%1$s 已离线</string>
     <string name="dialpad_sim_no_service">%1$s 无服务</string>
@@ -443,6 +444,8 @@
     <string name="history_elsewhere">已在其他设备接听</string>
     <string name="history_voicemail">语音信箱</string>
     <string name="history_unknown">未知</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">来电如何唤醒此手机</string>
     <string name="push_wake_choice_always_on">始终连接</string>
     <string name="push_wake_choice_always_on_req">无需额外应用或服务器。SIP 连接始终保持打开，因此电池消耗最高。</string>
@@ -468,6 +471,22 @@
     <string name="push_wake_configure">设置</string>
     <string name="history_name_source_contact">联系人</string>
     <string name="history_name_source_cached">缓存名称</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">添加标签</string>
     <string name="caller_label_edit_title">编辑标签</string>
     <string name="caller_label_hint">个人标签</string>

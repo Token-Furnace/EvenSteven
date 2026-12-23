@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">تم رفض المكالمة من %1$s: يتطلب هذا الخط التشفير ولم يعرضه المتصل.</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
+    <string name="call_fail_title_failed">فشل الاتصال</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
     <string name="dialpad_line_offline">%1$s غير متصل</string>
     <string name="dialpad_sim_no_service">%1$s لا يوجد به خدمة</string>
@@ -478,6 +479,8 @@
     <string name="history_elsewhere">تم الرد على جهاز آخر</string>
     <string name="history_voicemail">البريد الصوتي</string>
     <string name="history_unknown">غير معروفة</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">How calls wake this phone</string>
     <string name="push_wake_choice_always_on">Always connected</string>
     <string name="push_wake_choice_always_on_req">No extra app or server. The SIP connection stays open all the time, so battery use is highest.</string>
@@ -503,6 +506,22 @@
     <string name="push_wake_configure">Set up</string>
     <string name="history_name_source_contact">جهة اتصال</string>
     <string name="history_name_source_cached">اسم مخزّن</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">إضافة تسمية</string>
     <string name="caller_label_edit_title">تعديل التسمية</string>
     <string name="caller_label_hint">تسمية شخصية</string>

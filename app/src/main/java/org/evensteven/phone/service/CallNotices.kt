@@ -1,8 +1,12 @@
 package org.evensteven.phone.service
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.isFailureClass
 
 /**
  * #750: the one place that shows a refused or failed call outside the call
@@ -30,4 +34,50 @@ object CallNotices {
                 }
             }
     }
+
+    /**
+     * #833: a failed call normally shows in the failure dialog of the main or
+     * call screen. A call placed from another app returns there when it ends,
+     * so with neither screen up for [settleMs] the failure is shown here and
+     * consumed. The delay covers the call screen closing onto the main screen.
+     * A dialog the main screen already showed stays its own until dismissed, and
+     * so does one on the call screen of a call that still goes on ([callLive]).
+     * While a notice could not be seen ([canShow] is false) the failure stays
+     * pending, so the next screen still shows its dialog.
+     */
+    suspend fun relayFailures(
+        failures: StateFlow<CauseChain?>,
+        mainScreens: StateFlow<Int>,
+        callScreenVisible: StateFlow<Boolean>,
+        callLive: () -> Boolean,
+        canShow: () -> Boolean,
+        consume: () -> Unit,
+        show: (CauseChain) -> Unit,
+        settleMs: Long = SCREEN_SETTLE_MS,
+    ) {
+        var shownInDialog: CauseChain? = null
+        var shownOnCallScreen: CauseChain? = null
+        combine(failures, mainScreens, callScreenVisible) { failure, main, inCall ->
+            Triple(failure.takeIf(::isFailureClass), main > 0, inCall)
+        }.collectLatest { (failure, main, inCall) ->
+            if (failure == null || failure === shownInDialog) return@collectLatest
+            delay(settleMs)
+            if (inCall) {
+                // Not final: this screen closes by itself when its call ends.
+                shownOnCallScreen = failure
+                return@collectLatest
+            }
+            if (main || (failure === shownOnCallScreen && callLive())) {
+                shownInDialog = failure
+                return@collectLatest
+            }
+            while (!canShow()) delay(settleMs)
+            if (failures.value === failure) {
+                consume()
+                show(failure)
+            }
+        }
+    }
+
+    private const val SCREEN_SETTLE_MS = 1_000L
 }

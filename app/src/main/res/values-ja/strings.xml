@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">通話が拒否されました: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">%1$s からの通話を拒否しました: この回線は暗号化が必須ですが、発信者が対応していません。</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
+    <string name="call_fail_title_failed">通話に失敗しました</string>
     <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
     <string name="dialpad_line_offline">%1$s はオフラインです</string>
     <string name="dialpad_sim_no_service">%1$s は圏外です</string>
@@ -443,6 +444,8 @@
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
     <string name="history_unknown">不明</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">着信でこの電話を起こす方法</string>
     <string name="push_wake_choice_always_on">常に接続</string>
     <string name="push_wake_choice_always_on_req">追加のアプリやサーバーは不要です。SIP接続は常時開いたままになるため、バッテリー消費が最も多くなります。</string>
@@ -468,6 +471,22 @@
     <string name="push_wake_configure">設定</string>
     <string name="history_name_source_contact">連絡先</string>
     <string name="history_name_source_cached">キャッシュ名</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">ラベルを追加</string>
     <string name="caller_label_edit_title">ラベルを編集</string>
     <string name="caller_label_hint">個人用ラベル</string>
