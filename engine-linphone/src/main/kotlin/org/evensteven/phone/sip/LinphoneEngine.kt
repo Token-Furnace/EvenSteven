@@ -2594,16 +2594,20 @@ class LinphoneEngine(
             return
         }
         val call = if (key == null) core.currentCall else calls[key] ?: return
+        // The link may have come up during the wait and killed the phone player,
+        // so leaving the wait needs a player check even if the output is unchanged.
+        val linkWaitCancelled = route != AudioRoute.BLUETOOTH && pendingBluetoothLink != null &&
+            (key == null || pendingBluetoothLink?.first == key)
         if (route != AudioRoute.BLUETOOTH) {
             // Another call's wait stays: that call still wants the headset.
-            if (key == null || pendingBluetoothLink?.first == key) cancelBluetoothLinkWait()
+            if (linkWaitCancelled) cancelBluetoothLinkWait()
         } else if (key != null && pendingBluetoothLink?.first == key) {
             return // already requested; the end of the wait applies it
         }
         // #831: the SDK must accept the new device again before it is applied below.
         // Repeated applies of one route must not lose the check they cancel here.
         // A player that was moved ahead of this apply has not been checked yet.
-        val playerCheckWasPending = pendingPlayerRebuild != null || playerRebuildWindowEnd != null ||
+        val playerCheckWasPending = pendingPlayerRebuild != null || playerRebuildWindowEnd != null || linkWaitCancelled ||
             (key != null && playerMovedOffBluetoothKey == key)
         playerMovedOffBluetoothKey = null
         if (route != AudioRoute.BLUETOOTH) cancelPlayerRebuild()
@@ -2763,6 +2767,12 @@ class LinphoneEngine(
         val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key, clearFailedBefore = !mayRetry)
         // Read before the assignment below: afterwards the SDK reports the new device.
         val previousOutputKind = currentOutput?.type?.let(::toAudioDeviceKind)
+        // A rebuild on the phone's player may still have the SDK's route changes off;
+        // the headset's player and microphone need them on. A rebuild that is already
+        // on the headset keeps its window: a repeated apply must not cut it short.
+        if (route == AudioRoute.BLUETOOTH && previousOutputKind != AudioDeviceKind.BLUETOOTH) {
+            closePlayerRebuildWindow()
+        }
         if (call != null) {
             call.outputAudioDevice = output
         } else {
