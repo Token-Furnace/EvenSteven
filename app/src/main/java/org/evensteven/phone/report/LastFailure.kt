@@ -9,16 +9,16 @@ object LastFailure {
 
     private const val KEEP_MS = 7L * 24 * 60 * 60 * 1000
 
-    /** null when there is none or it is older than a week (then it is deleted). */
+    /** Deletes records older than a week, then returns the newest one left. */
     fun read(dir: File, nowMs: Long = System.currentTimeMillis()): CrashRecord? {
-        val newest = newestOf(
-            CrashCapture.readLastRecord(dir),
-            ProcessExitReader.readLastExit(dir)?.let(::asCrashRecord),
-        ) ?: return null
-        if (nowMs - newest.timestampMs <= KEEP_MS) return newest
-        discard(dir)
-        return null
+        val jvm = CrashCapture.readLastRecord(dir)
+        val exit = ProcessExitReader.readLastExit(dir)?.let(::asCrashRecord)
+        if (jvm != null && !jvm.isFresh(nowMs)) CrashCapture.deleteRecord(dir)
+        if (exit != null && !exit.isFresh(nowMs)) ProcessExitReader.deleteRecord(dir)
+        return newestOf(jvm?.takeIf { it.isFresh(nowMs) }, exit?.takeIf { it.isFresh(nowMs) })
     }
+
+    private fun CrashRecord.isFresh(nowMs: Long) = nowMs - timestampMs <= KEEP_MS
 
     /** Deletes the records but keeps the "seen up to here" mark and the loop counters. */
     fun discard(dir: File) {

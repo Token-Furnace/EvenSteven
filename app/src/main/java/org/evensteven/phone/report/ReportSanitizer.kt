@@ -32,30 +32,40 @@ object ReportSanitizer {
     private const val ACCOUNT_WORD =
         "(?:ext(?:ension)?s?|accounts?|user ?names?|users?|logins?)"
 
+    // Not \b and \w: Android counts Chinese or Arabic letters as word characters,
+    // desktop Java does not. Such text is often written right up against an address.
+    private const val START = "(?<![0-9A-Za-z_])"
+    private const val END = "(?![0-9A-Za-z_])"
+
+    private fun rule(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
+
     private val patterns: List<Regex> = listOf(
         // Addresses first: their parts would otherwise match the later rules.
-        Regex("(?i)\\b(?:sips?|tel|smsto|sms|mmsto|mms|im|xmpp|mailto):\\S+"),
-        Regex("(?i)\\b(?:[a-z][a-z0-9+.-]*://|www\\.)\\S+"),
+        rule("$START(?:sips?|tel|smsto|sms|mmsto|mms|im|xmpp|mailto):\\S+"),
+        rule("$START(?:[a-z][a-z0-9+.\\-]*://|www\\.)\\S+"),
         // user@host, also with a host that has no dot, an IP address or a port.
-        Regex("[^\\s@<>\"'(),;]+@[^\\s@<>\"'(),;]+"),
+        rule("[^\\s@<>\"'(),;]+@[^\\s@<>\"'(),;]+"),
         // "password: x", "password is x", and "password x1" when x1 has a digit.
-        Regex(
-            "(?i)(?<!\\p{L})$PASSWORD_WORD[\"']?" +
+        rule(
+            "$START$PASSWORD_WORD[\"']?" +
                 "(?:\\s*[:=\\uFF1A]\\s*|\\s+(?:is|ist|es)\\s+|\\s+(?=\\S*\\p{Nd}))\\S+"
         ),
-        Regex("(?i)(?<!\\p{L})$ACCOUNT_WORD\\s*[:=\\uFF1A]\\s*\\S+"),
-        Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d+)?\\b"),
+        rule("$START$ACCOUNT_WORD\\s*[:=\\uFF1A]\\s*\\S+"),
+        rule("$START(?:[0-9]{1,3}\\.){3}[0-9]{1,3}(?::[0-9]+)?$END"),
         // IPv6: a "::" form, or at least four groups (a clock time has three).
         // A colon may stand right before or after it, as in "server:2001:db8::1:".
-        Regex("(?i)(?<!\\w)\\[?(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?:%\\w+)?]?(?!\\w)"),
-        Regex("(?i)(?<!\\w)\\[?[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,}(?:%\\w+)?]?(?!\\w)"),
-        // Host names such as pbx.example.com, in any script.
-        Regex("(?i)(?<![\\p{L}\\p{Nd}])(?:[\\p{L}\\p{Nd}](?:[\\p{L}\\p{Nd}-]*[\\p{L}\\p{Nd}])?\\.)+\\p{L}{2,}(?::\\d+)?"),
+        rule("$START\\[?(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?:%[0-9a-z_]+)?\\]?$END"),
+        rule("$START\\[?[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,}(?:%[0-9a-z_]+)?\\]?$END"),
+        // Host names such as pbx.example.com.
+        rule("$START(?:[a-z0-9](?:[a-z0-9\\-]*[a-z0-9])?\\.)+[a-z]{2,}$END(?::[0-9]+)?"),
+        // Host names in other scripts, only with a known ending: a full stop
+        // without a space is ordinary punctuation in some languages.
+        rule("[\\p{L}\\p{Nd}.\\-]+\\.(?:рф|укр|бел|қаз|中国|中國|香港|台灣|台湾|新加坡|ישראל|ایران|السعودية|امارات|مصر)(?::[0-9]+)?"),
         // Seven or more digits of any script, with usual phone separators.
-        Regex("[+(\\uFF0B\\uFF08]*\\p{Nd}(?:$PHONE_SEPARATOR{0,4}\\p{Nd}){6,}"),
+        rule("[+(\\uFF0B\\uFF08]*\\p{Nd}(?:$PHONE_SEPARATOR{0,4}\\p{Nd}){6,}"),
         // Short internal numbers, when named as such.
-        Regex(
-            "(?i)(?<!\\p{L})$ACCOUNT_WORD(?!\\p{L})\\.?(?:\\s*(?:number|no\\.?|is|#))*\\s*\\p{Nd}{2,}" +
+        rule(
+            "$START$ACCOUNT_WORD(?![a-z])\\.?(?:\\s*(?:number|no\\.?|is|#))*\\s*\\p{Nd}{2,}" +
                 "(?:\\s*(?:,|&|and|or)\\s*\\p{Nd}{2,})*"
         ),
     )

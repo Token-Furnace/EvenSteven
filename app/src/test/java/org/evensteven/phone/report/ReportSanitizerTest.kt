@@ -124,11 +124,20 @@ class ReportSanitizerTest {
     }
 
     @Test
+    fun stripsAddressesWrittenRightUpAgainstChineseText() {
+        assertRemoved("\u670D\u52A1\u566810.0.0.5\u5931\u8D25", "10.0.0.5")
+        assertRemoved("\u670D\u52A1\u56682001:db8::1\u5931\u8D25", "2001", "db8")
+        assertRemoved("\u670D\u52A1\u5668pbx.example.com\u5931\u8D25", "pbx")
+        assertRemoved("\u8BF7\u62E8ext 6109", "6109")
+    }
+
+    @Test
     fun ordinaryTechnicalTextStays() {
         listOf(
             "Call dropped at 12:34:56 after 30 seconds, error 404.",
             "Since version 1.1.9 the speaker button does nothing",
             "The password field is empty and the user list std::vector is short",
+            "\u5931\u8D25.\u7136\u540E\u5D29\u6E83",
             "The extension list opens slowly",
             "Call to 911 screen: button too small",
         ).forEach { text ->
