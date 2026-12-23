@@ -1398,7 +1398,7 @@
         "dismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2029",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2037",
       "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:120",
       "enginePaths": {
@@ -1407,7 +1407,7 @@
         "parity": "identical"
       },
       "conditions": "Shown once per activity while the old plaintext call history is still waiting; the old file is kept and the import runs again at the next start (#1034)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2029"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2037"
     },
     {
       "id": "main_legacy_history_notice_close",
@@ -1426,7 +1426,7 @@
         "tap: close the notice"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2044",
       "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:120",
       "enginePaths": {
@@ -1435,7 +1435,7 @@
         "parity": "identical"
       },
       "conditions": "Inside the notice dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2044"
     }
   ]
 }

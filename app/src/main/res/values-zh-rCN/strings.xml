@@ -441,6 +441,7 @@
     <string name="history_declined">已拒接</string>
     <string name="history_blocked">已拦截</string>
     <string name="messages_blocked_folder_no_reply">已阻止文件夹中无法回复</string>
+    <string name="messages_delete_failed">未能全部删除。部分信息可能仍保留在此手机上。</string>
     <string name="history_elsewhere">已在其他设备接听</string>
     <string name="history_voicemail">语音信箱</string>
     <string name="history_unknown">未知</string>

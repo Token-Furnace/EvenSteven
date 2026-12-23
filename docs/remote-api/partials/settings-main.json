@@ -7800,9 +7800,9 @@
         "onDismissRequest -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2064",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2072",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2064",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2072",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7810,7 +7810,7 @@
         "parityNote": "n/a"
       },
       "conditions": "opted in, crash or freeze recorded, no call",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2064"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2072"
     },
     {
       "id": "crash_prompt_body",
@@ -7826,9 +7826,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2065",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2073",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2065",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2073",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7836,7 +7836,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2065"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2073"
     },
     {
       "id": "crash_prompt_review",
@@ -7854,9 +7854,9 @@
         "click -> report dialog, review step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2072",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2080",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2072",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2080",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7864,7 +7864,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2072"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2080"
     },
     {
       "id": "crash_prompt_not_now",
@@ -7882,9 +7882,9 @@
         "click -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2080",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2088",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2080",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2088",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7892,7 +7892,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2080"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2088"
     },
     {
       "id": "settings_sim_allow",
@@ -7921,7 +7921,7 @@
       },
       "conditions": "visible only when no SIM lines are listed and the reason is PERMISSION_REQUIRED",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:119",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1646"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1648"
     }
   ]
 }
