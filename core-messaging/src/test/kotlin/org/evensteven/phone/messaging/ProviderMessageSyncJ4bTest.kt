@@ -70,7 +70,7 @@ class ProviderMessageSyncJ4bTest {
         }
 
         override fun status(clientRef: String) = statuses[clientRef]
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) {
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) {
             setStatusCalls += clientRef to status
             statuses[clientRef] = status
         }

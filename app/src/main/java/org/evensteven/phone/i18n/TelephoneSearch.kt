@@ -3,6 +3,7 @@ package org.evensteven.phone.i18n
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
+import java.text.Normalizer
 
 /**
  * Pure Kotlin search helper (issue #32).
@@ -48,10 +49,20 @@ object TelephoneSearch {
         return storedDigits.isNotEmpty() && storedDigits.contains(query.normalizedDigits)
     }
 
-    private fun literalContains(haystack: String, rawQuery: String): Boolean {
-        val q = rawQuery.trim()
+    private val combiningDiacritics = Regex("\\p{InCombiningDiacriticalMarks}+")
+
+    /** #971: 'emilie' finds 'Émilie'. For matching only, never for stored values. */
+    private fun foldAccents(text: String): String =
+        Normalizer.normalize(
+            Normalizer.normalize(text, Normalizer.Form.NFD).replace(combiningDiacritics, ""),
+            // Recompose what stays, or 'か' would be found inside 'が'.
+            Normalizer.Form.NFC
+        )
+
+    fun literalContains(haystack: String, rawQuery: String): Boolean {
+        val q = foldAccents(rawQuery.trim())
         if (q.isEmpty()) return false
-        return haystack.contains(q, ignoreCase = true)
+        return foldAccents(haystack).contains(q, ignoreCase = true)
     }
 
     fun matchesContact(contact: DeviceContact, query: ParsedQuery): Boolean {

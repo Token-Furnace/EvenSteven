@@ -116,7 +116,7 @@ private fun preinstalledToneTitle(uri: String): String? {
 }
 
 @Composable
-internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
+internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean, onAllowAccess: () -> Unit) {
     SettingsSectionHeader(title = stringResource(R.string.section_sim_cards))
     Spacer(Modifier.height(8.dp))
     if (!hasLines) {
@@ -131,6 +131,11 @@ internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 6.dp)
         )
+        if (message == R.string.sim_permission_required) {
+            TextButton(onClick = onAllowAccess, modifier = Modifier.testTag("settings_sim_allow")) {
+                Text(stringResource(R.string.allow))
+            }
+        }
     }
 }
 

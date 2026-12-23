@@ -1,11 +1,16 @@
 package org.evensteven.phone.ui.messages
 
 import androidx.compose.runtime.Immutable
+import org.evensteven.phone.messaging.LineMessaging
+import org.evensteven.phone.messaging.ProviderSendPolicy
+import org.evensteven.phone.messaging.SmsLength
+import org.evensteven.phone.messaging.SmsLength.ComposerHint
 
 /**
  * Pure UI state/models/events for the Messages tab.
  *
- * Zero imports from `model.*`, `messaging.*`, android, or Compose UI.
+ * Zero imports from `model.*`, android, or Compose UI; `messaging.*` is used
+ * only for the derived `composerHint` counter (SmsLength).
  * Model conversion lives in `MessagesMapping.kt`; this file takes primitives only,
  * so it is unit-testable without Android/repo/SDK types.
  *
@@ -52,7 +57,11 @@ sealed interface SendOutcome {
         val threadKey: String = ""
     ) : SendOutcome
 
-    data class Failed(val reason: String) : SendOutcome
+    /**
+     * [textStaysOut]: do not put the text back into the composer. Its failed
+     * row in the thread offers the retry, or it may already have been sent.
+     */
+    data class Failed(val reason: String, val textStaysOut: Boolean = false) : SendOutcome
 }
 
 /** Reason of a [SendOutcome.Failed], or null when dispatched. */
@@ -163,7 +172,13 @@ data class ThreadUiState(
     val sendError: String? = null,
     val actionMessageId: String? = null,
     val actionMessageKey: String? = null,
-    val isOnline: Boolean = false
+    val isOnline: Boolean = false,
+    /** The thread's other side: only phone numbers can use the line's provider. */
+    val peer: String = "",
+    /** The line's provider sources, or null when it has none (also for carrier threads). */
+    val line: LineMessaging? = null,
+    /** A picture is being picked or sent together with [draft]. */
+    val hasPicture: Boolean = false
 ) {
     /** Original send-button enablement: `isOnline && draft.isNotBlank()`. */
     val canSend: Boolean get() = isOnline && draft.isNotBlank()
@@ -173,6 +188,33 @@ data class ThreadUiState(
 
     /** Body that would be sent: `draft.trim()` (never sent when blank). */
     val trimmedDraft: String get() = draft.trim()
+
+    /**
+     * Counter for the composer: what will happen to [trimmedDraft], the text
+     * that is really sent. It asks the same [ProviderSendPolicy.choose] as the
+     * send itself, so the hint and the send cannot disagree.
+     *
+     * A line with only the direct token refuses a text over 160 characters
+     * without a picture (VoipMsDirectPort), so that is shown as too long. For
+     * its shorter texts no byte limit is claimed: characters and parts only.
+     */
+    val composerHint: ComposerHint
+        get() {
+            val text = trimmedDraft
+            val directOnly = line?.token == true && !line.relay
+            val chosen = when {
+                line == null -> ProviderSendPolicy.Way.SIP // no provider, or a carrier thread
+                else -> ProviderSendPolicy.choose(peer, text, if (hasPicture) listOf(0) else emptyList(), providerReady = true)
+            }
+            val refusedByDirect = directOnly && !hasPicture &&
+                chosen == ProviderSendPolicy.Way.PROVIDER && text.length > SmsLength.SINGLE_GSM7
+            return SmsLength.composerHint(
+                text = text,
+                hasPicture = hasPicture,
+                line = line.takeUnless { directOnly && !hasPicture },
+                way = if (refusedByDirect) ProviderSendPolicy.Way.TOO_LARGE else chosen
+            )
+        }
 
     /** Non-blank-only view of [sendError], matching the original visibility check. */
     val visibleSendError: String? get() = sendError?.takeIf { it.isNotBlank() }
@@ -196,14 +238,18 @@ data class NewMessageUiState(
     val target: String = "",
     val body: String = "",
     val errorText: String? = null,
-    val selectedRegistration: RegistrationKind = RegistrationKind.UNREGISTERED
+    val selectedRegistration: RegistrationKind = RegistrationKind.UNREGISTERED,
+    /** True once the user picked a sender or typed: the sender is then theirs (#820). */
+    val draftStarted: Boolean = false,
+    /** Waiting for the outcome of the text shown: a second press must not send it twice. */
+    val sending: Boolean = false
 ) {
     /**
      * Exact original rule (untrimmed `isNotBlank` checks):
      * selected id non-blank && REGISTERED && target non-blank && body non-blank.
      */
     val canSend: Boolean
-        get() = selectedAccountId.isNotBlank() &&
+        get() = !sending && selectedAccountId.isNotBlank() &&
             selectedRegistration == RegistrationKind.REGISTERED &&
             target.isNotBlank() &&
             body.isNotBlank()
@@ -240,6 +286,9 @@ sealed interface ThreadUiEvent {
     /** External availability (account present + enabled + REGISTERED) changed. */
     data class IsOnlineChanged(val isOnline: Boolean) : ThreadUiEvent
 
+    /** The picture picker opened (true), or it was cancelled or its send ended (false). */
+    data class PictureChanged(val hasPicture: Boolean) : ThreadUiEvent
+
     /**
      * A send attempt finished. [clearDraftOnSuccess] is true for the composer
      * path (original cleared the draft) and false for message retry
@@ -249,6 +298,12 @@ sealed interface ThreadUiEvent {
         val outcome: SendOutcome,
         val clearDraftOnSuccess: Boolean
     ) : ThreadUiEvent
+
+    /** A send whose outcome comes later has begun: the composer is free for the next text. */
+    data object SendStarted : ThreadUiEvent
+
+    /** The outcome of an earlier [SendStarted]; [text] is what was sent. */
+    data class SendSettled(val text: String, val outcome: SendOutcome) : ThreadUiEvent
 
     /** Convenience: failed send/retry keeps the draft and sets the error. */
     data class SendFailed(val reason: String) : ThreadUiEvent
@@ -272,8 +327,21 @@ fun reduceThreadUiState(state: ThreadUiState, event: ThreadUiEvent): ThreadUiSta
     when (event) {
         is ThreadUiEvent.DraftChanged -> state.copy(draft = event.text, sendError = null)
         is ThreadUiEvent.IsOnlineChanged -> state.copy(isOnline = event.isOnline)
+        is ThreadUiEvent.PictureChanged -> state.copy(hasPicture = event.hasPicture)
         is ThreadUiEvent.SendOutcomeReceived ->
             applyThreadSendOutcome(state, event.outcome, event.clearDraftOnSuccess)
+        ThreadUiEvent.SendStarted -> state.copy(draft = "", sendError = null)
+        is ThreadUiEvent.SendSettled -> when (val outcome = event.outcome) {
+            is SendOutcome.Dispatched -> state // a newer draft, or an earlier text's error, stays
+            is SendOutcome.Failed -> state.copy(
+                draft = if (outcome.textStaysOut) {
+                    state.draft
+                } else {
+                    listOf(event.text, state.draft).filter { it.isNotBlank() }.joinToString("\n")
+                },
+                sendError = outcome.reason
+            )
+        }
         is ThreadUiEvent.SendFailed -> state.copy(sendError = event.reason)
         is ThreadUiEvent.SendSucceeded ->
             state.copy(draft = if (event.clearDraftOnSuccess) "" else state.draft, sendError = null)
@@ -313,6 +381,7 @@ sealed interface NewMessageUiEvent {
 
     data class TargetChanged(val text: String) : NewMessageUiEvent
     data class BodyChanged(val text: String) : NewMessageUiEvent
+    data object SendStarted : NewMessageUiEvent
     data class SendFailed(val reason: String) : NewMessageUiEvent
 
     /** Dispatched clears the error (lead then dismisses); Failed sets it. */
@@ -324,16 +393,20 @@ fun reduceNewMessageUiState(state: NewMessageUiState, event: NewMessageUiEvent):
         is NewMessageUiEvent.AccountSelected -> state.copy(
             selectedAccountId = event.accountId,
             selectedRegistration = event.registrationKind,
-            errorText = null
+            errorText = null,
+            draftStarted = true
         )
         is NewMessageUiEvent.RegistrationChanged ->
             state.copy(selectedRegistration = event.registrationKind)
-        is NewMessageUiEvent.TargetChanged -> state.copy(target = event.text, errorText = null)
-        is NewMessageUiEvent.BodyChanged -> state.copy(body = event.text, errorText = null)
-        is NewMessageUiEvent.SendFailed -> state.copy(errorText = event.reason)
+        is NewMessageUiEvent.TargetChanged ->
+            state.copy(target = event.text, errorText = null, draftStarted = true)
+        is NewMessageUiEvent.BodyChanged ->
+            state.copy(body = event.text, errorText = null, draftStarted = true)
+        NewMessageUiEvent.SendStarted -> state.copy(errorText = null, sending = true)
+        is NewMessageUiEvent.SendFailed -> state.copy(errorText = event.reason, sending = false)
         is NewMessageUiEvent.SendOutcomeReceived -> when (val outcome = event.outcome) {
-            is SendOutcome.Dispatched -> state.copy(errorText = null)
-            is SendOutcome.Failed -> state.copy(errorText = outcome.reason)
+            is SendOutcome.Dispatched -> state.copy(errorText = null, sending = false)
+            is SendOutcome.Failed -> state.copy(errorText = outcome.reason, sending = false)
         }
     }
 
@@ -381,6 +454,36 @@ fun defaultAccountId(
     enabledAccountIds.firstOrNull { registrationKindsById[it] == RegistrationKind.REGISTERED }
         ?: enabledAccountIds.firstOrNull()
         ?: ""
+
+/**
+ * Sender a new message opens with (#820). [options] are the lines on offer now.
+ *
+ * The last-used sender wins while it can send. If it was removed, disabled or is
+ * not registered, the [defaultId] rule applies. When the default cannot send
+ * either, the last-used line is kept (with its offline warning): switching
+ * identity would gain nothing.
+ */
+fun composerSenderId(
+    lastUsedId: String?,
+    options: List<AccountOptionUi>,
+    defaultId: String
+): String {
+    val lastUsed = options.firstOrNull { it.id == lastUsedId } ?: return defaultId
+    val defaultCanSend = options.any { it.id == defaultId && it.isRegistered }
+    return if (lastUsed.isRegistered || !defaultCanSend) lastUsed.id else defaultId
+}
+
+/**
+ * Applies [composerSenderId] to an open composer. Lines may still be registering
+ * when it opens, so an untouched composer follows the rule; a started draft
+ * never changes its sender by itself (#820).
+ */
+fun withComposerSender(state: NewMessageUiState, senderId: String): NewMessageUiState =
+    if (state.draftStarted) state else state.copy(selectedAccountId = senderId)
+
+/** Registration of the chosen sender; a line no longer on offer cannot send. */
+fun senderRegistrationKind(options: List<AccountOptionUi>, senderId: String): RegistrationKind =
+    options.firstOrNull { it.id == senderId }?.registrationKind ?: RegistrationKind.UNREGISTERED
 
 /**
  * LazyColumn key for a message. [occurrenceIndex] is the 0-based occurrence of
