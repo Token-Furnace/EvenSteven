@@ -15,7 +15,7 @@ class InCallEndButtonVisibleTest {
     @Test
     fun contentAboveTheControlsGivesWayFirst() {
         val weighted = source.indexOf(".weight(1f)\n                    .fillMaxWidth()")
-        val info = source.indexOf("InfoWithTranscript(infoHeight, Modifier.fillMaxWidth().verticalScroll(")
+        val info = source.indexOf("modifier = Modifier.fillMaxWidth().verticalScroll(infoScroll)")
         assertTrue(weighted in 0 until info)
         assertTrue(info < source.indexOf("BOTTOM CONTROLS"))
     }
