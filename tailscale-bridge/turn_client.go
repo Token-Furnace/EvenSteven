@@ -417,6 +417,31 @@ func (e *turnError) Error() string {
 	return fmt.Sprintf("turn %s failed", e.op)
 }
 
+// isTurnAuthError reports whether err is a TURN credential/nonce rejection
+// (RFC 5766 401 Unauthorized or 438 Stale Nonce) rather than transport loss,
+// quota, or permission refusal. 403 deliberately stays generic: quota and
+// permission failures are indistinguishable here, so they must not masquerade
+// as an auth failure in the relay log.
+func isTurnAuthError(err error) bool {
+	var te *turnError
+	if !errors.As(err, &te) {
+		return false
+	}
+	return te.code == 401 || te.code == 438
+}
+
+// turnDropReason maps a fatal TURN refresh/renewal failure to the
+// transport-drop reason code: credential/nonce rejections name
+// turn-auth-failed so the SIP log can distinguish auth failure from
+// transport loss; anything else keeps the caller's generic reason.
+// Classification only - the drop itself is unchanged.
+func turnDropReason(err error, generic string) string {
+	if isTurnAuthError(err) {
+		return "turn-auth-failed"
+	}
+	return generic
+}
+
 // turnAllocation manages one RFC 5766/8656 TURN allocation over TLS/TCP/UDP,
 // background Refresh at lifetime/2, permissions, channel bindings, and clean
 // Refresh(lifetime=0) teardown.
@@ -1228,7 +1253,7 @@ func (a *turnAllocation) refreshLoop() {
 		_, err := a.refresh(ctx, turnDefaultLifetimeSec)
 		cancel()
 		if err != nil {
-			a.handleTransportDrop("turn-refresh-failed")
+			a.handleTransportDrop(turnDropReason(err, "turn-refresh-failed"))
 			return
 		}
 
@@ -1257,7 +1282,7 @@ func (a *turnAllocation) refreshLoop() {
 			err := a.createPermissionWithTxID(pctx, net.ParseIP(ipKey), ipKey)
 			pcancel()
 			if err != nil {
-				a.handleTransportDrop("turn-permission-refresh-failed")
+				a.handleTransportDrop(turnDropReason(err, "turn-permission-refresh-failed"))
 				return
 			}
 		}
@@ -1266,7 +1291,7 @@ func (a *turnAllocation) refreshLoop() {
 			_, err := a.bindPeer(bctx, b.peer.IP, b.peer.Port)
 			bcancel()
 			if err != nil {
-				a.handleTransportDrop("turn-channel-refresh-failed")
+				a.handleTransportDrop(turnDropReason(err, "turn-channel-refresh-failed"))
 				return
 			}
 		}
