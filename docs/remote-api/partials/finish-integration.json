@@ -380,7 +380,8 @@
       },
       "conditions": "testTag messages_message_copy_provider_words",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480"
-    },    {
+    },
+    {
       "id": "provider_issue_info_rejected",
       "parent": "finish-integration",
       "kind": "control",
