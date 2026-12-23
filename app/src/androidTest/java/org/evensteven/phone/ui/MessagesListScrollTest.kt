@@ -24,7 +24,7 @@ class MessagesListScrollTest {
     val composeRule = createComposeRule()
 
     private val listState = LazyListState()
-    private val threads = mutableStateOf(List(20) { thread("Person $it") })
+    private val threads = mutableStateOf(List(60) { thread("Person $it") })
     private val onMessages = mutableStateOf(true)
 
     private fun thread(title: String) = ThreadListItemUi(

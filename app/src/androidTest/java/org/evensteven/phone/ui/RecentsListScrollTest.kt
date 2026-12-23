@@ -54,7 +54,7 @@ class RecentsListScrollTest {
         durationSec = durationSec
     )
 
-    private fun overflowLogs(): List<UnifiedCallRecord> = List(20) { i ->
+    private fun overflowLogs(): List<UnifiedCallRecord> = List(60) { i ->
         record("call_${i + 1}", "Person $i", "+15550${i + 1}00", 1_700_000_000_000L - i * 60_000L)
     }
 
