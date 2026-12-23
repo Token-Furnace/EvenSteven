@@ -160,8 +160,9 @@ data class ScreeningActions(
      * These choices with only the lookups that are safe to carry in a backup. `sim:1` can be
      * another SIM on another phone, so a lookup turned on for a SIM number or slot is left out.
      * The same SIM can have another name there, and would then follow [ALL_LINES]. So a lookup
-     * that any SIM has off is not on for all lines either. What [onThisPhone] has off for a SIM or
-     * for all lines stays off, and stays stored: the same backup may be restored again.
+     * that any SIM has off is not on for all lines either. What [onThisPhone] has off for a SIM
+     * stays off, and what it has off for all lines stays off for every line. Both stay stored:
+     * the same backup may be restored again.
      */
     fun withPortableLookups(onThisPhone: ScreeningActions = ScreeningActions()): ScreeningActions {
         fun off(from: ScreeningActions) = from.choices.filterKeys { isSim(it) || it == ALL_LINES }
@@ -172,6 +173,7 @@ data class ScreeningActions(
             row.filter { (rule, action) ->
                 when {
                     !rule.isLookup || isOff(action) -> true
+                    rule in offHere[ALL_LINES].orEmpty() -> false
                     line == ALL_LINES -> rule !in offAnywhere
                     isSim(line) -> line.startsWith("sim-handle:")
                     else -> true
