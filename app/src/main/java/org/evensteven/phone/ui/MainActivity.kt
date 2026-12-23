@@ -140,7 +140,6 @@ import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AvailableLinesSnapshot
-import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.i18n.TelephoneSearch
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallLineId
@@ -756,28 +755,6 @@ private fun EvenStevenMainScreen(
                 }
             }
         }
-    }
-
-    /**
-     * #833 retry is user-initiated ONLY (Retry button in CallFailureDialog);
-     * never auto-invoked on dismiss or auto-dismiss. Best-effort re-dial of the
-     * latest outgoing call-log record by timestamp via the existing list-tap
-     * semantics (handleListTap). No record -> no-op. Honest: the Recents write
-     * may race, so this re-dials the most recent outgoing record available.
-     */
-    fun retryFailedCall() {
-        val latestOutgoing = app.callLogRepository.callLogs.value
-            .filter { it.direction == CallDirection.OUTGOING }
-            .maxByOrNull { it.timestampMs }
-            ?: return
-        val displayName = latestOutgoing.remoteName.ifBlank { latestOutgoing.remoteNumber }
-        handleListTap(
-            TapSource.Recent(
-                number = latestOutgoing.remoteNumber,
-                displayName = displayName,
-                lastLineId = latestOutgoing.lineId
-            )
-        )
     }
 
     val query = remember(searchQuery) { TelephoneSearch.parseQuery(searchQuery) }
@@ -1880,8 +1857,9 @@ private fun hasPermission(context: Context, permission: String): Boolean =
  * duplicated it into title/text/small while the received reason text was
  * missing):
  *   main line = reason text EXACTLY as reported - SIP reason phrase exactly as
- *   received (falling back to the bare status code when no phrase was
- *   received, mirroring slice c CallFailureDisplay.reasonMain), Android
+ *   received (code-only shape keeps the never-empty fallback "Call failed
+ *   (code N)" so the code appears ONCE in the small line - s20 retest code
+ *   ONCE supersedes slice c's bare-code fallback), Android
  *   DisconnectCause label/description/reason OS-localized as supplied;
  *   small line under it = the code (SIP <code> plus Q.850 cause from the Reason
  *   header RFC 3326 when present; SIM Telecom/Telephony code family interim).
