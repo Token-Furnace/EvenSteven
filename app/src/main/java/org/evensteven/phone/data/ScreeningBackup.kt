@@ -5,10 +5,15 @@ import org.evensteven.phone.screening.ScreeningActions
 
 private fun isSimHandle(line: String) = line.startsWith(RingAccountKeys.SIM_HANDLE_PREFIX)
 
-/** [prefs] without the call screening choices of lines named by a SIM handle id. */
-internal fun withoutSimHandles(prefs: Map<String, Any?>): Map<String, Any?> {
+/**
+ * The call screening choices in [prefs] as a backup holds them ([ScreeningActions.forBackup]),
+ * and without the lines named by a SIM handle id unless [includeSimHandles].
+ */
+internal fun screeningForBackup(prefs: Map<String, Any?>, includeSimHandles: Boolean): Map<String, Any?> {
     val stored = prefs[ScreeningConfigCodec.KEY_ACTIONS] as? String ?: return prefs
-    return prefs + (ScreeningConfigCodec.KEY_ACTIONS to ScreeningActions.decode(stored).filterLines { !isSimHandle(it) }.encode())
+    // First forBackup: it has to see the choices of the lines that are left out.
+    val actions = ScreeningActions.decode(stored).forBackup().filterLines { includeSimHandles || !isSimHandle(it) }
+    return prefs + (ScreeningConfigCodec.KEY_ACTIONS to actions.encode())
 }
 
 /** [restored] plus the choices in [current] for this phone's SIM handles. */

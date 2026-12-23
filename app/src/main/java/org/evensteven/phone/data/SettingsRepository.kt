@@ -472,7 +472,7 @@ class SettingsRepository(context: Context) {
      * passphrase-protected file ([includeSimHandles]), as in [RingSettingsRepository.exportBackup].
      */
     fun exportPrefs(includeSimHandles: Boolean): JSONObject = JSONObject()
-        .put("settings", typedPrefs(if (includeSimHandles) prefs.all else withoutSimHandles(prefs.all)))
+        .put("settings", typedPrefs(screeningForBackup(prefs.all, includeSimHandles)))
         .put("smsScreening", typedPrefs(smsPrefs.all))
 
     /** True when [backup] parses completely; used to validate before any write. */

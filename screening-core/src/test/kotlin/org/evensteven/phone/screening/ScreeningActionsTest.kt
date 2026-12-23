@@ -84,6 +84,10 @@ class ScreeningActionsTest {
             "sim:1\tlookup:scamcallcheck\twarn\textra",
             " sim:1\tlookup:scamcallcheck \toff",
             "sim:1\tlookup:scamcallcheck\toff\nsim:1\tlookup:scamcallcheck\twarn",
+            "sim:1\tLookup:scamcallcheck\toff",
+            "sim:1\tlokup:scamcallcheck\toff",
+            "sim:1\tlookup:scamcal",
+            "sim:1",
         )
         for (row in broken) {
             val read = ScreeningActions.decode("all\tlookup:scamcallcheck\twarn\n$row")
@@ -95,12 +99,26 @@ class ScreeningActionsTest {
     }
 
     @Test
-    fun `a row without a line or a rule switches lookups off but keeps the other choices`() {
-        for (row in listOf("rubbish", "sim:1", "sim:1\t\toff", "\tlookup:scamcallcheck\toff")) {
+    fun `a row without a readable line switches lookups off but keeps the other choices`() {
+        for (row in listOf("rubbish", "Sim:1\tlookup:scamcallcheck\toff", "\tlookup:scamcallcheck\toff")) {
             val read = ScreeningActions.decode("all\tlookup:scamcallcheck\twarn\n$row\nsim:1\thidden\treject")
             assertEquals(row, false, read.mayLookUp("sim:1", lookup))
             assertEquals(row, false, read.mayLookUp("sim:2", lookup))
             assertEquals(row, CallAction.REJECT, read.actionFor("sim:1", CallRule.HIDDEN))
         }
+    }
+
+    @Test
+    fun `a damaged row does not start to reject calls`() {
+        for (row in listOf(" sim:1\thidden\treject", "sim:1\thidden \treject", "sim:1\thidden\treject ")) {
+            assertEquals(row, CallAction.WARN, ScreeningActions.decode(row).actionFor("sim:1", CallRule.HIDDEN))
+        }
+    }
+
+    @Test
+    fun `a lookup can be chosen again after a damaged row`() {
+        val again = ScreeningActions.decode("all\tlookup:scamcallcheck\twarn\nsim:1\tLookup:x\toff")
+            .with("sim:1", lookup, CallAction.WARN)
+        assertEquals(true, ScreeningActions.decode(again.encode()).mayLookUp("sim:1", lookup))
     }
 }

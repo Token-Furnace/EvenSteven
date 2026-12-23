@@ -47,6 +47,10 @@ data class CallRule(val key: String) {
 
     val isLookup: Boolean get() = key.startsWith("lookup:")
 
+    /** False for a name this version does not know. It may be the damaged name of a lookup. */
+    internal val isKnown: Boolean
+        get() = isLookup || key.startsWith("list:") || this in setOf(HIDDEN, SCAM_CODE, COUNTRY, NOT_CONTACT)
+
     /**
      * What applies until the user chooses. A lookup sends the caller's number
      * away, so it never starts by itself. Most callers nobody saved are
@@ -106,36 +110,57 @@ data class ScreeningActions(
     companion object {
         const val ALL_LINES = "all"
 
+        private val LINE_NAME = Regex("all|sip:.+|sim(-slot|-handle)?:.+")
+
         /**
          * A row that cannot be read is dropped, so its default applies; it never blocks a call.
          *
-         * Lookups fail closed, because they send the caller's number away. A lookup row that
-         * cannot be read, or contradicts another, is OFF for its line instead of following
-         * [ALL_LINES]. When a row does not even say which line or rule it was, no lookup is left on.
+         * Lookups fail closed, because they send the caller's number away. When a row that is, or
+         * may have been, a lookup cannot be read or contradicts another, every lookup is OFF for
+         * its line instead of following [ALL_LINES]. When the line cannot be read either, no
+         * lookup is left on.
          */
         fun decode(text: String?): ScreeningActions {
-            var all = ScreeningActions()
+            var read = ScreeningActions()
+            val lookups = mutableSetOf<CallRule>()
+            val doubtfulLines = mutableSetOf<String>()
             var lookupsReadable = true
             for (row in text.orEmpty().lineSequence().filter { it.isNotBlank() }) {
                 val parts = row.split('\t')
-                val line = parts[0].trim()
-                val rule = CallRule(parts.getOrNull(1).orEmpty().trim())
                 val action = CallAction.of(parts.getOrNull(2)).takeIf { parts.size == 3 }
-                if (line.isEmpty() || rule.key.isEmpty()) {
-                    lookupsReadable = false
-                } else if (rule.isLookup) {
-                    val earlier = all.choices[line]?.get(rule)
-                    val clear = action != null && (earlier == null || earlier == action)
-                    all = all.with(line, rule, if (clear) action else CallAction.OFF)
-                } else if (action != null) {
-                    all = all.with(line, rule, action)
+                val rule = CallRule(parts.getOrNull(1).orEmpty().trim())
+                if (rule.isKnown && !rule.isLookup) {
+                    // Not trimmed: a damaged row must not start to reject calls.
+                    if (action != null) read = read.with(parts[0], CallRule(parts[1]), action)
+                    continue
+                }
+                val line = parts[0].trim()
+                if (rule.isLookup) lookups += rule
+                val earlier = read.choices[line]?.get(rule)
+                when {
+                    !LINE_NAME.matches(line) -> lookupsReadable = false
+                    !rule.isLookup || action == null || (earlier != null && earlier != action) -> doubtfulLines += line
+                    else -> read = read.with(line, rule, action)
                 }
             }
-            return if (lookupsReadable) all else all.withoutLookups()
+            if (!lookupsReadable) return read.withoutLookups()
+            for (line in doubtfulLines) for (rule in lookups) read = read.with(line, rule, CallAction.OFF)
+            return read
         }
     }
 
     private fun withoutLookups() = ScreeningActions(
         choices.mapValues { (_, row) -> row.filterKeys { !it.isLookup } }.filterValues { it.isNotEmpty() },
     )
+
+    /**
+     * These choices for a backup. Another phone, or a new SIM, may name the same SIM differently.
+     * Its "no lookup" would then be lost and it would follow [ALL_LINES], so a lookup that any
+     * SIM has off is not turned on for all lines by the backup.
+     */
+    fun forBackup(): ScreeningActions {
+        val offOnASim = choices.filterKeys { it.startsWith("sim") }.values
+            .flatMap { row -> row.filter { (rule, action) -> rule.isLookup && action != CallAction.WARN }.keys }
+        return offOnASim.fold(this) { kept, rule -> kept.with(ALL_LINES, rule, null) }
+    }
 }
