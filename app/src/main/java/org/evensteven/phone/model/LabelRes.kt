@@ -117,6 +117,7 @@ fun callDirectionLabelRes(key: String): Int = when (key) {
     CallDirection.INCOMING.name -> R.string.phase_incoming
     CallDirection.OUTGOING.name -> R.string.history_outgoing
     CallDirection.MISSED.name -> R.string.history_missed
+    CallDirection.FAILED.name -> R.string.history_failed
     CallDirection.REJECTED.name -> R.string.history_declined
     CallDirection.BLOCKED.name -> R.string.history_blocked
     CallDirection.ANSWERED_ELSEWHERE.name -> R.string.history_elsewhere

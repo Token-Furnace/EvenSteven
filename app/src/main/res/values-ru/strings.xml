@@ -98,6 +98,7 @@
     <string name="sip_call_rejected">Вызов отклонён: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Вызов от %1$s отклонён: эта линия требует шифрования, а вызывающий его не предложил.</string>
     <string name="route_err_cellular_failed">Не удалось выполнить звонок через SIM в Android Telecom.</string>
+    <string name="call_fail_title_failed">Вызов не удался</string>
     <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
     <string name="dialpad_line_offline">%1$s не в сети</string>
     <string name="dialpad_sim_no_service">%1$s: нет сети</string>
@@ -477,6 +478,8 @@
     <string name="history_elsewhere">Ответ на другом устройстве</string>
     <string name="history_voicemail">Голосовая почта</string>
     <string name="history_unknown">Неизвестно</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">Как звонки будят этот телефон</string>
     <string name="push_wake_choice_always_on">Всегда подключён</string>
     <string name="push_wake_choice_always_on_req">Никаких дополнительных приложений или серверов. SIP-соединение остаётся открытым всё время, поэтому расход батареи максимальный.</string>
@@ -502,6 +505,22 @@
     <string name="push_wake_configure">Настроить</string>
     <string name="history_name_source_contact">Контакт</string>
     <string name="history_name_source_cached">Кэшированное имя</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Добавить метку</string>
     <string name="caller_label_edit_title">Изменить метку</string>
     <string name="caller_label_hint">Личная метка</string>

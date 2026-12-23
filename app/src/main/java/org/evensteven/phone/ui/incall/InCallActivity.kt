@@ -52,6 +52,7 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.ui.components.CallFailureDialog
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
 /**
@@ -92,6 +93,7 @@ class InCallActivity : ComponentActivity() {
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
             val callNotice by app.callCoordinator.lastCallError.collectAsState()
+            val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -448,6 +450,19 @@ class InCallActivity : ComponentActivity() {
                 InCallNoticeBanner(
                     message = err.message,
                     onDismiss = { app.callCoordinator.consumeCallError() }
+                )
+            }
+            // b-fix3 disposition correction: the failure dialog surfaces BOTH
+            // surfaces (MainActivity and in-call), outside the render guard,
+            // next to the call notice banner above; same layout
+            // agreement on the in-call screen and the Recents card while the
+            // screen is up. Failure-class gate only (never any-chain).
+            val failurePresent = org.evensteven.phone.sip.isFailureClass(callFailure)
+            if (failurePresent) callFailure?.let { chain ->
+                val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
+                CallFailureDialog(
+                    verdict = verdict,
+                    onDismiss = { app.callCoordinator.consumeLastCallFailure() }
                 )
             }
             }
