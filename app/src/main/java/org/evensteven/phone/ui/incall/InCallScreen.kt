@@ -508,12 +508,12 @@ internal fun PixelInCallScreen(
             LaunchedEffect(askSlowPhone, infoScroll.maxValue) {
                 if (askSlowPhone) infoScroll.scrollTo(infoScroll.maxValue)
             }
-            CappedFontScale(enabled = compactHeader) {
             InfoWithTranscript(
                 height = infoHeight,
                 minSecond = if (askSlowPhone) minOf(240.dp, infoHeight) else TRANSCRIPT_MIN_HEIGHT,
                 modifier = Modifier.fillMaxWidth().verticalScroll(infoScroll)
             ) {
+            CappedFontScale(enabled = compactHeader) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1124,6 +1124,7 @@ internal fun PixelInCallScreen(
                     InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
                 }
             }
+            }
             if (askSlowPhone) {
                 // #834: gets the height the info leaves and scrolls its own text, so it
                 // can never push hang-up or mute off the screen.
@@ -1142,7 +1143,6 @@ internal fun PixelInCallScreen(
                         listMaxHeight = Dp.Infinity,
                     )
                 }
-            }
             }
             }
             }
