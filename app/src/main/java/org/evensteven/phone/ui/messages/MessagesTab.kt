@@ -1019,15 +1019,6 @@ fun NewSipMessageDialog(
         effectiveState
     }
 
-    val selectedRegState = sipStatuses[effectiveState.selectedAccountId]?.state
-        ?: RegistrationState.UNREGISTERED
-    val selectedLabel = accountOptions.firstOrNull { it.id == effectiveState.selectedAccountId }?.label
-        ?: "SIP"
-    val offlineWarning = stringResource(
-        R.string.msg_account_offline,
-        selectedLabel,
-        SipCallGuards.rawAccountState(selectedRegState, sipStatuses[effectiveState.selectedAccountId]?.detail)
-    )
     // Only the user moves a started draft to another line: a chip, or the recovery picker.
     val onEvent: (NewMessageUiEvent) -> Unit = { event ->
         uiState = reduceNewMessageUiState(uiState, event)
