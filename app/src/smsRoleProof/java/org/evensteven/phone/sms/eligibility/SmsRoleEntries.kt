@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Telephony
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.widget.EditText
 import android.widget.Toast
