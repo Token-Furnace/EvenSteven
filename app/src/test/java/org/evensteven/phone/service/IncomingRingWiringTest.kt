@@ -1,0 +1,61 @@
+package org.evensteven.phone.service
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * #844: the ring decision is only as good as what it is told. The behaviour is
+ * tested in RingArbiterTest; these source pins (precedent:
+ * CrossTransportCoordinatorOrderingTest) keep the callers' order.
+ */
+class IncomingRingWiringTest {
+    private fun source(path: String): String =
+        listOf(File("src/main/java/org/evensteven/phone/$path"), File("app/src/main/java/org/evensteven/phone/$path"))
+            .first { it.exists() }.readText()
+
+    private val coordinator = source("service/UnifiedCallCoordinator.kt")
+    private val cellular = source("telecom/CellularCallManager.kt")
+
+    private fun assertOrder(text: String, first: String, second: String) {
+        assertTrue("missing: $first", first in text)
+        assertTrue("missing: $second", second in text)
+        assertTrue("'$first' must come before '$second'", text.indexOf(first) < text.indexOf(second))
+    }
+
+    @Test
+    fun promotingTheSecondSipLegNeverPublishesNoCall() {
+        val clear = coordinator.substringAfter("private fun clearSipActiveCall")
+            .substringBefore("SipForegroundService.showOngoingCallNotification")
+        assertFalse("_sipActiveCall.value = null" in clear)
+        val promotion = clear.substringAfter("val promoted = _sipSecondaryLeg.value")
+        assertOrder(promotion, "_sipActiveCall.value = promoted", "_sipSecondaryLeg.value = null")
+    }
+
+    @Test
+    fun theRingIsDecidedBeforeTheAppParksTheActiveSipCall() {
+        assertOrder(
+            cellular.substringAfter("if (isIncoming) {"),
+            "incomingRing.sync()",
+            "onCellularIncomingWhileSipActive()",
+        )
+    }
+
+    @Test
+    fun anAnswerIsKnownBeforeTheCallChanges() {
+        assertOrder(
+            coordinator.substringAfter("fun answerSipCall("),
+            "incomingRing.answered(",
+            "_sipActiveCall.value = updated",
+        )
+        assertOrder(cellular.substringAfter("private fun dispatch("), "incomingRing.answered(", "target.answer(")
+    }
+
+    @Test
+    fun telecomsSilenceForASipCallIsCheckedForOurOwnEcho() {
+        val silenced = coordinator.substringAfter("fun onSipRingSilenced(").substringBefore("\n    }")
+        assertTrue("RingSilenceEcho.Listener.SIP_CONNECTION" in silenced)
+        assertFalse("onSipRingSilenced(" in coordinator.replaceFirst("fun onSipRingSilenced(", ""))
+    }
+}

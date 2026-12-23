@@ -13,31 +13,41 @@ package org.evensteven.phone.ring
  * follows every request, and requests can overlap (a retry, or a new call), so
  * each accepted request excuses exactly one callback. The callback names no
  * call, so requests are matched by order, not by call.
+ *
+ * Telecom reports ONE silence to several [Listener]s: besides the
+ * InCallService it calls `Connection.onSilence()` of every ringing connection
+ * (AOSP: CallAudioManager.silenceRingers), so a request made for a SIM call
+ * also reaches a SIP call that rings beside it. Each listener therefore has its
+ * own echo; one listener's echo must not use up or miss the other's.
  */
 class RingSilenceEcho {
-    private val pendingRequestsMs = ArrayDeque<Long>()
+    /** Who hears about a silence request. */
+    enum class Listener { IN_CALL_SERVICE, SIP_CONNECTION }
 
     enum class Verdict { ECHO, USER }
 
+    private val pendingRequestsMs = Listener.entries.associateWith { ArrayDeque<Long>() }
+
     /** Record our own request at [nowMs] (monotonic) before making it. */
     fun onRequest(nowMs: Long) {
-        pendingRequestsMs.addLast(nowMs)
+        pendingRequestsMs.values.forEach { it.addLast(nowMs) }
     }
 
     /** Telecom refused the latest request, so it has no echo. */
     fun onRequestRefused() {
-        pendingRequestsMs.removeLastOrNull()
+        pendingRequestsMs.values.forEach { it.removeLastOrNull() }
     }
 
     /**
-     * Judges a silence callback at [nowMs]. A user press that overtakes a
+     * Judges a silence callback to [listener] at [nowMs]. A user press that overtakes a
      * pending echo is taken for it, and the echo then silences the call.
      */
-    fun onCallback(nowMs: Long): Verdict {
+    fun onCallback(listener: Listener, nowMs: Long): Verdict {
+        val pending = pendingRequestsMs.getValue(listener)
         // A negative age means a bogus clock: honor the callback, silence wins
         // over an unexpected ring.
-        pendingRequestsMs.removeAll { nowMs - it !in 0 until ECHO_WINDOW_MS }
-        return if (pendingRequestsMs.removeFirstOrNull() != null) Verdict.ECHO else Verdict.USER
+        pending.removeAll { nowMs - it !in 0 until ECHO_WINDOW_MS }
+        return if (pending.removeFirstOrNull() != null) Verdict.ECHO else Verdict.USER
     }
 
     companion object {

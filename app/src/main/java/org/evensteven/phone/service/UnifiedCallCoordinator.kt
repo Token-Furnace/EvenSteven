@@ -97,9 +97,10 @@ import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
-import org.evensteven.phone.ring.LineOccupancy
 import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingCall
 import org.evensteven.phone.ring.RingPolicy
+import org.evensteven.phone.ring.RingSilenceEcho
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.routing.AndroidEmergencyDetector
@@ -223,7 +224,6 @@ class UnifiedCallCoordinator(
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
         onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
-        sipOccupancy = { sipOccupancy() },
         onMergeRefused = {
             val transportName = CallTransportType.CELLULAR.name
             onSipLog("mergeConference refused: transport=" + transportName)
@@ -572,44 +572,12 @@ class UnifiedCallCoordinator(
     )
 
     init {
-        // #844: one ring owner for SIP. Ring while the active SIP call is an
-        // incoming INVITE; stop on answer/decline/end (the phase changes) via
-        // the owner token. Cellular ringing is handled in CellularCallManager
-        // with the same controller.
-        scope.launch {
-            var ringOwner: String? = null
-            var occupancy = LineOccupancy.FREE
-            _sipActiveCall.collect { call ->
-                val now = sipOccupancy()
-                if (now != occupancy) {
-                    occupancy = now
-                    // Before the stop below: a SIP call just answered must turn a
-                    // ringing SIM call into a waiting one, not hand it the ring.
-                    cellularCallManager.onSipOccupancyChanged()
-                }
-                if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING) {
-                    val accountId = (call.lineId as? CallLineId.Sip)?.accountId.orEmpty()
-                    val owner = SIP_RING_OWNER_PREFIX + call.callId
-                    ringOwner = owner
-                    incomingRing.start(
-                        callOwner = owner,
-                        transport = RingTransport.SIP,
-                        ringAccountKey = RingAccountKeys.sip(accountId),
-                        lineLabel = call.lineLabel,
-                        callerUri = call.remoteNumber.takeIf { it.isNotBlank() }
-                            ?.let { android.net.Uri.fromParts("tel", it, null) },
-                    )
-                } else {
-                    ringOwner?.let { incomingRing.stop(it) }
-                    ringOwner = null
-                }
-            }
-        }
-        // The second SIP leg can be the one the user talks on.
-        scope.launch {
-            _sipSecondaryLeg.map { sipOccupancy() }.distinctUntilChanged()
-                .collect { cellularCallManager.onSipOccupancyChanged() }
-        }
+        // #844: the ring decision reads both SIP legs and all SIM calls itself
+        // (IncomingRingController.sync); these collectors only say that a leg
+        // changed. The second leg can be the one the user talks on.
+        incomingRing.setSource(RingTransport.SIP, ::sipRingCalls)
+        scope.launch { _sipActiveCall.collect { incomingRing.sync() } }
+        scope.launch { _sipSecondaryLeg.collect { incomingRing.sync() } }
         // #845/#844: while the lab WAV engine's file mode is active
         // (Core.useFiles is process-global) it is the single ring owner. The
         // toggle follows the registry's engine-confirmed active marker, so
@@ -2370,12 +2338,16 @@ class UnifiedCallCoordinator(
     // ---------------------------------------------------------------- SIP Call Control
 
     /**
-     * #844: the platform asked to silence the ringer for [callId] (volume-down
-     * or the system call UI). Stops only that call's app ringtone/vibration.
+     * #844: Telecom asked the SIP connection of [callId] to silence its ringer:
+     * the user (volume-down, system call UI), or our own request for a SIM call
+     * that rings beside it.
      */
     fun onSipRingSilenced(callId: String?) {
         if (callId.isNullOrBlank()) return
-        incomingRing.silence(SIP_RING_OWNER_PREFIX + callId)
+        incomingRing.onPlatformSilenceRequested(
+            RingSilenceEcho.Listener.SIP_CONNECTION,
+            SIP_RING_OWNER_PREFIX + callId
+        )
     }
 
     // #49/#706: single seam for the mid-call/answer audio-only verdict. Pinned
@@ -2394,14 +2366,13 @@ class UnifiedCallCoordinator(
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
-        // #844: the ring belongs to the INVITE; answering always ends it.
-        onSipRingSilenced(callId)
         // #55: never publish CONNECTING for an incoming call the engine no
         // longer holds live (remote cancelled / answered elsewhere but the
         // callback has not been processed into the snapshot yet).
         if (info.isIncoming && info.phase == CallPhase.INCOMING &&
             engine?.isLiveIncomingCall(callId) != true
         ) {
+            incomingRing.declined(SIP_RING_OWNER_PREFIX + callId) // #844: nothing left to ring for.
             onSipLog("answer refused: incoming call no longer live")
             return
         }
@@ -2412,6 +2383,7 @@ class UnifiedCallCoordinator(
             !videoInitiationIsAudioOnlyProvider(info) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
+        incomingRing.answered(SIP_RING_OWNER_PREFIX + callId) // #844: ends its ring before anything else.
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
                 callId, _sipActiveCall.value, _sipSecondaryLeg.value
             )) {
@@ -2687,7 +2659,7 @@ class UnifiedCallCoordinator(
         val owner = engine ?: return
         // #844: a decline/hangup of a ringing INVITE stops the ring at once;
         // waiting for the engine's end callback would keep it ringing.
-        onSipRingSilenced(callId)
+        incomingRing.declined(SIP_RING_OWNER_PREFIX + callId)
         val connection = sipConnections[callId]
         sipEnds.request(
             callId, cause,
@@ -3095,10 +3067,19 @@ class UnifiedCallCoordinator(
         }
     }
 
-    /** #844: what the SIP legs mean for a SIM call that comes in now. */
-    private fun sipOccupancy(): LineOccupancy =
-        listOf(_sipActiveCall.value, _sipSecondaryLeg.value).maxOf { call ->
-            RingPolicy.occupancy(call?.phase, heldHere = call?.localHold == LocalHoldState.HELD)
+    /** #844: the SIP legs as the ring decision needs them. */
+    private fun sipRingCalls(): List<RingCall> =
+        listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value).map { call ->
+            RingCall(
+                owner = SIP_RING_OWNER_PREFIX + call.callId,
+                transport = RingTransport.SIP,
+                accountKey = RingAccountKeys.sip((call.lineId as? CallLineId.Sip)?.accountId.orEmpty()),
+                lineLabel = call.lineLabel,
+                ringing = call.isIncoming && call.phase == CallPhase.INCOMING,
+                occupancy = RingPolicy.occupancy(call.phase, heldHere = call.localHold == LocalHoldState.HELD),
+                callerUri = call.remoteNumber.takeIf { it.isNotBlank() }
+                    ?.let { android.net.Uri.fromParts("tel", it, null).toString() },
+            )
         }
 
     private fun pauseActiveSipCallIfAny() {
@@ -4111,12 +4092,13 @@ class UnifiedCallCoordinator(
             return
         }
         if (info != null) {
-            _sipActiveCall.value = null
             // Promote surviving secondary SIP leg to primary so it remains controllable.
+            // #844: in one step, never through "no call": the user may be talking on
+            // that leg, and a waiting SIM call would ring in full at the ear.
             val promoted = _sipSecondaryLeg.value
+            _sipActiveCall.value = promoted
             if (promoted != null) {
                 _sipSecondaryLeg.value = null
-                _sipActiveCall.value = promoted
                 SipForegroundService.showOngoingCallNotification(appContext, promoted)
                 return
             }

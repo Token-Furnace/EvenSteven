@@ -232,8 +232,8 @@ object RingPolicy {
     }
 
     /**
-     * True when an incoming SIM call gets the call-waiting tone instead of the
-     * full ring. A call that was already parked leaves the phone free to ring:
+     * True when an incoming call gets the call-waiting tone instead of the full
+     * ring; see [RingArbiter]. A call that was already parked leaves the phone free to ring:
      * the user may have put it down. But an active SIP call is parked by the
      * app because the SIM call arrives, and that user still has the phone at
      * the ear, so a call that [wasWaiting] keeps waiting.
@@ -249,47 +249,6 @@ object RingPolicy {
 enum class LineOccupancy { FREE, PARKED, ENGAGED }
 
 /**
- * The calls that still want to ring, at most one per transport, and the ones
- * already silenced. Only one of them sounds at a time; when it ends, [next] is
- * the other transport's call, which would otherwise stay silent (#844).
- */
-class RingRequests {
-    private class Request(val owner: String, val start: () -> Unit)
-
-    private val waiting = LinkedHashMap<RingTransport, Request>()
-    private val silenced = LinkedHashSet<String>()
-
-    /** [owner] now rings on [transport], in place of that transport's earlier call. */
-    fun put(transport: RingTransport, owner: String, start: () -> Unit) {
-        waiting.remove(transport)
-        if (!isSilenced(owner)) waiting[transport] = Request(owner, start)
-    }
-
-    fun remove(owner: String) {
-        waiting.values.removeAll { it.owner == owner }
-    }
-
-    fun clear() = waiting.clear()
-
-    /** Starts the ring that was asked for last and has not ended, or null. */
-    fun next(): (() -> Unit)? = waiting.values.lastOrNull()?.start
-
-    /** [owner] was silenced, answered or declined: it never rings again. */
-    fun silence(owner: String) {
-        remove(owner)
-        silenced += owner
-        if (silenced.size > MAX_SILENCED) silenced.remove(silenced.first())
-    }
-
-    fun isSilenced(owner: String): Boolean = owner in silenced
-
-    private companion object {
-        /** Far more than calls that can ring at once; older ones have ended. */
-        const val MAX_SILENCED = 16
-    }
-}
-
-/**
  * Bounded retry schedule for the platform-ringer silence request while a SIM
  * call rings (#844). S25 evidence (issue #844, 2026-12-22): one
  * `silenceRinger()` 0.6 s before Samsung's own ringtone player started was a
@@ -297,7 +256,7 @@ class RingRequests {
  *
  * Attempt 1 is immediate. Each later attempt runs only if the controller still
  * owns the same ringing call: answer, decline, end, silence or a newer call
- * cancels the schedule (see IncomingRingController.stopLocked). On a compliant
+ * cancels the schedule (see IncomingRingController.syncPlatformSilence). On a compliant
  * Telecom the platform never rings and the retries are no-ops; on an OEM that
  * ignores `IN_CALL_SERVICE_RINGING` they stop its player.
  */

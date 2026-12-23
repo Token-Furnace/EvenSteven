@@ -1,0 +1,204 @@
+package org.evensteven.phone.ring
+
+import org.evensteven.phone.ring.LineOccupancy.ENGAGED
+import org.evensteven.phone.ring.LineOccupancy.FREE
+import org.evensteven.phone.ring.LineOccupancy.PARKED
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** #844: who is heard, and how, for every mix of ringing, live and held SIM and SIP calls. */
+class RingArbiterTest {
+    private enum class S { NONE, RINGING, TALKING, HELD }
+
+    private var arbiter = RingArbiter()
+    private val linesWithoutTone = mutableSetOf<String>()
+    private val screened = mutableSetOf<String>()
+
+    private fun call(owner: String, state: S) = RingCall(
+        owner = owner,
+        transport = if (owner.startsWith("sim")) RingTransport.CELLULAR else RingTransport.SIP,
+        accountKey = owner,
+        lineLabel = owner,
+        ringing = state == S.RINGING,
+        occupancy = when (state) {
+            S.TALKING -> ENGAGED
+            S.HELD -> PARKED
+            S.NONE, S.RINGING -> FREE
+        },
+        screenedSilent = owner in screened,
+    )
+
+    /** What is heard: "FULL sim1", "WAIT sim1" or null. */
+    private fun heard(vararg calls: Pair<String, S>): String? =
+        arbiter.decide(calls.filter { it.second != S.NONE }.map { call(it.first, it.second) }) {
+            it.owner !in linesWithoutTone
+        }.sound?.let { (if (it.callWaiting) "WAIT " else "FULL ") + it.call.owner }
+
+    // ---- the sequences found in review of #921
+
+    @Test
+    fun aHeldSipCallThatHangsUpNeverStartsTheFullRingWhileTheUserTalksOnTheOther() {
+        assertEquals("WAIT sim1", heard("sip1" to S.HELD, "sip2" to S.TALKING, "sim1" to S.RINGING))
+        // sip1 hangs up; sip2 is promoted, and is seen in both places for a moment.
+        assertEquals("WAIT sim1", heard("sip2" to S.TALKING, "sip2" to S.TALKING, "sim1" to S.RINGING))
+        assertEquals("WAIT sim1", heard("sip2" to S.TALKING, "sim1" to S.RINGING))
+    }
+
+    @Test
+    fun decliningTheSimCallLetsTheSipCallRing() {
+        assertEquals("FULL sip1", heard("sip1" to S.RINGING))
+        assertEquals("FULL sim1", heard("sip1" to S.RINGING, "sim1" to S.RINGING))
+        arbiter.declined("sim1")
+        // Telecom still reports the declined call as ringing.
+        assertEquals("FULL sip1", heard("sip1" to S.RINGING, "sim1" to S.RINGING))
+        assertEquals("FULL sip1", heard("sip1" to S.RINGING))
+    }
+
+    @Test
+    fun aSipCallOnlyWaitsWhileTheUserTalksOnASimCall() {
+        heard("sip1" to S.RINGING, "sim1" to S.RINGING)
+        arbiter.answered("sim1")
+        assertEquals("WAIT sip1", heard("sip1" to S.RINGING, "sim1" to S.RINGING))
+        assertEquals("WAIT sip1", heard("sip1" to S.RINGING, "sim1" to S.TALKING))
+        assertEquals("WAIT sim2", heard("sip1" to S.RINGING, "sim1" to S.TALKING, "sim2" to S.RINGING))
+        assertEquals("WAIT sip1", heard("sip1" to S.RINGING, "sim1" to S.TALKING))
+        assertEquals("FULL sip1", heard("sip1" to S.RINGING))
+    }
+
+    @Test
+    fun anActiveSipCallParkedByTheArrivingSimCallKeepsItWaiting() {
+        assertEquals("WAIT sim1", heard("sip1" to S.TALKING, "sim1" to S.RINGING))
+        assertEquals("WAIT sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
+        assertEquals("FULL sim1", heard("sim1" to S.RINGING))
+    }
+
+    @Test
+    fun aCallParkedBeforeTheRingBeganDoesNotHoldItBack() {
+        assertNull(heard("sip1" to S.TALKING))
+        assertNull(heard("sip1" to S.HELD))
+        assertEquals("FULL sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
+    }
+
+    // ---- answered, silenced, quiet lines
+
+    @Test
+    fun theUsersSilenceHoldsForEveryRingingCallButNotForALaterOne() {
+        heard("sip1" to S.RINGING, "sim1" to S.RINGING)
+        arbiter.silenceRinging()
+        assertNull(heard("sip1" to S.RINGING, "sim1" to S.RINGING))
+        assertNull(heard("sip1" to S.RINGING))
+        assertEquals("FULL sim2", heard("sip1" to S.RINGING, "sim2" to S.RINGING))
+    }
+
+    @Test
+    fun aSilencedCallStaysQuietWhenAnotherCallEnds() {
+        heard("sip1" to S.TALKING, "sim1" to S.RINGING)
+        arbiter.silenceRinging()
+        assertNull(heard("sip1" to S.TALKING, "sim1" to S.RINGING))
+        assertNull(heard("sim1" to S.RINGING))
+    }
+
+    @Test
+    fun aCallThatDoesNotRingCannotBeAnsweredOrDeclinedHere() {
+        heard("sim1" to S.TALKING)
+        arbiter.declined("sim1")
+        arbiter.answered("sip1")
+        assertFalse(arbiter.isRinging("sip1"))
+        assertEquals("WAIT sip1", heard("sim1" to S.TALKING, "sip1" to S.RINGING))
+        assertTrue(arbiter.isRinging("sip1"))
+        assertEquals("FULL sip1", heard("sip1" to S.RINGING))
+    }
+
+    @Test
+    fun aLineWithoutAToneNeverTakesTheRingFromOneWithATone() {
+        linesWithoutTone += "sim1"
+        assertEquals("FULL sip1", heard("sip1" to S.RINGING))
+        assertEquals("FULL sip1", heard("sip1" to S.RINGING, "sim1" to S.RINGING))
+        // Alone it is still the one to alert: it may vibrate.
+        assertEquals("FULL sim1", heard("sim1" to S.RINGING))
+    }
+
+    @Test
+    fun aCallScreenedAsSilentNeverRingsButCountsOnceAnswered() {
+        screened += "sim1"
+        assertNull(heard("sim1" to S.RINGING))
+        assertEquals("FULL sip1", heard("sim1" to S.RINGING, "sip1" to S.RINGING))
+        arbiter.answered("sim1")
+        assertEquals("WAIT sip1", heard("sim1" to S.RINGING, "sip1" to S.RINGING))
+    }
+
+    // ---- every combination
+
+    /** Every state of two SIM calls and two SIP legs. */
+    private val everyState: List<Map<String, S>> = S.entries.flatMap { a ->
+        S.entries.flatMap { b ->
+            S.entries.flatMap { c ->
+                S.entries.map { d -> mapOf("sim1" to a, "sim2" to b, "sip1" to c, "sip2" to d) }
+            }
+        }
+    }
+
+    private fun heard(state: Map<String, S>) = heard(*state.toList().toTypedArray())
+
+    @Test
+    fun everyCombinationArrivingFromIdle() = everyState.forEach { state ->
+        arbiter = RingArbiter()
+        val sound = heard(state)
+        when {
+            S.RINGING !in state.values -> assertNull("$state", sound)
+            S.TALKING in state.values -> assertTrue("$state $sound", sound!!.startsWith("WAIT"))
+            else -> assertTrue("$state $sound", sound!!.startsWith("FULL"))
+        }
+        if (sound != null) assertEquals("$state", S.RINGING, state[sound.substringAfter(' ')])
+    }
+
+    @Test
+    fun everyChangeBetweenAnyTwoCombinations() = everyState.forEach { before ->
+        everyState.forEach { after ->
+            arbiter = RingArbiter()
+            val first = heard(before)
+            val sound = heard(after)
+            val label = "$before -> $after: $sound"
+            val expected = when {
+                S.RINGING !in after.values -> null
+                S.TALKING in after.values -> "WAIT"
+                S.HELD in after.values && first?.startsWith("WAIT") == true -> "WAIT"
+                else -> "FULL"
+            }
+            assertEquals(label, expected, sound?.substringBefore(' '))
+        }
+    }
+
+    @Test
+    fun answeringAnyRingingCallNeverLeavesAFullRing() = everyState.forEach { state ->
+        state.filterValues { it == S.RINGING }.keys.forEach { answered ->
+            arbiter = RingArbiter()
+            heard(state)
+            arbiter.answered(answered)
+            val others = state.count { it.value == S.RINGING } - 1
+            // Before and after the platform reports the call as answered.
+            listOf(state, state + (answered to S.TALKING), state + (answered to S.HELD)).forEach { next ->
+                val sound = heard(next)
+                assertEquals("$next $sound", if (others == 0) null else "WAIT", sound?.substringBefore(' '))
+                assertFalse("$next", sound?.endsWith(answered) == true)
+            }
+        }
+    }
+
+    @Test
+    fun decliningAnyRingingCallLeavesTheOthersAsTheyWouldBeWithoutIt() = everyState.forEach { state ->
+        state.filterValues { it == S.RINGING }.keys.forEach { declined ->
+            arbiter = RingArbiter()
+            heard(state)
+            arbiter.declined(declined)
+            val stillReported = heard(state)
+            val gone = heard(state + (declined to S.NONE))
+            assertEquals("$state", gone, stillReported)
+            arbiter = RingArbiter()
+            assertEquals("$state", heard(state + (declined to S.NONE)), gone)
+        }
+    }
+}
