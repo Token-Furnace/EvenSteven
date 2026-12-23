@@ -3466,6 +3466,34 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:601; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
+      "id": "route_error_sip_offline",
+      "parent": "route_error_dialog",
+      "kind": "error_text",
+      "role": "strict_route_error_sip_offline",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.route_err_sip_offline",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: the chosen SIP account is not registered",
+        "value: message formatted by UnifiedCallCoordinator.formatRouteError"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_offline",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1097",
+      "dataSource": "RouteError account label, registration state label and detail",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1086",
+      "enginePaths": {
+        "baresip": "No engine call; reflects registration state.",
+        "linphone": "No engine call; reflects registration state.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Calls only; texts use R.string.msg_err_account_offline and R.string.msg_account_offline.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1097"
+    },
+    {
       "id": "route_error_sip_engine",
       "parent": "route_error_dialog",
       "kind": "error_text",

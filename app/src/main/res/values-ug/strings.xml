@@ -282,9 +282,24 @@
     <string name="messages_to_hint">SIP URI ياكى نومۇر (مەسىلەن sip:100@pbx.local)</string>
     <string name="messages_input_hint">ئۇچۇر</string>
     <string name="messages_send">ئەۋەتىش</string>
+    <string name="messages_composer_characters">ھەرپ سانى: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">ھەرپ سانى: %1$d، قىسقا ئۇچۇر سانى: %2$d</item>
+        <item quantity="other">ھەرپ سانى: %1$d، قىسقا ئۇچۇر سانى: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">ئالاھىدە ھەرپلەر: ھەر قىسقا ئۇچۇردا 70</string>
+    <string name="messages_composer_bytes">%1$d / %2$d بايت</string>
+    <string name="messages_composer_too_long">بۇ لىنىيە ئۈچۈن بەك ئۇزۇن</string>
+    <string name="messages_composer_picture">بىر رەسىملىك ئۇچۇر سۈپىتىدە ئەۋەتىلىدۇ</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
     <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
+    <string name="msg_err_account_missing">ئۇچۇر ئەۋەتىلمىدى. SIP ھېساباتى ئەمدى مەۋجۇت ئەمەس.\n%1$s</string>
+    <string name="msg_err_account_disabled">ئۇچۇر ئەۋەتىلمىدى. SIP ھېساباتى «%1$s» تاقالغان.\n%2$s</string>
+    <string name="msg_err_account_offline">ئۇچۇر ئەۋەتىلمىدى. SIP ھېساباتى «%1$s» توردا ئەمەس.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">ئۇچۇر ئەۋەتىلمىدى. SIP ماتورى قوزغالمىدى.\n%1$s</string>
+    <string name="msg_err_engine_refused">ئۇچۇر ئەۋەتىلمىدى. SIP ماتورى سەۋەبىنى ئېيتماي رەت قىلدى.\n%1$s</string>
+    <string name="msg_account_offline">SIP ھېساباتى «%1$s» توردا ئەمەس. ئۇچۇر ئەۋەتكىلى بولمايدۇ.\n%2$s</string>
     <string name="msgserver_title">رەسىم ۋە ئۇزۇن ئۇچۇرلار</string>
     <string name="msgserver_off">تاقاق: بۇ لىنىيە پەقەت قىسقا ئۇچۇر تاپشۇرۇۋالىدۇ</string>
     <string name="msgserver_on">ئوچۇق، %1$s ئارقىلىق</string>
@@ -322,6 +337,8 @@
     <string name="messages_copy">ئۇچۇرنى كۆچۈرۈش</string>
     <string name="messages_copied">كۆچۈرۈلدى</string>
     <string name="messages_delete_single">ئۇچۇرنى ئۆچۈرۈش</string>
+    <string name="messages_delete_conversation_title">سۆھبەت ئۆچۈرۈلسۇن؟</string>
+    <string name="messages_delete_conversation_message">%1$s بىلەن بولغان سۆھبەت ئۆچۈرۈلسۇن؟ ئۇنىڭ بارلىق ئۇچۇرلىرى ئۆچۈرۈلىدۇ. بۇنى قايتۇرغىلى بولمايدۇ.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">يوق</string>
