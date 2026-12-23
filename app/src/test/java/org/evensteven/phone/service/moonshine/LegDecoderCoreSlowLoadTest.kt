@@ -63,7 +63,7 @@ class LegDecoderCoreSlowLoadTest {
         decoder.ready = false
         val pushed = 375 // 30 s
         push(pushed)
-        // Pre-roll = steady 18 + 20 s / 80 ms = 268 chunks retained, rest evicted.
+        // Pre-roll = steady 50 + 20 s / 80 ms = 300 chunks retained, rest evicted.
         val preRollChunks = config.queueCapacityChunks + (config.preRollCapacityMs / config.chunkMs).toInt()
         val evictedChunks = pushed - preRollChunks
 
@@ -108,9 +108,9 @@ class LegDecoderCoreSlowLoadTest {
         drainAll()
         assertEquals(1, sink.gaps.count { it.category == "startup_overflow" })
 
-        // Steady state again: a burst of 40 chunks against the 18-chunk bound
+        // Steady state again: a burst of 72 chunks against the 50-chunk bound
         // must still produce the keep-up detection exactly once.
-        push(40, firstAmplitude = 5_000)
+        push(72, firstAmplitude = 5_000)
         core.step()
         assertEquals(1, sink.gaps.count { it.category == "keep_up" })
         assertFalse("detector not left in a swallowed baseline", sink.gaps.isEmpty())
