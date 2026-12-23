@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.pendingFailureAfter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -88,7 +89,12 @@ class CallNoticesTest {
         var callLive = false
 
         fun fail(sipStatus: Int) {
-            failures.value = CauseChain(sipStatus = sipStatus)
+            end(CauseChain(sipStatus = sipStatus))
+        }
+
+        /** Any call end, stored the way the coordinator stores it. */
+        fun end(chain: CauseChain) {
+            failures.value = pendingFailureAfter(failures.value, chain)
         }
     }
 
@@ -125,6 +131,20 @@ class CallNoticesTest {
         mainScreens.value = 1
         settle()
         assertEquals(listOf<Int?>(486), shown)
+    }
+
+    @Test
+    fun missedCallWhileAFailureWaits_doesNotLoseIt() = failureTest { settle ->
+        canShow = false
+        fail(486)
+        settle()
+        end(CauseChain(telecomCode = 5, isIncoming = true, neverConnected = true)) // DisconnectCause.MISSED
+        settle()
+        assertEquals(486, failures.value?.sipStatus)
+        canShow = true
+        settle()
+        assertEquals(listOf<Int?>(486), shown)
+        assertNull(failures.value)
     }
 
     @Test
