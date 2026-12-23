@@ -306,12 +306,11 @@ private fun EvenStevenMainScreen(
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
-    // #833 slice b: failure-class-only trigger (not any-chain). Mirrors slice c
-    // classifyEnded's failed computation over the CauseChain fields; the chain
-    // has no direction/isIncoming field, so the gate is direction-agnostic and
-    // incoming failure-class chains can qualify (svc-e capture-publish open
-    // item; see CauseChainFailureGate KDoc).
-    val failurePresent = isFailureClass(callFailure)
+    // #833 slice b: failure-class-only trigger (not any-chain). The gate is
+    // direction-agnostic, so incoming failure-class chains can qualify (see
+    // CauseChainFailureGate KDoc). A ringing or running call comes first: the
+    // message waits in its slot and opens here once no call is left.
+    val failurePresent = isFailureClass(callFailure) && !callState.hasActiveCall
     // #489 W4: REMOTE CONTROL banner state (visible only during a session).
     val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()

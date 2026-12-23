@@ -55,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -183,6 +185,8 @@ internal fun VideoCallOverlay(
     onVerifyEncryption: () -> Unit,
     onStats: () -> Unit,
     onHangup: () -> Unit,
+    /** #833: height in pixels a failure banner above this screen may take; 0 for none. */
+    onSpareHeight: (Int) -> Unit,
     status: @Composable () -> Unit,
     /** Things the user must see at once: a video request, a failure, a second call. */
     notices: @Composable () -> Unit,
@@ -193,6 +197,14 @@ internal fun VideoCallOverlay(
         val areaWidth = maxWidth
         val areaHeight = maxHeight
         val sideBar = areaWidth > areaHeight && areaHeight >= 300.dp
+        // The upright picture can give up height; the rest is for the bar, the
+        // subtitles and the self preview. In landscape there is none to give.
+        val sparePx = with(LocalDensity.current) {
+            if (sideBar) 0 else (areaHeight - 400.dp).coerceAtLeast(0.dp).roundToPx()
+        }
+        val reportSpare by rememberUpdatedState(onSpareHeight)
+        LaunchedEffect(sparePx) { reportSpare(sparePx) }
+        DisposableEffect(Unit) { onDispose { reportSpare(0) } }
         val captionRoom = if (captions != null && !sideBar) 88.dp else 0.dp
 
         if (!remoteVideoLive) {
