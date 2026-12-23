@@ -73,6 +73,24 @@ val SendOutcome.failureReasonOrNull: String?
  * key is `threadKey` verbatim (no disambiguation, exactly as before),
  * timestamps stay raw [Long]s (formatting stays in the composable).
  */
+/**
+ * How much a thread row still needs the user, beyond the unread count:
+ * - [NEW]: its latest message arrived after the list was last shown (the
+ *   recorded seen last-message id differs, or was never recorded);
+ * - [UNREAD]: that same latest message was already seen in the list on a
+ *   previous visit, but the conversation was not opened (opening a
+ *   conversation clears its unread count, for SIP and SIM alike);
+ * - [READ]: nothing unread in the thread.
+ *
+ * Colour alone never carries this: rows pair it with bold text, the count
+ * badge and a visible New/Unread label.
+ */
+enum class ThreadReadState {
+    NEW,
+    UNREAD,
+    READ
+}
+
 @Immutable
 data class ThreadListItemUi(
     val threadKey: String,
@@ -85,7 +103,11 @@ data class ThreadListItemUi(
     val unreadCount: Int,
     val timestampMs: Long,
     val accountLabel: String,
-    val registrationKind: RegistrationKind
+    val registrationKind: RegistrationKind,
+    /** Latest-inserted message id (#609 identity), or "" when not carried. */
+    val lastMessageId: String = "",
+    /** See [ThreadReadState]; defaults keep older constructions read-neutral. */
+    val readState: ThreadReadState = ThreadReadState.READ
 ) {
     /** LazyColumn key — identical to [threadKey], as in the original. */
     val key: String get() = threadKey
@@ -93,6 +115,31 @@ data class ThreadListItemUi(
     val hasUnread: Boolean get() = unreadCount > 0
     val isRegistered: Boolean get() = registrationKind.isRegistered
 }
+
+/**
+ * Classifies one thread from its existing unread count (SIP `is_read`
+ * rows; SIM provider read flags — never a second read flag) plus the
+ * last-message ids recorded as seen in the list at the previous visit.
+ */
+fun threadReadState(
+    unreadCount: Int,
+    threadKey: String,
+    lastMessageId: String,
+    seenLastMessageIdByThread: Map<String, String>,
+): ThreadReadState = when {
+    unreadCount <= 0 -> ThreadReadState.READ
+    lastMessageId.isNotEmpty() && seenLastMessageIdByThread[threadKey] == lastMessageId ->
+        ThreadReadState.UNREAD
+    else -> ThreadReadState.NEW
+}
+
+/** True when no thread has anything unread (vacuously true for an empty list). */
+fun List<ThreadListItemUi>.allCaughtUp(): Boolean = none { it.hasUnread }
+
+/** threadKey -> lastMessageId for rows that carry one; the next visit's seen record. */
+fun seenSnapshotFor(items: List<ThreadListItemUi>): Map<String, String> =
+    items.filter { it.lastMessageId.isNotEmpty() }
+        .associate { it.threadKey to it.lastMessageId }
 
 /**
  * One message bubble. [body] and [errorDetail] are raw/untrimmed, exactly as the

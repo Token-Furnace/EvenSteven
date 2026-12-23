@@ -292,6 +292,9 @@
     <string name="messages_empty_subtitle">Siųskite SIP MESSAGE bet kuriam SIP URI ar PBX numeriui</string>
     <string name="messages_no_sip_hint">Įjunkite ir užregistruokite SIP paskyrą Nustatymuose</string>
     <string name="messages_new">Nauja SIP žinutė</string>
+    <string name="messages_all_caught_up">Viskas perskaityta</string>
+    <string name="messages_state_new">Nauja</string>
+    <string name="messages_state_unread">Neskaityta</string>
     <string name="messages_from_account">Siųsti per SIP paskyrą</string>
     <string name="messages_to_hint">SIP URI arba numeris (pvz. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Žinutė</string>

@@ -20,7 +20,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:189",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:394",
       "dataSource": "VoipMessageRepository.conversations (local SQLite, SIP MESSAGE only) filtered by search; SipAccount list and per-account AccountStatus",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:26",
       "enginePaths": {
@@ -45,22 +45,23 @@
       "states": [
         "empty",
         "with_threads",
-        "duplicate_thread_keys_disambiguated"
+        "duplicate_thread_keys_disambiguated",
+        "all_caught_up"
       ],
       "actions": [
         "scroll"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:113",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:96",
       "dataSource": "List<ThreadListItemUi> mapped from VoipConversation in repository order",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:74",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:137",
       "enginePaths": {
         "baresip": "No engine call; conversations are persisted from inbound/outbound SIP MESSAGE records.",
         "linphone": "No engine call; conversations are persisted from inbound/outbound SIP MESSAGE records.",
         "parity": "engine-neutral"
       },
-      "conditions": "Order is exactly the input order, never sorted by timestamp. LazyColumn keys come from stableMessageKeys so duplicate threadKeys stay visible instead of crashing (app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:112). Shows MessagesEmptyState when items.isEmpty() (line 99).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:119"
+      "conditions": "Order is exactly the input order, never sorted by timestamp. LazyColumn keys come from stableMessageKeys so duplicate threadKeys stay visible instead of crashing. Shows MessagesEmptyState when items.isEmpty(). When no thread has unread messages, a calm All-caught-up banner (messages_all_caught_up) heads the list.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:115"
     },
     {
       "id": "messages_empty_state",
@@ -79,7 +80,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:48",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:49",
       "dataSource": "hasEnabledSip = sipAccounts.any { it.enabled }",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt:57",
       "enginePaths": {
@@ -88,7 +89,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only when there are no conversations. The chat icon has contentDescription null (decorative).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:56"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:57"
     },
     {
       "id": "messages_empty_title",
@@ -106,16 +107,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:64",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:65",
       "dataSource": "Static string resource",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:63",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:64",
       "enginePaths": {
         "baresip": "Static text.",
         "linphone": "Static text.",
         "parity": "engine-neutral"
       },
       "conditions": "Always rendered inside the empty state.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:64"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:65"
     },
     {
       "id": "messages_empty_subtitle",
@@ -134,7 +135,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:72",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:73",
       "dataSource": "hasEnabledSip boolean",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt:57",
       "enginePaths": {
@@ -143,7 +144,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shows messages_empty_subtitle when hasEnabledSip, otherwise messages_no_sip_hint (same line).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:72"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:73"
     },
     {
       "id": "messages_empty_compose_button",
@@ -164,7 +165,7 @@
         "tap: open new SIP message dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:80",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:81",
       "dataSource": "hasEnabledSip boolean",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt:57",
       "enginePaths": {
@@ -173,7 +174,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Rendered only when hasEnabledSip; onClick = onComposeNew (sets showNewMessageDialog in MainActivity).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:80"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:81"
     },
     {
       "id": "messages_loading_state",
@@ -193,7 +194,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:102",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:103",
       "dataSource": "VoipMessageRepository.conversations StateFlow (initial value emptyList)",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:26",
       "enginePaths": {
@@ -202,7 +203,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Absence recorded deliberately: the only branch is items.isEmpty() -> MessagesEmptyState; no loading state exists to test.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:102"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:103"
     },
     {
       "id": "messages_permission_state",
@@ -221,16 +222,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:48",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:49",
       "dataSource": "MessagesEmptyState takes only hasEnabledSip and onComposeNew",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:48",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:49",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
         "parity": "engine-neutral"
       },
       "conditions": "Absence recorded deliberately: this SIP MESSAGE UI has no Android permission APIs; offline/denied rendering is purely account == null / disabled / not REGISTERED. smsRoleProof permissions live in the SMS proof flavour, not here.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:48"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:49"
     },
     {
       "id": "messages_thread_row",
@@ -241,27 +242,30 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stateNewResource": "messages_state_new",
+        "stateUnreadResource": "messages_state_unread"
       },
       "states": [
-        "read",
-        "unread"
+        "new",
+        "unread",
+        "read"
       ],
       "actions": [
         "tap: open thread sheet and mark thread read",
         "tap delete icon: delete thread"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:154",
-      "dataSource": "ThreadListItemUi (threadKey, title, preview, initial, unreadCount, timestampMs, accountLabel, registrationKind)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:74",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:172",
+      "dataSource": "ThreadListItemUi (threadKey, title, preview, initial, unreadCount, timestampMs, accountLabel, registrationKind, lastMessageId, readState). unreadCount is the existing SIP is_read count or, for SIM threads, the provider read-flag count; readState NEW/UNREAD/READ is classified against the last-message ids recorded as seen in the list at the previous visit.",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:88",
       "enginePaths": {
         "baresip": "No engine call; row renders persisted conversation data.",
         "linphone": "No engine call; row renders persisted conversation data.",
         "parity": "engine-neutral"
       },
-      "conditions": "Rendered per item in input order. Row Surface is clickable -> onOpen(index, item); wiring maps index back to the exact VoipConversation. Opening also calls voipMessageRepository.markThreadRead(threadKey) in MainActivity.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:148"
+      "conditions": "Rendered per item in input order. Row Surface is clickable -> onOpen(index, item); wiring maps index back to the exact VoipConversation. Opening also marks the thread read (SIP is_read in VoipMessageRepository.markThreadRead; SIM provider READ via CarrierSmsHistoryHolder.markRead in MainActivity). NEW rows use primaryContainer, UNREAD surfaceContainerHigh, READ surfaceContainerLow (theme roles); NEW/UNREAD also carry bold text, the unread-count badge and a visible New/Unread label, so state is never colour alone.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:211"
     },
     {
       "id": "messages_thread_avatar",
@@ -280,16 +284,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:166",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:228",
       "dataSource": "ThreadListItemUi.initial computed by initialFor(remoteDisplayName)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:437",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:480",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
         "parity": "engine-neutral"
       },
       "conditions": "Decorative circle (no contentDescription).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:160"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:222"
     },
     {
       "id": "messages_thread_title",
@@ -308,7 +312,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:179",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:241",
       "dataSource": "ThreadListItemUi.title = VoipConversation.remoteDisplayName",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:79",
       "enginePaths": {
@@ -317,7 +321,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Font weight is Bold when hasUnread, else SemiBold; single line ellipsized.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:182"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:244"
     },
     {
       "id": "messages_thread_timestamp",
@@ -335,7 +339,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:188",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:250",
       "dataSource": "ThreadListItemUi.timestampMs = VoipConversation.lastTimestampMs",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt:202",
       "enginePaths": {
@@ -344,7 +348,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Formatted by formatMessageTime(timestampMs, Locale.getDefault()); timezone/locale dependent by design.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:189"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:251"
     },
     {
       "id": "messages_thread_preview",
@@ -363,7 +367,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:198",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:260",
       "dataSource": "ThreadListItemUi.preview = VoipConversation.lastMessagePreview",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:80",
       "enginePaths": {
@@ -372,7 +376,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Color is onSurface when unread, onSurfaceVariant otherwise; single line ellipsized.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:201"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:263"
     },
     {
       "id": "messages_thread_unread_badge",
@@ -391,16 +395,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:210",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:272",
       "dataSource": "ThreadListItemUi.unreadCount / hasUnread",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:90",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:133",
       "enginePaths": {
         "baresip": "No engine call; unread is is_read=false persisted for inbound messages.",
         "linphone": "No engine call; unread is is_read=false persisted for inbound messages.",
         "parity": "engine-neutral"
       },
       "conditions": "Rendered only when item.hasUnread (unreadCount > 0); number is padded primary-colored Surface.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:216"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:278"
     },
     {
       "id": "messages_thread_status_dot",
@@ -421,7 +425,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:228",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:290",
       "dataSource": "ThreadListItemUi.registrationKind from AccountStatus of the conversation's account (missing = UNREGISTERED)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt:43",
       "enginePaths": {
@@ -449,7 +453,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:235",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:297",
       "dataSource": "sipAccounts.toAccountLabels()[conversation.accountId] ?: 'SIP'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt:50",
       "enginePaths": {
@@ -458,7 +462,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Null-only fallback: a present-but-blank label stays blank.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:444"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:487"
     },
     {
       "id": "messages_thread_delete_button",
@@ -478,7 +482,7 @@
         "tap: open delete-conversation confirmation dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:250",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:330",
       "dataSource": "ThreadListItemUi.threadKey -> onDeleteConversation -> VoipMessageRepository.deleteThread",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:216",
       "enginePaths": {
@@ -487,7 +491,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "34dp IconButton inside the row; tap opens the shared delete-conversation confirmation dialog (#962); deletion runs only on explicit confirm.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:250"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:330"
     },
     {
       "id": "messages_thread_sheet",
@@ -509,7 +513,7 @@
         "dismiss: close thread"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:526",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:590",
       "dataSource": "Selected VoipConversation, its List<VoipMessage> from VoipMessageRepository.getMessagesForThread, SipAccount + AccountStatus",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:181",
       "enginePaths": {
@@ -518,7 +522,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown when activeMessageThreadKey resolves to a conversation and shellPlan.showMessageThread; ModalBottomSheet with skipPartiallyExpanded = true. DisposableEffect reports the active thread key to the coordinator while composed.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:363"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:427"
     },
     {
       "id": "messages_thread_header",
@@ -539,7 +543,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:107",
       "dataSource": "thread title, subtitle, registration kind, canCall",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:159",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:202",
       "enginePaths": {
         "baresip": "No engine call; reflects account registration state.",
         "linphone": "No engine call; reflects account registration state.",
@@ -594,14 +598,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:131",
       "dataSource": "threadHeaderSubtitle(account?.effectiveLabel, conversation.remoteAddress)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:450",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:493",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
         "parity": "engine-neutral"
       },
       "conditions": "Forced LTR text direction; single line ellipsized.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:450"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:493"
     },
     {
       "id": "messages_thread_header_status_dot",
@@ -654,14 +658,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:140",
       "dataSource": "ThreadUiState.canCall = isOnline (account present + enabled + REGISTERED)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:170",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:213",
       "enginePaths": {
         "baresip": "Launches the existing SIP call path via UnifiedCallCoordinator.placeCall; call engine selection is outside this slice.",
         "linphone": "Launches the existing SIP call path via UnifiedCallCoordinator.placeCall; call engine selection is outside this slice.",
         "parity": "identical"
       },
       "conditions": "enabled = canCall; onClick = onCallPeer(accountId, remoteAddress, remoteDisplayName).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:170"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:213"
     },
     {
       "id": "messages_thread_header_delete_button",
@@ -711,7 +715,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:154",
       "dataSource": "offlineBanner = msg_account_offline(account label or SIP, raw registration state and detail)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:428",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:492",
       "enginePaths": {
         "baresip": "No engine call; text reflects registration state only.",
         "linphone": "No engine call; text reflects registration state only.",
@@ -742,7 +746,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:175",
       "dataSource": "List<MessageItemUi> from VoipMessageRepository.getMessagesForThread (limit 200)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:104",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:147",
       "enginePaths": {
         "baresip": "Displays messages persisted from baresip inbound events and outgoing sends.",
         "linphone": "Displays messages persisted from Linphone inbound events and outgoing sends.",
@@ -750,7 +754,7 @@
         "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:532 Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Height clamped between 200dp and 380dp; keys are stableKey; ordering is repository order (never re-sorted). LaunchedEffect scrolls to the last item when the count changes.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:404"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:468"
     },
     {
       "id": "messages_message_bubble_incoming",
@@ -773,7 +777,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:344",
       "dataSource": "MessageItemUi with isOutgoing = false (direction INCOMING), status RECEIVED",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:104",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:147",
       "enginePaths": {
         "baresip": "Inbound SIP MESSAGE: BaresipSipEngine MessageReceived (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:1496) -> UnifiedCallCoordinator.onSipMessageReceived -> VoipMessageRepository.recordIncoming.",
         "linphone": "Inbound SIP MESSAGE: LinphoneEngine.handleIncomingSipMessage (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:401) -> UnifiedCallCoordinator.onSipMessageReceived -> VoipMessageRepository.recordIncoming.",
@@ -809,7 +813,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:325",
       "dataSource": "MessageItemUi with isOutgoing = true (direction OUTGOING), status from VoipMessageStatus",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:110",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:153",
       "enginePaths": {
         "baresip": "Outgoing SIP MESSAGE through UnifiedCallCoordinator.sendSipMessage -> BaresipSipEngine.sendSipMessage; shipped NativeBaresipPort returns Unsupported(SIP_MESSAGE) (app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:532), so sends are recorded FAILED.",
         "linphone": "Outgoing SIP MESSAGE through LinphoneEngine.sendSipMessage (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:336) with SENDING/DELIVERED/FAILED callbacks (lines 370-388).",
@@ -866,7 +870,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:363",
       "dataSource": "MessageItemUi.showSendingIndicator",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:128",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:171",
       "enginePaths": {
         "baresip": "Status comes from baresip MessageState events when the native port emits them.",
         "linphone": "Status comes from Linphone ChatMessage.State InProgress/PendingDelivery (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:370).",
@@ -898,7 +902,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:371",
       "dataSource": "MessageItemUi.showSentIndicator",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:132",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:175",
       "enginePaths": {
         "baresip": "Status comes from baresip MessageState events when the native port emits them.",
         "linphone": "Delivered/DeliveredToUser/Displayed states map to DELIVERED (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:376).",
@@ -927,7 +931,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:379",
       "dataSource": "MessageItemUi.canRetry (outgoing && FAILED)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:125",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:168",
       "enginePaths": {
         "baresip": "Shown for every outgoing send while the shipped port reports SIP_MESSAGE unsupported.",
         "linphone": "Shown when chat message state is NotDelivered or send is refused (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:388).",
@@ -957,7 +961,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:386",
       "dataSource": "MessageItemUi.visibleErrorDetail",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:116",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:159",
       "enginePaths": {
         "baresip": "Detail is the msg_err_* wording recorded by the coordinator (own sentence, raw reason on the next line), e.g. msg_err_account_offline or msg_err_engine_refused.",
         "linphone": "Detail is the SIP code/phrase from ChatMessage errorInfo (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:382-387).",
@@ -989,14 +993,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:450",
       "dataSource": "MessageItemUi.canRetry + ThreadUiState.isOnline",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:125",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:168",
       "enginePaths": {
         "baresip": "Resend goes through sendSipMessage; the shipped port reports Unsupported(SIP_MESSAGE), so retry fails again and stays FAILED.",
         "linphone": "Resend goes through the Linphone chat room; can succeed and transition to SENT/DELIVERED.",
         "parity": "linphone-only"
       },
       "conditions": "Visible only for outgoing FAILED; IconButton enabled = isOnline. Retry does not clear the composer draft (clearDraftOnSuccess = false).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:573"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:637"
     },
     {
       "id": "messages_composer",
@@ -1019,7 +1023,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:40",
       "dataSource": "ThreadUiState (draft, sendError, isOnline)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:159",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:202",
       "enginePaths": {
         "baresip": "Composes SIP MESSAGE; dispatch capability is engine-dependent.",
         "linphone": "Composes SIP MESSAGE; dispatch via Linphone chat room.",
@@ -1058,14 +1062,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:47",
       "dataSource": "ThreadUiState.visibleSendError",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:186",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:229",
       "enginePaths": {
         "baresip": "Reason comes from VoipMessageSendResult.Failed (e.g. route_err_sip_offline).",
         "linphone": "Reason comes from VoipMessageSendResult.Failed or the SIP error detail.",
         "parity": "identical"
       },
       "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1282 (msg_err_invalid_target) and :1111 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:66 via ThreadUiState.visibleSendError.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:186"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:229"
     },
     {
       "id": "messages_composer_input",
@@ -1089,7 +1093,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:64",
       "dataSource": "ThreadUiState.draft",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:160",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:203",
       "enginePaths": {
         "baresip": "No engine call while typing.",
         "linphone": "No engine call while typing.",
@@ -1120,14 +1124,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:98",
       "dataSource": "ThreadUiState.canSend = isOnline && !sendingPicture && (draft.isNotBlank() || attachedPicture != null)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:167",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:210",
       "enginePaths": {
         "baresip": "UnifiedCallCoordinator.sendSipMessage -> BaresipSipEngine.sendSipMessage (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:745); shipped NativeBaresipPort.sendMessage is Unsupported(SIP_MESSAGE) (app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:532) so dispatch returns null and is recorded FAILED.",
         "linphone": "UnifiedCallCoordinator.sendSipMessage -> LinphoneEngine.sendSipMessage (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:336) -> chat room send; dispatch returns a tracked id.",
         "parity": "linphone-only"
       },
       "conditions": "Enabled = canSend; tint primary when enabled, 40% onSurfaceVariant when disabled. With an attached picture Send sends picture and words together (#974); otherwise it trims the draft and no-ops when it trims empty.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:596",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:660",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1676"
     },
     {
@@ -1151,14 +1155,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:504",
       "dataSource": "resolveActionMessage(messageItems, threadState) by stableKey first, raw id fallback",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:540",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:583",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
         "parity": "engine-neutral"
       },
       "conditions": "Opened only by bubble long-press. No react/reply/forward actions exist in this slice; only copy and delete.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:878"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:942"
     },
     {
       "id": "messages_action_copy",
@@ -1180,14 +1184,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:522",
       "dataSource": "MessageItemUi.body",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:109",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:152",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
         "parity": "engine-neutral"
       },
       "conditions": "Clipboard label is the constant 'SIP Message'; no message content is logged.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:869"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:933"
     },
     {
       "id": "messages_copy_confirmation",
@@ -1206,16 +1210,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:624",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:688",
       "dataSource": "Toast.makeText(context, R.string.messages_copied, LENGTH_SHORT)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:632",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:696",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
         "parity": "engine-neutral"
       },
       "conditions": "Toast always shows after tapping Copy: app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:238-225 calls Toast.show() unconditionally after the null-safe clipboard write. (Corrected per h-check check-contacts-messages.)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:624"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:688"
     },
     {
       "id": "messages_action_delete",
@@ -1245,7 +1249,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Error-colored text; no confirmation dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:878"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:942"
     },
     {
       "id": "messages_action_cancel",
@@ -1267,7 +1271,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:569",
       "dataSource": "ThreadUiEvent.ActionDismissed",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:325",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:368",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
@@ -1300,14 +1304,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:43",
       "dataSource": "NewMessageUiState + enabled AccountOptionUi list + resolved offline warning text",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:230",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:273",
       "enginePaths": {
         "baresip": "Dialog opens regardless of engine; sending is gated later by the SIP MESSAGE capability.",
         "linphone": "Dialog opens regardless of engine; sending uses the Linphone chat room.",
         "parity": "engine-neutral"
       },
       "conditions": "Shown when showNewMessageDialog; account chips list only ENABLED accounts; default selection = first REGISTERED enabled, else first enabled, else none.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:651"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:715"
     },
     {
       "id": "messages_new_dialog_title",
@@ -1415,7 +1419,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:75",
       "dataSource": "AccountOptionUi list (enabled accounts only, input order)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:141",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:184",
       "enginePaths": {
         "baresip": "No engine call; only reads account labels and registration kinds.",
         "linphone": "No engine call; only reads account labels and registration kinds.",
@@ -1476,7 +1480,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:96",
       "dataSource": "NewMessageUiState.target (optionally pre-filled with initialTarget)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:232",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:275",
       "enginePaths": {
         "baresip": "Target is validated by VoipMessageRepository.isValidSipMessageTarget before any engine call.",
         "linphone": "Target is validated by VoipMessageRepository.isValidSipMessageTarget before any engine call.",
@@ -1506,7 +1510,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:105",
       "dataSource": "NewMessageUiState.body",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:233",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:276",
       "enginePaths": {
         "baresip": "No engine call while typing.",
         "linphone": "No engine call while typing.",
@@ -1534,14 +1538,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:116",
       "dataSource": "NewMessageUiState.showOfflineWarning (selectedRegistration != REGISTERED)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:258",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:301",
       "enginePaths": {
         "baresip": "No engine call; reflects registration state.",
         "linphone": "No engine call; reflects registration state.",
         "parity": "engine-neutral"
       },
       "conditions": "Text pre-resolved in MessagesTab with the selected chip label and the raw registration state and detail; error color.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:686"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:750"
     },
     {
       "id": "messages_new_error_text",
@@ -1572,7 +1576,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:125",
       "dataSource": "NewMessageUiState.visibleErrorText",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:255",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:298",
       "enginePaths": {
         "baresip": "Reason from VoipMessageSendResult.Failed (invalid target, empty body, offline, engine unsupported).",
         "linphone": "Reason from VoipMessageSendResult.Failed (invalid target, empty body, offline).",
@@ -1603,14 +1607,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:135",
       "dataSource": "NewMessageUiState.canSend (account non-blank && REGISTERED && target non-blank && body non-blank)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:241",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:284",
       "enginePaths": {
         "baresip": "UnifiedCallCoordinator.sendSipMessage -> BaresipSipEngine.sendSipMessage; shipped NativeBaresipPort is Unsupported(SIP_MESSAGE) (app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:532), so a Dispatched result is not achievable and the dialog shows the failure.",
         "linphone": "UnifiedCallCoordinator.sendSipMessage -> LinphoneEngine.sendSipMessage (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:336); Dispatched dismisses the dialog and opens the thread.",
         "parity": "linphone-only"
       },
       "conditions": "enabled = canSend; on Dispatched MainActivity opens the resulting thread key.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:699"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:763"
     },
     {
       "id": "messages_new_cancel_button",
@@ -1632,7 +1636,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:140",
       "dataSource": "onDismiss -> showNewMessageDialog = false",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:741",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:805",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
@@ -1978,9 +1982,9 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for carrier SMS conversation; testTag messages_add_picture",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:673",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:737",
       "dataSource": "conversation.transport == CARRIER_SMS && !isBlockedThread",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:658",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:722",
       "enginePaths": {
         "baresip": "Not involved: carrier SMS/MMS attach path.",
         "linphone": "Not involved: carrier SMS/MMS attach path.",
@@ -1988,7 +1992,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Shown only for carrier SMS conversations that are not blocked; the system photo picker only attaches the picture to the composer, it leaves on Send (#974).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:672"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:736"
     },
     {
       "id": "messages_delete_conversation_confirm_dialog",
@@ -2100,7 +2104,7 @@
       "codePath": "Row with a bounded preview Image, or text without one; testTag messages_attached_picture",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:126",
       "dataSource": "ThreadUiState.attachedPicture",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:183",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:226",
       "enginePaths": {
         "baresip": "Not involved: composer state only; the picture leaves through carrier MMS or the provider service.",
         "linphone": "Not involved: composer state only; the picture leaves through carrier MMS or the provider service.",
@@ -2131,7 +2135,7 @@
       "codePath": "TextButton(onClick = onRemove); testTag messages_remove_picture",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:141",
       "dataSource": "ThreadUiState.attachedPicture; enabled = !sendingPicture",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:183",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:226",
       "enginePaths": {
         "baresip": "Not involved: composer state only; the picture leaves through carrier MMS or the provider service.",
         "linphone": "Not involved: composer state only; the picture leaves through carrier MMS or the provider service.",
@@ -2168,7 +2172,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:78",
       "dataSource": "ThreadUiState.composerHint (SmsLength.composerHint)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:202",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:245",
       "enginePaths": {
         "baresip": "No engine call while typing.",
         "linphone": "No engine call while typing.",
@@ -2197,9 +2201,9 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for SIP line conversation; testTag line_messages_add_picture",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:743",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:807",
       "dataSource": "conversation.transport != CARRIER_SMS && app.providerMessages.isReady(accountId)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:689",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:753",
       "enginePaths": {
         "baresip": "Not involved: provider picture send path (callCoordinator.sendPictures).",
         "linphone": "Not involved: provider picture send path (callCoordinator.sendPictures).",
@@ -2207,7 +2211,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Shown only for SIP line conversations whose message provider is ready; the system photo picker only attaches the picture to the composer, it leaves on Send (#974).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:743"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:807"
     },
     {
       "id": "messages_choose_line",
@@ -2227,7 +2231,7 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { showLinePicker = true }) for sim-loss blocked carrier thread; testTag messages_choose_line",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:814",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:878",
       "dataSource": "isSimLossBlocked == true",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesSimLoss.kt:1",
       "enginePaths": {
@@ -2236,7 +2240,7 @@
         "parity": "cellular-only"
       },
       "conditions": "Shown only when a carrier SMS thread's chosen SIM is gone; opens LinePickerDialog to re-choose line.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:814"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:878"
     },
     {
       "id": "messages_choose_line_new_message",
@@ -2256,7 +2260,7 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { showLinePicker = true }) for sim-loss blocked new message dialog; testTag messages_choose_line_new_message",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1074",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1138",
       "dataSource": "isSimLossBlocked == true && selectedAccountId.startsWith('carrier:')",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesSimLoss.kt:1",
       "enginePaths": {
@@ -2265,7 +2269,7 @@
         "parity": "cellular-only"
       },
       "conditions": "Shown only when new message dialog has a carrier chip selected but that SIM is gone; opens LinePickerDialog to re-choose line.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1074"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:1138"
     },
     {
       "id": "messages_unreadable_notice",
@@ -2296,6 +2300,34 @@
       },
       "conditions": "A mailbox entry whose content is gone, too large or not on the mailbox server (#925).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:545"
+    },
+    {
+      "id": "messages_all_caught_up_banner",
+      "parent": "messages_thread_list",
+      "kind": "banner",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_all_caught_up",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "hidden_has_unread",
+        "visible_all_caught_up"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:123",
+      "dataSource": "List<ThreadListItemUi>.allCaughtUp() (no thread has unreadCount > 0) and the list is non-empty",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:137",
+      "enginePaths": {
+        "baresip": "No engine call; renders persisted conversation unread counts.",
+        "linphone": "No engine call; renders persisted conversation unread counts.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "First LazyColumn item, shown only when items is non-empty and every thread is read. tertiaryContainer/onTertiaryContainer theme pair.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:126"
     }
   ]
 }

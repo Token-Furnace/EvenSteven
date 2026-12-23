@@ -307,6 +307,9 @@
     <string name="messages_empty_subtitle">Send a SIP MESSAGE to any SIP URI or extension on your PBX</string>
     <string name="messages_no_sip_hint">Enable and register a SIP account in Settings to send or receive SIP messages</string>
     <string name="messages_new">New SIP Message</string>
+    <string name="messages_all_caught_up">All caught up</string>
+    <string name="messages_state_new">New</string>
+    <string name="messages_state_unread">Unread</string>
     <string name="messages_from_account">Send via SIP account</string>
     <string name="messages_to_hint">SIP URI or number (e.g. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Message</string>
