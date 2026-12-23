@@ -334,6 +334,14 @@ interface SipEngine {
      */
     fun sendDtmf(key: String, digit: Char): Boolean
     fun setAudioRoute(key: String?, route: AudioRoute)
+
+    /**
+     * #831: first half of leaving Bluetooth. Moves only the call's player to
+     * [route] while the headset link is still up. Returns true when it did;
+     * the caller then waits [BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS]
+     * before it releases the headset and calls [setAudioRoute].
+     */
+    fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean = false
     fun availableRoutes(): Set<AudioRoute>
 
     /**

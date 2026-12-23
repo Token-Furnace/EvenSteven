@@ -103,6 +103,7 @@ class RecordingCaptionSink : CaptionSink {
     val partials = mutableListOf<Partial>()
     val finals = mutableListOf<Final>()
     val gaps = mutableListOf<Gap>()
+    val pauses = mutableListOf<Pair<PcmTapDirection, Boolean>>()
 
     override fun onPartial(key: CaptionKey, text: String) {
         partials += Partial(key, text)
@@ -116,10 +117,15 @@ class RecordingCaptionSink : CaptionSink {
         gaps += Gap(key, category)
     }
 
+    override fun onKeepUpPause(direction: PcmTapDirection, paused: Boolean) {
+        pauses += direction to paused
+    }
+
     fun clear() {
         partials.clear()
         finals.clear()
         gaps.clear()
+        pauses.clear()
     }
 }
 
