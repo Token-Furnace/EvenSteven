@@ -29,9 +29,9 @@
         "tap or full-screen intent -> PendingIntent.getActivity InCallActivity (requestCode 0)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:377",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:378",
       "dataSource": "UnifiedCallInfo from CallCoordinator.callState/_sipActiveCall",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:377",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:378",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -39,8 +39,8 @@
         "parityNote": "same"
       },
       "conditions": "Posted by UnifiedCallCoordinator.showSipIncomingCallUi when SipCallTransitions.shouldShowIncomingUi is true and the call is not in endedSipCallKeys; FSI availability comes from FullScreenIntentCompat.canUseFullScreenIntentCompat.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:377",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:377-471; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1681-1698; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29,59-66; app/src/main/java/org/evensteven/phone/service/CallActionReceiver.kt:37-54; app/src/main/res/values/strings.xml:191-192,363",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:378",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:378-472; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1681-1698; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29,59-66; app/src/main/java/org/evensteven/phone/service/CallActionReceiver.kt:37-54; app/src/main/res/values/strings.xml:191-192,363",
       "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel"
     },
     {
@@ -69,18 +69,18 @@
         "tap -> PendingIntent.getActivity InCallActivity (requestCode 0)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:561",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:564",
       "dataSource": "UnifiedCallInfo from CallCoordinator",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:554",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:557",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Posted on SIP call connect/state updates (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1728,1593,1606,2085,2250,2400). CallStyle path requires API 31+ and a live SipForegroundService instance; otherwise the compat builder posts id 1002.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:554",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:473-557; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:59-66; app/src/main/res/values/strings.xml:110,193",
+      "conditions": "Posted on SIP call connect/state updates (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1737,1601,1614,2094,2261,2411). CallStyle path requires API 31+ and a live SipForegroundService instance; otherwise the compat builder posts id 1002.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:557",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:474-560; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:59-66; app/src/main/res/values/strings.xml:110,193",
       "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel, isVideoCall, connectedAtMs"
     },
     {
@@ -105,18 +105,18 @@
         "tap -> PendingIntent.getActivity MainActivity (requestCode 11)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:559",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:562",
       "dataSource": "UnifiedCallInfo + SipCallTransitions.classifyEnded",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:559",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:562",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Posted only when ended.isMissed is true (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2458-2464). Title is R.string.app_name and text is R.string.notif_missed_call(lineLabel, remoteName.ifBlank { remoteNumber }).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:559",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:559-579; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2455-2464; app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt:28-36; app/src/main/res/values/strings.xml:3,190",
+      "conditions": "Posted only when ended.isMissed is true (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2470-2479). Title is R.string.app_name and text is R.string.notif_missed_call(lineLabel, remoteName.ifBlank { remoteNumber }).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:562",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:562-582; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2467-2479; app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt:28-36; app/src/main/res/values/strings.xml:3,190",
       "dataRefAlso": "lineLabel, remoteName, remoteNumber, ended cause/duration app/src/main/java/org/evensteven/phone/sip/SipCallTransitions.kt:40 classifyEnded"
     },
     {
@@ -140,18 +140,18 @@
         "tap -> PendingIntent.getActivity MainActivity with EXTRA_OPEN_MESSAGE_THREAD (requestCode = notification id); opening the thread marks it read in MainActivity"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:692",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:698",
       "dataSource": "SavedVoipMessage from voipMessageRepository.saveIncoming",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:678",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:684",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Posted only when activeMessageThreadKey != saved.threadKey (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2599-2609); when the thread is already open it is marked read instead. Mark-read happens on thread open (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:450-457), not from a notification action.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:674",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:674-703; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2591-2610; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:205-232,442-450",
+      "conditions": "Posted only when activeMessageThreadKey != saved.threadKey (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2602-2612); when the thread is already open it is marked read instead. Mark-read happens on thread open (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:450-457), not from a notification action.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:680",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:680-709; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2594-2613; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:205-232,444-452",
       "dataRefAlso": "remoteDisplayName, body, threadKey; account.effectiveLabel"
     },
     {
@@ -178,18 +178,18 @@
         "tap -> PendingIntent.getActivity MainActivity (requestCode 10)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:646",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:652",
       "dataSource": "SipAccountRepository.accounts + CallCoordinator.accountStatuses",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:646",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:652",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "The foreground service starts it in onCreate (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:78-110) and restores it after a call ends (clearCallNotification, :551-579); updateStatusNotification skips while a SIP call is primary.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:646",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:74-158,369-375,616-644; app/src/main/res/values/strings.xml:6,181-194",
+      "conditions": "The foreground service starts it in onCreate (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:79-111) and restores it after a call ends (clearCallNotification, :551-579); updateStatusNotification skips while a SIP call is primary.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:652",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:75-159,370-376,619-650; app/src/main/res/values/strings.xml:6,181-194",
       "dataRefAlso": "enabled accounts, RegistrationState (REGISTERED/REGISTERING/...), SipStatus"
     },
     {
@@ -216,19 +216,19 @@
         "tap -> PendingIntent.getActivity InCallActivity (requestCode 20)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1033",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1063",
       "dataSource": "UnifiedCallInfo from Telecom Call.Details",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1033",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1063",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
         "parity": "engine-neutral",
         "parityNote": "not_applicable"
       },
-      "conditions": "Posted by postCellularNotification when a SIM call is primary (app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:587). Title/body come from cellularNotificationIdentity: name, else number, else Unknown; body omits the number when it is not shown.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1033",
-      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:964-1083,583-585,1199-1201; app/src/main/java/org/evensteven/phone/telecom/CellularNotificationIdentity.kt:17-30; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29; app/src/main/res/values/strings.xml:191-192,363",
-      "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel (falls back to R.string.sim_badge at app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:664,754), phase"
+      "conditions": "Posted by postCellularNotification when a SIM call is primary (app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:596). Title/body come from cellularNotificationIdentity: name, else number, else Unknown; body omits the number when it is not shown.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1063",
+      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:987-1113,592-594,1229-1231; app/src/main/java/org/evensteven/phone/telecom/CellularNotificationIdentity.kt:17-30; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29; app/src/main/res/values/strings.xml:191-192,363",
+      "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel (falls back to R.string.sim_badge at app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:673,764), phase"
     },
     {
       "id": "notif_cellular_ongoing_call",
@@ -253,19 +253,19 @@
         "tap -> PendingIntent.getActivity InCallActivity (requestCode 20)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1037",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1067",
       "dataSource": "UnifiedCallInfo from Telecom Call.Details",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1037",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1067",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
         "parity": "engine-neutral",
         "parityNote": "not_applicable"
       },
-      "conditions": "Posted by postCellularNotification for a non-INCOMING phase; cancelled by cancelCellularNotification when the call ends (app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:354,426,585,1081-1084).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1037",
-      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:964-1088; app/src/main/java/org/evensteven/phone/telecom/CellularNotificationIdentity.kt:17-30; app/src/main/res/values/strings.xml:193,363",
-      "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel (falls back to R.string.sim_badge at app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:664,754), phase, connectedAtMs"
+      "conditions": "Posted by postCellularNotification for a non-INCOMING phase; cancelled by cancelCellularNotification when the call ends (app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:363,435,594,1111-1114).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1067",
+      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:987-1118; app/src/main/java/org/evensteven/phone/telecom/CellularNotificationIdentity.kt:17-30; app/src/main/res/values/strings.xml:193,363",
+      "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel (falls back to R.string.sim_badge at app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:673,764), phase, connectedAtMs"
     },
     {
       "id": "channel_sip_status",
@@ -285,9 +285,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:261",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:262",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:261",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:262",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -295,8 +295,8 @@
         "parityNote": "same"
       },
       "conditions": "Created in onCreate before the first startForeground.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:261",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:258-268; app/src/main/res/values/strings.xml:6"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:262",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:259-269; app/src/main/res/values/strings.xml:6"
     },
     {
       "id": "channel_sip_incoming",
@@ -318,9 +318,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:275",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:276",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:275",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:276",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -328,8 +328,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP incoming-call notification.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:275",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:269-284,322; app/src/main/res/values/strings.xml:7"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:276",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:270-285,323; app/src/main/res/values/strings.xml:7"
     },
     {
       "id": "channel_sip_ongoing",
@@ -350,9 +350,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:286",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:287",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:286",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:287",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -360,8 +360,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP ongoing-call notification.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:286",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:285-294,323; app/src/main/res/values/strings.xml:8"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:287",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:286-295,324; app/src/main/res/values/strings.xml:8"
     },
     {
       "id": "channel_essential_missed",
@@ -381,9 +381,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:296",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:297",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:296",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:297",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -391,8 +391,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP missed-call notification.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:296",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:295-303,324; app/src/main/res/values/strings.xml:9"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:297",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:296-304,325; app/src/main/res/values/strings.xml:9"
     },
     {
       "id": "channel_sip_messages",
@@ -413,9 +413,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:305",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:306",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:305",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:306",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -423,8 +423,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the incoming SIP message notification.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:305",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:304-313,325; app/src/main/res/values/strings.xml:261"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:306",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:305-314,326; app/src/main/res/values/strings.xml:261"
     },
     {
       "id": "channel_essential_missed_silent",
@@ -446,9 +446,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:348",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:349",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:348",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:349",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -456,8 +456,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP missed-call notification when the line ring setting is Silent (#878).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:348",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:346-356; app/src/main/res/values/strings.xml:10"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:349",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:347-357; app/src/main/res/values/strings.xml:10"
     },
     {
       "id": "channel_essential_missed_vibrate",
@@ -479,9 +479,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:359",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:360",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:359",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:360",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -489,8 +489,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP missed-call notification when the line ring setting is Vibrate only (#878).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:359",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:357-368; app/src/main/res/values/strings.xml:11"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:360",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:358-369; app/src/main/res/values/strings.xml:11"
     },
     {
       "id": "channel_sip_messages_silent",
@@ -512,9 +512,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:382",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:383",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:382",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:383",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -522,8 +522,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the incoming SIP message notification when the line ring setting is Silent (#878).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:382",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:380-390; app/src/main/res/values/strings.xml:296"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:383",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:381-391; app/src/main/res/values/strings.xml:296"
     },
     {
       "id": "channel_sip_messages_vibrate",
@@ -545,9 +545,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:393",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:394",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:393",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:394",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -555,8 +555,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the incoming SIP message notification when the line ring setting is Vibrate only (#878).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:393",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:391-402; app/src/main/res/values/strings.xml:297"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:394",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:392-403; app/src/main/res/values/strings.xml:297"
     },
     {
       "id": "channel_cellular_incoming",
@@ -578,9 +578,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:938",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:953",
       "dataSource": "CellularCallManager.ensureNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:938",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:953",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
@@ -588,8 +588,8 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Created when CellularCallManager is constructed/initialized.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:938",
-      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:935-951,1199; app/src/main/res/values/strings.xml:7"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:953",
+      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:950-967,1229; app/src/main/res/values/strings.xml:7"
     },
     {
       "id": "channel_cellular_ongoing",
@@ -610,9 +610,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:953",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:969",
       "dataSource": "CellularCallManager.ensureNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:953",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:969",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
@@ -620,8 +620,8 @@
         "parityNote": "not_applicable"
       },
       "conditions": "visible when parent (CellularCallManager) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:953",
-      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:952-961,1200; app/src/main/res/values/strings.xml:8"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:969",
+      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:968-979,1230; app/src/main/res/values/strings.xml:8"
     },
     {
       "id": "push_wake_coordinator",
@@ -658,7 +658,7 @@
       },
       "conditions": "Posts no user notification itself; it only raises the SIP foreground service and wakes SIP. Started/updated from SipForegroundService.onCreate and settings changes.",
       "sourceRef": "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:48",
-      "sourceRefAlso": "feature-push/src/main/kotlin/org/evensteven/phone/push/PushSession.kt:56-168,221-382; app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:133; feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushReceiver.kt",
+      "sourceRefAlso": "feature-push/src/main/kotlin/org/evensteven/phone/push/PushSession.kt:56-168,221-382; app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:134; feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushReceiver.kt",
       "dataRefAlso": "pushEnabled, pushMode, pushDistributorPackage, pushUnifiedEndpoint, pushNtfyServerUrl, pushNtfyTopic, pushWebPushEncrypted, ntfy auth token, web push keys"
     },
     {
@@ -690,9 +690,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Shared by SIP and cellular incoming notifications (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:379-383; app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:966-969) and by UnifiedCallCoordinator's direct-launch decision (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1687-1698).",
+      "conditions": "Shared by SIP and cellular incoming notifications (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:380-384; app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:989-992) and by UnifiedCallCoordinator's direct-launch decision (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1696-1710).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-66; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1681-1698",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-66; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1690-1710",
       "dataRefAlso": "sdkInt, canUseFullScreenIntent, isKeyguardLocked, isDeviceLocked, isInteractive"
     },
     {
@@ -724,10 +724,10 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Visibility is shouldShowFsiExplainer(sdkInt, canUseFsi, dismissed) (app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:56-57), evaluated in app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:306-318.",
+      "conditions": "Visibility is shouldShowFsiExplainer(sdkInt, canUseFsi, dismissed) (app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:56-57), evaluated in app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:306-314.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:430",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:436",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:398-446,417,423,430,434,436; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:306-318,597-622; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:55-57; app/src/main/res/values/strings.xml:333-334",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:398-446,417,423,430,434,436; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:306-314,598-623; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:55-57; app/src/main/res/values/strings.xml:333-334",
       "dataRefAlso": "fsiExplainerDismissed, canUseFsi, sdkInt"
     },
     {
@@ -759,9 +759,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Rendered as settings item key 'battery_opt_banner' only when sipAccounts.any { it.enabled } && !isIgnoringBatteryOpt (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:282-303).",
+      "conditions": "Rendered as settings item key 'battery_opt_banner' only when sipAccounts.any { it.enabled } && !isIgnoringBatteryOpt (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:282-299).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:388",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:356-396,375,381,388,391; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:172-178,275-297; app/src/main/res/values/strings.xml:330-332",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:356-396,375,381,388,391; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:172-176,276-298; app/src/main/res/values/strings.xml:330-332",
       "dataRefAlso": "packageName, enabled SIP accounts, isIgnoringBatteryOpt"
     },
     {
@@ -798,7 +798,7 @@
       },
       "conditions": "Requested from LaunchedEffect(Unit) in MainActivity (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:461-465) through ActivityResultContracts.RequestMultiplePermissions (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:366-373).",
       "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6",
-      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6-21; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:366-373,452-458; app/src/main/AndroidManifest.xml:7-25",
+      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6-21; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:366-373,454-460; app/src/main/AndroidManifest.xml:7-25",
       "dataRefAlso": "startupPermissions(sdkInt), missingPermissions"
     },
     {
@@ -897,9 +897,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "ContactsTab is composed with hasPermission = canShowContactsContent(hasContacts, hasPhone) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1285-1299).",
+      "conditions": "ContactsTab is composed with hasPermission = canShowContactsContent(hasContacts, hasPhone) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1281-1295).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1285-1299; app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49-67; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:37-44; app/src/main/res/values/strings.xml:42-43",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1281-1295; app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49-67; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:37-44; app/src/main/res/values/strings.xml:42-43",
       "dataRefAlso": "READ_CONTACTS, READ_PHONE_STATE"
     },
     {
@@ -931,7 +931,7 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Requested from placeCallAndCloseDialpad before the call is placed (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:425-447,407-415).",
+      "conditions": "Requested from placeCallAndCloseDialpad before the call is placed (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:425-447,409-417).",
       "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:48",
       "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:48-49; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:415-447; app/src/main/AndroidManifest.xml:10",
       "dataRefAlso": "withVideo, hasCamera (Manifest.permission.CAMERA)"
@@ -957,9 +957,9 @@
         "Close -> dismiss banner"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1032",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1028",
       "dataSource": "RoleManager/TelecomManager via DefaultDialerHelper",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1032",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1028",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -967,8 +967,8 @@
         "parityNote": "same"
       },
       "conditions": "Role state re-read on resume and on ACTION_DEFAULT_DIALER_CHANGED (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:477-507).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1032",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:302-312,368-387,468-531,849-965; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:16-52; app/src/main/res/values/strings.xml:25-27,51",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1028",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:302-312,370-389,470-533,851-967; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:16-52; app/src/main/res/values/strings.xml:25-27,51",
       "dataRefAlso": "isRoleHeld(ROLE_DIALER), defaultDialerPackage"
     },
     {
@@ -1000,10 +1000,10 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Settings sheet item key 'default_dialer' (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:261-265).",
+      "conditions": "Settings sheet item key 'default_dialer' (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:261-261).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:122",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:162",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:63-171,102,122,146,162; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:261-265; app/src/main/res/values/strings.xml:25-28",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:63-171,102,122,146,162; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:261-261; app/src/main/res/values/strings.xml:25-28",
       "dataRefAlso": "isDefaultDialer"
     },
     {
@@ -1040,7 +1040,7 @@
       "conditions": "Action is decided by decideScreeningRoleAction (unsupported first, held before availability). Request re-reads the role at tap time and the launcher callback only re-reads role state; it never requests call-log permissions or changes dialer defaults.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:242",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:281",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:173-290,223,242,243,266,281,282; app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt:12-66; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-105; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:397-404,533-549; app/src/main/res/values/strings.xml:396-399",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:173-290,223,242,243,266,281,282; app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt:12-66; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-105; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:397-404,535-551; app/src/main/res/values/strings.xml:396-399",
       "dataRefAlso": "supported (SDK >= 29), roleAvailable, roleHeld"
     },
     {
@@ -1073,9 +1073,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Proof flavor only; release action is UNAVAILABLE (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:569-581).",
+      "conditions": "Proof flavor only; release action is UNAVAILABLE (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:566-578).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:347",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:292-354,347; app/src/main/java/org/evensteven/phone/sms/SmsRoleSupport.kt:10-31; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:407-412,551-565; app/src/main/res/values/strings.xml:400-403",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:292-354,347; app/src/main/java/org/evensteven/phone/sms/SmsRoleSupport.kt:10-31; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:407-412,553-567; app/src/main/res/values/strings.xml:400-403",
       "dataRefAlso": "SmsRoleAction (UNAVAILABLE/REQUEST_SMS/OPEN_DEFAULT_APPS_SETTINGS/ALREADY_HELD)"
     },
     {
@@ -1092,9 +1092,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:161",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:153",
       "dataSource": "static text (no state field); see dataRefAlso/dataRef",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:161",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:153",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1134,7 +1134,7 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Writes go through LinesAndSettingsSheet.onSetScreeningEnabled which copies onto the persisted config (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:126-128).",
+      "conditions": "Writes go through LinesAndSettingsSheet.onSetScreeningEnabled which copies onto the persisted config (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:126-126).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:165",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:165-170; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:424-437,1226-1230; app/src/main/res/values/strings.xml:405-406",
       "dataRefAlso": "screeningEnabled"
@@ -1155,9 +1155,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:172",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:164",
       "dataSource": "static text (no state field); see dataRefAlso/dataRef",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:172",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:164",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1187,9 +1187,9 @@
         "toggle -> persist screeningConfig.rejectUnknown"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:192",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:172",
       "dataSource": "SettingsSnapshot.screeningRejectUnknown",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:192",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:172",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1254,9 +1254,9 @@
         "type number -> local state only; Block/Allow submits"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:206",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:186",
       "dataSource": "Local composable state numberText",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:206",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:186",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1265,7 +1265,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:206",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:136-147,156-163; app/src/main/res/values/strings.xml:411",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:136-147,172-179; app/src/main/res/values/strings.xml:411",
       "dataRefAlso": "numberText"
     },
     {
@@ -1288,9 +1288,9 @@
         "click -> onSetScreeningRules(deny + entry, allow - equal-key)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:245",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:198",
       "dataSource": "numberText + SettingsSnapshot.explicitDeny/explicitAllow",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:245",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:198",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1299,7 +1299,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:245",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:142-147,165-174; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:126-128; app/src/main/res/values/strings.xml:412",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:142-147,181-190; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:126-128; app/src/main/res/values/strings.xml:412",
       "dataRefAlso": "explicitDeny, explicitAllow"
     },
     {
@@ -1322,9 +1322,9 @@
         "click -> onSetScreeningRules(deny - equal-key, allow + entry)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:252",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:205",
       "dataSource": "numberText + SettingsSnapshot.explicitDeny/explicitAllow",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:252",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:205",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1333,7 +1333,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:252",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:142-147,175-182; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:126-128; app/src/main/res/values/strings.xml:413",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:142-147,191-198; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:126-128; app/src/main/res/values/strings.xml:413",
       "dataRefAlso": "explicitDeny, explicitAllow"
     },
     {
@@ -1368,7 +1368,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:253",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:253-267,201-246; app/src/main/res/values/strings.xml:36,412",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:253-271,231-262; app/src/main/res/values/strings.xml:36,412",
       "dataRefAlso": "explicitDeny",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:394"
     },
@@ -1404,7 +1404,7 @@
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:268",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:268-274,201-246; app/src/main/res/values/strings.xml:36,413",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:268-277,231-262; app/src/main/res/values/strings.xml:36,413",
       "dataRefAlso": "explicitAllow",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:394"
     },
@@ -1430,9 +1430,9 @@
         "respondToCall once per call key (duplicate guard)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:33",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:31",
       "dataSource": "Telecom Call.Details + ScreeningCoordinator + SettingsSnapshot.screening*",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:33",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:31",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
@@ -1440,8 +1440,8 @@
         "parityNote": "not_applicable"
       },
       "conditions": "User-visible effect is only the OS call behavior (ring/silence/no notification); the service itself shows no UI.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:33",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:33-226; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCallResponse.kt:1-103; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCoordinator.kt:56-104; app/src/main/AndroidManifest.xml:168-179",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:31",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:30-203; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCallResponse.kt:1-121; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCoordinator.kt:52-111; app/src/main/AndroidManifest.xml:168-179",
       "dataRefAlso": "callDirection, handlePresentation, contactDisplayName, READ_CONTACTS grant, role snapshot, screening rules"
     },
     {
@@ -1541,7 +1541,7 @@
       },
       "conditions": "This is the only guide-style dialog in the app; there is no first-run onboarding dialog.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:464",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:461-485; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:251-256,589; app/src/main/res/values/strings.xml:196",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:461-485; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:246-251,590; app/src/main/res/values/strings.xml:196",
       "dataRefAlso": "R.string.faq_q1..q6, R.string.faq_a1..a6"
     },
     {
@@ -1653,9 +1653,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:207",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:202",
       "dataSource": "CustomRingbackManager.saveRingback result",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:207",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:202",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1663,8 +1663,8 @@
         "parityNote": "same"
       },
       "conditions": "Triggered from the audioPickerLauncher callback (OpenDocument audio/*).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:207",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:201-220,450-458; app/src/main/res/values/strings.xml:154",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:202",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:196-215,451-459; app/src/main/res/values/strings.xml:154",
       "dataRefAlso": "ringback file display name"
     },
     {
@@ -1684,9 +1684,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:214",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:209",
       "dataSource": "CustomRingbackManager.saveRingback failure",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:214",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:209",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1694,8 +1694,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (LinesAndSettingsSheet) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:214",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:201-220; app/src/main/res/values/strings.xml:155"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:209",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:196-215; app/src/main/res/values/strings.xml:155"
     },
     {
       "id": "toast_push_endpoint_copied_sheet",
@@ -1713,9 +1713,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:366",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:361",
       "dataSource": "PushNotificationManager.currentShareableEndpoint()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:366",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:361",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1723,8 +1723,8 @@
         "parityNote": "same"
       },
       "conditions": "Triggered by Copy URL in the push settings card.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:366",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:363-366; app/src/main/res/values/strings.xml:307",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:361",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:358-361; app/src/main/res/values/strings.xml:307",
       "dataRefAlso": "push endpoint / Web Push subscription JSON"
     },
     {
@@ -1744,9 +1744,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:370",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:365",
       "dataSource": "PushNotificationManager.handleIncomingPushWake",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:370",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:365",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1754,8 +1754,8 @@
         "parityNote": "same"
       },
       "conditions": "Triggered by Test in the push settings card when push is active.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:370",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:368-370; app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:234-243; app/src/main/res/values/strings.xml:309",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:365",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:363-365; app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:234-243; app/src/main/res/values/strings.xml:309",
       "dataRefAlso": "local synthetic wake"
     },
     {
@@ -1776,7 +1776,7 @@
       "codePath": "No UI call site at this base; mapping defined by the app resolver screeningCallerPresentationLabelRes (app/src/main/java/org/evensteven/phone/model/LabelRes.kt:99)",
       "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:99",
       "dataSource": "screening-core CallerPresentation.WITHHELD enum",
-      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:47",
+      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:44",
       "enginePaths": {
         "baresip": "none (no rendering site)",
         "linphone": "none (no rendering site)",
@@ -1802,9 +1802,9 @@
       ],
       "actions": [],
       "codePath": "SettingsSectionHeader(title = stringResource(R.string.sms_screening_section_title))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:322",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:289",
       "dataSource": "static section title",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:322",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:289",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1812,7 +1812,7 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (SmsScreeningSettingsSection) is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:321"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:288"
     },
     {
       "id": "sms_screening_disclaimer_text",
@@ -1830,9 +1830,9 @@
       ],
       "actions": [],
       "codePath": "Text(text = stringResource(R.string.sms_screening_disclaimer)) under the enable switch",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:334",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:301",
       "dataSource": "static text",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:334",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:301",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1840,7 +1840,7 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (SmsScreeningSettingsSection) is shown; shown even when SMS screening is disabled",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:333"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:300"
     },
     {
       "id": "sms_screening_enable_switch",
@@ -1862,9 +1862,9 @@
         "toggle -> onSetSmsScreeningEnabled"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:326",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:293",
       "dataSource": "SmsScreeningSectionState.enabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:286",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:252",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1872,7 +1872,7 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (SmsScreeningSettingsSection) is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:327"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:294"
     },
     {
       "id": "sms_screening_saved_senders_only_switch",
@@ -1894,9 +1894,9 @@
         "toggle -> onSetSmsSavedSendersOnly"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:339",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:306",
       "dataSource": "SmsScreeningSectionState.savedSendersOnly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:289",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:252",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1904,7 +1904,7 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (SmsScreeningSettingsSection) is shown; independent of screening enabled",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:340"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:307"
     },
     {
       "id": "sms_screening_reject_unknown_switch",
@@ -1926,9 +1926,9 @@
         "toggle -> onSetSmsScreeningRejectUnknown"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:348",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:315",
       "dataSource": "SmsScreeningSectionState.rejectUnknown",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:287",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:252",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1936,7 +1936,7 @@
         "parityNote": "same"
       },
       "conditions": "visible only when state.enabled is true",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:349"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:316"
     },
     {
       "id": "sms_screening_reject_withheld_switch",
@@ -1958,9 +1958,9 @@
         "toggle -> onSetSmsScreeningRejectWithheld"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:354",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:321",
       "dataSource": "SmsScreeningSectionState.rejectWithheld",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:288",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:252",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1968,7 +1968,7 @@
         "parityNote": "same"
       },
       "conditions": "visible only when state.enabled is true",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:355"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:322"
     },
     {
       "id": "sms_screening_shared_lists_hint",
@@ -1986,9 +1986,9 @@
       ],
       "actions": [],
       "codePath": "Text(text = stringResource(R.string.sms_screening_shared_lists_hint)) under the policy toggles",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:362",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:329",
       "dataSource": "static text",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:362",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:329",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1996,7 +1996,7 @@
         "parityNote": "same"
       },
       "conditions": "visible only when state.enabled is true; no SMS number editor (shared lists edited in Call screening section)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:361"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:328"
     },
     {
       "id": "screening_countries_row",
@@ -3108,6 +3108,1184 @@
       },
       "conditions": "ScreeningPerLineDialog is open",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt:167"
+    },
+    {
+      "id": "spam_list_add",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_add; R.string.spam_lists_title; R.string.spam_lists_intro",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening on and list not yet added"
+      ],
+      "actions": [
+        "click -> terms step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:292",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:292",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening on and list not yet added",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:292",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:306"
+    },
+    {
+      "id": "spam_list_address",
+      "parent": "SpamListsSection",
+      "kind": "text_field",
+      "role": "input",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_address",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening on"
+      ],
+      "actions": [
+        "type -> https list address"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:241",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:241",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening on",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:241",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:243"
+    },
+    {
+      "id": "spam_list_add_address",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_add_address",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening on and address readable"
+      ],
+      "actions": [
+        "click -> terms step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:243",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:243",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening on and address readable",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:243",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:245"
+    },
+    {
+      "id": "spam_list_open_terms",
+      "parent": "TermsStep",
+      "kind": "button",
+      "role": "open_link",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_open_terms; R.string.spam_list_terms_explained; R.string.spam_list_license; R.string.spam_list_terms_attest; R.string.spam_list_duplicate; R.string.spam_list_full",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "terms step open"
+      ],
+      "actions": [
+        "click -> publisher terms in browser"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:349",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:349",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "terms step open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:349",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:363"
+    },
+    {
+      "id": "spam_list_accept",
+      "parent": "TermsStep",
+      "kind": "button",
+      "role": "confirm",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_accept",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "terms step open; disabled when refused"
+      ],
+      "actions": [
+        "click -> add and download"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:360",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:360",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "terms step open; disabled when refused",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:360",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:380"
+    },
+    {
+      "id": "spam_list_cancel",
+      "parent": "TermsStep",
+      "kind": "button",
+      "role": "dismiss",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "terms step open"
+      ],
+      "actions": [
+        "click -> close"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:361",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:361",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "terms step open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:361",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:381"
+    },
+    {
+      "id": "spam_list_update",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "refresh",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_update; R.string.spam_list_blocks; R.string.spam_list_warns; R.string.spam_list_accepted; R.string.spam_list_error_download; R.string.spam_list_error_large; R.string.spam_list_error_unreadable; R.string.spam_list_error_shrank",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> download now"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:390",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:390",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:390",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:416"
+    },
+    {
+      "id": "spam_list_remove",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "remove",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_remove",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "click -> delete list"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:391",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:391",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:391",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:417"
+    },
+    {
+      "id": "spam_list_block",
+      "parent": "SpamListsSection",
+      "kind": "switch",
+      "role": "toggle",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "spam list section shown"
+      ],
+      "actions": [
+        "toggle -> block or warn"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:378",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:378",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "spam list section shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:378",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:399"
+    },
+    {
+      "id": "spam_list_publisher",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_covers_callshield; R.string.spam_list_covers_colombia; R.string.spam_list_covers_chile; R.string.spam_list_covers_paraguay",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening on"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening on",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "stringRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29"
+    },
+    {
+      "id": "incoming_spam_warning",
+      "parent": "PixelInCallScreen",
+      "kind": "text",
+      "role": "warning",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_warning",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "incoming call on a list"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:521",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:521",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "incoming call on a list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:521",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:521"
+    },
+    {
+      "id": "notif_spam_warning",
+      "parent": "ScreeningCallScreeningService",
+      "kind": "notification",
+      "role": "warning",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.channel_spam_warnings; R.string.spam_warning",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "screening role without default dialer and caller on a list"
+      ],
+      "actions": [
+        "tap -> open app"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt:39",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt:39",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "screening role without default dialer and caller on a list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt:39",
+      "stringRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamWarningNotification.kt:39"
+    },
+    {
+      "id": "screening_reason_spam_list",
+      "parent": "RecentsTab",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.screening_reason_spam_list",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "call blocked by a list"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:158",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:158",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "call blocked by a list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:158",
+      "stringRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:158"
+    },
+    {
+      "id": "spam_list_continent",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "suggested lists, top level"
+      ],
+      "actions": [
+        "click -> terms step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:203",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:203",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "suggested lists, top level",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:203",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:206"
+    },
+    {
+      "id": "spam_list_country",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "a continent is open"
+      ],
+      "actions": [
+        "click -> terms step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:216",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:216",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "a continent is open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:216",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:219"
+    },
+    {
+      "id": "spam_list_back",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_back",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "a continent or country is open"
+      ],
+      "actions": [
+        "click -> terms step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:277",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:277",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "a continent or country is open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:277",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:291"
+    },
+    {
+      "id": "spam_list_install_valid",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_install_valid",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "some numbers were rejected"
+      ],
+      "actions": [
+        "click -> terms step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:317",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:317",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "some numbers were rejected",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:317",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:331"
+    },
+    {
+      "id": "spam_list_dont_install",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_dont_install",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "some numbers were rejected"
+      ],
+      "actions": [
+        "click -> terms step"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:322",
+      "dataSource": "SpamListStore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:322",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "some numbers were rejected",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:322",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:336"
+    },
+    {
+      "id": "spam_list_license_callshield_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_license_callshield",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "CallShield card"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "CallShield card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353"
+    },
+    {
+      "id": "spam_list_license_opencallshield_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_license_opencallshield",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "OpenCallShield card"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "OpenCallShield card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353"
+    },
+    {
+      "id": "spam_list_license_spamchile_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_license_spamchile",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "SpamChile card"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "SpamChile card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353"
+    },
+    {
+      "id": "spam_list_license_listahu_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_license_listahu",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "Lista Hu card"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Lista Hu card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:353"
+    },
+    {
+      "id": "spam_list_freshness_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_freshness",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "suggested list card"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:347",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "suggested list card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:347",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:361"
+    },
+    {
+      "id": "spam_list_terms_govern_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_terms_govern",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "list card"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:341",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "list card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:341",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:355"
+    },
+    {
+      "id": "spam_list_us_limited_ca_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_us_limited_ca",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "US list shown under Canada"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:289",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "US list shown under Canada",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:289",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:303"
+    },
+    {
+      "id": "spam_list_choice_title_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_choice_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "some numbers were rejected"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:309",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "some numbers were rejected",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:309",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:323"
+    },
+    {
+      "id": "spam_list_choice_counts_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_choice_counts",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "some numbers were rejected"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:313",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "some numbers were rejected",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:313",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:327"
+    },
+    {
+      "id": "spam_list_zero_valid_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_zero_valid",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "no number of a new list is valid"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:404",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "no number of a new list is valid",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:404",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:424"
+    },
+    {
+      "id": "spam_list_skipped_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.plurals.spam_list_skipped",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "the installed copy left out unreadable rows"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:386",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "the installed copy left out unreadable rows",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:386",
+      "stringRef": "app/src/main/res/values/strings.xml:587"
+    },
+    {
+      "id": "spam_list_error_grew_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_error_grew",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "an unattended update was over twice the size"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:413",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "an unattended update was over twice the size",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:413",
+      "stringRef": "app/src/main/res/values/strings.xml:573"
+    },
+    {
+      "id": "spam_list_not_downloaded_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_not_downloaded",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "the phone has no readable copy of the list"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:386",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:386",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "the phone has no readable copy of the list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:386",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:386"
+    },
+    {
+      "id": "spam_list_ranges_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_ranges",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "the list matches more numbers than it has rows"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:397",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:397",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "the list matches more numbers than it has rows",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:397",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:397"
+    },
+    {
+      "id": "spam_list_unsupported_countries_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_unsupported_countries",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "a new list has numbers of unsupported countries only"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:425",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:425",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "a new list has numbers of unsupported countries only",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:425",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:425"
+    },
+    {
+      "id": "spam_list_error_save_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_error_save",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "the saved lists, or a list copy, could not be written"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:224",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:224",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Shown when the last write of the saved lists failed, or an add or refresh could not be saved.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:224",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:224; app/src/main/res/values/strings.xml:583"
+    },
+    {
+      "id": "spam_list_error_unsupported_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_error_unsupported",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "an update has numbers of unsupported countries only"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:436",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:436",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "an update has numbers of unsupported countries only",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:436",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:436"
+    },
+    {
+      "id": "spam_list_needs_contacts_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_needs_contacts",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "the app may not read contacts"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "the app may not read contacts",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387"
+    },
+    {
+      "id": "spam_list_add_failed_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_add_failed",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "a new list could not be downloaded"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:427",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:427",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "a new list could not be downloaded",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:427",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:427"
+    },
+    {
+      "id": "spam_list_add_too_large_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_add_too_large",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "a new list is too large"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:426",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:426",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "a new list is too large",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:426",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:426"
     }
   ]
 }

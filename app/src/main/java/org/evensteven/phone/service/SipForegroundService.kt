@@ -485,7 +485,10 @@ class SipForegroundService : Service() {
             val fullScreen = !call.ringsQuietly &&
                 incomingPresentation(canFsi, isKeyguardLocked) == IncomingPresentation.FULL_SCREEN
             val channelId = if (call.ringsQuietly) CHANNEL_ONGOING_CALL else CHANNEL_INCOMING_CALL
-            val warning = context.screeningNotice(call)
+            val warning = listOfNotNull(
+                context.screeningNotice(call),
+                call.spamListName?.let { context.getString(R.string.spam_warning, it) }
+            ).joinToString(" · ").ifEmpty { null }
 
             val fullScreenIntent = PendingIntent.getActivity(
                 context,

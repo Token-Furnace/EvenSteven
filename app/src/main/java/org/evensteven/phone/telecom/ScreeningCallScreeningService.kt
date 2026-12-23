@@ -12,6 +12,8 @@ import org.evensteven.phone.data.ringAccountKey
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.screening.blockReason
 import org.evensteven.phone.screening.CallMatch
+import org.evensteven.phone.spamlist.notifySpamWarning
+import org.evensteven.phone.spamlist.spamListHit
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.CallerPresentation
@@ -36,6 +38,11 @@ class ScreeningCallScreeningService : CallScreeningService() {
     // invocation; this guard additionally suppresses duplicate onScreenCall
     // deliveries for the same call (see ScreeningDuplicateGuard).
     private val duplicateGuard = ScreeningDuplicateGuard()
+
+    private companion object {
+        /** Well inside the 5 s Telecom allows for an answer. */
+        const val LIST_WAIT_MS = 1_500L
+    }
 
     override fun onScreenCall(callDetails: Call.Details) {
         // Direction guard (API 29+): never respond to an outgoing call.
@@ -70,10 +77,14 @@ class ScreeningCallScreeningService : CallScreeningService() {
         } else {
             CallScreeningDirection.INCOMING
         }
+        // Set only for a screened incoming call; read after the answer is given.
+        var screenedNumber: String? = null
         screenAndRespondOnce(
             direction = direction,
             callerAvailability = { callDetails.callerAvailability() },
             incomingCall = {
+                // A call often starts the app, so give the lists a moment to be read.
+                EvenStevenApp.instance.spamLists.awaitLoaded(LIST_WAIT_MS)
                 val lookups = LookupBudget()
                 callDetails.toIncomingCall(
                     context = this,
@@ -86,6 +97,7 @@ class ScreeningCallScreeningService : CallScreeningService() {
                 )
             },
             coordinator = { call ->
+                screenedNumber = call.number
                 val app = EvenStevenApp.instance
                 var match: CallMatch? = null
                 app.screeningCoordinator.onIncomingCall(
@@ -104,6 +116,9 @@ class ScreeningCallScreeningService : CallScreeningService() {
             respond = { response ->
                 if (duplicateGuard.tryClaim(callDetails.screeningCallKey())) {
                     respondToCall(callDetails, response)
+                    val ringing = screenedNumber?.takeUnless { response.disallowCall }
+                    // A failed warning must not disturb the answer already given.
+                    if (ringing != null) runCatching { notifySpamWarning(this, ringing) }
                 }
             },
         )
@@ -175,6 +190,7 @@ internal fun Call.Details.toIncomingCall(
         },
         homeCountry = homeCountry(context),
         afterEmergencyCall = afterEmergencyCall,
+        onBlockingSpamList = spamListHit(context, number)?.block == true,
         recentlyDialled = !number.isNullOrBlank() && recentlyDialled(number),
     )
 }

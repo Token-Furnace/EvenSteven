@@ -534,6 +534,51 @@
     <string name="screening_reason_scam">بىر قېتىم جىرىڭلاش ئالدامچىلىق كودى</string>
     <string name="screening_reason_number">توسۇش تىزىملىكىڭىزدە</string>
     <string name="screening_reason_contacts">ئالاقىداشلاردا يوق</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc نىڭ CallShield ئامېرىكىنىڭ FTC/FCC شىكايەتلىرىنى جامائەت دوكلاتلىرى بىلەن بىرلەشتۈرىدۇ. ئامېرىكا ۋە كانادا ئورتاق ئىشلىتىدىغان ھەقسىز نومۇرلارنىمۇ ئۆز ئىچىگە ئالىدۇ.</string>
+    <string name="spam_list_covers_colombia">jhonsu01 نىڭ OpenCallShield جامائەت تەمىنلىگەن مەلۇماتلارنى ئىشلىتىدۇ</string>
+    <string name="spam_list_covers_chile">racuna نىڭ SpamChile (2024-يىلدىن باشلاپ) ئاساسلىقى چىلى سپام تېلېفونلىرىغا دىققەت قىلىدۇ</string>
+    <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó نىڭ Lista Hũ پاراگۋايدىكى جامائەت دوكلاتلىرىنى توپلايدۇ</string>
+    <string name="spam_lists_title">ئەخلەت تېلېفون نومۇر تىزىملىكلىرى</string>
+    <string name="spam_lists_intro">تېلېفونىڭىز سىز تاللىغان تىزىملىكلەرنى تارقاتقۇچىلىرىدىن چۈشۈرۈپ، چاقىرغۇچىلارنى تېلېفوننىڭ ئۆزىدە تەكشۈرىدۇ. ئالاقىداشلار ۋە يول قويۇلغان نومۇرلار ھەمىشە جىرىڭلايدۇ.</string>
+    <string name="spam_list_add">قوشۇش</string>
+    <string name="spam_list_address">تىزىملىك ئادرېسى (https)</string>
+    <string name="spam_list_add_address">بۇ ئادرېسنى قوشۇش</string>
+    <string name="spam_list_terms_explained">بۇ تىزىملىك EvenSteven غا ئەمەس، بەلكى ئۇنى تارقاتقۇچىغا تەۋە. تارقاتقۇچىنىڭ تور بېكىتىدىن ئۇنىڭ شەرتلىرىنى ئوقۇڭ؛ قوشۇلسىڭىز تىزىملىك ئورنىتىلىپ چۈشۈرۈلىدۇ.</string>
+    <string name="spam_list_license">ئىجازەتنامە: %1$s</string>
+    <string name="spam_list_open_terms">تارقاتقۇچىنىڭ شەرتلىرىنى ئېچىش</string>
+    <string name="spam_list_terms_attest">«قوشۇلۇپ ئورنىتىش» نى چېكىش ئارقىلىق تارقاتقۇچىنىڭ شەرتلىرىنى قوبۇل قىلىسىز. EvenSteven تىزىملىكنى بۇ تېلېفونغا چۈشۈرىدۇ.</string>
+    <string name="spam_list_accept">قوشۇلۇپ ئورنىتىش</string>
+    <string name="spam_list_blocks">تىزىملىكتىكى چاقىرغۇچىلار توسۇلىدۇ</string>
+    <string name="spam_list_warns">تىزىملىكتىكى چاقىرغۇچىلار ئاگاھلاندۇرۇش بىلەن جىرىڭلايدۇ. ئۇلارنى توسۇش ئۈچۈن ئېچىڭ</string>
+    <string name="spam_list_needs_contacts">EvenSteven ئالاقەداشلىرىڭىزنى ئوقۇيالمىغۇچە تىزىملىكتىكى تېلېفونلار تەكشۈرۈلمەيدۇ</string>
+    <string name="spam_list_accepted">شەرتلەر قوبۇل قىلىنغان: %1$s</string>
+    <string name="spam_list_ranges">نومۇر دائىرىلىرىنى ئۆز ئىچىگە ئالىدۇ: ئەڭ كۆپ %1$s تېلېفون نومۇرىغا ماس كېلىدۇ</string>
+    <string name="spam_list_not_downloaded">تېخى چۈشۈرۈلمىدى، شۇڭا ھېچقانداق چاقىرغۇچى ماسلاشتۇرۇلمايدۇ. «ھازىر يېڭىلا» نى چېكىڭ</string>
+    <string name="spam_list_update">ھازىر يېڭىلاش</string>
+    <string name="spam_list_remove">چىقىرىۋېتىش</string>
+    <string name="spam_list_error_download">ئاخىرقى چۈشۈرۈش مەغلۇپ بولدى. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
+    <string name="spam_list_error_large">تىزىملىك بەك چوڭ. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
+    <string name="spam_list_error_unreadable">چۈشۈرۈلگەن ھۆججەت ئوقۇغىلى بولىدىغان نومۇر تىزىملىكى ئەمەس. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
+    <string name="spam_list_error_shrank">يېڭى تىزىملىكنىڭ چوڭلۇقى يېرىمىغىمۇ يەتمەيدۇ، شۇڭا ئىلگىرىكى نۇسخا يەنىلا ئىشلىتىلىدۇ. ئۇنى قوبۇل قىلىش ئۈچۈن «ھازىر يېڭىلاش» نى چېكىڭ.</string>
+    <string name="spam_list_error_grew">يېڭى تىزىملىك ئىلگىرىكىدىن بەك چوڭ، شۇڭا ئىلگىرىكى نۇسخا يەنىلا ئىشلىتىلىدۇ. ئۇنى قوبۇل قىلىش ئۈچۈن «ھازىر يېڭىلاش» نى چېكىڭ.</string>
+    <string name="spam_list_error_unsupported">يېڭى تىزىملىكتە قوللىنىدىغان دۆلەتنىڭ (US, CA, CL, CO, PY) نومۇرى يوق. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
+    <string name="spam_list_error_save">بۇ تېلېفون تىزىملىكنى ساقلىيالمىدى. بوش بوشلۇقنى تەكشۈرۈپ قايتا سىناڭ.</string>
+    <string name="screening_reason_spam_list">ئەخلەت تېلېفون تىزىملىكىدە</string>
+    <string name="spam_warning">ئەخلەت تېلېفون بولۇشى مۇمكىن: %1$s تىزىملىكىدە</string>
+    <string name="spam_list_duplicate">بۇ تىزىملىك ئاللىقاچان قوشۇلغان.</string>
+    <string name="spam_list_full">تىزىملىك سانى چەككە يەتتى (%1$d). باشقىسىنى قوشۇش ئۈچۈن بىرنى چىقىرىۋېتىڭ.</string>
+    <string name="channel_spam_warnings">ئەخلەت تېلېفون ئاگاھلاندۇرۇشى</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">تەكشۈرگەن ۋاقتىمىزدا %1$d كانادا نومۇرى</item>
+        <item quantity="other">تەكشۈرگەن ۋاقتىمىزدا %1$d كانادا نومۇرى</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d تۈر، تەكشۈرۈلگەن: %2$s</item>
+        <item quantity="other">%1$d تۈر، تەكشۈرۈلگەن: %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="other">%1$d ئوقۇغىلى بولمايدىغان قۇر ئاتلاپ كېتىلدى</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS سۈزۈش</string>
     <string name="sms_screening_enable_title">كىرگەن تېكىستلەرنى سۈزمەك</string>
@@ -662,6 +707,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: تەڭشەكلەر ۋە كىرىش ئەسلىگە قايتۇرۇلدى</string>
     <string name="restore_done_tailscale_settings">Tailscale: تەڭشەكلەر ئەسلىگە قايتۇرۇلدى. قايتا كىرىشىڭىز كېرەك بولۇشى مۇمكىن.</string>
     <string name="restore_done_prefs">تەڭشەكلەر ئەسلىگە قايتۇرۇلدى: %1$d</string>
+    <string name="restore_done_spam_lists">ئەخلەت تېلېفون تىزىملىكى: %1$d، توسىدىغىنى: %2$d</string>
+    <string name="restore_done_spam_unblocked">بۇ تېلېفونغا يېڭى تىزىملىكلەر پەقەت ئاگاھلاندۇرىدۇ. ئەخلەت نومۇر تىزىملىكىدە ئۇلارنىڭ توسۇشىنى ئېچىڭ.</string>
     <string name="restore_done_no_passwords">بۇ زاپاستا پارول يوق. ھەر بىر لىنىيەگە قايتا كىرگۈزۈڭ.</string>
     <string name="restore_offer_title">زاپاستىن ئەسلىگە قايتۇرامسىز؟</string>
     <string name="restore_offer_body">ئەگەر تەڭشەكلىرىڭىزنىڭ زاپاسىنى ساقلىغان بولسىڭىز، تېلېفون لىنىيەلىرىڭىز ۋە تەڭشەكلىرىڭىزنى ھازىر ئەسلىگە قايتۇرالايسىز.</string>
@@ -669,6 +716,7 @@
     <string name="restore_offer_no">ھازىر ئەمەس</string>
     <string name="backup_tailscale_note">بۇ ھۆججەت مۇشۇ تېلېفوننىڭ Tailscale كىرىشىنىمۇ ساقلايدۇ. ئۇنى باشقا تېلېفوندا ئەسلىگە قايتۇرسىڭىز، ئىككى تېلېفوننى بىرلا ۋاقىتتا ئىشلەتمەڭ: ئۇلار توقۇنۇشۇپ قالىدۇ.</string>
     <string name="backup_plain_no_tailscale">پارول ئىبارىسى بولمىسا، Tailscale كىرىشى كىرگۈزۈلمەيدۇ.</string>
+    <string name="backup_plain_no_typed_lists">سىز كىرگۈزگەن ئەخلەت تىزىملىك ئادرېسلىرى ساقلانمايدۇ، چۈنكى ئۇلاردا شەخسىي ئاچقۇچ بولۇشى مۇمكىن. ئادرېس بولمىسا تىزىملىكنى قايتا چۈشۈرگىلى بولمايدۇ.</string>
     <string name="restore_clash_title">Tailscale كىرىشىنى ئەسلىگە قايتۇرامسىز؟</string>
     <string name="restore_clash_body">بۇ تېلېفون مۇشۇ زاپاسنى ھاسىل قىلغان تېلېفوننىڭ Tailscale كىرىشى ۋە ئادرېسىنى ئۆتكۈزۈۋالىدۇ. ئۇ تېلېفون يەنىلا ئىشلىتىلىۋاتقان بولسا، ئاۋۋال ئۇنىڭدا ئىچكى Tailscale نى تاقاڭ. ئىككىسىنى بىرلا ۋاقىتتا ئىشلەتسىڭىز توقۇنۇشۇپ قالىدۇ.</string>
     <string name="restore_replace_body">بۇ تېلېفوندىكى تېلېفون لىنىيەلىرى ۋە تەڭشەكلەر زاپاستىكىلەرگە ئالماشتۇرۇلىدۇ.</string>
@@ -733,4 +781,20 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="spam_list_license_callshield">كود MIT؛ ئەسلى مەلۇمات قائىدىلىرى مەنبەگە قاراپ پەرقلىنىدۇ — نەشر قىلغۇچىنىڭ README نى كۆرۈڭ</string>
+    <string name="spam_list_license_opencallshield">تۈر MIT؛ ھەمبەھىرلىگەندە ئۇقتۇرۇشنى ساقلاڭ</string>
+    <string name="spam_list_license_spamchile">تىزىملىك ئۈچۈن GPL-2.0؛ ئۇقتۇرۇشلارنى ساقلاپ، ئۆزگەرتىشلەرنى GPL ئاستىدا ھەمبەھىرلەڭ</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: Marcelo Elizeche Landó نى ئەسكەرتىڭ، تىجارەتسىز ئىشلىتىش، ئوخشاش شەرتلەردە ھەمبەھىرلەش</string>
+    <string name="spam_list_freshness">دەلىللەنگەن يېڭىلاش: %1$s</string>
+    <string name="spam_list_terms_govern">بۇ تىزىملىككە نەشر قىلغۇچىنىڭ تور بېتىدىكى شەرتلىرى ئەمەل قىلىدۇ.</string>
+    <string name="spam_list_us_limited_ca">ئامېرىكا تىزىملىكى، كانادا قاپلىشى چەكلىك</string>
+    <string name="spam_list_choice_title">بەزى نومۇرلار رەت قىلىندى</string>
+    <string name="spam_list_choice_counts">ئىناۋەتلىك ئۆزگىچە نومۇرلار: %1$d\nرەت قىلىنغان: %2$d\nئۆچۈرۈلگەن تەكرارلار: %3$d</string>
+    <string name="spam_list_install_valid">پەقەت ئىناۋەتلىك نومۇرلارنى قاچىلاڭ</string>
+    <string name="spam_list_dont_install">قاچىلىمىڭ</string>
+    <string name="spam_list_zero_valid">بۇ تىزىملىكتە ئىناۋەتلىك نومۇر تېپىلمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى.</string>
+    <string name="spam_list_unsupported_countries">بۇ تىزىملىكتە قوللىنىدىغان دۆلەتنىڭ نومۇرى تېپىلمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى. پەقەت US, CA, CL, CO, PY نومۇرلىرىلا قوللىنىدۇ.</string>
+    <string name="spam_list_add_failed">تىزىملىكنى چۈشۈرگىلى بولمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى.</string>
+    <string name="spam_list_add_too_large">تىزىملىك بەك چوڭ، شۇڭا ھېچنەرسە قاچىلانمىدى.</string>
+    <string name="spam_list_back">قايتىش</string>
 </resources>

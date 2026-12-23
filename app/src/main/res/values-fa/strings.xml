@@ -534,6 +534,51 @@
     <string name="screening_reason_scam">کد کلاهبرداری تک‌زنگ</string>
     <string name="screening_reason_number">در فهرست مسدودی شما</string>
     <string name="screening_reason_contacts">در مخاطبین نیست</string>
+    <string name="spam_list_covers_callshield">CallShield از SysAdminDoc شکایت‌های FTC/FCC آمریکا را با گزارش‌های کاربران ترکیب می‌کند. شماره‌های رایگان مشترک میان آمریکا و کانادا را هم در بر می‌گیرد.</string>
+    <string name="spam_list_covers_colombia">OpenCallShield از jhonsu01 از ارسال‌های جامعه استفاده می‌کند</string>
+    <string name="spam_list_covers_chile">SpamChile از racuna (از ۲۰۲۴) بر تماس‌های اسپم عمدتاً شیلیایی تمرکز دارد</string>
+    <string name="spam_list_covers_paraguay">Lista Hũ از Marcelo Elizeche Landó گزارش‌های جامعه را در پاراگوئه جمع‌آوری می‌کند</string>
+    <string name="spam_lists_title">فهرست‌های شماره‌های هرزتماس</string>
+    <string name="spam_lists_intro">تلفن شما فهرست‌هایی را که انتخاب می‌کنید از ناشرانشان بارگیری می‌کند و تماس‌گیرندگان را روی خود تلفن بررسی می‌کند. مخاطبین و شماره‌های مجاز همیشه زنگ می‌خورند.</string>
+    <string name="spam_list_add">افزودن</string>
+    <string name="spam_list_address">نشانی فهرست (https)</string>
+    <string name="spam_list_add_address">افزودن این نشانی</string>
+    <string name="spam_list_terms_explained">این فهرست متعلق به ناشر آن است، نه EvenSteven. شرایط ناشر را در وب‌سایت او بخوانید؛ با پذیرفتن، فهرست نصب و بارگیری می‌شود.</string>
+    <string name="spam_list_license">پروانه: %1$s</string>
+    <string name="spam_list_open_terms">باز کردن شرایط ناشر</string>
+    <string name="spam_list_terms_attest">با ضربه زدن روی «پذیرش و نصب»، شرایط ناشر را می‌پذیرید. EvenSteven فهرست را روی این تلفن بارگیری می‌کند.</string>
+    <string name="spam_list_accept">پذیرش و نصب</string>
+    <string name="spam_list_blocks">تماس‌گیرندگان موجود در فهرست مسدود می‌شوند</string>
+    <string name="spam_list_warns">تماس‌گیرندگان موجود در فهرست با هشدار زنگ می‌خورند. برای مسدود کردنشان روشن کنید</string>
+    <string name="spam_list_needs_contacts">تا وقتی EvenSteven اجازهٔ خواندن مخاطبان را نداشته باشد، تماس‌گیرندگان فهرست بررسی نمی‌شوند</string>
+    <string name="spam_list_accepted">شرایط پذیرفته شد: %1$s</string>
+    <string name="spam_list_ranges">شامل بازه‌های شماره است: با حداکثر %1$s شماره تلفن مطابقت دارد</string>
+    <string name="spam_list_not_downloaded">هنوز بارگیری نشده است، بنابراین هیچ تماس‌گیرنده‌ای تطبیق داده نمی‌شود. روی «اکنون به‌روزرسانی شود» بزنید</string>
+    <string name="spam_list_update">اکنون به‌روزرسانی شود</string>
+    <string name="spam_list_remove">حذف</string>
+    <string name="spam_list_error_download">آخرین بارگیری ناموفق بود. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>
+    <string name="spam_list_error_large">فهرست بیش از حد بزرگ است. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>
+    <string name="spam_list_error_unreadable">پروندهٔ بارگیری‌شده فهرست شمارهٔ خوانایی نبود. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>
+    <string name="spam_list_error_shrank">اندازهٔ فهرست جدید کمتر از نصف است، بنابراین نسخهٔ قبلی همچنان استفاده می‌شود. برای پذیرفتن آن روی «اکنون به‌روزرسانی شود» بزنید.</string>
+    <string name="spam_list_error_grew">فهرست جدید بسیار بزرگ‌تر از فهرست قبلی است، بنابراین نسخهٔ قبلی همچنان استفاده می‌شود. برای پذیرفتن آن روی «اکنون به‌روزرسانی شود» بزنید.</string>
+    <string name="spam_list_error_unsupported">فهرست جدید شماره‌ای از کشورهای پشتیبانی‌شده (US, CA, CL, CO, PY) ندارد. نسخهٔ قبلی، اگر باشد، همچنان استفاده می‌شود.</string>
+    <string name="spam_list_error_save">این تلفن نتوانست فهرست را ذخیره کند. فضای خالی را بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="screening_reason_spam_list">در فهرست هرزتماس</string>
+    <string name="spam_warning">احتمال هرزتماس: در فهرست %1$s</string>
+    <string name="spam_list_duplicate">این فهرست قبلاً اضافه شده است.</string>
+    <string name="spam_list_full">به سقف تعداد فهرست‌ها رسیده‌اید (%1$d). برای افزودن فهرست دیگر، یکی را حذف کنید.</string>
+    <string name="channel_spam_warnings">هشدارهای هرزتماس</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d شمارهٔ کانادایی در زمان بررسی ما</item>
+        <item quantity="other">%1$d شمارهٔ کانادایی در زمان بررسی ما</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d مورد، بررسی‌شده %2$s</item>
+        <item quantity="other">%1$d مورد، بررسی‌شده %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="other">%1$d ردیف ناخوانا نادیده گرفته شد</item>
+    </plurals>
 
     <string name="sms_screening_section_title">غربال پیامک‌ها</string>
     <string name="sms_screening_enable_title">غربال پیامک‌های ورودی</string>
@@ -662,6 +707,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: تنظیمات و ورود بازیابی شد</string>
     <string name="restore_done_tailscale_settings">Tailscale: تنظیمات بازیابی شد. ممکن است لازم باشد دوباره وارد شوید.</string>
     <string name="restore_done_prefs">ترجیحات بازیابی شد: %1$d</string>
+    <string name="restore_done_spam_lists">فهرست‌های هرزتماس: %1$d، دارای مسدودسازی: %2$d</string>
+    <string name="restore_done_spam_unblocked">فهرست‌هایی که برای این گوشی تازه‌اند فقط هشدار می‌دهند. مسدودسازی آن‌ها را در فهرست‌های شمارهٔ مزاحم روشن کنید.</string>
     <string name="restore_done_no_passwords">این پشتیبان گذرواژه ندارد. آنها را دوباره برای هر خط وارد کنید.</string>
     <string name="restore_offer_title">از پشتیبان بازیابی شود؟</string>
     <string name="restore_offer_body">اگر از تنظیمات خود پشتیبان گرفته‌اید، اکنون می‌توانید خطوط تلفن و ترجیحات خود را برگردانید.</string>
@@ -669,6 +716,7 @@
     <string name="restore_offer_no">الان نه</string>
     <string name="backup_tailscale_note">این فایل ورود این تلفن به Tailscale را هم نگه می‌دارد. اگر آن را روی تلفن دیگری بازیابی کردید، از هر دو تلفن هم‌زمان استفاده نکنید، چون با هم تداخل پیدا می‌کنند.</string>
     <string name="backup_plain_no_tailscale">بدون عبارت عبور، ورود به Tailscale کنار گذاشته می‌شود.</string>
+    <string name="backup_plain_no_typed_lists">نشانی فهرست‌های هرزتماسی که خودتان وارد کرده‌اید کنار گذاشته می‌شود، چون ممکن است کلید خصوصی داشته باشد. بدون نشانی نمی‌توان فهرست را دوباره بارگیری کرد.</string>
     <string name="restore_clash_title">ورود به Tailscale بازیابی شود؟</string>
     <string name="restore_clash_body">این تلفن، ورود به Tailscale و نشانی تلفنی را که این پشتیبان را ساخته است در اختیار می‌گیرد. اگر آن تلفن هنوز استفاده می‌شود، ابتدا Tailscale داخلی را در آن خاموش کنید. استفاده هم‌زمان از هر دو باعث تداخل آن‌ها می‌شود.</string>
     <string name="restore_replace_body">خطوط تلفن و تنظیمات این گوشی با موارد موجود در نسخهٔ پشتیبان جایگزین می‌شوند.</string>
@@ -733,4 +781,20 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="spam_list_license_callshield">کد MIT؛ قواعد داده‌های بالادست بسته به منبع متفاوت است — README ناشر را ببینید</string>
+    <string name="spam_list_license_opencallshield">پروژه MIT؛ هنگام اشتراک‌گذاری اعلان را حفظ کنید</string>
+    <string name="spam_list_license_spamchile">GPL-2.0 برای فهرست؛ اعلان‌ها را حفظ کنید و تغییرات را تحت GPL به اشتراک بگذارید</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: اعتبار به Marcelo Elizeche Landó، استفاده غیرتجاری، اشتراک با شرایط یکسان</string>
+    <string name="spam_list_freshness">به‌روزرسانی تأییدشده: %1$s</string>
+    <string name="spam_list_terms_govern">شرایط ناشر در وب‌سایت او بر این فهرست حاکم است.</string>
+    <string name="spam_list_us_limited_ca">فهرست ایالات متحده با پوشش محدود کانادا</string>
+    <string name="spam_list_choice_title">برخی شماره‌ها رد شدند</string>
+    <string name="spam_list_choice_counts">شماره‌های یکتای معتبر: %1$d\nردشده: %2$d\nتکراری‌های حذف‌شده: %3$d</string>
+    <string name="spam_list_install_valid">فقط شماره‌های معتبر را نصب کنید</string>
+    <string name="spam_list_dont_install">نصب نکنید</string>
+    <string name="spam_list_zero_valid">در این فهرست هیچ شماره معتبری یافت نشد، بنابراین چیزی نصب نشد.</string>
+    <string name="spam_list_unsupported_countries">در این فهرست شماره‌ای از کشورهای پشتیبانی‌شده یافت نشد، بنابراین چیزی نصب نشد. فقط شماره‌های US, CA, CL, CO, PY پشتیبانی می‌شوند.</string>
+    <string name="spam_list_add_failed">فهرست بارگیری نشد، بنابراین چیزی نصب نشد.</string>
+    <string name="spam_list_add_too_large">فهرست بیش از حد بزرگ است، بنابراین چیزی نصب نشد.</string>
+    <string name="spam_list_back">بازگشت</string>
 </resources>

@@ -26,10 +26,11 @@ package org.evensteven.phone.screening
  *  8. saved contact -> allow
  *  9. contact lookup missing/error -> allow (fail open)
  * 10. foreign prefix (older versions' setting) -> reject
- * 11. every rule that matches is collected (not a contact, scam code,
+ * 11. on a spam list the user set to block -> reject
+ * 12. every rule that matches is collected (not a contact, scam code,
  *     country) and the strictest of the user's actions for the call's line
  *     applies, see [ScreeningActions]
- * 12. no rule matches, or all are off -> allow (ring)
+ * 13. no rule matches, or all are off -> allow (ring)
  * 13. evaluation deadline reached (elapsed >= budget) -> allow (fail open)
  */
 data class ScreeningConfig(
@@ -66,6 +67,8 @@ data class IncomingCall(
     val homeCountry: String? = null,
     /** True while [EmergencyCallbackWindow] is open. */
     val afterEmergencyCall: Boolean = false,
+    /** True when a list the user set to block names this number. */
+    val onBlockingSpamList: Boolean = false,
     /** The user dialled this number within [RecentlyDialled.WINDOW_MS]. */
     val recentlyDialled: Boolean = false,
 )
@@ -121,7 +124,7 @@ sealed interface KeywordMatch {
 
 enum class KeywordAction { SILENT_REJECT, REJECT_TO_FOLDER }
 
-enum class RejectReason { EXPLICIT_DENY, UNKNOWN, WITHHELD, FOREIGN, SCAM_CODE }
+enum class RejectReason { EXPLICIT_DENY, UNKNOWN, WITHHELD, FOREIGN, SCAM_CODE, SPAM_LIST }
 
 sealed interface ScreeningDecision {
     data object AllowRing : ScreeningDecision
@@ -240,8 +243,7 @@ object ScreeningRules {
         if (denyMatch) return CallMatch.Blocked(RejectReason.EXPLICIT_DENY)
         if (!config.enabled) return CallMatch.None
 
-        val allowMatch = config.explicitAllow.any { canonicalNumber(normalize(it)) == canonicalDigits }
-        if (allowMatch || call.recentlyDialled) return CallMatch.None
+        if (isAllowed(normalized, config) || call.recentlyDialled) return CallMatch.None
 
         when (call.identity) {
             is CallerIdentity.Saved,
@@ -257,6 +259,7 @@ object ScreeningRules {
         ) {
             return CallMatch.Blocked(RejectReason.FOREIGN)
         }
+        if (call.onBlockingSpamList) return CallMatch.Blocked(RejectReason.SPAM_LIST)
 
         val scamCode = OneRingScamCodes.of(call.number, call.homeCountry)
         val country = if (config.allowedCountries.isEmpty()) null else CallerCountry.of(call.number, call.homeCountry)
@@ -278,6 +281,12 @@ object ScreeningRules {
             CallRule.COUNTRY -> RejectReason.FOREIGN
             else -> RejectReason.UNKNOWN
         }
+
+    /** True when the user put this number on the allowed list. */
+    fun isAllowed(number: String, config: ScreeningConfig): Boolean {
+        val canonicalDigits = canonicalNumber(normalize(number))
+        return config.explicitAllow.any { canonicalNumber(normalize(it)) == canonicalDigits }
+    }
 
     /**
      * SMS screening decision with per-number deny/allow and keyword rules.

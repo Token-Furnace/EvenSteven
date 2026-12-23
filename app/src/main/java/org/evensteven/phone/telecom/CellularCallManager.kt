@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.SettingsRepository
@@ -49,6 +50,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.spamlist.spamWarning
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.service.IncomingPresentation
@@ -149,6 +151,8 @@ class CellularCallManager(
     private val finalCaptureTasks = HashMap<Call, Runnable>()
     private val emergencyDetector = AndroidEmergencyDetector(context)
     private val contacts = CallContacts<Call, ResolvedContact>()
+    // #958: name of the spam list a ringing caller is on, looked up once per call.
+    private val spamWarnings = CallContacts<Call, String>()
     // Generation guard for async contact lookups: confined to the same
     // Telecom-callback/main-handler thread as the rest of this manager state.
     private val lookupGuard = CallerIdentityLookupGuard()
@@ -165,6 +169,7 @@ class CellularCallManager(
         // refresh below could otherwise land a pre-edit result).
         lookupGuard.invalidateAll()
         contacts.invalidateAll()
+        spamWarnings.invalidateAll()
         refreshState()
     }
     private val contactsObserver = object : ContentObserver(mainHandler) {
@@ -381,6 +386,7 @@ class CellularCallManager(
         // Issue #29/#30: drop the cached contact with the call itself, so a
         // released call can never serve its identity/photo again.
         contacts.forget(call)
+        spamWarnings.forget(call)
         return true
     }
 
@@ -729,6 +735,7 @@ class CellularCallManager(
         calls.clear()
         callIds.clear()
         screened.clear()
+        spamWarnings.clear()
         connectedElapsedStamps.clear()
         callDisconnectCauses.clear() // #833 svc-e R5: teardown clears capture entries.
         CustomRingbackManager.stop()
@@ -1121,6 +1128,12 @@ class CellularCallManager(
             audioRoute = currentAudioRoute,
             availableRoutes = availableAudioRoutes,
             detailBadge = badge,
+            spamListName = if (phase == CallPhase.INCOMING && presentation.allowLookup) {
+                spamWarningFor(call, number)
+            } else {
+                spamWarnings.forget(call)
+                null
+            },
             callerNameAllowsName = presentation.showName,
             screening = screened.note(call)
         )
@@ -1307,6 +1320,17 @@ class CellularCallManager(
         }
     }
 
+    /** Null until the background check has found a warning, which then refreshes the screen. */
+    private fun spamWarningFor(call: Call, number: String): String? =
+        spamWarnings.resolve(call, number) { complete ->
+            lookupScope.launch {
+                // The call may have started the app, before the saved lists were read.
+                EvenStevenApp.instance.spamLists.awaitLoaded(SPAM_LIST_WAIT_MS)
+                val list = runCatching { spamWarning(context, number) }.getOrNull()
+                mainHandler.post { if (complete(list) && list != null) refreshState() }
+            }
+        }
+
     private fun lookupContact(phoneNumber: String): ResolvedContact? {
         if (!canReadContacts()) return null
         return findContact(context, phoneNumber).getOrNull()
@@ -1449,7 +1473,11 @@ class CellularCallManager(
             lineLabel = info.lineLabel,
             unknownLabel = context.getString(R.string.history_unknown),
         )
-        val body = withScreeningNotice(context.screeningNotice(info), identity.body)
+        val spamWarning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
+        val body = withScreeningNotice(
+            context.screeningNotice(info),
+            withScreeningNotice(spamWarning, identity.body)
+        )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val caller = Person.Builder()
@@ -1610,6 +1638,7 @@ class CellularCallManager(
         private const val CELLULAR_NOTIFICATION_ID = 2001
         private const val QUIET_NOTIFICATION_ID = 2003
         private const val CONTACTS_CHANGE_COALESCE_MS = 180L
+        private const val SPAM_LIST_WAIT_MS = 10_000L
         /** #844: owner-token prefix for the SIM incoming ring. */
         private const val CELL_RING_OWNER_PREFIX = "cell:"
 

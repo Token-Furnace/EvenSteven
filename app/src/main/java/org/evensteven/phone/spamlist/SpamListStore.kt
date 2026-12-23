@@ -1,0 +1,631 @@
+package org.evensteven.phone.spamlist
+
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.screening.LookupBudget
+import org.evensteven.phone.screening.SpamList
+import org.evensteven.phone.screening.SpamListParse
+import org.evensteven.phone.screening.SpamListParser
+import org.evensteven.phone.screening.SpamListProblem
+import org.evensteven.phone.screening.SpamListValidation
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Why the last refresh kept the older copy. The name is stored. */
+internal enum class SpamListError { NETWORK, SERVER, TOO_LARGE, NOT_A_LIST, INCOMPLETE, SHRANK, GREW, UNSUPPORTED_COUNTRY, SAVE_FAILED }
+
+/** Size and format errors: the same download would fail the same way at every app start. Disk errors are not. */
+private val FAILS_AGAIN = setOf(
+    SpamListError.TOO_LARGE, SpamListError.NOT_A_LIST, SpamListError.SHRANK, SpamListError.GREW,
+    SpamListError.UNSUPPORTED_COUNTRY, SpamListError.INCOMPLETE,
+)
+
+internal data class SubscribedSpamList(
+    val id: String,
+    val offer: SpamListOffer,
+    val termsAcceptedMs: Long,
+    val block: Boolean = false,
+    val count: Int = 0,
+    val updatedMs: Long = 0,
+    val etag: String? = null,
+    val lastModified: String? = null,
+    val error: SpamListError? = null,
+    /** Declared coverage scope (ISO), persisted; empty = verifiable-international only. */
+    val scopeCountries: Set<String> = emptySet(),
+    /** Rows the last installed snapshot left out as unreadable. */
+    val skipped: Int = 0,
+    /** Numbers the last installed snapshot matches ([SpamList.coveredCount]); over [count] when it holds ranges, 0 if unknown. */
+    val coveredCount: Long = 0,
+    /** False while this phone has no readable copy, so no caller is matched. Not stored. */
+    val hasCopy: Boolean = true,
+)
+
+/** A validated but not yet installed snapshot for a new list (#958). */
+internal data class PendingAdd(
+    val offer: SpamListOffer,
+    val snapshot: SpamList,
+    val validCount: Int,
+    val rejectedCount: Int,
+    val duplicateCount: Int,
+    val etag: String?,
+    val lastModified: String?,
+)
+
+/** Outcome of [SpamListStore.beginAdd]: exactly one install path, never partial. */
+internal sealed interface AddOutcome {
+    data class Installed(val list: SubscribedSpamList) : AddOutcome
+    data class NeedsChoice(val pending: PendingAdd) : AddOutcome
+    data class Refused(val error: SpamListError) : AddOutcome
+    data class RefusedByRule(val refusal: SpamListRefusal) : AddOutcome
+    /** Another download is still running; the screen disables Accept meanwhile. */
+    data object Busy : AddOutcome
+}
+
+/** Why an accepted list cannot be added. */
+internal enum class SpamListRefusal { DUPLICATE, FULL }
+
+internal data class SpamListHit(val listName: String, val block: Boolean)
+
+internal class SpamListResponse(val code: Int, val body: ByteArray?, val etag: String?, val lastModified: String?)
+
+internal class TooLargeException : IOException()
+
+/**
+ * The user's lists: their settings, the last good copy of each and the lookup.
+ * Network and disk work is blocking, so callers use a background thread;
+ * [find] only reads memory. Before the copies are loaded nothing matches.
+ */
+internal class SpamListStore(
+    private val dir: File,
+    private val fetch: (SubscribedSpamList) -> SpamListResponse = ::download,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val downloadLimitMs: Long = DOWNLOAD_LIMIT_MS,
+) {
+    private val _lists = MutableStateFlow<List<SubscribedSpamList>>(emptyList())
+    val lists: StateFlow<List<SubscribedSpamList>> = _lists.asStateFlow()
+
+    private val _pendingAdd = MutableStateFlow<PendingAdd?>(null)
+    val pendingAdd: StateFlow<PendingAdd?> = _pendingAdd.asStateFlow()
+
+    private val _addError = MutableStateFlow<SpamListError?>(null)
+    val addError: StateFlow<SpamListError?> = _addError.asStateFlow()
+
+    /** True while [beginAdd] downloads, so the screen can say so. */
+    private val _adding = MutableStateFlow(false)
+    val adding: StateFlow<Boolean> = _adding.asStateFlow()
+
+    private val _addRefusal = MutableStateFlow<SpamListRefusal?>(null)
+    /** A rule that applied only once the download had finished. */
+    val addRefusal: StateFlow<SpamListRefusal?> = _addRefusal.asStateFlow()
+
+    private val _saveFailed = MutableStateFlow(false)
+    /** The last write of the saved lists failed, so that change was not made. */
+    val saveFailed: StateFlow<Boolean> = _saveFailed.asStateFlow()
+
+    /** Latest refresh started per list: an older download that finishes late is dropped. */
+    private val refreshes = ConcurrentHashMap<String, Int>()
+
+    @Volatile
+    private var numbers: Map<String, SpamList> = emptyMap()
+
+    private val loaded = CountDownLatch(1)
+
+    /** Waits until [load] has finished, at most [timeoutMs]. */
+    fun awaitLoaded(timeoutMs: Long): Boolean = loaded.await(timeoutMs, TimeUnit.MILLISECONDS)
+
+    fun load() = try {
+        readSaved()
+    } finally {
+        loaded.countDown()
+    }
+
+    @Synchronized
+    private fun readSaved() {
+        val saved = runCatching { JSONArray(index().readText()) }.getOrNull() ?: return
+        val lists = (0 until saved.length()).mapNotNull { runCatching { fromJson(saved.getJSONObject(it)) }.getOrNull() }
+        numbers = lists.mapNotNull { list ->
+            val text = runCatching { copyOf(list.id).readText() }.getOrNull() ?: return@mapNotNull null
+            (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.let { list.id to it.list }
+        }.toMap()
+        _lists.value = lists.map { list ->
+            val copy = numbers[list.id]
+            list.copy(hasCopy = copy != null, coveredCount = copy?.coveredCount ?: list.coveredCount)
+        }
+    }
+
+    /**
+     * Downloads the lists that have no copy here: lost from disk, or just restored from a backup.
+     * A list whose last download failed on size or format is left to the daily job.
+     */
+    fun refreshMissing() = _lists.value.filterNot { it.hasCopy || it.error in FAILS_AGAIN }.forEach { refresh(it.id) }
+
+    /**
+     * For the settings backup: which lists and what the user chose, never the numbers.
+     * An address the user typed may hold an access key, so only [includePrivate] takes it,
+     * like the other secrets that need a passphrase.
+     */
+    @Synchronized
+    fun exportBackup(includePrivate: Boolean): JSONArray {
+        if (loaded.count > 0) load()
+        return JSONArray(_lists.value.filter { includePrivate || !isPrivate(it.offer.url) }.map {
+            JSONObject()
+                .put("url", it.offer.url).putOpt("countryCode", it.offer.countryCode)
+                .put("termsAcceptedMs", it.termsAcceptedMs).put("block", it.block)
+                .put("count", it.count).put("coveredCount", it.coveredCount)
+        })
+    }
+
+    fun canRestoreBackup(saved: JSONArray): Boolean =
+        (0 until saved.length()).all { saved.optJSONObject(it)?.opt("url") is String }
+
+    /** Puts the lists as they are now back, copies included. */
+    @Synchronized
+    fun checkpoint(): () -> Unit {
+        if (loaded.count > 0) load()
+        val lists = _lists.value
+        val copies = numbers
+        return {
+            synchronized(this) {
+                numbers = copies
+                copies.forEach { (id, list) -> runCatching { replace(copyOf(id), list.toText()) } }
+                // Best effort: [saveFailed] tells the user when this write fails too.
+                runCatching { save(lists) }
+            }
+        }
+    }
+
+    /**
+     * Makes the lists match a backup; [refreshMissing] then downloads the new ones. A file
+     * without a passphrase carries no typed addresses and is not authenticated: with
+     * [withPrivate] false such entries are ignored, this phone's own typed lists stay and
+     * a list that is new to this phone does not block.
+     * False when nothing could be written.
+     */
+    @Synchronized
+    fun restoreBackup(saved: JSONArray, withPrivate: Boolean): Boolean {
+        if (loaded.count > 0) load()
+        val before = _lists.value
+        val restored = (0 until saved.length()).mapNotNull { i ->
+            val o = saved.getJSONObject(i)
+            val url = o.getString("url")
+            val code = if (o.has("countryCode")) o.getString("countryCode") else null
+            val offer = SpamListCatalog.offers.firstOrNull { it.url == url }
+                ?: SpamListCatalog.fromAddress(url, code)?.takeIf { withPrivate }
+                ?: return@mapNotNull null
+            val block = o.optBoolean("block")
+            val accepted = o.optLong("termsAcceptedMs")
+            before.firstOrNull { it.offer.url == offer.url }?.copy(block = block, termsAcceptedMs = accepted)
+                ?: SubscribedSpamList(
+                    UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted, block = block && withPrivate,
+                    count = o.optInt("count"), coveredCount = o.optLong("coveredCount"),
+                    scopeCountries = offer.scopeCountries, hasCopy = false,
+                )
+        }
+        val kept = if (withPrivate) emptyList() else before.filter { isPrivate(it.offer.url) }
+        // Kept lists first get their places: a restore never deletes a typed address.
+        val lists = restored.distinctBy { it.offer.url }.take(MAX_LISTS - kept.size) + kept
+        try {
+            save(lists)
+        } catch (e: IOException) {
+            return false
+        }
+        val ids = lists.map { it.id }.toSet()
+        before.filterNot { it.id in ids }.forEach { copyOf(it.id).delete() }
+        numbers = numbers.filterKeys { it in ids }
+        return true
+    }
+
+    /** Called only after the user accepted the publisher's terms. Null when [refusal] applies. */
+    @Synchronized
+    fun add(offer: SpamListOffer): SubscribedSpamList? {
+        // Saving before the saved lists were read would overwrite them.
+        if (loaded.count > 0) load()
+        if (refusal(_lists.value, offer) != null) return null
+        return SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = nowMs(), scopeCountries = offer.scopeCountries, hasCopy = false)
+            .also { save(_lists.value + it) }
+    }
+
+    /**
+     * One-step validated install (#958): fetch once, validate strictly, then
+     * either install the exact snapshot (clean), hold it as pending choice
+     * (invalid rows present — nothing persisted, no acceptance stamped), or
+     * refuse. Duplicates alone never reach the choice state. The download runs
+     * outside the lock, so a slow server never holds up the other lists.
+     */
+    fun beginAdd(offer: SpamListOffer): AddOutcome {
+        // One download at a time, so one choice can never replace another unseen.
+        if (!_adding.compareAndSet(false, true)) return AddOutcome.Busy
+        _addError.value = null
+        _addRefusal.value = null
+        _pendingAdd.value = null
+        // Saving before the saved lists were read would overwrite them.
+        if (loaded.count > 0) load()
+        return try {
+            refusal(_lists.value, offer)?.let { return refuseByRule(it) }
+            fetchAndAdd(offer)
+        } finally {
+            _adding.value = false
+        }
+    }
+
+    private fun fetchAndAdd(offer: SpamListOffer): AddOutcome {
+        val temp = SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = 0)
+        val response = try {
+            fetchInTime(temp)
+        } catch (e: TooLargeException) {
+            return refuseAdd(SpamListError.TOO_LARGE)
+        } catch (e: IOException) {
+            return refuseAdd(SpamListError.NETWORK)
+        } catch (e: IllegalArgumentException) {
+            return refuseAdd(SpamListError.NETWORK)
+        }
+        val body = response.body
+        if (response.code != HttpURLConnection.HTTP_OK || body == null) {
+            return refuseAdd(SpamListError.SERVER)
+        }
+        return when (val result = SpamListParser.parseValidated(
+            body.toString(Charsets.UTF_8), offer.scopeCountries, offer.countryCode)) {
+            is SpamListValidation.Failed -> refuseAdd(errorFor(result.problem))
+            is SpamListValidation.Accepted ->
+                if (result.rejectedCount == 0) {
+                    install(offer, result.valid, response.etag, response.lastModified)
+                } else {
+                    val pending = PendingAdd(
+                        offer, result.valid, result.validCount, result.rejectedCount, result.duplicateCount,
+                        response.etag, response.lastModified,
+                    )
+                    _pendingAdd.value = pending
+                    AddOutcome.NeedsChoice(pending)
+                }
+        }
+    }
+
+    /** [fetch] with a limit for the whole download: a server that sends a byte now and then never times out. */
+    private fun fetchInTime(list: SubscribedSpamList): SpamListResponse {
+        val result = LookupBudget(downloadLimitMs).within<Result<SpamListResponse>?>(null) { runCatching { fetch(list) } }
+        return (result ?: throw IOException("download took too long")).getOrThrow()
+    }
+
+    private fun refuseAdd(error: SpamListError): AddOutcome {
+        _addError.value = error
+        return AddOutcome.Refused(error)
+    }
+
+    private fun refuseByRule(refusal: SpamListRefusal): AddOutcome {
+        _addRefusal.value = refusal
+        return AddOutcome.RefusedByRule(refusal)
+    }
+
+    /**
+     * Installs the held validated snapshot exactly as fetched — no second
+     * fetch. [expected] must be the very instance the dialog displayed: if a
+     * newer download replaced the pending snapshot, the stale confirm is a
+     * no-op instead of installing numbers the user never saw (#958 review).
+     */
+    @Synchronized
+    fun confirmAddValid(expected: PendingAdd): SubscribedSpamList? {
+        val pending = _pendingAdd.value ?: return null
+        if (pending !== expected) return null
+        _pendingAdd.value = null
+        val outcome = install(
+            pending.offer, pending.snapshot, pending.etag, pending.lastModified,
+            skipped = pending.rejectedCount,
+        )
+        return (outcome as? AddOutcome.Installed)?.list
+    }
+
+    /** Discards a held snapshot: no subscription, no acceptance, no partial copy. */
+    fun dismissPendingAdd() {
+        // Not synchronized: called on the main thread, and a refresh holds the lock while it parses.
+        _pendingAdd.value = null
+    }
+
+    /** Checks the rules again: another list may have been added during the download. */
+    @Synchronized
+    private fun install(
+        offer: SpamListOffer,
+        parsed: SpamList,
+        etag: String?,
+        lastModified: String?,
+        skipped: Int = 0,
+    ): AddOutcome {
+        refusal(_lists.value, offer)?.let { return refuseByRule(it) }
+        return try {
+            AddOutcome.Installed(installSnapshot(offer, parsed, etag, lastModified, skipped))
+        } catch (e: IOException) {
+            refuseAdd(SpamListError.SAVE_FAILED)
+        }
+    }
+
+    private fun installSnapshot(
+        offer: SpamListOffer,
+        parsed: SpamList,
+        etag: String?,
+        lastModified: String?,
+        skipped: Int,
+    ): SubscribedSpamList {
+        val list = SubscribedSpamList(
+            id = UUID.randomUUID().toString(),
+            offer = offer,
+            termsAcceptedMs = nowMs(),
+            count = parsed.size,
+            coveredCount = parsed.coveredCount,
+            updatedMs = nowMs(),
+            etag = etag,
+            lastModified = lastModified,
+            scopeCountries = offer.scopeCountries,
+            skipped = skipped,
+        )
+        // Copy first, then index: an IO failure leaves no phantom subscription.
+        replace(copyOf(list.id), parsed.toText())
+        numbers = numbers + (list.id to parsed)
+        try {
+            save(_lists.value + list)
+        } catch (e: IOException) {
+            numbers = numbers - list.id
+            copyOf(list.id).delete()
+            throw e
+        }
+        return list
+    }
+
+    @Synchronized
+    fun remove(id: String) {
+        // Not removed unless the index could be written; [saveFailed] says so.
+        runCatching { save(_lists.value.filterNot { it.id == id }) }.getOrElse { return }
+        numbers = numbers - id
+        copyOf(id).delete()
+    }
+
+    fun setBlock(id: String, block: Boolean) {
+        update(id) { it.copy(block = block) }
+    }
+
+    /**
+     * [userAsked] is for a refresh the user started: the list may really have
+     * shrunk or grown, so both size guards are off. Unattended refreshes keep
+     * the old copy when the new one looks implausible.
+     */
+    fun refresh(id: String, userAsked: Boolean = false) {
+        val list = _lists.value.firstOrNull { it.id == id } ?: return
+        val turn = refreshes.merge(id, 1, Int::plus)
+        fun superseded() = refreshes[id] != turn
+        val response = try {
+            // Without a readable copy a 304 answer would leave the list empty for good.
+            fetchInTime(if (id in numbers) list else list.copy(etag = null, lastModified = null))
+        } catch (e: TooLargeException) {
+            return failUnless(superseded(), id, SpamListError.TOO_LARGE)
+        } catch (e: IOException) {
+            return failUnless(superseded(), id, SpamListError.NETWORK)
+        } catch (e: IllegalArgumentException) {
+            // An address Java cannot connect to, such as a port above 65535.
+            return failUnless(superseded(), id, SpamListError.NETWORK)
+        }
+        synchronized(this) {
+            if (superseded()) return
+            apply(list, response, userAsked)
+        }
+    }
+
+    private fun apply(list: SubscribedSpamList, response: SpamListResponse, userAsked: Boolean) {
+        val id = list.id
+        // RFC 9110 section 15.4.5: 304 means our stored copy is still current.
+        if (response.code == HttpURLConnection.HTTP_NOT_MODIFIED && id in numbers) {
+            update(id) { it.copy(updatedMs = nowMs(), error = null) }
+            return
+        }
+        val body = response.body
+        if (response.code != HttpURLConnection.HTTP_OK || body == null) return fail(id, SpamListError.SERVER)
+        when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
+            is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
+            is SpamListValidation.Accepted -> {
+                if (!userAsked && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
+                if (!userAsked && grew(list, result.valid)) return fail(id, SpamListError.GREW)
+                // A refresh installs the readable rows at once; the invalid
+                // ones are only counted for the settings note.
+                store(id, result.valid, response, result.rejectedCount)
+            }
+        }
+    }
+
+    /**
+     * True when [fresh] matches over twice as many numbers AND over [GREW_MIN_MORE] more.
+     * The old span is stored, so a lost copy does not hide the jump; nothing was
+     * installed yet when it is 0. A lost copy of a list saved before spans were recorded has
+     * only its row count, so rows are compared with rows.
+     */
+    private fun grew(old: SubscribedSpamList, fresh: SpamList): Boolean {
+        val spanKnown = old.coveredCount > 0
+        val before = if (spanKnown) old.coveredCount else old.count.toLong()
+        val after = if (spanKnown) fresh.coveredCount else fresh.size.toLong()
+        return before > 0 && after > before * 2 && after - before > GREW_MIN_MORE
+    }
+
+    fun refreshAll() = _lists.value.forEach { refresh(it.id) }
+
+    /** The first list naming this number; a list that blocks goes before one that warns. */
+    fun find(number: String?, homeCountryCode: String?): SpamListHit? {
+        val digits = SpamListParser.internationalDigits(number ?: return null, homeCountryCode) ?: return null
+        val loaded = numbers
+        return _lists.value.sortedByDescending { it.block }
+            .firstOrNull { loaded[it.id]?.contains(digits) == true }
+            ?.let { SpamListHit(it.offer.name, it.block) }
+    }
+
+    /** Scope of a list saved before scopes were recorded: what the catalog declares for that address. */
+    private fun catalogScope(url: String): Set<String> =
+        SpamListCatalog.offers.firstOrNull { it.url == url }?.scopeCountries.orEmpty()
+
+    private fun errorFor(failed: SpamListParse.Failed) = errorFor(failed.problem)
+
+    private fun errorFor(problem: SpamListProblem) =
+        when (problem) {
+            SpamListProblem.INCOMPLETE -> SpamListError.INCOMPLETE
+            SpamListProblem.TOO_MANY -> SpamListError.TOO_LARGE
+            SpamListProblem.UNSUPPORTED_COUNTRY -> SpamListError.UNSUPPORTED_COUNTRY
+            else -> SpamListError.NOT_A_LIST
+        }
+
+    @Synchronized
+    private fun store(id: String, parsed: SpamList, response: SpamListResponse, skipped: Int) {
+        // Removed while the download ran.
+        if (_lists.value.none { it.id == id }) return
+        val old = numbers[id]
+        try {
+            replace(copyOf(id), parsed.toText())
+        } catch (e: IOException) {
+            fail(id, SpamListError.SAVE_FAILED)
+            return
+        }
+        numbers = numbers + (id to parsed)
+        val saved = update(id) {
+            it.copy(
+                count = parsed.size, coveredCount = parsed.coveredCount, hasCopy = true, updatedMs = nowMs(), error = null,
+                etag = response.etag, lastModified = response.lastModified,
+                skipped = skipped,
+            )
+        }
+        if (saved) return
+        // The index still describes the old copy, so put that back.
+        if (old == null) {
+            numbers = numbers - id
+            copyOf(id).delete()
+        } else {
+            numbers = numbers + (id to old)
+            runCatching { replace(copyOf(id), old.toText()) }
+        }
+    }
+
+    @Synchronized
+    private fun failUnless(superseded: Boolean, id: String, error: SpamListError) {
+        if (!superseded) fail(id, error)
+    }
+
+    private fun fail(id: String, error: SpamListError) {
+        update(id) { it.copy(error = error) }
+    }
+
+    @Synchronized
+    private fun update(id: String, change: (SubscribedSpamList) -> SubscribedSpamList): Boolean =
+        runCatching { save(_lists.value.map { if (it.id == id) change(it) else it }) }.isSuccess
+
+    /** Writes the index first: when that fails the lists in memory stay as they were. */
+    @Throws(IOException::class)
+    private fun save(lists: List<SubscribedSpamList>) {
+        try {
+            replace(index(), JSONArray(lists.map(::toJson)).toString())
+        } catch (e: IOException) {
+            _saveFailed.value = true
+            throw e
+        }
+        _lists.value = lists
+        _saveFailed.value = false
+    }
+
+    /** Written beside the target and renamed, so a crash leaves the old file whole. */
+    private fun replace(target: File, text: String) {
+        dir.mkdirs()
+        val fresh = File(dir, "${target.name}.new")
+        fresh.writeText(text)
+        if (!fresh.renameTo(target)) throw IOException("cannot replace ${target.name}")
+    }
+
+    private fun index() = File(dir, "lists.json")
+    private fun copyOf(id: String) = File(dir, "$id.txt")
+
+    private fun toJson(l: SubscribedSpamList) = JSONObject()
+        .put("id", l.id).put("name", l.offer.name).put("url", l.offer.url)
+        .put("termsUrl", l.offer.termsUrl).put("termsAcceptedMs", l.termsAcceptedMs)
+        .putOpt("license", l.offer.license).putOpt("countryCode", l.offer.countryCode)
+        .put("block", l.block).put("count", l.count).put("updatedMs", l.updatedMs)
+        .putOpt("etag", l.etag).putOpt("lastModified", l.lastModified).putOpt("error", l.error?.name)
+        .put("scopeCountries", l.scopeCountries.joinToString(","))
+        .put("skipped", l.skipped).put("coveredCount", l.coveredCount)
+
+    private fun fromJson(o: JSONObject): SubscribedSpamList {
+        fun text(key: String) = if (o.has(key)) o.getString(key) else null
+        // Older indexes also carried pendingValid/pendingRejected/... for a held
+        // refresh. They are no longer read, and unknown keys are ignored, so
+        // such an index still loads (its current copy stays in use).
+        return SubscribedSpamList(
+            id = o.getString("id"),
+            offer = SpamListOffer(
+                o.getString("name"), o.getString("url"), o.getString("termsUrl"),
+                license = text("license"), countryCode = text("countryCode"),
+            ),
+            termsAcceptedMs = o.getLong("termsAcceptedMs"),
+            block = o.getBoolean("block"), count = o.getInt("count"), updatedMs = o.getLong("updatedMs"),
+            etag = text("etag"), lastModified = text("lastModified"),
+            error = SpamListError.entries.firstOrNull { it.name == text("error") },
+            scopeCountries = text("scopeCountries")?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+                ?: catalogScope(o.getString("url")),
+            skipped = if (o.has("skipped")) o.getInt("skipped") else 0,
+            // An older index has only the row count; the span stays unknown until a copy is read.
+            coveredCount = o.optLong("coveredCount"),
+        )
+    }
+
+    companion object {
+        const val MAX_LISTS = 10
+        const val MAX_BYTES = 5 * 1024 * 1024
+        private const val TIMEOUT_MS = 30_000
+        private const val DOWNLOAD_LIMIT_MS = 120_000L
+        /** A refresh must gain more than this many numbers (and double) to look implausible. */
+        private const val GREW_MIN_MORE = 1_000L
+
+        /** Not one of the suggested addresses, so the user typed it. */
+        fun isPrivate(url: String) = SpamListCatalog.offers.none { it.url == url }
+
+        fun refusal(lists: List<SubscribedSpamList>, offer: SpamListOffer): SpamListRefusal? = when {
+            lists.any { it.offer.url == offer.url } -> SpamListRefusal.DUPLICATE
+            lists.size >= MAX_LISTS -> SpamListRefusal.FULL
+            else -> null
+        }
+
+        /** Java follows redirects only within https, so a list cannot be moved to plain http. */
+        private fun download(list: SubscribedSpamList): SpamListResponse {
+            val connection = URL(list.offer.url).openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = TIMEOUT_MS
+                connection.readTimeout = TIMEOUT_MS
+                connection.setRequestProperty("User-Agent", "EvenSteven")
+                // RFC 9110 section 13.1: ask only for a version newer than ours.
+                if (list.count > 0) {
+                    list.etag?.let { connection.setRequestProperty("If-None-Match", it) }
+                    list.lastModified?.let { connection.setRequestProperty("If-Modified-Since", it) }
+                }
+                val code = connection.responseCode
+                val body = if (code == HttpURLConnection.HTTP_OK) connection.inputStream.use(::readCapped) else null
+                return SpamListResponse(
+                    code, body, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"),
+                )
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        internal fun readCapped(input: java.io.InputStream): ByteArray {
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) return out.toByteArray()
+                // Set when the download limit is over.
+                if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+                out.write(buffer, 0, n)
+                if (out.size() > MAX_BYTES) throw TooLargeException()
+            }
+        }
+    }
+}
