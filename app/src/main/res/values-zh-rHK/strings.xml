@@ -90,6 +90,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
     <string name="sip_call_rejected">通話被拒絕：%1$s</string>
+    <string name="sip_incoming_unencrypted_refused">已拒絕來自 %1$s 的通話：此線路要求加密，但對方未提供加密。</string>
     <string name="route_err_cellular_failed">經 Android Telecom 撥打 SIM 電話失敗。</string>
     <string name="route_err_remote_emergency">遙控無法撥打緊急電話。請在本裝置上撥打。</string>
 
@@ -423,6 +424,10 @@
     <string name="privacy_policy">私隱政策</string>
     <string name="privacy_unavailable">沒有瀏覽器可以開啟私隱政策。</string>
     <string name="sip_account_store_unreadable">無法讀取已保存的線路，因此更改未保存，現有線路保持不變。</string>
+    <string name="lines_store_closed">無法開啟您的 SIP 線路。它們仍在此手機上。變更不會儲存。</string>
+    <string name="lines_store_restart_hint">如果重試沒有作用，請重新啟動手機後再試一次。</string>
+    <string name="lines_store_start_fresh">重新開始並保留舊資料</string>
+    <string name="lines_store_fresh_warning">應用程式將從沒有任何線路的狀態開始，更新前的線路也不會恢復。這些線路的資料會保留在此手機上，但如果其金鑰確實已遺失，任何人都無法讀取。您可以重新輸入線路；如果有備份，也可以還原。</string>
     <string name="history_outgoing">撥出電話</string>
     <string name="history_missed">未接來電</string>
     <string name="history_declined">已拒接</string>

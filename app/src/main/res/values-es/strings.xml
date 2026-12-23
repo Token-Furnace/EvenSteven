@@ -90,6 +90,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Permiso de cámara denegado: el vídeo no se inició</string>
     <string name="sip_call_rejected">Llamada rechazada: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">Llamada de %1$s rechazada: esta línea requiere cifrado y quien llama no lo ofreció.</string>
     <string name="route_err_cellular_failed">Error al realizar llamada SIM vía Android Telecom.</string>
     <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
 
@@ -430,6 +431,10 @@
     <string name="privacy_policy">Política de privacidad</string>
     <string name="privacy_unavailable">Ningún navegador pudo abrir la política de privacidad.</string>
     <string name="sip_account_store_unreadable">No se pudieron leer las líneas guardadas, por lo que no se guardaron los cambios y las líneas existentes quedaron sin cambios.</string>
+    <string name="lines_store_closed">No se pueden abrir tus líneas SIP. Siguen en este teléfono. Los cambios no se guardan.</string>
+    <string name="lines_store_restart_hint">Si Reintentar no funciona, reinicia el teléfono e inténtalo de nuevo.</string>
+    <string name="lines_store_start_fresh">Empezar de nuevo y conservar los datos antiguos</string>
+    <string name="lines_store_fresh_warning">La aplicación empieza sin ninguna línea, ni siquiera las de antes de una actualización. Sus datos se conservan en este teléfono, pero nadie podrá leerlos si su clave se ha perdido de verdad. Puedes volver a introducir tus líneas o restaurarlas si tienes una copia de seguridad.</string>
     <string name="history_outgoing">Llamada saliente</string>
     <string name="history_missed">Llamada perdida</string>
     <string name="history_declined">Rechazada</string>
