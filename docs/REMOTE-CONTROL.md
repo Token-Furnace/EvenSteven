@@ -81,7 +81,17 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true
 ```
 
 F-Droid recipe builds and `-PengineFree` builds are release builds, so
-they exclude remote control the same way.
+they exclude remote control the same way. Engine-free builds need two
+invocations (a bundle build and an abi-splits build in one invocation
+fails in AGP):
+
+```bash
+gradle :app:bundleRelease -PengineFree
+gradle :app:assembleRelease -PengineFree -PabiSplits=true
+python3 scripts/check_no_remote_control.py \
+  app/build/outputs/apk/release/app-universal-release-unsigned.apk \
+  app/build/outputs/bundle/release/app-release.aab
+```
 
 ## Pair and use it (debug builds only)
 

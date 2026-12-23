@@ -31,6 +31,10 @@ commands and verification. Rules for contributors:
   `src/release`, both variants always together).
 - `:feature-remotecontrol` is consumed with `debugImplementation` only.
   Do not widen it to `implementation`.
+- The Tailscale bridge is built twice by
+  `scripts/build-tailscale-bridge.sh`: `tailscale-bridge.aar` (no
+  remote-control listener, release) and `tailscale-bridge-lab.aar`
+  (with it behind the `remotecontrol` Go tag, debug only).
 - After release-affecting changes, run
   `python3 scripts/check_no_remote_control.py <release APK/AAB>` (must
   pass) and on a debug APK (must fail).
