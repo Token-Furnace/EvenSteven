@@ -2106,16 +2106,43 @@
         "tap -> onDismiss (no deletion)"
       ],
       "codePath": "TextButton(onClick = onDismiss)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`DeleteConversationConfirmDialog|call:TextButton|onClick=onDismiss~1`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`DeleteConversationConfirmDialog|call:TextButton|onClick=onDismiss~tag=messages_delete_conversation_cancel_button`",
       "dataSource": "showDeleteConfirm / pendingDelete",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`DeleteConversationConfirmDialog|call:TextButton|onClick=onDismiss~2`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`DeleteConversationConfirmDialog|call:TextButton|onClick=onDismiss~tag=messages_delete_conversation_cancel_button`",
       "enginePaths": {
         "baresip": "No engine call; local repository delete only.",
         "linphone": "No engine call; local repository delete only.",
         "parity": "engine-neutral"
       },
-      "conditions": "inside the delete-conversation dialog; the other (not-default-app) dialog's Cancel is the first onDismiss TextButton (~1), this entry's dataRef/sourceRef cite the main dialog's (~2)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`DeleteConversationConfirmDialog|call:TextButton|onClick=onDismiss~2`"
+      "conditions": "inside the main delete-conversation dialog (default texting app); Cancel dismisses without deleting; the not-default-app dialog's Cancel is catalogued separately as messages_delete_not_default_cancel_button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`DeleteConversationConfirmDialog|call:TextButton|onClick=onDismiss~tag=messages_delete_conversation_cancel_button`"
+    },
+    {
+      "id": "messages_delete_not_default_cancel_button",
+      "parent": "messages_delete_conversation_confirm_dialog",
+      "kind": "text_button",
+      "role": "dismiss button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap -> onDismiss (no deletion)"
+      ],
+      "codePath": "TextButton(onClick = onDismiss)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`DeleteConversationConfirmDialog|call:TextButton|onClick=onDismiss~tag=messages_delete_not_default_cancel_button`",
+      "dataSource": "showDeleteConfirm / pendingDelete",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`DeleteConversationConfirmDialog|call:TextButton|onClick=onDismiss~tag=messages_delete_not_default_cancel_button`",
+      "enginePaths": {
+        "baresip": "No engine call; local repository delete only.",
+        "linphone": "No engine call; local repository delete only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "inside the not-default-app dialog (early return when EvenSteven is not the default texting app, so no Delete is offered); its Cancel is that dialog's only button and dismisses without deleting",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`DeleteConversationConfirmDialog|call:TextButton|onClick=onDismiss~tag=messages_delete_not_default_cancel_button`"
     },
     {
       "id": "messages_attached_picture",

@@ -253,7 +253,7 @@ fun DeleteConversationConfirmDialog(
             confirmButton = {
                 TextButton(
                     onClick = onDismiss,
-                    modifier = Modifier.testTag("messages_delete_conversation_cancel_button")
+                    modifier = Modifier.testTag("messages_delete_not_default_cancel_button")
                 ) { Text(stringResource(R.string.cancel)) }
             }
         )
