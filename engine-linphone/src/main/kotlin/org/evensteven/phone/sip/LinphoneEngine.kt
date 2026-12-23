@@ -960,6 +960,23 @@ class LinphoneEngine(
         }
     }
 
+    /** The SDK's own no-RTP limits in seconds (running, on hold), kept while they are off. */
+    private var sdkSilenceLimits: Pair<Int, Int>? = null
+
+    override fun setHangUpOnSilence(enabled: Boolean) {
+        if (closedFlag) return
+        val saved = sdkSilenceLimits
+        if (enabled && saved != null) {
+            core.nortpTimeout = saved.first
+            core.nortpOnholdTimeout = saved.second
+            sdkSilenceLimits = null
+        } else if (!enabled && saved == null) {
+            sdkSilenceLimits = core.nortpTimeout to core.nortpOnholdTimeout
+            core.nortpTimeout = NO_SILENCE_HANGUP_SEC
+            core.nortpOnholdTimeout = NO_SILENCE_HANGUP_SEC
+        }
+    }
+
     private fun isMatchingSocksTurnCall(callKey: String, relayKey: String): Boolean {
         val (accountId, binding) = callSocksTurnBindingByKey[callKey] ?: return false
         return SocksTurnRelayPolicy.matchesRelayKey(
@@ -4180,6 +4197,8 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
+        /** A week: the SDK has no documented "off" value for its no-RTP limits. */
+        private const val NO_SILENCE_HANGUP_SEC = 604_800
         // #831 D5: settle time before the debug capture probe reads the mic, so
         // it starts after the SDK's own capture stream is up (StreamsRunning).
         private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
