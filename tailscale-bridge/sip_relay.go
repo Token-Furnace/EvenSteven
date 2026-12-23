@@ -968,6 +968,15 @@ type sipRelayInstance struct {
 	// Hash of creds+options+CA path (#52): reuse is allowed only on an
 	// exact fingerprint match, so credential rotation rebuilds the relay.
 	socksCredHash string
+	// Socks-only fingerprint (#598): EnsureSocksTurnRelay's full credHash
+	// also folds in the TURN fields, so it changes on TURN-cred rotation
+	// too. This field carries only the SOCKS leg's share (proxy creds, CA
+	// path, TLS flag — the EnsureSocksRelay credHash construction), letting
+	// a TURN-only rotation refresh the relay in place instead of
+	// close+recreate. Populated by EnsureSocksTurnRelay at construction;
+	// EnsureSocksRelay leaves it zero (its credHash already covers exactly
+	// these inputs, and its keys never share a map entry with TURN relays).
+	socksOnlyHash string
 
 	turnMode bool
 	turnCfg  *turnConfig
