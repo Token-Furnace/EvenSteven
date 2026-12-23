@@ -2696,9 +2696,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:829",
       "dataSource": "sheet visibility state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:148",
       "enginePaths": {
         "baresip": "none (UI permission flag)",
         "linphone": "none (UI permission flag)",
@@ -2706,7 +2706,7 @@
         "parityNote": "no engine effect"
       },
       "conditions": "Inside the Why-no-video sheet; dismisses it.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:831"
     },
     {
       "id": "settings_backup_text_ts_restored_signin_invalid",

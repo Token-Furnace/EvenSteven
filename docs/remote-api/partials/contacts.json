@@ -592,7 +592,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:427",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:485",
       "dataSource": "ContactHistoryEntry(record, showDuration)",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactCardPresentation.kt:103",
       "enginePaths": {
@@ -601,7 +601,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "display-only row; dateFormat dd MMM, HH:mm; no click handler",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:425"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:494"
     },
     {
       "id": "contacts_search_field",
