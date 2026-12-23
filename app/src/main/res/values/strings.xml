@@ -212,6 +212,10 @@
     <string name="outbound_proxy_hint">Outbound Proxy (optional)</string>
 
     <!-- Notifications -->
+    <string name="channel_incoming_unavailable">Incoming calls unavailable</string>
+    <string name="notif_incoming_off_title">You can\'t receive internet calls</string>
+    <string name="notif_incoming_off_start_blocked">Android didn\'t let EvenSteven keep running in the background. Open the app to reconnect.</string>
+    <string name="notif_incoming_off_time_limit">Android\'s background time limit was reached. Open the app to reconnect.</string>
     <string name="notif_no_accounts">No active SIP accounts</string>
     <plurals name="notif_all_online">
         <item quantity="one">SIP Online (%1$d/%2$d)</item>
@@ -385,6 +389,8 @@
     <string name="video_upgrade_request">Incoming video request</string>
     <string name="in_call_camera_failed">Camera unavailable - your picture is not being sent</string>
     <string name="in_call_video_display_failed">Video display problem - you may not see the other person</string>
+    <string name="in_call_video_no_hardware">Audio only - this phone\'s video hardware is not available</string>
+    <string name="in_call_video_no_shared_codec">Audio only - the two phones share no usable video format</string>
     <string name="in_call_connection_lost">Connection lost</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
@@ -698,12 +704,16 @@
     <string name="generate_topic_button">Generate random topic</string>
     <string name="reconnect_all_button">Reconnect all</string>
     <string name="messages_mms_add_picture">Add picture</string>
+    <string name="messages_mms_picture_attached">Picture attached</string>
+    <string name="messages_mms_remove_picture">Remove picture</string>
+    <string name="messages_new_picture_too_many_recipients">A picture message can go to at most 10 people.</string>
     <string name="messages_mms_tap_to_retry">Tap to retry download</string>
     <string name="messages_mms_download_failed">Picture download failed</string>
     <string name="messages_mms_picture_not_sent">Picture could not be sent</string>
     <string name="messages_mms_group_reply_sender_only">Group message, but your own number is unknown. A reply goes only to the sender.</string>
     <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Unknown sender</string>
     <string name="messages_unreadable_body">A text message arrived but could not be read. Your provider\'s website may still show it.</string>
     <string name="messages_mms_picture_not_downloaded">Picture message not downloaded</string>
@@ -742,7 +752,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -916,7 +926,6 @@
     <string name="report_share">Share</string>
     <string name="report_github">Open on GitHub (public)</string>
     <string name="report_github_note">Your browser opens GitHub with the report filled in. Once you submit it there, anyone can read it.</string>
-    <string name="report_github_too_long">This report is too long for GitHub. Use Share instead.</string>
     <string name="report_handed_over">Handed to the other app. EvenSteven cannot tell whether it was sent.</string>
     <string name="report_no_app">No app on this phone can open this.</string>
     <string name="report_save_draft">Save draft</string>
@@ -925,6 +934,27 @@
     <string name="report_load_draft">Load draft</string>
     <string name="report_preview_title">This is the exact text that will be shared</string>
     <string name="report_sanitized_warning">Some details you entered were removed for privacy.</string>
+    <string name="report_send">Send</string>
+    <string name="report_send_note">Send delivers exactly this text to the EvenSteven team at %1$s. It is not public and is deleted after 30 days.</string>
+    <string name="report_sending">Sending…</string>
+    <string name="report_send_received">Received and stored. Nobody has read it yet. Receipt: %1$s</string>
+    <string name="report_copy_receipt">Copy receipt</string>
+    <string name="report_send_unknown">No receipt came back. The report may or may not have arrived. Trying again never stores it twice.</string>
+    <string name="report_send_failed">The report was not delivered. Nothing was stored.</string>
+    <string name="report_send_no_connection">The report server did not answer. You can try again later.</string>
+    <string name="report_send_refused">The report server cannot take this report now. Use GitHub or Share instead.</string>
+    <string name="report_send_too_long">This report is too long to send here. Shorten it, or use Share instead.</string>
+    <string name="report_path_github">I have a GitHub account</string>
+    <string name="report_path_private">I do not have a GitHub account</string>
+    <string name="report_github_public_warning">This report will be PUBLIC on GitHub. Anyone can read it, and it is posted under your account name.</string>
+    <string name="report_github_copy">Copy the report and open GitHub</string>
+    <string name="report_github_paste_body">Please paste the report here.</string>
+    <string name="report_github_copy_note">The report is copied to the clipboard. Open GitHub and paste it into the report box.</string>
+    <string name="report_github_clipboard_error">Could not copy to the clipboard. Copy the report yourself.</string>
+    <string name="report_email_label">Contact e-mail (optional — so we can answer you)</string>
+    <string name="report_email_error">This is not a valid e-mail address. Leave it empty if you have none.</string>
+    <string name="report_review_email_line">Contact e-mail (sent with the report): %1$s</string>
+    <string name="report_private_unavailable">This build cannot send reports privately. Share the report instead, for example by e-mail.</string>
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>

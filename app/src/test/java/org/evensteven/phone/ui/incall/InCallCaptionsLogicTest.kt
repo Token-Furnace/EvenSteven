@@ -362,6 +362,14 @@ class InCallCaptionsLogicTest {
 
     // -------------------------------------------------------------- HELPERS
 
+    @Test
+    fun `transcript layout only when there is text to show, not for the no-engine note`() {
+        assertEquals(false, InCallCaptionsLogic.hasTranscript(null))
+        assertEquals(false, InCallCaptionsLogic.hasTranscript(snapshot(state = CaptionsState.UNAVAILABLE)))
+        assertEquals(true, InCallCaptionsLogic.hasTranscript(snapshot(state = CaptionsState.UNAVAILABLE, segments = listOf(final(1)))))
+        assertEquals(true, InCallCaptionsLogic.hasTranscript(snapshot()))
+    }
+
     private fun snapshot(
         state: CaptionsState = CaptionsState.LIVE,
         segments: List<CaptionSegment> = emptyList(),

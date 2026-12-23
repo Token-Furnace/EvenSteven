@@ -37,6 +37,7 @@ internal class LinphoneTapNative : PcmTapNative {
     private external fun nativeForceSoftwareEc(callPtr: Long): Int
     private external fun nativeReset()
     private external fun nativeArmKeyFrameRequests(callPtr: Long): Int
+    private external fun nativeUnarmKeyFrameRequests(callPtr: Long): Int
     private external fun nativeSendKeyFrame(callPtr: Long): Int
 
     override fun register(corePtr: Long): Boolean = nativeRegister(corePtr)
@@ -58,6 +59,7 @@ internal class LinphoneTapNative : PcmTapNative {
     override fun forceSoftwareEc(callPtr: Long): Int = nativeForceSoftwareEc(callPtr)
     override fun reset() = nativeReset()
     override fun armKeyFrameRequests(callPtr: Long): Int = nativeArmKeyFrameRequests(callPtr)
+    override fun unarmKeyFrameRequests(callPtr: Long) { nativeUnarmKeyFrameRequests(callPtr) }
     override fun sendKeyFrame(callPtr: Long): Int = nativeSendKeyFrame(callPtr)
 }
 
