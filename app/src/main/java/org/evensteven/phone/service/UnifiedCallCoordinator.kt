@@ -106,6 +106,7 @@ import org.evensteven.phone.ring.RingPolicy
 import org.evensteven.phone.ring.RingSilenceEcho
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
+import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.RejectReason
@@ -3772,21 +3773,43 @@ class UnifiedCallCoordinator(
         if (!usable) return
         val lineLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel ?: "SIP"
         val caller = name.ifBlank { number }
-        val blockReason = runCatching { sipBlockReason(number, name, accountId) }
+        // Decision matrix: only true refusals (Reject/SilentReject) record BLOCKED
+        // with no notice. Apply WARN/TONE keep an ordinary missed trace + notice;
+        // SILENT_NOTIFY records the reason but still notifies; SILENT records the
+        // reason silently. Fail-open (exception) keeps the missed trace + notice.
+        val decision = runCatching { screenSipCall(number, name, accountId) }
             .onFailure { onSipLog("Screening failed, busy call kept as missed: ${it.javaClass.simpleName}") }
             .getOrNull()
+        val blockReason = when (decision) {
+            is ScreeningDecision.Reject -> decision.reason
+            is ScreeningDecision.SilentReject -> decision.reason
+            is ScreeningDecision.Apply -> decision.reason.takeIf { decision.action.isSilent }
+            else -> null
+        }
+        val direction = if (decision is ScreeningDecision.Reject ||
+            decision is ScreeningDecision.SilentReject
+        ) {
+            CallDirection.BLOCKED
+        } else {
+            CallDirection.MISSED
+        }
+        val notifyMissed = when (decision) {
+            is ScreeningDecision.Reject, is ScreeningDecision.SilentReject -> false
+            is ScreeningDecision.Apply -> decision.action != CallAction.SILENT
+            else -> true
+        }
         callLogRepository.addSipCallRecord(
             remoteNumber = number,
             remoteName = caller,
             accountId = accountId,
             accountLabel = lineLabel,
-            direction = if (blockReason != null) CallDirection.BLOCKED else CallDirection.MISSED,
+            direction = direction,
             timestampMs = System.currentTimeMillis(),
             durationSec = 0L,
             nameSource = if (hasDisplayName && name.isNotBlank()) CallerNameSource.SIP_FROM else CallerNameSource.NUMBER,
             blockReason = blockReason,
         )
-        if (blockReason == null) {
+        if (notifyMissed) {
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 lineLabel,
@@ -3807,15 +3830,6 @@ class UnifiedCallCoordinator(
      * SIP never passes through Android's call screening (that covers only calls
      * Telecom itself rings), so the same rules are applied here before ringing.
      */
-    private fun sipBlockReason(address: String, displayName: String, accountId: String): RejectReason? =
-        when (val decision = screenSipCall(address, displayName, accountId)) {
-            ScreeningDecision.AllowRing -> null
-            is ScreeningDecision.Apply -> decision.reason
-            is ScreeningDecision.SilentReject -> decision.reason
-            is ScreeningDecision.Reject -> decision.reason
-            ScreeningDecision.Abandon -> null
-        }
-
     /**
      * SIP never passes through Android's call screening (that covers only calls
      * Telecom itself rings), so the same rules are applied here before ringing.
