@@ -408,12 +408,16 @@ fun NewSipMessageDialog(
     var appliedTarget by rememberSaveable { mutableStateOf(initialTarget) }
     // A started draft keeps its sender (#820), also after recreation.
     var savedDraftStarted by rememberSaveable { mutableStateOf(false) }
+    // So does the send on its way: this screen may be recreated before its outcome.
+    var sendToken by rememberSaveable { mutableStateOf<String?>(null) }
+    val notConfirmed = stringResource(R.string.msg_status_not_confirmed)
     var uiState by remember {
         val fresh = initialNewMessageUiState(sipAccounts, sipStatuses, savedTarget)
         val restored = fresh.copy(
             body = savedBody,
             selectedAccountId = savedAccountId ?: fresh.selectedAccountId,
-            draftStarted = savedDraftStarted
+            draftStarted = savedDraftStarted,
+            sending = sendToken != null
         )
         mutableStateOf(withComposerSender(restored, senderId))
     }
@@ -423,8 +427,35 @@ fun NewSipMessageDialog(
         savedAccountId = uiState.selectedAccountId
         savedDraftStarted = uiState.draftStarted
     }
-    val shown = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
-    DisposableEffect(Unit) { onDispose { shown.set(false) } }
+    val onSent: (NewMessageSendPayload, VoipMessageSendResult) -> Boolean = { payload, res ->
+        sendToken = null
+        when (res) {
+            is VoipMessageSendResult.Dispatched -> {
+                onOpenThread(payload.accountId, payload.target, res.threadKey)
+                onDismiss()
+                true
+            }
+            is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
+                // Staying open would invite a second copy; the thread shows the text as not confirmed.
+                if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
+                onDismiss()
+                false
+            } else {
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
+                true
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        sendToken?.let { token ->
+            if (!NewMessageSends.shared.attach(token, onSent)) {
+                // The app was stopped meanwhile. Nobody knows the outcome: say so, keep the text.
+                sendToken = null
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(notConfirmed))
+            }
+        }
+        onDispose { sendToken?.let(NewMessageSends.shared::detach) }
+    }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     LaunchedEffect(initialTarget) {
         if (initialTarget != appliedTarget) {
@@ -464,29 +495,18 @@ fun NewSipMessageDialog(
             val payload = effectiveState.sendPayloadOrNull()
             if (payload != null) {
                 uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
+                val token = NewMessageSends.shared.begin(payload, onSent)
+                sendToken = token
                 onSend(payload.accountId, payload.target, payload.body) { res ->
-                    // Before the check below: the text left from this line even if the dialog was closed meanwhile (#820).
+                    // Also when the dialog was closed meanwhile: the text left from this line (#820).
                     if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
-                    if (!shown.get()) return@onSend false
-                    when (res) {
-                        is VoipMessageSendResult.Dispatched -> {
-                            onOpenThread(payload.accountId, payload.target, res.threadKey)
-                            onDismiss()
-                            true
-                        }
-                        is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
-                            // Staying open would invite a second copy; the thread shows the text as not confirmed.
-                            if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
-                            onDismiss()
-                            false
-                        } else {
-                            uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
-                            true
-                        }
-                    }
+                    NewMessageSends.shared.settle(token, res)
                 }
             }
         },
-        onDismiss = onDismiss
+        onDismiss = {
+            sendToken?.let(NewMessageSends.shared::forget)
+            onDismiss()
+        }
     )
 }
