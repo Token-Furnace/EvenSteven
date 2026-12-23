@@ -50,10 +50,9 @@ data class SipAccount(
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,
     // Issue #750 Part B: per-account video permission ("Video enabled").
-    // Non-secret; persisted as "videoEnabled" in SipAccountRecords. Defaults
-    // true in memory (today's behavior); a legacy persisted row without the
-    // key defaults on read to !AudioOnlyProviderPolicy.isAudioOnlyProviderDomain
-    // (voip.ms -> false, every other/blank domain -> true).
+    // Non-secret; persisted as video_enabled in the encrypted accounts store
+    // (#851 step 3). Defaults true in memory; the audio-only classifier
+    // (AudioOnlyProviderPolicy) still governs the engine's video capability.
     val videoEnabled: Boolean = true,
     val useEmbeddedTailscale: Boolean = false,
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,

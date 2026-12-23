@@ -470,6 +470,8 @@ fun LinesAndSettingsSheet(
                 )
             }
 
+            item(key = "sip_store_notice", contentType = "store_notice") { LineStoreNotice(app) }
+
             items(sipAccounts, key = { "sip_${it.id}" }, contentType = { "sip_card" }) { acc ->
                 val ringKey = RingAccountKeys.sip(acc.id)
                 SipAccountCard(
