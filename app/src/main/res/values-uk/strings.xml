@@ -332,6 +332,8 @@
     <string name="messages_copy">Копіювати повідомлення</string>
     <string name="messages_copied">Скопійовано</string>
     <string name="messages_delete_single">Видалити повідомлення</string>
+    <string name="messages_delete_conversation_title">Видалити розмову?</string>
+    <string name="messages_delete_conversation_message">Видалити розмову з %1$s? Усі її повідомлення буде видалено. Це не можна скасувати.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Немає</string>

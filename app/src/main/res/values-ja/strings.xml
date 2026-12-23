@@ -320,6 +320,8 @@
     <string name="messages_copy">メッセージをコピー</string>
     <string name="messages_copied">コピーしました</string>
     <string name="messages_delete_single">メッセージを削除</string>
+    <string name="messages_delete_conversation_title">会話を削除しますか？</string>
+    <string name="messages_delete_conversation_message">%1$s との会話を削除しますか？すべてのメッセージが削除されます。元に戻せません。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">なし</string>
