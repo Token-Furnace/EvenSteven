@@ -1,5 +1,6 @@
 package org.evensteven.phone.service
 
+import org.evensteven.phone.ui.seam.shouldShowFsiExplainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

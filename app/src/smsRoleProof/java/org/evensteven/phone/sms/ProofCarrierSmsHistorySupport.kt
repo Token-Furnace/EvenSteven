@@ -117,6 +117,18 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         return updated
     }
 
+    override fun deleteThread(context: Context, threadKey: String): Boolean {
+        val done = CarrierTextDelete(AndroidCarrierTextStore(context.applicationContext)).thread(threadKey)
+        cache = null; blockedCache = null
+        return done
+    }
+
+    override fun deleteMessage(context: Context, messageId: String): Boolean {
+        val done = CarrierTextDelete(AndroidCarrierTextStore(context.applicationContext)).message(messageId)
+        cache = null; blockedCache = null
+        return done
+    }
+
     override fun send(
         context: Context,
         subscriptionId: Int,

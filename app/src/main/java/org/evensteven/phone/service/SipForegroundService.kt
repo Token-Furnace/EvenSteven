@@ -34,8 +34,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
-import org.evensteven.phone.ring.NoticeAlert
-import org.evensteven.phone.ring.NoticeChannelPolicy
+import org.evensteven.phone.ui.ring.NoticeAlert
+import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.R
 import org.evensteven.phone.remote.RemoteControlAppServer
