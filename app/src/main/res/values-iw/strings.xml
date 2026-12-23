@@ -547,6 +547,7 @@
     <string name="messages_mms_add_picture">הוסף תמונה</string>
     <string name="messages_mms_tap_to_retry">הקישו כדי לנסות שוב את ההורדה</string>
     <string name="messages_mms_picture_not_sent">לא ניתן היה לשלוח את התמונה</string>
+    <string name="messages_mms_group_reply_sender_only">הודעה קבוצתית, אבל המספר שלך אינו ידוע. התשובה תגיע רק לשולח.</string>
     <string name="messages_mms_picture_unavailable">התמונה אינה זמינה</string>
     <string name="messages_mms_picture_message">הודעת תמונה</string>
     <string name="messages_mms_picture_not_downloaded">הודעת התמונה לא הורדה</string>
