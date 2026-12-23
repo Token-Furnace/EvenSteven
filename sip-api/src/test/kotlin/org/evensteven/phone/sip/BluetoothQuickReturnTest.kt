@@ -195,6 +195,10 @@ class BluetoothQuickReturnTest {
         val since = past.drop(tapAt + 1)
         // The user was told no, has the headset, lost it, or somebody plugged in a cable.
         if (since.any { it in ENDS_REQUEST }) return false
+        if (Step.SAYS_PHONE !in since) return false
+        // Tapped again: Telecom may have answered the first Bluetooth tap already,
+        // so a report of the phone need not be the echo of the leave.
+        if (past.take(tapAt).last { it.tap } != leave) return null
         // Telecom's answer to this tap: the first report that is not the echo of the leave.
         val echo = if (leave == Step.TAP_PHONE) Step.SAYS_PHONE else Step.SAYS_SPEAKER
         val answer = since.indexOfFirst { it.report && it != echo }
@@ -208,7 +212,7 @@ class BluetoothQuickReturnTest {
             fromAnswer[i].isDue && fromAnswer.take(i).lastOrNull { it.report } == Step.SAYS_PHONE
         }
         if (runOut) return false
-        return if (past.take(tapAt).last { it.tap } == leave) true else null
+        return true
     }
 
     private enum class Step(val tap: Boolean = false, val event: (Long) -> Event) {
