@@ -138,6 +138,49 @@ class CaptionStoreTest {
     }
 
     @Test
+    fun oneSidePausedForOverloadLeavesTheOtherSideLive() {
+        val updates = mutableListOf<LiveCaptions>()
+        val store = buildStore(onUpdate = { updates += it })
+        store.onPartial(key(direction = PcmTapDirection.NEAR), "near partial")
+        store.onPartial(key(direction = PcmTapDirection.FAR), "far partial")
+        store.onKeepUpPause(PcmTapDirection.NEAR, true)
+        val snap = updates.last()
+        assertEquals(CaptionsState.LIVE, snap.state)
+        assertTrue(snap.decoding)
+        assertEquals(setOf(CaptionDirection.NEAR), snap.pausedSides)
+        assertEquals(setOf(CaptionDirection.FAR), snap.partials.keys)
+        store.onKeepUpPause(PcmTapDirection.NEAR, false)
+        assertTrue(updates.last().pausedSides.isEmpty())
+        assertEquals(4, updates.size)
+    }
+
+    @Test
+    fun aSidePausedWhileCaptionsAreOffIsStillShownAsPausedAfterwards() {
+        val updates = mutableListOf<LiveCaptions>()
+        val store = buildStore(onUpdate = { updates += it })
+        store.setAccepting(false)
+        store.onKeepUpPause(PcmTapDirection.FAR, true)
+        assertTrue("nothing is shown while captions are off", updates.isEmpty())
+        store.setAccepting(true)
+        assertEquals(setOf(CaptionDirection.FAR), updates.single().pausedSides)
+        store.onKeepUpPause(PcmTapDirection.NEAR, true)
+        assertEquals(false, updates.last().decoding)
+    }
+
+    @Test
+    fun anOlderSnapshotNeverReplacesANewerOne() {
+        val published = java.util.Collections.synchronizedList(mutableListOf<LiveCaptions>())
+        val store = buildStore(onUpdate = { published += it })
+        val threads = PcmTapDirection.entries.map { side ->
+            Thread { repeat(2_000) { store.onKeepUpPause(side, it % 2 == 0) }; store.onKeepUpPause(side, true) }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(published.map { it.version }.sorted(), published.map { it.version })
+        assertEquals("the last word is: both paused", 2, published.last().pausedSides.size)
+    }
+
+    @Test
     fun pausedStateClearsPartialsAndIsKeptInSnapshots() {
         val store = buildStore()
         store.onPartial(key(), "live partial")
