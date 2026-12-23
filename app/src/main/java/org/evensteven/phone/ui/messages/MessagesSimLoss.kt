@@ -205,6 +205,14 @@ fun mapCategory(category: String, lineLabel: String?): Blocked? = when (category
 fun simLossFailure(failure: VoipMessageSendResult.Failed, lineLabel: String?): Blocked? =
     if (failure.mayHaveLeft) null else mapCategory(failure.reason, lineLabel)
 
+/**
+ * What a blocked composer shows: [blockReason], unless [current] says that an
+ * earlier text is not confirmed ([notConfirmed], possibly with a category).
+ * The block words say "not sent" and would invite a second copy.
+ */
+fun simLossSendError(current: String?, notConfirmed: String, blockReason: String): String =
+    current?.takeIf { it.startsWith(notConfirmed) } ?: blockReason
+
 // ---------------------------------------------------------------------------
 // SimLossLatch: pure block latch for the composer
 // ---------------------------------------------------------------------------

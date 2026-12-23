@@ -442,6 +442,18 @@ class MessagesSimLossPersistenceTest {
     }
 
     @Test
+    fun blockedComposerAlwaysSaysWhy() {
+        assertEquals("SIM gone", simLossSendError(null, "Not confirmed", "SIM gone"))
+        assertEquals("SIM gone", simLossSendError("Failed (x)", "Not confirmed", "SIM gone"))
+        assertEquals("Not confirmed (x)", simLossSendError("Not confirmed (x)", "Not confirmed", "SIM gone"))
+        // Choosing the same blocked line again clears the latch, but not the gate: the reason must stay.
+        val gone = gateFor(chosenSubId = 7, candidates = listOf(candidate(1))) as Blocked
+        val latch = reduceSimLossLatch(simLossLatchRestored("carrier:7", gone), SimLossLatchEvent.OnLineChosen("carrier:7"))
+        assertNull(latch.reason)
+        assertTrue(messagesTab.contains("simLossSendError(threadState.sendError, notConfirmed, gate.plain(context))"))
+    }
+
+    @Test
     fun blockedRetryLeavesTheFailedRow() {
         val retry = messagesTab.substringAfter("onRetryMessage = retry@").substringBefore("shown.get()")
         assertTrue(retry.indexOf("if (gate is Blocked)") in 0 until retry.indexOf(".takeFailed("))

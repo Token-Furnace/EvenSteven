@@ -503,10 +503,10 @@ fun MessageThreadSheet(
     }
     var showLinePicker by rememberSaveable { mutableStateOf(false) }
 
-    // Compute the gate for carrier threads whenever draft or simInventory changes.
-    LaunchedEffect(Unit) {
-        // No-op to trigger recomposition when dependencies change.
-    }
+    // A blocked composer always says why: the reason comes from the gate itself, not
+    // from the latch, which a new choice of an equally blocked line has just cleared.
+    // "Not confirmed" of an earlier text outranks it (Refs #41).
+    val notConfirmed = stringResource(R.string.msg_status_not_confirmed)
 
     val messageItems = remember(messages) { messages.toMessageItems() }
 
@@ -737,10 +737,10 @@ fun MessageThreadSheet(
             }
 
             // Effective state for composer: if sim-loss blocked, treat as offline for send gating
-            val composerState = if (isSimLossBlocked) {
+            val composerState = if (gate is Blocked) {
                 effectiveState.copy(
                     isOnline = false,
-                    sendError = simLossLatch.reason?.plain(context)
+                    sendError = simLossSendError(threadState.sendError, notConfirmed, gate.plain(context))
                 )
             } else {
                 effectiveState
