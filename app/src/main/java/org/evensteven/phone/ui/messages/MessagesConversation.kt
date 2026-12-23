@@ -437,7 +437,7 @@ fun MessageActionDialog(
     onReport: ((url: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val reportHome = remember(context) { homeCountry(context) }
+    val reportHome = remember(item) { reportLineCountry(context, item) }
     val reportDigits = remember(item, reportHome) { scamCallCheckReportDigits(item, reportHome) }
     val reportUrl = remember(reportDigits) { reportDigits?.let { ScamCallCheck.reportUrl(it) } }
     var showReportConfirm by remember { mutableStateOf(false) }
@@ -608,6 +608,25 @@ private fun ReportScamCallCheckDialog(
  * must match ^[0-9]{8,15}$ canonical international digits) never reach the
  * trusted fixed template. Blocked folder incoming messages stay eligible.
  */
+/**
+ * Verified receiving-line country from the message's accountId (carrier:<subId>
+ * retained per message incl Blocked). National senders canonicalize ONLY with
+ * this verified line country; ambiguous/missing line => null (fail closed, no
+ * report URL). Explicit '+' international stays unambiguous regardless.
+ */
+internal fun reportLineCountry(context: android.content.Context, item: MessageItemUi): String? {
+    val prefix = "carrier:"
+    val account = item.accountId ?: return null
+    if (!account.startsWith(prefix)) return null
+    val sub = account.substring(prefix.length).toIntOrNull() ?: return null
+    if (sub < 0 || sub == Int.MAX_VALUE) return null
+    return runCatching {
+        android.telephony.SubscriptionManager.from(context).activeSubscriptionInfoList
+            ?.firstOrNull { it.subscriptionId == sub }?.getCountryIso()
+            ?.takeIf { it.isNotBlank() }?.uppercase(java.util.Locale.ROOT)
+    }.getOrNull()
+}
+
 internal fun scamCallCheckReportDigits(item: MessageItemUi, homeCountry: String?): String? {
     if (item.isOutgoing) return null
     val sender = item.remoteAddress.trim()
