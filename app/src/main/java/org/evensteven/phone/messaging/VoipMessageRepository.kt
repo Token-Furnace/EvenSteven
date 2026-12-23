@@ -49,6 +49,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val pendingStatusUpdates = HashMap<String, Pair<VoipMessageStatus, String>>()
 
     init {
+        ensureSendAttemptColumn()
         reconcileInterruptedSipSends()
         refreshConversations()
     }
@@ -228,6 +229,58 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
     }
 
+    /** Durable "attempt started" mark for a provider send (see SendAttemptLog). */
+    fun markSendAttemptStarted(clientRef: String) {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply { put("send_attempt_started", 1) }
+            db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(clientRef))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun isSendAttemptStarted(clientRef: String): Boolean {
+        dbHelper.readableDatabase.query(
+            TABLE_MESSAGES,
+            arrayOf("send_attempt_started"),
+            "id = ?",
+            arrayOf(clientRef),
+            null,
+            null,
+            null
+        ).use { c ->
+            if (!c.moveToFirst()) return false
+            return c.getInt(0) != 0
+        }
+    }
+
+    fun clearSendAttemptStarted(clientRef: String) {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply { put("send_attempt_started", 0) }
+            db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(clientRef))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun ensureSendAttemptColumn() {
+        val db = dbHelper.writableDatabase
+        val columns = mutableListOf<String>()
+        db.rawQuery("PRAGMA table_info($TABLE_MESSAGES)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext()) columns += c.getString(idx)
+        }
+        if ("send_attempt_started" !in columns) {
+            db.execSQL("ALTER TABLE $TABLE_MESSAGES ADD COLUMN send_attempt_started INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
     override fun markThreadRead(threadKey: String) {
         val values = ContentValues().apply { put("is_read", 1) }
         dbHelper.writableDatabase.update(
@@ -251,6 +304,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /** Oldest first. */
     fun getMessagesByStatus(accountId: String, status: VoipMessageStatus): List<VoipMessage> =
         queryMessages("account_id = ? AND status = ?", arrayOf(accountId, status.name), 200).asReversed()
+
+    /** The same over every line, also those whose source is gone. */
+    fun getMessagesByStatus(status: VoipMessageStatus): List<VoipMessage> =
+        queryMessages("status = ?", arrayOf(status.name), 200).asReversed()
 
     /** Addresses already used on this line, latest first. */
     fun remoteAddresses(accountId: String): List<String> =
@@ -546,7 +603,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     transport TEXT NOT NULL,
                     timestamp_ms INTEGER NOT NULL,
                     is_read INTEGER NOT NULL DEFAULT 0,
-                    error_detail TEXT NOT NULL DEFAULT ''
+                    error_detail TEXT NOT NULL DEFAULT '',
+                    send_attempt_started INTEGER NOT NULL DEFAULT 0
                 )
                 """.trimIndent()
             )
