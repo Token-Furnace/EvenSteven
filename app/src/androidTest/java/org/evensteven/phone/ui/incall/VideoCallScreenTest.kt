@@ -549,13 +549,28 @@ class VideoCallScreenTest {
         val active = call
         fun requested(): Int { var o = -99; scenario.onActivity { o = it.requestedOrientation }; return o }
         fun await(expected: Int) = rule.waitUntil(5_000) { requested() == expected }
+        // ActivityScenario's own wait for the invoker activity to pause/stop can
+        // time out on a loaded emulator ("Activity stop timeout ... RESUMED" in
+        // logcat) even though the app activity is fine; retry the transition
+        // itself a few times. The assertions after each move are unchanged.
+        fun moveTo(state: androidx.lifecycle.Lifecycle.State) {
+            repeat(12) {
+                try {
+                    scenario.moveToState(state)
+                    return
+                } catch (e: AssertionError) {
+                    Thread.sleep(1_000)
+                }
+            }
+            scenario.moveToState(state)
+        }
         try {
             shell("settings put system accelerometer_rotation 1")
             show(aid = false)
             await(ActivityInfo.SCREEN_ORIENTATION_LOCKED)
-            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            moveTo(androidx.lifecycle.Lifecycle.State.CREATED)
             assertEquals("stopped", ActivityInfo.SCREEN_ORIENTATION_FULL_USER, requested())
-            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            moveTo(androidx.lifecycle.Lifecycle.State.RESUMED)
             await(ActivityInfo.SCREEN_ORIENTATION_LOCKED)
             rule.runOnUiThread { call = call.copy(phase = CallPhase.ON_HOLD, localHold = LocalHoldState.HELD) }
             await(ActivityInfo.SCREEN_ORIENTATION_FULL_USER)
