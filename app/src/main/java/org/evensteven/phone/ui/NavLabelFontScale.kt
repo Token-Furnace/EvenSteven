@@ -5,8 +5,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 
-/** Largest font scale at which the four bottom-bar labels still fit whole words (#963). */
-internal const val NAV_LABEL_MAX_FONT_SCALE = 1.3f
+/** #983 largest font scale at which four tab labels fit a 360 dp screen (merged main; branch #963 wrapper kept). */
+internal const val NAV_LABEL_MAX_FONT_SCALE = 1.15f
 
 internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost(NAV_LABEL_MAX_FONT_SCALE)
 

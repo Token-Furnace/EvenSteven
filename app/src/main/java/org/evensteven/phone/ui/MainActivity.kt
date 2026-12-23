@@ -1190,11 +1190,8 @@ private fun EvenStevenMainScreen(
             }
         },
         bottomBar = {
-            // #983: cap the label scale so each tab name stays on one line.
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, navLabelFontScale(density.fontScale))
-            ) {
+            // #983: cap the label scale so each tab name stays on one line (#963 wrapper kept).
+            NavLabelFontScale {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
@@ -1863,5 +1860,4 @@ private fun EvenStevenMainScreen(
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-/** #983: largest font scale at which four tab labels fit a 360 dp screen. */
-internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost(1.15f)
+
