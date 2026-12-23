@@ -383,6 +383,45 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertEquals("the key works, so nothing was given up", "kept text", repo.conversations.value.single().lastMessagePreview)
     }
 
+    /** Room compares the migrated file with version 2 while opening and throws on any difference. */
+    @Test
+    fun anEncryptedVersionOneFileIsMigratedWithItsTexts() {
+        val passphrase = ByteArray(32) { (it + 1).toByte() }
+        VoipMessagesDatabase.open(context, passphrase.copyOf()).close()
+        val file = databaseFile()
+        // Take the file back to version 1: the same tables without the new column.
+        net.zetetic.database.sqlcipher.SQLiteDatabase
+            .openDatabase(file.path, passphrase.copyOf(), null, SQLiteDatabase.OPEN_READWRITE, null).use { db ->
+                db.execSQL("DROP TABLE voip_messages")
+                db.execSQL(
+                    "CREATE TABLE voip_messages (id TEXT NOT NULL, thread_key TEXT NOT NULL, account_id TEXT NOT NULL, " +
+                        "remote_address TEXT NOT NULL, remote_display_name TEXT NOT NULL, body TEXT NOT NULL, " +
+                        "direction TEXT NOT NULL, status TEXT NOT NULL, transport TEXT NOT NULL, " +
+                        "timestamp_ms INTEGER NOT NULL, is_read INTEGER NOT NULL, error_detail TEXT NOT NULL, PRIMARY KEY(id))",
+                )
+                db.execSQL("CREATE INDEX idx_voip_msg_thread_ts ON voip_messages (thread_key, timestamp_ms)")
+                db.execSQL(
+                    "INSERT INTO voip_messages VALUES " +
+                        "('m1','t1','a1','100','Peer','kept body','OUTGOING','SENT','SIP_MESSAGE',5,1,'')",
+                )
+                db.version = 1
+            }
+
+        val migrated = VoipMessagesDatabase.open(context, passphrase.copyOf())
+        try {
+            migrated.openHelper.readableDatabase
+                .query("SELECT body, send_attempt_started FROM voip_messages").use { cursor ->
+                    assertEquals(1, cursor.count)
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("kept body", cursor.getString(0))
+                    assertEquals(0, cursor.getInt(1))
+                }
+            assertEquals(2, migrated.openHelper.readableDatabase.version)
+        } finally {
+            migrated.close()
+        }
+    }
+
     @Test
     fun anOldSendAttemptMarkIsCarriedOver() {
         writeOldStore("marked", "plain")

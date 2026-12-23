@@ -47,10 +47,13 @@ abstract class VoipMessagesDatabase : RoomDatabase() {
         /** Under `noBackupFilesDir/messages/`; the legacy plaintext file has a different path. */
         fun databaseFile(context: Context): File = File(context.noBackupFilesDir, "messages/$FILE_NAME")
 
+        /** Version 1 to 2. Public only for the migration test in :app. */
+        const val ADD_SEND_ATTEMPT_SQL =
+            "ALTER TABLE voip_messages ADD COLUMN send_attempt_started INTEGER NOT NULL DEFAULT 0"
+
         /** Version 1 was only in test builds, but on phones whose old plaintext store is already gone. */
         private val ADD_SEND_ATTEMPT = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) =
-                db.execSQL("ALTER TABLE voip_messages ADD COLUMN send_attempt_started INTEGER NOT NULL DEFAULT 0")
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(ADD_SEND_ATTEMPT_SQL)
         }
 
         @Volatile
