@@ -92,6 +92,15 @@ class MlKitTranscriberCore(
         return if (onMainThread()) pendingVerdict() else checkNow()
     }
 
+    /**
+     * Non-blocking cached verdict (#834): null while the suspending checkStatus
+     * probe is still in flight. The drain-thread retry path reads this only -
+     * it must never run a blocking probe on a drain thread (K12).
+     */
+    override fun peekAvailability(): BackendAvailability? = prepared
+
+    override val availabilityPeekSupported: Boolean get() = true
+
     override fun prepare(): BackendAvailability {
         prepared?.let { return it }
         return if (onMainThread()) pendingVerdict() else checkNow()
@@ -116,6 +125,9 @@ class MlKitTranscriberCore(
                 checkNow()
             } finally {
                 synchronized(probeLock) { probeRunning = false }
+                // #834: the cached verdict just changed; the engine retries its
+                // deferred AUTO candidates on this event instead of polling.
+                runCatching { listener.onBackendAvailabilityChanged(id) }
             }
         }
     }
@@ -187,12 +199,23 @@ class MlKitTranscriberCore(
     /** Last observed `FeatureStatus` (evidence for records; never a mode claim). */
     fun lastFeatureStatus(): MlKitFeatureStatus = lastStatus
 
-    private fun pendingVerdict(): BackendAvailability = BackendAvailability(
-        backend = id,
-        available = true,
-        reason = "checkStatus pending: the SDK status call is suspending and runs on a " +
-            "background scope; legs start once the cached verdict is available",
-    )
+    /**
+     * Honest verdict while the suspending checkStatus has not answered: NOT
+     * available yet. Binding it optimistically is exactly the S20 defect (AUTO
+     * picked Advanced without AICore and never fell back). The engine defers a
+     * pending backend instead. The probe is kicked here so a call started
+     * without a ringing prepare still gets an answer.
+     */
+    private fun pendingVerdict(): BackendAvailability {
+        kickStatusProbe()
+        return BackendAvailability(
+            backend = id,
+            available = false,
+            reason = "checkStatus pending: the SDK status call is suspending and runs on a " +
+                "background scope; the engine defers this backend until the verdict is cached",
+            pending = true,
+        )
+    }
 
     private fun checkNow(): BackendAvailability {
         prepared?.let { return it }
