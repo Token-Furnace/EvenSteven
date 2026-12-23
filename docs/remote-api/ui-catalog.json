@@ -20902,7 +20902,7 @@
       "role": "Button",
       "label": {
         "text": null,
-        "stringResource": "R.string.copy",
+        "stringResource": "android.R.string.copy",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -20911,7 +20911,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823",
       "dataSource": "support message text (clipboard)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
       "enginePaths": {
@@ -20921,7 +20921,7 @@
         "parityNote": "no engine effect"
       },
       "conditions": "Inside the Why-no-video sheet; copies the support message.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823",
       "area": "settings-accounts-network"
     },
     {
