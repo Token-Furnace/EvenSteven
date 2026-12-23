@@ -16,15 +16,15 @@
       "states": [
         "expanded",
         "dismissed",
-        "ModalBottomSheet framework affordances: drag handle ('Drag handle' semantics), swipe-down dismiss, scrim tap dismiss ('Close sheet'); app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:215"
+        "ModalBottomSheet framework affordances: drag handle ('Drag handle' semantics), swipe-down dismiss, scrim tap dismiss ('Close sheet'); app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:220"
       ],
       "actions": [
         "dismiss via swipe-down, back or scrim (onDismissRequest -> onDismiss)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:215",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:220",
       "dataSource": "host state: AppSettings, SimInventory, List<SipAccount>, Map<String, AccountStatus>, SIP log StateFlows, TailscaleStatus, EmbeddedTailscaleStatus, FeatureReadModel flow, push runtime state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:98",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:100",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -32,8 +32,8 @@
         "parityNote": "n/a"
       },
       "conditions": "rendered when the settings sheet is requested; sheetState skipPartiallyExpanded = true",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:98",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:98-149"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:100",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:100-152"
     },
     {
       "id": "settings_header",
@@ -51,9 +51,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:226",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:231",
       "dataSource": "static string resources",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:232",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:237",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -61,8 +61,8 @@
         "parityNote": "n/a"
       },
       "conditions": "always first LazyColumn item (key 'header')",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:98",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:232-240"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:100",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:237-245"
     },
     {
       "id": "settings_text_settings_subtitle",
@@ -78,9 +78,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:238",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:243",
       "dataSource": "static string resource R.string.settings_subtitle",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:238",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:243",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -88,7 +88,7 @@
         "parityNote": "n/a"
       },
       "conditions": "always visible in header",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:98"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:100"
     },
     {
       "id": "settings_faq_button",
@@ -106,9 +106,9 @@
         "click -> showFaq = true (opens settings_faq_dialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:243",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:248",
       "dataSource": "local remember showFaq state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:159",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -116,8 +116,8 @@
         "parityNote": "n/a"
       },
       "conditions": "always visible in header",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:98",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:159,241-246,584-586"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:100",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162,241-246,584-586"
     },
     {
       "id": "settings_sim_section",
@@ -137,7 +137,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:60",
       "dataSource": "SimInventory.status and SimInventory.lines",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:367",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:372",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -146,7 +146,7 @@
       },
       "conditions": "always present; LazyColumn item key 'sim_header'",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:59",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:367-372"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:372-377"
     },
     {
       "id": "settings_sim_empty",
@@ -197,7 +197,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:135",
       "dataSource": "SimInventory.status via simEmptyReason(status)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:443",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:448",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -206,7 +206,7 @@
       },
       "conditions": "visible only when no SIM lines are listed and the reason is PERMISSION_REQUIRED",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:119",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1522"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1540"
     },
     {
       "id": "settings_sim_card",
@@ -257,7 +257,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:144",
       "dataSource": "SimLineDescriptor passed from sheet",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:372",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:377",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -266,7 +266,7 @@
       },
       "conditions": "always visible on each SIM card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:82",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:372,484-490"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:377,484-490"
     },
     {
       "id": "settings_sip_section",
@@ -286,7 +286,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:166",
       "dataSource": "sipAccounts list",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:375",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:380",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -295,7 +295,7 @@
       },
       "conditions": "always present; LazyColumn item key 'sip_header'",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:156",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:375-383"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:380-388"
     },
     {
       "id": "settings_sip_reconnect_all",
@@ -315,7 +315,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:231",
       "dataSource": "none (host callback)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:130",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:132",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -324,7 +324,7 @@
       },
       "conditions": "always visible in SIP header",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:156",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:130,376"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:132,376"
     },
     {
       "id": "settings_sip_add",
@@ -344,7 +344,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:234",
       "dataSource": "none (local sheet state)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:379",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:384",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -353,7 +353,7 @@
       },
       "conditions": "always visible in SIP header",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:156",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:379-381,502-516"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:384-386,502-516"
     },
     {
       "id": "settings_sip_empty",
@@ -371,7 +371,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:180",
       "dataSource": "sipAccounts.isEmpty()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:377",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:382",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -438,7 +438,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:280",
       "dataSource": "SipAccount.enabled / requiresPolicyReview",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:129",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:131",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -447,7 +447,7 @@
       },
       "conditions": "one per SIP account card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:191",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:129,388"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:131,388"
     },
     {
       "id": "settings_sip_status_text",
@@ -481,7 +481,7 @@
       },
       "conditions": "one per SIP account card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:369",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:17-22"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:18-23"
     },
     {
       "id": "settings_sip_turn_on_builtin_tailscale",
@@ -505,7 +505,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:396",
       "dataSource": "AccountStatus.state/detail (BUILT_IN_TAILSCALE_OFFLINE_DETAIL) + AppSettings.embeddedTailscaleEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:451",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:456",
       "enginePaths": {
         "baresip": "none (shared UI; baresip refusal detail differs and its build cannot consume the embedded relay, so no action is offered)",
         "linphone": "none (shared UI; refusal itself is engine-side, action only flips the shared built-in preference)",
@@ -514,7 +514,7 @@
       },
       "conditions": "one per SIP account card, only in the actionable built-in-offline state (issue #752)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:396",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:451-451"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:456-456"
     },
     {
       "id": "settings_sip_edit",
@@ -534,7 +534,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:384",
       "dataSource": "SipAccount",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:391",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:396",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -543,7 +543,7 @@
       },
       "conditions": "one per SIP account card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:191",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:391-393,502-516"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:396-398,502-516"
     },
     {
       "id": "settings_sip_delete",
@@ -565,7 +565,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:451",
       "dataSource": "SipAccount.id",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:128",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:130",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -574,7 +574,7 @@
       },
       "conditions": "one per SIP account card; no confirmation dialog in this slice",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:191",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:128,393"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:130,393"
     },
     {
       "id": "settings_routing_section",
@@ -680,7 +680,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:90",
       "dataSource": "AppSettings.forceEmergencyViaSim (via SettingsRepository.setForceEmergencyViaSim)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:402",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:407",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -689,7 +689,7 @@
       },
       "conditions": "always visible in routing section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:67",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:402,405-407; app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:78"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:407,405-407; app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:82"
     },
     {
       "id": "settings_text_emergency_sim_subtitle",
@@ -737,7 +737,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:121",
       "dataSource": "AppSettings.listTapBehavior",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:403",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:408",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -746,7 +746,7 @@
       },
       "conditions": "always visible in routing section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:67",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:403,408",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:408,408",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:115"
     },
     {
@@ -769,7 +769,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:121",
       "dataSource": "AppSettings.listTapBehavior",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:403",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:408",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -778,7 +778,7 @@
       },
       "conditions": "always visible in routing section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:67",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:403,408",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:408,408",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:115"
     },
     {
@@ -801,7 +801,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:121",
       "dataSource": "AppSettings.listTapBehavior",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:403",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:408",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -810,7 +810,7 @@
       },
       "conditions": "always visible in routing section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:67",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:403,408",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:408,408",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:115"
     },
     {
@@ -833,7 +833,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:154",
       "dataSource": "AppSettings.dialpadCallButtonMode",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:404",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:409",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -842,7 +842,7 @@
       },
       "conditions": "always visible in routing section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:67",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:404,409",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:409,409",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:148"
     },
     {
@@ -865,7 +865,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:154",
       "dataSource": "AppSettings.dialpadCallButtonMode",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:404",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:409",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -874,7 +874,7 @@
       },
       "conditions": "always visible in routing section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:67",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:404,409",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:409,409",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:148"
     },
     {
@@ -898,7 +898,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:165",
       "dataSource": "AppSettings.openDialpadOnStart",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:405",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:410",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -907,7 +907,7 @@
       },
       "conditions": "always visible in routing section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:67",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:405,410"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:410,410"
     },
     {
       "id": "settings_text_open_dialpad_on_start_subtitle",
@@ -1036,7 +1036,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:269",
       "dataSource": "AppSettings.themeMode via SettingsRepository -> ShellPreferences.themeMode",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:51",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:55",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1045,7 +1045,7 @@
       },
       "conditions": "always visible in appearance section (horizontally scrollable chip row)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:51,67-68"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:55,67-68"
     },
     {
       "id": "settings_theme_light",
@@ -1067,7 +1067,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:269",
       "dataSource": "AppSettings.themeMode via SettingsRepository -> ShellPreferences.themeMode",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:51",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:55",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1076,7 +1076,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:51,67-68"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:55,67-68"
     },
     {
       "id": "settings_theme_dark",
@@ -1098,7 +1098,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:269",
       "dataSource": "AppSettings.themeMode via SettingsRepository -> ShellPreferences.themeMode",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:51",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:55",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1107,7 +1107,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:51,67-68"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:55,67-68"
     },
     {
       "id": "settings_theme_oled",
@@ -1129,7 +1129,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:269",
       "dataSource": "AppSettings.themeMode via SettingsRepository -> ShellPreferences.themeMode",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:51",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:55",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1138,7 +1138,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:51,67-68"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:55,67-68"
     },
     {
       "id": "settings_skin_pills",
@@ -1160,7 +1160,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:298",
       "dataSource": "AppSettings.dialpadSkin",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:441",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1169,7 +1169,7 @@
       },
       "conditions": "always visible in appearance section (horizontally scrollable chip row)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436,445"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:441,445"
     },
     {
       "id": "settings_skin_flat",
@@ -1191,7 +1191,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:298",
       "dataSource": "AppSettings.dialpadSkin",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:441",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1200,7 +1200,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436,445"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:441,445"
     },
     {
       "id": "settings_skin_circles",
@@ -1222,7 +1222,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:298",
       "dataSource": "AppSettings.dialpadSkin",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:441",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1231,7 +1231,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436,445"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:441,445"
     },
     {
       "id": "settings_skin_outline",
@@ -1253,7 +1253,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:298",
       "dataSource": "AppSettings.dialpadSkin",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:441",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1262,7 +1262,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436,445"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:441,445"
     },
     {
       "id": "settings_dynamic_color_switch",
@@ -1285,7 +1285,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:308",
       "dataSource": "AppSettings.dynamicColor",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:437",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:442",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1294,7 +1294,7 @@
       },
       "conditions": "visible only when state.showDynamicColor (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:437-437,446"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:442-442,446"
     },
     {
       "id": "settings_text_dynamic_color_subtitle",
@@ -1345,7 +1345,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:318",
       "dataSource": "AppSettings.customRingbackEnabled / customRingbackPath",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:439",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:444",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1354,7 +1354,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:439-456; app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:135,147"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:444-461; app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:142,147"
     },
     {
       "id": "settings_text_custom_ringback_subtitle",
@@ -1403,7 +1403,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:331",
       "dataSource": "AppSettings.customRingbackName",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:440",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:445",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1412,7 +1412,7 @@
       },
       "conditions": "always visible below the custom ringback switch",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:440-440,454"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:445-445,454"
     },
     {
       "id": "settings_ringback_reset",
@@ -1432,7 +1432,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:346",
       "dataSource": "AppSettings.customRingbackPath",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:440",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:445",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1441,7 +1441,7 @@
       },
       "conditions": "visible only when state.customRingbackHasPath (!customRingbackPath.isNullOrBlank())",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:440,455"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:445,455"
     },
     {
       "id": "settings_audio_codecs",
@@ -1463,7 +1463,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:354",
       "dataSource": "engine audio codec inventory via onLoadAudioCodecs callback",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:136",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:138",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1472,7 +1472,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:136-136,456,573-582"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:138-138,456,573-582"
     },
     {
       "id": "settings_auto_start_switch",
@@ -1495,7 +1495,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:365",
       "dataSource": "AppSettings.autoStartSipOnBoot (consumed by BootReceiver)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:446",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:451",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1504,7 +1504,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:446,457; app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:121-124; app/src/main/java/org/evensteven/phone/service/BootReceiver.kt:20"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:451,457; app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:128-131; app/src/main/java/org/evensteven/phone/service/BootReceiver.kt:20"
     },
     {
       "id": "settings_text_auto_start_subtitle",
@@ -1553,7 +1553,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:372",
       "dataSource": "AppSettings.nothingGlyphEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:447",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:452",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1562,7 +1562,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:447,458"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:452,458"
     },
     {
       "id": "settings_text_glyph_subtitle",
@@ -1611,7 +1611,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:381",
       "dataSource": "AppSettings.recordingConsentEnabled (issue #60 opt-in; per-call consent dialog still required)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:448",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:453",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1620,7 +1620,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:448,459; app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:228-231"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:453,459; app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:235-238"
     },
     {
       "id": "settings_text_recording_subtitle",
@@ -1675,7 +1675,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:197",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:410-419; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:466"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:410-419; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:471"
     },
     {
       "id": "settings_privacy_row",
@@ -1706,7 +1706,7 @@
       },
       "conditions": "always visible in appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:578",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:519,503-529; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:467,588-590"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:519,503-529; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:472,600-602"
     },
     {
       "id": "settings_sip_log_toggle",
@@ -1728,7 +1728,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:522",
       "dataSource": "local remember showSipLogs state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:182",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:187",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1737,7 +1737,7 @@
       },
       "conditions": "always visible at the end of appearance section",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:522",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:158,462-463,471-480"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:161,462-463,471-480"
     },
     {
       "id": "settings_features_section",
@@ -1757,7 +1757,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsFeatureSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsFeatureSections.kt:34",
       "dataSource": "FeatureReadModel from featureReadModelFlow",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:147",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:150",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1766,7 +1766,7 @@
       },
       "conditions": "always present; LazyColumn item key 'features'; one row per model.features item",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsFeatureSections.kt:30",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:147,163,467-469"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:150,163,467-469"
     },
     {
       "id": "settings_feature_row",
@@ -1939,7 +1939,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:78",
       "dataSource": "SimLineDescriptor (renamingSim), local text state seeded from sim.customName",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:154",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:157",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1948,7 +1948,7 @@
       },
       "conditions": "shown only while a SIM is being renamed",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:72",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:154,484-490"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:157,484-490"
     },
     {
       "id": "settings_sim_rename_field",
@@ -2091,7 +2091,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:127",
       "dataSource": "local showEmergencyConfirm state, set when routing emergency switch is turned off",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:157",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:160",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -2100,7 +2100,7 @@
       },
       "conditions": "shown only after trying to disable force-emergency-via-SIM",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:126",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:157,405-407,492-500"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:160,405-407,492-500"
     },
     {
       "id": "settings_text_emergency_disable_body",
@@ -2158,7 +2158,7 @@
       },
       "conditions": "always in emergency disable dialog",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:126",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:138-148; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:499-502"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:138-148; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:504-507"
     },
     {
       "id": "settings_emergency_disable_cancel",
@@ -2210,7 +2210,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:174",
       "dataSource": "AppSettings.embeddedTailscaleHostname / embeddedTailscaleControlUrl, currentTailscaleAuthKey, EmbeddedTailscaleStatus.state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:161",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:164",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -2219,7 +2219,7 @@
       },
       "conditions": "shown from the Tailscale card configure action (xref_tailscale_card)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:160",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:161,518-530"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:164,518-530"
     },
     {
       "id": "settings_push_config_dialog",
@@ -2251,7 +2251,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:293",
       "dataSource": "AppSettings push fields + discovered UnifiedPush distributors + SipAccountRepository ntfy token",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:165",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -2260,7 +2260,7 @@
       },
       "conditions": "shown from the push card configure action (xref_push_card)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:257",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162,532-571"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:165,532-571"
     },
     {
       "id": "settings_text_push_config_subtitle",
@@ -2560,7 +2560,7 @@
       },
       "conditions": "mode == DIRECT_NTFY; secret text never logged",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:257",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:286,365-380; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:545"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:286,365-380; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:557"
     },
     {
       "id": "settings_push_ntfy_token_visibility",
@@ -2642,7 +2642,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:403",
       "dataSource": "shareableEndpointProvider (WebPushCrypto.subscriptionJson for UNIFIED_PUSH + webPush, else previewEndpoint)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:548",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:560",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -2651,7 +2651,7 @@
       },
       "conditions": "previewEndpoint is not blank",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:257",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:548-553; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:403-413"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:560-565; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:403-413"
     },
     {
       "id": "settings_push_rfc8599_switch",
@@ -2797,7 +2797,7 @@
       },
       "conditions": "always inside push config dialog",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:257",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:246-254,435-452; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:555-573"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:246-254,435-452; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:567-585"
     },
     {
       "id": "settings_push_config_cancel",
@@ -2848,7 +2848,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:465",
       "dataSource": "static FAQ string resources",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:159",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -2857,7 +2857,7 @@
       },
       "conditions": "opened from settings_faq_button or settings_faq_card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:464",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:159,584-586"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162,584-586"
     },
     {
       "id": "settings_faq_entry_1",
@@ -3248,7 +3248,7 @@
       },
       "conditions": "opened from settings_privacy_row",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:503",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:492,503-520; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:160,588-590"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:492,503-520; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:163,588-590"
     },
     {
       "id": "settings_privacy_close",
@@ -3328,7 +3328,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:560",
       "dataSource": "sipLogsFlow / sipLoggingEnabledFlow collected only while composed",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:477",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:482",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3337,7 +3337,7 @@
       },
       "conditions": "shown only when the SIP Log toggle is expanded",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:550",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:477-485; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:549-629"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:482-490; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:549-629"
     },
     {
       "id": "settings_sip_log_switch",
@@ -3477,9 +3477,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:199",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:204",
       "dataSource": "onPickCustomRingback(uri) Result.success(name)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:193",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:198",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3487,8 +3487,8 @@
         "parityNote": "unmapped"
       },
       "conditions": "after picking a ringback file that saves successfully",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:98",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:193-202"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:100",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:198-207"
     },
     {
       "id": "settings_toast_ringback_failed",
@@ -3504,9 +3504,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:206",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:211",
       "dataSource": "onPickCustomRingback(uri) Result.failure",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:193",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:198",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3514,8 +3514,8 @@
         "parityNote": "unmapped"
       },
       "conditions": "after picking a ringback file that fails to save",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:98",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:193-210"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:100",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:198-215"
     },
     {
       "id": "settings_toast_push_endpoint_copied",
@@ -3542,7 +3542,7 @@
       },
       "conditions": "after copying the push endpoint (dialog or push card)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:257",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:403-409; also app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:355-358 (push card, xref_push_card)"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:403-409; also app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:360-363 (push card, xref_push_card)"
     },
     {
       "id": "settings_toast_privacy_unavailable",
@@ -3618,9 +3618,9 @@
         "cancel -> no-op"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:193",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:198",
       "dataSource": "ActivityResultContracts.OpenDocument",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:193",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:198",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3628,8 +3628,8 @@
         "parityNote": "unmapped"
       },
       "conditions": "launched when enabling custom ringback with no stored path, or tapping settings_ringback_pick",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:98",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:193-212,447-454"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:100",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:198-217,447-454"
     },
     {
       "id": "xref_default_dialer_banner",
@@ -3647,9 +3647,9 @@
         "onRequestDefaultDialer"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:253",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:258",
       "dataSource": "isDefaultDialer",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:253",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:258",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3658,7 +3658,7 @@
       },
       "conditions": "LazyColumn item key 'default_dialer'; detailed entry owned by the network settings area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:66)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:66",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:253-257"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:258-262"
     },
     {
       "id": "xref_call_screening_banner",
@@ -3676,9 +3676,9 @@
         "onRequestScreeningRole"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:260",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:265",
       "dataSource": "ScreeningRoleAction",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:260",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:265",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3687,7 +3687,7 @@
       },
       "conditions": "LazyColumn item key 'call_screening_role'; detailed entry owned by the network settings area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:182)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:182",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:260-264"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:265-269"
     },
     {
       "id": "xref_sms_role_banner",
@@ -3705,9 +3705,9 @@
         "onRequestSmsRole"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:267",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:272",
       "dataSource": "SmsRoleAction",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:267",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:272",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3716,7 +3716,7 @@
       },
       "conditions": "LazyColumn item key 'sms_role'; detailed entry owned by the network settings area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:298)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:298",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:267-271"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:272-276"
     },
     {
       "id": "xref_battery_optimization_banner",
@@ -3734,9 +3734,9 @@
         "onOpenBatterySettings (ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, fallback ACTION_APPLICATION_DETAILS_SETTINGS)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:275",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:280",
       "dataSource": "PowerManager.isIgnoringBatteryOptimizations",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:167",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:170",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3745,7 +3745,7 @@
       },
       "conditions": "sipAccounts.any { it.enabled } && !isIgnoringBatteryOpt; LazyColumn item key 'battery_opt_banner'; detailed entry owned by the network settings area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:357)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:357",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:167-189,272-294"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:170-194,272-294"
     },
     {
       "id": "xref_fsi_explainer_banner",
@@ -3764,9 +3764,9 @@
         "onDismiss -> app.settingsRepository.setFsiExplainerDismissed(true)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:305",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:310",
       "dataSource": "shouldShowFsiExplainer(sdkInt, canUseFsi, settings.fsiExplainerDismissed)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:175",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:178",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3775,7 +3775,7 @@
       },
       "conditions": "API 34+ explainer not yet dismissed and FSI not usable; LazyColumn item key 'fsi_explainer'; detailed entry owned by the network settings area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:399)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:399",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:175-176,296-309,599-618"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:178-179,296-309,600-619"
     },
     {
       "id": "xref_tailscale_card",
@@ -3797,9 +3797,9 @@
         "onOpenSystem"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:313",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:318",
       "dataSource": "TailscaleCardState(embeddedEnabled, embeddedState, embeddedTailscaleIp, embeddedDetail, embeddedLoginUrl, systemInstalled, systemConnected, systemTailscaleIp)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:315",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:320",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3808,7 +3808,7 @@
       },
       "conditions": "LazyColumn item key 'tailscale_card'; detailed entry owned by the tailnet settings area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:463)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:463",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:315-329"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:320-334"
     },
     {
       "id": "xref_push_card",
@@ -3829,9 +3829,9 @@
         "onTestWakeClick"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:333",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:338",
       "dataSource": "PushCardState(pushEnabled, pushConnected, pushStatusDetail, pushMode, displayEndpoint)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:334",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:339",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3840,7 +3840,7 @@
       },
       "conditions": "LazyColumn item key 'push_card'; detailed entry owned by the network/push settings area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:650)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:650",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:334-364; app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:302-313"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:339-369; app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:302-313"
     },
     {
       "id": "xref_screening_section",
@@ -3861,9 +3861,9 @@
         "onSetScreeningRules(deny, allow)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:416",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:421",
       "dataSource": "ScreeningSectionState(enabled, rejectUnknown, rejectWithheld, explicitDeny, explicitAllow)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:416",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:421",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3871,8 +3871,8 @@
         "parityNote": "n/a"
       },
       "conditions": "LazyColumn item key 'call_screening'; detailed entry owned by the screening settings area (SettingsScreeningSections.kt)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:64",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:416-429"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:99",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:421-434"
     },
     {
       "id": "xref_sip_account_editor_dialog",
@@ -3891,9 +3891,9 @@
         "onDismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:509",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:514",
       "dataSource": "existing SipAccount?, embeddedTailscaleEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:508",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:513",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3902,7 +3902,7 @@
       },
       "conditions": "opened by settings_sip_add or settings_sip_edit; detailed entry owned by the account dialogs area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:66)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:66",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:508-521"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:513-526"
     },
     {
       "id": "xref_audio_codecs_dialog",
@@ -3921,9 +3921,9 @@
         "onDismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:580",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:592",
       "dataSource": "audioCodecsForDialog = onLoadAudioCodecs()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:579",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:591",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3932,7 +3932,7 @@
       },
       "conditions": "opened by settings_audio_codecs; detailed entry owned by the account dialogs area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:479)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:479",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:579-588"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:591-600"
     },
     {
       "id": "remote_control_settings_block",
@@ -3954,16 +3954,16 @@
       ],
       "actions": [],
       "codePath": "item(key = \"remote_control\") Column: SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:506",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:511",
       "dataSource": "RemoteControlSessionManager.state.isEnabled; RemoteControlKeyStore.listKeys().size",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:503",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:508",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Always in the settings sheet (feature block)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:500"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:505"
     },
     {
       "id": "remote_control_enabled_switch",
@@ -3985,16 +3985,16 @@
         "toggle -> enable()/stopAll() and enabled marker file"
       ],
       "codePath": "SettingsSwitchRow(testTag = \"remote_control_enabled\") onCheckedChange",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:531",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:539",
       "dataSource": "app.remoteControlSessionManager.state.isEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:503",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:508",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Always in the remote-control settings block",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:508"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:513"
     },
     {
       "id": "settings_sip_engine_section",
@@ -4267,7 +4267,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "relay != null || isVoipMs(account.domain)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:407"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:412"
     },
     {
       "id": "msgserver_scan_button",
@@ -4566,7 +4566,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:508",
       "dataSource": "recordings: List<RecordingFileEntry> (listed off main thread)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1199",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1225",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4597,7 +4597,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:646",
       "dataSource": "selected RecordingFileEntry row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1199",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1225",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4630,7 +4630,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:663",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1199",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1225",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4660,7 +4660,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:669",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1199",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1225",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4691,7 +4691,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:519",
       "dataSource": "onShowPrivacyNotice callback from LinesAndSettingsSheet",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:467",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:472",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4731,7 +4731,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "isVoipMs(account.domain); token value itself is never displayed",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:455"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:460"
     },
     {
       "id": "voipms_token_input",
@@ -4880,7 +4880,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "isVoipMs(account.domain); empty default = direct port unusable, never username",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:456"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:461"
     },
     {
       "id": "voipms_did_input",
@@ -6733,7 +6733,7 @@
       },
       "conditions": "Backup and restore block; sibling of appearance_audio item in LinesAndSettingsSheet.kt:592.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:325",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:147,163,467-469"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:150,163,467-469"
     },
     {
       "id": "settings_restore_offer_dialog",
@@ -6762,7 +6762,7 @@
       },
       "conditions": "First launch of fresh install; dismissal remembered.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:345",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162,532-571"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:165,532-571"
     },
     {
       "id": "settings_backup_passphrase_dialog",
@@ -6791,7 +6791,7 @@
       },
       "conditions": "Backup flow passphrase entry.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:382",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162,532-571"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:165,532-571"
     },
     {
       "id": "settings_restore_passphrase_dialog",
@@ -6821,7 +6821,7 @@
       },
       "conditions": "Restore flow passphrase entry.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:436",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162,532-571"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:165,532-571"
     },
     {
       "id": "settings_backup_working_dialog",
@@ -6850,7 +6850,7 @@
       },
       "conditions": "Shown while backup/restore works.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:468",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162,532-571"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:165,532-571"
     },
     {
       "id": "settings_restore_confirm_dialog",
@@ -6879,7 +6879,7 @@
       },
       "conditions": "Confirm before lines replaced / shared Tailscale identity.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:478",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162,532-571"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:165,532-571"
     },
     {
       "id": "settings_backup_message_dialog",
@@ -6908,7 +6908,7 @@
       },
       "conditions": "Result/error messages tag backup_result.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:491",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:162,532-571"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:165,532-571"
     },
     {
       "id": "settings_backup_passphrase_field",
