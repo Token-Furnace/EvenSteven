@@ -2332,6 +2332,11 @@ class LinphoneEngine(
         }.getOrNull()
     }
 
+    // Keys for which mute was deliberately requested while they were live.
+    // Prevents answer() from discarding a pre-answer mute for the same call,
+    // while still allowing reset for a genuinely new call after a muted one ended.
+    private val muteRequestedForKeys = HashSet<String>()
+
     /**
      * `core.setMicEnabled` is core-wide and outlives the call it was set for,
      * while the app starts every call unmuted. Without this, the call after a
@@ -2339,12 +2344,19 @@ class LinphoneEngine(
      * Skipped while another call exists, so its mute is never undone.
      */
     private fun resetMicForNewCall(key: String) {
-        if (!needsMicReset(key, calls.keys, core.isMicEnabled)) return
+        val liveKeys = calls.keys.filterNot { it in endedKeys }.toSet()
+        if (!shouldResetMicForNewCall(key, liveKeys, core.isMicEnabled, muteRequestedForKeys)) return
         log("mic re-enabled for a new call")
         setMute(false)
     }
 
     override fun setMute(muted: Boolean) {
+        if (muted) {
+            muteRequestedForKeys.clear()
+            muteRequestedForKeys.addAll(calls.keys.filterNot { it in endedKeys })
+        } else {
+            muteRequestedForKeys.clear()
+        }
         core.setMicEnabled(!muted)
         // #834 defence in depth: the NEAR tap copies nothing while muted
         // (the app-side queue gates again before its ring).
