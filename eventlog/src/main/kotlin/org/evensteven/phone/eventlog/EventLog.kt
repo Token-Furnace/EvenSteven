@@ -109,7 +109,7 @@ class EventLog private constructor(
      * Explicit destructive reset of a QUARANTINED store (future "Clear event
      * log" user action): drops the old key material and set-aside files and
      * starts a new empty database. Returns false when not quarantined or on
-     * failure - never silently wipes.
+     * failure - never silently wipes. A failed reset stays quarantined.
      */
     suspend fun resetQuarantined(): Boolean {
         if (stateFlow.value != EventLogState.QUARANTINED) return false
@@ -118,14 +118,17 @@ class EventLog private constructor(
                 false
             } else {
                 try {
+                    // reset() clears the marker and the set-aside copies.
                     val passphrase = keyManager.reset()
-                    EventLogQuarantine.deleteSetAside(context)
                     runtime = createRuntime(
                         context, passphrase, nowWallMs, nowElapsedMs, diag,
                     )
                     stateFlow.value = EventLogState.OK
                     true
                 } catch (e: Exception) {
+                    // The old data is gone at this point; the marker keeps the
+                    // next launch from treating it as a first run.
+                    keyManager.markQuarantined()
                     diag("eventlog: reset failed (${e.javaClass.simpleName})")
                     false
                 }
@@ -177,6 +180,9 @@ class EventLog private constructor(
                     )
 
                     is KeyLoad.Quarantined -> {
+                        // Marker FIRST: even if a rename fails, the next launch
+                        // must not treat the state as fresh (#865 review finding).
+                        keyManager.markQuarantined()
                         val moved = EventLogQuarantine.setAside(appContext, nowWallMs())
                         Log.w(
                             TAG,
@@ -192,8 +198,12 @@ class EventLog private constructor(
                 }
             } catch (e: Exception) {
                 // Keystore or native-library failure: degrade honestly (no DB,
-                // no writes) instead of crashing the app on startup.
+                // no writes) instead of crashing the app on startup. The marker
+                // and the set-aside keep it quarantined on the next launch even
+                // though the key itself may still unwrap (#865 review finding).
                 Log.w(TAG, "event log unavailable (${e.javaClass.simpleName}); writes refused")
+                keyManager.markQuarantined()
+                runCatching { EventLogQuarantine.setAside(appContext, nowWallMs()) }
                 EventLog(
                     appContext, keyManager, detailTierEnabled, nowWallMs, nowElapsedMs, diag,
                     runtime = null,

@@ -8,6 +8,9 @@ import org.junit.Test
 
 class SendAttemptDurableTest {
 
+    /** Not an Exception: a port that throws is caught and settled, a dying process runs no more code. */
+    private class ProcessDeath : Error("process death")
+
     private open class CountingPort(
         private val log: SendAttemptLog? = null,
     ) : ProviderMessagePort {
@@ -22,7 +25,7 @@ class SendAttemptDurableTest {
         override fun send(message: ProviderOutgoing): ProviderSendOutcome {
             sent += message.clientRef
             markPresentOnSend = log?.started(message.clientRef) == true
-            if (throwOnSend) throw RuntimeException("process death")
+            if (throwOnSend) throw ProcessDeath()
             return outcome
         }
     }
@@ -73,7 +76,7 @@ class SendAttemptDurableTest {
         store.queue("r1")
         try {
             ProviderMessageSync(port, store, log).run()
-        } catch (_: RuntimeException) {
+        } catch (_: ProcessDeath) {
         }
         assertEquals(VoipMessageStatus.SENDING, store.status("r1"))
         assertTrue(log.started("r1"))
@@ -82,6 +85,43 @@ class SendAttemptDurableTest {
         ProviderMessageSync(port2, store, log).run()
         assertEquals(1, port.sent.size + port2.sent.size)
         assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
+    }
+
+    @Test
+    fun `a port that throws is not confirmed at once, keeps no mark and is not asked again`() {
+        val log = DurableLog()
+        val port = object : CountingPort(log) {
+            override fun send(message: ProviderOutgoing): ProviderSendOutcome {
+                super.send(message)
+                throw IllegalStateException("broken")
+            }
+        }
+        val store = FakeStore()
+        store.queue("r1")
+        ProviderMessageSync(port, store, log).run()
+        assertTrue(port.markPresentOnSend)
+        assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
+        assertFalse(log.started("r1"))
+        ProviderMessageSync(port, store, log).run()
+        assertEquals(listOf("r1"), port.sent)
+    }
+
+    @Test
+    fun `a mark that cannot be stored is a definite failure, nothing left`() {
+        val broken = object : SendAttemptLog {
+            override fun started(clientRef: String) = false
+            override fun markStarted(clientRef: String) = throw IllegalStateException("disk full")
+            override fun finished(clientRef: String) = Unit
+        }
+        val port = CountingPort()
+        val store = FakeStore()
+        store.queue("r1")
+        val attempts = ProviderSendAttempts(store::status, store::setStatus)
+        attempts.run("r1") { handOver ->
+            ProviderMessageSync(port, store, broken).deliver(store.outbox.getValue("r1"), handOver)
+        }
+        assertEquals(emptyList<String>(), port.sent)
+        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
     }
 
     @Test

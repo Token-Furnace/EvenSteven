@@ -41,7 +41,7 @@ import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.labelKey
-import org.evensteven.phone.model.registrationStateLabelRes
+import org.evensteven.phone.service.SipCallGuards
 
 /**
  * Wiring layer for the Messages tab.
@@ -89,7 +89,11 @@ fun MessageThreadSheet(
     messages: List<VoipMessage>,
     account: SipAccount?,
     accountStatus: AccountStatus?,
-    onSend: (accountId: String, target: String, body: String, displayName: String) -> VoipMessageSendResult,
+    /** The outcome may come later; `onResult` answers false when this thread is no longer shown. */
+    onSend: (
+        accountId: String, target: String, body: String, displayName: String,
+        onResult: (VoipMessageSendResult) -> Boolean,
+    ) -> Unit,
     onCallPeer: (accountId: String, target: String, displayName: String) -> Unit,
     onDeleteMessage: (messageId: String) -> Unit,
     onDeleteThread: () -> Unit,
@@ -124,9 +128,13 @@ fun MessageThreadSheet(
 
     val messageItems = remember(messages) { messages.toMessageItems() }
 
+    val shown = remember(conversation.threadKey) { java.util.concurrent.atomic.AtomicBoolean(true) }
     DisposableEffect(conversation.threadKey) {
         onActiveThreadChanged(conversation.threadKey)
-        onDispose { onActiveThreadChanged(null) }
+        onDispose {
+            shown.set(false)
+            onActiveThreadChanged(null)
+        }
     }
 
     LaunchedEffect(messageItems.size) {
@@ -139,9 +147,9 @@ fun MessageThreadSheet(
 
     val regState = accountStatus?.state ?: RegistrationState.UNREGISTERED
     val offlineBanner = stringResource(
-        R.string.route_err_sip_offline,
+        R.string.msg_account_offline,
         account?.effectiveLabel ?: "SIP",
-        stringResource(registrationStateLabelRes(regState.labelKey))
+        SipCallGuards.rawAccountState(regState, accountStatus?.detail)
     )
 
     ModalBottomSheet(
@@ -200,25 +208,37 @@ fun MessageThreadSheet(
                         app.providerMessages.retry(item.id)
                         return@retry
                     }
+                    if (isCarrier && item.id.startsWith("mms:")) {
+                        Thread {
+                            if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureSend(context, item.id)) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                    Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = notSent)
+                                }
+                            }
+                        }.start()
+                        return@retry
+                    }
                     if (isCarrier) {
                         // The new attempt replaces the failed bubble.
                         if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
                     } else {
                         onDeleteMessage(item.id)
                     }
-                    val res = onSend(
+                    onSend(
                         conversation.accountId,
                         conversation.remoteAddress,
                         item.body,
                         conversation.remoteDisplayName
-                    )
-                    threadState = reduceThreadUiState(
-                        threadState,
-                        ThreadUiEvent.SendOutcomeReceived(
-                            outcome = res.toSendOutcome(),
-                            clearDraftOnSuccess = false
+                    ) { res ->
+                        threadState = reduceThreadUiState(
+                            threadState,
+                            // The failed row is gone: without a new row the text must come back.
+                            ThreadUiEvent.SendSettled(item.body, res.toSendOutcome())
                         )
-                    )
+                        shown.get()
+                    }
                 }
             )
 
@@ -309,19 +329,19 @@ fun MessageThreadSheet(
                 onSend = {
                     val text = effectiveState.draftForSendOrNull()
                     if (text != null) {
-                        val res = onSend(
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendStarted)
+                        onSend(
                             conversation.accountId,
                             conversation.remoteAddress,
                             text,
                             conversation.remoteDisplayName
-                        )
-                        threadState = reduceThreadUiState(
-                            threadState,
-                            ThreadUiEvent.SendOutcomeReceived(
-                                outcome = res.toSendOutcome(),
-                                clearDraftOnSuccess = true
+                        ) { res ->
+                            threadState = reduceThreadUiState(
+                                threadState,
+                                ThreadUiEvent.SendSettled(text, res.toSendOutcome())
                             )
-                        )
+                            shown.get()
+                        }
                     }
                 }
             )
@@ -358,52 +378,53 @@ fun NewSipMessageDialog(
     sipStatuses: Map<String, AccountStatus>,
     initialTarget: String = "",
     carrierOptions: List<AccountOptionUi> = emptyList(),
-    onSend: (accountId: String, target: String, body: String) -> VoipMessageSendResult,
+    lastUsedSenderId: String? = null,
+    onSenderUsed: (senderId: String) -> Unit = {},
+    /** The outcome may come later; `onResult` answers false when this dialog is no longer shown. */
+    onSend: (accountId: String, target: String, body: String, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
+    onOpenThread: (accountId: String, target: String, threadKey: String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val defaultId = remember(sipAccounts, sipStatuses) { defaultAccountId(sipAccounts, sipStatuses) }
+    // Carrier (SIM) options have no SIP registration: the role gate at send
+    // time is authoritative, so they present as REGISTERED for canSend.
+    val senderOptions = remember(sipAccounts, sipStatuses, carrierOptions) {
+        sipAccounts.toEnabledAccountOptions(sipStatuses) + carrierOptions
+    }
+    val senderId = composerSenderId(
+        lastUsedId = lastUsedSenderId,
+        options = senderOptions,
+        defaultId = defaultAccountId(sipAccounts, sipStatuses)
+    )
 
     var uiState by remember {
-        mutableStateOf(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget))
+        mutableStateOf(
+            withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget), senderId)
+        )
     }
+    val shown = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
+    DisposableEffect(Unit) { onDispose { shown.set(false) } }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     LaunchedEffect(initialTarget) {
         uiState = uiState.copy(target = initialTarget)
     }
-    // Original: selected account was remember(defaultAccountId) — reset when the
-    // default changes, target/body/error kept.
-    LaunchedEffect(defaultId) {
-        if (uiState.selectedAccountId != defaultId) {
-            uiState = uiState.copy(
-                selectedAccountId = defaultId,
-                selectedRegistration = accountRegistrationKind(sipStatuses, defaultId)
-            )
-        }
+    LaunchedEffect(senderId) {
+        uiState = withComposerSender(uiState, senderId)
     }
 
     // Registration resolved fresh each composition, as the original derived it.
-    // Carrier (SIM) options have no SIP registration: the role gate at send
-    // time is authoritative, so they present as REGISTERED for canSend.
     val effectiveState = uiState.copy(
-        selectedRegistration = if (uiState.selectedAccountId.startsWith("carrier:")) {
-            RegistrationKind.REGISTERED
-        } else {
-            accountRegistrationKind(sipStatuses, uiState.selectedAccountId)
-        }
+        selectedRegistration = senderRegistrationKind(senderOptions, uiState.selectedAccountId)
     )
-    val accountOptions = remember(sipAccounts, sipStatuses, uiState.selectedAccountId, carrierOptions) {
-        sipAccounts.toEnabledAccountOptions(sipStatuses, selectedAccountId = uiState.selectedAccountId) +
-            carrierOptions.map { it.copy(isSelected = it.id == uiState.selectedAccountId) }
-    }
+    val accountOptions = senderOptions.map { it.copy(isSelected = it.id == uiState.selectedAccountId) }
 
-    val selectedRegState = sipStatuses[effectiveState.selectedAccountId]?.state
+    val selectedOption = accountOptions.firstOrNull { it.isSelected }
+    val selectedRegState = selectedOption?.let { sipStatuses[it.id]?.state }
         ?: RegistrationState.UNREGISTERED
-    val selectedLabel = accountOptions.firstOrNull { it.id == effectiveState.selectedAccountId }?.label
-        ?: "SIP"
+    val selectedLabel = selectedOption?.label ?: "SIP"
     val offlineWarning = stringResource(
-        R.string.route_err_sip_offline,
+        R.string.msg_account_offline,
         selectedLabel,
-        stringResource(registrationStateLabelRes(selectedRegState.labelKey))
+        SipCallGuards.rawAccountState(selectedRegState, sipStatuses[effectiveState.selectedAccountId]?.detail)
     )
 
     NewMessageDialogUi(
@@ -412,14 +433,32 @@ fun NewSipMessageDialog(
         offlineWarningText = if (effectiveState.showOfflineWarning) offlineWarning else null,
         onEvent = { event ->
             uiState = reduceNewMessageUiState(uiState, event)
+            if (event is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)
         },
         onSendClick = {
             val payload = effectiveState.sendPayloadOrNull()
             if (payload != null) {
-                when (val res = onSend(payload.accountId, payload.target, payload.body)) {
-                    is VoipMessageSendResult.Dispatched -> onDismiss()
-                    is VoipMessageSendResult.Failed ->
-                        uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
+                onSend(payload.accountId, payload.target, payload.body) { res ->
+                    // Before the check below: the text left from this line even if the dialog was closed meanwhile (#820).
+                    if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
+                    if (!shown.get()) return@onSend false
+                    when (res) {
+                        is VoipMessageSendResult.Dispatched -> {
+                            onOpenThread(payload.accountId, payload.target, res.threadKey)
+                            onDismiss()
+                            true
+                        }
+                        is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
+                            // Staying open would invite a second copy; the thread shows the text as not confirmed.
+                            if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
+                            onDismiss()
+                            false
+                        } else {
+                            uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
+                            true
+                        }
+                    }
                 }
             }
         },

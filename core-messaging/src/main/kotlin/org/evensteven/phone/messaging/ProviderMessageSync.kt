@@ -40,7 +40,7 @@ class ProviderMessageSync(
     data class Result(val added: List<ProviderIncoming>, val unavailable: String? = null)
 
     fun run(): Result {
-        store.unanswered().forEach(::deliver)
+        store.unanswered().forEach { deliver(it) }
         val added = mutableListOf<ProviderIncoming>()
         // Not "the cursor is empty": the first sync may be interrupted, and its later pages are history too.
         val firstSync = !store.historyDone()
@@ -69,18 +69,30 @@ class ProviderMessageSync(
         bytes == null || bytes.isEmpty()
     }
 
-    fun deliver(message: ProviderOutgoing) {
+    /** [handOver] is called right before the port is asked: from then on the message may have left. */
+    fun deliver(message: ProviderOutgoing, handOver: () -> Unit = {}) {
         // Asked whatever the port is now: only a port that cannot repeat safely
         // writes the mark, and the line may have got a relay since. The relay
         // never saw that attempt, so repeating it there could send the text twice.
         if (attemptLog?.started(message.clientRef) == true) {
             // An attempt already left (or may have): never send again.
+            handOver()
             apply(message.clientRef, ProviderStatus.UNKNOWN)
             attemptLog.finished(message.clientRef)
             return
         }
+        // The mark comes before the hand-over: if it cannot be stored, nothing left the phone.
         if (!port.retriesNoAnswer) attemptLog?.markStarted(message.clientRef)
-        when (val outcome = port.send(message)) {
+        handOver()
+        val answer = try {
+            port.send(message)
+        } catch (_: Exception) {
+            // The request may have left before the port broke: not confirmed, and never repeated from here.
+            apply(message.clientRef, ProviderStatus.UNKNOWN, ProviderSendAttempts.SEND_ERROR)
+            attemptLog?.finished(message.clientRef)
+            return
+        }
+        when (val outcome = answer) {
             is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status, outcome.reason)
             ProviderSendOutcome.NoAnswer ->
                 if (port.retriesNoAnswer) Unit // stays SENDING; the next pass repeats it with the same reference

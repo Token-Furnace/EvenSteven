@@ -186,3 +186,17 @@ untagged-interactive main_set_default_dialer_button snapshotNav|call:TextButton|
 untagged-interactive recents_call_card_action_circle CardActionCircle|mod:clickable|onClick=onClick sites=1 # #846 call-card circles: per-instance testTag params, catalog ids recents_call_card_call_back|message|copy|star
 untagged-interactive settings_captions_row_{expr} CaptionsEnginePickerDialog|mod:clickable|enabled=available sites=1 # #834 engine picker rows: captionsEngineRowTag(engine) template settings_captions_row_auto|moonshine|mlkit_basic|mlkit_advanced; no per-engine row ids in the catalog yet
 untagged-interactive settings_captions_radio_{expr} CaptionsEnginePickerDialog|call:RadioButton|onClick=null sites=1 # #834 engine picker radios: captionsEngineRadioTag(engine) template settings_captions_radio_auto|moonshine|mlkit_basic|mlkit_advanced; no per-engine radio ids in the catalog yet
+untagged-interactive settings_backup_row BackupActionRow|call:OutlinedButton|onClick=onClick sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_restore_offer_yes_button RestoreOfferDialog|call:TextButton|onClick={onDismiss()} sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_restore_offer_no_button RestoreOfferDialog|call:TextButton|onClick=onDismiss sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_backup_without_passwords_button BackupPassphraseDialog|call:TextButton|onClick=onSaveWithoutPasswords sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_backup_save_button BackupPassphraseDialog|call:TextButton|onClick={onSave(pass.toCharArray())} sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_backup_cancel_button BackupPassphraseDialog|call:TextButton|onClick=onCancel sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_restore_go_button RestorePassphraseDialog|call:TextButton|onClick={onRestore(pass.toCharArray())} sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_restore_cancel_button RestorePassphraseDialog|call:TextButton|onClick=onCancel sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_backup_passphrase_field BackupPassphraseDialog|call:OutlinedTextField|onValueChange={pass=it},label={Text(stringResource(R.string.bac} sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_backup_passphrase_confirm_field BackupPassphraseDialog|call:OutlinedTextField|onValueChange={again=it},label={Text(stringResource(R.string.bac} sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_restore_passphrase_field RestorePassphraseDialog|call:OutlinedTextField|onValueChange={pass=it},label={Text(stringResource(R.string.bac} sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_restore_clash_confirm_button RestoreConfirmDialog|call:TextButton|onClick=onConfirm sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_restore_clash_cancel_button RestoreConfirmDialog|call:TextButton|onClick=onCancel sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_backup_done_button MessageDialog|call:TextButton|onClick=onDone sites=1 # #783 backup and restore: const-tagged (BackupTags)

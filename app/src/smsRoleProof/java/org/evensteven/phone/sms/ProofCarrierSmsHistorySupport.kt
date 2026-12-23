@@ -13,6 +13,8 @@ import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageTransport
+import org.evensteven.phone.sms.eligibility.MmsLive
+import org.evensteven.phone.sms.eligibility.MmsRules
 import org.evensteven.phone.sms.eligibility.ProofMmsRuntime
 import org.evensteven.smsprovider.InboundMmsRecord
 import org.evensteven.smsprovider.InboundMmsTransferState
@@ -128,21 +130,48 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         if (subscriptionId < 0 || address.isBlank() || body.isBlank()) {
             return VoipMessageSendResult.Failed("invalid_carrier_send")
         }
+        // Several people = one group message (MMS); SMS has a single recipient
+        // (3GPP TS 23.040 section 9.2.2.2, TP-Destination-Address).
+        val people = MmsRules.recipients(address)
+        if (people.size > 1) {
+            val started = MmsLive.send(context.applicationContext, subscriptionId, people, null, body)
+            cache = null; blockedCache = null
+            return if (started) {
+                VoipMessageSendResult.Dispatched("carrier-mms", CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address))
+            } else {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(
+                        context.applicationContext,
+                        context.getString(org.evensteven.phone.R.string.notif_carrier_not_sent, body.take(120)),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                VoipMessageSendResult.Failed("carrier_group_send_failed")
+            }
+        }
         // The row exists before the radio is touched: the user sees the text at
         // once, and a process kill in the middle cannot lose it.
         val row = insertProviderRow(
             context, subscriptionId, address, body, Telephony.Sms.MESSAGE_TYPE_OUTBOX,
         )
-        row?.lastPathSegment?.toLongOrNull()?.let(inFlight::add)
+        // Without a row an unconfirmed text would be shown nowhere, so it does
+        // not go out: a definite failure, and the composer keeps the text.
+        if (row == null) return VoipMessageSendResult.Failed("not_stored")
+        row.lastPathSegment?.toLongOrNull()?.let {
+            inFlight.add(it)
+            takenForRetry.rowInserted(it)
+        }
         cache = null; blockedCache = null
         // Strictly one at a time, in the order the user pressed Send.
         sendLock.lock()
         val result = try {
-            sendNow(context, gate, subscriptionId, address, body, row)
+            carrierSendOutcome(
+                log = { android.util.Log.w(LOG_TAG, "carrier send failed category=$it") },
+            ) { handOver -> sendNow(context, gate, subscriptionId, address, body, row, handOver) }
         } finally {
             sendLock.unlock()
         }
-        updateRow(context, row) {
+        val recorded = updateRow(context, row) {
             put(
                 Telephony.Sms.TYPE,
                 if (result is VoipMessageSendResult.Dispatched) {
@@ -153,13 +182,14 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             )
             // No answer from the radio: the text may have gone out, so it is
             // shown as not confirmed and never offered for a blind resend.
-            if (result == VoipMessageSendResult.Failed("carrier_send_has_unknown")) {
+            if (result is VoipMessageSendResult.Failed && result.mayHaveLeft) {
                 put(Telephony.Sms.ERROR_CODE, ERROR_UNCONFIRMED)
             }
         }
-        row?.lastPathSegment?.toLongOrNull()?.let(inFlight::remove)
+        row.lastPathSegment?.toLongOrNull()?.let(inFlight::remove)
         cache = null; blockedCache = null
-        return result
+        // Only a row that really shows the failure can offer the retry.
+        return if (result is VoipMessageSendResult.Failed) result.copy(storedInThread = recorded) else result
     }
 
     override fun takeFailed(context: Context, messageId: String): Boolean {
@@ -176,7 +206,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                     it.getInt(1) != ERROR_UNCONFIRMED
             }
         }.getOrNull() ?: false
-        val removed = retryable && takenForRetry.add(id)
+        val removed = retryable && takenForRetry.take(id)
         if (removed) runCatching { context.contentResolver.delete(uri, null, null) }
         cache = null; blockedCache = null
         return removed
@@ -189,6 +219,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         address: String,
         body: String,
         row: android.net.Uri?,
+        handOver: () -> Unit,
     ): VoipMessageSendResult {
         val ref = SubscriptionRef(subscriptionId, slotIndexOf(context, subscriptionId))
         val dispatcherRef = AtomicReference<OutgoingSmsDispatcher?>(null)
@@ -235,6 +266,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             sender.close()
             return VoipMessageSendResult.Failed("carrier_gate_refused")
         }
+        handOver()
         val outcome = gateway.sendMessage(ref, messageId)
         // Keep the callback receiver registered briefly for delivery
         // reports, mirroring the proof compose lifetime.
@@ -252,6 +284,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 )
                 else -> VoipMessageSendResult.Failed(
                     "carrier_send_${outcome.rollup.name.lowercase()}",
+                    mayHaveLeft = carrierPartsMayHaveLeft(dispatcher.snapshot().partsOfMessage(messageId)),
                 )
             }
             is CarrierSmsSendOutcome.Blocked ->
@@ -287,10 +320,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         context: Context,
         row: android.net.Uri?,
         change: ContentValues.() -> Unit,
-    ) {
-        if (row == null) return
-        runCatching {
-            context.contentResolver.update(row, ContentValues().apply(change), null, null)
+    ): Boolean {
+        if (row == null) return false
+        return runCatching {
+            context.contentResolver.update(row, ContentValues().apply(change), null, null) > 0
         }.onFailure {
             // The FAILED marking (or delivery completion) did not land:
             // record the category so the row stuck showing "sending" is
@@ -299,7 +332,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 LOG_TAG,
                 "carrier provider row update failed category=${it.javaClass.simpleName}",
             )
-        }
+        }.getOrDefault(false)
     }
 
     /**
@@ -331,7 +364,12 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     }
 
     override fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
-        org.evensteven.phone.sms.eligibility.MmsLive.send(context.applicationContext, subscriptionId, address.split(';'), picture, text).also { cache = null; blockedCache = null }
+        MmsLive.send(context.applicationContext, subscriptionId, MmsRules.recipients(address), picture, text).also { cache = null; blockedCache = null }
+
+    override fun retryPictureSend(context: Context, messageId: String): Boolean {
+        val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return false
+        return MmsLive.resend(context.applicationContext, row).also { cache = null; blockedCache = null }
+    }
 
     override fun retryPictureDownload(context: Context, messageId: String): Boolean {
         val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return false
@@ -464,6 +502,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         val gate = AndroidSmsRoleGate(context)
         if (!gate.isSmsRoleHeld()) return emptyList<VoipConversation>() to emptyMap()
         failAbandonedOutbox(context)
+        MmsLive.settleAbandoned(context)
         // App-start/history-load duty: retry pending picture downloads in background.
         Thread { runCatching { org.evensteven.phone.sms.eligibility.MmsLive.retryPending(context.applicationContext) } }.start()
         val rows = runCatching {
@@ -519,7 +558,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
 
         // Fair lock: queued sends leave in the order they were requested.
         val sendLock = java.util.concurrent.locks.ReentrantLock(true)
-        val takenForRetry: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        val takenForRetry = CarrierRetryClaims()
         val inFlight: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         val outboxChecked = java.util.concurrent.atomic.AtomicBoolean(false)
     }
