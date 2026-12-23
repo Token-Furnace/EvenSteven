@@ -350,14 +350,16 @@ class RingArbiterTest {
     @Test
     fun androidsRingerIsKeptQuietForAScreenedCallUnlessItRingsForAWantedOne() {
         // Before Android 13 it rings for the default SIM lines itself.
-        fun toSilence(vararg owners: String, androidRings: Boolean) =
-            arbiter.decide(owners.map { call(it, S.RINGING) }) { _, _ -> 2 }
+        fun toSilence(vararg owners: String, androidRings: Boolean): String? {
+            heard() // Each case starts with nothing ringing.
+            return arbiter.decide(owners.map { call(it, S.RINGING) }) { _, _ -> 2 }
                 .simCallToSilence { androidRings && it.transport == RingTransport.CELLULAR }?.owner
+        }
         assertNull(toSilence("sip1", androidRings = false))
         assertEquals("sim1", toSilence("sip1", "sim1", androidRings = false))
         assertNull(toSilence("sim1", androidRings = true))
         screened += "sim1"
-        assertNull(toSilence("sim1", "sim2", androidRings = true))
+        assertNull(toSilence("sim2", "sim1", androidRings = true))
         assertEquals("sim1", toSilence("sim1", "sip1", androidRings = true))
         assertEquals("sim1", toSilence("sim1", androidRings = true))
     }
