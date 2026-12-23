@@ -66,9 +66,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/AndroidManifest.xml",
-      "codeRef": "app/src/main/AndroidManifest.xml:170",
+      "codeRef": "app/src/main/AndroidManifest.xml:171",
       "dataSource": "Android manifest",
-      "dataRef": "app/src/main/AndroidManifest.xml:170",
+      "dataRef": "app/src/main/AndroidManifest.xml:171",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
@@ -76,8 +76,8 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Telecom binds this only while the app holds the screening role and permission.",
-      "sourceRef": "app/src/main/AndroidManifest.xml:167",
-      "sourceRefAlso": "app/src/main/AndroidManifest.xml:167-178; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-96",
+      "sourceRef": "app/src/main/AndroidManifest.xml:168",
+      "sourceRefAlso": "app/src/main/AndroidManifest.xml:168-179; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-96",
       "dataRefAlso": "service declaration",
       "area": "notifications-onboarding-screening"
     },
@@ -319,7 +319,7 @@
         "linphone": "same UI; line chosen by the call coordinator",
         "parity": "identical"
       },
-      "conditions": "onCallDefault callback wired at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1322",
+      "conditions": "onCallDefault callback wired at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1335",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:236",
       "area": "contacts"
     },
@@ -381,7 +381,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "onOpenInDialpad -> snapshotNav().openDialpad(contact.number) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1330)",
+      "conditions": "onOpenInDialpad -> snapshotNav().openDialpad(contact.number) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1343)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:252",
       "area": "contacts"
     },
@@ -412,7 +412,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "onAddToFavorites wired at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1334; no duplicate check in the sheet",
+      "conditions": "onAddToFavorites wired at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1347; no duplicate check in the sheet",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:271",
       "area": "contacts"
     },
@@ -1046,9 +1046,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "ContactsTab is composed with hasPermission = canShowContactsContent(hasContacts, hasPhone) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1269-1283).",
+      "conditions": "ContactsTab is composed with hasPermission = canShowContactsContent(hasContacts, hasPhone) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1282-1296).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1269-1283; app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49-67; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:37-44; app/src/main/res/values/strings.xml:42-43",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1282-1296; app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:49-67; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:37-44; app/src/main/res/values/strings.xml:42-43",
       "dataRefAlso": "READ_CONTACTS, READ_PHONE_STATE",
       "area": "notifications-onboarding-screening"
     },
@@ -1070,9 +1070,9 @@
         "click -> untick every country"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:183",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:190",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:183",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:190",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1080,8 +1080,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:183",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:183",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:190",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:190",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1102,9 +1102,9 @@
         "click -> close without saving"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:114",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:119",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:114",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:119",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1112,8 +1112,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:114",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:114",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:119",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:119",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1134,9 +1134,9 @@
         "toggle -> tick or untick one country"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:289",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:295",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:289",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:295",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1144,8 +1144,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:289",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:289",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:295",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:295",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1166,9 +1166,9 @@
         "click -> tick or untick the whole group"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:263",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:269",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:263",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:269",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1176,8 +1176,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:263",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:263",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:269",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:269",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1198,9 +1198,9 @@
         "click -> show or hide the countries of the group"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:277",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:283",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:277",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:283",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1208,8 +1208,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:277",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:277",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:283",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:283",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1228,9 +1228,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:194",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:200",
       "dataSource": null,
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:194",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:200",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1238,8 +1238,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when the search has no match",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:194",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:194",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:200",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:200",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1260,9 +1260,9 @@
         "click -> tick exactly the preset countries"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:137",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:142",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:137",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:142",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1270,8 +1270,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:137",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:137",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:142",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:142",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1292,9 +1292,9 @@
         "click -> clear search, expand home continent"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:147",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:152",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:147",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:152",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1302,8 +1302,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:147",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:147",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:152",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:152",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1324,9 +1324,9 @@
         "click -> onSetScreeningCountries; off while no country is ticked"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:122",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:127",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:122",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:127",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1334,8 +1334,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:122",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:122",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:127",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:127",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1356,9 +1356,9 @@
         "toggle -> CountryChoice.blockScamCodes; shows the code list"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:230",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:236",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:230",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:236",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1366,8 +1366,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:230",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:230",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:236",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:236",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1388,9 +1388,9 @@
         "type -> filter countries by name"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:172",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:177",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:172",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:177",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1398,8 +1398,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:172",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:172",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:177",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:177",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1420,9 +1420,9 @@
         "click -> tick every country"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:177",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:183",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:177",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:183",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1430,8 +1430,8 @@
         "parityNote": "same"
       },
       "conditions": "picker is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:177",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:177",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:183",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/CountryPicker.kt:183",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1463,9 +1463,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Shared by SIP and cellular incoming notifications (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:377-381; app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:902-905) and by UnifiedCallCoordinator's direct-launch decision (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1673-1684).",
+      "conditions": "Shared by SIP and cellular incoming notifications (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:377-381; app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:902-905) and by UnifiedCallCoordinator's direct-launch decision (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1676-1687).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-66; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1667-1684",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-66; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1670-1687",
       "dataRefAlso": "sdkInt, canUseFullScreenIntent, isKeyguardLocked, isDeviceLocked, isInteractive",
       "area": "notifications-onboarding-screening"
     },
@@ -1609,7 +1609,7 @@
       "conditions": "Action is decided by decideScreeningRoleAction (unsupported first, held before availability). Request re-reads the role at tap time and the launcher callback only re-reads role state; it never requests call-log permissions or changes dialer defaults.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:242",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:281",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:173-290,223,242,243,266,281,282; app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt:12-66; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-105; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:391-398,532-548; app/src/main/res/values/strings.xml:394-397",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:173-290,223,242,243,266,281,282; app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt:12-66; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-105; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:394-401,532-548; app/src/main/res/values/strings.xml:394-397",
       "dataRefAlso": "supported (SDK >= 29), roleAvailable, roleHeld",
       "area": "notifications-onboarding-screening"
     },
@@ -1679,9 +1679,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Proof flavor only; release action is UNAVAILABLE (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:557-569).",
+      "conditions": "Proof flavor only; release action is UNAVAILABLE (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:566-578).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:347",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:292-354,347; app/src/main/java/org/evensteven/phone/sms/SmsRoleSupport.kt:10-31; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:401-406,550-564; app/src/main/res/values/strings.xml:398-401",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:292-354,347; app/src/main/java/org/evensteven/phone/sms/SmsRoleSupport.kt:10-31; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:404-409,550-564; app/src/main/res/values/strings.xml:398-401",
       "dataRefAlso": "SmsRoleAction (UNAVAILABLE/REQUEST_SMS/OPEN_DEFAULT_APPS_SETTINGS/ALREADY_HELD)",
       "area": "notifications-onboarding-screening"
     },
@@ -1848,7 +1848,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "shellPlan.showContactCard && selectedContactForCard != null (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1317); contact may be a synthetic recent-call identity when no unique match exists (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1146); sheet closes when READ_CONTACTS is revoked (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:348)",
+      "conditions": "shellPlan.showContactCard && selectedContactForCard != null (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1330); contact may be a synthetic recent-call identity when no unique match exists (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1159); sheet closes when READ_CONTACTS is revoked (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:351)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:86",
       "area": "contacts"
     },
@@ -1883,7 +1883,7 @@
       },
       "conditions": "Bundled into the startup RequestMultiplePermissions launch; no separate rationale UI exists.",
       "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:12",
-      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:12-14; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:455-459; app/src/main/AndroidManifest.xml:15",
+      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:12-14; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:458-462; app/src/main/AndroidManifest.xml:15",
       "dataRefAlso": "Manifest.permission.POST_NOTIFICATIONS",
       "area": "notifications-onboarding-screening"
     },
@@ -1916,9 +1916,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Launched from the defaultDialerLauncher result callback (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:370-388) only when the role is held and permissions are missing.",
+      "conditions": "Launched from the defaultDialerLauncher result callback (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:373-391) only when the role is held and permissions are missing.",
       "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23",
-      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23-35; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:370-388; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:28-34; app/src/main/AndroidManifest.xml:23-24",
+      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:23-35; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:373-391; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:28-34; app/src/main/AndroidManifest.xml:23-24",
       "dataRefAlso": "isDefaultDialer, granted READ_CALL_LOG/WRITE_CALL_LOG",
       "area": "notifications-onboarding-screening"
     },
@@ -1942,18 +1942,18 @@
         "deny -> pending action cleared"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:433",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:436",
       "dataSource": "MainPermissionDecisions.needsCameraPermissionForCall",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:433",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:436",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Requested from placeCallAndCloseDialpad before the call is placed (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:419-441,406-414).",
+      "conditions": "Requested from placeCallAndCloseDialpad before the call is placed (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:422-444,406-414).",
       "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:48",
-      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:48-49; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:409-441; app/src/main/AndroidManifest.xml:10",
+      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:48-49; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:412-444; app/src/main/AndroidManifest.xml:10",
       "dataRefAlso": "withVideo, hasCamera (Manifest.permission.CAMERA)",
       "area": "notifications-onboarding-screening"
     },
@@ -1989,9 +1989,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Requested from LaunchedEffect(Unit) in MainActivity (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:455-459) through ActivityResultContracts.RequestMultiplePermissions (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:360-367).",
+      "conditions": "Requested from LaunchedEffect(Unit) in MainActivity (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:458-462) through ActivityResultContracts.RequestMultiplePermissions (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:363-370).",
       "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6",
-      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6-21; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:360-367,451-457; app/src/main/AndroidManifest.xml:7-25",
+      "sourceRefAlso": "ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:6-21; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:363-370,451-457; app/src/main/AndroidManifest.xml:7-25",
       "dataRefAlso": "startupPermissions(sdkInt), missingPermissions",
       "area": "notifications-onboarding-screening"
     },
@@ -2016,18 +2016,18 @@
         "Close -> dismiss banner"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1016",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1029",
       "dataSource": "RoleManager/TelecomManager via DefaultDialerHelper",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1016",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1029",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Role state re-read on resume and on ACTION_DEFAULT_DIALER_CHANGED (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:471-501).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1016",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:296-306,367-386,467-530,848-964; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:16-52; app/src/main/res/values/strings.xml:25-27,51",
+      "conditions": "Role state re-read on resume and on ACTION_DEFAULT_DIALER_CHANGED (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:474-504).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1029",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:299-309,367-386,467-530,848-964; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:16-52; app/src/main/res/values/strings.xml:25-27,51",
       "dataRefAlso": "isRoleHeld(ROLE_DIALER), defaultDialerPackage",
       "area": "notifications-onboarding-screening"
     },
@@ -2049,16 +2049,16 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:912",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:925",
       "dataSource": "searchQuery",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:374",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:377",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "compactSearch = maxWidth < 308.dp || fontScale >= 1.2f; overlaid at the end of the field",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:910",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:923",
       "area": "contacts"
     },
     {
@@ -2079,16 +2079,16 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:925",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:938",
       "dataSource": "searchQuery",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:374",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:377",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "trailing variant in the non-compact layout; same action as contacts_search_clear_inline",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:923",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:936",
       "area": "contacts"
     },
     {
@@ -2112,7 +2112,7 @@
         "filter contacts by name, number or T9"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:877",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:890",
       "dataSource": "searchQuery; TelephoneSearch.matchesContact/matchesContactT9/name contains",
       "dataRef": "app/src/main/java/org/evensteven/phone/i18n/TelephoneSearch.kt:57",
       "enginePaths": {
@@ -2120,8 +2120,8 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "filteredContacts at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:616; the same query also filters favorites, recents and conversations",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:879",
+      "conditions": "filteredContacts at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:629; the same query also filters favorites, recents and conversations",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:892",
       "area": "contacts"
     },
     {
@@ -2278,9 +2278,9 @@
         "respondToCall once per call key (duplicate guard)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:28",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:30",
       "dataSource": "Telecom Call.Details + ScreeningCoordinator + SettingsSnapshot.screening*",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:28",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:30",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
@@ -2288,8 +2288,8 @@
         "parityNote": "not_applicable"
       },
       "conditions": "User-visible effect is only the OS call behavior (ring/silence/no notification); the service itself shows no UI.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:28",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:28-179; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCallResponse.kt:1-103; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCoordinator.kt:56-104; app/src/main/AndroidManifest.xml:167-178",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:30",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/telecom/ScreeningCallScreeningService.kt:30-195; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCallResponse.kt:1-103; screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningCoordinator.kt:56-104; app/src/main/AndroidManifest.xml:168-179",
       "dataRefAlso": "callDirection, handlePresentation, contactDisplayName, READ_CONTACTS grant, role snapshot, screening rules",
       "area": "notifications-onboarding-screening"
     },
@@ -2313,9 +2313,9 @@
         "click -> onSetScreeningRules(deny - equal-key, allow + entry)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:194",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:207",
       "dataSource": "numberText + SettingsSnapshot.explicitDeny/explicitAllow",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:194",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:207",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2323,8 +2323,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:194",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:81-103,160-167; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:124-126; app/src/main/res/values/strings.xml:411",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:207",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:111-116,160-167; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:124-126; app/src/main/res/values/strings.xml:411",
       "dataRefAlso": "explicitDeny, explicitAllow",
       "area": "notifications-onboarding-screening"
     },
@@ -2343,15 +2343,15 @@
         "rendered only when explicitAllow is non-empty and screening is enabled",
         "entries sorted",
         "each row has a Remove action (R.string.remove)",
-        "entry remove button (TextButton onRemove at app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:336, string R.string.remove)"
+        "entry remove button (TextButton onRemove at app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:349, string R.string.remove)"
       ],
       "actions": [
         "Remove -> onSetScreeningRules(deny unchanged, allow - entry)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:209",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:223",
       "dataSource": "SettingsSnapshot.screeningExplicitAllow",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:209",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:223",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2359,10 +2359,10 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:209",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:209-215,186-217; app/src/main/res/values/strings.xml:36,413",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:223",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:223-229,186-217; app/src/main/res/values/strings.xml:36,413",
       "dataRefAlso": "explicitAllow",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:336",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:349",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -2385,9 +2385,9 @@
         "click -> onSetScreeningRules(deny + entry, allow - equal-key)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:187",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:200",
       "dataSource": "numberText + SettingsSnapshot.explicitDeny/explicitAllow",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:187",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:200",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2395,8 +2395,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:187",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:81-103,150-159; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:124-126; app/src/main/res/values/strings.xml:410",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:200",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:111-116,150-159; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:124-126; app/src/main/res/values/strings.xml:410",
       "dataRefAlso": "explicitDeny, explicitAllow",
       "area": "notifications-onboarding-screening"
     },
@@ -2415,15 +2415,15 @@
         "rendered only when explicitDeny is non-empty and screening is enabled",
         "entries sorted",
         "each row has a Remove action (R.string.remove)",
-        "entry remove button (TextButton onRemove at app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:336, string R.string.remove)"
+        "entry remove button (TextButton onRemove at app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:349, string R.string.remove)"
       ],
       "actions": [
         "Remove -> onSetScreeningRules(deny - entry, allow unchanged)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:202",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:208",
       "dataSource": "SettingsSnapshot.screeningExplicitDeny",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:202",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:208",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2431,10 +2431,10 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:202",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:202-208,186-217; app/src/main/res/values/strings.xml:36,412",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:208",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:208-222,186-217; app/src/main/res/values/strings.xml:36,412",
       "dataRefAlso": "explicitDeny",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:336",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:349",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -2456,9 +2456,9 @@
         "toggle -> persist screeningConfig.rejectUnknown"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:148",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:161",
       "dataSource": "SettingsSnapshot.screeningRejectUnknown",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:148",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:161",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2466,8 +2466,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:148",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:146-153; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:124-126; app/src/main/res/values/strings.xml:405-406",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:161",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:159-166; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:124-126; app/src/main/res/values/strings.xml:405-406",
       "dataRefAlso": "screeningRejectUnknown",
       "area": "notifications-onboarding-screening"
     },
@@ -2489,9 +2489,9 @@
         "click -> CountryPickerDialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:166",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:179",
       "dataSource": "CountryChoice",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:166",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:179",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2499,8 +2499,8 @@
         "parityNote": "same"
       },
       "conditions": "visible only when screeningEnabled",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:166",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:166",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:179",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:179",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -2519,9 +2519,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:128",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:141",
       "dataSource": "static text (no state field); see dataRefAlso/dataRef",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:128",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:141",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2529,8 +2529,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:128",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:128-144; app/src/main/res/values/strings.xml:414",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:141",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:141-157; app/src/main/res/values/strings.xml:414",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -2553,9 +2553,9 @@
         "toggle -> onSetScreeningEnabled -> persist screeningConfig.enabled"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:121",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:134",
       "dataSource": "SettingsSnapshot.screeningEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:121",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:134",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2563,8 +2563,8 @@
         "parityNote": "same"
       },
       "conditions": "Writes go through LinesAndSettingsSheet.onSetScreeningEnabled which copies onto the persisted config (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:124-126).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:121",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:121-126; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:420-433,1226-1230; app/src/main/res/values/strings.xml:403-404",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:134",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:134-139; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:420-433,1226-1230; app/src/main/res/values/strings.xml:403-404",
       "dataRefAlso": "screeningEnabled",
       "area": "notifications-onboarding-screening"
     },
@@ -2588,9 +2588,9 @@
         "type number -> local state only; Block/Allow submits"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:162",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:175",
       "dataSource": "Local composable state numberText",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:162",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:175",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2598,8 +2598,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:162",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:76-103,141-148; app/src/main/res/values/strings.xml:409",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:175",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:106-116,141-148; app/src/main/res/values/strings.xml:409",
       "dataRefAlso": "numberText",
       "area": "notifications-onboarding-screening"
     },
@@ -2622,9 +2622,9 @@
         "toggle -> persist screeningConfig.rejectWithheld"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:154",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:167",
       "dataSource": "SettingsSnapshot.screeningRejectWithheld",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:154",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:167",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2632,8 +2632,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:154",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:154-159; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:124-126; app/src/main/res/values/strings.xml:407-408",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:167",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:167-172; app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:124-126; app/src/main/res/values/strings.xml:407-408",
       "dataRefAlso": "screeningRejectWithheld",
       "area": "notifications-onboarding-screening"
     },
@@ -2655,9 +2655,9 @@
         "click -> request CALL_SCREENING role"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:133",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:146",
       "dataSource": null,
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:133",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:146",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2665,8 +2665,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when screening is on and the role is not held",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:133",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:133",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:146",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:146",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -2683,9 +2683,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:117",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:130",
       "dataSource": "static text (no state field); see dataRefAlso/dataRef",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:117",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:130",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2693,8 +2693,8 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (ScreeningSettingsSection) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:117",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:105-119; app/src/main/res/values/strings.xml:402",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:130",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:118-132; app/src/main/res/values/strings.xml:402",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -2715,7 +2715,7 @@
       "codePath": "No UI call site at this base; mapping defined by the app resolver screeningCallerPresentationLabelRes (app/src/main/java/org/evensteven/phone/model/LabelRes.kt:97)",
       "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:97",
       "dataSource": "screening-core CallerPresentation.WITHHELD enum",
-      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:44",
+      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:47",
       "enginePaths": {
         "baresip": "none (no rendering site)",
         "linphone": "none (no rendering site)",
@@ -3103,7 +3103,7 @@
       },
       "conditions": "Posted by UnifiedCallCoordinator.showSipIncomingCallUi when SipCallTransitions.shouldShowIncomingUi is true and the call is not in endedSipCallKeys; FSI availability comes from FullScreenIntentCompat.canUseFullScreenIntentCompat.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:375",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:375-469; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1667-1684; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29,59-66; app/src/main/java/org/evensteven/phone/service/CallActionReceiver.kt:37-54; app/src/main/res/values/strings.xml:191-192,363",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:375-469; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1670-1687; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29,59-66; app/src/main/java/org/evensteven/phone/service/CallActionReceiver.kt:37-54; app/src/main/res/values/strings.xml:191-192,363",
       "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel",
       "area": "notifications-onboarding-screening"
     },
@@ -3137,9 +3137,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Posted only when activeMessageThreadKey != saved.threadKey (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2584-2594); when the thread is already open it is marked read instead. Mark-read happens on thread open (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:444-451), not from a notification action.",
+      "conditions": "Posted only when activeMessageThreadKey != saved.threadKey (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2587-2597); when the thread is already open it is marked read instead. Mark-read happens on thread open (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:447-454), not from a notification action.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:661",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:661-690; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2576-2595; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:199-226,441-449",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:661-690; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2579-2598; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:202-229,441-449",
       "dataRefAlso": "remoteDisplayName, body, threadKey; account.effectiveLabel",
       "area": "notifications-onboarding-screening"
     },
@@ -3174,9 +3174,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Posted only when ended.isMissed is true (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2443-2449). Title is R.string.app_name and text is R.string.notif_missed_call(lineLabel, remoteName.ifBlank { remoteNumber }).",
+      "conditions": "Posted only when ended.isMissed is true (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2446-2452). Title is R.string.app_name and text is R.string.notif_missed_call(lineLabel, remoteName.ifBlank { remoteNumber }).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:553",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:553-570; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2440-2449; app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt:28-36; app/src/main/res/values/strings.xml:3,190",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:553-570; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2443-2452; app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt:28-36; app/src/main/res/values/strings.xml:3,190",
       "dataRefAlso": "lineLabel, remoteName, remoteNumber, ended cause/duration app/src/main/java/org/evensteven/phone/sip/SipCallTransitions.kt:40 classifyEnded",
       "area": "notifications-onboarding-screening"
     },
@@ -3215,7 +3215,7 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Posted on SIP call connect/state updates (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1714,1582,1595,2074,2239,2388). CallStyle path requires API 31+ and a live SipForegroundService instance; otherwise the compat builder posts id 1002.",
+      "conditions": "Posted on SIP call connect/state updates (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1717,1582,1595,2074,2239,2388). CallStyle path requires API 31+ and a live SipForegroundService instance; otherwise the compat builder posts id 1002.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:548",
       "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:471-551; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:59-66; app/src/main/res/values/strings.xml:110,193",
       "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel, isVideoCall, connectedAtMs",
@@ -3269,9 +3269,9 @@
       ],
       "actions": [],
       "codePath": "Text(text = stringResource(R.string.sms_screening_disclaimer)) under the enable switch",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:276",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:289",
       "dataSource": "static text",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:276",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:289",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3279,7 +3279,7 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (SmsScreeningSettingsSection) is shown; shown even when SMS screening is disabled",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:275",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:288",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3302,9 +3302,9 @@
         "toggle -> onSetSmsScreeningEnabled"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:268",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:281",
       "dataSource": "SmsScreeningSectionState.enabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:228",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:241",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3312,7 +3312,7 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (SmsScreeningSettingsSection) is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:269",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:282",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3335,9 +3335,9 @@
         "toggle -> onSetSmsScreeningRejectUnknown"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:290",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:303",
       "dataSource": "SmsScreeningSectionState.rejectUnknown",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:229",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:242",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3345,7 +3345,7 @@
         "parityNote": "same"
       },
       "conditions": "visible only when state.enabled is true",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:291",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:304",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3368,9 +3368,9 @@
         "toggle -> onSetSmsScreeningRejectWithheld"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:296",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:309",
       "dataSource": "SmsScreeningSectionState.rejectWithheld",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:230",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:243",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3378,7 +3378,7 @@
         "parityNote": "same"
       },
       "conditions": "visible only when state.enabled is true",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:297",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:310",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3401,9 +3401,9 @@
         "toggle -> onSetSmsSavedSendersOnly"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:281",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:294",
       "dataSource": "SmsScreeningSectionState.savedSendersOnly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:231",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:244",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3411,7 +3411,7 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (SmsScreeningSettingsSection) is shown; independent of screening enabled",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:282",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:295",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3430,9 +3430,9 @@
       ],
       "actions": [],
       "codePath": "SettingsSectionHeader(title = stringResource(R.string.sms_screening_section_title))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:264",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:277",
       "dataSource": "static section title",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:264",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:277",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3440,7 +3440,7 @@
         "parityNote": "same"
       },
       "conditions": "visible when parent (SmsScreeningSettingsSection) is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:263",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:276",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3459,9 +3459,9 @@
       ],
       "actions": [],
       "codePath": "Text(text = stringResource(R.string.sms_screening_shared_lists_hint)) under the policy toggles",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:304",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:317",
       "dataSource": "static text",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:304",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:317",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3469,7 +3469,7 @@
         "parityNote": "same"
       },
       "conditions": "visible only when state.enabled is true; no SMS number editor (shared lists edited in Call screening section)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:303",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:316",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -5420,7 +5420,7 @@
       "codePath": "TextButton onClick = onDismiss → clears showAddFavoriteDialog/editingFavorite",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:304",
       "dataSource": "none",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1761",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1778",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -5575,7 +5575,7 @@
       "codePath": "Button onClick → onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine) → callLogRepository.addFavorite/updateFavorite",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:293",
       "dataSource": "number.isNotBlank(); existing != null",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1740",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1757",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -5813,7 +5813,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:94",
       "dataSource": "filteredFavorites (empty)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:742",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:755",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
@@ -5847,7 +5847,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:103",
       "dataSource": "filteredFavorites",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:742",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:755",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
@@ -6566,7 +6566,7 @@
       "conditions": "Visible per participant row; enabled only when control.canEnd (!leg.ended).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:771",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:771-778; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:605-610",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:507; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:868-886",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:507; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:871-889",
       "area": "incall-incoming"
     },
     {
@@ -6666,7 +6666,7 @@
       },
       "conditions": "Always shown in the control deck (phase != INCOMING).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1293",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292-1315; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:203-212; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:750-766",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292-1315; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:203-212; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:753-769",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5",
       "area": "incall-incoming"
     },
@@ -6771,7 +6771,7 @@
       "conditions": "call.canMerge.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1226",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1225-1236; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:282-291",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:23; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:275-289",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:23; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:278-292",
       "area": "incall-incoming"
     },
     {
@@ -7471,7 +7471,7 @@
       "conditions": "Visible inside the consent dialog.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:453",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:348-359",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:350-356; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:921",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:350-356; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:924",
       "area": "incall-incoming"
     },
     {
@@ -8299,7 +8299,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.toggle",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:823",
       "dataSource": "recordingActive + recordingEnabled (coordinator.recordingTileNow(RECORD_AUDIO granted))",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:905",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:908",
       "enginePaths": {
         "baresip": "always disabled: the engine reports no recording support",
         "linphone": "enabled when the SDK supports recording, RECORD_AUDIO is granted and the persisted opt-in is set",
@@ -8309,7 +8309,7 @@
       "conditions": "Visible when recordingActive || recordingEnabled; enabled when either is true.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:825",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:797-800; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:295-304,342-367",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:905-919",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:908-922",
       "area": "incall-incoming"
     },
     {
@@ -8362,7 +8362,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.status",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:812",
       "dataSource": "sipRecordingActive (CallCoordinator StateFlow) + recordingEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:887",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:890",
       "enginePaths": {
         "baresip": "never shown: baresip canRecordCall() is false (no recording port op)",
         "linphone": "shown while the SDK recording is confirmed active (on-device unverified)",
@@ -8372,7 +8372,7 @@
       "conditions": "recordingActive || recordingEnabled; the status text only while recordingActive.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:812",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:805-818",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:903-920",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:906-923",
       "area": "incall-incoming"
     },
     {
@@ -8697,7 +8697,7 @@
       "conditions": "Visible with the secondary banner.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:515",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:515-519",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:790-867",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:793-870",
       "area": "incall-incoming"
     },
     {
@@ -9360,7 +9360,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:50",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:52",
       "dataSource": "VoipMessageRepository.conversations (local SQLite, SIP MESSAGE only) filtered by search; SipAccount list and per-account AccountStatus",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:26",
       "enginePaths": {
@@ -9368,8 +9368,8 @@
         "linphone": "No engine call in this composable; it renders repository data and hosts the thread sheet.",
         "parity": "engine-neutral"
       },
-      "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1191). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1228",
+      "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1204). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1241",
       "area": "messages"
     },
     {
@@ -9390,16 +9390,16 @@
         "swipe"
       ],
       "codePath": "ContactCardSheet(...) with onDismiss { selectContact(null) }; inner controls are covered by the contacts slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1474",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1487",
       "dataSource": "selectedContactForCard",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:325",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:328",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showContactCard (contact row tapped)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1495",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1508",
       "area": "dialer-shell"
     },
     {
@@ -9431,7 +9431,7 @@
       "codePath": "ModalBottomSheet onDismissRequest { keyboardController.hide(); onDismiss() } → applyNav(closeDialpad()); seeded by initialNumber",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:212",
       "dataSource": "MainNavigationState.showDialpad/dialpadNumber; settings.dialpadSkin/dialpadCallButtonMode/selectedLineId/forceEmergencyViaSim/listTapBehavior",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1276",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1289",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -9459,16 +9459,16 @@
       ],
       "actions": [],
       "codePath": "FavoriteEditorDialog(existing, availableLines, onSave → addFavorite/updateFavorite, onDismiss → clear flags)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1737",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1754",
       "dataSource": "showAddFavoriteDialog, editingFavorite",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:341",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:344",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showFavoriteEditor; title is add_favorite_title or edit_favorite_title",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1761",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1778",
       "area": "dialer-shell"
     },
     {
@@ -9492,16 +9492,16 @@
         "tap"
       ],
       "codePath": "Surface clickable → context.startActivity(InCallActivity, FLAG_ACTIVITY_SINGLE_TOP)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:998",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1011",
       "dataSource": "callState.primaryCall (remoteName, remoteNumber)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:989",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1002",
       "enginePaths": {
         "baresip": "call state via UnifiedCallCoordinator",
         "linphone": "call state via UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callState.primaryCall != null",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:997",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1010",
       "area": "dialer-shell"
     },
     {
@@ -9523,20 +9523,20 @@
         "tap"
       ],
       "codePath": "IconButton onClick { dismissDefaultBanner = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1098",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1111",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1097",
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1145"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1110",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1158"
       ],
       "dataSource": "dismissDefaultBanner",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:410",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:413",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Inside main_default_dialer_banner (second instance at line 1139 in the wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1098",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1111",
       "area": "dialer-shell"
     },
     {
@@ -9557,7 +9557,7 @@
         "tap"
       ],
       "codePath": "FloatingActionButton onClick { showNewMessageDialog = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1158",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1171",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
       "enginePaths": {
@@ -9566,7 +9566,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Selected tab == MESSAGES",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1157",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1170",
       "area": "dialer-shell"
     },
     {
@@ -9587,7 +9587,7 @@
         "tap"
       ],
       "codePath": "FloatingActionButton onClick → applyNav(snapshotNav().openDialpad())",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1168",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1181",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
       "enginePaths": {
@@ -9596,7 +9596,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Selected tab != MESSAGES",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1168",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1181",
       "area": "dialer-shell"
     },
     {
@@ -9655,16 +9655,16 @@
       ],
       "actions": [],
       "codePath": "LinePickerDialog(targetDisplay, lines, filterKind, onSelectLine → placeCallAndCloseDialpad, onDismiss → pendingLinePick = null); inner UI in components/LinePickerDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1500",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1513",
       "dataSource": "pendingLinePick (number, displayName, filterKind, withVideo)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:348",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:351",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showLinePicker (list tap AskUser, dialpad AskLine or incoming intent openLinePicker)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1513",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1526",
       "area": "dialer-shell"
     },
     {
@@ -9686,20 +9686,20 @@
         "sim_only",
         "no_lines",
         "hidden_when_compact",
-        "composite badgeLabel (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:647-652 hardcoded format): '<n> SIM • SIP' when SIMs and enabled SIPs exist, '<n> SIM' SIM-only, else R.string.sip_badge / R.string.lines_badge; device-verified on S25, S20 (no SIM) shows 'SIP'"
+        "composite badgeLabel (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:660-665 hardcoded format): '<n> SIM • SIP' when SIMs and enabled SIPs exist, '<n> SIM' SIM-only, else R.string.sip_badge / R.string.lines_badge; device-verified on S25, S20 (no SIM) shows 'SIP'"
       ],
       "actions": [],
       "codePath": "Text(badgeLabel) inside the lines/settings pill",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:947",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:960",
       "dataSource": "badgeLabel: \"${sims.size} SIM • SIP\" | R.string.sip_badge | \"${sims.size} SIM\" | R.string.lines_badge",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:802",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:815",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "!compactSearch (hidden when maxWidth < 308.dp or fontScale >= 1.2f)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:948",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:961",
       "area": "dialer-shell"
     },
     {
@@ -9729,16 +9729,16 @@
         "tap"
       ],
       "codePath": "Surface clickable { showSettingsSheet = true } → LinesAndSettingsSheet",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:960",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:973",
       "dataSource": "statusDotColor (sipStatuses × sims), badgeLabel (sims × enabled SIP accounts)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:794",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:807",
       "enginePaths": {
         "baresip": "registration state via UnifiedCallCoordinator.accountStatuses",
         "linphone": "registration state via UnifiedCallCoordinator.accountStatuses",
         "parity": "identical"
       },
       "conditions": "Top app bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:961",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:974",
       "area": "dialer-shell"
     },
     {
@@ -9761,16 +9761,16 @@
       ],
       "actions": [],
       "codePath": "Decorative Box background(statusDotColor) inside the lines/settings pill (no semantics of its own)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:937",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:950",
       "dataSource": "statusDotColor",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:794",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:807",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Always composed inside the settings pill",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:941",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:954",
       "area": "dialer-shell"
     },
     {
@@ -9790,16 +9790,16 @@
       ],
       "actions": [],
       "codePath": "Badge { Text(totalUnreadMessages.coerceAtMost(99).toString()) } on the Messages tab icon",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1196",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1209",
       "dataSource": "totalUnreadMessages (voipMessageRepository.totalUnreadCount)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:264",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:267",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "totalUnreadMessages > 0",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1196",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1209",
       "area": "dialer-shell"
     },
     {
@@ -9818,16 +9818,16 @@
       ],
       "actions": [],
       "codePath": "Placeholder Text rendered behind BasicTextField when searchQuery.isEmpty()",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:869",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:882",
       "dataSource": "searchQuery.isEmpty()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:868",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:881",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "searchQuery empty",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:870",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:883",
       "area": "dialer-shell"
     },
     {
@@ -9849,19 +9849,19 @@
         "tap"
       ],
       "codePath": "TextButton onClick = requestDefaultDialer → DefaultDialerHelper.createRequestDefaultDialerIntent + defaultDialerLauncher",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1121",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1134",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1076"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1089"
       ],
       "dataSource": "requestDefaultDialer lambda",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:609",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:622",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Inside main_default_dialer_banner (second instance at line 985 in wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1121",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1134",
       "area": "dialer-shell"
     },
     {
@@ -9882,16 +9882,16 @@
         "swipe"
       ],
       "codePath": "LinesAndSettingsSheet(...) with onDismiss { showSettingsSheet = false }; inner controls are covered by the settings slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1312",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1325",
       "dataSource": "showSettingsSheet; settings; simInventory; sipAccounts; sipStatuses",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:340",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:343",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showSettingsSheet (opened from main_lines_settings_button)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1459",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1472",
       "area": "dialer-shell"
     },
     {
@@ -9915,16 +9915,16 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 2 } → LaunchedEffect(selectedTab) applyNav(selectTab(CONTACTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1191",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1204",
       "dataSource": "selectedTab",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:271",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:274",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1191",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1204",
       "area": "dialer-shell"
     },
     {
@@ -9948,16 +9948,16 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 0 } → LaunchedEffect(selectedTab) applyNav(selectTab(FAVORITES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1178",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1191",
       "dataSource": "selectedTab",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:271",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:274",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar; label maxLines = 2 when compact (maxWidth < 340.dp or fontScale >= 1.2f)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1178",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1191",
       "area": "dialer-shell"
     },
     {
@@ -9983,16 +9983,16 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1208",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1221",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:287",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:290",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1208",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1221",
       "area": "dialer-shell"
     },
     {
@@ -10016,16 +10016,16 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 1 } → LaunchedEffect(selectedTab) applyNav(selectTab(RECENTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1198",
       "dataSource": "selectedTab",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:271",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:274",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1185",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1198",
       "area": "dialer-shell"
     },
     {
@@ -10047,16 +10047,16 @@
         "swipe"
       ],
       "codePath": "MessageThreadSheet(...) with onDismiss { applyNav(closeMessageThread()) }; inner controls are covered by the messages slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1530",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1543",
       "dataSource": "activeMessageThreadKey + conversations + threadMessages",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:346",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:349",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showMessageThread (active thread key has a matching conversation)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1675",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1692",
       "area": "dialer-shell"
     },
     {
@@ -10075,16 +10075,16 @@
       ],
       "actions": [],
       "codePath": "NewSipMessageDialog(onSend → callCoordinator.sendSipMessage, onDismiss → showNewMessageDialog = false); inner controls covered by the messages slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1681",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1698",
       "dataSource": "showNewMessageDialog; sipAccounts; sipStatuses",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:347",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:350",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showNewMessageDialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1731",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1748",
       "area": "dialer-shell"
     },
     {
@@ -10120,7 +10120,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "state.indicatorRequired && state.activeSessionCount > 0",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:835",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:848",
       "area": "dialer-shell"
     },
     {
@@ -10139,16 +10139,16 @@
       ],
       "actions": [],
       "codePath": "StrictRouteErrorDialog(message, onDismiss → callCoordinator.consumeStrictError()); inner UI in components/LinePickerDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1769",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1786",
       "dataSource": "callCoordinator.lastStrictError",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:260",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:263",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showStrictError (strict call routing refused a placement)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1771",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1788",
       "area": "dialer-shell"
     },
     {
@@ -10261,16 +10261,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:209",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:214",
       "dataSource": "Toast.makeText(context, R.string.messages_copied, LENGTH_SHORT)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:211",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:216",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
         "parity": "engine-neutral"
       },
-      "conditions": "Toast always shows after tapping Copy: app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:207-213 calls Toast.show() unconditionally after the null-safe clipboard write. (Corrected per h-check check-contacts-messages.)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:209",
+      "conditions": "Toast always shows after tapping Copy: app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:212-218 calls Toast.show() unconditionally after the null-safe clipboard write. (Corrected per h-check check-contacts-messages.)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:214",
       "area": "messages"
     },
     {
@@ -10291,7 +10291,7 @@
         "tap: dismiss dialog without side effects"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:433",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:434",
       "dataSource": "ThreadUiEvent.ActionDismissed",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:257",
       "enginePaths": {
@@ -10300,7 +10300,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "dismissButton of the AlertDialog; confirmButton is empty.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:433",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:434",
       "area": "messages"
     },
     {
@@ -10321,7 +10321,7 @@
         "tap: copy body to clipboard, show copied toast, dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:379",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:380",
       "dataSource": "MessageItemUi.body",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:100",
       "enginePaths": {
@@ -10330,7 +10330,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Clipboard label is the constant 'SIP Message'; no message content is logged.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:206",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:211",
       "area": "messages"
     },
     {
@@ -10351,7 +10351,7 @@
         "tap: delete single message and dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:400",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:401",
       "dataSource": "MessageItemUi.id -> VoipMessageRepository.deleteMessage",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:152",
       "enginePaths": {
@@ -10360,7 +10360,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Error-colored text; no confirmation dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:216",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:221",
       "area": "messages"
     },
     {
@@ -10392,7 +10392,7 @@
         "linphone": "Reason comes from VoipMessageSendResult.Failed or the SIP error detail.",
         "parity": "identical"
       },
-      "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1288 (msg_err_invalid_target) and :1111 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:30 via ThreadUiState.visibleSendError.",
+      "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1291 (msg_err_invalid_target) and :1111 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:30 via ThreadUiState.visibleSendError.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:167",
       "area": "messages"
     },
@@ -10457,8 +10457,8 @@
         "parity": "linphone-only"
       },
       "conditions": "Enabled = canSend; tint primary when enabled, 40% onSurfaceVariant when disabled. Send trims the draft and no-ops when it trims empty.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:181",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1538",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:186",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1551",
       "area": "messages"
     },
     {
@@ -10639,7 +10639,7 @@
         "parity": "linphone-only"
       },
       "conditions": "Visible only for outgoing FAILED; IconButton enabled = isOnline. Retry does not clear the composer draft (clearDraftOnSuccess = false).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:159",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:164",
       "area": "messages"
     },
     {
@@ -11205,7 +11205,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:135",
       "dataSource": "onDismiss -> showNewMessageDialog = false",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:290",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:295",
       "enginePaths": {
         "baresip": "No engine call.",
         "linphone": "No engine call.",
@@ -11272,7 +11272,7 @@
         "linphone": "Reason from VoipMessageSendResult.Failed (invalid target, empty body, offline).",
         "parity": "identical"
       },
-      "conditions": "Set on SendFailed; cleared by chip/target/body changes. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1288 (msg_err_invalid_target) and :1111 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:121 via NewMessageUiState.visibleErrorText.",
+      "conditions": "Set on SendFailed; cleared by chip/target/body changes. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1291 (msg_err_invalid_target) and :1111 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:121 via NewMessageUiState.visibleErrorText.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:119",
       "area": "messages"
     },
@@ -11358,7 +11358,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Text pre-resolved in MessagesTab with the selected chip label and registration state label; error color.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:267",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:272",
       "area": "messages"
     },
     {
@@ -11390,7 +11390,7 @@
         "parity": "linphone-only"
       },
       "conditions": "enabled = canSend; on Dispatched MainActivity opens the resulting thread key.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:280",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:285",
       "area": "messages"
     },
     {
@@ -11444,9 +11444,9 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for carrier SMS conversation; testTag messages_add_picture",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:247",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:252",
       "dataSource": "conversation.transport == CARRIER_SMS && !isBlockedThread",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:218",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:223",
       "enginePaths": {
         "baresip": "Not involved: carrier SMS/MMS attach path.",
         "linphone": "Not involved: carrier SMS/MMS attach path.",
@@ -11454,7 +11454,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Shown only for carrier SMS conversations that are not blocked; launches system photo picker and sends MMS picture.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:246",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:251",
       "area": "messages"
     },
     {
@@ -11530,7 +11530,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown when showNewMessageDialog; account chips list only ENABLED accounts; default selection = first REGISTERED enabled, else first enabled, else none.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:228",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:233",
       "area": "messages"
     },
     {
@@ -11585,7 +11585,7 @@
         "dismiss: close thread"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:124",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:129",
       "dataSource": "Selected VoipConversation, its List<VoipMessage> from VoipMessageRepository.getMessagesForThread, SipAccount + AccountStatus",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:122",
       "enginePaths": {
@@ -11594,7 +11594,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown when activeMessageThreadKey resolves to a conversation and shellPlan.showMessageThread; ModalBottomSheet with skipPartiallyExpanded = true. DisposableEffect reports the active thread key to the coordinator while composed.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:78",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:80",
       "area": "messages"
     },
     {
@@ -12128,7 +12128,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opened only by bubble long-press. No react/reply/forward actions exist in this slice; only copy and delete.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:203",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:208",
       "area": "messages"
     },
     {
@@ -12193,7 +12193,7 @@
         "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:532 Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Height clamped between 200dp and 380dp; keys are stableKey; ordering is repository order (never re-sorted). LaunchedEffect scrolls to the last item when the count changes.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:111",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:113",
       "area": "messages"
     },
     {
@@ -12215,7 +12215,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:137",
       "dataSource": "offlineBanner = route_err_sip_offline(account label or SIP, registration state label)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:118",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:122",
       "enginePaths": {
         "baresip": "No engine call; text reflects registration state only.",
         "linphone": "No engine call; text reflects registration state only.",
@@ -12726,16 +12726,16 @@
         "tap per instance"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:339",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:344",
       "dataSource": "CardActionCircle composable",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:339",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:344",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "shared circle host; each instance tagged recents_call_card_call_back|message|copy|star",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:339",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:344",
       "area": "history-favorites"
     },
     {
@@ -12755,16 +12755,16 @@
         "SIP-shaped '@' numbers ignored"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:279",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:282",
       "dataSource": "ScreeningConfig.explicitDeny",
-      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:35",
+      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/ScreeningRules.kt:38",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_block",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:279",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:282",
       "area": "history-favorites"
     },
     {
@@ -12785,7 +12785,7 @@
         "tap -> dismiss sheet, coordinator list-tap policy (choose line / LinePickerDialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:210",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:213",
       "dataSource": "TapSource.Recent(number, displayName, lastLineId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:82",
       "enginePaths": {
@@ -12794,7 +12794,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_call_back",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:210",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:213",
       "area": "history-favorites"
     },
     {
@@ -12818,7 +12818,7 @@
         "no handler -> Toast contact_handoff_no_app"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:171",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:174",
       "dataSource": "ContactActionMapping.editAction",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:33",
       "enginePaths": {
@@ -12827,7 +12827,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_contact_action",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:171",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:174",
       "area": "history-favorites"
     },
     {
@@ -12846,7 +12846,7 @@
         "tap -> clipboard write + contact_number_copied toast"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:237",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:240",
       "dataSource": "ContactActionMapping.copyAction",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:51",
       "enginePaths": {
@@ -12855,7 +12855,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_copy",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:237",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:240",
       "area": "history-favorites"
     },
     {
@@ -12875,16 +12875,16 @@
         "no confirmation dialog (selection-delete precedent)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:286",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:291",
       "dataSource": "UnifiedCallLogRepository.deleteCallRecord",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:228",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:259",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_delete",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:286",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:291",
       "area": "history-favorites"
     },
     {
@@ -12911,7 +12911,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:141",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:144",
       "dataSource": "UnifiedCallRecord fields",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:15",
       "enginePaths": {
@@ -12920,7 +12920,7 @@
         "parity": "identical"
       },
       "conditions": "date+exact time dd MMM yyyy, HH:mm",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:141",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:144",
       "area": "history-favorites"
     },
     {
@@ -12939,7 +12939,7 @@
         "tap -> dismiss sheet, ACTION_SENDTO smsto number"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:219",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:222",
       "dataSource": "ContactActionMapping.smsAction",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/contacts/ContactActions.kt:49",
       "enginePaths": {
@@ -12948,7 +12948,7 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_message",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:219",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:222",
       "area": "history-favorites"
     },
     {
@@ -12967,16 +12967,16 @@
         "tap -> addFavorite FavoriteContact + add_to_favorites toast"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:254",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:257",
       "dataSource": "FavoriteContact(name, number, pinnedLineKey)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:54",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:60",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_star",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:254",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:257",
       "area": "history-favorites"
     },
     {
@@ -13000,7 +13000,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:204",
       "dataSource": "hasVisibleSipLogs = filteredLogs.any { transportType == SIP }",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:765",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:778",
       "enginePaths": {
         "baresip": "shared UI; clears SIP rows recorded by either engine",
         "linphone": "shared UI; same table",
@@ -13231,7 +13231,7 @@
         "numeric title: LTR text direction",
         "named title: content text direction",
         "max 1 line with ellipsis",
-        "no-identity system call-log rows show the presentation label as title instead of a name: private/payphone/unavailable from call-log NUMBER_PRESENTATION (app resolver callLogLabelRes branches app/src/main/java/org/evensteven/phone/model/LabelRes.kt:107-110, injected at app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:747, rendered via the row title at RecentsTab.kt). In-call badge never shows these (hidden when presentation is restricted)."
+        "no-identity system call-log rows show the presentation label as title instead of a name: private/payphone/unavailable from call-log NUMBER_PRESENTATION (app resolver callLogLabelRes branches app/src/main/java/org/evensteven/phone/model/LabelRes.kt:107-110, injected at app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:778, rendered via the row title at RecentsTab.kt). In-call badge never shows these (hidden when presentation is restricted)."
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
@@ -13541,12 +13541,12 @@
         "enabled"
       ],
       "actions": [
-        "tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1087)"
+        "tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1100)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:162",
       "dataSource": "selectedKeys + filteredLogs",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:210",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:241",
       "enginePaths": {
         "baresip": "shared UI; deletes rows regardless of which engine recorded them",
         "linphone": "shared UI; same deletion path",
@@ -13572,12 +13572,12 @@
         "enabled"
       ],
       "actions": [
-        "tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1081)"
+        "tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1094)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:155",
       "dataSource": "filteredLogs keys",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:750",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:763",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -13609,7 +13609,7 @@
         "back dismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:97",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:100",
       "dataSource": "UnifiedCallRecord selected row",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:15",
       "enginePaths": {
@@ -13618,7 +13618,7 @@
         "parity": "identical"
       },
       "conditions": "one press on a Recents row opens it (#846)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:97",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:100",
       "area": "history-favorites"
     },
     {
@@ -13639,7 +13639,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:241",
       "dataSource": "filteredLogs (empty)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:750",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:763",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -13705,7 +13705,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:247",
       "dataSource": "filteredLogs",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:750",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:763",
       "enginePaths": {
         "baresip": "shared Compose UI; rows recorded by UnifiedCallCoordinator for baresip calls",
         "linphone": "shared Compose UI; same coordinator path for linphone calls",
@@ -14000,13 +14000,13 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:63",
       "dataSource": "UnifiedCallLogRepository.favorites (local favorites table), search-filtered; AvailableLinesSnapshot for pinned line labels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:56",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:62",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
         "parity": "identical"
       },
-      "conditions": "hosted as MainTab.FAVORITES content (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1087)",
+      "conditions": "hosted as MainTab.FAVORITES content (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1100)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:63",
       "area": "history-favorites"
     },
@@ -14099,16 +14099,16 @@
       ],
       "actions": [],
       "codePath": "EvenStevenMainScreen → Scaffold; navigation via snapshotNav()/applyNav() onto MainNavigationState reducers (openDialpad/closeDialpad/selectTab/applyIncomingEvent)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:824",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:837",
       "dataSource": "settings, sipAccounts, sipStatuses, availableLines, callState, callLogs, favorites, tailscaleStatus, strictError, conversations, totalUnreadMessages StateFlows + selectedTab/showDialpad/dialpadNumber local state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:239",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:242",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Always composed by MainActivity.onCreate setContent",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:240",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:243",
       "area": "dialer-shell"
     },
     {
@@ -14133,14 +14133,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:46",
       "dataSource": "UnifiedCallLogRepository.callLogs (merged system CallLog + local sip_call_logs), filtered by RecentsFilter and global search; MainNavigationState for filter/selection",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:52",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:58",
       "enginePaths": {
         "baresip": "shared Compose UI; SIP rows recorded by UnifiedCallCoordinator for baresip calls",
         "linphone": "shared Compose UI; same coordinator path for linphone calls",
         "parity": "identical",
         "parityNote": "identical record model and rendering"
       },
-      "conditions": "hosted as MainTab.RECENTS content (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1105)",
+      "conditions": "hosted as MainTab.RECENTS content (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1118)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:46",
       "area": "history-favorites"
     },
@@ -14379,9 +14379,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.cellular_failed",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:578",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:581",
       "dataSource": "TelecomManager.placeCall result",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:543",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:546",
       "enginePaths": {
         "baresip": "n/a",
         "linphone": "n/a",
@@ -14389,7 +14389,7 @@
         "parityNote": "cellular placement only"
       },
       "conditions": "TelecomManager.placeCall failed for the SIM call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:578; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:581; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14440,7 +14440,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.empty_number",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:703",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:706",
       "dataSource": "RouteError.EmptyNumber",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:54",
       "enginePaths": {
@@ -14450,7 +14450,7 @@
         "parityNote": "shared strict routing; rejects before any transport"
       },
       "conditions": "The dialed text is empty: routing rejects before any line is chosen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:703; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:706; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14470,7 +14470,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_number_for_sim",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:706",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:709",
       "dataSource": "RouteError.InvalidNumberForSim(number)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:56",
       "enginePaths": {
@@ -14480,7 +14480,7 @@
         "parityNote": "cellular target validation; SIP targets use route_err_invalid_sip_target"
       },
       "conditions": "The dialed text is not a valid number for a SIM call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:706; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:709; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14500,7 +14500,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_sip_target",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:719",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722",
       "dataSource": "RouteError.InvalidSipTarget(input)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:67",
       "enginePaths": {
@@ -14510,7 +14510,7 @@
         "parityNote": "SIP-only; SIM numbers use route_err_invalid_number_for_sim"
       },
       "conditions": "The dialed text cannot be turned into a valid SIP request URI.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:719; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14561,7 +14561,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.no_line",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:704",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:707",
       "dataSource": "RouteError.NoLineSelected",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:55",
       "enginePaths": {
@@ -14571,7 +14571,7 @@
         "parityNote": "shared strict routing; rejects before any transport"
       },
       "conditions": "No SIM or SIP line is selected and no default resolves.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:704; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:707; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14591,9 +14591,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sim_permission",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:498",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:501",
       "dataSource": "CALL_PHONE permission check",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:495",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:498",
       "enginePaths": {
         "baresip": "n/a",
         "linphone": "n/a",
@@ -14601,7 +14601,7 @@
         "parityNote": "cellular placement gate"
       },
       "conditions": "Cellular placement requested without CALL_PHONE.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:498; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:501; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14621,7 +14621,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sim_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:708",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:711",
       "dataSource": "RouteError.SimUnavailable(requestedHandleId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:57",
       "enginePaths": {
@@ -14631,7 +14631,7 @@
         "parityNote": "never falls back to another SIM or to SIP"
       },
       "conditions": "The explicit SIM handle no longer matches the refreshed inventory.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:708; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:711; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14651,9 +14651,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_busy",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:603",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:606",
       "dataSource": "active SIP call / pending outgoing SIP call / secondary SIP leg",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:602",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:605",
       "enginePaths": {
         "baresip": "baresip already has an active/held/secondary SIP call",
         "linphone": "Linphone same",
@@ -14661,7 +14661,7 @@
         "parityNote": "SIP-only; cellular call-state conflicts are handled by Telecom"
       },
       "conditions": "Another SIP call is already active, pending, or held as a secondary leg (also used when merge hold staging is refused).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:603; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:606; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14681,7 +14681,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_disabled",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:712",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:715",
       "dataSource": "RouteError.SipAccountDisabled(accountLabel)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:59",
       "enginePaths": {
@@ -14691,7 +14691,7 @@
         "parityNote": "SIP-only"
       },
       "conditions": "The selected SIP account is disabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:712; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:715; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14711,9 +14711,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:670",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:673",
       "dataSource": "SIP engine start/place failure",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:669",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:672",
       "enginePaths": {
         "baresip": "baresip engine failed to start/place",
         "linphone": "Linphone engine failed to start/place",
@@ -14721,7 +14721,7 @@
         "parityNote": "SIP-only; never falls back to SIM"
       },
       "conditions": "The SIP engine failed to start or place the call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:670; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:673; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14741,9 +14741,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1252",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1255",
       "dataSource": "SipEngineFactoryRegistry CreateResult.Unavailable/Failed",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1251",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1254",
       "enginePaths": {
         "baresip": "selected baresip engine unavailable",
         "linphone": "selected Linphone engine unavailable",
@@ -14751,7 +14751,7 @@
         "parityNote": "SIP-only; no fallback to another engine or SIM"
       },
       "conditions": "The selected SIP engine is unavailable in this build or failed to initialise.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1252; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1255; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14771,7 +14771,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_missing",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:710",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:713",
       "dataSource": "RouteError.SipAccountNotFound(accountId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:58",
       "enginePaths": {
@@ -14781,7 +14781,7 @@
         "parityNote": "SIP-only"
       },
       "conditions": "The selected SIP account no longer exists.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:710; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:713; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -15320,7 +15320,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:485",
       "dataSource": "recordings: List<RecordingFileEntry> (listed off main thread)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1204",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1207",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -16319,37 +16319,6 @@
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:213",
-      "area": "settings-main"
-    },
-    {
-      "id": "settings_backup_text_restore_replace_body",
-      "parent": "settings_backup_message_dialog",
-      "kind": "text",
-      "role": "backup_restore_text",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.restore_replace_body",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "issue #783 settings backup and restore"
-      ],
-      "actions": [
-        "display only"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:257",
-      "dataSource": "SettingsBackupManager (data/backup)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:257",
-      "enginePaths": {
-        "baresip": "none (shared UI; no engine call)",
-        "linphone": "none (shared UI; no engine call)",
-        "parity": "engine-neutral",
-        "parityNote": "n/a"
-      },
-      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:257",
       "area": "settings-main"
     },
     {
@@ -19254,7 +19223,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:591",
       "dataSource": "selected RecordingFileEntry row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1204",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1207",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -19288,7 +19257,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:608",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1204",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1207",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -19319,7 +19288,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:614",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1204",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1207",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -19390,6 +19359,37 @@
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:480",
+      "area": "settings-main"
+    },
+    {
+      "id": "settings_backup_text_restore_replace_body",
+      "parent": "settings_restore_confirm_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.restore_replace_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #783 settings backup and restore"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:257",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:257",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:257",
       "area": "settings-main"
     },
     {
@@ -21299,7 +21299,7 @@
         "parityNote": "n/a"
       },
       "conditions": "LazyColumn item key 'call_screening'; detailed entry owned by the screening settings area (SettingsScreeningSections.kt)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:69",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:99",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:420-433",
       "area": "settings-main"
     },

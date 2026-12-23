@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.screening.blockReason
 import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.CallerPresentation
 import org.evensteven.phone.screening.IncomingCall
 import org.evensteven.phone.screening.ScreeningCallResponse
@@ -61,12 +62,14 @@ class ScreeningCallScreeningService : CallScreeningService() {
             direction = direction,
             callerAvailability = { callDetails.callerAvailability() },
             incomingCall = {
+                val lookups = LookupBudget()
                 callDetails.toIncomingCall(
                     context = this,
+                    lookups = lookups,
                     afterEmergencyCall = EvenStevenApp.instance.settingsRepository.isAfterEmergencyCall(),
                     recentlyDialled = {
                         EvenStevenApp.instance.settingsRepository.current.screeningEnabled &&
-                            EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(it)
+                            lookups.within(true) { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(it) }
                     },
                 )
             },
@@ -122,6 +125,7 @@ internal fun callerIdentity(
 internal fun Call.Details.toIncomingCall(
     context: Context,
     afterEmergencyCall: Boolean,
+    lookups: LookupBudget = LookupBudget(),
     recentlyDialled: (String) -> Boolean = { false },
 ): IncomingCall {
     val number = handle?.schemeSpecificPart
@@ -136,7 +140,7 @@ internal fun Call.Details.toIncomingCall(
             number.isNullOrBlank() -> CallerIdentity.ContactsUnavailable
             // The block list alone needs no contacts, so no lookup delays the call.
             !EvenStevenApp.instance.settingsRepository.current.screeningEnabled -> CallerIdentity.ContactsUnavailable
-            else -> screeningIdentity(context, number)
+            else -> lookups.within(CallerIdentity.LookupError) { screeningIdentity(context, number) }
         },
         homeCountry = homeCountry(context),
         afterEmergencyCall = afterEmergencyCall,

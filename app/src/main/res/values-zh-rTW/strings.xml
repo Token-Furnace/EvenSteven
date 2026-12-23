@@ -482,7 +482,7 @@
     <string name="screening_allow_number">允許號碼</string>
     <string name="screening_blocked_title">已封鎖號碼</string>
     <string name="screening_allowed_title">已允許號碼</string>
-    <string name="screening_disclaimer">篩選 SIP 來電以及 Android 交給 EvenSteven 的行動來電。\n如果沒有聯絡人權限、篩選角色或來電者資訊，來電仍可能響鈴。\n「僅限聯絡人」只適用於行動來電。\n不篩選撥出電話。\n撥打緊急電話後的 48 小時內，所有來電都會響鈴。</string>
+    <string name="screening_disclaimer">篩選 SIP 來電以及 Android 交給 EvenSteven 的行動來電。\n如果沒有聯絡人權限、篩選角色或來電者資訊，來電仍可能響鈴。\n「僅限聯絡人」只適用於行動來電。\n不篩選撥出電話。\n使用 EvenSteven 撥打緊急電話後的 48 小時內，所有來電都會響鈴。</string>
     <string name="screening_role_missing">行動網路通話尚未篩選。</string>
     <string name="screening_countries_none">找不到國家/地區</string>
     <string name="screening_countries_show">顯示%1$s的國家/地區</string>

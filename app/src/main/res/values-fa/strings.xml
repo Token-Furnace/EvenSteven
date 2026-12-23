@@ -488,7 +488,7 @@
     <string name="screening_allow_number">مجاز کردن شماره</string>
     <string name="screening_blocked_title">شماره‌های مسدودشده</string>
     <string name="screening_allowed_title">شماره‌های مجاز</string>
-    <string name="screening_disclaimer">تماس‌های SIP و تماس‌های تلفن همراهی را که Android به EvenSteven تحویل می‌دهد بررسی می‌کند.\nاگر دسترسی به مخاطبین، نقش غربالگری یا مشخصات تماس‌گیرنده در دسترس نباشد، تماس‌ها ممکن است همچنان زنگ بخورند.\n«فقط مخاطبین» برای تماس‌های تلفن همراه است.\nتماس‌های خروجی بررسی نمی‌شوند.\nتا ۴۸ ساعت پس از تماس اضطراری همه تماس‌ها زنگ می‌خورند.</string>
+    <string name="screening_disclaimer">تماس‌های SIP و تماس‌های تلفن همراهی را که Android به EvenSteven تحویل می‌دهد بررسی می‌کند.\nاگر دسترسی به مخاطبین، نقش غربالگری یا مشخصات تماس‌گیرنده در دسترس نباشد، تماس‌ها ممکن است همچنان زنگ بخورند.\n«فقط مخاطبین» برای تماس‌های تلفن همراه است.\nتماس‌های خروجی بررسی نمی‌شوند.\nتا ۴۸ ساعت پس از تماس اضطراری با EvenSteven همه تماس‌ها زنگ می‌خورند.</string>
     <string name="screening_role_missing">تماس‌های همراه هنوز غربال نمی‌شوند.</string>
     <string name="screening_countries_none">کشوری پیدا نشد</string>
     <string name="screening_countries_show">نمایش کشورهای %1$s</string>
