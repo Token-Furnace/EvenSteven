@@ -37,7 +37,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.diagnostics.EvenStevenCallEventStream
@@ -103,6 +105,12 @@ import org.evensteven.phone.ring.RingPolicy
 import org.evensteven.phone.ring.RingSilenceEcho
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
+import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.LookupBudget
+import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.telecom.homeCountry
+import org.evensteven.phone.telecom.screeningIdentity
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
@@ -829,6 +837,10 @@ class UnifiedCallCoordinator(
             val msg = appContext.getString(R.string.route_err_remote_emergency)
             _lastStrictError.value = StrictErrorState(message = msg)
             return CallPlacementResult.Blocked(msg)
+        }
+        // Any line counts, a PBX included: its emergency centre calls back too.
+        if (shouldRefuseRemoteEmergency(rawNumber, true) { emergencyDetector.isEmergencyNumber(it) }) {
+            settingsRepository.noteEmergencyCall()
         }
 
         // Prevent accidental rapid double-tap duplicate calls within 800ms
@@ -3494,6 +3506,32 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP rejected: account not usable")
             return
         }
+        // Fail open: a screening error must never cost the user the call.
+        val blockReason = runCatching { sipBlockReason(number, name) }
+            .onFailure { onSipLog("Screening failed, call rings: ${it.javaClass.simpleName}") }
+            .getOrNull()
+        if (blockReason != null) {
+            onSipLog("Incoming SIP blocked by screening: $blockReason")
+            // 486, not 603: this block speaks for this phone only, and the same
+            // number may ring other people's phones.
+            // RFC 3261 section 21.6.2, 603 Decline: "This status response is returned
+            // only if the client knows that no other end point will answer the request."
+            // Section 16.7 step 5: on a 6xx "the stateful proxy SHOULD cancel all client
+            // pending transactions". Section 21.4.24, 486 Busy Here: the callee is
+            // "not willing or able to take additional calls at this end system".
+            engine?.decline(callKey, busy = true)
+            callLogRepository.addSipCallRecord(
+                remoteNumber = number,
+                remoteName = name.ifBlank { number },
+                accountId = accountId,
+                accountLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel.orEmpty(),
+                direction = CallDirection.BLOCKED,
+                timestampMs = System.currentTimeMillis(),
+                durationSec = 0L,
+                blockReason = blockReason,
+            )
+            return
+        }
         val callInfo = UnifiedCallInfo(
             callId = callKey,
             transportType = CallTransportType.SIP,
@@ -3554,6 +3592,36 @@ class UnifiedCallCoordinator(
      * account was chosen. Make the refusal visible: unconditional log plus a
      * history row with no account, instead of the previous silent decline.
      */
+    /**
+     * SIP never passes through Android's call screening (that covers only calls
+     * Telecom itself rings), so the same rules are applied here before ringing.
+     */
+    private fun sipBlockReason(address: String, displayName: String): RejectReason? {
+        // The user's own block list applies even while screening is off.
+        val config = settingsRepository.current.screeningConfig
+        if (!config.enabled && config.explicitDeny.isEmpty()) return null
+        val lookups = LookupBudget()
+        return EvenStevenApp.instance.screeningCoordinator.sipBlockReason(
+            SipCaller.incomingCall(
+                address = address,
+                displayName = displayName,
+                // The block list alone needs no contacts, so no lookup delays the call.
+                identityOf = {
+                    if (config.enabled) {
+                        lookups.within(CallerIdentity.LookupError) { screeningIdentity(appContext, it) }
+                    } else {
+                        CallerIdentity.ContactsUnavailable
+                    }
+                },
+                homeCountry = homeCountry(appContext),
+                afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
+                recentlyDialled = {
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
+                },
+            )
+        )
+    }
+
     override fun onIncomingRejected(
         callKey: String,
         number: String,

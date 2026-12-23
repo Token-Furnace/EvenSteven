@@ -280,4 +280,82 @@ class FlightWriterTest {
         assertEquals(null, w.seqWrittenFor("id-0"))
         assertEquals(FlightWriter.MAX_SEQ_IDS + 1L, w.seqWrittenFor("id-${FlightWriter.MAX_SEQ_IDS}"))
     }
+
+    @Test
+    fun flush_await_is_false_after_a_failed_fsync_even_when_later_fsyncs_succeed() {
+        var failing = false
+        val w = FlightWriter(dir("fsyncfail"), 7L, 99, IncStore(), fsync = FlightFsync {
+            if (failing) throw java.io.IOException("EIO")
+        })
+        w.start()
+        w.offer(ev("ok"))
+        assertTrue(w.flushAwait())
+        failing = true
+        w.offer(ev("exit", FlightSource.PROC, ProcCode.EXIT))
+        assertFalse(w.flushAwait())
+        failing = false
+        assertFalse("the lost fsync is not repaired by a later one", w.flushAwait())
+        w.stop()
+    }
+
+    @Test
+    fun flush_await_is_false_after_a_record_could_not_be_written() {
+        var calls = 0L
+        val store = object : SequenceStore {
+            override fun next(): Long {
+                if (++calls == 1L) throw IllegalStateException("store write failed")
+                return calls
+            }
+        }
+        val w = FlightWriter(dir("writefail"), 7L, 99, store, fsync = CountingFsync())
+        w.start()
+        w.offer(ev("lost", FlightSource.PROC, ProcCode.EXIT))
+        assertFalse(w.flushAwait())
+        w.stop()
+    }
+
+    @Test
+    fun shutdown_keeps_buffered_records_when_the_drop_record_fails() {
+        val d = dir("shutdownfail")
+        var failing = false
+        val store = object : SequenceStore {
+            private var n = 0L
+            override fun next(): Long {
+                if (failing) throw IllegalStateException("store write failed")
+                return ++n
+            }
+        }
+        val w = FlightWriter(d, 7L, 99, store, fsync = CountingFsync(), flushEventCount = 10_000,
+            flushIntervalMs = 600_000)
+        w.start()
+        w.offer(ev("buffered", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
+        waitFor { w.seqWrittenFor("buffered") != null }
+        failing = true
+        // a drop counted after the last write is only reachable by a race: set it directly
+        val field = FlightWriter::class.java.getDeclaredField("pendingDrop").apply { isAccessible = true }
+        (field.get(w) as java.util.concurrent.atomic.AtomicLong).set(1L)
+        w.stop()
+        assertEquals(listOf("buffered"), readLines(d).map { FlightCodec.parse(it).id })
+    }
+
+    @Test
+    fun drop_count_survives_a_failed_drop_record() {
+        val d = dir("dropretry")
+        var calls = 0L
+        val store = object : SequenceStore {
+            override fun next(): Long {
+                if (++calls == 1L) throw IllegalStateException("store write failed")
+                return calls
+            }
+        }
+        val w = FlightWriter(d, 7L, 99, store, fsync = CountingFsync(), queueCapacity = 1)
+        w.offer(ev("first"))
+        w.offer(ev("overflow"))
+        w.start()
+        waitFor { calls >= 1L }
+        waitFor { w.offer(ev("later")) }
+        w.stop()
+        val dropped = readLines(d).map { FlightCodec.parse(it) }.filter { it.code == RecorderCode.DROPPED }
+        assertEquals("every drop reported exactly once", w.droppedCount(), dropped.sumOf { it.f["n"] as Long })
+    }
 }

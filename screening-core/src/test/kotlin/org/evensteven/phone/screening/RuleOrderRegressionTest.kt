@@ -62,10 +62,18 @@ class RuleOrderRegressionTest {
             rejectUnknown = true,
             rejectWithheld = true,
             foreignPrefixes = setOf("+1"),
-            explicitDeny = setOf("+12045550199"),
         )
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call(), cfg))
         assertEquals(ScreeningOutcome.Allow, coordinator(config = cfg).onIncomingCall(call()))
+    }
+
+    @Test
+    fun ownBlockListAppliesWhileScreeningIsOff() {
+        val cfg = ScreeningConfig(enabled = false, rejectUnknown = true, explicitDeny = setOf("+12045550199"))
+        val denied = call().copy(number = "2045550199")
+        assertEquals(ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY), ScreeningRules.decide(denied, cfg))
+        assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(denied.copy(afterEmergencyCall = true), cfg))
+        assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(denied.copy(number = "2045550198"), cfg))
     }
 
     @Test
