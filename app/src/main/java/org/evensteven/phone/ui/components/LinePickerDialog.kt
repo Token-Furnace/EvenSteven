@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -205,7 +206,7 @@ fun LinePickerDialog(
                                 .clip(RoundedCornerShape(14.dp))
                                 .alpha(if (selectable) 1f else 0.38f)
                                 .clickable(enabled = selectable) { onSelectLine(sip.id) }
-                                .semantics(mergeDescendants = true) {}
+                                .testTag("line_picker_sip_row").semantics(mergeDescendants = true) {}
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
