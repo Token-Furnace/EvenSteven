@@ -131,7 +131,8 @@ class UnifiedCallLogRepository(
                 direction TEXT NOT NULL,
                 timestamp_ms INTEGER NOT NULL,
                 duration_sec INTEGER NOT NULL,
-                name_source TEXT NOT NULL DEFAULT 'UNKNOWN'
+                name_source TEXT NOT NULL DEFAULT 'UNKNOWN',
+                cause TEXT
             )
             """.trimIndent()
         )
@@ -162,7 +163,13 @@ class UnifiedCallLogRepository(
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // SQLiteOpenHelper owns the transaction and updates user_version on success.
-        migrateCallLog(oldVersion, newVersion, CALL_LOG_MIGRATIONS) { db.execSQL(it) }
+        // #833 lab builds added sip_call_logs.cause while still at version 5.
+        val hasCause = db.rawQuery("PRAGMA table_info(sip_call_logs)", null).use { c ->
+            generateSequence { if (c.moveToNext()) c.getString(1) else null }.any { it == "cause" }
+        }
+        migrateCallLog(oldVersion, newVersion, CALL_LOG_MIGRATIONS) {
+            if (!isAppliedMigration(it, hasCause)) db.execSQL(it)
+        }
     }
 
     fun refreshAll() {
@@ -968,12 +975,12 @@ class UnifiedCallLogRepository(
 
     companion object {
         private const val DB_NAME = "evensteven.db"
-        private const val DB_VERSION = 6
+        private const val DB_VERSION = 7
 
         // #957: why a call was blocked, matched to its history row by transport
         // and start time. The caller's number is deliberately not stored.
         private val SCREENED_CALLS_SCHEMA = """
-            CREATE TABLE screened_calls (
+            CREATE TABLE IF NOT EXISTS screened_calls (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 transport TEXT NOT NULL,
                 timestamp_ms INTEGER NOT NULL,
@@ -999,6 +1006,12 @@ class UnifiedCallLogRepository(
         // was never recorded, so it is never invented.
         private val SIP_NAME_SOURCE_ALTER =
             "ALTER TABLE sip_call_logs ADD COLUMN name_source TEXT NOT NULL DEFAULT 'UNKNOWN'"
+
+        // #833 cause carry: failure-snapshot JSON per SIP history row. Nullable
+        // with no default, so pre-v5 rows (and rows written without a cause)
+        // decode exactly as before.
+        private val SIP_CAUSE_ALTER =
+            "ALTER TABLE sip_call_logs ADD COLUMN cause TEXT"
 
         // #609 merged ordering: one persisted unified seq per
         // (source, source_id) call row. `seq` AUTOINCREMENT never reuses
@@ -1047,21 +1060,28 @@ class UnifiedCallLogRepository(
             )
         """.trimIndent()
 
+        internal fun isAppliedMigration(sql: String, hasCause: Boolean): Boolean =
+            hasCause && sql == SIP_CAUSE_ALTER
+
         /**
          * Each key upgrades that version to the next: 1 -> 2 creates the
          * caller-label table (version 1 is the original schema, so that step
          * is keyed at 1, never 2), 2 -> 3 adds sip_call_logs.name_source,
          * 3 -> 4 creates the #609 merged_call_seq table (empty: existing
          * rows are seeded by the first refresh publication after upgrade),
-         * and 4 -> 5 creates the #834 transcript tables (empty: rows arrive
-         * with calls recorded after the upgrade).
+         * 4 -> 5 creates the #834 transcript tables (empty: rows arrive
+         * with calls recorded after the upgrade), 5 -> 6 adds #833
+         * sip_call_logs.cause (the same step as in #1004, so that version 6
+         * means one thing whichever lands first; nothing here writes it),
+         * and 6 -> 7 creates the #957 screened_calls table.
          */
         internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
             1 to listOf(CALLER_LABELS_SCHEMA),
             2 to listOf(SIP_NAME_SOURCE_ALTER),
             3 to listOf(MERGED_CALL_SEQ_SCHEMA),
             4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA),
-            5 to listOf(SCREENED_CALLS_SCHEMA)
+            5 to listOf(SIP_CAUSE_ALTER),
+            6 to listOf(SCREENED_CALLS_SCHEMA)
         )
 
     }
