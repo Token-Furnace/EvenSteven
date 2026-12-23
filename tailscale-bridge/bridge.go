@@ -955,6 +955,18 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 // relayTLSDateFailureCode), or -1 on any other validation/setup error
 // (fail-closed).
 // Credentials are never logged.
+//
+// Reuse normally requires an exact credHash match. A mismatch whose
+// SOCKS-only fingerprint still matches (same proxy creds, CA path and TLS
+// flag; only TURN user/pass/realm rotated, #598) refreshes the existing
+// relay in place instead of close+recreate: rotation reaches future
+// allocations — rebindPair/retryFailedPair and new pairs all copy
+// *s.turnCfg under s.mu, and the pointer itself is stable — without the
+// port churn (new ephemeral loopback port, every session/pair torn down)
+// a recreate would cause; live allocations keep their frozen cfg copies
+// until rebind/retry success replaces them. The SIP leg never reads
+// turnCfg, so it is unaffected. Anything else (SOCKS creds, CA path)
+// still closes and recreates exactly as before.
 func EnsureSocksTurnRelay(
 	proxyHost string, proxyPort int, proxyUser string, proxyPass string, proxyTls bool,
 	remoteHost string, remotePort int,
@@ -991,6 +1003,15 @@ func EnsureSocksTurnRelay(
 	))
 	credHash := hex.EncodeToString(sum[:8])
 
+	// Socks-only fingerprint: the exact EnsureSocksRelay credHash
+	// construction (proxyUser \x00 proxyPass \x00 TrimSpace(caCertPath)
+	// \x00 FormatBool(proxyTls)), deliberately WITHOUT the TURN fields.
+	// Two relays with the same socks-only fingerprint share proxy creds,
+	// CA path and TLS flag, so a TURN-only credential rotation can
+	// refresh the existing relay in place instead of close+recreate.
+	socksSum := sha256.Sum256([]byte(proxyUser + "\x00" + proxyPass + "\x00" + strings.TrimSpace(caCertPath) + "\x00" + strconv.FormatBool(proxyTls)))
+	socksOnlyHash := hex.EncodeToString(socksSum[:8])
+
 	tlsRootCAs, err := loadSipRelayCAPool(caCertPath, true, key)
 	if err != nil {
 		return -1
@@ -1009,6 +1030,38 @@ func EnsureSocksTurnRelay(
 			// here. A date failure (-2/-3) is returned instead of the
 			// port WITHOUT closing or deleting the relay; non-date
 			// probe failure returns the port (lazy unchanged).
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
+			return port
+		}
+		if existing.socksOnlyHash == socksOnlyHash && existing.turnCfg != nil {
+			// TURN credentials rotated but the SOCKS leg, CA path and TLS
+			// flag are unchanged (#598): refresh in place so future
+			// allocations (rebind/retry/new pairs copy *s.turnCfg under
+			// s.mu) pick the new creds without closing the relay — a
+			// close+recreate would churn the loopback port and tear down
+			// every session/pair on it. host/port/transport/rootCAs stay
+			// as constructed: they are pinned by the relay key (or CA-pool
+			// refresh scope), never by this branch.
+			existing.socksCredHash = credHash
+			refreshTurnCredsInPlace(existing, turnUser, turnPass, turnRealm)
+			port := existing.localPort
+			mu.Unlock()
+			// #598 residual reuse probe, same as the hash-match arm
+			// above: a SIP-leg certificate rotated date-bad must
+			// surface -2/-3 on this refreshed relay too instead of
+			// swallowing per-connection. The credential refresh and
+			// hash stamp above stand either way.
 			dateCode := reuseSocksDateCode(existing)
 			mu.Lock()
 			if relays[key] != existing {
@@ -1046,6 +1099,7 @@ func EnsureSocksTurnRelay(
 		socksUser:      proxyUser,
 		socksPassword:  proxyPass,
 		socksCredHash:  credHash,
+		socksOnlyHash:  socksOnlyHash,
 		authToken:      newRelayToken(),
 		turnMode:       true,
 		turnCfg: &turnConfig{
@@ -1078,6 +1132,31 @@ func EnsureSocksTurnRelay(
 			inst.close()
 			return port
 		}
+		if existing.socksOnlyHash == socksOnlyHash && existing.turnCfg != nil {
+			// Same in-place refresh as above, for the insertion race: the
+			// winner relay keeps its port and credentials; this duplicate
+			// creation is closed instead of replacing it.
+			existing.socksCredHash = credHash
+			refreshTurnCredsInPlace(existing, turnUser, turnPass, turnRealm)
+			port := existing.localPort
+			mu.Unlock()
+			inst.close()
+			// Reuse probe of the winner (same as the fast-path arms):
+			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
+			return port
+		}
 		existing.close()
 		delete(relays, key)
 	}
@@ -1088,6 +1167,23 @@ func EnsureSocksTurnRelay(
 	emitLog(fmt.Sprintf("SOCKS+TURN relay ready: 127.0.0.1:%d -> %s:%d via %s (proxyTls=%t auth=%t turn=%s:%d/%s)",
 		port, remoteHost, remotePort, inst.socksProxy, proxyTls, proxyUser != "", turnHost, turnPort, tt))
 	return port
+}
+
+// refreshTurnCredsInPlace re-points an existing relay's TURN credentials to
+// turnUser/turnPass/turnRealm without recreating the relay (#598). The caller
+// holds the bridge mu and has already stamped existing.socksCredHash with the
+// new full credHash. The instance mu serializes against TURN readers that copy
+// *s.turnCfg under s.mu (rebindPair/retryFailedPair/getOrCreateTurnMediaRelay),
+// so they observe old or new credentials atomically, while the *turnConfig
+// POINTER stays stable for unlocked nil checks (retryFailedPair). Only the
+// credential fields move: host/port/transport are pinned by the relay key and
+// rootCAs by CA-pool refresh scope, so they keep their construction-time values.
+func refreshTurnCredsInPlace(existing *sipRelayInstance, turnUser, turnPass, turnRealm string) {
+	existing.mu.Lock()
+	existing.turnCfg.user = turnUser
+	existing.turnCfg.pass = turnPass
+	existing.turnCfg.realm = turnRealm
+	existing.mu.Unlock()
 }
 
 // RebindSocksTurnRelays tears down stale SOCKS/TURN sockets on network change,
