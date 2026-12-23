@@ -165,6 +165,8 @@ class UnifiedCallLogRepository(
                             .thenByDescending(UnifiedCallRecord::timestampMs)
                     )
                     ?.take(300)
+                    // Without call-log access these rows are published as they are.
+                    ?.let { withBlockReasons(it, readScreenedCalls()) }
                 val merged = if (sipLogs == null) {
                     emptyList()
                 } else {
