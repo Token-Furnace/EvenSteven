@@ -206,14 +206,10 @@ class CallTranscriptTables(private val sql: HistorySql) {
         sql.exec("DELETE FROM near_write_up WHERE call_id = ?", callId)
     }
 
-    private fun missing(entry: PendingNearAudio) = CaptionSegment(
-        seq = 0,
-        direction = CaptionDirection.NEAR,
-        kind = CaptionKind.GAP,
-        text = "",
-        tMs = entry.resumeMs,
-        endMs = maxOf(entry.resumeMs, entry.endMs ?: 0L),
-    )
+    private fun missing(entry: PendingNearAudio): CaptionSegment {
+        val endMs = maxOf(entry.resumeMs, entry.endMs ?: 0L)
+        return CaptionSegment(0, CaptionDirection.NEAR, CaptionKind.GAP, "", entry.resumeMs, endMs)
+    }
 
     private fun merge(callId: Long, near: List<CaptionSegment>) {
         val saved = read(callId)
