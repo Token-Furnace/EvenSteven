@@ -48,6 +48,8 @@ const post = (url, init = {}, tls = TLS, server = mf) =>
   server.dispatchFetch(`https://reports.test${url}`, { method: 'POST', cf: { tlsClientAuth: tls }, ...init });
 const newChallenge = async () => (await (await post('/v1/challenge')).json()).challenge;
 const report = (text = 'The dialer froze.', submissionId = randomUUID()) => ({ submissionId, text });
+const reportWithEmail = (text = 'The dialer froze.', email = 'reporter@example.com', submissionId = randomUUID()) =>
+  ({ submissionId, text, email });
 const rows = async () => (await db.prepare('SELECT * FROM reports').all()).results;
 
 async function send(install, value, { challenge, sent, headers } = {}) {
@@ -158,6 +160,98 @@ test('sending the same report again returns the first receipt', async () => {
   // Another install cannot learn or block a receipt by guessing the submission ID.
   assert.notEqual((await send(newInstall(), value)).receipt, first.receipt);
   assert.equal((await rows()).length, 2);
+});
+
+// --- optional contact e-mail (#828) ---
+
+test('stores an e-mail when given and never echoes it', async () => {
+  const install = newInstall();
+  const email = 'reporter+tag@example.co.uk';
+  const result = await send(install, reportWithEmail('Froze on 2026-12-23.', email));
+  assert.equal(result.status, 201);
+  assert.ok(!JSON.stringify(result).includes(email), 'the response must not contain the e-mail');
+  const [row] = await rows();
+  assert.equal(row.email, email);
+  assert.equal(row.text, 'Froze on 2026-12-23.');
+});
+
+test('stores no e-mail when none was given', async () => {
+  const install = newInstall();
+  const result = await send(install, report('Froze.'));
+  assert.equal(result.status, 201);
+  const [row] = await rows();
+  assert.equal(row.email, null);
+});
+
+test('refuses an invalid e-mail', async () => {
+  const install = newInstall();
+  const invalid = [
+    '', // the app omits the key instead of sending an empty address
+    null,
+    'a',
+    'ab@c', // no dot in the domain
+    'a@b.', // empty last label
+    'a@.b', // empty first label
+    'a@b..c', // empty label
+    'a b@c.d', // space
+    'a\tb@c.d', // control
+    'a\nb@c.d', // control
+    'a<b@c.d', 'a>b@c.d', 'a(b)c@d.e', 'a,b@c.d', 'a;b@c.d', 'a:b@c.d',
+    'a"b@c.d', 'a[b]@c.d', 'a\\b@c.d', // forbidden characters
+    'a@b@c.d', // more than one @
+    '@b.c', // empty local part
+    'a@b.c\n', // trailing control
+    'a@b.c\u007f', // DEL
+    'üser@example.com', // non-ASCII
+    `${'a'.repeat(255)}@b.c`, // over 254 characters
+  ];
+  for (const email of invalid) {
+    assert.equal((await send(install, reportWithEmail('Froze.', email, randomUUID()))).answer,
+      '400 bad_request', JSON.stringify(email));
+  }
+  assert.equal((await rows()).length, 0);
+});
+
+test('accepts an e-mail at the length limits', async () => {
+  const install = newInstall();
+  const longest = 'a'.repeat(250) + '@b.c'; // 254 characters
+  assert.equal((await send(install, reportWithEmail('Froze.', longest, randomUUID()))).status, 201);
+  const tooLong = 'a'.repeat(251) + '@b.c'; // 255 characters
+  assert.equal((await send(install, reportWithEmail('Froze.', tooLong, randomUUID()))).answer, '400 bad_request');
+});
+
+test('refuses the same submission id with another e-mail', async () => {
+  const install = newInstall();
+  const submissionId = randomUUID();
+  const first = await send(install, reportWithEmail('Froze.', 'one@example.com', submissionId));
+  assert.equal(first.status, 201);
+  const sameAgain = await send(install, reportWithEmail('Froze.', 'one@example.com', submissionId));
+  assert.equal(sameAgain.status, 200);
+  assert.equal(sameAgain.receipt, first.receipt);
+  assert.equal((await send(install, reportWithEmail('Froze.', 'two@example.com', submissionId))).answer,
+    '409 submission_changed');
+  assert.equal((await send(install, report('Froze.', submissionId))).answer, '409 submission_changed');
+  assert.equal((await rows()).length, 1);
+  assert.equal((await rows())[0].email, 'one@example.com');
+});
+
+test('does not redact the e-mail but still redacts the text', async () => {
+  const install = newInstall();
+  const email = 'anna@example.org';
+  const result = await send(install, reportWithEmail('Contact anna@example.org if it happens again.', email));
+  assert.equal(result.status, 201);
+  const [row] = await rows();
+  assert.equal(row.email, email);
+  assert.equal(row.text, 'Contact [removed] if it happens again.');
+});
+
+test('deletes the e-mail with the report on expiry', async () => {
+  const install = newInstall();
+  await send(install, reportWithEmail('Froze.', 'gone@example.com'));
+  assert.equal((await rows())[0].email, 'gone@example.com');
+  await expire(db, Date.now() + LIMITS.retentionMs + 1);
+  assert.equal((await rows()).length, 0);
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM reports WHERE email = 'gone@example.com'").first()).n, 0);
 });
 
 test('the same report sent at once is stored once', async () => {

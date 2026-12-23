@@ -4,6 +4,8 @@ CREATE TABLE reports (
   key_id TEXT NOT NULL,
   text_hash TEXT NOT NULL,
   text TEXT NOT NULL,
+  -- Contact address the person typed, or NULL. Not redacted; deleted with the row.
+  email TEXT,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   UNIQUE (key_id, submission_id)

@@ -10,9 +10,20 @@ It uses only features of Cloudflare's free plan.
 1. `POST /v1/challenge` without a body. Answer: `{"challenge", "expiresAt"}`. A
    challenge is valid for 5 minutes and works once.
 2. `POST /v1/reports`, `Content-Type: application/json`, body
-   `{"submissionId": "<lowercase UUID>", "text": "<the reviewed text>"}`. The text has
-   at most 16,000 UTF-8 bytes. Rarely, a shorter one is also `too_large`: when removing very
-   many private details makes it longer than 24,000.
+   `{"submissionId": "<lowercase UUID>", "text": "<the reviewed text>", "email": "<optional contact address>"}`.
+   The `email` key is omitted entirely when the person gave no address (never `""` or
+   `null`). The text has at most 16,000 UTF-8 bytes; rarely, a shorter one is also
+   `too_large` when removing very many private details makes it longer than 24,000.
+
+   An address is 3..254 ASCII characters. It may not contain a space, a control
+   character, or any of `<`, `>`, `(`, `)`, `,`, `;`, `:`, `"`, `[`, `]` or `\`; it
+   has exactly one `@`, a non-empty local part and a domain with at least one dot and
+   non-empty labels. The server answers `400 bad_request` to anything else; the app
+   never sends an invalid address. The signature covers the whole body, including an
+   e-mail when one is sent. The app derives `submissionId` as `UUID.nameUUIDFromBytes`
+   of the text, or of `text + "\n" + email` when an e-mail is present, so a changed
+   e-mail gets a new ID; the server also hashes both to refuse the same ID with
+   different content.
 
 | Header | Content |
 |---|---|
@@ -29,13 +40,14 @@ stored, not read by anybody.
 | 400 | `bad_request` |
 | 401 | `bad_challenge`, `bad_signature` |
 | 403 | `not_allowed` (certificate or blocked install) |
-| 409 | `challenge_used`; `submission_changed` (same ID, other text) |
+| 409 | `challenge_used`; `submission_changed` (same ID, other text or e-mail) |
 | 413 | `too_large` |
 | 429 | `rate_limited` |
 | 503 | `unavailable` (switched off, storage failure or free quota used up) |
 
 After a timeout the app does not know whether the report arrived. It says so, and
-retries with the same `submissionId` and a new challenge; that never stores it twice.
+retries with the same `submissionId` (same text and e-mail, if any) and a new
+challenge; that never stores it twice.
 (If a new version of the redaction is deployed in between, the retry can get
 `submission_changed` although the report is stored.)
 
@@ -44,8 +56,9 @@ retries with the same `submissionId` and a new challenge; that never stores it t
 - **Client certificate (mTLS).** Ships in official builds, so anyone can extract it. It
   only keeps out scanners. It is never in this repository. Builds without it offer
   GitHub and Share instead.
-- **Install key.** Signs the exact text and a single-use challenge. It lets us block one
-  install. It does not prove a genuine app, and an abuser can make a new key.
+- **Install key.** Signs the exact body (text and, when present, the e-mail) and a
+  single-use challenge. It lets us block one install. It does not prove a genuine app,
+  and an abuser can make a new key.
 - **Limits**, for that reason: 10 calls a minute from one address or IPv6 /64 network (approximate,
   per Cloudflare location), 10 reports a day per install, 300 a day from installs without a stored report
   from an earlier day, 500 a day in all. A flood can use up the 300; the other 200 stay for
@@ -58,7 +71,8 @@ retries with the same `submissionId` and a new challenge; that never stores it t
 
 | Data | How long |
 |---|---|
-| Report text, receipt, submission ID, hash of the stored text, hash of the install's public key | 30 days |
+| Report text, receipt, submission ID, hash of the stored text and e-mail, hash of the install's public key | 30 days |
+| Contact e-mail (only if the person typed one) | 30 days, with the report |
 | Hash of a used challenge | 5 minutes, then the next hourly cleanup |
 | Counts per day, by hash of the install's public key | until the first cleanup of the next day (UTC) |
 | Hash of a blocked install's public key | until the block is lifted |
@@ -75,10 +89,12 @@ the free plan, so a deleted report is completely gone after at most 7 more days.
 > contains what you wrote, the app version, Android version, phone model and, if you
 > included one, the technical details of a crash. The app signs it with a key it made
 > only for reports; this lets us block abuse and shows us which reports came from the
-> same installation, but not who you are. We do not store your network address.
-> Cloudflare handles it to deliver the report and to block abuse, and may log blocked attempts. Reports are deleted
-> after 30 days; recovery copies are gone 7 days later. To have one deleted sooner,
-> contact us with its receipt number.
+> same installation, but not who you are. We do not store your network address. If you
+> typed an e-mail address, we keep it with the report and use it only to answer you about
+> this report. Cloudflare handles both to deliver the report and to block abuse, and may
+> log blocked attempts. Reports and e-mail addresses are deleted after 30 days; recovery
+> copies are gone 7 days later. To have one deleted sooner, contact us with its
+> receipt number.
 
 ## Operation
 
@@ -88,7 +104,7 @@ feed it to automation. Review and rewrite before anything goes into a public iss
 
 | Task | SQL |
 |---|---|
-| Read new reports | `SELECT receipt, datetime(created_at/1000,'unixepoch') AS received, text FROM reports WHERE expires_at > unixepoch()*1000 ORDER BY created_at DESC LIMIT 20` |
+| Read new reports | `SELECT receipt, datetime(created_at/1000,'unixepoch') AS received, email, text FROM reports WHERE expires_at > unixepoch()*1000 ORDER BY created_at DESC LIMIT 20` |
 | Delete one | `DELETE FROM reports WHERE receipt = 'ES-...'` |
 | Block the install that sent it | `INSERT OR IGNORE INTO blocked_keys SELECT key_id, unixepoch()*1000 FROM reports WHERE receipt = 'ES-...'` |
 | Delete all it sent | `DELETE FROM reports WHERE key_id IN (SELECT key_id FROM blocked_keys)` |

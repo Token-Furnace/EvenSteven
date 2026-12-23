@@ -80,6 +80,16 @@ async function issueChallenge(env) {
   return json(200, { challenge: `${payload}.${toBase64Url(new Uint8Array(mac))}`, expiresAt });
 }
 
+// The app derives submissionId from the text and, when there is one, the e-mail.
+// Hash the same two parts (the text after redaction) so a retry with either
+// changed is refused. The e-mail cannot contain a newline (controls are
+// refused), so "\n" separates the parts; repeated() also compares the e-mail
+// itself, so a text without one cannot collide with an e-mail report whose
+// text ends in "\n<address>".
+function reportHash(text, email) {
+  return sha256Hex(encoder.encode(email ? `${text}\n${email}` : text));
+}
+
 async function acceptReport(request, env) {
   if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json') {
     throw new Refusal(400, 'bad_request');
@@ -92,8 +102,12 @@ async function acceptReport(request, env) {
   const text = redact(report.text);
   if (encoder.encode(text).length > LIMITS.storedBytes) throw new Refusal(413, 'too_large');
   // Of the redacted text: a hash of the original would let a removed number be guessed.
-  const textHash = await sha256Hex(encoder.encode(text));
-  return store(env.DB, { submissionId: report.submissionId, text, textHash, keyId, challengeId, challengeExpiry });
+  // The e-mail is not redacted by design; it is hashed with the text so a retry
+  // with a different one is refused.
+  const textHash = await reportHash(text, report.email);
+  return store(env.DB, {
+    submissionId: report.submissionId, text, textHash, email: report.email, keyId, challengeId, challengeExpiry,
+  });
 }
 
 async function checkChallenge(challenge, env) {
@@ -127,6 +141,42 @@ async function checkSignature(headers, challenge, bodyHash) {
   throw new Refusal(401, 'bad_signature');
 }
 
+/**
+ * One plain address, not a display name, list or quoted string. RFC 5322
+ * section 3.4.1 defines an addr-spec as local-part "@" domain, and RFC 5322
+ * sections 3.2.1-3.2.2 allow only atext in an atom; atext excludes the
+ * specials ()<>@,;:"[] and whitespace/controls, which would need quoting or a
+ * comment here (the single @ is the addr-spec separator, not part of either
+ * atom). RFC 5321 section 4.5.3.1 caps a path at 256 characters
+ * including the angle brackets SMTP adds, so the address itself is at most
+ * 254. The intake also asks for a dot and non-empty domain labels, so a bare
+ * hostname is not a usable reply-to.
+ */
+export function isValidEmail(value) {
+  if (typeof value !== 'string') return false;
+  if (value.length < 3 || value.length > 254) return false;
+  // Printable ASCII only: no space, no control, no non-ASCII.
+  if (!/^[\x21-\x7e]*$/.test(value)) return false;
+  if (/[<>(),;:"[\]\\]/.test(value)) return false;
+  const at = value.indexOf('@');
+  if (at < 0 || value.indexOf('@', at + 1) !== -1) return false; // exactly one @
+  const local = value.slice(0, at);
+  const domain = value.slice(at + 1);
+  if (local === '') return false; // non-empty local part
+  const labels = domain.split('.');
+  return labels.length >= 2 && labels.every((label) => label !== ''); // dot, non-empty labels
+}
+
+function isValidReport(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const keys = Object.keys(value).sort().join();
+  return (keys === 'submissionId,text' || keys === 'email,submissionId,text') &&
+    typeof value.submissionId === 'string' &&
+    /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value.submissionId) &&
+    typeof value.text === 'string' && value.text.trim() !== '' &&
+    (value.email === undefined || isValidEmail(value.email));
+}
+
 function parseReport(body) {
   let value;
   try {
@@ -134,18 +184,13 @@ function parseReport(body) {
   } catch {
     throw new Refusal(400, 'bad_request');
   }
-  const valid = value !== null && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).sort().join() === 'submissionId,text' &&
-    typeof value.submissionId === 'string' &&
-    /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value.submissionId) &&
-    typeof value.text === 'string' && value.text.trim() !== '';
-  if (!valid) throw new Refusal(400, 'bad_request');
+  if (!isValidReport(value)) throw new Refusal(400, 'bad_request');
   if (encoder.encode(value.text).length > LIMITS.textBytes) throw new Refusal(413, 'too_large');
-  return value;
+  return { ...value, email: value.email === undefined ? null : value.email };
 }
 
 async function store(db, report) {
-  const { keyId, submissionId, textHash } = report;
+  const { keyId, submissionId, textHash, email } = report;
   const now = Date.now();
   await requireOpen(db);
   if (await db.prepare('SELECT 1 FROM blocked_keys WHERE key_id = ?').bind(keyId).first()) {
@@ -167,25 +212,29 @@ async function store(db, report) {
   const used = await db.prepare('INSERT INTO used_challenges VALUES (?, ?) ON CONFLICT DO NOTHING')
     .bind(report.challengeId, report.challengeExpiry).run();
   if (used.meta.changes === 0) throw new Refusal(409, 'challenge_used');
-  if (earlier) return repeated(earlier, textHash);
+  if (earlier) return repeated(earlier, textHash, report.email);
   for (const [scope, limit] of budgets) await count(db, day, scope, limit);
 
   const receipt = newReceipt();
   const expiresAt = now + LIMITS.retentionMs;
   const saved = await db.prepare(
-    `INSERT INTO reports (receipt, submission_id, key_id, text_hash, text, created_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key_id, submission_id) DO NOTHING`,
-  ).bind(receipt, submissionId, keyId, textHash, report.text, now, expiresAt).run();
+    `INSERT INTO reports (receipt, submission_id, key_id, text_hash, text, email, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key_id, submission_id) DO NOTHING`,
+  ).bind(receipt, submissionId, keyId, textHash, report.text, email, now, expiresAt).run();
   // The same report arrived twice at once: answer with the one that was saved.
-  if (saved.meta.changes === 0) return repeated(await findSubmission(db, keyId, submissionId), textHash);
+  if (saved.meta.changes === 0) return repeated(await findSubmission(db, keyId, submissionId), textHash, report.email);
   return json(201, { receipt, status: 'accepted', expiresAt });
 }
 
 const findSubmission = (db, keyId, submissionId) => db.prepare(
-  'SELECT receipt, text_hash, expires_at FROM reports WHERE key_id = ? AND submission_id = ?',
+  'SELECT receipt, text_hash, email, expires_at FROM reports WHERE key_id = ? AND submission_id = ?',
 ).bind(keyId, submissionId).first();
 
-function repeated(row, textHash) {
+function repeated(row, textHash, email) {
+  // The hash covers the text and, when there is one, the e-mail. Compare the
+  // e-mail itself too: a text without one must not match an e-mail report
+  // whose text happens to end in "\n<address>".
+  if ((row.email ?? null) !== (email ?? null)) throw new Refusal(409, 'submission_changed');
   if (row.text_hash !== textHash) throw new Refusal(409, 'submission_changed');
   return json(200, { receipt: row.receipt, status: 'accepted', expiresAt: row.expires_at });
 }
