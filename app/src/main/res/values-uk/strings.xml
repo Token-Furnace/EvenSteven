@@ -725,6 +725,16 @@
     <string name="report_load_draft">Завантажити чернетку</string>
     <string name="report_preview_title">Буде передано саме цей текст</string>
     <string name="report_sanitized_warning">Деякі введені відомості вилучено заради приватності.</string>
+    <string name="report_send">Надіслати</string>
+    <string name="report_send_note">«Надіслати» доставляє саме цей текст команді EvenSteven на %1$s. Він не публічний і видаляється через 30 днів.</string>
+    <string name="report_sending">Надсилання…</string>
+    <string name="report_send_received">Отримано та збережено. Ще ніхто не прочитав. Квитанція: %1$s</string>
+    <string name="report_copy_receipt">Копіювати квитанцію</string>
+    <string name="report_send_unknown">Квитанція не надійшла. Звіт міг дійти, а міг і не дійти. Повторна спроба ніколи не збереже його двічі.</string>
+    <string name="report_send_failed">Звіт не доставлено. Нічого не збережено.</string>
+    <string name="report_send_no_connection">Сервер звітів не відповів. Можна спробувати пізніше.</string>
+    <string name="report_send_refused">Сервер звітів зараз не може прийняти цей звіт. Скористайтеся GitHub або кнопкою «Поділитися».</string>
+    <string name="report_send_too_long">Звіт задовгий, щоб надіслати його звідси. Скоротіть його або скористайтеся кнопкою «Поділитися».</string>
     <string name="exit_prompt_title">EvenSteven неочікувано зупинився</string>
     <string name="exit_prompt_body">Короткий звіт допоможе це виправити. Ви зможете прочитати його перед надсиланням.</string>
     <string name="exit_prompt_not_now">Не зараз</string>

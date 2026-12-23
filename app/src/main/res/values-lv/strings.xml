@@ -719,6 +719,16 @@
     <string name="report_load_draft">Ielādēt melnrakstu</string>
     <string name="report_preview_title">Tiks kopīgots tieši šis teksts</string>
     <string name="report_sanitized_warning">Daļa ievadītās informācijas tika noņemta privātuma dēļ.</string>
+    <string name="report_send">Sūtīt</string>
+    <string name="report_send_note">“Sūtīt” nogādā tieši šo tekstu EvenSteven komandai adresē %1$s. Tas nav publisks un tiek dzēsts pēc 30 dienām.</string>
+    <string name="report_sending">Sūta…</string>
+    <string name="report_send_received">Saņemts un saglabāts. Neviens to vēl nav izlasījis. Kvīts: %1$s</string>
+    <string name="report_copy_receipt">Kopēt kvīti</string>
+    <string name="report_send_unknown">Kvīts netika saņemta. Ziņojums varēja nonākt galā vai nenonākt. Mēģinot vēlreiz, tas nekad netiek saglabāts divreiz.</string>
+    <string name="report_send_failed">Ziņojums netika piegādāts. Nekas netika saglabāts.</string>
+    <string name="report_send_no_connection">Ziņojumu serveris neatbildēja. Varat mēģināt vēlāk.</string>
+    <string name="report_send_refused">Ziņojumu serveris pašlaik nevar pieņemt šo ziņojumu. Izmantojiet GitHub vai kopīgošanu.</string>
+    <string name="report_send_too_long">Šis ziņojums ir pārāk garš, lai to nosūtītu no šejienes. Saīsiniet to vai izmantojiet kopīgošanu.</string>
     <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
     <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
     <string name="exit_prompt_not_now">Ne tagad</string>

@@ -1,5 +1,8 @@
 package org.evensteven.phone.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +18,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,19 +53,27 @@ import org.evensteven.phone.R
 import org.evensteven.phone.report.CrashCapture
 import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.LastFailure
+import org.evensteven.phone.report.ReportAttempt
 import org.evensteven.phone.report.ReportDelivery
 import org.evensteven.phone.report.ReportDraft
 import org.evensteven.phone.report.ReportDraftStore
 import org.evensteven.phone.report.ReportEnvironment
 import org.evensteven.phone.report.ReportInput
+import org.evensteven.phone.report.ReportIntake
+import org.evensteven.phone.report.ReportOutcome
+import org.evensteven.phone.report.ReportSending
 import org.evensteven.phone.report.ReportText
 
 /** Long enough to describe a problem, short enough for a mail or an issue. */
 private const val MAX_FIELD_LENGTH = 1_000
 
+/** Never keeps half an emoji: half a character cannot be sent as it is shown. */
+private fun limited(typed: String) =
+    typed.take(MAX_FIELD_LENGTH).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+
 /**
- * Issue #828: write a report, review its exact text, then hand it to an app of
- * the user's choice. Sending is only possible from the review step.
+ * Issue #828: write a report, review its exact text, then send it to us or hand
+ * it to an app of the user's choice. Sending is only possible from the review step.
  */
 @Composable
 fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit) {
@@ -76,6 +89,9 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
     var expected by rememberSaveable { mutableStateOf("") }
     var includeCrash by rememberSaveable { mutableStateOf(true) }
     var reviewing by rememberSaveable { mutableStateOf(startWithReview) }
+    // The last report sent, in case Android ends the app's process before the answer is seen.
+    var sentId by rememberSaveable { mutableStateOf("") }
+    var sentText by rememberSaveable { mutableStateOf("") }
 
     fun fill(draft: ReportDraft?) {
         draftId = draft?.id.orEmpty()
@@ -109,6 +125,13 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
                             reportEnvironment(),
                             crash.takeIf { includeCrash },
                         ),
+                        // After a lost process nobody knows how the attempt ended.
+                        restored = ReportAttempt(sentId, sentText, ReportOutcome.Unknown(ReportOutcome.Reason.NO_CONNECTION))
+                            .takeIf { sentId.isNotEmpty() },
+                        onSent = {
+                            sentId = it.submissionId
+                            sentText = it.text
+                        },
                         onEdit = { reviewing = false },
                         onClose = onDismiss,
                     )
@@ -138,19 +161,19 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
                     }
                     OutlinedTextField(
                         value = description,
-                        onValueChange = { description = it.take(MAX_FIELD_LENGTH) },
+                        onValueChange = { description = limited(it) },
                         label = { Text(stringResource(R.string.report_desc_label)) },
                         modifier = Modifier.fillMaxWidth().testTag("settings_report_field_description"),
                     )
                     OutlinedTextField(
                         value = steps,
-                        onValueChange = { steps = it.take(MAX_FIELD_LENGTH) },
+                        onValueChange = { steps = limited(it) },
                         label = { Text(stringResource(R.string.report_steps_label)) },
                         modifier = Modifier.fillMaxWidth().testTag("settings_report_field_steps"),
                     )
                     OutlinedTextField(
                         value = expected,
-                        onValueChange = { expected = it.take(MAX_FIELD_LENGTH) },
+                        onValueChange = { expected = limited(it) },
                         label = { Text(stringResource(R.string.report_expected_label)) },
                         modifier = Modifier.fillMaxWidth().testTag("settings_report_field_expected"),
                     )
@@ -211,8 +234,15 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
 
 /** Shows [report] word for word; the buttons pass on exactly that text. */
 @Composable
-private fun ColumnScope.ReviewStep(report: ReportText, onEdit: () -> Unit, onClose: () -> Unit) {
+private fun ColumnScope.ReviewStep(
+    report: ReportText,
+    restored: ReportAttempt?,
+    onSent: (ReportAttempt) -> Unit,
+    onEdit: () -> Unit,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
+    val intake = remember { ReportIntake.of(context) }
     // null = nothing opened yet, true = handed to another app, false = no app.
     var opened by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val githubUrl = remember(report.text) { ReportDelivery.githubUrl(report.text) }
@@ -247,8 +277,11 @@ private fun ColumnScope.ReviewStep(report: ReportText, onEdit: () -> Unit, onClo
             )
         }
     }
+    if (intake != null) SendStep(intake, report.text, restored, onSent)
+    // The filled button is the main action: Send where the build has it, otherwise Share.
     Button(
         onClick = { opened = ReportDelivery.share(context, report.text) },
+        colors = if (intake == null) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
         modifier = Modifier.fillMaxWidth().testTag("settings_report_share"),
     ) { Text(stringResource(R.string.report_share)) }
     OutlinedButton(
@@ -281,6 +314,80 @@ private fun ColumnScope.ReviewStep(report: ReportText, onEdit: () -> Unit, onClo
         modifier = Modifier.fillMaxWidth().testTag("settings_report_review_close"),
     ) { Text(stringResource(R.string.close)) }
 }
+
+/** Sends [text], the text shown above, to our own server and says what is known about it. */
+@Composable
+private fun ColumnScope.SendStep(
+    intake: ReportIntake,
+    text: String,
+    restored: ReportAttempt?,
+    onSent: (ReportAttempt) -> Unit,
+) {
+    val context = LocalContext.current
+    val sending = ReportSending.shared
+    val last by sending.attempt.collectAsState()
+    val attempt = (last ?: restored)?.takeIf { it.text == text }
+    val outcome = attempt?.outcome
+
+    if (!ReportIntake.fits(text)) {
+        Text(
+            text = stringResource(R.string.report_send_too_long),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("settings_report_send_too_long"),
+        )
+        return
+    }
+    Text(
+        text = stringResource(R.string.report_send_note, ReportIntake.HOST),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (outcome !is ReportOutcome.Accepted) {
+        Button(
+            onClick = {
+                sending.send(text, attempt, intake::send)
+                sending.attempt.value?.let(onSent)
+            },
+            // One report at a time, also when the text was changed meanwhile.
+            enabled = last == null || last?.outcome != null,
+            modifier = Modifier.fillMaxWidth().testTag("settings_report_send"),
+        ) { Text(stringResource(if (outcome == null) R.string.report_send else R.string.retry_button)) }
+    }
+    if (attempt != null) {
+        Text(
+            text = sendStatus(outcome),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .testTag("settings_report_send_result")
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    if (outcome is ReportOutcome.Accepted) {
+        TextButton(
+            onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText(outcome.receipt, outcome.receipt))
+            },
+            modifier = Modifier.fillMaxWidth().testTag("settings_report_copy_receipt"),
+        ) { Text(stringResource(R.string.report_copy_receipt)) }
+    }
+}
+
+@Composable
+private fun sendStatus(outcome: ReportOutcome?): String = when (outcome) {
+    null -> stringResource(R.string.report_sending)
+    is ReportOutcome.Accepted -> stringResource(R.string.report_send_received, outcome.receipt)
+    is ReportOutcome.Failed -> stringResource(R.string.report_send_failed) + " " + sendAdvice(outcome.reason)
+    is ReportOutcome.Unknown -> stringResource(R.string.report_send_unknown) + " " + sendAdvice(outcome.reason)
+}
+
+@Composable
+private fun sendAdvice(reason: ReportOutcome.Reason): String = stringResource(
+    when (reason) {
+        ReportOutcome.Reason.NO_CONNECTION -> R.string.report_send_no_connection
+        ReportOutcome.Reason.REFUSED -> R.string.report_send_refused
+        ReportOutcome.Reason.TOO_LONG -> R.string.report_send_too_long
+    },
+)
 
 @Composable
 private fun ToggleRow(

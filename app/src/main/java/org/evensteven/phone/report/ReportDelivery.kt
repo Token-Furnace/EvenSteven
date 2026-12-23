@@ -7,9 +7,9 @@ import android.net.Uri
 import java.net.URLEncoder
 
 /**
- * Issue #828: hands a reviewed report to an app the user picks. EvenSteven has
- * no report server and makes no network request here. It also cannot know
- * whether the other app really sent the report, so it never claims that.
+ * Issue #828: hands a reviewed report to an app the user picks. No network
+ * request is made here; sending to our own server is [ReportIntake]. EvenSteven
+ * cannot know whether the other app really sent the report, so it never claims that.
  */
 object ReportDelivery {
 

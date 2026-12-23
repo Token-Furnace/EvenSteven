@@ -713,6 +713,16 @@
     <string name="report_load_draft">ئارگىنالنى يۈكلەش</string>
     <string name="report_preview_title">دەل مۇشۇ تېكىست ھەمبەھىرلىنىدۇ</string>
     <string name="report_sanitized_warning">شەخسىيەتنى قوغداش ئۈچۈن سىز كىرگۈزگەن بەزى تەپسىلاتلار چىقىرىۋېتىلدى.</string>
+    <string name="report_send">ئەۋەتىش</string>
+    <string name="report_send_note">«ئەۋەتىش» دەل مۇشۇ تېكىستنى %1$s دىكى EvenSteven گۇرۇپپىسىغا يەتكۈزىدۇ. ئۇ ئاشكارا ئەمەس، 30 كۈندىن كېيىن ئۆچۈرۈلىدۇ.</string>
+    <string name="report_sending">ئەۋەتىۋاتىدۇ…</string>
+    <string name="report_send_received">تاپشۇرۇۋېلىندى ۋە ساقلاندى. تېخى ھېچكىم ئوقۇمىدى. تالون: %1$s</string>
+    <string name="report_copy_receipt">تالوننى كۆچۈرۈش</string>
+    <string name="report_send_unknown">تالون قايتىپ كەلمىدى. دوكلات يېتىپ بارغان ياكى بارمىغان بولۇشى مۇمكىن. قايتا سىناش ئۇنى ھەرگىز ئىككى قېتىم ساقلىمايدۇ.</string>
+    <string name="report_send_failed">دوكلات يەتكۈزۈلمىدى. ھېچنېمە ساقلانمىدى.</string>
+    <string name="report_send_no_connection">دوكلات مۇلازىمېتىرى جاۋاب بەرمىدى. كېيىن قايتا سىناپ باقسىڭىز بولىدۇ.</string>
+    <string name="report_send_refused">دوكلات مۇلازىمېتىرى ھازىر بۇ دوكلاتنى قوبۇل قىلالمايدۇ. ئۇنىڭ ئورنىغا GitHub ياكى ھەمبەھىرلەشنى ئىشلىتىڭ.</string>
+    <string name="report_send_too_long">بۇ دوكلات بۇ يەردىن ئەۋەتىشكە بەك ئۇزۇن. ئۇنى قىسقارتىڭ ياكى ھەمبەھىرلەشنى ئىشلىتىڭ.</string>
     <string name="exit_prompt_title">EvenSteven ئويلىمىغان يەردىن توختاپ قالدى</string>
     <string name="exit_prompt_body">قىسقا دوكلات ئۇنى تۈزىتىشكە ياردەم بېرىدۇ. ئەۋەتىشتىن بۇرۇن ئۇنى ئوقۇيالايسىز.</string>
     <string name="exit_prompt_not_now">ھازىر ئەمەس</string>

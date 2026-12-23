@@ -731,6 +731,16 @@
     <string name="report_load_draft">Load draft</string>
     <string name="report_preview_title">This is the exact text that will be shared</string>
     <string name="report_sanitized_warning">Some details you entered were removed for privacy.</string>
+    <string name="report_send">Send</string>
+    <string name="report_send_note">Send delivers exactly this text to the EvenSteven team at %1$s. It is not public and is deleted after 30 days.</string>
+    <string name="report_sending">Sending…</string>
+    <string name="report_send_received">Received and stored. Nobody has read it yet. Receipt: %1$s</string>
+    <string name="report_copy_receipt">Copy receipt</string>
+    <string name="report_send_unknown">No receipt came back. The report may or may not have arrived. Trying again never stores it twice.</string>
+    <string name="report_send_failed">The report was not delivered. Nothing was stored.</string>
+    <string name="report_send_no_connection">The report server did not answer. You can try again later.</string>
+    <string name="report_send_refused">The report server cannot take this report now. Use GitHub or Share instead.</string>
+    <string name="report_send_too_long">This report is too long to send here. Shorten it, or use Share instead.</string>
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>

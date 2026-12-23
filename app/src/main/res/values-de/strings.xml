@@ -713,6 +713,16 @@
     <string name="report_load_draft">Entwurf laden</string>
     <string name="report_preview_title">Genau dieser Text wird geteilt</string>
     <string name="report_sanitized_warning">Einige eingegebene Angaben wurden aus Datenschutzgründen entfernt.</string>
+    <string name="report_send">Senden</string>
+    <string name="report_send_note">„Senden“ schickt genau diesen Text an das EvenSteven-Team unter %1$s. Er ist nicht öffentlich und wird nach 30 Tagen gelöscht.</string>
+    <string name="report_sending">Wird gesendet…</string>
+    <string name="report_send_received">Angekommen und gespeichert. Noch hat ihn niemand gelesen. Beleg: %1$s</string>
+    <string name="report_copy_receipt">Beleg kopieren</string>
+    <string name="report_send_unknown">Es kam kein Beleg zurück. Der Bericht ist vielleicht angekommen, vielleicht nicht. Ein neuer Versuch speichert ihn nie doppelt.</string>
+    <string name="report_send_failed">Der Bericht wurde nicht zugestellt. Es wurde nichts gespeichert.</string>
+    <string name="report_send_no_connection">Der Berichtsserver hat nicht geantwortet. Du kannst es später noch einmal versuchen.</string>
+    <string name="report_send_refused">Der Berichtsserver kann diesen Bericht gerade nicht annehmen. Nutze stattdessen GitHub oder „Teilen“.</string>
+    <string name="report_send_too_long">Dieser Bericht ist zu lang, um ihn hier zu senden. Kürze ihn oder nutze stattdessen „Teilen“.</string>
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>

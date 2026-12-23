@@ -1,0 +1,131 @@
+package org.evensteven.phone.report
+
+import android.content.Context
+import java.io.IOException
+import java.io.InputStream
+import java.security.GeneralSecurityException
+import java.security.MessageDigest
+import java.security.ProviderException
+import java.util.Base64
+import org.json.JSONException
+import org.json.JSONObject
+
+/** What is known after the user tapped Send. */
+sealed interface ReportOutcome {
+    /** The intake stored the report and gave this receipt. The only outcome that means "delivered". */
+    data class Accepted(val receipt: String) : ReportOutcome
+
+    /** Nothing was stored. */
+    data class Failed(val reason: Reason) : ReportOutcome
+
+    /** The report left the phone, but no receipt came back. It may or may not be stored. */
+    data class Unknown(val reason: Reason) : ReportOutcome
+
+    enum class Reason { NO_CONNECTION, REFUSED, TOO_LONG }
+}
+
+/** Status and body of one answer. */
+class ReportAnswer(val status: Int, val body: String)
+
+/** Thrown when the request body cannot have reached the server. */
+class NotConnectedException(cause: IOException) : IOException(cause)
+
+fun interface ReportTransport {
+    @Throws(IOException::class)
+    fun post(path: String, headers: Map<String, String>, body: ByteArray): ReportAnswer
+}
+
+/** The key this install signs its reports with. */
+interface ReportSigner {
+    /** X.509 SubjectPublicKeyInfo. */
+    fun publicKey(): ByteArray
+
+    /** SHA256withECDSA, DER. */
+    fun sign(message: ByteArray): ByteArray
+}
+
+/**
+ * Issue #828: the private report intake, protocol version 1
+ * (tools/report-intake/README.md). Fetch a challenge, sign it together with the
+ * report, send both. Blocking: call it off the main thread, and only after the
+ * user tapped Send. It never repeats a request by itself.
+ */
+class ReportIntake(private val transport: ReportTransport, private val signer: ReportSigner) {
+
+    /** A repeat of the same report needs the same [submissionId]; then it is never stored twice. */
+    fun send(submissionId: String, text: String): ReportOutcome {
+        if (!fits(text)) return ReportOutcome.Failed(ReportOutcome.Reason.TOO_LONG)
+        val body = JSONObject().put("submissionId", submissionId).put("text", text).toString().toByteArray()
+
+        // Up to here the report has not left the phone, so every problem means "failed".
+        val headers = try {
+            val answer = transport.post("/v1/challenge", emptyMap(), ByteArray(0))
+            if (answer.status != 200) return ReportOutcome.Failed(reasonFor(answer.status))
+            signedHeaders(JSONObject(answer.body).getString("challenge"), body)
+        } catch (_: IOException) {
+            return ReportOutcome.Failed(ReportOutcome.Reason.NO_CONNECTION)
+        } catch (_: JSONException) {
+            return ReportOutcome.Failed(ReportOutcome.Reason.REFUSED)
+        } catch (_: GeneralSecurityException) {
+            return ReportOutcome.Failed(ReportOutcome.Reason.REFUSED)
+        } catch (_: ProviderException) { // how Android Keystore reports its own failures
+            return ReportOutcome.Failed(ReportOutcome.Reason.REFUSED)
+        }
+
+        return try {
+            outcomeOf(transport.post("/v1/reports", headers, body))
+        } catch (_: NotConnectedException) {
+            ReportOutcome.Failed(ReportOutcome.Reason.NO_CONNECTION)
+        } catch (_: IOException) {
+            ReportOutcome.Unknown(ReportOutcome.Reason.NO_CONNECTION)
+        }
+    }
+
+    private fun signedHeaders(challenge: String, body: ByteArray): Map<String, String> {
+        val bodyHash = MessageDigest.getInstance("SHA-256").digest(body).joinToString("") { "%02x".format(it) }
+        val message = "evensteven-report-v1\n$challenge\n$bodyHash"
+        val base64 = Base64.getEncoder()
+        return mapOf(
+            "Content-Type" to "application/json",
+            "X-ES-Key" to base64.encodeToString(signer.publicKey()),
+            "X-ES-Challenge" to challenge,
+            "X-ES-Signature" to base64.encodeToString(signer.sign(message.toByteArray())),
+        )
+    }
+
+    private fun outcomeOf(answer: ReportAnswer): ReportOutcome {
+        val json = try { JSONObject(answer.body) } catch (_: JSONException) { JSONObject() }
+        val reason = reasonFor(answer.status)
+        return when (answer.status) {
+            200, 201 -> json.optString("receipt").takeIf { RECEIPT.matches(it) && json.optString("status") == "accepted" }
+                ?.let { ReportOutcome.Accepted(it) } ?: ReportOutcome.Unknown(reason)
+            400, 401, 403, 413, 429 -> ReportOutcome.Failed(reason)
+            // "challenge_used" means this request arrived twice; the first one may have been stored.
+            409 -> if (json.optString("error") == "submission_changed") ReportOutcome.Failed(reason) else ReportOutcome.Unknown(reason)
+            // 503 also covers a storage failure in the middle of saving. Anything else is not from our protocol.
+            else -> ReportOutcome.Unknown(reason)
+        }
+    }
+
+    private fun reasonFor(status: Int) =
+        if (status == 413) ReportOutcome.Reason.TOO_LONG else ReportOutcome.Reason.REFUSED
+
+    companion object {
+        private const val ADDRESS = "https://reports.aitokenfurnace.com"
+
+        /** Shown to the user as the destination. */
+        val HOST = ADDRESS.removePrefix("https://")
+        const val MAX_TEXT_BYTES = 16_000
+        private val RECEIPT = Regex("ES-[0-9A-Z]{8}")
+
+        fun fits(text: String): Boolean = text.toByteArray().size <= MAX_TEXT_BYTES
+
+        /** null in builds without a client certificate: they have no Send button and never contact the intake. */
+        fun of(context: Context): ReportIntake? = from { context.assets.open(it) }
+
+        internal fun from(openAsset: (String) -> InputStream): ReportIntake? =
+            ReportClientCertificate.load(openAsset)?.let {
+                ReportIntake(HttpsReportTransport(ADDRESS, it.socketFactory()), ReportInstallKey)
+            }
+    }
+}

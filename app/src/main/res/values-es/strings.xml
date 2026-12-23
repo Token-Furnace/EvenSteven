@@ -713,6 +713,16 @@
     <string name="report_load_draft">Cargar borrador</string>
     <string name="report_preview_title">Este es el texto exacto que se compartirá</string>
     <string name="report_sanitized_warning">Se han quitado algunos datos que escribiste por privacidad.</string>
+    <string name="report_send">Enviar</string>
+    <string name="report_send_note">«Enviar» entrega exactamente este texto al equipo de EvenSteven en %1$s. No es público y se borra a los 30 días.</string>
+    <string name="report_sending">Enviando…</string>
+    <string name="report_send_received">Recibido y guardado. Nadie lo ha leído todavía. Recibo: %1$s</string>
+    <string name="report_copy_receipt">Copiar recibo</string>
+    <string name="report_send_unknown">No llegó ningún recibo. Puede que el informe haya llegado o no. Volver a intentarlo nunca lo guarda dos veces.</string>
+    <string name="report_send_failed">El informe no se entregó. No se guardó nada.</string>
+    <string name="report_send_no_connection">El servidor de informes no respondió. Puedes volver a intentarlo más tarde.</string>
+    <string name="report_send_refused">El servidor de informes no puede aceptar este informe ahora. Usa GitHub o Compartir.</string>
+    <string name="report_send_too_long">Este informe es demasiado largo para enviarlo aquí. Acórtalo o usa Compartir.</string>
     <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
     <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
     <string name="exit_prompt_not_now">Ahora no</string>

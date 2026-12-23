@@ -725,6 +725,16 @@
     <string name="report_load_draft">טעינת טיוטה</string>
     <string name="report_preview_title">זה בדיוק הטקסט שישותף</string>
     <string name="report_sanitized_warning">חלק מהפרטים שהזנתם הוסרו לשמירה על הפרטיות.</string>
+    <string name="report_send">שליחה</string>
+    <string name="report_send_note">״שליחה״ מעבירה בדיוק את הטקסט הזה לצוות EvenSteven בכתובת %1$s. הוא אינו ציבורי ונמחק אחרי 30 יום.</string>
+    <string name="report_sending">בשליחה…</string>
+    <string name="report_send_received">התקבל ונשמר. אף אחד עדיין לא קרא אותו. אישור: %1$s</string>
+    <string name="report_copy_receipt">העתקת האישור</string>
+    <string name="report_send_unknown">לא התקבל אישור. ייתכן שהדוח הגיע וייתכן שלא. ניסיון חוזר לעולם לא ישמור אותו פעמיים.</string>
+    <string name="report_send_failed">הדוח לא נמסר. שום דבר לא נשמר.</string>
+    <string name="report_send_no_connection">שרת הדוחות לא ענה. אפשר לנסות שוב מאוחר יותר.</string>
+    <string name="report_send_refused">שרת הדוחות לא יכול לקבל את הדוח הזה כעת. השתמשו ב-GitHub או בשיתוף במקום.</string>
+    <string name="report_send_too_long">הדוח ארוך מדי לשליחה מכאן. קצרו אותו או השתמשו בשיתוף במקום.</string>
     <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
     <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
     <string name="exit_prompt_not_now">לא עכשיו</string>

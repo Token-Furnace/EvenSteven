@@ -737,6 +737,16 @@
     <string name="report_load_draft">تحميل المسودة</string>
     <string name="report_preview_title">هذا هو النص الذي ستتم مشاركته بالضبط</string>
     <string name="report_sanitized_warning">أُزيلت بعض التفاصيل التي أدخلتها حفاظًا على الخصوصية.</string>
+    <string name="report_send">إرسال</string>
+    <string name="report_send_note">يوصل «إرسال» هذا النص كما هو تمامًا إلى فريق EvenSteven على %1$s. لا يُنشر للعموم ويُحذف بعد 30 يومًا.</string>
+    <string name="report_sending">جارٍ الإرسال…</string>
+    <string name="report_send_received">تم الاستلام والحفظ. لم يقرأه أحد بعد. الإيصال: %1$s</string>
+    <string name="report_copy_receipt">نسخ الإيصال</string>
+    <string name="report_send_unknown">لم يصل أي إيصال. ربما وصل التقرير وربما لم يصل. إعادة المحاولة لا تحفظه مرتين أبدًا.</string>
+    <string name="report_send_failed">لم يتم تسليم التقرير. لم يُحفظ أي شيء.</string>
+    <string name="report_send_no_connection">لم يستجب خادم التقارير. يمكنك المحاولة لاحقًا.</string>
+    <string name="report_send_refused">لا يستطيع خادم التقارير قبول هذا التقرير الآن. استخدم GitHub أو المشاركة بدلاً من ذلك.</string>
+    <string name="report_send_too_long">هذا التقرير طويل جدًا لإرساله من هنا. اختصره أو استخدم المشاركة بدلاً من ذلك.</string>
     <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
     <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
     <string name="exit_prompt_not_now">ليس الآن</string>

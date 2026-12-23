@@ -725,6 +725,16 @@
     <string name="report_load_draft">Įkelti juodraštį</string>
     <string name="report_preview_title">Bus bendrinamas būtent šis tekstas</string>
     <string name="report_sanitized_warning">Dėl privatumo kai kurie jūsų įvesti duomenys pašalinti.</string>
+    <string name="report_send">Siųsti</string>
+    <string name="report_send_note">„Siųsti“ pristato būtent šį tekstą „EvenSteven“ komandai adresu %1$s. Jis neviešas ir ištrinamas po 30 dienų.</string>
+    <string name="report_sending">Siunčiama…</string>
+    <string name="report_send_received">Gauta ir išsaugota. Dar niekas neperskaitė. Kvitas: %1$s</string>
+    <string name="report_copy_receipt">Kopijuoti kvitą</string>
+    <string name="report_send_unknown">Kvitas negautas. Ataskaita galėjo pasiekti serverį arba ne. Bandant dar kartą ji niekada neišsaugoma du kartus.</string>
+    <string name="report_send_failed">Ataskaita nepristatyta. Niekas neišsaugota.</string>
+    <string name="report_send_no_connection">Ataskaitų serveris neatsakė. Galite bandyti vėliau.</string>
+    <string name="report_send_refused">Ataskaitų serveris dabar negali priimti šios ataskaitos. Naudokite „GitHub“ arba bendrinimą.</string>
+    <string name="report_send_too_long">Ši ataskaita per ilga siųsti iš čia. Sutrumpinkite ją arba naudokite bendrinimą.</string>
     <string name="exit_prompt_title">„EvenSteven“ netikėtai sustojo</string>
     <string name="exit_prompt_body">Trumpa ataskaita padės tai ištaisyti. Galėsite ją perskaityti prieš išsiunčiant.</string>
     <string name="exit_prompt_not_now">Ne dabar</string>

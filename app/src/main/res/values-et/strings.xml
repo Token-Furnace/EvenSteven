@@ -713,6 +713,16 @@
     <string name="report_load_draft">Laadi mustand</string>
     <string name="report_preview_title">Täpselt seda teksti jagatakse</string>
     <string name="report_sanitized_warning">Mõned sisestatud andmed eemaldati privaatsuse huvides.</string>
+    <string name="report_send">Saada</string>
+    <string name="report_send_note">„Saada“ edastab täpselt selle teksti EvenSteveni meeskonnale aadressil %1$s. See ei ole avalik ja kustutatakse 30 päeva pärast.</string>
+    <string name="report_sending">Saatmine…</string>
+    <string name="report_send_received">Kätte saadud ja salvestatud. Keegi pole seda veel lugenud. Kviitung: %1$s</string>
+    <string name="report_copy_receipt">Kopeeri kviitung</string>
+    <string name="report_send_unknown">Kviitungit ei tulnud. Aruanne võis kohale jõuda või mitte. Uuesti proovimine ei salvesta seda kunagi topelt.</string>
+    <string name="report_send_failed">Aruannet ei edastatud. Midagi ei salvestatud.</string>
+    <string name="report_send_no_connection">Aruannete server ei vastanud. Võid hiljem uuesti proovida.</string>
+    <string name="report_send_refused">Aruannete server ei saa seda aruannet praegu vastu võtta. Kasuta GitHubi või jagamist.</string>
+    <string name="report_send_too_long">See aruanne on siit saatmiseks liiga pikk. Lühenda seda või kasuta jagamist.</string>
     <string name="exit_prompt_title">EvenSteven peatus ootamatult</string>
     <string name="exit_prompt_body">Lühike aruanne aitab selle parandada. Saad seda enne saatmist lugeda.</string>
     <string name="exit_prompt_not_now">Mitte praegu</string>

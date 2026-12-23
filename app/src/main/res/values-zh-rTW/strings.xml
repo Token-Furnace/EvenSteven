@@ -707,6 +707,16 @@
     <string name="report_load_draft">載入草稿</string>
     <string name="report_preview_title">將分享的正是以下文字</string>
     <string name="report_sanitized_warning">為保護隱私，已移除您輸入的部分內容。</string>
+    <string name="report_send">傳送</string>
+    <string name="report_send_note">「傳送」會把這段文字原樣送到 %1$s 的 EvenSteven 團隊。內容不公開，30 天後刪除。</string>
+    <string name="report_sending">正在傳送…</string>
+    <string name="report_send_received">已收到並儲存。目前還沒有人閱讀。回條：%1$s</string>
+    <string name="report_copy_receipt">複製回條</string>
+    <string name="report_send_unknown">沒有收到回條。報告可能已送達，也可能沒有。重試絕不會重複儲存。</string>
+    <string name="report_send_failed">報告未送達，沒有儲存任何內容。</string>
+    <string name="report_send_no_connection">報告伺服器沒有回應。你可以稍後再試。</string>
+    <string name="report_send_refused">報告伺服器現在無法接收這份報告，請改用 GitHub 或「分享」。</string>
+    <string name="report_send_too_long">這份報告太長，無法從這裡傳送。請縮短，或改用「分享」。</string>
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份簡短的報告有助於修正問題。傳送前您可以先閱讀。</string>
     <string name="exit_prompt_not_now">稍後再說</string>
