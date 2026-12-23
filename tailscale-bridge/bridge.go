@@ -628,6 +628,22 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 		port := existing.localPort
 		mu.Unlock()
 		inst.close()
+		if t == "TLS" {
+			// Reuse probe of the winner (same as the fast path above):
+			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			dateCode, _ := probeSipTlsDateCode(existing, context.Background())
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
+		}
 		return port
 	}
 	relays[key] = inst
@@ -933,6 +949,20 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 			port := existing.localPort
 			mu.Unlock()
 			inst.close()
+			// Reuse probe of the winner (same as the fast path above):
+			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		existing.close()
@@ -1130,6 +1160,20 @@ func EnsureSocksTurnRelay(
 			port := existing.localPort
 			mu.Unlock()
 			inst.close()
+			// Reuse probe of the winner (same as the fast path above):
+			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		if existing.socksOnlyHash == socksOnlyHash && existing.turnCfg != nil {
