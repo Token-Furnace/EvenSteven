@@ -415,6 +415,9 @@ func rewriteSocksTurnOutboundHeaders(headers, localClientAddr, localProxyAddr, h
 		lower := strings.ToLower(trimmed)
 		switch {
 		case strings.HasPrefix(lower, "via:") || strings.HasPrefix(lower, "v:"):
+			if topViaDone {
+				continue // belongs to an earlier hop, such as a proxy beside the PBX
+			}
 			colon := strings.IndexByte(line, ':')
 			prefix, val := line[:colon+1], line[colon+1:]
 			val = undoLoopbackReceived(val)

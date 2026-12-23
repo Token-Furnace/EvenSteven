@@ -1010,6 +1010,7 @@ type sipRelayInstance struct {
 	adoptMu       sync.Mutex
 	adoptByBranch map[string]adoptableSession
 	adoptByCallID map[string]adoptableSession
+	adoptOrder    []adoptEntry // the same entries, oldest first
 	// inboundSessions tracks every live inboundFramedSession so
 	// instance close() can tear down sessions that were never adopted
 	// (guarded by mu).
@@ -1032,6 +1033,17 @@ type sipRelayInstance struct {
 func (s *sipRelayInstance) redactedLogKey() string { return redactSocksUsername(s.key) }
 
 const maxTrackedRouteDialogs = 64
+
+// maxAdoptEntries bounds the requests remembered for adoption. A registration
+// lives for days and the server sends OPTIONS all the time. It is much higher
+// than maxTrackedRouteDialogs, so that a long call outlives the OPTIONS sent
+// during it: at one a minute this is 17 hours.
+const maxAdoptEntries = 1024
+
+type adoptEntry struct {
+	branch, callID string
+	sess           adoptableSession
+}
 
 type dialogRouteEntry struct {
 	upstreamRecordRoutes []string
@@ -1196,6 +1208,7 @@ type inboundFramedSession struct {
 	tailAddr      string
 	initialClient net.Conn
 	activeClient  net.Conn
+	adopted       map[net.Conn]struct{} // every adopted connection still open
 	closed        bool
 	clientWriteMu sync.Mutex
 	remoteWriteMu sync.Mutex
@@ -1234,6 +1247,10 @@ func (sess *inboundFramedSession) adoptClient(newConn net.Conn) bool {
 	if sess.closed {
 		return false
 	}
+	if sess.adopted == nil {
+		sess.adopted = make(map[net.Conn]struct{})
+	}
+	sess.adopted[newConn] = struct{}{}
 	sess.activeClient = newConn
 	return true
 }
@@ -1245,6 +1262,7 @@ func (sess *inboundFramedSession) adoptClient(newConn net.Conn) bool {
 // registration transport (inbound-adoption defect, #755 family).
 func (sess *inboundFramedSession) detachClient(c net.Conn) {
 	sess.mu.Lock()
+	delete(sess.adopted, c)
 	if sess.activeClient == c {
 		sess.activeClient = sess.initialClient
 	}
@@ -1285,8 +1303,8 @@ func (sess *inboundFramedSession) close() {
 		sess.closed = true
 		remote := sess.remoteConn
 		clients := []net.Conn{sess.initialClient}
-		if sess.activeClient != nil && sess.activeClient != sess.initialClient {
-			clients = append(clients, sess.activeClient)
+		for c := range sess.adopted {
+			clients = append(clients, c)
 		}
 		sess.mu.Unlock()
 		if sess.owner != nil {
@@ -1358,6 +1376,23 @@ func (s *sipRelayInstance) registerInboundAdoption(sess adoptableSession, raw []
 	if meta.callID != "" {
 		s.adoptByCallID[meta.callID] = sess
 	}
+	s.adoptOrder = append(s.adoptOrder, adoptEntry{branch, meta.callID, sess})
+	if len(s.adoptOrder) <= maxAdoptEntries {
+		return
+	}
+	old := s.adoptOrder[0]
+	s.adoptOrder = s.adoptOrder[1:]
+	branchUsed, callUsed := false, false
+	for _, e := range s.adoptOrder {
+		branchUsed = branchUsed || e.branch == old.branch
+		callUsed = callUsed || e.callID == old.callID
+	}
+	if !branchUsed {
+		delete(s.adoptByBranch, old.branch)
+	}
+	if !callUsed {
+		delete(s.adoptByCallID, old.callID)
+	}
 }
 
 func (s *sipRelayInstance) unregisterInboundAdoption(sess adoptableSession) {
@@ -1373,6 +1408,13 @@ func (s *sipRelayInstance) unregisterInboundAdoption(sess adoptableSession) {
 			delete(s.adoptByCallID, callID)
 		}
 	}
+	var kept []adoptEntry
+	for _, e := range s.adoptOrder {
+		if e.sess != sess {
+			kept = append(kept, e)
+		}
+	}
+	s.adoptOrder = kept
 }
 
 // inDialogAdoptMethods are the methods an engine may send for an
@@ -1391,10 +1433,12 @@ var inDialogAdoptMethods = map[string]bool{
 // replies match by Via branch; in-dialog requests the engine opens a
 // fresh connection for (ACK/BYE) match by Call-ID.
 //
-// A response must agree on BOTH identifiers it carries: the branch alone
-// is a weak capability (it is a protocol identifier, not a secret), so a
-// frame whose Call-ID maps to a different session - or to none - is not
-// adopted even with a registered branch (#755 adversarial review).
+// A response must carry BOTH identifiers and they must agree: the branch
+// alone is a weak capability (it is a protocol identifier, not a secret), so
+// a frame whose Call-ID is missing or maps to a different session - or to
+// none - is not adopted even with a registered branch (#755 adversarial
+// review). A request never matches by branch: the engine gives its own
+// requests a branch of its own (RFC 3261 section 8.1.1.7).
 func (s *sipRelayInstance) lookupAdoptedSession(firstFrame []byte) adoptableSession {
 	headers, _, sep := splitSipMessage(firstFrame)
 	if sep == "" {
@@ -1404,11 +1448,9 @@ func (s *sipRelayInstance) lookupAdoptedSession(firstFrame []byte) adoptableSess
 	branch := topViaBranch(headers)
 	s.adoptMu.Lock()
 	defer s.adoptMu.Unlock()
-	if branch != "" {
-		if sess, ok := s.adoptByBranch[branch]; ok && !sess.isClosed() {
-			if !meta.isResponse || meta.callID == "" || s.adoptByCallID[meta.callID] == sess {
-				return sess
-			}
+	if meta.isResponse && branch != "" && meta.callID != "" {
+		if sess, ok := s.adoptByBranch[branch]; ok && !sess.isClosed() && s.adoptByCallID[meta.callID] == sess {
+			return sess
 		}
 	}
 	if meta.callID != "" && !meta.isResponse && inDialogAdoptMethods[meta.method] {
@@ -1455,15 +1497,25 @@ var adoptPeekGrace = 5 * time.Second
 // so a timed-out peek can replay the exact prefix later.
 type recordingConn struct {
 	net.Conn
-	mu  sync.Mutex
-	rec []byte
+	mu      sync.Mutex
+	rec     []byte
+	stopped bool
+}
+
+// stop ends the recording: the connection may live as long as a registration.
+func (c *recordingConn) stop() {
+	c.mu.Lock()
+	c.stopped, c.rec = true, nil
+	c.mu.Unlock()
 }
 
 func (c *recordingConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
 	if n > 0 {
 		c.mu.Lock()
-		c.rec = append(c.rec, p[:n]...)
+		if !c.stopped {
+			c.rec = append(c.rec, p[:n]...)
+		}
 		c.mu.Unlock()
 	}
 	return n, err
@@ -1486,8 +1538,8 @@ func (c *peekReplayConn) Read(p []byte) (int, error) {
 // connection. It returns the reader to continue with and the frame
 // (nil on the grace path, where the connection sent nothing complete
 // within adoptPeekGrace and the recorded prefix is replayed instead).
-// A non-nil error means the connection died while peeking.
-func peekFirstFrame(clientConn net.Conn) (*bufio.Reader, []byte, error) {
+// A non-nil error means the connection died or the relay stopped while peeking.
+func peekFirstFrame(ctx context.Context, clientConn net.Conn) (*bufio.Reader, []byte, error) {
 	rec := &recordingConn{Conn: clientConn}
 	reader := bufio.NewReader(rec)
 	type result struct {
@@ -1504,12 +1556,18 @@ func peekFirstFrame(clientConn net.Conn) (*bufio.Reader, []byte, error) {
 		if r.err != nil {
 			return reader, nil, r.err
 		}
+		rec.stop()
 		return reader, r.frame, nil
+	case <-ctx.Done():
+		_ = clientConn.SetReadDeadline(time.Now())
+		<-ch
+		return reader, nil, ctx.Err()
 	case <-time.After(adoptPeekGrace):
 		_ = clientConn.SetReadDeadline(time.Now())
 		r := <-ch
 		_ = clientConn.SetReadDeadline(time.Time{})
 		if r.err == nil {
+			rec.stop()
 			return reader, r.frame, nil
 		}
 		rec.mu.Lock()
@@ -1888,7 +1946,7 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	// 32s inbound-break cure). A
 	// connection that sends nothing within adoptPeekGrace is dialed
 	// anyway with its recorded bytes replayed (see peekFirstFrame).
-	clientReader, firstFrame, err := peekFirstFrame(clientConn)
+	clientReader, firstFrame, err := peekFirstFrame(ctx, clientConn)
 	if err != nil {
 		return
 	}
@@ -2065,7 +2123,7 @@ func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn
 	// delivered the request, as the Tailscale handlers do. Without this the
 	// token gate refuses 100, 180 and 487 (they carry no Contact and so no
 	// token), the caller hears no ringing and never sends CANCEL (#1020).
-	clientReader, firstFrame, err := peekFirstFrame(clientConn)
+	clientReader, firstFrame, err := peekFirstFrame(ctx, clientConn)
 	if err != nil {
 		return
 	}
@@ -2438,7 +2496,7 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	// Same peek-and-adopt as the TLS-terminating handler (see
 	// handleTlsConnection): replies to inbound requests leave on the
 	// session that carried the request, never on a fresh remote leg.
-	clientReader, firstFrame, err := peekFirstFrame(clientConn)
+	clientReader, firstFrame, err := peekFirstFrame(ctx, clientConn)
 	if err != nil {
 		return
 	}
@@ -4560,6 +4618,7 @@ func (s *sipRelayInstance) close() {
 	}
 	s.adoptByBranch = nil
 	s.adoptByCallID = nil
+	s.adoptOrder = nil
 	s.adoptMu.Unlock()
 	for _, sess := range adopted {
 		sess.close()

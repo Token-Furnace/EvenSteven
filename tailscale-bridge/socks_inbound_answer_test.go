@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"fmt"
 	"net"
 	"strings"
 	"testing"
@@ -212,5 +213,102 @@ func TestForeignAnswerStillRefused(t *testing.T) {
 				t.Fatalf("foreign response reached the PBX:\n%s", got)
 			}
 		})
+	}
+}
+
+// TestAdoptionNeedsBranchAndCallID: one identifier of a delivered request is not
+// enough to get past the token gate, and a new request never is.
+func TestAdoptionNeedsBranchAndCallID(t *testing.T) {
+	inst := &sipRelayInstance{}
+	sess := newFramedSession(nil, nil)
+	inst.registerInboundAdoption(sess, []byte(inboundMsg("INVITE sip:101@relay.invalid SIP/2.0", pbxVia, "INVITE", "")))
+	ringing := inboundMsg("SIP/2.0 180 Ringing", engineVia, "INVITE", "")
+	for name, c := range map[string]struct {
+		msg  string
+		want bool
+	}{
+		"both":             {ringing, true},
+		"no Call-ID":       {strings.Replace(ringing, "Call-ID: in-1\r\n", "", 1), false},
+		"other Call-ID":    {strings.Replace(ringing, "Call-ID: in-1", "Call-ID: x", 1), false},
+		"INVITE, branch":   {inboundMsg("INVITE sip:9@pbx.example SIP/2.0", engineVia, "INVITE", ""), false},
+		"REGISTER, branch": {inboundMsg("REGISTER sip:pbx.example SIP/2.0", engineVia, "REGISTER", ""), false},
+		"BYE, Call-ID":     {inboundMsg("BYE sip:635@pbx.example SIP/2.0", "SIP/2.0/TCP 127.0.0.1:1;branch=z9hG4bK-own", "BYE", ""), true},
+	} {
+		if got := inst.lookupAdoptedSession([]byte(c.msg)) != nil; got != c.want {
+			t.Errorf("%s: adopted = %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// TestAdoptionEntriesAreBounded: OPTIONS on a long registration do not pile up,
+// and a call that is still sending requests stays known.
+func TestAdoptionEntriesAreBounded(t *testing.T) {
+	inst := &sipRelayInstance{}
+	sess := newFramedSession(nil, nil)
+	call := func(n int) {
+		via := fmt.Sprintf("SIP/2.0/TLS 203.0.113.9:5061;branch=z9hG4bK-call-%d", n)
+		inst.registerInboundAdoption(sess, []byte(inboundMsg("UPDATE sip:101@relay.invalid SIP/2.0", via, "UPDATE", "")))
+	}
+	call(0)
+	for i := 0; i < 2*maxAdoptEntries; i++ {
+		msg := inboundMsg("OPTIONS sip:101@relay.invalid SIP/2.0", fmt.Sprintf("SIP/2.0/TLS 203.0.113.9:5061;branch=z9hG4bK-o-%d", i), "OPTIONS", "")
+		inst.registerInboundAdoption(sess, []byte(strings.Replace(msg, "Call-ID: in-1", fmt.Sprintf("Call-ID: o-%d", i), 1)))
+		if i == maxAdoptEntries/2 {
+			call(1)
+		}
+		if i == maxAdoptEntries+10 && inst.adoptByCallID["in-1"] == nil {
+			t.Fatal("the call was forgotten although it sent a request since")
+		}
+	}
+	if a, b, c := len(inst.adoptByBranch), len(inst.adoptByCallID), len(inst.adoptOrder); a > maxAdoptEntries || b > maxAdoptEntries || c > maxAdoptEntries {
+		t.Fatalf("entries: %d branches, %d Call-IDs, %d in order; limit %d", a, b, c, maxAdoptEntries)
+	}
+	inst.unregisterInboundAdoption(sess)
+	if a, b, c := len(inst.adoptByBranch), len(inst.adoptByCallID), len(inst.adoptOrder); a+b+c != 0 {
+		t.Fatalf("left after the session ended: %d, %d, %d", a, b, c)
+	}
+}
+
+// TestEverySessionAnswerConnectionCloses: a second answer connection takes over
+// delivery, and the end of the session still closes the first one.
+func TestEverySessionAnswerConnectionCloses(t *testing.T) {
+	_, initial := net.Pipe()
+	_, remote := net.Pipe()
+	sess := newInboundFramedSession(initial, remote)
+	firstEngine, first := net.Pipe()
+	_, second := net.Pipe()
+	if !sess.adoptClient(first) || !sess.adoptClient(second) {
+		t.Fatal("not adopted")
+	}
+	sess.close()
+	_ = firstEngine.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := firstEngine.Read(make([]byte, 1)); err == nil || strings.Contains(err.Error(), "timeout") {
+		t.Fatalf("first answer connection is still open: %v", err)
+	}
+}
+
+// TestStoppingRelayEndsSilentConnection: a connection that sent nothing does not
+// outlive the relay by the whole adoptPeekGrace.
+func TestStoppingRelayEndsSilentConnection(t *testing.T) {
+	_, relay := net.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	start := time.Now()
+	if _, _, err := peekFirstFrame(ctx, relay); err == nil {
+		t.Fatal("no error after the relay stopped")
+	}
+	if d := time.Since(start); d > adoptPeekGrace/2 {
+		t.Fatalf("waited %v", d)
+	}
+}
+
+// TestOnlyTopViaLosesReceived: the Vias below the top one belong to earlier hops
+// and go back unchanged (RFC 3261 section 8.2.6.2).
+func TestOnlyTopViaLosesReceived(t *testing.T) {
+	below := "Via: SIP/2.0/UDP 192.0.2.7:5060;received=127.0.0.1;rport=5061;branch=z9hG4bK-below"
+	got := rewriteSocksTurnOutboundHeaders("SIP/2.0 180 Ringing\r\nVia: "+engineVia+"\r\n"+below,
+		"127.0.0.1:40000", "127.0.0.1:5060", "198.51.100.10:5061")
+	if !strings.Contains(got, "\r\n"+below) || strings.Contains(strings.Replace(got, below, "", 1), "received=") {
+		t.Fatalf("got:\n%s", got)
 	}
 }
