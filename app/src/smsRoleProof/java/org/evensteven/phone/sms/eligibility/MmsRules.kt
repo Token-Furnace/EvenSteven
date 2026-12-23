@@ -104,13 +104,13 @@ internal object MmsRules {
 
     /**
      * The user deleted the message while it was downloading (issue #1014): its
-     * waiting row is gone and no complete copy replaced it. It must not come
-     * back. The message is kept when [stored] is null (the store did not
+     * waiting row is gone and no complete copy of it ([isRepeat]) took its
+     * place. It must not come back. The message is kept when [stored] is null (the store did not
      * answer) and when [waitingRow] is negative: its waiting row could not be
      * written on arrival, so nobody ever deleted it.
      */
-    fun deletedMeanwhile(waitingRow: Long, waitingRowGone: Boolean, stored: List<Stored>?): Boolean =
-        waitingRow >= 0 && waitingRowGone && stored?.isEmpty() == true
+    fun deletedMeanwhile(waitingRow: Long, waitingRowGone: Boolean, stored: List<Stored>?, messageId: String?): Boolean =
+        waitingRow >= 0 && waitingRowGone && stored != null && !isRepeat(stored, null, messageId)
 
     /**
      * Does a repeated download still owe the user an alert? The complete row
