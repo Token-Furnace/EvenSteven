@@ -10,13 +10,17 @@ import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.sip.ActualModeEvidenceProvider
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
+import org.evensteven.phone.sip.DrainResult
 import org.evensteven.phone.sip.GapEvent
 import org.evensteven.phone.sip.LegPcmWriter
+import org.evensteven.phone.sip.LegRtfSnapshot
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmChunkSink
 import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.PcmTapQueue
 import org.evensteven.phone.sip.PcmTapSink
+import org.evensteven.phone.sip.PullTranscriber
+import org.evensteven.phone.sip.RtfSnapshot
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.TranscriptionEngine
@@ -24,6 +28,7 @@ import org.evensteven.phone.sip.TranscriptionListener
 import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.remotecontrol.EvenStevenEvent
 import org.evensteven.remotecontrol.EvenStevenEventSanitizer
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -222,7 +227,28 @@ class CaptionPipeline(
                     ),
                 )
             }
-            onUnavailable(reason)
+            // No engine at all: the captions region says so instead of looking
+            // live forever. A single backend's report first goes through the
+            // engine's AUTO fallback; only the final AllBackends is terminal.
+            if (reason == UnavailableReason.AllBackends) {
+                store.setState(CaptionsState.UNAVAILABLE)
+            }
+            engine.onBackendUnavailable(reason)
+            // Qualified on purpose: a bare onUnavailable(reason) in here is THIS
+            // method again (endless recursion on the main thread), not the
+            // constructor's callback of the same name.
+            this@CaptionPipeline.onUnavailable(reason)
+        }
+
+        override fun onBackendAvailabilityChanged(backend: TranscriptionBackendId) {
+            // A deferred AUTO candidate's async probe answered: bind it now if
+            // it is provably available and surface the ACTUAL engine.
+            engine.onBackendAvailabilityChanged(backend)
+            val bound = engine.activeBackend()
+            if (bound != null) {
+                store.setState(CaptionsState.LIVE)
+                logLine("captions engine=${captionEngineLogName(bound)} bound")
+            }
         }
 
         override fun onGap(
@@ -234,7 +260,9 @@ class CaptionPipeline(
         }
     }
 
-    private val engine = TranscriptionEngine(
+    // Explicit type: the listener above refers back to this engine, so
+    // inference alone is recursive (the probe callback closes the loop).
+    private val engine: TranscriptionEngine = TranscriptionEngine(
         backendFactory(CaptionBackendContext(store, listener, { generation.get() })),
         listener,
         requested,
@@ -327,7 +355,8 @@ class CaptionPipeline(
         // fakes). Category-only: backend identity, never transcript text and
         // never the call key.
         logLine("captions engine=${captionEngineLogName(engine.activeBackend())} started")
-        val hasConsumer = engine.activeBackend() != null || debugWavSink != null
+        val hasConsumer = engine.activeBackend() != null || debugWavSink != null ||
+            (captionsOn.get() && engine.canStillBind())
         if (!hasConsumer) {
             // Nothing consumes the ring: no drain threads, honest no-op.
             finishCall()
@@ -463,6 +492,9 @@ class CaptionPipeline(
         var writer: LegPcmWriter? = null
         try {
             while (true) {
+                // Non-blocking, rate-limited: give a deferred AUTO candidate a
+                // chance with its cached verdict before draining this pass.
+                engine.retryPending()
                 val stopping = !running.get()
                 val captionsLive = captionsOn.get()
                 if (!captionsLive && writer != null) {
@@ -486,6 +518,12 @@ class CaptionPipeline(
                 }
                 val result = if (current != null) {
                     stream.drainToWriter(current, maxSamples = 2048)
+                } else if (engine.activeBackend() is PullTranscriber) {
+                    // A PULL backend is bound but its leg writer is not ready:
+                    // never drain the ring into a push no-op (that is silent
+                    // loss). The audio stays in the ring; a ring overflow is
+                    // surfaced as a [gap] by the seam itself.
+                    DrainResult(0, 0, 0, false)
                 } else {
                     stream.drainToCallback(sink, maxChunks = 2)
                 }
@@ -529,13 +567,16 @@ class CaptionPipeline(
         val evidence = runCatching {
             (engine.activeBackend() as? ActualModeEvidenceProvider)?.actualModeEvidence()
         }.getOrNull()
+        // #834 RTF telemetry: also read before stop() - a backend may release
+        // its counters with the decoder. Cheap atomic read, never audio thread.
+        val rtf = runCatching { engine.activeBackend()?.rtfSnapshot() }.getOrNull()
         runCatching { engine.stop() }
         runCatching { store.close() }
         // #834 K19: persist only when captions were on at some point of this
         // call - the debug WAV tap alone never writes a transcript, and a
         // mid-call off leaves only the pre-off segments in the store. An empty
         // transcript is not a row either (the sheet could not show it).
-        val transcript = runCatching { buildTranscript(actualId, evidence) }.getOrNull()
+        val transcript = runCatching { buildTranscript(actualId, evidence, rtf) }.getOrNull()
             ?.takeIf { captionsEverOn.get() && it.segments.isNotEmpty() }
         // Consumers (the call-history row write) see the finished transcript
         // before awaiters unblock.
@@ -551,6 +592,7 @@ class CaptionPipeline(
     private fun buildTranscript(
         actualId: TranscriptionBackendId?,
         evidence: String?,
+        rtf: RtfSnapshot?,
     ): ClosedTranscript {
         val sanitized = TranscriptSanitizer.sanitize(store.persistedSegments())
         val fallbackReason = when {
@@ -564,9 +606,10 @@ class CaptionPipeline(
             actual = actualId?.name,
             fallbackReason = fallbackReason,
             evidence = evidence,
-            // RTF summary arrives with the real engines' telemetry (slice F/H);
-            // never invented here.
-            rtfSummary = null,
+            // #834 RTF telemetry: real per-leg measurement from the backend
+            // (format documented at [formatRtfSummary]); null when it
+            // measured nothing - never invented.
+            rtfSummary = formatRtfSummary(rtf),
             // Post-merge persisted gap rows (the sanitizer merged same-direction
             // GAPs within 500 ms), consistent with segmentCount.
             gapCount = sanitized.segments.count { it.kind == org.evensteven.phone.model.CaptionKind.GAP },
@@ -593,10 +636,36 @@ class CaptionPipeline(
     /**
      * #834: one caption event to the app sink, annotated with the bound
      * backend id. The store already filled call/side/kind/times; the engine is
-     * the one fact only the pipeline knows. Callers own the captions gate.
+     * the one fact only the pipeline knows. Engine-health events additionally
+     * carry the backend's RTF when it measures one ([rtfForEvent]); every other
+     * event keeps rtf=null - a text event is not an RTF measurement.
      */
     private fun emitCaption(event: EvenStevenEvent.Caption) {
-        onCaptionEvent(event.copy(engine = event.engine ?: activeEngineId))
+        val annotated = event.copy(engine = event.engine ?: activeEngineId)
+        val enriched =
+            if (annotated.kind == EvenStevenEvent.Caption.KIND_ENGINE_STALLED && annotated.rtf == null) {
+                annotated.copy(rtf = rtfForEvent(annotated.side))
+            } else {
+                annotated
+            }
+        onCaptionEvent(enriched)
+    }
+
+    /**
+     * #834: the RTF behind an engine-health event, from the same call-to-date
+     * snapshot that fills the transcript metadata: the event's own side when it
+     * has one, else the combined headroom metric (DESIGN-B 6.3), falling back
+     * to the only measured leg. Null when the bound backend measures nothing -
+     * ML Kit stays honest with rtf=null, never a fabricated number.
+     */
+    private fun rtfForEvent(side: String?): Float? {
+        val snapshot = runCatching { engine.activeBackend()?.rtfSnapshot() }.getOrNull() ?: return null
+        val value = when (side) {
+            EvenStevenEvent.Caption.SIDE_NEAR -> snapshot.near?.rtf
+            EvenStevenEvent.Caption.SIDE_FAR -> snapshot.far?.rtf
+            else -> snapshot.combined ?: snapshot.near?.rtf ?: snapshot.far?.rtf
+        } ?: return null
+        return value.takeIf { it.isFinite() }?.toFloat()
     }
 
     companion object {
@@ -648,3 +717,61 @@ internal fun captionEngineLogName(backend: Transcriber?): String =
         backend::class.simpleName?.contains("Fake", ignoreCase = true) == true -> "FAKE"
         else -> backend.id.name
     }
+
+/**
+ * #834 RTF summary persisted in [TranscriptMeta.rtfSummary] (TEXT column, no
+ * schema change). One line, leg sections then the combined metric:
+ *
+ * ```
+ * near:n=42 audio=12.000 wall=4.200 rtf=0.350 p50=0.340 p95=0.720 max=0.980; far:n=38 audio=11.400 wall=5.928 rtf=0.520 p50=0.500 p95=0.800 max=1.100; combined=0.870
+ * ```
+ *
+ * Grammar: `section ("; " section)* ["; combined=" FIXED]`, where a section is
+ * `("near"|"far") ":n=" INT " audio=" FIXED " wall=" FIXED " rtf=" FIXED
+ * " p50=" FIXED " p95=" FIXED " max=" FIXED`. A leg section exists only when
+ * that leg ran at least one analysis pass; combined exists only when both legs
+ * did (DESIGN-B 6.3: near + far headroom).
+ *
+ * Semantics (all wall/audio, RTF > 1 = slower than real time - the keep-up
+ * convention; DESIGN-B 6.2's "audio/wall" formula text only makes its 0.7/1.0
+ * thresholds meaningful inverted):
+ * - `n` analysis passes, `audio`/`wall` their summed seconds (so `rtf` is
+ *   verifiable as wall/audio);
+ * - `rtf` the call aggregate sum(wall)/sum(audio);
+ * - `p50`/`p95` per-pass RTF percentile estimates (histogram, 0.02-wide
+ *   buckets, error <= 0.01, clamped to `max`);
+ * - `max` the exact worst pass.
+ *
+ * Consumers: the Recents sheet prints the string verbatim after "RTF "; the
+ * acceptance scorer (wer_kit.parse_rtf_summary) reads the p50/p95/max
+ * triplets per near/far section and ignores the extra keys. Returns null when
+ * nothing was measured - never a zero or an estimate.
+ */
+internal fun formatRtfSummary(snapshot: RtfSnapshot?): String? {
+    if (snapshot == null) return null
+    val near = rtfSection("near", snapshot.near)
+    val far = rtfSection("far", snapshot.far)
+    if (near == null && far == null) return null
+    val sections = ArrayList<String>(3)
+    near?.let(sections::add)
+    far?.let(sections::add)
+    // Only two emitted leg sections make the headroom metric meaningful: a
+    // leg object with zero passes is not a measurement.
+    if (near != null && far != null) {
+        snapshot.combined?.takeIf { it.isFinite() }?.let { sections.add("combined=${fixed(it)}") }
+    }
+    return sections.joinToString("; ")
+}
+
+/** One leg's section of [formatRtfSummary]; null when the leg measured nothing. */
+private fun rtfSection(name: String, leg: LegRtfSnapshot?): String? {
+    if (leg == null || leg.passes <= 0L) return null
+    val values = listOf(leg.audioSec, leg.wallSec, leg.rtf, leg.p50, leg.p95, leg.max)
+    if (values.any { !it.isFinite() }) return null
+    return "$name:n=${leg.passes} audio=${fixed(leg.audioSec)} wall=${fixed(leg.wallSec)} " +
+        "rtf=${fixed(leg.rtf)} p50=${fixed(leg.p50)} p95=${fixed(leg.p95)} max=${fixed(leg.max)}"
+}
+
+/** Fixed 3-decimal form, locale-independent (comma decimals would break parsers). */
+private fun fixed(value: Double): String = String.format(Locale.ROOT, "%.3f", value)
+

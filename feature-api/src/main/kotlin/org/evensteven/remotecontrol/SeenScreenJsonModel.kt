@@ -193,11 +193,22 @@ data class SeenPathProfile(
  * [findByTestTag] are pure pre-order searches bounded by
  * [MAX_TREE_DEPTH]/[MAX_TREE_NODES]; a match outside that window is not
  * searched and yields null.
+ *
+ * `rootAvailable` (bg meta-only capture): additive within schema v2 — do
+ * NOT bump [schemaVersion] for it. `false` means [root] is the placeholder
+ * `root-unavailable` node and no window was captured (pre-composition,
+ * reflective-owner failure, or no activity in a live app process); the
+ * meta fields (call/accounts/lines/...) are still populated. `true`
+ * (the default) preserves the previous v2 window-captured meaning, so
+ * existing constructors compile unchanged and pre-existing snapshots
+ * read as window-captured.
  */
 data class SeenScreenSnapshot(
     // Schema v2 (#489 W2): lines/selectedLine/pathProfile/sipEngineChoice
     // appended after `root`; callState/accounts gained trailing fields.
     // All additions are appended with defaults so v1 constructors compile.
+    // rootAvailable (bg meta-only) is likewise additive within v2 (no
+    // schemaVersion bump): appended last with default true, see KDoc.
     val schemaVersion: Int = 2,
     val capturedAtMs: Long,
     val activityName: String,
@@ -215,6 +226,12 @@ data class SeenScreenSnapshot(
     val pathProfile: SeenPathProfile? = null,
     /** Raw stored SIP engine choice (verbatim, unknown values preserved). */
     val sipEngineChoice: String? = null,
+    /**
+     * False iff [root] is the placeholder `root-unavailable` node (no
+     * window captured; meta-only snapshot). Additive within schema v2:
+     * defaults true so existing v1/v2 constructors compile unchanged.
+     */
+    val rootAvailable: Boolean = true,
 ) {
 
     /**
@@ -357,6 +374,7 @@ private class SeenScreenCanonicalJson(private val snapshot: SeenScreenSnapshot) 
         members += "\"pathProfile\":" +
             (snapshot.pathProfile?.let { pathProfile(it) } ?: "null")
         members += "\"sipEngineChoice\":" + nullableString(snapshot.sipEngineChoice)
+        members += "\"rootAvailable\":" + snapshot.rootAvailable
         return members.joinToString(separator = ",", prefix = "{", postfix = "}")
     }
 

@@ -100,6 +100,10 @@ fun ColumnScope.ThreadConversation(
         MaterialTheme.colorScheme.error,
         MaterialTheme.colorScheme.outline
     )
+    // Issue #962: deleting the whole conversation is destructive, so the
+    // header trash tap only opens a confirmation (mirrors the SIP line
+    // delete in SipAccountCard); Cancel/dismiss never deletes.
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     // Thread Header
     Row(
@@ -135,7 +139,10 @@ fun ColumnScope.ThreadConversation(
             Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.call))
         }
         if (canDeleteThread) {
-            IconButton(onClick = onDeleteThread) {
+            IconButton(
+                onClick = { showDeleteConfirm = true },
+                modifier = Modifier.testTag("messages_thread_header_delete_button")
+            ) {
                 Icon(
                     Icons.Rounded.Delete,
                     contentDescription = stringResource(R.string.delete),
@@ -186,6 +193,57 @@ fun ColumnScope.ThreadConversation(
             )
         }
     }
+
+    if (showDeleteConfirm) {
+        DeleteConversationConfirmDialog(
+            conversationTitle = title,
+            onConfirm = {
+                showDeleteConfirm = false
+                onDeleteThread()
+            },
+            onDismiss = { showDeleteConfirm = false }
+        )
+    }
+}
+
+/**
+ * Issue #962: whole-conversation delete confirmation, shared by the sheet
+ * header trash and the thread-list row trash. Mirrors the SIP line-delete
+ * dialog (SipAccountCard): title/body name the consequence, Delete is
+ * error-colored and explicit, Cancel/back/outside dismiss never deletes.
+ */
+@Composable
+fun DeleteConversationConfirmDialog(
+    conversationTitle: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.messages_delete_conversation_title)) },
+        text = {
+            Text(stringResource(R.string.messages_delete_conversation_message, conversationTitle))
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("messages_delete_conversation_confirm_button")
+            ) {
+                Text(
+                    stringResource(R.string.delete),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("messages_delete_conversation_cancel_button")
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -309,8 +367,9 @@ private fun MessageBubble(
                                         text = detail,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        // Wraps: the whole reason stays readable. The weight
+                                        // keeps room for Retry on the same row.
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
                                 IconButton(
@@ -342,8 +401,7 @@ private fun MessageBubble(
                                         text = detail,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
                             }
