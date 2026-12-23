@@ -139,11 +139,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.appseam.AppSeamBackup
+import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
+import org.evensteven.phone.appseam.AppSeamProviderMessages
+import org.evensteven.phone.appseam.AppSeamPushUi
+import org.evensteven.phone.appseam.AppSeamRemoteControlKey
 import org.evensteven.phone.appseam.AppSeamRemoteControlKillSwitch
 import org.evensteven.phone.appseam.AppSeamRemoteControlSession
+import org.evensteven.phone.appseam.AppSeamRingSettings
+import org.evensteven.phone.appseam.AppSeamSettings
+import org.evensteven.phone.appseam.AppSeamSipAccount
+import org.evensteven.phone.appseam.AppSeamSpamLists
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
@@ -1829,7 +1838,16 @@ private fun EvenStevenMainScreen(
             fsiCompat = AppSeamCanUseFullScreenIntent,
             killSwitch = AppSeamRemoteControlKillSwitch,
             sessionSeam = AppSeamRemoteControlSession,
-            eventsSink = AppSeamEvenStevenEventSink
+            eventsSink = AppSeamEvenStevenEventSink,
+            sipAccountSeam = AppSeamSipAccount,
+            providerMessagesSeam = AppSeamProviderMessages,
+            settingsSeam = AppSeamSettings,
+            ringSettingsSeam = AppSeamRingSettings,
+            pushUiSeam = AppSeamPushUi,
+            callCoordinatorSeam = AppSeamCallCoordinator,
+            remoteControlKeySeam = AppSeamRemoteControlKey,
+            spamListsSeam = AppSeamSpamLists,
+            backupSeam = AppSeamBackup
         )
     }
 
