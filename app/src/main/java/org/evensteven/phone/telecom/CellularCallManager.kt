@@ -1658,6 +1658,7 @@ class CellularCallManager(
         private const val CELLULAR_NOTIFICATION_ID = 2001
         private const val QUIET_NOTIFICATION_ID = 2003
         private const val CONTACTS_CHANGE_COALESCE_MS = 180L
+        private const val SPAM_LIST_WAIT_MS = 10_000L
         /** States of another call that turn an incoming ring into a call-waiting tone. */
         private val ENGAGED_CALL_STATES =
             setOf(Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING)
