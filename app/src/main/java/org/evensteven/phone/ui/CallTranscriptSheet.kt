@@ -39,6 +39,9 @@ import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.model.WriteUpInfo
+import org.evensteven.phone.model.WriteUpWait
+import org.evensteven.phone.ui.captions.WriteUpStatus
 import org.evensteven.phone.ui.incall.formatDuration
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,8 +68,12 @@ private data class TranscriptLoad(
 fun CallTranscriptSheet(
     record: UnifiedCallRecord,
     onDismiss: () -> Unit,
-    /** Write-up of the user's own side; a change reads the transcript again. */
-    nearWriteUp: NearWriteUp = NearWriteUp.NONE,
+    /** Write-up of the recorded side; a change reads the transcript again. */
+    writeUp: WriteUpInfo = WriteUpInfo(NearWriteUp.NONE),
+    /** Asked every few seconds while a write-up waits. */
+    waitReason: () -> WriteUpWait = { WriteUpWait.NONE },
+    /** Deletes the saved audio of this call. */
+    onCancelWriteUp: () -> Unit = {},
     loadTranscript: (Long) -> ClosedTranscript?,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -75,7 +82,7 @@ fun CallTranscriptSheet(
     val loaded by produceState<TranscriptLoad>(
         initialValue = TranscriptLoad(done = false, transcript = null),
         key1 = localDbId,
-        key2 = nearWriteUp,
+        key2 = writeUp.state,
     ) {
         value = TranscriptLoad(
             done = true,
@@ -127,12 +134,12 @@ fun CallTranscriptSheet(
             Spacer(Modifier.height(10.dp))
 
             val transcript = loaded.transcript
-            NearWriteUpStatus(nearWriteUp)
+            WriteUpStatus(writeUp, waitReason, onCancelWriteUp)
             if (transcript != null) TranscriptBody(transcript)
             when {
                 transcript?.segments?.isNotEmpty() == true -> Unit
                 // "No transcript" would contradict "still being written up".
-                loaded.done && nearWriteUp != NearWriteUp.PENDING -> Text(
+                loaded.done && writeUp.state != NearWriteUp.PENDING -> Text(
                     text = stringResource(R.string.transcript_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -142,22 +149,6 @@ fun CallTranscriptSheet(
             }
         }
     }
-}
-
-@Composable
-private fun NearWriteUpStatus(nearWriteUp: NearWriteUp) {
-    val text = when (nearWriteUp) {
-        NearWriteUp.PENDING -> stringResource(R.string.transcript_near_pending)
-        NearWriteUp.FAILED -> stringResource(R.string.transcript_near_failed)
-        NearWriteUp.NONE, NearWriteUp.DONE -> return
-    }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (nearWriteUp == NearWriteUp.FAILED) MaterialTheme.colorScheme.error
-        else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 8.dp).testTag("transcript_near_write_up"),
-    )
 }
 
 @Composable

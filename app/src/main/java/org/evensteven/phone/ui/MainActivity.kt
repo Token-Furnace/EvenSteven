@@ -153,6 +153,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.NearWriteUp
+import org.evensteven.phone.model.WriteUpInfo
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.i18n.TelephoneSearch
 import org.evensteven.phone.model.CallIdentityMatcher
@@ -1715,7 +1716,8 @@ private fun EvenStevenMainScreen(
             onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
             onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
             onSetSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
-            pendingNearAudio = nearWriteUps.values.count { it.state == NearWriteUp.PENDING },
+            pendingWriteUps = nearWriteUps.values.filter { it.state == NearWriteUp.PENDING }.map { it.side },
+            writeUpWait = app.nearWriteUps::waitReason,
             onDeleteSavedNearAudio = {
                 app.callCoordinator.stopSavingNearAudio()
                 app.nearWriteUps.deleteAll()
@@ -1789,7 +1791,9 @@ private fun EvenStevenMainScreen(
             record = rec,
             onDismiss = { transcriptRecord = null },
             loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) },
-            nearWriteUp = rec.localDbId?.let(nearWriteUps::get)?.state ?: NearWriteUp.NONE,
+            writeUp = rec.localDbId?.let(nearWriteUps::get) ?: WriteUpInfo(NearWriteUp.NONE),
+            waitReason = app.nearWriteUps::waitReason,
+            onCancelWriteUp = { rec.localDbId?.let(app.nearWriteUps::cancel) },
         )
     }
 

@@ -73,16 +73,18 @@ internal fun InCallCaptions(
     lockedOverride: Boolean? = null,
     /** What happens to the user's own side in this call. */
     near: SideCaptions = SideCaptions.LIVE,
+    /** The same for the other person's side. */
+    far: SideCaptions = SideCaptions.LIVE,
 ) {
     if (captions == null) return
     val observedLocked = rememberKeyguardLocked()
     val locked = lockedOverride ?: observedLocked
     val ui = InCallCaptionsLogic.reduce(captions, locked)
-    CaptionRegion(ui = ui, near = near, modifier = modifier)
+    CaptionRegion(ui = ui, near = near, far = far, modifier = modifier)
 }
 
 @Composable
-private fun CaptionRegion(ui: CaptionsUiState, near: SideCaptions, modifier: Modifier = Modifier) {
+private fun CaptionRegion(ui: CaptionsUiState, near: SideCaptions, far: SideCaptions, modifier: Modifier = Modifier) {
     if (!ui.visible) return
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -108,19 +110,7 @@ private fun CaptionRegion(ui: CaptionsUiState, near: SideCaptions, modifier: Mod
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("incall_captions_experimental"),
             )
-            val nearText = when (near) {
-                SideCaptions.LIVE -> null
-                SideCaptions.SAVE_FOR_LATER -> stringResource(R.string.captions_near_later)
-                SideCaptions.NONE -> stringResource(R.string.captions_only_other)
-            }
-            if (nearText != null && !ui.unavailable) {
-                Text(
-                    text = nearText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("incall_captions_near_status"),
-                )
-            }
+            SideStatusLines(near = near, far = far, unavailable = ui.unavailable)
             if (ui.paused) {
                 // Exact English source string; sticky until the decoder resumes.
                 Text(
@@ -178,6 +168,35 @@ private fun CaptionRegion(ui: CaptionsUiState, near: SideCaptions, modifier: Mod
             CaptionList(ui)
         }
     }
+}
+
+/**
+ * Which side is live and which one is being recorded. A recording is named even
+ * when no live captions can start.
+ */
+@Composable
+private fun SideStatusLines(near: SideCaptions, far: SideCaptions, unavailable: Boolean) {
+    val saving = near == SideCaptions.SAVE_FOR_LATER || far == SideCaptions.SAVE_FOR_LATER
+    val live = when {
+        unavailable -> null
+        near == SideCaptions.LIVE && far == SideCaptions.LIVE -> null
+        far == SideCaptions.LIVE -> if (saving) R.string.captions_live_other else R.string.captions_only_other
+        near == SideCaptions.LIVE -> if (saving) R.string.captions_live_mine else R.string.captions_only_mine
+        else -> null
+    }
+    val recording = when {
+        near == SideCaptions.SAVE_FOR_LATER -> R.string.captions_recording_mine
+        far == SideCaptions.SAVE_FOR_LATER -> R.string.captions_recording_theirs
+        else -> null
+    }
+    val lines = listOfNotNull(live, recording).map { stringResource(it) }
+    if (lines.isEmpty()) return
+    Text(
+        text = lines.joinToString("\n"),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("incall_captions_near_status"),
+    )
 }
 
 @Composable
