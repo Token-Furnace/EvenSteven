@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -2999,8 +3000,8 @@ class LinphoneEngine(
      * msaaudio_player.cpp 5.4.129). From then on it has no stream, and
      * android_snd_write_set_device_id() only sets checkForDeviceChange, which
      * is read only while a stream exists: no later route change revives it.
-     * The SDK reports none of this, so every switch to Bluetooth rebuilds the
-     * player once, after the refused tracks have been freed.
+     * The SDK reports none of this, so after a switch to Bluetooth the player
+     * is rebuilt once if none is running, after the refused tracks are freed.
      */
     private fun schedulePlayerRebuild(call: Call, waitsLeft: Int) {
         pendingPlayerRebuild?.let(mainHandler::removeCallbacks)
@@ -3015,6 +3016,8 @@ class LinphoneEngine(
             // The old tracks are only freed once the SCO link carries audio.
             if (!bluetoothCommDeviceActive() && waitsLeft > 0) {
                 schedulePlayerRebuild(call, waitsLeft - 1)
+            } else if (voiceCallPlayerRunning()) {
+                log("audio player alive after switch to Bluetooth, no rebuild")
             } else {
                 rebuildPlayerStream(call, output)
             }
@@ -3023,6 +3026,21 @@ class LinphoneEngine(
         playerRebuildKey = keyOf(call)
         mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.PLAYER_REBUILD_DELAY_MS)
     }
+
+    /**
+     * #831: whether a voice call player is running. The SDK does not report a
+     * dead player, and rebuilding a live one costs 0.2-0.3 s of sound (S25).
+     * Without MODIFY_AUDIO_ROUTING Android lists only started players
+     * (https://developer.android.com/reference/android/media/AudioManager#getActivePlaybackConfigurations()),
+     * so the SDK's stream is missing here once it gave up. Another app's voice
+     * call player would hide that; this app holds the call. False if unknown.
+     */
+    private fun voiceCallPlayerRunning(): Boolean = runCatching {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        am.activePlaybackConfigurations.any {
+            it.audioAttributes.usage == AudioAttributes.USAGE_VOICE_COMMUNICATION
+        }
+    }.getOrDefault(false)
 
     /**
      * Makes liblinphone rebuild the call's audio stream on [output]. Local
