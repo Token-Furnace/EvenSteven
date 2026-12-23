@@ -33,7 +33,7 @@
         "tap opens the per-SIM ring settings dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:188",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:189",
       "dataSource": "RingSettingsRepository keyed by RingAccountKeys.sim(subscriptionId, slotIndex, handleId)",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:25",
       "enginePaths": {
@@ -42,7 +42,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown for every discovered SIM line; summary text is ringSummaryText(ringSettings[key]) with the same key the ring controller uses at call time. The summary names the actual preinstalled tone title and reports a vanished custom file as missing (ringing falls back to the system default). TalkBack reads ring_button_a11y with the line label and the summary.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:188"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:189"
     },
     {
       "id": "sip_ring_button",

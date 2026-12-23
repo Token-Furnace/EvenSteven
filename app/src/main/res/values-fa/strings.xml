@@ -599,7 +599,7 @@
     <string name="remote_control_banner_subtitle">کنترل از طریق %1$s</string>
     <string name="remote_control_banner_tap_to_end">برای پایان جلسه ضربه بزنید</string>
     <string name="remote_control_banner_cd">کنترل از راه دور فعال است. برای پایان جلسه ضربه بزنید.</string>
-    <string name="remote_control_settings_title">کنترل از راه دور (#489)</string>
+    <string name="remote_control_settings_title">کنترل از راه دور</string>
     <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
     <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
