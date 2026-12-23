@@ -88,6 +88,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">Zvans no %1$s noraidīts: šai līnijai nepieciešama šifrēšana, bet zvanītājs to nepiedāvāja.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
     <string name="dialpad_line_offline">%1$s ir bezsaistē</string>
@@ -424,6 +425,10 @@
     <string name="privacy_policy">Privātuma politika</string>
     <string name="privacy_unavailable">Neviens pārlūks nevarēja atvērt privātuma politiku.</string>
     <string name="sip_account_store_unreadable">Neizdevās nolasīt saglabātās rindas, tāpēc izmaiņas netika saglabātas un esošās rindas palika nemainītas.</string>
+    <string name="lines_store_closed">Jūsu SIP līnijas nevar atvērt. Tās joprojām ir šajā tālrunī. Izmaiņas netiek saglabātas.</string>
+    <string name="lines_store_restart_hint">Ja atkārtota mēģināšana nepalīdz, restartējiet tālruni un mēģiniet vēlreiz.</string>
+    <string name="lines_store_start_fresh">Sākt no jauna, paturēt vecos datus</string>
+    <string name="lines_store_fresh_warning">Lietotne sāks pilnīgi bez līnijām, arī bez tām, kas bija pirms atjauninājuma. To dati paliks šajā tālrunī, bet neviens tos nevarēs izlasīt, ja to atslēga tiešām ir zudusi. Līnijas varat ievadīt vēlreiz vai atjaunot, ja jums ir dublējums.</string>
     <string name="history_outgoing">Izejošais zvans</string>
     <string name="history_missed">Neatbildēts zvans</string>
     <string name="history_declined">Noraidīts</string>

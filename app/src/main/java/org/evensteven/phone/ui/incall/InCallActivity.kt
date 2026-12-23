@@ -164,6 +164,18 @@ class InCallActivity : ComponentActivity() {
                 } else if (!granted && pending != null) {
                     // Media item (b): a denied camera permission used to drop
                     // the video action silently.
+                    // Also reached with no prompt when the denial is permanent.
+                    // "Answer with video" must not leave the call ringing.
+                    val current = currentPrimary
+                    if (current != null &&
+                        pending.answersWithAudioOnDenial(current.callId, current.transportType)
+                    ) {
+                        app.callCoordinator.answerCurrentOrById(
+                            pending.callId,
+                            pending.transport,
+                            withVideo = false
+                        )
+                    }
                     Toast.makeText(
                         this@InCallActivity,
                         R.string.in_call_camera_permission_denied,
@@ -189,6 +201,9 @@ class InCallActivity : ComponentActivity() {
                         )
                     }
                 } else {
+                    // A quick second tap: Android refuses a second prompt at once, which
+                    // would look like a denial before the user has chosen.
+                    if (pendingVideoAction?.canRunFor(call.callId, call.transportType) == true) return
                     pendingVideoAction = PendingVideoRequest(call.callId, call.transportType, action)
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }

@@ -106,6 +106,10 @@ interface VoipEngineListener {
      * engine has already declined/will decline the call; this callback
      * makes the refusal visible (log + history) instead of silent. No
      * account was chosen and no default was substituted.
+     *
+     * Issue #50: also used, with [tier] =
+     * [EncryptionGuard.REJECTED_UNPROTECTED_OFFER], when the line requires
+     * encryption and the caller offered unencrypted media.
      */
     fun onIncomingRejected(
         callKey: String,

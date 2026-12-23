@@ -88,6 +88,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
     <string name="sip_call_rejected">Kõne tagasi lükatud: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">Kõne numbrilt %1$s lükati tagasi: see liin nõuab krüpteerimist, kuid helistaja seda ei pakkunud.</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
     <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
     <string name="dialpad_line_offline">%1$s pole võrgus</string>
@@ -418,6 +419,10 @@
     <string name="privacy_policy">Privaatsuspoliitika</string>
     <string name="privacy_unavailable">Ükski brauser ei suutnud privaatsuspoliitikat avada.</string>
     <string name="sip_account_store_unreadable">Salvestatud ridu ei saanud lugeda, seega muudatusi ei salvestatud ja olemasolevad read jäid muutmata.</string>
+    <string name="lines_store_closed">Teie SIP-liine ei saa avada. Need on endiselt selles telefonis. Muudatusi ei salvestata.</string>
+    <string name="lines_store_restart_hint">Kui uuesti proovimine ei aita, taaskäivitage telefon ja proovige siis uuesti.</string>
+    <string name="lines_store_start_fresh">Alusta uuesti, säilita vanad andmed</string>
+    <string name="lines_store_fresh_warning">Rakendus alustab täiesti ilma liinideta, ka ilma nendeta, mis olid enne uuendust. Nende andmed jäävad sellesse telefoni, kuid keegi ei saa neid lugeda, kui nende võti on tõesti kadunud. Võite liinid uuesti sisestada või taastada, kui teil on varukoopia.</string>
     <string name="history_outgoing">Väljuv kõne</string>
     <string name="history_missed">Vastamata kõne</string>
     <string name="history_declined">Tagasi lükatud</string>
