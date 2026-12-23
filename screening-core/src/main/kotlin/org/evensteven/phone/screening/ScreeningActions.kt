@@ -80,7 +80,7 @@ data class ScreeningActions(
 
     /** Whether the caller's number may be sent to [rule]'s service. Never while the line is unknown. */
     fun mayLookUp(line: String?, rule: CallRule): Boolean =
-        line != null && rule.isLookup && actionFor(line, rule) == CallAction.WARN
+        line != null && line != UNKNOWN_SIM && rule.isLookup && actionFor(line, rule) == CallAction.WARN
 
     /**
      * The lines a SIM call may be on while its SIM is not known: Android's call
@@ -110,7 +110,10 @@ data class ScreeningActions(
     companion object {
         const val ALL_LINES = "all"
 
-        private val LINE_NAME = Regex("all|sip:.+|sim(-slot|-handle)?:.+")
+        /** The ring-settings key of a SIM call whose SIM could not be told. */
+        private const val UNKNOWN_SIM = "sim:unknown"
+
+        private val LINE_NAME = Regex("""all|sip:\S+|sim:(\d+|unknown)|sim-slot:\d+|sim-handle:\S+""")
 
         /**
          * A row that cannot be read is dropped, so its default applies; it never blocks a call.
@@ -154,13 +157,28 @@ data class ScreeningActions(
     )
 
     /**
-     * These choices for a backup. Another phone, or a new SIM, may name the same SIM differently.
-     * Its "no lookup" would then be lost and it would follow [ALL_LINES], so a lookup that any
-     * SIM has off is not turned on for all lines by the backup.
+     * These choices with only the lookups that are safe to carry in a backup. `sim:1` can be
+     * another SIM on another phone, so a lookup turned on for a SIM number or slot is left out.
+     * The same SIM can have another name there, and would then follow [ALL_LINES]. So a lookup
+     * that any SIM has off, here or in [onThisPhone], is not on for all lines either.
      */
-    fun forBackup(): ScreeningActions {
-        val offOnASim = choices.filterKeys { it.startsWith("sim") }.values
-            .flatMap { row -> row.filter { (rule, action) -> rule.isLookup && action != CallAction.WARN }.keys }
-        return offOnASim.fold(this) { kept, rule -> kept.with(ALL_LINES, rule, null) }
+    fun withPortableLookups(onThisPhone: ScreeningActions = ScreeningActions()): ScreeningActions {
+        fun offOnASim(rule: CallRule) = listOf(this, onThisPhone).any { it.choices.any { (line, row) -> isSim(line) && isOff(row[rule]) } }
+        return ScreeningActions(
+            choices.mapValues { (line, row) ->
+                row.filter { (rule, action) ->
+                    when {
+                        !rule.isLookup || isOff(action) || !(isSim(line) || line == ALL_LINES) -> true
+                        line == ALL_LINES -> !offOnASim(rule)
+                        else -> line.startsWith("sim-handle:") && !isOff(onThisPhone.choices[line]?.get(rule))
+                    }
+                }
+            }.filterValues { it.isNotEmpty() },
+        )
     }
+
+    private fun isSim(line: String) = line.startsWith("sim")
+
+    /** Whether [action] was chosen and does not allow a lookup. */
+    private fun isOff(action: CallAction?) = action != null && action != CallAction.WARN
 }

@@ -23,30 +23,52 @@ class ScreeningBackupTest {
         assertEquals(plain, ScreeningConfigCodec.decode(exported).actions)
     }
 
-    @Test fun `a SIM with its lookup off never looks up after a restore`() {
-        val lookup = CallRule.lookup("scamcallcheck")
+    private val lookup = CallRule.lookup("scamcallcheck")
+    private val sims = listOf(handle, "sim:1", "sim:3", "sim-slot:0", "sim-handle:new")
+
+    private fun restore(file: Map<String, Any?>, current: ScreeningActions, keepSimHandles: Boolean) =
+        ScreeningConfigCodec.decode(screeningAfterRestore(file.mapValues { it.value!! }, current, keepSimHandles)).actions
+
+    @Test fun `a SIM with its lookup off never looks up after a restore, whatever it is called there`() {
         for (sim in listOf(handle, "sim:3", "sim-slot:0")) for (withPassphrase in listOf(true, false)) {
-            val actions = plain.with(all, lookup, CallAction.WARN).with(sim, lookup, CallAction.OFF).with("sip:a", lookup, CallAction.WARN)
-            val restored = ScreeningConfigCodec.decode(screeningForBackup(stored(actions), withPassphrase)).actions
-            // Another phone may know the same SIM under any of these names.
-            for (line in listOf(handle, "sim:3", "sim:1", "sim-slot:0", "sim-handle:new")) {
-                assertFalse("$sim $withPassphrase $line", restored.mayLookUp(line, lookup))
-            }
+            val actions = plain.with(all, lookup, CallAction.WARN).with(sim, lookup, CallAction.OFF)
+                .with("sim:1", lookup, CallAction.WARN).with("sip:a", lookup, CallAction.WARN)
+            val restored = restore(screeningForBackup(stored(actions), withPassphrase), ScreeningActions(), !withPassphrase)
+            for (line in sims) assertFalse("$sim $withPassphrase $line", restored.mayLookUp(line, lookup))
             assertEquals(true, restored.mayLookUp("sip:a", lookup))
             assertEquals(CallAction.SILENT, restored.actionFor("sip:a", CallRule.HIDDEN))
         }
+    }
+
+    @Test fun `a lookup on for one SIM number is not carried to another phone`() {
+        val one = ScreeningActions().with("sim:1", lookup, CallAction.WARN).with("sim:1", CallRule.HIDDEN, CallAction.REJECT)
+        val restored = restore(screeningForBackup(stored(one), true), ScreeningActions(), false)
+        assertFalse(restored.mayLookUp("sim:1", lookup))
+        assertEquals(CallAction.REJECT, restored.actionFor("sim:1", CallRule.HIDDEN))
+    }
+
+    @Test fun `a restore does not turn on a lookup that a SIM on this phone has off`() {
+        val file = stored(ScreeningActions().with(all, lookup, CallAction.WARN).with(handle, lookup, CallAction.WARN))
+        for (sim in sims) for (keep in listOf(true, false)) {
+            val restored = restore(file, ScreeningActions().with(sim, lookup, CallAction.OFF), keep)
+            assertFalse("$sim $keep", restored.mayLookUp(sim, lookup))
+        }
+    }
+
+    @Test fun `lookups survive a backup when no SIM has them off`() {
         val everywhere = ScreeningActions().with(all, lookup, CallAction.WARN).with("sip:a", lookup, CallAction.OFF)
-        assertEquals(everywhere, ScreeningConfigCodec.decode(screeningForBackup(stored(everywhere), false)).actions)
+            .with(handle, lookup, CallAction.WARN)
+        assertEquals(everywhere, restore(screeningForBackup(stored(everywhere), true), ScreeningActions(), false))
     }
 
     @Test fun `restoring it keeps the choices for this phone's SIM handle`() {
         val backup = stored(plain).mapValues { it.value!! }
-        assertEquals(withHandle, ScreeningConfigCodec.decode(withSimHandleChoices(backup, withHandle)).actions)
+        assertEquals(withHandle, ScreeningConfigCodec.decode(screeningAfterRestore(backup, withHandle, keepSimHandles = true)).actions)
     }
 
     @Test fun `an older backup is migrated also when SIM handle choices stay`() {
         val old = mapOf("screening_enabled" to true, "screening_reject_withheld" to true)
-        val restored = ScreeningConfigCodec.decode(withSimHandleChoices(old, withHandle.filterLines { it == handle })).actions
+        val restored = ScreeningConfigCodec.decode(screeningAfterRestore(old, withHandle.filterLines { it == handle }, keepSimHandles = true)).actions
         assertEquals(CallAction.REJECT, restored.actionFor(all, CallRule.HIDDEN))
         assertEquals(CallAction.OFF, restored.actionFor(all, CallRule.SCAM_CODE))
         assertEquals(CallAction.REJECT, restored.actionFor(handle, CallRule.HIDDEN))

@@ -53,8 +53,8 @@ class ScreeningActionsTest {
             .with("sim:2", lookup, CallAction.OFF)
         assertEquals(CallAction.WARN, on.actionFor("sim:1", lookup))
         assertEquals(
-            listOf(true, false, false),
-            listOf("sim:1", "sim:2", null).map { on.mayLookUp(it, lookup) },
+            listOf(true, false, false, false),
+            listOf("sim:1", "sim:2", null, "sim:unknown").map { on.mayLookUp(it, lookup) },
         )
         assertEquals(true, ScreeningActions().with("sim:1", lookup, CallAction.WARN).mayLookUp("sim:1", lookup))
         assertEquals(false, ScreeningActions().mayLookUp("sim:1", lookup))
@@ -100,7 +100,7 @@ class ScreeningActionsTest {
 
     @Test
     fun `a row without a readable line switches lookups off but keeps the other choices`() {
-        for (row in listOf("rubbish", "Sim:1\tlookup:scamcallcheck\toff", "\tlookup:scamcallcheck\toff")) {
+        for (row in listOf("rubbish", "Sim:1\tlookup:scamcallcheck\toff", "sim:x1\tlookup:scamcallcheck\toff", "sim:1 lookup:scamcallcheck off", "\tlookup:scamcallcheck\toff")) {
             val read = ScreeningActions.decode("all\tlookup:scamcallcheck\twarn\n$row\nsim:1\thidden\treject")
             assertEquals(row, false, read.mayLookUp("sim:1", lookup))
             assertEquals(row, false, read.mayLookUp("sim:2", lookup))
