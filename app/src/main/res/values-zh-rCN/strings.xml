@@ -521,7 +521,7 @@
     <string name="spam_list_terms_explained">此列表归其发布者所有，而非 EvenSteven。请在发布者的网站上阅读其条款；接受后将安装并下载该列表。</string>
     <string name="spam_list_license">许可证：%1$s</string>
     <string name="spam_list_open_terms">打开发布者的条款</string>
-    <string name="spam_list_terms_attest">点按“接受并安装”，即表示你接受发布者的条款。EvenSteven 将把该列表下载到本手机。</string>
+    <string name="spam_list_terms_attest">点按“接受并安装”，即表示你确认已访问发布者的网站并接受其条款。EvenSteven 将把该列表下载到本手机。</string>
     <string name="spam_list_accept">接受并安装</string>
     <string name="spam_list_blocks">列表中的来电者会被拦截</string>
     <string name="spam_list_warns">列表中的来电者会响铃并显示警告。开启后将拦截</string>

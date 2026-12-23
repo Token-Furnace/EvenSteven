@@ -552,7 +552,7 @@
     <string name="spam_list_terms_explained">Этот список принадлежит его издателю, а не EvenSteven. Прочитайте условия издателя на его сайте; принятие условий устанавливает список и скачивает его.</string>
     <string name="spam_list_license">Лицензия: %1$s</string>
     <string name="spam_list_open_terms">Открыть условия издателя</string>
-    <string name="spam_list_terms_attest">Нажимая «Принять и установить», вы принимаете условия издателя. EvenSteven скачает список на этот телефон.</string>
+    <string name="spam_list_terms_attest">Нажимая «Принять и установить», вы подтверждаете, что посетили сайт издателя и принимаете его условия. EvenSteven скачает список на этот телефон.</string>
     <string name="spam_list_accept">Принять и установить</string>
     <string name="spam_list_blocks">Звонящие из списка блокируются</string>
     <string name="spam_list_warns">Звонки из списка проходят с предупреждением. Включите, чтобы блокировать их</string>

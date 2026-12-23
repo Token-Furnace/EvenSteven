@@ -527,7 +527,7 @@
     <string name="spam_list_terms_explained">See loend kuulub selle avaldajale, mitte EvenStevenile. Loe avaldaja tingimusi tema veebisaidil; nõustumisel loend paigaldatakse ja laaditakse alla.</string>
     <string name="spam_list_license">Litsents: %1$s</string>
     <string name="spam_list_open_terms">Ava avaldaja tingimused</string>
-    <string name="spam_list_terms_attest">Puudutades „Nõustu ja paigalda“, nõustud avaldaja tingimustega. EvenSteven laadib loendi sellesse telefoni.</string>
+    <string name="spam_list_terms_attest">Puudutades „Nõustu ja paigalda“, kinnitad, et oled avaldaja veebisaiti külastanud ja nõustud tema tingimustega. EvenSteven laadib loendi sellesse telefoni.</string>
     <string name="spam_list_accept">Nõustu ja paigalda</string>
     <string name="spam_list_blocks">Loendis olevad helistajad blokeeritakse</string>
     <string name="spam_list_warns">Loendis olevad helistajad helisevad hoiatusega. Lülita sisse, et neid blokeerida</string>

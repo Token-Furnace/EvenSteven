@@ -539,7 +539,7 @@
     <string name="spam_list_terms_explained">Гэты спіс належыць яго выдаўцу, а не EvenSteven. Прачытайце ўмовы выдаўца на яго сайце; прыняцце ўмоў усталёўвае спіс і спампоўвае яго.</string>
     <string name="spam_list_license">Ліцэнзія: %1$s</string>
     <string name="spam_list_open_terms">Адкрыць умовы выдаўца</string>
-    <string name="spam_list_terms_attest">Націскаючы «Прыняць і ўсталяваць», вы прымаеце ўмовы выдаўца. EvenSteven спампуе спіс на гэты тэлефон.</string>
+    <string name="spam_list_terms_attest">Націскаючы «Прыняць і ўсталяваць», вы пацвярджаеце, што наведалі вэб-сайт выдаўца і прымаеце яго ўмовы. EvenSteven спампуе спіс на гэты тэлефон.</string>
     <string name="spam_list_accept">Прыняць і ўсталяваць</string>
     <string name="spam_list_blocks">Абаненты са спіса блакуюцца</string>
     <string name="spam_list_warns">Званкі абанентаў са спіса праходзяць з папярэджаннем. Уключыце, каб блакаваць іх</string>

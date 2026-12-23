@@ -521,7 +521,7 @@
     <string name="spam_list_terms_explained">此清單屬於其發布者，並非 EvenSteven 所有。請到發布者的網站閱讀其條款；接受後即會安裝並下載清單。</string>
     <string name="spam_list_license">授權條款：%1$s</string>
     <string name="spam_list_open_terms">開啟發布者的條款</string>
-    <string name="spam_list_terms_attest">點按「接受並安裝」，即表示你接受發布者的條款。EvenSteven 將把清單下載至本手機。</string>
+    <string name="spam_list_terms_attest">點按「接受並安裝」，即表示你確認已瀏覽發布者的網站並接受其條款。EvenSteven 將把清單下載至本手機。</string>
     <string name="spam_list_accept">接受並安裝</string>
     <string name="spam_list_blocks">清單上的來電者會被封鎖</string>
     <string name="spam_list_warns">清單上的來電者會響鈴並顯示警告。開啟即可封鎖</string>

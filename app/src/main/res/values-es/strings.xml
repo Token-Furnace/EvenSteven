@@ -527,7 +527,7 @@
     <string name="spam_list_terms_explained">Esta lista pertenece a su editor, no a EvenSteven. Lee sus condiciones en su sitio web; al aceptar, la lista se instala y se descarga.</string>
     <string name="spam_list_license">Licencia: %1$s</string>
     <string name="spam_list_open_terms">Abrir sus condiciones</string>
-    <string name="spam_list_terms_attest">Al tocar «Aceptar e instalar», aceptas las condiciones del editor. EvenSteven descargará la lista en este teléfono.</string>
+    <string name="spam_list_terms_attest">Al tocar «Aceptar e instalar», confirmas que has visitado el sitio web del editor y que aceptas sus condiciones. EvenSteven descargará la lista en este teléfono.</string>
     <string name="spam_list_accept">Aceptar e instalar</string>
     <string name="spam_list_blocks">Las llamadas de números de la lista se bloquean</string>
     <string name="spam_list_warns">Las llamadas de números de la lista suenan con una advertencia. Activa para bloquearlas</string>

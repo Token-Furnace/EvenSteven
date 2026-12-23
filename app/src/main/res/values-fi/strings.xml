@@ -527,7 +527,7 @@
     <string name="spam_list_terms_explained">Tämä lista kuuluu sen julkaisijalle, ei EvenStevenille. Lue julkaisijan ehdot hänen verkkosivustoltaan; hyväksyminen asentaa listan ja lataa sen.</string>
     <string name="spam_list_license">Lisenssi: %1$s</string>
     <string name="spam_list_open_terms">Avaa julkaisijan ehdot</string>
-    <string name="spam_list_terms_attest">Napauttamalla ”Hyväksy ja asenna” hyväksyt julkaisijan ehdot. EvenSteven lataa listan tähän puhelimeen.</string>
+    <string name="spam_list_terms_attest">Napauttamalla ”Hyväksy ja asenna” vahvistat, että olet käynyt julkaisijan verkkosivustolla ja hyväksyt sen ehdot. EvenSteven lataa listan tähän puhelimeen.</string>
     <string name="spam_list_accept">Hyväksy ja asenna</string>
     <string name="spam_list_blocks">Listalla olevat soittajat estetään</string>
     <string name="spam_list_warns">Listalla olevat soittajat soivat varoituksen kanssa. Ota käyttöön estääksesi heidät</string>

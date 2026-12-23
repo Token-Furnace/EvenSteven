@@ -533,7 +533,7 @@
     <string name="spam_list_terms_explained">Šis saraksts pieder tā izdevējam, nevis EvenSteven. Izlasiet izdevēja noteikumus viņa vietnē; piekrītot saraksts tiek instalēts un lejupielādēts.</string>
     <string name="spam_list_license">Licence: %1$s</string>
     <string name="spam_list_open_terms">Atvērt izdevēja noteikumus</string>
-    <string name="spam_list_terms_attest">Pieskaroties “Piekrist un instalēt”, jūs piekrītat izdevēja noteikumiem. EvenSteven lejupielādēs sarakstu šajā tālrunī.</string>
+    <string name="spam_list_terms_attest">Pieskaroties “Piekrist un instalēt”, jūs apstiprināt, ka esat apmeklējis izdevēja tīmekļa vietni un piekrītat tās noteikumiem. EvenSteven lejupielādēs sarakstu šajā tālrunī.</string>
     <string name="spam_list_accept">Piekrist un instalēt</string>
     <string name="spam_list_blocks">Sarakstā iekļautie zvanītāji tiek bloķēti</string>
     <string name="spam_list_warns">Sarakstā iekļautie zvanītāji zvana ar brīdinājumu. Ieslēdziet, lai tos bloķētu</string>
