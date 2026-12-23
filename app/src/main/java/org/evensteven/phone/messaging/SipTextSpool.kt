@@ -77,7 +77,8 @@ class SipTextSpool(private val dir: File) {
         false
     }
 
-    fun has(rowId: String): Boolean = file(rowId).exists()
+    /** Only a file that can be read counts: a text that comes again replaces a broken one. */
+    fun has(rowId: String): Boolean = file(rowId).let { it.exists() && read(it) != null }
 
     fun remove(rowId: String) {
         file(rowId).delete()
@@ -86,21 +87,21 @@ class SipTextSpool(private val dir: File) {
     val isEmpty: Boolean get() = files().isEmpty()
 
     /** Oldest first. A file that cannot be read stays for a later try. */
-    fun all(): List<IncomingSipText> = files().mapNotNull { file ->
-        try {
-            val bytes = file.readBytes()
-            val ivEnd = 1 + bytes[0]
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 1, ivEnd - 1))
-            DataInputStream(cipher.doFinal(bytes, ivEnd, bytes.size - ivEnd).inputStream()).use { input ->
-                fun next() = String(ByteArray(input.readInt()).also(input::readFully))
-                IncomingSipText(next(), next(), next(), next(), next(), input.readLong())
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "held text not read type=${e.javaClass.simpleName}")
-            null
+    fun all(): List<IncomingSipText> = files().mapNotNull(::read).sortedBy { it.receivedAtMs }
+
+    private fun read(file: File): IncomingSipText? = try {
+        val bytes = file.readBytes()
+        val ivEnd = 1 + bytes[0]
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 1, ivEnd - 1))
+        DataInputStream(cipher.doFinal(bytes, ivEnd, bytes.size - ivEnd).inputStream()).use { input ->
+            fun next() = String(ByteArray(input.readInt()).also(input::readFully))
+            IncomingSipText(next(), next(), next(), next(), next(), input.readLong())
         }
-    }.sortedBy { it.receivedAtMs }
+    } catch (e: Exception) {
+        Log.w(TAG, "held text not read type=${e.javaClass.simpleName}")
+        null
+    }
 
     private fun files(): List<File> = dir.listFiles { file -> file.name.endsWith(SUFFIX) }?.toList().orEmpty()
 

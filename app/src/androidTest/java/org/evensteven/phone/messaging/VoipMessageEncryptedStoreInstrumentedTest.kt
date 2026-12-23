@@ -632,6 +632,8 @@ class VoipMessageEncryptedStoreInstrumentedTest {
 
         assertFalse("encrypted", containsAscii(heldFiles().single().readBytes(), "fixture text"))
         assertEquals("a repeat is not announced", null, receive(repo, sip("1", longText)))
+        heldFiles().single().writeBytes(ByteArray(40))
+        assertEquals("a repeat replaces a broken file", SipTextKept.HELD, receive(repo, sip("1", longText)))
         repo.writeUnsaved()
         assertEquals("still full", null, repo.getMessage("sip-in:acc:1"))
         repo.close()
