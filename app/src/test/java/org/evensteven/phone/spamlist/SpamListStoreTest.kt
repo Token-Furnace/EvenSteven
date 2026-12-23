@@ -246,6 +246,48 @@ class SpamListStoreTest {
         assertTrue(other.lists.value.all { it.hasCopy && it.error == null })
     }
 
+    @Test fun restoreWithoutATermsAcceptanceAddsAndDownloadsNothing() {
+        val saved = twoLists().exportBackup(includePrivate = true).toString()
+        for (accepted in listOf(null, 0, -1, "yes")) {
+            val backup = org.json.JSONArray(saved)
+            for (i in 0 until backup.length()) backup.getJSONObject(i).apply {
+                remove("termsAcceptedMs")
+                putOpt("termsAcceptedMs", accepted)
+            }
+            var downloads = 0
+            val other = SpamListStore(folder.newFolder(), { downloads++; answer() }, { 1_000L })
+            assertTrue(other.restoreBackup(backup, withPrivate = true))
+            other.refreshMissing()
+            other.refreshAll()
+            assertTrue("$accepted", other.lists.value.isEmpty())
+            assertEquals("$accepted", 0, downloads)
+        }
+    }
+
+    @Test fun restoreWithoutATermsAcceptanceKeepsThisPhonesOwn() {
+        val store = twoLists()
+        val backup = store.exportBackup(includePrivate = true)
+        for (i in 0 until backup.length()) backup.getJSONObject(i).remove("termsAcceptedMs")
+        val before = store.lists.value.map { it.termsAcceptedMs }
+        assertTrue(store.restoreBackup(backup, withPrivate = true))
+        assertEquals(before, store.lists.value.map { it.termsAcceptedMs })
+        assertTrue(before.all { it > 0 })
+    }
+
+    @Test fun aSavedListWithoutATermsAcceptanceIsNeverDownloaded() {
+        twoLists()
+        val index = folder.root.resolve("lists.json")
+        val saved = org.json.JSONArray(index.readText())
+        for (i in 0 until saved.length()) saved.getJSONObject(i).put("termsAcceptedMs", 0)
+        index.writeText(saved.toString())
+        var downloads = 0
+        val store = SpamListStore(folder.root, { downloads++; answer() }, { 1_000L })
+        store.load()
+        store.refreshAll()
+        store.lists.value.forEach { store.refresh(it.id, userAsked = true) }
+        assertEquals(0, downloads)
+    }
+
     @Test fun plainBackupBringsNoTypedAddressAndKeepsTheOnesOnThisPhone() {
         val full = twoLists().exportBackup(includePrivate = true)
         val other = elsewhere()
@@ -441,7 +483,7 @@ class SpamListStoreTest {
         val store = open()
         val odd = org.json.JSONArray(
             "[{\"url\":\"http://example.org/a\",\"block\":true},{\"url\":\"hello\"}," +
-                "{\"url\":\"https://example.org/a\",\"block\":\"yes\",\"count\":\"many\"}]",
+                "{\"url\":\"https://example.org/a\",\"block\":\"yes\",\"count\":\"many\",\"termsAcceptedMs\":5}]",
         )
         assertTrue(spamListsPart(part(odd), store::canRestoreBackup) != null)
         assertTrue(store.restoreBackup(odd, withPrivate = true))

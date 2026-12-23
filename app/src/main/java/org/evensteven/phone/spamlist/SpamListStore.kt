@@ -189,7 +189,8 @@ internal class SpamListStore(
      * Makes the lists match a backup; [refreshMissing] then downloads the new ones. A file
      * without a passphrase carries no typed addresses and is not authenticated: with
      * [withPrivate] false such entries are ignored, this phone's own typed lists stay and
-     * a list that is new to this phone does not block.
+     * a list that is new to this phone does not block. A list new to this phone whose entry
+     * carries no terms acceptance is left out: it would be downloaded without one.
      * False when nothing could be written.
      */
     @Synchronized
@@ -205,8 +206,10 @@ internal class SpamListStore(
                 ?: return@mapNotNull null
             val block = o.optBoolean("block")
             val accepted = o.optLong("termsAcceptedMs")
-            before.firstOrNull { it.offer.url == offer.url }?.copy(block = block, termsAcceptedMs = accepted)
-                ?: SubscribedSpamList(
+            val own = before.firstOrNull { it.offer.url == offer.url }
+            // This phone's own acceptance stays when the file has none.
+            own?.copy(block = block, termsAcceptedMs = if (accepted > 0) accepted else own.termsAcceptedMs)
+                ?: if (accepted <= 0) null else SubscribedSpamList(
                     UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted, block = block && withPrivate,
                     count = o.optInt("count"), coveredCount = o.optLong("coveredCount"),
                     scopeCountries = offer.scopeCountries, hasCopy = false,
@@ -399,6 +402,8 @@ internal class SpamListStore(
      */
     fun refresh(id: String, userAsked: Boolean = false) {
         val list = _lists.value.firstOrNull { it.id == id } ?: return
+        // No download without the user's acceptance of the publisher's terms.
+        if (list.termsAcceptedMs <= 0) return
         val turn = refreshes.merge(id, 1, Int::plus)
         fun superseded() = refreshes[id] != turn
         val response = try {
