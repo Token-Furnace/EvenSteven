@@ -231,7 +231,7 @@ class SipAccountRepositoryStoreSafetyTest {
 
         assertEquals(LineStoreState.OK, repo.storeState.value)
         assertEquals("the key came back, so the line stays", listOf("1001"), repo.accounts.value.map { it.id })
-        assertFalse(keyPrefs.contains(AccountsKeyManager.PREF_KEY_MISSING))
+        assertEquals("the first failure is forgotten", -1, keyPrefs.getInt(AccountsKeyManager.PREF_KEY_MISSING, -1))
     }
 
     @Test
