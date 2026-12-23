@@ -3194,7 +3194,6 @@ class UnifiedCallCoordinator(
                 (rawCategory?.let { " category=$it" } ?: "")
         )
         Log.w(TAG, "bluetooth audio route refused reason=$logReason")
->>>>>>> fix/issue750-strict-routing-ui
     }
 
     /**
