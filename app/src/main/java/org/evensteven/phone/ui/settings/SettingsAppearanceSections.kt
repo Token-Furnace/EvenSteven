@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,17 +44,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.shell.ui.R as ShellR
 import org.evensteven.phone.data.CaptionsEngineAvailability
+import org.evensteven.phone.data.CaptionsEngineFacts
 import org.evensteven.phone.data.CaptionsEngineVerdict
 import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.service.MlKitModeAvailability
+import org.evensteven.phone.service.mlKitModeAvailability
 import org.evensteven.phone.service.moonshineEngineBundled
+import org.evensteven.phone.service.moonshineModelPresent
 
 /**
  * Strict call-routing block. Inputs are only the four values this block renders;
@@ -229,6 +236,20 @@ internal fun AppearanceSettingsSection(
     onToggleSipLogs: () -> Unit
 ) {
     var showCaptionsEnginePicker by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    var mlkitRuntime by remember { mutableStateOf<MlKitModeAvailability?>(null) }
+    var moonshineRuntimePresent by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(showCaptionsEnginePicker) {
+        if (showCaptionsEnginePicker) {
+            // Honest device facts only while the picker is open. checkStatus is
+            // a blocking SDK call: the IO dispatcher, never the UI thread.
+            if (mlkitEngine) mlkitRuntime = withContext(Dispatchers.IO) { mlKitModeAvailability() }
+            moonshineRuntimePresent = withContext(Dispatchers.IO) { moonshineModelPresent(context) }
+        }
+    }
+    val engineFacts =
+        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent)
 
     Spacer(Modifier.height(14.dp))
     HorizontalDivider()
@@ -412,7 +433,7 @@ internal fun AppearanceSettingsSection(
             // #834 honesty (DESIGN-C 4.2): the row itself reports the real
             // state - resolved AUTO target or why the choice is unavailable -
             // instead of silently showing a selectable-looking engine.
-            captionsEngineStatusText(captionsEngine, engineFree, mlkitEngine)?.let { status ->
+            captionsEngineStatusText(captionsEngine, engineFacts)?.let { status ->
                 Text(
                     text = status,
                     style = MaterialTheme.typography.bodySmall,
@@ -424,13 +445,17 @@ internal fun AppearanceSettingsSection(
 
     // NPU-transcript spike: developer toggle for the call-audio tap. Default
     // off; while off the tap performs no I/O at all (see TranscriptTap).
-    SettingsSwitchRow(
-        title = stringResource(R.string.transcript_tap_title),
-        subtitle = stringResource(R.string.transcript_tap_subtitle),
-        checked = state.transcriptTapEnabled,
-        onCheckedChange = onSetTranscriptTapEnabled,
-        testTag = "settings_transcript_tap_switch"
-    )
+    // #984: developer toggle, debug/lab builds only. A build that already has
+    // it on keeps the row so it can be switched off.
+    if (showDeveloperToggle(BuildConfig.DEBUG, state.transcriptTapEnabled)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.transcript_tap_title),
+            subtitle = stringResource(R.string.transcript_tap_subtitle),
+            checked = state.transcriptTapEnabled,
+            onCheckedChange = onSetTranscriptTapEnabled,
+            testTag = "settings_transcript_tap_switch"
+        )
+    }
 
     RecordingsSettingsSection(recordings = recordings, onDeleteRecording = onDeleteRecording)
 
@@ -482,8 +507,7 @@ internal fun AppearanceSettingsSection(
     if (showCaptionsEnginePicker) {
         CaptionsEnginePickerDialog(
             current = captionsEngine,
-            engineFree = engineFree,
-            mlkitEngine = mlkitEngine,
+            facts = engineFacts,
             onSelect = { engine ->
                 onSetCaptionsEngine(engine)
                 showCaptionsEnginePicker = false
@@ -611,8 +635,7 @@ internal fun RecordingsSettingsSection(
 @Composable
 private fun CaptionsEnginePickerDialog(
     current: CaptionsEngine,
-    engineFree: Boolean,
-    mlkitEngine: Boolean,
+    facts: CaptionsEngineFacts,
     onSelect: (CaptionsEngine) -> Unit,
     onDismiss: () -> Unit,
     onProvisionEngine: ((CaptionsEngine) -> Unit)? = null
@@ -629,13 +652,8 @@ private fun CaptionsEnginePickerDialog(
                     // engine-free builds carry no Google deps: ML Kit is never
                     // offered, except the persisted value itself, shown
                     // disabled so a stored choice is never silently hidden.
-                    if (engineFree && mlKit && current != engine) return@forEach
-                    val verdict = CaptionsEngineAvailability.verdict(
-                        engine,
-                        engineFree,
-                        moonshineBundled = moonshineEngineBundled(),
-                        mlkitBundled = mlkitEngine,
-                    )
+                    if (facts.engineFree && mlKit && current != engine) return@forEach
+                    val verdict = CaptionsEngineAvailability.verdict(engine, facts)
                     val available = verdict is CaptionsEngineVerdict.Available
                     val needsProvisioning = verdict is CaptionsEngineVerdict.NeedsProvisioning
                     val engineLabelText = captionsEngineLabel(engine)
@@ -665,7 +683,7 @@ private fun CaptionsEnginePickerDialog(
                             )
                             when (verdict) {
                                 is CaptionsEngineVerdict.Unavailable -> Text(
-                                    text = if (mlKit && engineFree) {
+                                    text = if (mlKit && facts.engineFree) {
                                         stringResource(R.string.captions_engine_mlkit_unavailable)
                                     } else {
                                         stringResource(R.string.captions_engine_unavailable)
@@ -738,31 +756,21 @@ private fun captionsEngineRadioTag(engine: CaptionsEngine): String = when (engin
 @Composable
 private fun captionsEngineStatusText(
     current: CaptionsEngine,
-    engineFree: Boolean,
-    mlkitEngine: Boolean,
+    facts: CaptionsEngineFacts,
 ): String? {
     val resolved =
         if (current == CaptionsEngine.AUTO) {
-            CaptionsEngineAvailability.resolveAuto(
-                engineFree,
-                moonshineBundled = moonshineEngineBundled(),
-                mlkitBundled = mlkitEngine,
-            )
+            CaptionsEngineAvailability.resolveAuto(facts)
         } else {
             current
         }
     return when (
-        CaptionsEngineAvailability.verdict(
-            resolved,
-            engineFree,
-            moonshineBundled = moonshineEngineBundled(),
-            mlkitBundled = mlkitEngine,
-        )
+        CaptionsEngineAvailability.verdict(resolved, facts)
     ) {
         is CaptionsEngineVerdict.Unavailable ->
             if (current == CaptionsEngine.AUTO) {
                 stringResource(R.string.captions_engine_none_available)
-            } else if (current.isMlKit() && engineFree) {
+            } else if (current.isMlKit() && facts.engineFree) {
                 stringResource(R.string.captions_engine_mlkit_unavailable)
             } else {
                 stringResource(R.string.captions_engine_unavailable)
@@ -778,7 +786,32 @@ private fun captionsEngineStatusText(
     }
 }
 
+/**
+ * Build facts plus whatever device facts the picker probe returned. Null
+ * runtime values fall back to the legacy build-flag view (unchanged UI until
+ * the probe answers).
+ */
+private fun captionsEngineFacts(
+    engineFree: Boolean,
+    mlkitEngine: Boolean,
+    mlkitRuntime: MlKitModeAvailability?,
+    moonshineRuntimePresent: Boolean?,
+): CaptionsEngineFacts {
+    val legacy = CaptionsEngineAvailability.facts(
+        engineFree = engineFree,
+        moonshineBundled = moonshineEngineBundled(),
+        mlkitBundled = mlkitEngine,
+    )
+    return legacy.copy(
+        moonshineModelPresent = moonshineRuntimePresent ?: legacy.moonshineModelPresent,
+        mlkitAdvancedStatus = mlkitRuntime?.advanced ?: legacy.mlkitAdvancedStatus,
+        mlkitBasicStatus = mlkitRuntime?.basic ?: legacy.mlkitBasicStatus,
+    )
+}
+
 private fun CaptionsEngine.isMlKit(): Boolean =
     this == CaptionsEngine.MLKIT_BASIC || this == CaptionsEngine.MLKIT_ADVANCED
 
-
+/** #984: developer-only switches are hidden from release builds. */
+internal fun showDeveloperToggle(debugBuild: Boolean, alreadyOn: Boolean): Boolean =
+    debugBuild || alreadyOn
