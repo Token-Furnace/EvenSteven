@@ -7,7 +7,10 @@ import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.VideoFailure
+import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.isFailureClass
 import java.util.Locale
 
 /**
@@ -1036,6 +1039,19 @@ class StaleCallGuard(
  *   equals only null. Use [callIdMatches] for an explicit id-only check.
  */
 object InCallLogic {
+
+    /**
+     * #833: an unread failed call shows as a banner on the call screen, but not
+     * while any call rings here: then only the caller and Answer/Decline show.
+     */
+    fun showsFailureBanner(failure: CauseChain?, state: UnifiedCallState): Boolean =
+        isFailureClass(failure) && state.hasActiveCall &&
+            state.primaryCall?.phase != CallPhase.INCOMING &&
+            state.secondaryCall?.phase != CallPhase.INCOMING
+
+    /** The banner takes height from the call screen: never so much that End call no longer fits (#833). */
+    fun hasRoomForFailureBanner(screenHeightDp: Int, showKeypad: Boolean, otherNotice: Boolean): Boolean =
+        screenHeightDp >= 700 && !showKeypad && !otherNotice
 
     /** Keypad rows, exactly as originally laid out (see InCallKeypadState). */
     val DTMF_ROWS: List<List<Char>> = DTMF_KEYPAD_ROWS

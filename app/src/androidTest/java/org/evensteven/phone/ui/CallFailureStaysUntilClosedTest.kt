@@ -8,10 +8,13 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -26,8 +29,13 @@ class CallFailureStaysUntilClosedTest {
 
     private val coordinator get() = EvenStevenApp.instance.callCoordinator
 
+    private var ringing: String? = null
+
     @After
-    fun clearFailure() = coordinator.consumeLastCallFailure()
+    fun clearFailure() {
+        ringing?.let { onMain { coordinator.onCallEnded(it, "Call ended") } }
+        coordinator.consumeLastCallFailure()
+    }
 
     @Test
     fun laterNormalAndMissedCallsLeaveTheFailureOpen() {
@@ -51,7 +59,98 @@ class CallFailureStaysUntilClosedTest {
         assertNull(coordinator.lastCallFailure.value)
     }
 
+    /** The message is open on the main screen when a call comes in. */
+    @Test
+    fun incomingCallIsNotCoveredAndTheFailureComesBackAfterIt() {
+        coordinator.reportCallFailure(BUSY)
+        waitFor(CLOSE)
+
+        ring("833-over-main")
+        waitFor(ANSWER)
+        assertOnlyTheCallShows()
+
+        onMain { coordinator.onCallConnected("833-over-main", "opus") }
+        waitFor(BANNER)
+        composeRule.onNodeWithTag(CLOSE).assertDoesNotExist()
+        composeRule.onNodeWithTag(HANGUP).assertIsDisplayed()
+        // The topmost button of the call screen lies below the banner, not under it.
+        val banner = composeRule.onNodeWithTag(BANNER).fetchSemanticsNode().boundsInRoot
+        val topButton = composeRule.onNodeWithTag("incall_stats_button").fetchSemanticsNode().boundsInRoot
+        assertTrue("banner $banner covers $topButton", banner.bottom <= topButton.top)
+        val fullHeight = hangupHeight()
+
+        // The keypad needs the height: the banner gives way, End call keeps its size.
+        composeRule.onNodeWithTag("incall_keypad").performClick()
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(BANNER).fetchSemanticsNodes().isEmpty() }
+        assertEquals(fullHeight, hangupHeight(), 1f)
+        composeRule.onNodeWithTag(CLOSE).assertDoesNotExist()
+
+        onMain { coordinator.onCallEnded("833-over-main", "Call ended") }
+        waitFor(CLOSE)
+        assertEquals(486, coordinator.lastCallFailure.value?.sipStatus)
+    }
+
+    /** The failure arrives while the incoming-call screen is already up. */
+    @Test
+    fun failureDuringRingingWaitsAndCanBeClosedInTheCall() {
+        ring("833-in-call")
+        waitFor(ANSWER)
+        coordinator.reportCallFailure(BUSY)
+        composeRule.waitForIdle()
+        assertOnlyTheCallShows()
+
+        onMain { coordinator.onCallConnected("833-in-call", "opus") }
+        waitFor(BANNER)
+        composeRule.onNodeWithTag("in_call_failure_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(BANNER).assertDoesNotExist()
+        composeRule.onNodeWithTag(HANGUP).assertIsDisplayed()
+        assertNull(coordinator.lastCallFailure.value)
+    }
+
+    private fun hangupHeight() = composeRule.onNodeWithTag(HANGUP).fetchSemanticsNode().boundsInRoot.height
+
+    private fun assertOnlyTheCallShows() {
+        composeRule.onNodeWithTag(CLOSE).assertDoesNotExist()
+        composeRule.onNodeWithTag(BANNER).assertDoesNotExist()
+        composeRule.onNodeWithTag(ANSWER).assertIsDisplayed()
+        composeRule.onNodeWithTag("incall_decline_button").assertIsDisplayed()
+    }
+
+    /** What the SIP engine reports for an INVITE; no line and no network is used. */
+    private fun ring(callKey: String) {
+        ringing = callKey
+        onMain {
+            coordinator.onIncomingCall(
+                callKey = callKey,
+                accountId = "833-test-line",
+                number = "5550100",
+                name = "Lab caller",
+                hasVideoOffer = false,
+                hasDisplayName = true,
+                accountSnapshot = IncomingAccountSnapshot(
+                    lineLabel = "Lab",
+                    transportLabel = "TLS",
+                    mediaEncryption = SipMediaEncryption.NONE,
+                    enabledAtPin = true,
+                    audioOnlyProvider = false,
+                ),
+            )
+        }
+    }
+
+    private fun waitFor(tag: String) = composeRule.waitUntil(10_000) {
+        composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun onMain(action: () -> Unit) =
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
+
     companion object {
+        private val BUSY = CauseChain(telecomCode = 3, sipStatus = 486, neverConnected = true)
+        private const val ANSWER = "incall_answer_button"
+        private const val HANGUP = "incall_hangup_button"
+        private const val BANNER = "in_call_failure_banner"
         private const val CLOSE = "call_failure_close"
 
         /** The rule launches the activity before @Before, so a dark screen is woken here. */
