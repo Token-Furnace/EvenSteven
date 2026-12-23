@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
+import androidx.compose.ui.test.performScrollTo
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
@@ -191,7 +192,8 @@ class SemanticsRegressionTest {
             .map { it.text }
         assertTrue("merged DTMF key text should carry the digit: $texts", texts.any { it.contains("5") })
 
-        key5.performClick()
+        // Below the fold on a phone held sideways.
+        key5.performScrollTo().performClick()
         assertEquals(listOf('5'), digits)
     }
 

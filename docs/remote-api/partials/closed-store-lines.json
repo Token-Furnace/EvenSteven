@@ -18,16 +18,16 @@
       ],
       "actions": [],
       "codePath": "R.string.lines_store_closed",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:26",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`",
       "dataSource": "store state of the closed store",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:26",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Only while stored data cannot be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:26"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`"
     },
     {
       "id": "closed_store_lines_store_restart_hint",
@@ -45,16 +45,16 @@
       ],
       "actions": [],
       "codePath": "R.string.lines_store_restart_hint",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:27",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`",
       "dataSource": "store state of the closed store",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:27",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Only while stored data cannot be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:27"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`"
     },
     {
       "id": "closed_store_lines_store_start_fresh",
@@ -72,16 +72,16 @@
       ],
       "actions": [],
       "codePath": "R.string.lines_store_start_fresh",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`",
       "dataSource": "store state of the closed store",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Only while stored data cannot be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`"
     },
     {
       "id": "closed_store_lines_store_fresh_warning",
@@ -99,16 +99,16 @@
       ],
       "actions": [],
       "codePath": "R.string.lines_store_fresh_warning",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`",
       "dataSource": "store state of the closed store",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Only while stored data cannot be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt#`LineStoreNotice`"
     }
   ]
 }

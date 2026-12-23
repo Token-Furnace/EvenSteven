@@ -3,6 +3,7 @@ package org.evensteven.phone.sip
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.VoipMessageStatus
 
 /**
@@ -120,6 +121,10 @@ class EngineBinding(
 
     override fun onSipVideoDisplayError(callKey: String) {
         if (isCurrent()) delegate.onSipVideoDisplayError(callKey)
+    }
+
+    override fun onSipVideoUnavailable(callKey: String, failure: VideoFailure) {
+        if (isCurrent()) delegate.onSipVideoUnavailable(callKey, failure)
     }
 
     override fun onAudioDevicesChanged() {

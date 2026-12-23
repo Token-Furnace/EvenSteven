@@ -54,6 +54,16 @@ class ForegroundServiceTypes(unittest.TestCase):
                         f"runtime types {sorted(runtime - declared)} not declared; "
                         f"declared={sorted(declared)}")
 
+    def test_timeout_and_refused_start_tell_the_user(self):
+        kt = SERVICE_KT.read_text()
+        block = kt.split("override fun onTimeout(startId: Int, fgsType: Int)", 1)[1].split("override fun", 1)[0]
+        self.assertIn("IncomingUnavailableNotice.Reason.TIME_LIMIT", block)
+        self.assertIn("stopSelf()", block)
+        block = kt.split("private fun scheduleFgsRetry", 1)[1].split("private fun continueAfterForeground", 1)[0]
+        self.assertIn("IncomingUnavailableNotice.Reason.START_BLOCKED", block)
+        block = kt.split("fun start(context: Context): Boolean", 1)[1].split("fun updateStatusNotification", 1)[0]
+        self.assertIn("IncomingUnavailableNotice.Reason.START_BLOCKED", block)
+
     def test_logging_sites_and_no_retry(self):
         kt = SERVICE_KT.read_text()
         # 1. start() returns Boolean and logs a denied dispatch itself.
@@ -66,7 +76,7 @@ class ForegroundServiceTypes(unittest.TestCase):
         block = kt.split("override fun onCreate()", 1)[1].split("private fun continueAfterForeground()", 1)[0]
         self.assertIn("FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE", block)
         self.assertIn("recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE", block)
-        self.assertNotIn("DATA_SYNC", block)
+        self.assertNotIn("SPECIAL_USE", block)
         self.assertNotIn("retrying with", block)
         # 3. Retries exhausted: still stops itself, but loudly and only then.
         self.assertIn("scheduleFgsRetry", kt)
