@@ -284,9 +284,11 @@ fun MessageThreadSheet(
                         )
                     },
                     enabled = !threadState.sendingPicture,
-                    modifier = Modifier.testTag(
-                        if (simPictures) "messages_add_picture" else "line_messages_add_picture"
-                    ),
+                    modifier = if (simPictures) {
+                        Modifier.testTag("messages_add_picture")
+                    } else {
+                        Modifier.testTag("line_messages_add_picture")
+                    },
                 ) { androidx.compose.material3.Text(stringResource(R.string.messages_mms_add_picture)) }
             }
 
