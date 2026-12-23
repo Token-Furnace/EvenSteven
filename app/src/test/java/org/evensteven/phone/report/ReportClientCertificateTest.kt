@@ -1,18 +1,17 @@
 package org.evensteven.phone.report
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpsConfigurator
-import com.sun.net.httpserver.HttpsParameters
-import com.sun.net.httpserver.HttpsServer
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.Socket
 import java.security.KeyStore
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.TrustManagerFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,9 +33,14 @@ class ReportClientCertificateTest {
     private val password = "throwaway".toCharArray()
     private lateinit var serverStore: KeyStore
     private lateinit var clientStore: KeyStore
-    private lateinit var server: HttpsServer
+    private lateinit var server: SSLServerSocket
     private val threads = Executors.newCachedThreadPool()
-    private var answer: (HttpExchange) -> Unit = {}
+    private val seen = CopyOnWriteArrayList<Request>()
+
+    @Volatile
+    private var answer: () -> String = { "" }
+
+    private class Request(val line: String, val headers: List<String>, val body: String)
 
     @Before
     fun startServer() {
@@ -46,54 +50,69 @@ class ReportClientCertificateTest {
             val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(serverStore, password) }
             init(keys.keyManagers, trusting(clientStore), null)
         }
-        server = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.httpsConfigurator = object : HttpsConfigurator(tls) {
-            override fun configure(params: HttpsParameters) {
-                params.setSSLParameters(tls.defaultSSLParameters.apply { needClientAuth = true })
+        server = tls.serverSocketFactory.createServerSocket(0, 5, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
+        server.needClientAuth = true
+        threads.execute {
+            while (!server.isClosed) {
+                val socket = try { server.accept() } catch (_: IOException) { break }
+                threads.execute { runCatching { socket.use(::serve) } }
             }
         }
-        server.executor = threads
-        server.createContext("/") { answer(it) }
-        server.start()
+    }
+
+    /** One request per connection, which is all these tests need. */
+    private fun serve(socket: Socket) {
+        val input = socket.getInputStream()
+        val head = StringBuilder()
+        while (!head.endsWith("\r\n\r\n")) head.append(input.read().also { check(it >= 0) }.toChar())
+        val lines = head.trim().lines()
+        val length = lines.first { it.startsWith("Content-Length:", ignoreCase = true) }.substringAfter(":").trim().toInt()
+        val body = String(ByteArray(length) { input.read().toByte() })
+        seen += Request(lines.first(), lines.drop(1), body)
+        socket.getOutputStream().run { write(answer().toByteArray()); flush() }
     }
 
     @After
     fun stopServer() {
-        server.stop(0)
+        server.close()
         threads.shutdownNow()
     }
 
     @Test
     fun showsTheCertificateAndPassesOnHeadersAndBody() {
-        val seen = mutableListOf<String>()
-        answer = {
-            seen += listOf(it.requestMethod, it.requestURI.path, it.requestHeaders.getFirst("X-ES-Challenge"), String(it.requestBody.readBytes()))
-            reply(it, 201, "stored")
-        }
+        answer = { reply(201, "stored") }
         val result = transport().post("/v1/reports", mapOf("X-ES-Challenge" to "c"), "body".toByteArray())
         assertEquals(201, result.status)
         assertEquals("stored", result.body)
-        assertEquals(listOf("POST", "/v1/reports", "c", "body"), seen)
+        val request = seen.single()
+        assertEquals("POST /v1/reports HTTP/1.1", request.line)
+        assertTrue("X-ES-Challenge: c" in request.headers)
+        assertEquals("body", request.body)
     }
 
     @Test
     fun returnsErrorsAndRedirectsWithoutFollowingThem() {
-        var calls = 0
-        answer = { calls++; it.responseHeaders.add("Location", "/elsewhere"); reply(it, 307, "") }
+        answer = { reply(307, "", "Location: /elsewhere") }
         assertEquals(307, transport().post("/v1/challenge", emptyMap(), ByteArray(0)).status)
-        assertEquals(1, calls)
-        answer = { reply(it, 429, "limit") }
+        assertEquals(1, seen.size)
+        answer = { reply(429, "limit") }
         assertEquals("limit", transport().post("/v1/challenge", emptyMap(), ByteArray(0)).body)
     }
 
     @Test
-    fun aSilentServerTimesOutAfterSendingAndAClosedPortBefore() {
-        answer = { Thread.sleep(5_000) }
-        val lost = assertThrows(IOException::class.java) { transport(300).post("/v1/reports", emptyMap(), ByteArray(1)) }
+    fun aLostAnswerIsNotSentAgainAndAClosedPortCountsAsNotConnected() {
+        val body = "body".toByteArray()
+        answer = { "" } // closes the connection without an answer
+        val lost = assertThrows(IOException::class.java) { transport().post("/v1/reports", emptyMap(), body) }
         assertTrue(lost !is NotConnectedException)
-        val port = server.address.port
-        server.stop(0)
-        assertThrows(NotConnectedException::class.java) { transport(300, port).post("/v1/reports", emptyMap(), ByteArray(1)) }
+        assertEquals(1, seen.size)
+        answer = { Thread.sleep(5_000); "" }
+        val late = assertThrows(IOException::class.java) { transport(1_000).post("/v1/reports", emptyMap(), body) }
+        assertTrue(late !is NotConnectedException)
+        assertEquals(2, seen.size)
+        val port = server.localPort
+        server.close()
+        assertThrows(NotConnectedException::class.java) { transport(1_000, port).post("/v1/reports", emptyMap(), body) }
     }
 
     @Test
@@ -116,17 +135,14 @@ class ReportClientCertificateTest {
         }
     }
 
-    private fun transport(timeoutMs: Int = 10_000, port: Int = server.address.port) = HttpsReportTransport(
+    private fun transport(timeoutMs: Int = 10_000, port: Int = server.localPort) = HttpsReportTransport(
         "https://127.0.0.1:$port",
         ReportClientCertificate.parse(pem(clientStore)).socketFactory(trusting(serverStore)),
         timeoutMs,
     )
 
-    private fun reply(exchange: HttpExchange, status: Int, body: String) {
-        exchange.sendResponseHeaders(status, if (body.isEmpty()) -1 else body.length.toLong())
-        if (body.isNotEmpty()) exchange.responseBody.write(body.toByteArray())
-        exchange.close()
-    }
+    private fun reply(status: Int, body: String, vararg headers: String) =
+        (listOf("HTTP/1.1 $status x", "Content-Length: ${body.length}", "Connection: close") + headers).joinToString("\r\n") + "\r\n\r\n$body"
 
     private fun trusting(store: KeyStore) = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
         init(KeyStore.getInstance("PKCS12").apply { load(null); setCertificateEntry("peer", store.getCertificate("key")) })

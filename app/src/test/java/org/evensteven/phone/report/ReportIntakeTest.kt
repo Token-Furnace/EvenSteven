@@ -58,7 +58,7 @@ class ReportIntakeTest {
 
         assertEquals("/v1/reports", second.path)
         val json = JSONObject(String(second.body))
-        assertEquals(setOf("submissionId", "text"), json.keySet())
+        assertEquals(setOf("submissionId", "text"), json.keys().asSequence().toSet())
         // The server accepts only this form. The value must stay the same in later versions of the app.
         assertTrue(Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}").matches(json.getString("submissionId")))
         assertEquals(java.util.UUID.nameUUIDFromBytes(text.toByteArray()).toString(), json.getString("submissionId"))
