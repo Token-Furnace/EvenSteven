@@ -292,6 +292,7 @@ class CallHistoryStore(context: Context) {
         override fun onOpen(db: SQLiteDatabase) {
             super.onOpen(db)
             db.execSQL(CallHistorySchema.NEAR_WRITE_UP)
+            db.execSQL(CallHistorySchema.CALL_PATHS)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {

@@ -12,6 +12,9 @@ import org.evensteven.phone.eventlog.accounts.AccountsKeyManager
 import org.evensteven.phone.eventlog.accounts.MessageRelayRecord
 import org.evensteven.phone.eventlog.accounts.SipAccountsStore
 import org.evensteven.phone.messaging.MessageRelayConfig
+import org.evensteven.phone.model.PathKind
+import org.evensteven.phone.model.PathProfile
+import org.evensteven.phone.model.PathProfiles
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.push.WebPushCrypto
 
@@ -62,8 +65,14 @@ class SipAccountRepository(context: Context) {
     private var store = open()
     private val _storeState = MutableStateFlow(stateOf(store))
     val storeState: StateFlow<LineStoreState> = _storeState.asStateFlow()
-    private val _accounts = MutableStateFlow(store.getAccounts())
+    private val _paths = MutableStateFlow(PathProfiles())
+    val paths: StateFlow<PathProfiles> = _paths.asStateFlow()
+    private val _accounts = MutableStateFlow(emptyList<SipAccount>())
     val accounts: StateFlow<List<SipAccount>> = _accounts.asStateFlow()
+
+    init {
+        refresh()
+    }
 
     /** Packed Web Push keys held in memory only when persistence was refused. */
     private var ephemeralWebPushKeys: WebPushCrypto.Keys? = null
@@ -85,9 +94,85 @@ class SipAccountRepository(context: Context) {
     /** False when the write was refused (unreadable store or failed transaction). */
     @Synchronized
     fun saveAccount(account: SipAccount): Boolean {
-        val saved = store.saveAccount(account)
-        if (saved) refresh()
-        return saved
+        // As before: a line under policy review is never rewritten.
+        if (account.requiresPolicyReview) return store.saveAccount(account)
+        val current = store.readAccounts() ?: return false
+        val paths = readPaths() ?: return false
+        val (next, bound) = paths.bind(account) ?: return false
+        // Two lines with one address on two paths would take turns at the server.
+        // Lines that were already like that may still be edited.
+        val attached = attach(current, paths)
+        val before = attached.firstOrNull { it.id == bound.id }
+        if (PathProfiles.conflict(bound, attached) != null &&
+            (before == null || PathProfiles.conflict(before, attached) == null)
+        ) return false
+        val lines = if (current.any { it.id == bound.id }) {
+            current.map { if (it.id == bound.id) bound else it }
+        } else {
+            current + bound
+        }
+        return write(lines, next)
+    }
+
+    /** Adds or changes a SOCKS+TURN profile and gives its lines the new settings, in one transaction. */
+    @Synchronized
+    fun savePathProfile(profile: PathProfile): Boolean {
+        if (profile.kind != PathKind.SOCKS_TURN || profile.isBuiltIn || !profile.isComplete) return false
+        val current = store.readAccounts() ?: return false
+        val paths = readPaths() ?: return false
+        if (!paths.isNameFree(profile.name, exceptId = profile.id)) return false
+        val clean = profile.copy(name = profile.name.trim())
+        val saved = if (paths.byId(clean.id) == null) paths.saved + clean
+        else paths.saved.map { if (it.id == clean.id) clean else it }
+        val users = paths.usersOf(clean.id)
+        return write(current.map { if (it.id in users) clean.applyTo(it) else it }, paths.copy(saved = saved))
+    }
+
+    /** False when a line still uses it, or when the write was refused. */
+    @Synchronized
+    fun deletePathProfile(profileId: String): Boolean {
+        val paths = readPaths() ?: return false
+        if (!paths.canDelete(profileId)) return false
+        val written = store.setValue(
+            KEY_PATHS,
+            PathProfileRecords.encode(paths.copy(saved = paths.saved.filterNot { it.id == profileId })),
+        )
+        if (written) refresh()
+        return written
+    }
+
+    /** Null when the stored profiles cannot be read. */
+    private fun readPaths(): PathProfiles? = runCatching {
+        // readAll throws on a failed read; getValue would look like "no profiles yet".
+        store.readAll().values[KEY_PATHS]?.let(PathProfileRecords::decode) ?: PathProfiles()
+    }.getOrNull()
+
+    private fun attach(lines: List<SipAccount>, paths: PathProfiles) =
+        lines.map { it.copy(pathProfileId = paths.of(it.id)?.id.orEmpty()) }
+
+    private fun write(lines: List<SipAccount>, paths: PathProfiles): Boolean {
+        val live = lines.mapTo(HashSet()) { it.id }
+        val kept = paths.copy(bindings = paths.bindings.filterKeys { it in live })
+        val written = store.replace(lines, null, null, null, mapOf(KEY_PATHS to PathProfileRecords.encode(kept)))
+        if (written) refresh()
+        return written
+    }
+
+    /**
+     * Lines of an older version have no profile yet: bind them once (owner decision 2026-12-18).
+     * When that cannot be stored they keep their own settings, which never open a direct way.
+     */
+    private fun bindNewLines(lines: List<SipAccount>, paths: PathProfiles): Pair<PathProfiles, List<SipAccount>> {
+        if (lines.all { it.requiresPolicyReview || paths.of(it.id) != null }) return paths to lines
+        var next = paths
+        val bound = lines.map { line ->
+            if (line.requiresPolicyReview || next.of(line.id) != null) return@map line
+            val (after, changed) = next.bind(line.copy(pathProfileId = "")) ?: return@map line
+            next = after
+            changed
+        }
+        val stored = store.replace(bound, null, null, null, mapOf(KEY_PATHS to PathProfileRecords.encode(next)))
+        return if (stored) next to bound else paths to lines
     }
 
     /** False when the write was refused; the line, its aux rows and its mailbox address are one transaction. */
@@ -210,7 +295,7 @@ class SipAccountRepository(context: Context) {
         // Throws when the store cannot be read: a backup must not silently miss lines or secrets.
         val stored = store.readAll()
         val rows = JSONArray()
-        stored.accounts.forEach { rows.put(backupRow(it)) }
+        attach(stored.accounts, _paths.value).forEach { rows.put(backupRow(it)) }
         val out = JSONObject()
         if (!includeCredentials) {
             for (i in 0 until rows.length()) {
@@ -219,6 +304,7 @@ class SipAccountRepository(context: Context) {
             }
         }
         out.put("sipAccounts", rows)
+        out.put(BACKUP_PATHS, PathProfileRecords.encodeProfiles(_paths.value.saved, secrets = includeCredentials))
         val dids = JSONObject()
         stored.voipMsDids.forEach { (id, d) -> dids.put(id, d) }
         out.put("voipmsDids", dids)
@@ -334,7 +420,22 @@ class SipAccountRepository(context: Context) {
             return false
         }
         if (decoded.quarantinedRowTexts.isNotEmpty()) return false
-        val values = cred?.let {
+        // The file's profiles replace the phone's. A line whose profile is not in the file is refused
+        // as a whole, instead of quietly going direct. Files from before profiles have neither.
+        var paths = try {
+            val current = readPaths() ?: return false
+            val inFile = snapshot.optJSONArray(BACKUP_PATHS)?.let(PathProfileRecords::decodeProfiles)
+            PathProfiles(inFile?.let { PathProfileRecords.keepSecrets(it, current.saved) } ?: current.saved)
+        } catch (_: Exception) {
+            return false
+        }
+        val lines = decoded.accounts.map { line ->
+            if (line.requiresPolicyReview) return@map line
+            val (next, bound) = paths.bind(line) ?: return false
+            paths = next
+            bound
+        }
+        val values = mapOf<String, String?>(KEY_PATHS to PathProfileRecords.encode(paths)) + cred?.let {
             mapOf(
                 KEY_TS_AUTH_KEY to it.optString("tailscaleAuthKey").trim().ifEmpty { null },
                 KEY_NTFY_AUTH_TOKEN to it.optString("ntfyAuthToken").trim().ifEmpty { null },
@@ -344,7 +445,7 @@ class SipAccountRepository(context: Context) {
         val topicValues = topics.orEmpty().entries
             .associate { (id, url) -> KEY_NTFY_TOPIC_URL + id to url.trim().ifEmpty { null } }
         val replacedPrefix = if (topics != null) KEY_NTFY_TOPIC_URL else null
-        if (!store.replace(decoded.accounts, relays, tokens, dids, values + topicValues, replacedPrefix)) return false
+        if (!store.replace(lines, relays, tokens, dids, values + topicValues, replacedPrefix)) return false
         refresh()
         return true
     }
@@ -418,7 +519,11 @@ class SipAccountRepository(context: Context) {
 
     private fun refresh() {
         // A failed read keeps the lines already shown instead of showing none.
-        store.readAccounts()?.let { _accounts.value = it }
+        val lines = store.readAccounts() ?: return
+        // Unreadable profiles: the lines still carry their settings, so they stay on their own path.
+        val (paths, bound) = readPaths()?.let { bindNewLines(lines, it) } ?: (PathProfiles() to lines)
+        _paths.value = paths
+        _accounts.value = attach(bound, paths)
     }
 
     companion object {
@@ -430,6 +535,8 @@ class SipAccountRepository(context: Context) {
         // Logical names inside the encrypted store; never credentials.
         private const val KEY_TS_AUTH_KEY = "ts_auth_key"
         private const val KEY_NTFY_AUTH_TOKEN = "ntfy_auth_token"
+        private const val KEY_PATHS = "path_profiles"
+        private const val BACKUP_PATHS = "pathProfiles"
         private const val KEY_WEBPUSH = "webpush_keys"
 
         /** Followed by the account id. */

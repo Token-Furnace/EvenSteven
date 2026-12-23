@@ -59,7 +59,11 @@ data class SipAccount(
     val mediaEncryptionMandatory: Boolean = false,
     val registerExpirySec: Int = 180,
     val keepAliveIntervalSec: Int = 25,
-    val requiresPolicyReview: Boolean = false
+    val requiresPolicyReview: Boolean = false,
+    // The network path profile this line uses (#52/#53). The proxy, TURN and
+    // built-in Tailscale fields above are that profile's settings, copied in
+    // when it is bound or edited. Empty = not bound yet.
+    val pathProfileId: String = "",
 ) {
     val cleanUser: String
         get() = username.trim().substringBefore('@')
@@ -102,7 +106,7 @@ data class SipAccount(
             " mediaEncryptionMandatory=$mediaEncryptionMandatory," +
             " registerExpirySec=$registerExpirySec," +
             " keepAliveIntervalSec=$keepAliveIntervalSec," +
-            " requiresPolicyReview=$requiresPolicyReview)"
+            " requiresPolicyReview=$requiresPolicyReview, pathProfileId=$pathProfileId)"
 }
 
 data class AccountStatus(
