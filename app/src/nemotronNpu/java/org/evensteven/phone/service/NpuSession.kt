@@ -63,10 +63,14 @@ internal class NpuSession(
     @Volatile var droppedAudio: Long = 0
         private set
 
-    private val connectedLatch = CountDownLatch(1)
-    private val versionLatch = CountDownLatch(1)
-    private val canRunLatch = CountDownLatch(1)
-    private val openedLatch = CountDownLatch(1)
+    /**
+     * The four handshake latches. A binder death or close must release ALL of
+     * them: a handshake parked in any later await (version, canRun, opened)
+     * must wake and fail on its result checks instead of burning the probe
+     * deadline. The pure-Kotlin extraction lives in [HandshakeLatches] so this
+     * lifetime is JVM-testable.
+     */
+    private val latches = HandshakeLatches()
     @Volatile private var service: Messenger? = null
     @Volatile private var connected = false
     @Volatile private var versionResult = -1
@@ -91,7 +95,7 @@ internal class NpuSession(
                 } else {
                     service = Messenger(binder)
                     connected = true
-                    connectedLatch.countDown()
+                    latches.connected.countDown()
                     true
                 }
             }
@@ -110,7 +114,10 @@ internal class NpuSession(
             connected = false
             opened = false
             service = null
-            connectedLatch.countDown()
+            // Release every latch, not just the connect one: a handshake
+            // waiting on VERSION/CAN_RUN/OPEN must wake and fail on its result
+            // checks rather than block until the probe deadline.
+            latches.releaseAll()
         }
     }
 
@@ -140,29 +147,55 @@ internal class NpuSession(
      * Runs on the probing thread only. False means: use the CPU engine.
      */
     fun handshake(deadlineMs: Long): Boolean {
-        if (!awaitLatch(connectedLatch, deadlineMs) || !connected || binderDead) {
-            log("handshake no-connect")
+        if (!awaitLatch(latches.connected, deadlineMs) || !connected || binderDead) {
+            log("handshake no-connect binderDead=$binderDead closed=${closedFlag.get()}")
             return false
         }
-        if (!sendDirect(message(NpuProtocol.MSG_VERSION, replyTo = true))) return false
-        if (!awaitLatch(versionLatch, deadlineMs)) return false
+        if (!sendDirect(message(NpuProtocol.MSG_VERSION, replyTo = true))) {
+            log("handshake version send binderDead=$binderDead closed=${closedFlag.get()}")
+            return false
+        }
+        if (!awaitLatchOrLog(latches.version, "version", deadlineMs)) return false
         if (versionResult != NpuProtocol.VERSION) {
-            log("handshake version=$versionResult")
+            log("handshake version=$versionResult binderDead=$binderDead closed=${closedFlag.get()}")
             return false
         }
-        if (!sendDirect(message(NpuProtocol.MSG_CAN_RUN, replyTo = true))) return false
-        if (!awaitLatch(canRunLatch, deadlineMs)) return false
+        if (!sendDirect(message(NpuProtocol.MSG_CAN_RUN, replyTo = true))) {
+            log("handshake canRun send binderDead=$binderDead closed=${closedFlag.get()}")
+            return false
+        }
+        if (!awaitLatchOrLog(latches.canRun, "canRun", deadlineMs)) return false
         if (!canRunResult) {
-            log("handshake canRun=false reason=$canRunReason")
+            log("handshake canRun=false reason=$canRunReason binderDead=$binderDead closed=${closedFlag.get()}")
             return false
         }
-        if (!sendDirect(message(NpuProtocol.MSG_OPEN, replyTo = true))) return false
-        if (!awaitLatch(openedLatch, deadlineMs)) return false
+        if (!sendDirect(message(NpuProtocol.MSG_OPEN, replyTo = true))) {
+            log("handshake open send binderDead=$binderDead closed=${closedFlag.get()}")
+            return false
+        }
+        if (!awaitLatchOrLog(latches.opened, "opened", deadlineMs)) return false
         if (!openedOk) {
-            log("handshake open failed")
+            log("handshake open failed binderDead=$binderDead closed=${closedFlag.get()}")
             return false
         }
         policy.noteProgress()
+        return true
+    }
+
+    /**
+     * Awaits one handshake latch and logs why the handshake stops when it does
+     * not complete: the probe deadline expired, or a binder death released the
+     * latch early (so the post-await result check fails with no reply).
+     */
+    private fun awaitLatchOrLog(latch: CountDownLatch, stage: String, deadlineMs: Long): Boolean {
+        if (!awaitLatch(latch, deadlineMs)) {
+            log("handshake $stage timeout binderDead=$binderDead closed=${closedFlag.get()}")
+            return false
+        }
+        if (binderDead) {
+            log("handshake $stage binder-dead binderDead=true closed=${closedFlag.get()}")
+            return false
+        }
         return true
     }
 
@@ -260,10 +293,7 @@ internal class NpuSession(
         }
         connected = false
         opened = false
-        connectedLatch.countDown()
-        versionLatch.countDown()
-        canRunLatch.countDown()
-        openedLatch.countDown()
+        latches.releaseAll()
         senderThread.interrupt()
         if (wasOpened) {
             callbackHandler.postDelayed({ releaseBinding() }, IDLE_UNBIND_MS)
@@ -293,19 +323,19 @@ internal class NpuSession(
             NpuProtocol.MSG_VERSION -> {
                 versionResult = data.getInt(NpuProtocol.KEY_VERSION, -1)
                 policy.noteProgress()
-                versionLatch.countDown()
+                latches.version.countDown()
             }
             NpuProtocol.MSG_CAN_RUN -> {
                 canRunResult = data.getBoolean(NpuProtocol.KEY_CAN_RUN, false)
                 canRunReason = data.getInt(NpuProtocol.KEY_REASON, -1)
                 policy.noteProgress()
-                canRunLatch.countDown()
+                latches.canRun.countDown()
             }
             NpuProtocol.MSG_OPENED -> {
                 openedOk = data.getBoolean(NpuProtocol.KEY_OK, false)
                 if (openedOk) opened = true
                 policy.noteProgress()
-                openedLatch.countDown()
+                latches.opened.countDown()
             }
             NpuProtocol.MSG_TEXT -> {
                 val side = data.getInt(NpuProtocol.KEY_SIDE, -1)
@@ -378,11 +408,14 @@ internal class NpuSession(
             try {
                 service?.send(out.message)
             } catch (e: DeadObjectException) {
-                binderDead = true
+                // Binder gone: release every handshake latch so a handshake
+                // parked in an await wakes instead of blocking until the
+                // probe deadline.
+                failBinder()
             } catch (e: RemoteException) {
-                binderDead = true
+                failBinder()
             } catch (e: RuntimeException) {
-                binderDead = true
+                failBinder()
             } finally {
                 if (out.isAudio) {
                     synchronized(sync) { unsentBySide[out.side]-- }
@@ -396,12 +429,18 @@ internal class NpuSession(
         return try {
             service?.let { it.send(msg); true } ?: false
         } catch (e: DeadObjectException) {
-            binderDead = true
+            failBinder()
             false
         } catch (e: RemoteException) {
-            binderDead = true
+            failBinder()
             false
         }
+    }
+
+    /** The binder is gone: mark it and release every handshake latch. */
+    private fun failBinder() {
+        binderDead = true
+        latches.releaseAll()
     }
 
     private fun awaitLatch(latch: CountDownLatch, deadlineMs: Long): Boolean {

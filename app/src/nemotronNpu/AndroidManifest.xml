@@ -6,6 +6,10 @@
          signing identity, so no permission is needed), is not exported,
          and EvenStevenApp returns early in that process. -->
     <application>
+        <!-- #834: libQnnHtpV79Stub.so NEEDs libcdsprpc.so. With targetSdk 36's
+             linker namespace, the native library must be declared or the
+             :npu process fails to load the stub (process dies at start). -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
         <service
             android:name="org.evensteven.phone.service.npu.NpuCaptionsService"
             android:exported="false"

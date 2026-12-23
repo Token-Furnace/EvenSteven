@@ -171,6 +171,12 @@ if (nemotronNpu && (engineFree || fdroidWithoutAmr || moonshineEngine)) {
             "and -PmoonshineEngine: the NPU lab build is debug-only"
     )
 }
+if (nemotronNpuLibs != null && !linphoneTapNative) {
+    throw org.gradle.api.GradleException(
+        "-PnemotronNpuLibs requires -PlinphoneTapNative: without the Linphone tap " +
+            "native library no call audio reaches any caption engine"
+    )
+}
 // #834 guard: the flag must never reach a release or F-Droid build (the
 // variant itself is also disabled below), and a build without the flag
 // must fail if a Qualcomm runtime library is present anywhere in the
