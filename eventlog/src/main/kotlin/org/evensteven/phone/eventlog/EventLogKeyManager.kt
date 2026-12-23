@@ -25,6 +25,8 @@ class EventLogKeyManager(context: Context) {
     /** Loads the passphrase, creating fresh key material only on a true first run. */
     fun load(): KeyLoad = delegate.load()
 
+    fun markQuarantined() = delegate.markQuarantined()
+
     /**
      * Explicit destructive reset (future "Clear event log" action): drops the
      * alias and the wrapped blob, then creates brand-new key material.

@@ -34,10 +34,16 @@ object EncryptedStoreQuarantine {
 
     /** Explicit reset only: removes every set-aside copy of this database. */
     fun deleteSetAside(databaseFile: File) {
+        setAsideFiles(databaseFile).forEach { it.delete() }
+    }
+
+    fun hasSetAside(databaseFile: File): Boolean = setAsideFiles(databaseFile).isNotEmpty()
+
+    fun setAsideFiles(databaseFile: File): List<File> =
         databaseFile.parentFile?.listFiles()
             ?.filter { it.name.startsWith("${databaseFile.name}.quarantine-") }
-            ?.forEach { it.delete() }
-    }
+            ?.sortedBy { it.name }
+            ?: emptyList()
 
     private val COMPANIONS = listOf("", "-wal", "-shm", "-journal")
 }

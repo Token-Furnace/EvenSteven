@@ -81,18 +81,32 @@ class EncryptedStoreKeyManager(
     /** Loads the passphrase, creating fresh key material only on a true first run. */
     fun load(): KeyLoad {
         val blob = prefs.getString(spec.wrappedKeyPref, null)
-        val databaseExists = spec.databaseFile.exists()
+        // A recorded quarantine is sticky across restarts: a set-aside database
+        // or a recorded failure must never look like a first run (a silent reset).
+        val databaseExists = spec.databaseFile.exists() ||
+            EncryptedStoreQuarantine.hasSetAside(spec.databaseFile)
+        val marked = prefs.getBoolean(PREF_QUARANTINED, false)
         val unwrapped = blob?.let(::tryUnwrap)
-        return when (KeyDecision.decide(blob != null, unwrapped != null, databaseExists)) {
+        return when (KeyDecision.decide(blob != null, unwrapped != null, databaseExists, marked)) {
             EventLogKeyState.READY -> KeyLoad.Ready(unwrapped!!)
             EventLogKeyState.FIRST_RUN -> KeyLoad.Ready(createFreshKey())
             EventLogKeyState.QUARANTINED -> KeyLoad.Quarantined(
                 when {
+                    marked -> "quarantined earlier; explicit reset required"
                     blob == null -> "database exists but the wrapped key is missing"
                     else -> "wrapped key does not unwrap (keystore alias missing, key invalidated, or blob corrupt)"
                 }
             )
         }
+    }
+
+    /**
+     * Records that the store is quarantined. Kept until [reset]; a restart must
+     * not reinterpret a still-valid key as permission to start fresh.
+     */
+    @Suppress("ApplySharedPref") // must be durable before the process can die
+    fun markQuarantined() {
+        prefs.edit().putBoolean(PREF_QUARANTINED, true).commit()
     }
 
     /**
@@ -106,7 +120,8 @@ class EncryptedStoreKeyManager(
         } catch (_: Exception) {
             // A missing alias is not an error: reset is the explicit recovery path.
         }
-        prefs.edit().remove(spec.wrappedKeyPref).apply()
+        prefs.edit().remove(spec.wrappedKeyPref).remove(PREF_QUARANTINED).apply()
+        EncryptedStoreQuarantine.deleteSetAside(spec.databaseFile)
         return createFreshKey()
     }
 
@@ -168,6 +183,8 @@ class EncryptedStoreKeyManager(
     companion object {
         const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+        const val PREF_QUARANTINED = "quarantined_v1"
 
         /** AES-256: the SQLCipher key is 32 random bytes. */
         const val DB_KEY_BYTES = 32

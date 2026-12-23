@@ -77,6 +77,7 @@ class CallHistoryStore(context: Context) {
                 }
 
                 is KeyLoad.Quarantined -> {
+                    keyManager.markQuarantined()
                     val moved = EncryptedStoreQuarantine.setAside(
                         databaseFile(appContext), System.currentTimeMillis(),
                     )
