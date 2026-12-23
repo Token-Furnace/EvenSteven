@@ -136,6 +136,12 @@ class CaptionPipeline(
     private var nearOffAtMs: Long? = null
     private val nearOffLock = Any()
 
+    /**
+     * Since when the own side is neither captioned nor saved, usually because
+     * the question to the user is not answered yet; else null. Under [nearOffLock].
+     */
+    private var nearLostFromMs: Long? = null
+
     /** Counts plan changes, so that the drain thread also notices a quick there and back. */
     private val planVersion = AtomicInteger(0)
 
@@ -334,7 +340,14 @@ class CaptionPipeline(
     fun setPlan(value: CaptionPlan) {
         if (value == plan) return
         val atMs = nowMs()
+        var lostFromMs: Long? = null
         synchronized(nearOffLock) {
+            if (value.near == NearCaptions.NONE) {
+                nearLostFromMs = nearLostFromMs ?: atMs
+            } else {
+                lostFromMs = nearLostFromMs
+                nearLostFromMs = null
+            }
             // Before the plan: the drain thread must not see the new plan with the old time.
             if (value.near == NearCaptions.SAVE_FOR_LATER) saveFromMs = atMs
             if (value.near == NearCaptions.LIVE) nearOffAtMs = null
@@ -347,9 +360,23 @@ class CaptionPipeline(
                 if (!on) store.onKeepUpPause(direction, false)
             }
         }
+        // Nothing was stored before the answer, but the transcript says that words are missing.
+        lostFromMs?.let { if (running.get() && captionsOn.get()) markNearLost(it, atMs) }
         if (value.near != NearCaptions.LIVE) store.clearPartial(CaptionDirection.NEAR)
         if (!value.far) store.clearPartial(CaptionDirection.FAR)
     }
+
+    private fun markNearLost(fromMs: Long, toMs: Long) = store.onGap(
+        CaptionKey(
+            callGeneration = generation.get(),
+            direction = PcmTapDirection.NEAR,
+            engineUtteranceId = 0L,
+            revision = 0,
+            capturedAtMs = fromMs,
+        ),
+        category = "near_off",
+        spanMs = toMs - fromMs,
+    )
 
     /** NEAR drain thread: the ring has nothing more from before the switch. */
     private fun finishNearOff() {
@@ -460,6 +487,7 @@ class CaptionPipeline(
     fun start() {
         if (!running.compareAndSet(false, true)) return
         startedOnce.set(true)
+        synchronized(nearOffLock) { nearLostFromMs = if (plan.near == NearCaptions.NONE) nowMs() else null }
         tapStarted(callKey)
         engine.start()
         // #834: the bound backend never changes mid-call; capture it once for

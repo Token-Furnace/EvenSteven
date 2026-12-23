@@ -102,8 +102,8 @@ internal class NearWriteUpRunner(
                 paused || stopped() || !files.exists(entry.audioId)
             }
             val result = if (cancelled()) WriteUpResult.Cancelled else transcribe(part, cancelled)
-            val lines = when (result) {
-                is WriteUpResult.Done -> result.lines
+            val done = when (result) {
+                is WriteUpResult.Done -> result
                 is WriteUpResult.Failed -> return failed(entry)
                 WriteUpResult.Cancelled -> {
                     if (paused) queue.setAttempts(entry.callId, entry.attempts)
@@ -117,7 +117,8 @@ internal class NearWriteUpRunner(
                     is NearAudioFrame.Gap -> it.endMs
                 }
             }?.coerceAtLeast(entry.resumeMs) ?: entry.resumeMs
-            val near = lines.map { segment(CaptionKind.FINAL, it.text, it.tMs, it.tMs) } +
+            val near = done.lines.map { segment(CaptionKind.FINAL, it.text, it.tMs, it.tMs) } +
+                done.unheard.map { segment(CaptionKind.GAP, "", it.first, it.last) } +
                 part.filterIsInstance<NearAudioFrame.Gap>().map { segment(CaptionKind.GAP, "", it.tMs, it.endMs) } +
                 // The frame that was being filled when the app died.
                 if (atEnd && reader.cutShort) {

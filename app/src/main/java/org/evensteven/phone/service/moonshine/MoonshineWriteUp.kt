@@ -11,7 +11,9 @@ import org.evensteven.phone.service.WriteUpResult
  *
  * A longer silence or skipped audio ends the stream, so that the next line
  * starts at the time it was said. Any engine failure fails the whole write-up:
- * the caller deletes the audio after [WriteUpResult.Done].
+ * the caller deletes the audio after [WriteUpResult.Done]. Sound that lasted
+ * long enough to be speech but gave no text is reported as unheard, so that the
+ * transcript shows that something is missing there.
  */
 class MoonshineWriteUp(
     private val decoder: MoonshineDecoder,
@@ -28,6 +30,7 @@ class MoonshineWriteUp(
     private inner class Run(private val cancelled: () -> Boolean) {
         private val gate = EnergyGate(config)
         private val done = ArrayList<WriteUpLine>()
+        private val unheard = ArrayList<LongRange>()
 
         /** Lines of the running stream; its line ids mean nothing in the next one. */
         private val lines = LinkedHashMap<Long, Line>()
@@ -35,6 +38,11 @@ class MoonshineWriteUp(
         private var handle = 0
         private var speaking = false
         private var silentMs = 0L
+
+        /** Since the stream was started: its start, and how much of it was loud enough to be speech. */
+        private var speechStartMs = 0L
+        private var loudMs = 0L
+        private var loudEndMs = 0L
 
         /** Start of the audio being decoded, or of the speech while it has no line yet. */
         private var atMs = 0L
@@ -52,7 +60,7 @@ class MoonshineWriteUp(
                 for (pcm in audio) add(pcm)
                 flushBlock()
                 endSpeech()
-                WriteUpResult.Done(done)
+                WriteUpResult.Done(done, unheard)
             } catch (_: CancelledException) {
                 WriteUpResult.Cancelled
             } catch (e: Throwable) {
@@ -99,7 +107,11 @@ class MoonshineWriteUp(
                     engine { decoder.startStream(handle) }
                     speaking = true
                     atMs = blockMs
+                    speechStartMs = blockMs
+                    loudMs = 0L
                 }
+                loudMs += pcm.size * 1000L / config.sampleRateHz
+                loudEndMs = blockMs + pcm.size * 1000L / config.sampleRateHz
             } else {
                 if (!speaking) return
                 // Short pauses are fed too: the library ends its lines there.
@@ -116,7 +128,9 @@ class MoonshineWriteUp(
             speaking = false
             silentMs = 0L
             gate.reset()
-            lines.values.filter { it.text.isNotBlank() }.mapTo(done) { WriteUpLine(it.tMs, it.text.trim()) }
+            val heard = lines.values.filter { it.text.isNotBlank() }
+            heard.mapTo(done) { WriteUpLine(it.tMs, it.text.trim()) }
+            if (heard.isEmpty() && loudMs >= UNHEARD_MS) unheard += speechStartMs..loudEndMs
             lines.clear()
         }
 
@@ -142,5 +156,8 @@ class MoonshineWriteUp(
     private companion object {
         /** Silence that ends a stream; shorter pauses are part of a sentence. */
         const val BREAK_MS = 1_000L
+
+        /** Shorter sound without text (with the gate's hangover) is a cough or a click, not lost words. */
+        const val UNHEARD_MS = 1_500L
     }
 }

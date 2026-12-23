@@ -53,6 +53,18 @@ class NearWriteUpRunnerTest {
     }
 
     @Test
+    fun `speech that gave no text is marked in the transcript`() = with(fixture) {
+        engine = object : NearWriteUpEngine {
+            override fun transcribe(audio: Sequence<TimedPcm>, cancelled: () -> Boolean) =
+                WriteUpResult.Done(emptyList(), unheard = listOf(200L..1_900L))
+        }
+        val id = savedCall(1, 2)
+        runner.run { false }
+        assertEquals(listOf("NEAR 200 gap-1900"), lines(id))
+        assertEquals(1, tables.read(id)!!.meta.gapCount)
+    }
+
+    @Test
     fun `the live transcript may arrive after the write-up`() = with(fixture) {
         val id = savedCall(1, 2, 3)
         runner.run { false }

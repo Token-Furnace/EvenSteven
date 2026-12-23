@@ -163,6 +163,32 @@ class CaptionPipelineSlowPhoneTest {
         assertEquals(setOf(PcmTapDirection.FAR), backend.pushed.toSet())
     }
 
+    private fun nearGaps() = finalized.single()!!.segments
+        .filter { it.kind == CaptionKind.GAP && it.direction == CaptionDirection.NEAR }
+        .map { it.tMs to it.endMs }
+
+    @Test
+    fun ownWordsFromBeforeTheAnswerAreMarkedAsMissing() {
+        val p = start(slow(SlowPhoneCaptions.ASK))
+        val startedMs = now.get() - 10_000
+        p.talk()
+        val answeredMs = now.get() - 10_000
+        p.setPlan(slow(SlowPhoneCaptions.MY_SIDE_LATER))
+        p.talk()
+        p.stop()
+        waitUntil { finalized.isNotEmpty() }
+        assertEquals(listOf(startedMs to answeredMs), nearGaps())
+    }
+
+    @Test
+    fun anOwnSideSavedFromTheStartHasNoSuchMark() {
+        val p = start(slow(SlowPhoneCaptions.MY_SIDE_LATER))
+        p.talk()
+        p.stop()
+        waitUntil { finalized.isNotEmpty() }
+        assertEquals(emptyList<Pair<Long, Long>>(), nearGaps())
+    }
+
     @Test
     fun audioStillWaitingFromBeforeTheAnswerIsNotSaved() {
         val gate = Any()
