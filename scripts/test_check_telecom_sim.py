@@ -32,6 +32,7 @@ PRESENTATION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/Telecom
 PHASE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomCallPhase.kt"
 AUDIO = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularAudioAssertPolicy.kt"
 ROUTE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomAudioRoute.kt"
+URI_DECODING = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/UriDecoding.kt"
 SELECTION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomCallSelection.kt"
 SCREENING_ACTION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningRoleAction.kt"
 MODELS = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularCallModels.kt"
@@ -234,6 +235,11 @@ class TelecomSimBoundary(unittest.TestCase):
     def test_missing_supported_routes_fails(self):
         p = self.root / ROUTE
         p.write_text(p.read_text().replace("fun supportedRoutes(", "fun supportedRoutesRemoved("))
+        self.assert_problem("missing declaration")
+
+    def test_missing_decode_number_fails(self):
+        p = self.root / URI_DECODING
+        p.write_text(p.read_text().replace("fun decodeNumber(", "fun decodeNumberRemoved("))
         self.assert_problem("missing declaration")
 
     def test_missing_audio_state_of_fails(self):
