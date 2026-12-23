@@ -130,4 +130,39 @@ class ScreenedSimCallsTest {
         ringing.onAnswered("notify")
         assertFalse(ringing.wasDeclined("notify", DisconnectCause.REJECTED))
     }
+
+    @Test fun `Android is told to keep quiet once the other call stops ringing`() {
+        val ringing = ScreenedRinging<String>()
+        ringing.needsSilence("ordinary")
+        assertFalse(ringing.takeSilenceDue(anotherRings = false))
+        ringing.add("quiet", apply(CallAction.SILENT_NOTIFY))
+        ringing.needsSilence("quiet")
+        assertFalse(ringing.takeSilenceDue(anotherRings = true))
+        assertTrue(ringing.takeSilenceDue(anotherRings = false))
+        assertFalse(ringing.takeSilenceDue(anotherRings = false))
+    }
+
+    @Test fun `an answered or ended quiet call needs no silence any more`() {
+        val ringing = ScreenedRinging<String>()
+        for (end in listOf<(String) -> Unit>({ ringing.onAnswered(it) }, { ringing.remove(it) }, { ringing.clear() })) {
+            ringing.add("quiet", apply(CallAction.SILENT))
+            ringing.needsSilence("quiet")
+            end("quiet")
+            assertFalse(ringing.takeSilenceDue(anotherRings = false))
+        }
+    }
+
+    @Test fun `a quiet call beside another gets its own notification until answered`() {
+        val ringing = ScreenedRinging<String>()
+        fun beside(primary: String, vararg all: String) =
+            ringing.quietBeside(primary, ringing.visible(all.toList())) { it != "held" }
+        assertEquals(null, beside("active", "active", "held", "quiet"))
+        ringing.add("quiet", apply(CallAction.SILENT_NOTIFY))
+        ringing.add("hidden", apply(CallAction.SILENT))
+        assertEquals("quiet", beside("active", "active", "held", "hidden", "quiet"))
+        assertEquals(null, beside("quiet", "quiet"))
+        assertEquals(null, beside("active", "active", "hidden"))
+        ringing.onAnswered("quiet")
+        assertEquals(null, beside("active", "active", "quiet"))
+    }
 }

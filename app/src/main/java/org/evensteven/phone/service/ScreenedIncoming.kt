@@ -48,11 +48,19 @@ internal val UnifiedCallInfo.ringsQuietly: Boolean get() = ringingAction?.isSile
 internal val UnifiedCallInfo.ringsAloud: Boolean
     get() = isIncoming && phase == CallPhase.INCOMING && !ringsQuietly
 
+/** Screening silenced this call when it came in; still true after it was answered or ended. */
+internal val UnifiedCallInfo.screenedSilent: Boolean
+    get() = CallAction.of(screening?.action)?.isSilent == true
+
+/** The SIM call to hold before a SIP dial. One that rings unheard cannot be held. */
+internal fun cellularCallToHold(primary: UnifiedCallInfo?): UnifiedCallInfo? =
+    primary?.takeUnless { it.phase == CallPhase.ON_HOLD || it.ringsQuietly }
+
 internal val UnifiedCallInfo.usesScreeningTone: Boolean get() = ringingAction == CallAction.TONE
 
 /** Why a call that ended as [direction] did not ring, for its history row. */
 internal fun UnifiedCallInfo.silencedReason(direction: CallDirection): RejectReason? =
-    if (direction == CallDirection.MISSED && CallAction.of(screening?.action)?.isSilent == true) {
+    if (direction == CallDirection.MISSED && screenedSilent) {
         RejectReason.entries.firstOrNull { it.name == screening?.reason }
     } else {
         null

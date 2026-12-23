@@ -1000,11 +1000,17 @@ object SipCallTransitions {
     fun shouldStopGlyphAfterCallEnds(
         endingCallId: String,
         active: UnifiedCallInfo?,
-        secondary: UnifiedCallInfo?
-    ): Boolean =
-        listOfNotNull(active, secondary).none {
+        secondary: UnifiedCallInfo?,
+        cellular: UnifiedCallInfo? = null
+    ): Boolean {
+        val legs = listOfNotNull(active, secondary)
+        // A silenced SIP call has no glyph of its own: it is the ringing SIM call's.
+        val glyphIsCellular = cellular?.ringsAloud == true &&
+            legs.any { it.callId == endingCallId && it.screenedSilent }
+        return !glyphIsCellular && legs.none {
             it.callId != endingCallId && it.phase == CallPhase.INCOMING
         }
+    }
 
     /**
      * Issue #754: media is expected only on a fully active, unheld call.

@@ -606,6 +606,7 @@ class UnifiedCallCoordinator(
                 } else {
                     ringOwner?.let { incomingRing.stop(it) }
                     ringOwner = null
+                    cellularCallManager.silenceWaitingQuietCalls()
                 }
             }
         }
@@ -901,6 +902,7 @@ class UnifiedCallCoordinator(
                     return CallPlacementResult.Blocked(msg)
                 }
 
+                leaveQuietSipCallToDial()
                 // #449/#462: never dial cellular over an unconfirmed-held SIP
                 // leg. Emergency dialing is exempt (never delay an emergency
                 // on a hold). The dial is contingent on the SIP hold: register
@@ -951,6 +953,7 @@ class UnifiedCallCoordinator(
             }
 
             is RouteDecision.PlaceEmergencyCellular -> {
+                leaveQuietSipCallToDial()
                 val placed = runCatching {
                     val uri = Uri.fromParts("tel", decision.number, null)
                     val extras = Bundle()
@@ -972,7 +975,8 @@ class UnifiedCallCoordinator(
             }
 
             is RouteDecision.PlaceSipCall -> {
-                val activeSip = _sipActiveCall.value
+                // A call that rings unheard never makes the line busy for the user.
+                val activeSip = _sipActiveCall.value?.takeUnless { it.ringsQuietly }
                 val secondarySip = _sipSecondaryLeg.value
                 val stageSecondLeg = if (activeSip != null && secondarySip == null && !pendingSipOutgoing.isBusy()) {
                     // #59 fix-4: relax ONLY the outgoing-second-leg gate when planMerge allows staging.
@@ -994,6 +998,7 @@ class UnifiedCallCoordinator(
                     _lastStrictError.value = StrictErrorState(message = msg)
                     return CallPlacementResult.Blocked(msg)
                 }
+                leaveQuietSipCallToDial()
                 if (stageSecondLeg) {
                     // Hold first leg via existing path; refuse staging if hold is not accepted.
                     val held = setSipHold(activeSip!!.callId, true)
@@ -1016,9 +1021,9 @@ class UnifiedCallCoordinator(
                 // (never delay/cancel an emergency dial on a hold, mirroring
                 // the outgoing-cellular exemption above); the toggle request
                 // is still issued best-effort.
-                val cellToHold = cellularCallManager.snapshot.value.primary
+                val cellToHold = cellularCallToHold(cellularCallManager.snapshot.value.primary)
                 var outgoingSipHoldToken: Long? = null
-                if (cellToHold != null && cellToHold.phase != CallPhase.ON_HOLD) {
+                if (cellToHold != null) {
                     if (!decision.bypassTelecomForEmergency) {
                         val token = crossTransportHolds.register(
                             kind = CrossTransportHoldTracker.Kind.CELLULAR_HOLD_FOR_SIP_DIAL,
@@ -1190,7 +1195,7 @@ class UnifiedCallCoordinator(
         val state = callState.value
         val primary = state.primaryCall ?: return
         val secondary = state.secondaryCall ?: return
-        when (UnifiedCallActionPlanner.planSwap(primary.transportType, secondary.transportType)) {
+        when (UnifiedCallActionPlanner.planSwap(primary.transportType, secondary.transportType, secondary.phase)) {
             UnifiedCallActionPlanner.SwapAction.CELLULAR_SWAP -> cellularCallManager.swapCalls()
             UnifiedCallActionPlanner.SwapAction.CELLULAR_HOLD_SIP_UNHOLD -> {
                 // #449/#462: hold cellular first; resume SIP only once Telecom reports
@@ -1610,7 +1615,8 @@ class UnifiedCallCoordinator(
             sipCallId = _sipActiveCall.value?.callId,
             sipSecondaryCallId = _sipSecondaryLeg.value?.callId,
             cellularPrimaryId = cellular.primary?.callId,
-            cellularSecondaryId = cellular.secondary?.callId,
+            cellularSecondaryId = cellularCallManager.quietNotifiedCallId?.takeIf { it == callId }
+                ?: cellular.secondary?.callId,
             primaryTransport = callState.value.primaryCall?.transportType,
             transportHint = hint,
         )
@@ -2220,6 +2226,8 @@ class UnifiedCallCoordinator(
         withVideo: Boolean = false,
         asSecondaryLeg: Boolean = false
     ): Boolean {
+        // Telecom took its time: a quiet call may have come in since the dial.
+        leaveQuietSipCallToDial()
         val activeSip = _sipActiveCall.value
         val busy = SipCallGuards.isBusyForIncoming(sipActiveExists = activeSip != null)
         val allowSecondLeg = asSecondaryLeg && busy && _sipSecondaryLeg.value == null && activeSip != null &&
@@ -2417,7 +2425,8 @@ class UnifiedCallCoordinator(
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
-                callId, _sipActiveCall.value, _sipSecondaryLeg.value
+                callId, _sipActiveCall.value, _sipSecondaryLeg.value,
+                cellularCallManager.snapshot.value.primary
             )) {
             glyphManager.stop()
         }
@@ -2711,7 +2720,8 @@ class UnifiedCallCoordinator(
                 // safe for either leg; glyph stops only when no other leg rings.
                 stopCustomRingbackIfCellularIdle()
                 if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
-                        callId, _sipActiveCall.value, _sipSecondaryLeg.value
+                        callId, _sipActiveCall.value, _sipSecondaryLeg.value,
+                cellularCallManager.snapshot.value.primary
                     )) {
                     glyphManager.stop()
                 }
@@ -3508,6 +3518,17 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /**
+     * The user dials while a SIP call rings unheard: that call gives way, as it does
+     * for a wanted incoming call. A failure here must never stop the dial.
+     */
+    private fun leaveQuietSipCallToDial() {
+        val quiet = _sipActiveCall.value?.takeIf { it.ringsQuietly } ?: return
+        runCatching { leaveQuietSipCall(quiet) }
+            .onFailure { Log.w(TAG, "leave_quiet_sip_failed category=${it.javaClass.simpleName}") }
+        _sipActiveCall.value = null
+    }
+
     /** The Recents row of a call that screening silenced and the app no longer shows. */
     private fun recordSilencedSipCall(
         remoteNumber: String,
@@ -3806,7 +3827,8 @@ class UnifiedCallCoordinator(
             // only when no other leg is still ringing.
             stopCustomRingbackIfCellularIdle()
             if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
-                    callKey, _sipActiveCall.value, _sipSecondaryLeg.value
+                    callKey, _sipActiveCall.value, _sipSecondaryLeg.value,
+                cellularCallManager.snapshot.value.primary
                 )) {
                 glyphManager.stop()
             }
@@ -3823,7 +3845,8 @@ class UnifiedCallCoordinator(
         }
         stopCustomRingbackIfCellularIdle()
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
-                callKey, _sipActiveCall.value, _sipSecondaryLeg.value
+                callKey, _sipActiveCall.value, _sipSecondaryLeg.value,
+                cellularCallManager.snapshot.value.primary
             )) {
             glyphManager.stop()
         }

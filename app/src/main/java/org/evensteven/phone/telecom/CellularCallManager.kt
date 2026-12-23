@@ -116,6 +116,10 @@ class CellularCallManager(
     private var postedChannelId: String? = null
     private var quietIncoming = false
 
+    /** The call in the separate notification of a quiet call beside another SIM call. */
+    var quietNotifiedCallId: String? = null
+        private set
+
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             IncomingCallUiVisibility.visible.collect(::onCallScreenVisibility)
@@ -325,13 +329,16 @@ class CellularCallManager(
             is ScreeningDecision.Reject, is ScreeningDecision.SilentReject -> call.reject(false, null)
             else -> Unit
         }
-        // Not while another call rings: the request would silence that one too.
-        val otherCallRings = sipRings() || calls.any {
-            it !== call && it.stateCompat() == Call.STATE_RINGING && !screened.isQuiet(it)
+        if (!result.ringerSilenced) screened.needsSilence(call)
+        silenceWaitingQuietCalls()
+    }
+
+    /** Asks Android to keep quiet for the silenced calls, once no other call rings. */
+    fun silenceWaitingQuietCalls() {
+        val anotherRings = sipRings() || calls.any {
+            it.stateCompat() == Call.STATE_RINGING && !screened.isQuiet(it)
         }
-        if (screened.isQuiet(call) && !result.ringerSilenced && !otherCallRings) {
-            incomingRing.silencePlatformForScreening()
-        }
+        if (screened.takeSilenceDue(anotherRings)) incomingRing.silencePlatformForScreening()
     }
 
     /** Null unless the SIM itself is known: a mere handle id could miss that SIM's own choice. */
@@ -729,6 +736,7 @@ class CellularCallManager(
         onSilenceRingerRequested()
         stopGlyphUnlessSipRings()
         cancelCellularNotification()
+        syncQuietNotification(null)
         _snapshot.value = CellularCallsSnapshot()
     }
 
@@ -742,21 +750,26 @@ class CellularCallManager(
 
     fun hangup(callId: String? = null) = dispatch(callId, CellularAction.HANGUP)
 
-    private fun dispatch(callId: String?, action: CellularAction) = dispatchCellularAction(
-        topLevelCalls(), callId, action, ::primaryCallObject, callIds::get,
-        phaseOf = { mapPhase(it.stateCompat()) },
-        stopGlyph = { glyphManager.stop() },
-        stopRingback = { CustomRingbackManager.stop() },
-    ) { target, operation ->
-        // #844: answering/declining/hanging up a ringing call ends its ring now.
-        onSilenceRingerRequested()
-        when (operation) {
-            CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
-            CellularAction.DECLINE -> {
-                if (screened.isQuiet(target)) target.details?.let { onScreenedDeclined(it.creationTimeMillis) }
-                target.reject(false, null)
+    private fun dispatch(callId: String?, action: CellularAction) {
+        // A quiet call has no ring or glyph: what plays now belongs to another call.
+        var wasQuiet = false
+        dispatchCellularAction(
+            topLevelCalls(), callId, action, ::primaryCallObject, callIds::get,
+            phaseOf = { mapPhase(it.stateCompat()) },
+            stopGlyph = { if (!wasQuiet) glyphManager.stop() },
+            stopRingback = { CustomRingbackManager.stop() },
+        ) { target, operation ->
+            // #844: answering/declining/hanging up a ringing call ends its ring now.
+            wasQuiet = screened.isQuiet(target)
+            if (!wasQuiet) onSilenceRingerRequested()
+            when (operation) {
+                CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
+                CellularAction.DECLINE -> {
+                    if (wasQuiet) target.details?.let { onScreenedDeclined(it.creationTimeMillis) }
+                    target.reject(false, null)
+                }
+                CellularAction.HANGUP -> target.disconnect()
             }
-            CellularAction.HANGUP -> target.disconnect()
         }
     }
 
@@ -926,6 +939,10 @@ class CellularCallManager(
         } else {
             cancelCellularNotification()
         }
+        syncQuietNotification(
+            screened.quietBeside(primary, topLevel) { it.stateCompat() == Call.STATE_RINGING }
+        )
+        silenceWaitingQuietCalls()
         if (retired.isNotEmpty()) onCallLogDirty()
     }
 
@@ -1345,7 +1362,21 @@ class CellularCallManager(
         )
     }
 
-    private fun postCellularNotification(info: UnifiedCallInfo) {
+    private fun syncQuietNotification(call: Call?) {
+        val info = call?.let { buildUnifiedInfo(it) }
+        if (info != null) {
+            postCellularNotification(info, QUIET_NOTIFICATION_ID)
+        } else if (quietNotifiedCallId != null) {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .cancel(QUIET_NOTIFICATION_ID)
+        }
+        quietNotifiedCallId = info?.callId
+    }
+
+    private fun postCellularNotification(
+        info: UnifiedCallInfo,
+        notificationId: Int = CELLULAR_NOTIFICATION_ID,
+    ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val canFsi = canUseFullScreenIntentCompat(context)
         val isKeyguardLocked =
@@ -1369,13 +1400,15 @@ class CellularCallManager(
         val keepQuiet = quietIncoming && (isKeyguardLocked || pm?.isInteractive == false)
         val headsUp = !keepQuiet && !info.ringsQuietly &&
             useHeadsUpCallChannel(isIncoming, IncomingCallUiVisibility.visible.value)
-        // A silenced call must not keep the next, ordinary call quiet.
-        quietIncoming = isIncoming && !headsUp && !info.ringsQuietly
         val channelId = if (headsUp) CHANNEL_CELL_INCOMING else CHANNEL_CELL_ONGOING
-        // #967: a banner already on screen only goes away when the notification
-        // is removed, so cancel before moving it to another channel.
-        if (postedChannelId != null && postedChannelId != channelId) nm.cancel(CELLULAR_NOTIFICATION_ID)
-        postedChannelId = channelId
+        if (notificationId == CELLULAR_NOTIFICATION_ID) {
+            // A silenced call must not keep the next, ordinary call quiet.
+            quietIncoming = isIncoming && !headsUp && !info.ringsQuietly
+            // #967: a banner already on screen only goes away when the notification
+            // is removed, so cancel before moving it to another channel.
+            if (postedChannelId != null && postedChannelId != channelId) nm.cancel(CELLULAR_NOTIFICATION_ID)
+            postedChannelId = channelId
+        }
 
         val declineOrHangupIntent = PendingIntent.getBroadcast(
             context,
@@ -1447,7 +1480,7 @@ class CellularCallManager(
                 .setContentTitle(context.getString(R.string.history_unknown))
                 .build()
             builder.setPublicVersion(publicVersion)
-            val posted = runCatching { nm.notify(CELLULAR_NOTIFICATION_ID, builder.build()) }.isSuccess
+            val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
             if (posted) return
         }
 
@@ -1478,7 +1511,7 @@ class CellularCallManager(
             .setContentTitle(context.getString(R.string.history_unknown))
             .build()
         fallbackBuilder.setPublicVersion(publicFallbackVersion)
-        runCatching { nm.notify(CELLULAR_NOTIFICATION_ID, fallbackBuilder.build()) }
+        runCatching { nm.notify(notificationId, fallbackBuilder.build()) }
     }
 
     private fun cancelCellularNotification() {
@@ -1570,6 +1603,7 @@ class CellularCallManager(
         private const val CHANNEL_CELL_INCOMING = "cellular_incoming_call"
         private const val CHANNEL_CELL_ONGOING = "cellular_ongoing_call"
         private const val CELLULAR_NOTIFICATION_ID = 2001
+        private const val QUIET_NOTIFICATION_ID = 2003
         private const val CONTACTS_CHANGE_COALESCE_MS = 180L
         /** #844: owner-token prefix for the SIM incoming ring. */
         private const val CELL_RING_OWNER_PREFIX = "cell:"

@@ -93,4 +93,49 @@ class ScreenedIncomingTest {
         assertFalse(call(CallAction.SILENT_NOTIFY).ringsAloud)
         assertFalse(call(null, CallPhase.ACTIVE).ringsAloud)
     }
+
+    @Test fun `a SIP dial holds a SIM call, but not a held or quietly ringing one`() {
+        val active = call(null, CallPhase.ACTIVE)
+        assertEquals(active, cellularCallToHold(active))
+        assertEquals(call(null), cellularCallToHold(call(null)))
+        val answered = call(CallAction.SILENT_NOTIFY, CallPhase.ACTIVE)
+        assertEquals(answered, cellularCallToHold(answered))
+        assertEquals(null, cellularCallToHold(call(CallAction.SILENT_NOTIFY)))
+        assertEquals(null, cellularCallToHold(call(null, CallPhase.ON_HOLD)))
+        assertEquals(null, cellularCallToHold(null))
+    }
+
+    @Test fun `a quiet SIP call that ends leaves the glyph to a ringing SIM call`() {
+        fun stops(sip: UnifiedCallInfo, sim: UnifiedCallInfo?) =
+            SipCallTransitions.shouldStopGlyphAfterCallEnds("c", sip, null, sim?.copy(callId = "sim"))
+        val quiet = call(CallAction.SILENT_NOTIFY)
+        assertFalse(stops(quiet, call(null)))
+        assertTrue(stops(quiet, call(null, CallPhase.ACTIVE)))
+        assertTrue(stops(quiet, quiet))
+        assertTrue(stops(quiet, null))
+        assertTrue(stops(call(null), call(null)))
+    }
+
+    @Test fun `no swap with a call that still rings`() {
+        for (primary in CallTransportType.entries) for (secondary in CallTransportType.entries) {
+            fun plan(phase: CallPhase?) = UnifiedCallActionPlanner.planSwap(primary, secondary, phase)
+            assertEquals(UnifiedCallActionPlanner.SwapAction.NONE, plan(CallPhase.INCOMING))
+            assertEquals(plan(null), plan(CallPhase.ON_HOLD))
+        }
+    }
+
+    /** Source check: the coordinator itself cannot run in a unit test. */
+    @Test fun `every dial makes a quiet SIP call give way first`() {
+        val source = listOf("src", "app/src")
+            .map { java.io.File("$it/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt") }
+            .first { it.exists() }.readText()
+        val dial = source.substringAfter("private fun executeDecision(").substringBefore("fun formatRouteError(")
+        for ((branch, next) in listOf(
+            "is RouteDecision.PlaceCellularCall ->" to "val sipToHold = _sipActiveCall.value",
+            "is RouteDecision.PlaceEmergencyCellular ->" to "telecomManager.placeCall(",
+            "is RouteDecision.PlaceSipCall ->" to "SipForegroundService.start(",
+        )) {
+            assertTrue(branch, dial.substringAfter(branch).substringBefore(next).contains("leaveQuietSipCallToDial()"))
+        }
+    }
 }

@@ -716,7 +716,7 @@ internal fun PixelInCallScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .testTag(InCallTags.SECONDARY_BANNER)
-                        .clickable {
+                        .clickable(enabled = canSwapWith(secondaryInfo)) {
                             EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                             onSwap()
                         }
@@ -743,7 +743,7 @@ internal fun PixelInCallScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        TextButton(onClick = {
+                        if (canSwapWith(secondaryInfo)) TextButton(onClick = {
                             EvenStevenEvents.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                             onSwap()
                         }) {

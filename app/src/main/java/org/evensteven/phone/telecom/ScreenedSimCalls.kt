@@ -79,6 +79,7 @@ internal class ScreenedSimCalls(private val capacity: Int = 16) {
 /** The ringing SIM calls that screening changed, until they are answered or gone. */
 internal class ScreenedRinging<C : Any> {
     private val decisions = HashMap<C, ScreeningDecision>()
+    private val silenceDue = HashSet<C>()
 
     fun add(call: C, decision: ScreeningDecision) {
         if (decision != ScreeningDecision.AllowRing) decisions[call] = decision
@@ -86,9 +87,28 @@ internal class ScreenedRinging<C : Any> {
 
     fun remove(call: C) {
         decisions.remove(call)
+        silenceDue.remove(call)
     }
 
-    fun clear() = decisions.clear()
+    fun clear() {
+        decisions.clear()
+        silenceDue.clear()
+    }
+
+    /** Android was not told yet to keep quiet for [call]. */
+    fun needsSilence(call: C) {
+        if (isQuiet(call)) silenceDue += call
+    }
+
+    /**
+     * True when Android must be told now. It waits while another call rings,
+     * because the request would silence that one too.
+     */
+    fun takeSilenceDue(anotherRings: Boolean): Boolean {
+        if (anotherRings || silenceDue.isEmpty()) return false
+        silenceDue.clear()
+        return true
+    }
 
     /**
      * [call] was answered, perhaps on a watch or headset: from now on it is an
@@ -96,7 +116,7 @@ internal class ScreenedRinging<C : Any> {
      */
     fun onAnswered(call: C): Boolean {
         val wasQuiet = isQuiet(call)
-        decisions.remove(call)
+        remove(call)
         return wasQuiet
     }
 
@@ -124,6 +144,10 @@ internal class ScreenedRinging<C : Any> {
             (decisions[call] as? ScreeningDecision.Apply)?.action?.isSilent == true
 
     fun note(call: C): ScreeningNote? = decisions[call]?.note
+
+    /** The quiet call that needs its own notification, because [primary] has the usual one. */
+    fun quietBeside(primary: C?, visible: List<C>, rings: (C) -> Boolean): C? =
+        visible.firstOrNull { it != primary && isQuiet(it) && rings(it) }
 
     /** The calls the user may see. A quiet one comes last, so it never keeps another call from ringing. */
     fun visible(calls: List<C>): List<C> = calls.filterNot(::isHidden).sortedBy(::isQuiet)
