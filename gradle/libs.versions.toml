@@ -9,6 +9,7 @@ composeBom = "2026.06.01"
 coroutines = "1.9.0"
 junit = "4.13.2"
 sqliteJdbc = "3.46.0.0"
+androidxSqlite = "2.7.0"
 linphone = "5.4.129"
 firebaseMessaging = "26.0.3"
 mlkitGenaiSpeechRecognition = "1.0.0-beta1"
@@ -34,6 +35,7 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
+androidx-sqlite = { group = "androidx.sqlite", name = "sqlite", version.ref = "androidxSqlite" }
 zxing-embedded = { group = "com.journeyapps", name = "zxing-android-embedded", version.ref = "zxingEmbedded" }
 linphone-sdk = { group = "org.linphone", name = "linphone-sdk-android", version.ref = "linphone" }
 firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
