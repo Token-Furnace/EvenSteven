@@ -35,8 +35,9 @@ python3 -m unittest discover                         # offline tests, no phone n
 public number. `SPEECH.wav` is a 16 kHz mono recording of someone talking (4 s are used); none is included. Tones do not
 work as a microphone test: the S25 removes them as noise.
 
-`swaps.py` refuses to start when either phone is already in a call, and hangs up only calls Telecom shows it started. A call it
-cannot identify is left up and reported, so look at the phone then. It stops when call
+`swaps.py` refuses to start when either phone is already in a call, and hangs up a call only when Telecom
+shows it was placed since the tap and the PBX leg dialled our number. A call it cannot identify is left up and reported, so
+look at the phone then. It stops when call
 audio is linked to anything but its recorder or a null sink you name; that check runs after each switch, so for up to 4 s
 a new link could already be audible. Cleaning up continues when one step fails, and says what was left.
 

@@ -34,7 +34,7 @@ class World:
     def pbx(self, *a, timeout=30):
         self.log.append(("pbx", *a))
         if a[:2] in self.fail: raise S.Failed("pbx: timed out")
-        if a[0] == "calls": return "\n".join(c for x in self.calls.values() for _, c in x)
+        if a[0] == "calls": return "\n".join(f"  {c}  Up  cid=1  dialed={'1' if c.endswith('b') else '100'} Playback" for x in self.calls.values() for _, c in x if c)
         if a[0] == "hangup": self.calls = {p: [c for c in x if c[1] != a[1]] for p, x in self.calls.items()}
         return "/spool/leg-in.wav"
 
@@ -96,10 +96,21 @@ class Swaps(unittest.TestCase):
         w = World(); w.at_tap = ("TC@in", "modem")               # a SIM call: only our own leg is on the PBX
         with self.assertRaises(S.Failed): w.run()
         self.assertEqual(w.up(), ["TC@in"])
-        w = World(); w.at_tap = ("TC@in", "PJSIP/100-0000000c")  # to the same extension: do not guess, report it
+        w = World(); w.at_tap = ("TC@in", "PJSIP/100-0000000c")  # to the same extension: ours is the leg that dialled our number
         with self.assertRaises(S.Failed): w.run()
-        self.assertIn("TC@in", w.up())
-        self.assertIn("s20: our call is still up", w.out.getvalue())
+        self.assertEqual(w.up(), ["TC@in"])
+
+    def test_our_call_without_a_leg_next_to_someone_elses(self):
+        for shown in (True, False):                              # their call: on the phone, or so far only on the PBX
+            w = World(); real = w.adb
+            def adb(s, c):
+                r = real(s, c)
+                if "input tap" in c: w.calls[s] = [("TC@new", ""), ("TC@in", "PJSIP/100-0000000c")]
+                return r if shown else re.sub(r"\[Call id=TC@in.*\n", "", r)
+            w.adb = adb
+            with self.assertRaises(S.Failed): w.run()
+            self.assertIn("PJSIP/100-0000000c", [c for _, c in w.calls["s20"]])
+            self.assertFalse([x for x in w.log if x[:2] == ("pbx", "hangup")])
 
     def test_our_call_missing_from_the_log(self):
         w = World(); w.log_calls = False

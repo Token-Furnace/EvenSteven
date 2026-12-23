@@ -11,7 +11,7 @@ Environment, besides ES_SWITCH_PHONES:
                  tones = 500 Hz and 1000 Hz, without a break; other tones are not recognised
   ES_SWAP_PBX    a command of yours that reaches the PBX:
                  It must exit 0 when it worked, also for "calls" without any call; anything else is an error.
-                   calls                       lists channels, one PJSIP/EXTENSION-id per leg
+                   calls                       lists channels, one line per leg: PJSIP/EXTENSION-id ... dialed=NUMBER
                    record start CHANNEL TAG    prints the name of the recording, ending in -in.wav
                    record stop CHANNEL
                    hangup CHANNEL              ends that one leg
@@ -134,19 +134,24 @@ class Leg:
         return ours, current(dump) - ours
 
     def find(self):
-        """The PBX leg, taken only while Telecom shows a call placed since the tap; without that a single leg may be someone else's.
-        check_idle() saw no leg just before the tap. With several, do not guess."""
+        """The PBX leg, taken only if Telecom shows a call placed since the tap and the PBX says this leg dialled our number.
+        A call to the extension did not dial it. With several, do not guess."""
         if not self.channel and self.ids()[0]:
-            found = channels(CALLS[self.phone][0])
-            if len(found) == 1: self.channel = found[0]
+            ext, uri, _ = CALLS[self.phone]
+            number = re.escape(re.split("[:@]", uri)[1])
+            found = set(re.findall(rf"(PJSIP/{ext}-[0-9a-f]+)\b.*\bdialed={number}(?!\S)", pbx("calls")))
+            if len(found) == 1: self.channel = found.pop()
         return self.channel
 
     def end(self):
-        """End this call and no other: its PBX leg by name, and the phone's end-call key only if ours is the only call there."""
+        """End this call and no other: its PBX leg by name, and the phone's end-call key only if ours is the only call there
+        and the PBX shows no other leg, which could be a call about to ring."""
         with contextlib.suppress(S.Failed):
             if self.find(): pbx("hangup", self.channel)
         if not S.wait(lambda: not self.ids()[0], 5, 0.5):
-            if not self.ids()[1]: S.adb(self.s, "input keyevent KEYCODE_ENDCALL")
+            legs = set()
+            with contextlib.suppress(S.Failed): legs = set(channels(CALLS[self.phone][0])) - {self.channel}
+            if not legs and not self.ids()[1]: S.adb(self.s, "input keyevent KEYCODE_ENDCALL")
             S.wait(lambda: not self.ids()[0], 5, 0.5)
         ours, others = self.ids()
         if ours or (self.channel and self.channel in channels(CALLS[self.phone][0])): raise S.Failed(f"{self.phone}: our call is still up")
