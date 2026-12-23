@@ -34,6 +34,11 @@ class CarrierOrderingSqlMirror609Test {
         File("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/MmsLive.kt"),
     ).first { it.exists() }.readText()
 
+    private val rulesSource: String = listOf(
+        File("src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/MmsRules.kt"),
+        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/MmsRules.kt"),
+    ).first { it.exists() }.readText()
+
     /** Live sortOrder of the SMS reader cap read, Telephony.Sms columns mapped to mirror names. */
     private val smsReaderSort: String by lazy {
         val section = smsSupportSource
@@ -51,12 +56,26 @@ class CarrierOrderingSqlMirror609Test {
             ?: error("SMS reader MAX_ROWS cap const missing")
     }
 
-    /** Live (selection, sortOrder) of the MmsLive capped queries (rows LIMIT 40, retryPending LIMIT 50). */
+    /**
+     * Live (selection, sortOrder) of the MmsLive capped queries: rows LIMIT 40,
+     * retryPending LIMIT 50 and ownNumbers LIMIT 40. Kotlin templates in the
+     * selection get the live constant, or SIM 1 for the subscription.
+     */
     private val mmsCappedQueries: List<Pair<String, String>> by lazy {
         Regex("query\\(MMS,\\s*arrayOf\\([^)]*\\)\\s*,\\s*\"([^\"]*)\"\\s*,\\s*null\\s*,\\s*\"([^\"]*)\"")
-            .findAll(mmsSource).map { it.groupValues[1] to it.groupValues[2] }.toList().also {
-                assertTrue("MmsLive rows/retryPending capped queries missing", it.size == 2)
+            .findAll(mmsSource).map { it.groupValues[1] to it.groupValues[2] }
+            .filter { it.second.contains("LIMIT") }
+            .map { (selection, sort) ->
+                selection.replace("\${MmsRules.INCOMPLETE}", incompletePrefix).replace("\$sub", "1") to sort
+            }.toList().also {
+                assertEquals("MmsLive rows/retryPending/ownNumbers capped queries", 3, it.size)
             }
+    }
+
+    /** Live marker in ct_l of a received row that is still being written. */
+    private val incompletePrefix: String by lazy {
+        Regex("const val INCOMPLETE = \"([^\"]+)\"").find(rulesSource)?.groupValues?.get(1)
+            ?: error("MmsRules.INCOMPLETE const missing")
     }
 
     private fun limitOf(sortOrder: String): Int =
@@ -68,6 +87,12 @@ class CarrierOrderingSqlMirror609Test {
             val rs = st.executeQuery("SELECT _id FROM t $tail")
             buildList { while (rs.next()) add(rs.getLong(1)) }
         }
+
+    private fun createMmsTable(conn: Connection) {
+        conn.createStatement().use {
+            it.execute("CREATE TABLE t (_id INTEGER PRIMARY KEY AUTOINCREMENT, date INTEGER, m_type INTEGER, msg_box INTEGER DEFAULT 1, sub_id INTEGER DEFAULT 1, ct_l TEXT)")
+        }
+    }
 
     private fun seed(conn: Connection, rows: List<Pair<Long, Long>>) {
         conn.createStatement().use { st ->
@@ -105,7 +130,31 @@ class CarrierOrderingSqlMirror609Test {
         val limit = limitOf(sortOrder)
         val conn = DriverManager.getConnection("jdbc:sqlite::memory:")
         try {
-            conn.createStatement().use { it.execute("CREATE TABLE t (_id INTEGER PRIMARY KEY AUTOINCREMENT, date INTEGER, m_type INTEGER)") }
+            createMmsTable(conn)
+            seed(conn, (1..limit).map { i -> i.toLong() to (10L * i) } + (limit + 1L to 5L))
+            val kept = keptIds(conn, "WHERE $selection ORDER BY $sortOrder")
+            assertEquals(limit, kept.size)
+            assertEquals(descending(limit + 1L, 2L), kept)
+            assertTrue(kept.contains(limit + 1L))
+            assertTrue(!kept.contains(1L))
+            // A row still being written is hidden; one with a plain location is not.
+            conn.createStatement().use {
+                it.execute("UPDATE t SET ct_l='${incompletePrefix}http://mmsc/a' WHERE _id=${limit + 1L}")
+                it.execute("UPDATE t SET ct_l='http://mmsc/b' WHERE _id=$limit")
+            }
+            assertEquals(descending(limit.toLong(), 1L), keptIds(conn, "WHERE $selection ORDER BY $sortOrder"))
+        } finally {
+            conn.close()
+        }
+    }
+
+    @Test
+    fun retryPendingCapKeepsJustArrivedPendingStampedOlder() {
+        val (selection, sortOrder) = mmsCappedQueries.single { it.first == "m_type=130" }
+        val limit = limitOf(sortOrder)
+        val conn = DriverManager.getConnection("jdbc:sqlite::memory:")
+        try {
+            createMmsTable(conn)
             seed(conn, (1..limit).map { i -> i.toLong() to (10L * i) } + (limit + 1L to 5L))
             val kept = keptIds(conn, "WHERE $selection ORDER BY $sortOrder")
             assertEquals(limit, kept.size)
@@ -118,18 +167,15 @@ class CarrierOrderingSqlMirror609Test {
     }
 
     @Test
-    fun retryPendingCapKeepsJustArrivedPendingStampedOlder() {
-        val (selection, sortOrder) = mmsCappedQueries.single { !it.first.contains("128") }
+    fun ownNumberCapKeepsJustArrivedRowStampedOlder() {
+        val (selection, sortOrder) = mmsCappedQueries.single { it.first.contains("m_type=132") }
         val limit = limitOf(sortOrder)
         val conn = DriverManager.getConnection("jdbc:sqlite::memory:")
         try {
-            conn.createStatement().use { it.execute("CREATE TABLE t (_id INTEGER PRIMARY KEY AUTOINCREMENT, date INTEGER, m_type INTEGER)") }
+            createMmsTable(conn)
             seed(conn, (1..limit).map { i -> i.toLong() to (10L * i) } + (limit + 1L to 5L))
-            val kept = keptIds(conn, "WHERE $selection ORDER BY $sortOrder")
-            assertEquals(limit, kept.size)
-            assertEquals(descending(limit + 1L, 2L), kept)
-            assertTrue(kept.contains(limit + 1L))
-            assertTrue(!kept.contains(1L))
+            conn.createStatement().use { it.execute("UPDATE t SET m_type=132") }
+            assertEquals(descending(limit + 1L, 2L), keptIds(conn, "WHERE $selection ORDER BY $sortOrder"))
         } finally {
             conn.close()
         }

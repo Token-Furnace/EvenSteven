@@ -538,6 +538,7 @@
     <string name="messages_mms_add_picture">添加图片</string>
     <string name="messages_mms_tap_to_retry">点按重新下载图片</string>
     <string name="messages_mms_picture_not_sent">图片发送失败</string>
+    <string name="messages_mms_group_reply_sender_only">群组信息，但您自己的号码未知。回复只会发送给发件人。</string>
     <string name="messages_mms_picture_unavailable">图片不可用</string>
     <string name="messages_mms_picture_message">图片消息</string>
     <string name="messages_mms_picture_not_downloaded">图片消息未下载</string>

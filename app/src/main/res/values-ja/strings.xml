@@ -538,6 +538,7 @@
     <string name="messages_mms_add_picture">写真を追加</string>
     <string name="messages_mms_tap_to_retry">タップして再ダウンロード</string>
     <string name="messages_mms_picture_not_sent">写真を送信できませんでした</string>
+    <string name="messages_mms_group_reply_sender_only">グループメッセージですが、自分の番号が不明です。返信は送信者だけに届きます。</string>
     <string name="messages_mms_picture_unavailable">写真を利用できません</string>
     <string name="messages_mms_picture_message">写真メッセージ</string>
     <string name="messages_mms_picture_not_downloaded">写真メッセージがダウンロードされていません</string>
