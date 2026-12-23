@@ -90,10 +90,10 @@ class SipAccountRepository(context: Context) {
         return saved
     }
 
-    /** False when the write was refused; the line and its aux rows are one transaction. */
+    /** False when the write was refused; the line, its aux rows and its mailbox address are one transaction. */
     @Synchronized
     fun deleteAccount(accountId: String): Boolean {
-        val deleted = store.deleteAccount(accountId)
+        val deleted = store.deleteAccount(accountId, listOf(KEY_NTFY_TOPIC_URL + accountId))
         if (deleted) refresh()
         return deleted
     }
@@ -203,7 +203,7 @@ class SipAccountRepository(context: Context) {
     /**
      * Settings backup (issue #783). Lines always; with [includeCredentials] also every
      * secret (line passwords, proxy and TURN passwords, Tailscale auth key, ntfy token,
-     * relay and voip.ms tokens). Without it all secret fields are blanked.
+     * relay and voip.ms tokens, mailbox addresses). Without it all secret fields are blanked.
      */
     @Synchronized
     fun exportSnapshot(includeCredentials: Boolean): JSONObject {
@@ -231,11 +231,14 @@ class SipAccountRepository(context: Context) {
             stored.voipMsTokens.forEach { (id, t) -> tokens.put(id, t) }
             out.put(
                 "credentials",
-                JSONObject()
-                    .put("tailscaleAuthKey", stored.values[KEY_TS_AUTH_KEY].orEmpty())
-                    .put("ntfyAuthToken", stored.values[KEY_NTFY_AUTH_TOKEN].orEmpty())
-                    .put("messageRelays", relays)
-                    .put("voipmsTokens", tokens)
+                backupCredentials(
+                    stored.values[KEY_TS_AUTH_KEY].orEmpty(),
+                    stored.values[KEY_NTFY_AUTH_TOKEN].orEmpty(),
+                    relays,
+                    tokens,
+                    stored.values.filterKeys { it.startsWith(KEY_NTFY_TOPIC_URL) }
+                        .mapKeys { it.key.removePrefix(KEY_NTFY_TOPIC_URL) },
+                )
             )
         }
         return out
@@ -311,7 +314,9 @@ class SipAccountRepository(context: Context) {
         val relays: Map<String, MessageRelayRecord>?
         val tokens: Map<String, String>?
         val dids: Map<String, String>?
+        val topics: Map<String, String>?
         try {
+            topics = mailboxTopicsIn(cred)
             decoded = SipAccountRecords.decode(rows.toString())
             relays = cred?.getJSONObject("messageRelays")?.let { all ->
                 all.keys().asSequence().associateWith { id ->
@@ -335,7 +340,11 @@ class SipAccountRepository(context: Context) {
                 KEY_NTFY_AUTH_TOKEN to it.optString("ntfyAuthToken").trim().ifEmpty { null },
             )
         }.orEmpty()
-        if (!store.replace(decoded.accounts, relays, tokens, dids, values)) return false
+        // The backup's addresses replace all stored ones; without the field they stay.
+        val topicValues = topics.orEmpty().entries
+            .associate { (id, url) -> KEY_NTFY_TOPIC_URL + id to url.trim().ifEmpty { null } }
+        val replacedPrefix = if (topics != null) KEY_NTFY_TOPIC_URL else null
+        if (!store.replace(decoded.accounts, relays, tokens, dids, values + topicValues, replacedPrefix)) return false
         refresh()
         return true
     }
@@ -352,6 +361,21 @@ class SipAccountRepository(context: Context) {
     fun setVoipMsDid(accountId: String, did: String?) {
         store.setVoipMsDid(accountId, did)
     }
+
+    /**
+     * ntfy topic URLs by account id for the voip.ms webhook mailbox, in the encrypted store:
+     * a topic is a secret anyone could post to. Absent per line = mailbox off.
+     */
+    @Synchronized
+    fun getNtfyTopicUrls(): Map<String, String> = store.getValues(KEY_NTFY_TOPIC_URL)
+
+    @Synchronized
+    fun getNtfyTopicUrl(accountId: String): String? = store.getValue(KEY_NTFY_TOPIC_URL + accountId)
+
+    /** Null removes the topic URL of [accountId]. False when the write was refused. */
+    @Synchronized
+    fun setNtfyTopicUrl(accountId: String, url: String?): Boolean =
+        store.setValue(KEY_NTFY_TOPIC_URL + accountId, url?.trim()?.ifEmpty { null })
 
     // ---- Web Push (RFC 8291) device keys --------------------------------
 
@@ -407,5 +431,32 @@ class SipAccountRepository(context: Context) {
         private const val KEY_TS_AUTH_KEY = "ts_auth_key"
         private const val KEY_NTFY_AUTH_TOKEN = "ntfy_auth_token"
         private const val KEY_WEBPUSH = "webpush_keys"
+
+        /** Followed by the account id. */
+        private const val KEY_NTFY_TOPIC_URL = "ntfy_topic_url:"
     }
+}
+
+/** Settings backup, only inside its "credentials": who knows a mailbox address can read and post texts there. */
+internal const val MAILBOX_TOPICS = "mailboxTopics"
+
+/** The part of a settings backup that is written only with a passphrase. */
+internal fun backupCredentials(
+    tailscaleAuthKey: String,
+    ntfyAuthToken: String,
+    messageRelays: JSONObject,
+    voipmsTokens: JSONObject,
+    mailboxTopics: Map<String, String>,
+): JSONObject = JSONObject()
+    .put("tailscaleAuthKey", tailscaleAuthKey)
+    .put("ntfyAuthToken", ntfyAuthToken)
+    .put("messageRelays", messageRelays)
+    .put("voipmsTokens", voipmsTokens)
+    .put(MAILBOX_TOPICS, JSONObject(mailboxTopics))
+
+/** Null = leave the stored addresses alone: a file without credentials, or made before this field existed. Throws on a damaged one. */
+internal fun mailboxTopicsIn(credentials: JSONObject?): Map<String, String>? {
+    if (credentials == null || !credentials.has(MAILBOX_TOPICS)) return null
+    val all = credentials.getJSONObject(MAILBOX_TOPICS)
+    return all.keys().asSequence().associateWith { id -> all.getString(id) }
 }
