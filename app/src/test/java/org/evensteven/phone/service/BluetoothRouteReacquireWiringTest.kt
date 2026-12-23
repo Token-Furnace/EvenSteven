@@ -26,6 +26,9 @@ import org.junit.Test
 class BluetoothRouteReacquireWiringTest {
 
     private val engine: String = listOf(
+        // #22: LinphoneEngine lives in :engine-linphone now.
+        File("../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"),
+        File("engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"),
         File("src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt"),
         File("app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt")
     ).first { it.exists() }.readText()

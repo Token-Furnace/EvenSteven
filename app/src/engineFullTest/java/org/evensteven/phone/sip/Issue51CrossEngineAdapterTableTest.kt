@@ -150,6 +150,24 @@ class Issue51CrossEngineAdapterTableTest {
                 baresipAdmitted = false,
                 baresipRefusedDetailContains = listOf("cannot restrict media to relay", "mediaRelayPolicy"),
             ),
+            Row(
+                name = "ipv6-outbound-proxy",
+                // #51 remainder: engine-level pin that an IPv6 outbound proxy
+                // keeps identity hostname, bare route host, embedded port,
+                // bare TLS server name and the raw bracketed proxy string.
+                account = account(domain = "identity.example").copy(outboundProxy = "[2001:db8::2]:5061"),
+                linphoneRefused = RegistrationState.ERROR to "Invalid SIP address",
+                linphoneLog = "account route refused: IPv6 route literal unsupported by this engine",
+                baresipAdmitted = true,
+                checkBaresipNative = { native ->
+                    assertEquals("sip:alice@identity.example", native.uri)
+                    assertEquals("2001:db8::2", native.routeHostBare)
+                    assertEquals(5061, native.routePort)
+                    assertEquals(5061, native.port)
+                    assertEquals("2001:db8::2", native.tlsServerName)
+                    assertEquals("[2001:db8::2]:5061", native.outboundProxy)
+                },
+            ),
         )
 
         for (row in rows) {
@@ -203,7 +221,7 @@ class Issue51CrossEngineAdapterTableTest {
                     assertEquals("${row.name}: effective account", acc, verdict.effectiveAccount)
                 }
             }
-            if (row.name == "ipv6") {
+            if (row.name == "ipv6" || row.name == "ipv6-outbound-proxy") {
                 assertEquals("${row.name}: gate before relay providers", 0, admissionCalls)
             } else {
                 assertTrue("${row.name}: admission consulted", admissionCalls >= 1)
@@ -274,5 +292,46 @@ class Issue51CrossEngineAdapterTableTest {
         assertTrue((refused.log ?: "").contains("certDate=EXPIRED"))
         assertFalse(refused.detail.contains("ROW_SECRET"))
         assertFalse((refused.log ?: "").contains("ROW_SECRET"))
+    }
+
+    @Test
+    fun linphoneTailnetTlsCertDateRefusalNamesDateCauseWithoutLeaking() {
+        // Issue #598: certificate-date failure on the embedded-Tailscale
+        // TLS leg (provider returns the -2/-3 setup codes) renders the
+        // same dedicated clock-skew refusal as the plugin legs — never
+        // the generic "Built-in Tailscale offline" detail, never a
+        // usable port, never a fallback route.
+        val acc = account(domain = "relay.example.com").copy(useEmbeddedTailscale = true)
+        val route = SignalingRoute.resolve(acc.toSignalingRouteInput())
+        val cases = listOf(
+            Triple(
+                SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED,
+                CertDateCause.EXPIRED,
+                "certificate has expired",
+            ),
+            Triple(
+                SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID,
+                CertDateCause.NOT_YET_VALID,
+                "certificate is not yet valid",
+            ),
+        )
+        for ((code, cause, suffix) in cases) {
+            val verdict = linphoneAccountGate(
+                acc = acc,
+                route = route,
+                admission = { SocksTurnRelayPolicy.Admission.Standard },
+                pushContactParamsProvider = { null },
+                embeddedTailscaleRelayProvider = { code },
+                relayTokenProvider = null,
+            )
+            val refused = verdict as LinphoneAccountGate.Refused
+            assertEquals(RegistrationState.ERROR, refused.state)
+            assertTrue(refused.detail.contains("Signaling proxy unavailable"))
+            assertTrue(refused.detail.contains(suffix))
+            assertFalse(refused.detail.contains("Built-in Tailscale offline"))
+            assertTrue((refused.log ?: "").contains("certDate=$cause"))
+            assertFalse(refused.detail.contains("ROW_SECRET"))
+            assertFalse((refused.log ?: "").contains("ROW_SECRET"))
+        }
     }
 }

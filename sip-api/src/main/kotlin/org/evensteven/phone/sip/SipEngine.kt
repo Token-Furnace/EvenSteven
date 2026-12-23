@@ -101,6 +101,10 @@ interface VoipEngineListener {
      * engine has already declined/will decline the call; this callback
      * makes the refusal visible (log + history) instead of silent. No
      * account was chosen and no default was substituted.
+     *
+     * Issue #50: also used, with [tier] =
+     * [EncryptionGuard.REJECTED_UNPROTECTED_OFFER], when the line requires
+     * encryption and the caller offered unencrypted media.
      */
     fun onIncomingRejected(
         callKey: String,
@@ -258,6 +262,25 @@ interface SipEngine {
     fun setHold(key: String, hold: Boolean): Boolean
 
     /**
+     * #834: enable or disable the engine's PCM tap at the engine level (for
+     * Linphone: install the tap filter in the echo-canceller slot). Engines
+     * without a tap keep the default no-op and the stock audio path; the
+     * change applies to calls whose audio stream is created afterwards.
+     */
+    fun setPcmTapEnabled(enabled: Boolean) {}
+
+    /**
+     * #834 captions: attach (or detach, with null) the PCM tap consumer for
+     * [callKey]. An engine that can feed decoded call audio implements this
+     * and tags every frame with its direction and observed rate; the default
+     * is a no-op so every other engine and the engineFree variant compile
+     * unchanged. The engine feeds the sink off the audio thread, with a
+     * single producer per direction ([org.evensteven.phone.sip.PcmTapQueue]
+     * is the reference sink), only while a call for [callKey] is live.
+     */
+    fun setPcmTapSink(callKey: String, sink: PcmTapSink?) {}
+
+    /**
      * Issue #57: whether this engine build can hold/resume at all, so the
      * coordinator can hide the tile instead of offering an action that can
      * only fail on tap. Default FALSE (engine-interchangeability principle):
@@ -311,6 +334,14 @@ interface SipEngine {
      */
     fun sendDtmf(key: String, digit: Char): Boolean
     fun setAudioRoute(key: String?, route: AudioRoute)
+
+    /**
+     * #831: first half of leaving Bluetooth. Moves only the call's player to
+     * [route] while the headset link is still up. Returns true when it did;
+     * the caller then waits [BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS]
+     * before it releases the headset and calls [setAudioRoute].
+     */
+    fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean = false
     fun availableRoutes(): Set<AudioRoute>
 
     /**

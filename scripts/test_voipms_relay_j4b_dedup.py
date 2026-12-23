@@ -12,20 +12,14 @@ clarification (VOIPMS-SMS-RESEARCH-BOSS-20261221.md):
   7. duplicate receipts idempotent
   8. stale receipt after delivered does not regress
   9. disabled recipient must not stay silently "accepted" forever
-     (RED BY DESIGN on origin/main: see test_disabled_recipient_*)
  10. empty-media MMS never claims delivered without a handset receipt
  11. token removal: old token gets an explicit 401, never silent 200
  12. bounded reconcile: list retries and poll gating are bounded
 
-RED BY DESIGN (expected to fail on origin/main, do not @Ignore):
-  - test_disabled_recipient_undelivered_does_not_stay_accepted_forever
-  - test_finalized_event_is_acknowledged_after_persist_and_idempotent
-    (relay on main handles only message.received; the finalized
-    payload shape used here mirrors the recorded received envelope
-    and must be confirmed against a real voip.ms finalized sample
-    before implementing — see FINDINGS.md.)
+The shape of message.finalized used here mirrors the recorded message.received
+envelope; no real finalized alert has been recorded yet.
 """
-import contextlib, hashlib, importlib.util, io, json, tempfile, threading, unittest, urllib.error, urllib.request
+import contextlib, hashlib, importlib.util, io, json, sqlite3, tempfile, threading, time, unittest, unittest.mock, urllib.error, urllib.request
 from pathlib import Path
 
 PATH = Path(__file__).resolve().parent.parent / "tools/voipms-mms-relay/relay.py"
@@ -64,17 +58,11 @@ def alert(pid, kind="MMS", text="", media=(), to=DID, at="2026-12-19T07:42:24.00
         "text": text, "received_at": at, "type": kind, "media": [{"url": u} for u in media]}}}).encode()
 
 
-def finalized(pid, to_status="delivered", text="", at="2026-12-19T07:43:00.000000+00:00"):
-    """Spec-shaped stand-in for a message.finalized webhook (RED test).
-
-    Mirrors the recorded message.received envelope on main; the exact
-    field voip.ms uses for the final per-recipient status in a real
-    finalized payload is NOT known from main code and must be
-    confirmed from a recorded sample before implementing.
-    """
+def finalized(pid, to_status="delivered", text="", at="2026-12-19T07:43:00.000000+00:00", errors=(), sender=DID):
+    """Stand-in for a message.finalized alert, not a recorded one."""
     return json.dumps({"data": {"id": pid, "event_type": "message.finalized", "record_type": "event", "payload": {
-        "id": pid, "record_type": "message", "from": {"phone_number": DID}, "to": [{"phone_number": PEER, "status": to_status}],
-        "text": text, "received_at": at, "type": "MMS", "media": []}}}).encode()
+        "id": pid, "record_type": "message", "from": {"phone_number": sender}, "to": [{"phone_number": PEER, "status": to_status}],
+        "text": text, "received_at": at, "type": "MMS", "media": [], "errors": list(errors)}}}).encode()
 
 
 class RelayJ4bTest(unittest.TestCase):
@@ -177,12 +165,12 @@ class RelayJ4bTest(unittest.TestCase):
     def test_empty_media_mms_stays_accepted_never_delivered(self):
         text = "x" * 300   # long text, no media: the empty-media MMS route
         self.assertEqual(self.send(text=text)[1], {"status": "accepted"})
-        for carrier_status in ("undelivered", "Message sent"):
+        for carrier_status, told in (("undelivered", {"status": "unknown", "reason": "undelivered"}), ("Message sent", {"status": "accepted"})):
             self.provider.rows = [row("900", "0", text, status=carrier_status)]
             seen = self.fetch()
             self.assertNotIn("delivered", [s["status"] for s in seen["statuses"]])
-            self.assertEqual(self.send(text=text)[1], {"status": "accepted"})
-        self.assertEqual(relay.carrier_state({"carrier_status": "undelivered"}), "accepted")
+            self.assertEqual(self.send(text=text)[1], told)
+        self.assertEqual(relay.carrier_state({"carrier_status": "undelivered"}), "unknown")
         self.assertEqual(relay.carrier_state({"carrier_status": "Message sent"}), "accepted")
 
     # ---- Persist-before-ack over HTTP: store failure is not acked ----
@@ -259,6 +247,236 @@ class RelayJ4bTest(unittest.TestCase):
         for _ in range(10):
             self.relay.poll(DID)
         self.assertEqual(asked, ["getMMS"])
+
+    # ---- Disabled recipient honesty ----
+    def test_disabled_recipient_undelivered_does_not_stay_accepted_forever(self):
+        """A number that takes no texts stays "undelivered" in voip.ms' list; "accepted" after days is a silent failure."""
+        self.assertEqual(self.send()[1], {"status": "accepted"})
+        self.provider.rows = [row("900", "0", "x" * 300, status="undelivered")]
+        self.fetch()
+        self.now += 2 * 86400
+        self.fetch()
+        self.now += 2 * 86400
+        self.fetch()
+        status = self.send()[1]
+        self.assertIn(status["status"], ("unknown", "refused"))
+
+    # ---- Finalized event type ----
+    def test_finalized_event_is_acknowledged_after_persist_and_idempotent(self):
+        self.assertEqual(self.send()[1], {"status": "accepted"})
+        self.assertTrue(self.relay.alert(DID, finalized(900, to_status="delivered")))
+        seen = self.fetch()
+        self.assertIn({"ref": "ref-00000001", "status": "delivered"}, seen["statuses"])
+        self.assertTrue(self.relay.alert(DID, finalized(900, to_status="delivered")))
+        self.assertEqual(self.fetch(seen["cursor"])["statuses"], [])
+
+    REF = "ref-00000001"
+
+    def undelivered(self):
+        """Sent, listed as undelivered, and past the time in which receipts are asked for."""
+        self.send()
+        self.provider.rows = [row("900", "0", "x" * 300, status="undelivered")]
+        self.fetch()
+        self.now += relay.RECEIPT_SECONDS
+
+    def test_undelivered_is_unknown_with_the_reason_first_and_a_failure_when_the_receipt_window_ends(self):
+        self.send()
+        self.provider.rows = [row("900", "0", "x" * 300, status="undelivered")]
+        seen = self.fetch()
+        self.assertEqual(seen["statuses"], [{"ref": self.REF, "status": "accepted"},
+                                            {"ref": self.REF, "status": "unknown", "reason": "undelivered"}])
+        self.now = NOW + relay.RECEIPT_SECONDS - relay.POLL_SECONDS - 1
+        self.assertEqual(self.fetch(seen["cursor"])["statuses"], [])
+        seen = self.fetch(seen["cursor"])
+        self.assertEqual(seen["statuses"], [{"ref": self.REF, "status": "refused", "reason": "undelivered"}])
+        self.assertEqual(self.fetch(seen["cursor"])["statuses"], [])
+        self.assertEqual(self.send()[1], {"status": "refused", "reason": "undelivered"})
+        self.assertEqual(len(self.provider.sent), 1)   # asking again is not sending again
+
+    def test_accepted_without_a_failure_report_stays_accepted(self):
+        self.send()
+        self.provider.rows = [row("900", "0", "x" * 300)]
+        self.fetch()
+        self.now += 2 * 86400
+        self.fetch()
+        self.assertEqual(self.send()[1], {"status": "accepted"})
+
+    def test_receipt_that_corrects_undelivered_is_seen_after_an_outage(self):
+        """The correction is asked for back to the day of the message, however long the relay was off."""
+        self.send()
+        self.provider.rows = [row("900", "0", "x" * 300, status="undelivered")]
+        seen = self.fetch()
+        self.now += 5 * 86400
+        self.relay.db.execute("UPDATE meta SET v=? WHERE k=?", (str(self.now - 60), "polled" + DID))
+        self.provider.rows[0]["carrier_status"] = "Message delivered to handset."
+        asked, answer = [], self.relay.api
+        self.relay.api = lambda method, **kw: asked.append(kw["from"]) or answer(method, **kw)
+        self.assertEqual(self.fetch(seen["cursor"])["statuses"], [{"ref": self.REF, "status": "delivered"}])
+        self.assertLessEqual(asked[0], "2026-12-19")
+
+    def test_late_receipt_corrects_a_reported_failure(self):
+        self.undelivered()
+        seen = self.fetch()
+        self.provider.rows[0]["carrier_status"] = "Message delivered to handset."
+        self.assertEqual(self.fetch(seen["cursor"])["statuses"], [{"ref": self.REF, "status": "delivered"}])
+
+    def test_only_an_explicit_retry_sends_an_undelivered_message_again(self):
+        self.undelivered()
+        self.fetch()
+        self.provider.answer = {"status": "success", "mms": 950}
+        self.assertEqual(self.send()[1]["status"], "refused")
+        self.assertEqual(len(self.provider.sent), 1)
+        self.assertEqual(self.relay.send(DID, self.REF, PEER, "x" * 300, [], retry=True)[1], {"status": "accepted"})
+        self.assertEqual(len(self.provider.sent), 2)
+        # The old failure, never read by the phone, is not the outcome of the new try.
+        self.assertEqual(self.fetch()["statuses"], [{"ref": self.REF, "status": "accepted"}])
+        self.relay.send(DID, self.REF, PEER, "x" * 300, [], retry=True)
+        self.assertEqual(len(self.provider.sent), 2)
+
+    def retry(self):
+        return self.relay.send(DID, self.REF, PEER, "x" * 300, [], retry=True)[1]
+
+    def test_finalized_failure_is_not_confirmed_first_and_a_failure_when_the_receipt_window_ends(self):
+        self.send()
+        self.provider.rows = [row("900", "0", "x" * 300, status="Message sent")]   # the list is behind the alert
+        failed = finalized(900, "delivery_failed", errors=[{"code": "40008", "title": "Undeliverable", "detail": "Number\ncannot receive texts"}])
+        self.assertTrue(self.relay.alert(DID, failed))
+        self.assertTrue(self.relay.alert(DID, failed))
+        why = {"reason": "Number cannot receive texts"}
+        seen = self.fetch()
+        self.assertEqual(seen["statuses"], [{"ref": self.REF, "status": "accepted"}, {"ref": self.REF, "status": "unknown", **why}])
+        self.assertEqual(self.retry(), {"status": "unknown", **why})
+        self.assertEqual(len(self.provider.sent), 1)
+        self.now = NOW + relay.RECEIPT_SECONDS - relay.POLL_SECONDS - 1
+        self.assertEqual(self.fetch(seen["cursor"])["statuses"], [])
+        seen = self.fetch(seen["cursor"])
+        self.assertEqual(seen["statuses"], [{"ref": self.REF, "status": "refused", **why}])
+        self.assertEqual(self.fetch(seen["cursor"])["statuses"], [])
+
+    def test_receipt_in_the_list_corrects_a_finalized_failure(self):
+        self.send()
+        self.relay.alert(DID, finalized(900, "undelivered"))
+        self.provider.rows = [row("900", "0", "x" * 300, status="Message delivered to handset.")]
+        self.assertEqual(self.fetch()["statuses"][-1], {"ref": self.REF, "status": "delivered"})
+        self.now += relay.RECEIPT_SECONDS
+        self.assertEqual(self.retry(), {"status": "delivered"})
+        self.assertEqual(len(self.provider.sent), 1)
+
+    def when(self, at):
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(at))
+
+    def unanswered(self, method, **kw):
+        if method == "sendMMS":
+            self.provider(method, **kw)
+            raise relay.ProviderDown("timeout")
+        return self.provider(method, **kw)
+
+    def test_report_about_the_first_try_never_marks_the_retry_failed(self):
+        """Try 1 fails, the answer to the retry is lost, and the retry arrives: a third copy must not be possible."""
+        self.send()
+        self.now += 10
+        self.relay.alert(DID, finalized(900, "delivery_failed"))
+        self.now += 20
+        self.relay.api = self.unanswered
+        self.retry()
+        if len(self.provider.sent) == 1:   # no retry is possible before the receipt window ends
+            self.now = NOW + relay.RECEIPT_SECONDS + 1
+            self.fetch()
+            self.assertEqual(self.retry(), {"status": "pending"})
+        self.relay.alert(DID, finalized(900, "delivery_failed"))   # late, and about try 1
+        self.provider.rows = [row("900", "0", "x" * 300, status="undelivered", date=self.when(NOW)),
+                              row("901", "0", "x" * 300, status="Message delivered to handset.", date=self.when(self.now))]
+        self.assertEqual(self.fetch()["statuses"], [{"ref": self.REF, "status": "delivered"}])
+        self.assertEqual(self.retry(), {"status": "delivered"})
+        self.assertEqual(len(self.provider.sent), 2)
+
+    def test_a_retry_is_never_matched_to_the_id_of_an_earlier_try(self):
+        """Also when voip.ms' clock puts both tries within the tolerance, and before the retry itself is listed."""
+        self.undelivered()
+        self.fetch()
+        self.provider.rows[0]["date"] = self.when(self.now)
+        self.relay.api = self.unanswered
+        self.assertEqual(self.retry(), {"status": "pending"})
+        self.assertEqual(self.fetch()["statuses"], [])
+        self.assertEqual(self.send()[1], {"status": "pending"})
+        self.now += relay.UNKNOWN_AFTER
+        self.assertEqual(self.fetch()["statuses"], [{"ref": self.REF, "status": "unknown"}])
+        self.now += relay.RECEIPT_SECONDS
+        self.fetch()
+        self.retry()
+        self.assertEqual(len(self.provider.sent), 2)
+
+    def test_other_failure_words_in_the_list_are_not_shown_as_sent(self):
+        for words in ("Delivery failed", "Rejected", "Message expired"):
+            self.assertEqual(relay.carrier_state({"carrier_status": words}), "unknown", words)
+        self.assertEqual(relay.carrier_state({"carrier_status": "Message sent"}), "accepted")
+
+    def test_the_previous_relay_can_still_send_on_this_database(self):
+        """Its statement for a new message, which names no columns."""
+        self.undelivered()
+        self.fetch()
+        self.relay.db.execute("INSERT OR REPLACE INTO outbox VALUES(?,?,?,?,?,?,?,'unknown','')", (DID, self.REF, "", PEER, "hi", 0, self.now))
+        self.assertEqual(self.relay.db.execute("SELECT state, reason FROM sent WHERE ref=?", (self.REF,)).fetchone(), ("unknown", ""))
+
+    def test_finalized_before_the_send_is_answered_is_applied_then(self):
+        def api(method, **kw):
+            if method == "sendMMS":
+                self.assertTrue(self.relay.alert(DID, finalized(900, "undelivered")))
+            return self.provider(method, **kw)
+        self.relay.api = api
+        self.assertEqual(self.send()[1], {"status": "unknown", "reason": "undelivered"})
+
+    def test_finalized_without_a_verdict_claims_nothing(self):
+        self.send()
+        self.assertTrue(self.relay.alert(DID, finalized(900, "delivery_unconfirmed")))
+        self.assertEqual(self.send()[1], {"status": "accepted"})
+        self.assertTrue(self.relay.alert(DID, finalized(900, "delivered")))
+        self.assertTrue(self.relay.alert(DID, finalized(900, "delivery_failed")))
+        self.assertEqual(self.send()[1], {"status": "delivered"})
+
+    def test_finalized_of_another_sender_or_without_status_is_not_accepted(self):
+        self.assertFalse(self.relay.alert(DID, finalized(900, sender=OTHER)))
+        with self.assertRaises((KeyError, IndexError)):
+            self.relay.alert(DID, finalized(900).replace(b'"status"', b'"other"'))
+        self.assertEqual(self.relay.db.execute("SELECT COUNT(*) FROM finals").fetchone()[0], 0)
+
+    def test_finalized_is_not_acknowledged_when_it_could_not_be_stored(self):
+        self.send()
+        def broken(*args):
+            raise ValueError("store down")
+        with unittest.mock.patch.object(self.relay, "settle", broken), self.assertRaises(ValueError):
+            self.relay.alert(DID, finalized(900))
+        self.assertEqual(self.relay.db.execute("SELECT COUNT(*) FROM finals").fetchone()[0], 0)
+        self.assertTrue(self.relay.alert(DID, finalized(900)))
+        self.assertEqual(self.send()[1], {"status": "delivered"})
+
+    def test_undelivered_wakes_the_phone(self):
+        woken = []
+        self.relay.wake = woken.append
+        self.relay.pair(self.relay.pairing_code(DID))
+        self.relay.push(DID, "https://push.example/1")
+        self.undelivered()
+        self.relay.wake_phones()
+        self.assertEqual(woken, [])
+        self.fetch()
+        self.relay.wake_phones()
+        self.relay.wake_phones()
+        self.assertEqual(woken, ["https://push.example/1"])
+
+    def test_database_of_the_previous_version_is_taken_over(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db = sqlite3.connect(folder + "/relay.db")
+            db.execute("CREATE TABLE outbox(did TEXT, ref TEXT, digest TEXT, peer TEXT, text TEXT, media INT, started REAL,"
+                       " state TEXT, provider_id TEXT, PRIMARY KEY(did, ref))")
+            db.execute("INSERT INTO outbox VALUES(?,?,'',?,'hi',0,?,'accepted','900')", (DID, self.REF, PEER, self.now))
+            db.commit()
+            db.close()
+            for _ in range(2):   # and opening it a second time changes nothing
+                self.relay = relay.Relay(folder + "/relay.db", self.provider, clock=lambda: self.now)
+                self.addCleanup(self.relay.db.close)
+                self.addCleanup(self.relay.inbox.close)
+            self.assertTrue(self.relay.alert(DID, finalized(900, "undelivered")))
+            self.assertEqual(self.fetch()["statuses"], [{"ref": self.REF, "status": "unknown", "reason": "undelivered"}])
 
 
 if __name__ == "__main__":

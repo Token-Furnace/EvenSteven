@@ -1,175 +1,357 @@
 package org.evensteven.phone.data
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import org.evensteven.phone.eventlog.LostKeyWatch
+import org.evensteven.phone.eventlog.accounts.AccountsKeyManager
+import org.evensteven.phone.eventlog.accounts.MessageRelayRecord
+import org.evensteven.phone.eventlog.accounts.SipAccountsStore
 import org.evensteven.phone.messaging.MessageRelayConfig
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.push.WebPushCrypto
-import org.json.JSONArray
-import org.json.JSONObject
-import java.nio.charset.StandardCharsets
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
+
+/** Whether the saved lines can be used, and what the user can do about it. */
+enum class LineStoreState {
+    OK,
+
+    /** Possibly temporary: retry, or restart the phone. */
+    UNAVAILABLE,
+
+    /** The key or the file is gone: starting fresh is offered. */
+    LOST,
+}
 
 /**
- * Local-only, Keystore AES-256-GCM encrypted repository for SIP accounts.
- * Intentionally has NO getDefaultAccount() fallback to enforce strict line selection.
+ * Local-only SIP-accounts repository (#851 step 3, store C).
  *
- * Issue #591 store safety:
- * - One malformed row never drops the good ones: it is quarantined (raw
- *   text kept, in a separate encrypted prefs key) while the good rows
- *   load and save normally.
- * - If the store cannot be decrypted or parsed at all, [isStoreUnreadable]
- *   is set and every write is refused (returns false, blob untouched);
- *   callers surface a visible message. No fallback to an empty store
- *   that a later save could persist over the intact blob.
- * - Persists build both payloads and encrypt them fully before a single
- *   prefs commit, so an encrypt/commit failure leaves the old blob in
- *   place. All failure logs use constant tokens (issue #532 log-guard):
- *   no account ids, names, passwords or tokens are ever interpolated.
+ * The storage moved from a Keystore-encrypted SharedPreferences blob to the
+ * app's encrypted foundation: [SipAccountsStore] (Room + SQLCipher, separate
+ * database file and separate AndroidKeyStore alias). This class keeps the
+ * synchronous public API the engine sync, settings editors and push adapters
+ * already use, and adds no second storage.
+ *
+ * An update imports the old encrypted preferences once
+ * ([LegacySipAccountImport]); the old file and alias are never changed.
+ *
+ * Store safety (issue #591, preserved): one bad row never drops the good ones;
+ * if the store cannot be decrypted at all, [isStoreUnreadable] is set and every
+ * write is refused - no fallback to an empty store that a later save could
+ * persist over intact data. All failure logs use constant tokens: no account
+ * ids, names, passwords or tokens are ever interpolated.
  */
 class SipAccountRepository(context: Context) {
 
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val _accounts = MutableStateFlow<List<SipAccount>>(emptyList())
+    private val app = context.applicationContext
+
+    /** The key of the old preferences, apart from the key of the new store. */
+    private val oldKey = LostKeyWatch(
+        app,
+        app.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE),
+        PREF_OLD_KEY_MISSING,
+    )
+
+    /** The new store opened, but the old lines could not be brought over. */
+    private var oldImportFailed = false
+
+    @Volatile
+    private var store = open()
+    private val _storeState = MutableStateFlow(stateOf(store))
+    val storeState: StateFlow<LineStoreState> = _storeState.asStateFlow()
+    private val _accounts = MutableStateFlow(store.getAccounts())
     val accounts: StateFlow<List<SipAccount>> = _accounts.asStateFlow()
 
+    /** Packed Web Push keys held in memory only when persistence was refused. */
+    private var ephemeralWebPushKeys: WebPushCrypto.Keys? = null
+
     /**
-     * True when an existing accounts blob could not be decrypted or
-     * parsed at all (including a present-but-unreadable quarantine blob).
-     * Writes refuse while this is set; the original blob stays untouched.
-     * Declared before [records] because [loadAccounts] sets it during
-     * initialization (a later initializer would reset it to false).
+     * True while the encrypted store is quarantined (key lost or unreadable).
+     * Writes refuse; set-aside files are kept; only an explicit reset clears it.
      */
-    var isStoreUnreadable: Boolean = false
-        private set
+    val isStoreUnreadable: Boolean get() = store.isQuarantined
 
-    private var records = loadAccounts()
-    private var messageRelays: Map<String, MessageRelayConfig>? = null
-    private var voipmsTokens: Map<String, String>? = null
-    private var voipmsDids: Map<String, String>? = null
-
-    /** Raw texts of rows quarantined at load (issue #591); kept across saves. */
+    /** Value-free descriptions of quarantined lines; kept across saves. */
     val quarantinedRowTexts: List<String>
-        @Synchronized get() = records.quarantinedRowTexts
-
-    init {
-        _accounts.value = records.accounts
-    }
+        @Synchronized get() = store.quarantinedRowTexts
 
     fun getAccounts(): List<SipAccount> = _accounts.value
 
     fun getAccount(id: String): SipAccount? = _accounts.value.firstOrNull { it.id == id }
 
-    /** False when the write was refused (unreadable store, encrypt or commit failure). */
+    /** False when the write was refused (unreadable store or failed transaction). */
     @Synchronized
-    fun saveAccount(account: SipAccount): Boolean = persistAccounts(records.save(account))
+    fun saveAccount(account: SipAccount): Boolean {
+        val saved = store.saveAccount(account)
+        if (saved) refresh()
+        return saved
+    }
 
-    /** False when the write was refused; see [saveAccount]. */
+    /** False when the write was refused; the line, its aux rows and its mailbox address are one transaction. */
     @Synchronized
     fun deleteAccount(accountId: String): Boolean {
-        if (!persistAccounts(records.delete(accountId))) return false
-        if (accountId in getMessageRelays()) setMessageRelay(accountId, null)
-        if (accountId in getVoipMsTokens()) setVoipMsToken(accountId, null)
-        if (accountId in getVoipMsDids()) setVoipMsDid(accountId, null)
-        return true
+        val deleted = store.deleteAccount(accountId, listOf(KEY_NTFY_TOPIC_URL + accountId))
+        if (deleted) refresh()
+        return deleted
     }
 
-    fun getTailscaleAuthKey(): String {
-        val raw = prefs.getString(KEY_TS_AUTH_KEY_ENC, null) ?: return ""
-        return decrypt(raw).orEmpty()
-    }
-
-    fun setTailscaleAuthKey(authKey: String) {
-        val trimmed = authKey.trim()
-        if (trimmed.isEmpty()) {
-            prefs.edit().remove(KEY_TS_AUTH_KEY_ENC).apply()
-        } else {
-            prefs.edit().putString(KEY_TS_AUTH_KEY_ENC, encrypt(trimmed)).apply()
+    /** Opens the store again after a failure and imports old lines that still wait. Not on the main thread. */
+    @Synchronized
+    fun retry(): Boolean {
+        if (store.isQuarantined) {
+            val restored = store.restoreSetAside()
+            use(open())
+            // Files that an interrupted Start fresh had set aside only show up with this open.
+            if (!restored && store.restoreSetAside()) use(open())
         }
-    }
-
-    fun getNtfyAuthToken(): String {
-        val raw = prefs.getString(KEY_NTFY_AUTH_TOKEN_ENC, null) ?: return ""
-        return decrypt(raw).orEmpty()
-    }
-
-    fun setNtfyAuthToken(token: String) {
-        val trimmed = token.trim()
-        if (trimmed.isEmpty()) {
-            prefs.edit().remove(KEY_NTFY_AUTH_TOKEN_ENC).apply()
-        } else {
-            prefs.edit().putString(KEY_NTFY_AUTH_TOKEN_ENC, encrypt(trimmed)).apply()
-        }
+        return !store.isQuarantined
     }
 
     /**
-     * Message relays by account id (issue #42), encrypted like the tokens
-     * above. A relay token opens one number's messages; provider logins are
-     * never stored here.
+     * Explicit user action, only in [LineStoreState.LOST]: starts without any lines, also without
+     * those an older version left in its preferences (#1003): they may be long out of date. The
+     * files, keys and preferences all stay on the phone, untouched.
+     * Not on the main thread. True when the store works afterwards.
      */
     @Synchronized
-    fun getMessageRelays(): Map<String, MessageRelayConfig> = messageRelays ?: run {
-        val json = prefs.getString(KEY_MESSAGE_RELAYS_ENC, null)?.let(::decrypt)
-        val all = runCatching { JSONObject(json ?: "{}") }.getOrDefault(JSONObject())
-        all.keys().asSequence().associateWith { id ->
-            all.getJSONObject(id).let { MessageRelayConfig(it.getString("url"), it.getString("token"), it.optString("cert")) }
-        }.also { messageRelays = it }
+    fun startFresh(): Boolean {
+        // The key may have come back since the notice was shown: then nothing is given up.
+        if (retry()) return true
+        if (_storeState.value != LineStoreState.LOST) return false
+        if (oldImportFailed) {
+            // The new store works, only the old preferences cannot be read.
+            use(open(leaveOldOut = true))
+        } else {
+            if (!store.startFresh(LegacySipAccountImport.fingerprint(app))) return false
+            use(open())
+        }
+        return !store.isQuarantined
     }
+
+    private fun open(leaveOldOut: Boolean = false): SipAccountsStore {
+        val opened = SipAccountsStore.open(app)
+        oldImportFailed = false
+        if (opened.isQuarantined) {
+            LegacySipAccountImport.checkKey(app, oldKey)
+        } else {
+            opened.importOnce(LegacySipAccountImport.fingerprint(app), leaveOldOut) {
+                LegacySipAccountImport.read(app, oldKey)
+            }
+            oldImportFailed = opened.isQuarantined
+        }
+        return opened
+    }
+
+    private fun use(opened: SipAccountsStore) {
+        store = opened
+        _storeState.value = stateOf(opened)
+        refresh()
+    }
+
+    private fun stateOf(opened: SipAccountsStore): LineStoreState = when {
+        !opened.isQuarantined -> LineStoreState.OK
+        opened.state == SipAccountsStore.State.QUARANTINED -> LineStoreState.LOST
+        opened.isKeyLost || (oldImportFailed && oldKey.isLost) -> LineStoreState.LOST
+        else -> LineStoreState.UNAVAILABLE
+    }
+
+    // ---- account-adjacent secrets (moved with the accounts store) ------
+
+    fun getTailscaleAuthKey(): String = store.getValue(KEY_TS_AUTH_KEY).orEmpty()
+
+    fun setTailscaleAuthKey(authKey: String) {
+        val trimmed = authKey.trim()
+        store.setValue(KEY_TS_AUTH_KEY, trimmed.ifEmpty { null })
+    }
+
+    fun getNtfyAuthToken(): String = store.getValue(KEY_NTFY_AUTH_TOKEN).orEmpty()
+
+    fun setNtfyAuthToken(token: String) {
+        val trimmed = token.trim()
+        store.setValue(KEY_NTFY_AUTH_TOKEN, trimmed.ifEmpty { null })
+    }
+
+    /** Message relays by account id (issue #42); a relay token opens one number's messages. */
+    @Synchronized
+    fun getMessageRelays(): Map<String, MessageRelayConfig> =
+        store.getMessageRelays().mapValues {
+            MessageRelayConfig(it.value.url, it.value.token, it.value.certSha256)
+        }
 
     /** Null removes the relay of [accountId]. */
     @Synchronized
     fun setMessageRelay(accountId: String, relay: MessageRelayConfig?) {
-        val updated = if (relay == null) getMessageRelays() - accountId else getMessageRelays() + (accountId to relay)
-        val json = JSONObject()
-        updated.forEach { (id, r) -> json.put(id, JSONObject().put("url", r.url).put("token", r.token).put("cert", r.certSha256)) }
-        prefs.edit().putString(KEY_MESSAGE_RELAYS_ENC, encrypt(json.toString())).apply()
-        messageRelays = updated
+        store.setMessageRelay(
+            accountId,
+            relay?.let { MessageRelayRecord(it.url, it.token, it.certSha256) },
+        )
     }
 
-    /**
-     * voip.ms 3CX direct sending tokens by account id, encrypted like the
-     * relay tokens above. One token opens exactly one line's sending address.
-     */
+    /** voip.ms 3CX direct sending tokens by account id. */
     @Synchronized
-    fun getVoipMsTokens(): Map<String, String> = voipmsTokens ?: run {
-        val json = prefs.getString(KEY_VOIPMS_3CX_TOKENS_ENC, null)?.let(::decrypt)
-        val all = runCatching { JSONObject(json ?: "{}") }.getOrDefault(JSONObject())
-        all.keys().asSequence().associateWith { id -> all.getString(id) }
-            .also { voipmsTokens = it }
-    }
+    fun getVoipMsTokens(): Map<String, String> = store.getVoipMsTokens()
 
     /** Null removes the token of [accountId]. */
     @Synchronized
     fun setVoipMsToken(accountId: String, token: String?) {
-        val updated = if (token == null) getVoipMsTokens() - accountId else getVoipMsTokens() + (accountId to token)
-        val json = JSONObject()
-        updated.forEach { (id, t) -> json.put(id, t) }
-        prefs.edit().putString(KEY_VOIPMS_3CX_TOKENS_ENC, encrypt(json.toString())).apply()
-        voipmsTokens = updated
+        store.setVoipMsToken(accountId, token)
     }
 
     /**
-     * The line's voip.ms 3CX sending DID by account id, encrypted like the
-     * tokens above: the ten-digit North American number this line sends
-     * from. Empty when unset.
+     * Settings backup (issue #783). Lines always; with [includeCredentials] also every
+     * secret (line passwords, proxy and TURN passwords, Tailscale auth key, ntfy token,
+     * relay and voip.ms tokens, mailbox addresses). Without it all secret fields are blanked.
      */
     @Synchronized
-    fun getVoipMsDids(): Map<String, String> = voipmsDids ?: run {
-        val json = prefs.getString(KEY_VOIPMS_3CX_DIDS_ENC, null)?.let(::decrypt)
-        val all = runCatching { JSONObject(json ?: "{}") }.getOrDefault(JSONObject())
-        all.keys().asSequence().associateWith { id -> all.getString(id) }
-            .also { voipmsDids = it }
+    fun exportSnapshot(includeCredentials: Boolean): JSONObject {
+        // Throws when the store cannot be read: a backup must not silently miss lines or secrets.
+        val stored = store.readAll()
+        val rows = JSONArray()
+        stored.accounts.forEach { rows.put(backupRow(it)) }
+        val out = JSONObject()
+        if (!includeCredentials) {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                SECRET_ROW_FIELDS.forEach { if (row.has(it)) row.put(it, "") }
+            }
+        }
+        out.put("sipAccounts", rows)
+        val dids = JSONObject()
+        stored.voipMsDids.forEach { (id, d) -> dids.put(id, d) }
+        out.put("voipmsDids", dids)
+        if (includeCredentials) {
+            val relays = JSONObject()
+            stored.relays.forEach { (id, r) ->
+                relays.put(id, JSONObject().put("url", r.url).put("token", r.token).put("cert", r.certSha256))
+            }
+            val tokens = JSONObject()
+            stored.voipMsTokens.forEach { (id, t) -> tokens.put(id, t) }
+            out.put(
+                "credentials",
+                backupCredentials(
+                    stored.values[KEY_TS_AUTH_KEY].orEmpty(),
+                    stored.values[KEY_NTFY_AUTH_TOKEN].orEmpty(),
+                    relays,
+                    tokens,
+                    stored.values.filterKeys { it.startsWith(KEY_NTFY_TOPIC_URL) }
+                        .mapKeys { it.key.removePrefix(KEY_NTFY_TOPIC_URL) },
+                )
+            )
+        }
+        return out
     }
+
+    /** A line under policy review stays one: it is written with a transport no version knows. */
+    private fun backupRow(line: SipAccount): JSONObject {
+        val one = SipAccountRecords.decode("[]").save(line.copy(requiresPolicyReview = false))
+        val row = JSONArray(one.encode()).getJSONObject(0)
+        if (line.requiresPolicyReview) row.put("transport", "REVIEW").put("enabled", false)
+        return row
+    }
+
+    /** True when every line of [snapshot] can be read; used to validate before any write. */
+    fun canRestoreSnapshot(snapshot: JSONObject): Boolean = runCatching {
+        SipAccountRecords.decode(snapshot.getJSONArray("sipAccounts").toString()).quarantinedRowTexts.isEmpty()
+    }.getOrDefault(false)
+
+    /**
+     * A file without credentials is not authenticated, so a stored secret stays only with the
+     * server and user it was entered for: an edited file must not send it somewhere else.
+     */
+    private fun keepSecrets(row: JSONObject, existing: SipAccount) {
+        val restored = SipAccountRecords.decode(JSONArray().put(row).toString()).accounts.singleOrNull() ?: return
+        fun keep(field: String, secret: String, target: (SipAccount) -> List<Any?>) {
+            if (row.optString(field).isEmpty() && target(restored) == target(existing)) row.put(field, secret)
+        }
+        keep("password", existing.password) {
+            listOf(it.username, it.authUsername, it.domain, it.port, it.outboundProxy, it.transport,
+                it.signalingProxyType, it.signalingProxyHost, it.signalingProxyPort, it.signalingProxyTls)
+        }
+        keep("signalingProxyPassword", existing.signalingProxyPassword) {
+            listOf(it.signalingProxyType, it.signalingProxyHost, it.signalingProxyPort, it.signalingProxyUsername, it.signalingProxyTls)
+        }
+        keep("turnRelayPassword", existing.turnRelayPassword) {
+            listOf(it.turnRelayHost, it.turnRelayPort, it.turnRelayUsername, it.turnRelayTransport)
+        }
+    }
+
+    /** Captures lines and credentials as stored; the returned action puts them back after a failed restore. */
+    @Synchronized
+    fun checkpoint(): () -> Unit {
+        val stored = store.checkpoint()
+        return { rollbackTo(stored) }
+    }
+
+    @Synchronized
+    private fun rollbackTo(stored: SipAccountsStore.Checkpoint) {
+        store.rollback(stored)
+        refresh()
+    }
+
+    /**
+     * Replaces lines and (when present in [snapshot]) credentials in one transaction of the
+     * encrypted store. Everything is parsed and validated before the write. When the snapshot
+     * has no credentials, existing secrets of lines with the same id and the same server are
+     * kept. Returns false if the data is unusable or the store refuses or fails the write.
+     */
+    @Synchronized
+    fun restoreSnapshot(snapshot: JSONObject): Boolean {
+        if (isStoreUnreadable) return false
+        val rows = snapshot.optJSONArray("sipAccounts") ?: return false
+        val cred = snapshot.optJSONObject("credentials")
+        if (cred == null) {
+            val current = store.readAccounts() ?: return false
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val existing = current.firstOrNull { it.id == row.optString("id") } ?: continue
+                keepSecrets(row, existing)
+            }
+        }
+        val decoded: SipAccountRecords
+        val relays: Map<String, MessageRelayRecord>?
+        val tokens: Map<String, String>?
+        val dids: Map<String, String>?
+        val topics: Map<String, String>?
+        try {
+            topics = mailboxTopicsIn(cred)
+            decoded = SipAccountRecords.decode(rows.toString())
+            relays = cred?.getJSONObject("messageRelays")?.let { all ->
+                all.keys().asSequence().associateWith { id ->
+                    all.getJSONObject(id).let { MessageRelayRecord(it.getString("url"), it.getString("token"), it.optString("cert")) }
+                }
+            }
+            tokens = cred?.getJSONObject("voipmsTokens")?.let { all ->
+                all.keys().asSequence().associateWith { id -> all.getString(id) }
+            }
+            // Absent in backups made before this field existed: leave the stored numbers alone.
+            dids = snapshot.optJSONObject("voipmsDids")?.let { all ->
+                all.keys().asSequence().associateWith { id -> all.getString(id) }
+            }
+        } catch (_: Exception) {
+            return false
+        }
+        if (decoded.quarantinedRowTexts.isNotEmpty()) return false
+        val values = cred?.let {
+            mapOf(
+                KEY_TS_AUTH_KEY to it.optString("tailscaleAuthKey").trim().ifEmpty { null },
+                KEY_NTFY_AUTH_TOKEN to it.optString("ntfyAuthToken").trim().ifEmpty { null },
+            )
+        }.orEmpty()
+        // The backup's addresses replace all stored ones; without the field they stay.
+        val topicValues = topics.orEmpty().entries
+            .associate { (id, url) -> KEY_NTFY_TOPIC_URL + id to url.trim().ifEmpty { null } }
+        val replacedPrefix = if (topics != null) KEY_NTFY_TOPIC_URL else null
+        if (!store.replace(decoded.accounts, relays, tokens, dids, values + topicValues, replacedPrefix)) return false
+        refresh()
+        return true
+    }
+
+    /** The line's voip.ms 3CX sending DID by account id; empty when unset. */
+    @Synchronized
+    fun getVoipMsDids(): Map<String, String> = store.getVoipMsDids()
 
     /** The line's sending DID, ten digits without formatting, or empty when unset. */
     fun getVoipMsDid(accountId: String): String = getVoipMsDids()[accountId].orEmpty()
@@ -177,198 +359,104 @@ class SipAccountRepository(context: Context) {
     /** Null removes the DID of [accountId]. */
     @Synchronized
     fun setVoipMsDid(accountId: String, did: String?) {
-        val updated = if (did == null) getVoipMsDids() - accountId else getVoipMsDids() + (accountId to did)
-        val json = JSONObject()
-        updated.forEach { (id, d) -> json.put(id, d) }
-        prefs.edit().putString(KEY_VOIPMS_3CX_DIDS_ENC, encrypt(json.toString())).apply()
-        voipmsDids = updated
+        store.setVoipMsDid(accountId, did)
     }
 
-    /** This device's encrypted Web Push (RFC 8291) keys, made on first use; kept encrypted like the tokens. */
+    /**
+     * ntfy topic URLs by account id for the voip.ms webhook mailbox, in the encrypted store:
+     * a topic is a secret anyone could post to. Absent per line = mailbox off.
+     */
+    @Synchronized
+    fun getNtfyTopicUrls(): Map<String, String> = store.getValues(KEY_NTFY_TOPIC_URL)
+
+    @Synchronized
+    fun getNtfyTopicUrl(accountId: String): String? = store.getValue(KEY_NTFY_TOPIC_URL + accountId)
+
+    /** Null removes the topic URL of [accountId]. False when the write was refused. */
+    @Synchronized
+    fun setNtfyTopicUrl(accountId: String, url: String?): Boolean =
+        store.setValue(KEY_NTFY_TOPIC_URL + accountId, url?.trim()?.ifEmpty { null })
+
+    // ---- Web Push (RFC 8291) device keys --------------------------------
+
+    /**
+     * This device's Web Push keys, made on first use and kept encrypted at
+     * rest. While the store is quarantined the keys are kept in memory for
+     * this process only (constant-token log) instead of silently replacing
+     * persisted key material; they are persisted on the first call after an
+     * explicit reset.
+     */
+    @Synchronized
     fun getOrCreateWebPushKeys(): WebPushCrypto.Keys {
-        prefs.getString(KEY_WEBPUSH_KEYS_ENC, null)?.let(::decrypt)?.split('.')?.takeIf { it.size == 3 }?.let { p ->
-            return WebPushCrypto.Keys(WebPushCrypto.unb64(p[0]), WebPushCrypto.unb64(p[1]), WebPushCrypto.unb64(p[2]))
+        decodeWebPushKeys(store.getValue(KEY_WEBPUSH))?.let { return it }
+        ephemeralWebPushKeys?.let { keys ->
+            // Retry persistence after a quarantine reset; keep the same
+            // in-memory keys while writes are still refused.
+            if (store.setValue(KEY_WEBPUSH, encodeWebPushKeys(keys))) ephemeralWebPushKeys = null
+            return keys
         }
         val keys = WebPushCrypto.generateKeys()
-        val packed = listOf(keys.privateKeyPkcs8, keys.publicKey, keys.authSecret).joinToString(".") { WebPushCrypto.b64(it) }
-        prefs.edit().putString(KEY_WEBPUSH_KEYS_ENC, encrypt(packed)).apply()
+        if (!store.setValue(KEY_WEBPUSH, encodeWebPushKeys(keys))) {
+            Log.w(TAG, "webpush_keys_not_persisted")
+            ephemeralWebPushKeys = keys
+        }
         return keys
     }
 
-    /**
-     * Builds the full payload (good rows + quarantined raw texts) and
-     * encrypts it before touching prefs, then writes both keys in one
-     * commit. Any failure refuses the write and leaves the stored blob
-     * exactly as it was. Returns false on refusal.
-     */
-    private fun persistAccounts(updated: SipAccountRecords): Boolean {
-        if (updated === records) return true
-        if (isStoreUnreadable) {
-            Log.w(TAG, "sip_account_save_refused_unreadable_store")
-            return false
-        }
-        val encryptedAccounts = try {
-            encrypt(updated.encode())
-        } catch (_: Exception) {
-            Log.w(TAG, "sip_account_persist_encrypt_failed")
-            return false
-        }
-        val encryptedQuarantine = if (updated.quarantinedRowTexts.isEmpty()) {
-            null
-        } else {
-            try {
-                encrypt(JSONArray(updated.quarantinedRowTexts).toString())
-            } catch (_: Exception) {
-                Log.w(TAG, "sip_account_persist_encrypt_failed")
-                return false
-            }
-        }
-        val editor = prefs.edit().putString(KEY_ACCOUNTS_ENC, encryptedAccounts)
-        if (encryptedQuarantine == null) {
-            editor.remove(KEY_ACCOUNTS_QUARANTINE_ENC)
-        } else {
-            editor.putString(KEY_ACCOUNTS_QUARANTINE_ENC, encryptedQuarantine)
-        }
-        if (!editor.commit()) {
-            Log.w(TAG, "sip_account_persist_commit_failed")
-            return false
-        }
-        records = updated
-        _accounts.value = updated.accounts
-        return true
-    }
-
-    private fun loadAccounts(): SipAccountRecords {
-        val raw = prefs.getString(KEY_ACCOUNTS_ENC, null) ?: return emptyWithStoredQuarantine()
-        val json = decrypt(raw)
-        if (json == null) {
-            // Decrypt failure (incl. Keystore alias loss): the blob may
-            // still be recoverable, so refuse writes instead of treating
-            // the store as empty (issue #591).
-            isStoreUnreadable = true
-            Log.w(TAG, "sip_account_store_unreadable_decrypt")
-            return SipAccountRecords.decode("[]")
-        }
-        val decoded = try {
-            SipAccountRecords.decode(json)
-        } catch (_: Exception) {
-            isStoreUnreadable = true
-            Log.w(TAG, "sip_account_store_unreadable_parse")
-            return SipAccountRecords.decode("[]")
-        }
-        val storedQuarantine = loadStoredQuarantine()
-        if (storedQuarantine == null) {
-            // A present quarantine blob that cannot be read means a
-            // later save could not be trusted to preserve it.
-            isStoreUnreadable = true
-            Log.w(TAG, "sip_account_quarantine_unreadable")
-            return decoded
-        }
-        val merged = (storedQuarantine + decoded.quarantinedRowTexts).distinct()
-        if (decoded.quarantinedRowTexts.isNotEmpty()) {
-            Log.w(TAG, "sip_account_rows_quarantined")
-        }
-        return decoded.withQuarantinedRowTexts(merged)
-    }
-
-    /** No accounts blob: a fresh/empty store is healthy and writable. */
-    private fun emptyWithStoredQuarantine(): SipAccountRecords {
-        val stored = loadStoredQuarantine()
-        if (stored == null) {
-            isStoreUnreadable = true
-            Log.w(TAG, "sip_account_quarantine_unreadable")
-            return SipAccountRecords.decode("[]")
-        }
-        return SipAccountRecords.decode("[]").withQuarantinedRowTexts(stored)
-    }
-
-    /**
-     * The persisted quarantined raw texts, or null when a quarantine
-     * blob exists but cannot be decrypted or parsed. An absent key is
-     * an empty list (healthy).
-     */
-    private fun loadStoredQuarantine(): List<String>? {
-        val raw = prefs.getString(KEY_ACCOUNTS_QUARANTINE_ENC, null) ?: return emptyList()
-        val json = decrypt(raw) ?: return null
-        return try {
-            val array = JSONArray(json)
-            List(array.length()) { array.getString(it) }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun getOrCreateKey(): SecretKey {
-        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        ks.getKey(KEY_ALIAS, null)?.let { return it as SecretKey }
-
-        val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+    private fun decodeWebPushKeys(packed: String?): WebPushCrypto.Keys? {
+        val parts = packed?.split('.')?.takeIf { it.size == 3 } ?: return null
+        return WebPushCrypto.Keys(
+            WebPushCrypto.unb64(parts[0]),
+            WebPushCrypto.unb64(parts[1]),
+            WebPushCrypto.unb64(parts[2]),
         )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        keyGenerator.init(spec)
-        return keyGenerator.generateKey()
     }
 
-    private fun encrypt(plainText: String): String {
-        return try {
-            encryptWithKey(plainText, getOrCreateKey())
-        } catch (_: Exception) {
-            // Recover once if OEM KeyStore invalidated the existing alias
-            runCatching {
-                val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-                ks.deleteEntry(KEY_ALIAS)
-            }
-            encryptWithKey(plainText, getOrCreateKey())
-        }
-    }
+    private fun encodeWebPushKeys(keys: WebPushCrypto.Keys): String =
+        listOf(keys.privateKeyPkcs8, keys.publicKey, keys.authSecret)
+            .joinToString(".") { WebPushCrypto.b64(it) }
 
-    private fun encryptWithKey(plainText: String, key: SecretKey): String {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        val iv = cipher.iv
-        val cipherBytes = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
-        val combined = ByteArray(1 + iv.size + cipherBytes.size)
-        combined[0] = iv.size.toByte()
-        System.arraycopy(iv, 0, combined, 1, iv.size)
-        System.arraycopy(cipherBytes, 0, combined, 1 + iv.size, cipherBytes.size)
-        return Base64.encodeToString(combined, Base64.NO_WRAP)
-    }
-
-    private fun decrypt(encoded: String): String? {
-        return try {
-            val combined = Base64.decode(encoded, Base64.NO_WRAP)
-            if (combined.size < 2) return null
-            val ivLen = combined[0].toInt() and 0xFF
-            if (1 + ivLen >= combined.size) return null
-            val iv = combined.copyOfRange(1, 1 + ivLen)
-            val cipherBytes = combined.copyOfRange(1 + ivLen, combined.size)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8)
-        } catch (_: Exception) {
-            null
-        }
+    private fun refresh() {
+        // A failed read keeps the lines already shown instead of showing none.
+        store.readAccounts()?.let { _accounts.value = it }
     }
 
     companion object {
+        private val SECRET_ROW_FIELDS = listOf("password", "signalingProxyPassword", "turnRelayPassword")
         private const val TAG = "EvenStevenSipAccounts"
-        private const val PREFS_NAME = "evensteven_sip_accounts"
-        private const val KEY_ACCOUNTS_ENC = "accounts_enc"
-        private const val KEY_ACCOUNTS_QUARANTINE_ENC = "accounts_quarantine_enc"
-        private const val KEY_TS_AUTH_KEY_ENC = "ts_auth_key_enc"
-        private const val KEY_NTFY_AUTH_TOKEN_ENC = "ntfy_auth_token_enc"
-        private const val KEY_WEBPUSH_KEYS_ENC = "webpush_keys_enc"
-        private const val KEY_MESSAGE_RELAYS_ENC = "message_relays_enc"
-        private const val KEY_VOIPMS_3CX_TOKENS_ENC = "voipms_3cx_tokens_enc"
-        private const val KEY_VOIPMS_3CX_DIDS_ENC = "voipms_3cx_dids_enc"
-        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-        private const val KEY_ALIAS = "evensteven_sip_key_v1"
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+        internal const val PREF_OLD_KEY_MISSING = "old_key_missing_boot_v1"
+
+        // Logical names inside the encrypted store; never credentials.
+        private const val KEY_TS_AUTH_KEY = "ts_auth_key"
+        private const val KEY_NTFY_AUTH_TOKEN = "ntfy_auth_token"
+        private const val KEY_WEBPUSH = "webpush_keys"
+
+        /** Followed by the account id. */
+        private const val KEY_NTFY_TOPIC_URL = "ntfy_topic_url:"
     }
+}
+
+/** Settings backup, only inside its "credentials": who knows a mailbox address can read and post texts there. */
+internal const val MAILBOX_TOPICS = "mailboxTopics"
+
+/** The part of a settings backup that is written only with a passphrase. */
+internal fun backupCredentials(
+    tailscaleAuthKey: String,
+    ntfyAuthToken: String,
+    messageRelays: JSONObject,
+    voipmsTokens: JSONObject,
+    mailboxTopics: Map<String, String>,
+): JSONObject = JSONObject()
+    .put("tailscaleAuthKey", tailscaleAuthKey)
+    .put("ntfyAuthToken", ntfyAuthToken)
+    .put("messageRelays", messageRelays)
+    .put("voipmsTokens", voipmsTokens)
+    .put(MAILBOX_TOPICS, JSONObject(mailboxTopics))
+
+/** Null = leave the stored addresses alone: a file without credentials, or made before this field existed. Throws on a damaged one. */
+internal fun mailboxTopicsIn(credentials: JSONObject?): Map<String, String>? {
+    if (credentials == null || !credentials.has(MAILBOX_TOPICS)) return null
+    val all = credentials.getJSONObject(MAILBOX_TOPICS)
+    return all.keys().asSequence().associateWith { id -> all.getString(id) }
 }

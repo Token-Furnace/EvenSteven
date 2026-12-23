@@ -6,7 +6,7 @@ problem. Android can fail to load them even if the first screen opens.
 
 ## Check a build
 
-Run the following commands from the project root with Gradle 8.11.1 and Python 3 on the PATH.
+Run the following commands from the project root with Gradle 8.14.9 and Python 3 on the PATH.
 The final check also needs Android SDK Build Tools with `zipalign -P 16`.
 
 ```sh

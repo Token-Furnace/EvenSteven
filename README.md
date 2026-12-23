@@ -75,12 +75,15 @@ Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `api(project(":feature-api"))`; `:shell` is independent of `:feature-api`;
 `:data` -> `:feature-push` (settings encoding consumes the push contracts:
 `PushConfigHelper`, `PushMode`, `PushWakeChoice`).
-`:app` -> `:engine-baresip` behind `if (!engineFree)` (implementation, plus
-the baresip ServiceLoader provider registered fail-closed in `engineFull`)
-and `:engine-baresip` -> `:core-model`, `:sip-api`, `:core-routing` (pure JVM:
-no Android, Linphone SDK or native loading inside the module); both
-directions, the guarded wiring and the opt-in native staging are documented
-in [docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md).
+`:app` -> `:engine-baresip` and `:app` -> `:engine-linphone`, both behind
+`if (!engineFree)` (implementation; the baresip ServiceLoader provider
+registered fail-closed in `engineFull`, the Linphone provider in the
+`:engine-linphone` module), and `:engine-baresip` -> `:core-model`,
+`:sip-api`, `:core-routing` (pure JVM: no Android, Linphone SDK or native
+loading inside the module); both directions, the guarded wiring and the
+baresip opt-in native staging are documented in
+[docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md), and the Linphone module's
+direction both ways in [docs/ENGINE-LINPHONE.md](docs/ENGINE-LINPHONE.md).
 The #13 feature-manager slices landed in
 [#167](https://github.com/WikiSteve/EvenSteven/pull/167),
 [#230](https://github.com/WikiSteve/EvenSteven/pull/230),
@@ -93,24 +96,28 @@ storage, with an in-memory fallback only if durable initialization
 fails — so user data and the one-app upgrade path are unchanged by
 feature disable/enable cycles.
 
-### Call screening (cellular/Telecom incoming only)
+### Call screening (incoming cellular and SIP calls)
 
+Everything is off by default and decided on the phone; only numbers you block
+yourself are blocked even while screening is off. For cellular calls
 Settings offers the independent Android `CALL_SCREENING` role (explicit
 opt-in; granting it leaves the default Phone, SMS and dialer roles
-unchanged) and local policy toggles: screen incoming calls, contacts-only
-(silently reject unsaved callers), reject withheld numbers, plus per-number
-block/allow lists (mutually exclusive; removing an entry reverses it).
-Evaluation order: explicit block > explicit allow > saved contact >
-contacts-only reject for unsaved callers > foreign-prefix reject > allow
-(withheld-number rejection, when enabled, is decided before the number
-rules). A withheld call carries no number to match, so the block/allow
-lists do not apply to it: when screening is enabled, the reject-withheld
-toggle alone decides (silent reject when on, ring when off). Uncertainty fails open: missing role/contacts/caller
-details, a stale or revoked role, or a reached deadline lets the call ring
-instead of rejecting it. Screening covers only incoming cellular calls
-Android delivers to EvenSteven — SIP and outgoing calls are not screened.
-
-Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.
+unchanged). SIP calls need no role. Policy: screen incoming calls,
+contacts-only (cellular only, silently rejects unsaved callers), reject
+withheld numbers, countries that may ring, one-ring scam codes, plus
+per-number block/allow lists (mutually exclusive; removing an entry reverses it).
+Evaluation order: 48 hours after an emergency call everything rings >
+withheld-number rule > explicit block > explicit allow or a number you dialled
+in the last 7 days > saved contact >
+the remaining rules (contacts-only, scam codes, countries) > allow.
+A withheld call carries no number to match, so the block/allow lists do not
+apply to it. +1 numbers are told apart by area code; toll-free and unknown
+codes ring. The scam codes are the ten area codes in the
+[US FTC warning](https://consumer.ftc.gov/consumer-alerts/2014/02/one-ring-cell-phone-scam-can-ding-your-wallet).
+Uncertainty fails open: missing role/contacts/caller details, a stale or
+revoked role, or a reached deadline lets the call ring instead of rejecting
+it. A blocked SIP call is answered 486, so other phones on the same number keep
+ringing. Blocked calls stay in Recents with the reason. Outgoing calls are not screened.
 
 For call history (#15): `:app` -> `:data` -> `:core-model`, where
 `:data` is a pure-JVM module holding the Android-free `HistorySnapshot`
@@ -155,7 +162,7 @@ Solid lines show the current implementation. Dashed lines show planned integrati
 
 | Milestone | What counts as done |
 |---|---|
-| [Shared SIP API](sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt). |
+| [Shared SIP API](sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt). |
 | Second engine | The [baresip adapter](engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. Its native binding is build-staged (pinned baresip 4.14.0, #419), so an absent engine choice keeps Linphone as the default today; selecting BARESIP without the staged native library fails closed at initialize (account status `RegistrationState.ERROR`, "initialize failed: -4301") instead of falling back to Linphone; the localized engine-unavailable error is shown only when no BARESIP factory is bundled (engineFree builds). Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
 | Shared routing | Prove authenticated SOCKS5 carries SIP over TLS and the selected TURN relay carries two-way SRTP **on the same call**. Reject direct fallback when that route is required. |
 | Side-by-side results | Run each build in turn on the same devices. Publish results tied to exact builds for incoming and outgoing calls, idle ringing, Bluetooth, keypad tones, caller identity, recording, three-way audio and cleanup. |
@@ -240,7 +247,7 @@ app/src/main/java/org/evensteven/phone/
 ├── routing/    AndroidEmergencyDetector (app-side adapter implementing core-routing's EmergencyNumberDetector)
 ├── (module)    :core-routing — CallRouter (pure JVM fail-closed router), SipTarget, RoutingPolicyEngine; see docs/CORE-ROUTING.md
 ├── telecom/    EvenStevenInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
-├── sip/        SipEngine, LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
+├── sip/        SipEngine, LinphoneEngine -> :engine-linphone (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
 ├── messaging/  VoipMessageRepository (SQLite), VoipMessageGateway (RFC 3428 SIP MESSAGE)
 ├── push/       PushAppAdapters (PushNotificationManager, receiver/service/protocol live in :feature-push-android)
 ├── network/    EmbeddedTailscaleManager (tsnet), TailscaleMonitor
@@ -256,7 +263,7 @@ tailscale-bridge/
 
 ## Building from Source
 
-Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Gradle 8.11.1**, **Go 1.27.4 & pinned `gomobile` and `gobind`** (required on a clean checkout).
+Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Gradle 8.14.9**, **Go 1.27.4 & pinned `gomobile` and `gobind`** (required on a clean checkout).
 
 ```bash
 # Build the required AAR before Gradle (also runs Go tests)
@@ -278,6 +285,7 @@ gradle assembleRelease
 
 - Built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX**, and **Android Telecom**.
 - SIP/RTP/Video powered by **Linphone SDK (`liblinphone`, GPLv3)** + Belledonne **`msamr`** (`opencore-amr` & `vo-amrwbenc`, Apache 2.0 / GPLv2+).
+- Live captions (published builds, off by default) use **[Moonshine](https://github.com/moonshine-ai/moonshine)** speech-to-text, code and English streaming model (MIT, Copyright (c) 2025 Useful Sensors, Inc., dba Moonshine AI), on **ONNX Runtime** (MIT, Copyright (c) Microsoft Corporation). The library also contains Silero VAD (MIT) and data from pyannote speaker-diarization-community-1 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to C++). Notices for these and the other third-party components we identified ship in APKs built with the engine: [`moonshine-engine.txt`](app/src/moonshineFull/assets/licenses/moonshine-engine.txt).
 - Embedded userspace mesh powered by **Tailscale `tsnet`** (BSD-3-Clause, `logtail` stripped).
 - Combines design and telephony ideas from open-source **Fossify Phone** and **LibreDial**.
 

@@ -181,4 +181,101 @@ object BluetoothAudioRoutePolicy {
     ): SipAudioDevicePolicy.RouteClasses =
         if (!linkUnproven && commDeviceMatchesRoute(appliedIsBluetooth, commDeviceIsBluetooth)) classes
         else SipAudioDevicePolicy.unavailableRouteClasses(classes.requested)
+
+    /**
+     * #831 (S20 repro: Speaker -> Phone lands on Bluetooth): whether a
+     * missing playback selection should trigger one sound-device reload
+     * + reselect. Any route (was Bluetooth-only at the engine call
+     * site): the SDK device list can transiently lack the requested
+     * playback device, and a null EARPIECE selection then falls back to
+     * the core default output — on a headset-connected call that is the
+     * Bluetooth device, which sticks behind an unavailable publish.
+     * The refresh throttle stays at the call site.
+     */
+    fun shouldReloadForMissingOutput(outputPresent: Boolean): Boolean = !outputPresent
+
+    /**
+     * #831: whether a fallback apply that landed on a DIFFERENT route
+     * than requested should schedule one delayed re-apply of the
+     * REQUESTED route (the device list may have settled by then).
+     * Non-Bluetooth requests only — a Bluetooth request's fallback
+     * retry is owned by BluetoothRetryPolicy.shouldScheduleRetry.
+     * Single-shot by construction: the retry runs mayRetry=false.
+     */
+    fun shouldRetryRequestedRouteAfterFallback(
+        requested: AudioRoute,
+        appliedFallback: AudioRoute,
+        mayRetry: Boolean,
+        keyActive: Boolean
+    ): Boolean = mayRetry && keyActive &&
+        requested != AudioRoute.BLUETOOTH && requested != appliedFallback
+
+    /**
+     * #831: whether a post-apply comm-device mismatch should arm one
+     * delayed re-apply of the requested route: a non-Bluetooth route
+     * was applied, but the comm device reads Bluetooth at publish time
+     * (it flipped/stayed Bluetooth after the release check at apply
+     * entry read NOT_NEEDED). Without the re-drive the mismatch is
+     * published unavailable forever. Bounded by mayRetry, exactly like
+     * the fallback retry.
+     */
+    fun shouldArmRouteRetryOnCommMismatch(
+        mayRetry: Boolean,
+        appliedIsBluetooth: Boolean,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean = mayRetry && !appliedIsBluetooth && commDeviceIsBluetooth
+
+    /**
+     * #831: whether leaving Bluetooth must select the new device explicitly:
+     * only after a plain clear did not take.
+     */
+    fun shouldSelectPhoneCommDevice(route: AudioRoute, clearFailedBefore: Boolean): Boolean =
+        clearFailedBefore && route != AudioRoute.BLUETOOTH
+
+    /**
+     * #831: how long the headset link stays up after the player was told to
+     * leave it. The SDK's old audio track is pinned to the headset and must be
+     * gone before the link drops: on the S20 it otherwise keeps the shared
+     * output on Bluetooth, and every new earpiece track is cut (about 36 times).
+     */
+    const val PLAYER_MOVE_WAIT_MS = 150L
+
+    /** #831: longest wait for Android to confirm the headset link before the player opens anyway. */
+    const val BLUETOOTH_LINK_TIMEOUT_MS = 1_000L
+
+    /**
+     * #831: whether a switch to Bluetooth must wait for the link: the headset
+     * was requested in a running call and Android has not confirmed it yet.
+     */
+    fun shouldWaitForBluetoothLink(
+        requestAccepted: Boolean,
+        streamsRunning: Boolean,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean = requestAccepted && streamsRunning && !commDeviceIsBluetooth
+
+    /**
+     * #831: wait before the player rebuild. S20 log: after a restart storm the
+     * last blocked audio track was freed 1.25 s after Bluetooth was confirmed;
+     * opening a stream before that fails again.
+     */
+    const val PLAYER_REBUILD_DELAY_MS = 1_500L
+
+    /** #831: extra waits while the communication device is not Bluetooth yet. */
+    const val PLAYER_REBUILD_MAX_WAITS = 2
+
+    /** #831: how long the SDK's route changes stay off, so its deferred restart runs inside. */
+    const val PLAYER_REBUILD_WINDOW_MS = 1_000L
+
+    /**
+     * #831: whether a route apply must check that the SDK's player still runs:
+     * a running call moved from a known output to another one. Repeated applies
+     * of one route need no new check, unless they cancelled a pending one.
+     */
+    fun shouldCheckPlayerAfterSwitch(
+        previousOutput: AudioDeviceKind?,
+        appliedOutput: AudioDeviceKind,
+        streamsRunning: Boolean,
+        checkWasPending: Boolean
+    ): Boolean = streamsRunning &&
+        (checkWasPending || (previousOutput != null && previousOutput != appliedOutput))
 }

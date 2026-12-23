@@ -1,5 +1,5 @@
 /*
- * EvenSteven libbaresip JNI shim (issue #44, build s1-baresip44-003).
+ * EvenSteven libbaresip JNI shim (issue #44, build s1-baresip44-004).
  *
  * Implements the JNI entry points declared by
  * org.evensteven.phone.sip.baresip.JniBaresipBridge (account lifecycle)
@@ -42,11 +42,14 @@
 #include <sys/system_properties.h>
 
 #include <re.h>
+#include <rem.h>
 #define DEBUG_MODULE "baresip_shim"
 #define DEBUG_LEVEL 7
 #include <re_dbg.h>
 #include <baresip.h>
+#include "account_uri.h"
 #include "menc_classify.h"
+#include "pcm_tap_ring.h"
 
 /* ------------------------------------------------------------------ */
 /* Small utilities                                                     */
@@ -496,6 +499,518 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
 }
 
 /* ------------------------------------------------------------------ */
+/* #834 PCM tap: aufilt filter -> per-call SPSC rings -> JNI pull      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The tap is an ordinary baresip audio filter registered from shim_init
+ * after the module-load loop, so it runs LAST in the encode chain (after
+ * auconv/auresamp: codec rate, encoder format) and FIRST in the decode
+ * chain (aurecv processes its filter list in reverse order: decoder
+ * output before auconv/auresamp). Encode = NEAR (microphone/uplink),
+ * decode = FAR (peer downlink). The hooks only copy mono S16LE frames
+ * into a lock-free ring; a Kotlin drain thread pulls them through JNI.
+ * No JNI, allocation, blocking or logging happens on the audio thread,
+ * and nothing is copied at all unless the drain enabled the tap for that
+ * call (default-off: one atomic load and return).
+ *
+ * Ring memory is published once by pcm_tap_ring_alloc (audio setup
+ * callback or the JNI enable call, serialized by g_lock) and never
+ * reallocated while a call runs: a codec-rate change only updates the
+ * observed rate carried with every drained frame.
+ *
+ * Tap entries are keyed by the shim call id (the callKey the Kotlin
+ * engine reports) and refcounted with libre mem_ref/mem_deref. Units:
+ * one held by the registry lookup in enable until disable, one per
+ * attached aufilt state until the audio chain is flushed, and one per
+ * in-flight JNI drain. The entry is unlinked from g_taps and freed at
+ * zero refs. mem_deref is never called while g_lock is held (the
+ * destructor itself takes g_lock to unlink).
+ */
+
+#define PCM_TAP_CAPACITY_MS 1500
+#define PCM_TAP_STATS_SLOTS 8
+
+/* Stats slots per direction, mirrored by BaresipTapPort.kt. */
+enum pcm_tap_stat_slot {
+    PTS_RATE = 0,      /* observed frame rate [Hz] */
+    PTS_CAPACITY,      /* ring capacity [samples] */
+    PTS_FILLED,        /* samples staged now */
+    PTS_ENQUEUED,      /* samples copied into the ring */
+    PTS_DROPPED,       /* samples dropped on overflow */
+    PTS_OVERFLOWS,     /* overflow events (whole frames dropped) */
+    PTS_PENDING_GAP,   /* dropped samples not yet consumed as a gap */
+    PTS_REJECTED,      /* frames refused (format/channels) */
+};
+
+struct pcm_tap {
+    char *call_id;
+    struct pcm_tap *next;          /* g_taps, guarded by g_lock */
+    _Atomic int enabled;          /* registry ref held until disabled */
+    /*
+     * Capture-time privacy gates (K3): checked on the audio thread BEFORE
+     * any copy, so muted/paused audio never even enters the staging ring.
+     * The Kotlin drainer additionally discards the ring on a transition.
+     */
+    _Atomic int near_muted;
+    _Atomic int paused;
+    struct pcm_tap_ring ring[TAP_RING_DIRS];
+};
+
+struct pcm_tap_enc_st {
+    struct aufilt_enc_st base;
+    struct pcm_tap *tap;
+};
+
+struct pcm_tap_dec_st {
+    struct aufilt_dec_st base;
+    struct pcm_tap *tap;
+};
+
+static struct pcm_tap *g_taps;     /* guarded by g_lock */
+
+static void pcm_tap_destroy(void *arg)
+{
+    struct pcm_tap *t = arg;
+    for (int i = 0; i < TAP_RING_DIRS; i++)
+        pcm_tap_ring_free(&t->ring[i]);
+    free(t->call_id);
+
+    pthread_mutex_lock(&g_lock);
+    struct pcm_tap **pp = &g_taps;
+    while (*pp && *pp != t)
+        pp = &(*pp)->next;
+    if (*pp)
+        *pp = t->next;
+    pthread_mutex_unlock(&g_lock);
+}
+
+/* Caller must hold g_lock. */
+static struct pcm_tap *pcm_tap_find_locked(const char *call_id)
+{
+    for (struct pcm_tap *t = g_taps; t; t = t->next)
+        if (call_id && t->call_id && strcmp(t->call_id, call_id) == 0)
+            return t;
+    return NULL;
+}
+
+/* Takes a reference on the tap for [call_id] (never creates). */
+static struct pcm_tap *pcm_tap_lookup_ref(const char *call_id)
+{
+    if (!call_id || !call_id[0])
+        return NULL;
+    pthread_mutex_lock(&g_lock);
+    struct pcm_tap *t = pcm_tap_find_locked(call_id);
+    if (t)
+        mem_ref(t);
+    pthread_mutex_unlock(&g_lock);
+    return t;
+}
+
+/* Takes a reference on the tap for [call_id], creating it if needed. */
+static struct pcm_tap *pcm_tap_ref(const char *call_id)
+{
+    if (!call_id || !call_id[0])
+        return NULL;
+    struct pcm_tap *t = pcm_tap_lookup_ref(call_id);
+    if (t)
+        return t;
+    /* Allocate outside g_lock; the re-check makes concurrent creators
+     * converge on one entry (the loser drops its own ref outside). */
+    t = mem_zalloc(sizeof(*t), pcm_tap_destroy);
+    if (!t)
+        return NULL;
+    t->call_id = xstrdup(call_id);
+    if (!t->call_id) {
+        mem_deref(t);
+        return NULL;
+    }
+    pthread_mutex_lock(&g_lock);
+    struct pcm_tap *existing = pcm_tap_find_locked(call_id);
+    if (existing) {
+        mem_ref(existing);
+        pthread_mutex_unlock(&g_lock);
+        mem_deref(t);
+        return existing;
+    }
+    t->next = g_taps;
+    g_taps = t;
+    pthread_mutex_unlock(&g_lock);
+    return t;
+}
+
+/*
+ * Releases the registry unit taken by enable. The unit itself keeps the
+ * entry alive, so a borrowed pointer obtained under g_lock may be
+ * mem_deref'd once outside it (refcount is at least 1 until that deref).
+ * Only the thread that exchanges enabled from 1 to 0 releases it.
+ */
+static void pcm_tap_disable(const char *call_id)
+{
+    struct pcm_tap *t;
+    int was_enabled = 0;
+    pthread_mutex_lock(&g_lock);
+    t = pcm_tap_find_locked(call_id);
+    if (t)
+        was_enabled = atomic_exchange(&t->enabled, 0);
+    pthread_mutex_unlock(&g_lock);
+    if (was_enabled)
+        mem_deref(t);
+}
+
+/* Records the chain rate and allocates this direction's ring when the tap
+ * is enabled (idempotent, serialized by g_lock). */
+static void pcm_tap_ensure_ring(struct pcm_tap *t, int dir, uint32_t rate_hz)
+{
+    struct pcm_tap_ring *r = &t->ring[dir];
+    if (rate_hz)
+        atomic_store_explicit(&r->rate, rate_hz, memory_order_relaxed);
+    if (!atomic_load_explicit(&t->enabled, memory_order_relaxed))
+        return;
+    uint32_t rate = atomic_load_explicit(&r->rate, memory_order_relaxed);
+    if (!rate)
+        return;
+    pthread_mutex_lock(&g_lock);
+    pcm_tap_ring_alloc(r, rate, PCM_TAP_CAPACITY_MS);
+    pthread_mutex_unlock(&g_lock);
+}
+
+/* Maps the audio object to its shim call id and attaches a tap. */
+static int pcm_tap_setup(struct pcm_tap **out, int dir,
+                         const struct audio *au, const struct aufilt_prm *prm)
+{
+    char call_id[64];
+    int found = 0;
+    *out = NULL;
+    if (!au || !prm)
+        return 0;
+    pthread_mutex_lock(&g_lock);
+    for (struct call_entry *ce = g_calls; ce; ce = ce->next) {
+        if (ce->call && call_audio(ce->call) == au) {
+            snprintf(call_id, sizeof(call_id), "%s",
+                     ce->call_id ? ce->call_id : "");
+            found = call_id[0] != '\0';
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    if (!found)
+        return 0; /* not a call audio object: the filter stays inert */
+    struct pcm_tap *t = pcm_tap_ref(call_id);
+    if (!t) {
+        /* Tap unavailable must never fail audio setup (K13): the call
+         * proceeds without captions, exactly like stock baresip. */
+        *out = NULL;
+        return 0;
+    }
+    pcm_tap_ensure_ring(t, dir, prm->srate);
+    *out = t;
+    return 0;
+}
+
+/*
+ * Copies one frame into [dir]'s ring. Audio-thread safe: no lock, no
+ * allocation, no JNI, no logging.
+ */
+static void pcm_tap_capture(struct pcm_tap *t, int dir, const struct auframe *af)
+{
+    if (!t || !af ||
+        !atomic_load_explicit(&t->enabled, memory_order_relaxed))
+        return;
+    /* Privacy gates before any copy (K3): a muted mic or a held call must
+     * never stage audio. Acquire pairs with the JNI stores. */
+    if (atomic_load_explicit(&t->paused, memory_order_acquire))
+        return;
+    if (dir == TAP_RING_NEAR &&
+        atomic_load_explicit(&t->near_muted, memory_order_acquire))
+        return;
+    struct pcm_tap_ring *r = &t->ring[dir];
+    if (af->fmt != AUFMT_S16LE || !af->sampv || af->ch == 0) {
+        atomic_fetch_add_explicit(&r->rejected, 1, memory_order_relaxed);
+        return;
+    }
+    atomic_store_explicit(&r->rate, af->srate, memory_order_relaxed);
+    const int16_t *src = af->sampv;
+    uint32_t frames = (uint32_t)(af->sampc / af->ch);
+    if (af->ch == 1) {
+        pcm_tap_ring_push(r, src, frames);
+        return;
+    }
+    /* Multi-channel: stage channel 0 only, in bounded stack blocks. */
+    int16_t mono[256];
+    while (frames) {
+        uint32_t n = frames < 256 ? frames : 256;
+        for (uint32_t i = 0; i < n; i++)
+            mono[i] = src[(size_t)i * af->ch];
+        pcm_tap_ring_push(r, mono, n);
+        src += (size_t)n * af->ch;
+        frames -= n;
+    }
+}
+
+static void pcm_tap_enc_destructor(void *arg)
+{
+    struct pcm_tap_enc_st *st = arg;
+    list_unlink(&st->base.le);
+    mem_deref(st->tap);
+}
+
+static void pcm_tap_dec_destructor(void *arg)
+{
+    struct pcm_tap_dec_st *st = arg;
+    list_unlink(&st->base.le);
+    mem_deref(st->tap);
+}
+
+static int pcm_tap_enc_setup(struct aufilt_enc_st **stp, void **ctx,
+                            const struct aufilt *af, struct aufilt_prm *prm,
+                            const struct audio *au)
+{
+    (void)ctx;
+    if (!stp || !prm)
+        return EINVAL;
+    struct pcm_tap *t = NULL;
+    int err = pcm_tap_setup(&t, TAP_RING_NEAR, au, prm);
+    if (err)
+        return err;
+    if (!t) {
+        *stp = NULL; /* tap unavailable: audio setup proceeds (K13) */
+        return 0;
+    }
+    struct pcm_tap_enc_st *st = mem_zalloc(sizeof(*st), pcm_tap_enc_destructor);
+    if (!st) {
+        mem_deref(t);
+        *stp = NULL; /* tap unavailable, audio setup proceeds (K13) */
+        return 0;
+    }
+    st->base.af = af;
+    st->tap = t;
+    *stp = (struct aufilt_enc_st *)st;
+    return 0;
+}
+
+static int pcm_tap_dec_setup(struct aufilt_dec_st **stp, void **ctx,
+                            const struct aufilt *af, struct aufilt_prm *prm,
+                            const struct audio *au)
+{
+    (void)ctx;
+    if (!stp || !prm)
+        return EINVAL;
+    struct pcm_tap *t = NULL;
+    int err = pcm_tap_setup(&t, TAP_RING_FAR, au, prm);
+    if (err)
+        return err;
+    if (!t) {
+        *stp = NULL; /* tap unavailable: audio setup proceeds (K13) */
+        return 0;
+    }
+    struct pcm_tap_dec_st *st = mem_zalloc(sizeof(*st), pcm_tap_dec_destructor);
+    if (!st) {
+        mem_deref(t);
+        *stp = NULL; /* tap unavailable, audio setup proceeds (K13) */
+        return 0;
+    }
+    st->base.af = af;
+    st->tap = t;
+    *stp = (struct aufilt_dec_st *)st;
+    return 0;
+}
+
+static int pcm_tap_enc(struct aufilt_enc_st *st, struct auframe *af)
+{
+    struct pcm_tap_enc_st *s = (struct pcm_tap_enc_st *)st;
+    if (!s) return 0; /* tap unavailable: audio passes untouched */
+    pcm_tap_capture(s->tap, TAP_RING_NEAR, af);
+    return 0;
+}
+
+static int pcm_tap_dec(struct aufilt_dec_st *st, struct auframe *af)
+{
+    struct pcm_tap_dec_st *s = (struct pcm_tap_dec_st *)st;
+    if (!s) return 0; /* tap unavailable: audio passes untouched */
+    pcm_tap_capture(s->tap, TAP_RING_FAR, af);
+    return 0;
+}
+
+static struct aufilt pcm_tap_filt = {
+    .name = "pcmtap",
+    .encupdh = pcm_tap_enc_setup,
+    .ench = pcm_tap_enc,
+    .decupdh = pcm_tap_dec_setup,
+    .dech = pcm_tap_dec,
+};
+
+/* ------------------------------------------------------------------ */
+/* JNI entry points: JniBaresipTapBridge (PCM tap pull)                */
+/* ------------------------------------------------------------------ */
+
+JNIEXPORT jint JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapEnableOp(
+    JNIEnv *env, jobject thiz, jstring call_id, jboolean enable)
+{
+    (void)thiz;
+    char cid[128];
+    const char *v = jstring_get(env, call_id, cid, sizeof(cid));
+    if (!g_initialized || !v)
+        return (jint)ENOTCONN;
+    if (!enable) {
+        pcm_tap_disable(v);
+        return 0;
+    }
+    struct pcm_tap *t = pcm_tap_ref(v);
+    if (!t)
+        return (jint)ENOMEM;
+    if (atomic_exchange(&t->enabled, 1)) {
+        mem_deref(t); /* already enabled: drop this extra ref */
+    } else {
+        /* This ref becomes the registry unit released at disable. */
+        for (int i = 0; i < TAP_RING_DIRS; i++)
+            pcm_tap_ensure_ring(t, i, 0);
+    }
+    return 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapDrainOp(
+    JNIEnv *env, jobject thiz, jstring call_id, jint dir, jshortArray out,
+    jint max_samples)
+{
+    (void)thiz;
+    char cid[128];
+    const char *v = jstring_get(env, call_id, cid, sizeof(cid));
+    if (!v || !out || dir < 0 || dir >= TAP_RING_DIRS || max_samples < 0)
+        return 0;
+    struct pcm_tap *t = pcm_tap_lookup_ref(v);
+    if (!t)
+        return -1; /* unknown call: the drainer stops */
+    jsize len = (*env)->GetArrayLength(env, out);
+    uint32_t max = (uint32_t)(max_samples < len ? max_samples : len);
+    jshort *dst = (*env)->GetShortArrayElements(env, out, NULL);
+    if (!dst) {
+        if ((*env)->ExceptionCheck(env))
+            (*env)->ExceptionClear(env);
+        mem_deref(t);
+        return 0;
+    }
+    /* Gap clamp with a signed guard: if head already passed a stale boundary
+     * (episode merged into a pending gap), never pop across the next one. */
+    uint32_t boundary = pcm_tap_ring_gap_boundary(&t->ring[dir]);
+    if (boundary != UINT32_MAX) {
+        uint32_t head = atomic_load_explicit(&t->ring[dir].head, memory_order_acquire);
+        uint32_t to_boundary = boundary - head;
+        if ((int32_t)to_boundary < 0)
+            max = 0;
+        else if (to_boundary < max)
+            max = to_boundary;
+    }
+    uint32_t n = max == 0 ? 0 : pcm_tap_ring_pop(&t->ring[dir], (int16_t *)dst, max);
+    (*env)->ReleaseShortArrayElements(env, out, dst, 0);
+    mem_deref(t);
+    return (jint)n;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapRateOp(
+    JNIEnv *env, jobject thiz, jstring call_id, jint dir)
+{
+    (void)thiz;
+    char cid[128];
+    const char *v = jstring_get(env, call_id, cid, sizeof(cid));
+    if (!v || dir < 0 || dir >= TAP_RING_DIRS)
+        return 0;
+    struct pcm_tap *t = pcm_tap_lookup_ref(v);
+    if (!t)
+        return 0;
+    jint rate = (jint)atomic_load_explicit(&t->ring[dir].rate, memory_order_relaxed);
+    mem_deref(t);
+    return rate;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapStatsOp(
+    JNIEnv *env, jobject thiz, jstring call_id, jlongArray out)
+{
+    (void)thiz;
+    char cid[128];
+    const char *v = jstring_get(env, call_id, cid, sizeof(cid));
+    if (!v || !out)
+        return JNI_FALSE;
+    jsize len = (*env)->GetArrayLength(env, out);
+    if (len < PCM_TAP_STATS_SLOTS * TAP_RING_DIRS)
+        return JNI_FALSE;
+    struct pcm_tap *t = pcm_tap_lookup_ref(v);
+    if (!t)
+        return JNI_FALSE;
+    jlong stats[PCM_TAP_STATS_SLOTS * TAP_RING_DIRS];
+    for (int d = 0; d < TAP_RING_DIRS; d++) {
+        struct pcm_tap_ring *r = &t->ring[d];
+        jlong *s = stats + d * PCM_TAP_STATS_SLOTS;
+        s[PTS_RATE] = (jlong)atomic_load_explicit(&r->rate, memory_order_relaxed);
+        s[PTS_CAPACITY] = (jlong)atomic_load_explicit(&r->capacity, memory_order_relaxed);
+        s[PTS_FILLED] = (jlong)pcm_tap_ring_filled(r);
+        s[PTS_ENQUEUED] = (jlong)atomic_load_explicit(&r->enqueued, memory_order_relaxed);
+        s[PTS_DROPPED] = (jlong)atomic_load_explicit(&r->dropped, memory_order_relaxed);
+        s[PTS_OVERFLOWS] = (jlong)atomic_load_explicit(&r->overflows, memory_order_relaxed);
+        s[PTS_PENDING_GAP] = (jlong)atomic_load_explicit(&r->pending_gap, memory_order_relaxed);
+        s[PTS_REJECTED] = (jlong)atomic_load_explicit(&r->rejected, memory_order_relaxed);
+    }
+    (*env)->SetLongArrayRegion(env, out, 0, PCM_TAP_STATS_SLOTS * TAP_RING_DIRS, stats);
+    mem_deref(t);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jlong JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapConsumeGapOp(
+    JNIEnv *env, jobject thiz, jstring call_id, jint dir)
+{
+    (void)thiz;
+    char cid[128];
+    const char *v = jstring_get(env, call_id, cid, sizeof(cid));
+    if (!v || dir < 0 || dir >= TAP_RING_DIRS)
+        return 0;
+    struct pcm_tap *t = pcm_tap_lookup_ref(v);
+    if (!t)
+        return -1;
+    jlong gap = (jlong)pcm_tap_ring_take_gap(&t->ring[dir]);
+    mem_deref(t);
+    return gap;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapSetMutedOp(
+    JNIEnv *env, jobject thiz, jstring call_id, jboolean muted)
+{
+    (void)thiz;
+    char cid[128];
+    const char *v = jstring_get(env, call_id, cid, sizeof(cid));
+    if (!v)
+        return (jint)EINVAL;
+    struct pcm_tap *t = pcm_tap_lookup_ref(v);
+    if (!t)
+        return (jint)ENOENT;
+    atomic_store_explicit(&t->near_muted, muted ? 1 : 0, memory_order_release);
+    mem_deref(t);
+    return 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_evensteven_phone_sip_baresip_JniBaresipTapBridge_nativePcmTapSetPausedOp(
+    JNIEnv *env, jobject thiz, jstring call_id, jboolean paused)
+{
+    (void)thiz;
+    char cid[128];
+    const char *v = jstring_get(env, call_id, cid, sizeof(cid));
+    if (!v)
+        return (jint)EINVAL;
+    struct pcm_tap *t = pcm_tap_lookup_ref(v);
+    if (!t)
+        return (jint)ENOENT;
+    atomic_store_explicit(&t->paused, paused ? 1 : 0, memory_order_release);
+    mem_deref(t);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
 /* Loop thread + init/shutdown                                         */
 /* ------------------------------------------------------------------ */
 
@@ -524,6 +1039,9 @@ static void shim_teardown_logging(void);
 static void shim_teardown_all(void)
 {
     shim_teardown_logging();
+    /* #834: unlink the PCM tap filter before baresip_close tears the audio
+     * objects down; safe when it was never registered (zeroed le). */
+    aufilt_unregister(&pcm_tap_filt);
     ua_close();
     module_app_unload();
     conf_close();
@@ -713,8 +1231,22 @@ static int shim_init(const char *user_agent, const char *data_dir)
     err = bevent_register(on_bevent, NULL);
     if (err)
         goto fail_all;
+    /* Issue #882: module_load(NULL, ...) is undefined behaviour in libre
+     * 4.14: pl_set_str() is a no-op for a NULL string (re/src/fmt/pl.c), so
+     * load_module() formats an uninitialised struct pl for any module that
+     * is not in the static table. On x86_64 the stack garbage produced
+     * "module g722.so: Out of memory [12]" (measured, #882) where arm64
+     * logged the honest "No such file or directory [2]". Pass the
+     * configured module path - the same shape baresip's module_preload()
+     * uses; the compiled static table is still tried first, so modules that
+     * are present are unaffected. This removes the UB and the misleading
+     * ENOMEM; it does not change REGISTER handling (RFC 3261 section 10). */
+    char module_path[512];
+    if (conf_get_str(conf_cur(), "module_path", module_path,
+                     sizeof(module_path)))
+        snprintf(module_path, sizeof(module_path), ".");
     for (size_t i = 0; i < sizeof(k_modules) / sizeof(k_modules[0]); i++) {
-        int merr = module_load(NULL, k_modules[i]);
+        int merr = module_load(module_path, k_modules[i]);
         if (merr == 0 || merr == EALREADY || merr == EEXIST) {
             if (strcmp(k_modules[i], "srtp") == 0)
                 g_mod_srtp = 1;
@@ -726,6 +1258,10 @@ static int shim_init(const char *user_agent, const char *data_dir)
         /* Other module failures tolerated: capabilities stay honest via
          * the mask above; missing codecs fail calls closed downstream. */
     }
+    /* #834 PCM tap: register after every module so the filter is last in
+     * the encode chain and first in the decode chain (see the tap section).
+     * aufilt_register sets enabled=true and appends to baresip_aufiltl(). */
+    aufilt_register(baresip_aufiltl(), &pcm_tap_filt);
     err = pthread_create(&g_loop_thread, NULL, loop_thread_main, NULL);
     if (err)
         goto fail_all;
@@ -775,6 +1311,20 @@ static void shim_shutdown(void)
         accounts = next;
     }
     shim_teardown_all();
+    /* #834: sweep tap entries the drain side never disabled (engine
+     * shutdown without a matching stop). One deref per entry releases the
+     * registry unit; entries still referenced elsewhere stay until their
+     * holder drops them. */
+    pthread_mutex_lock(&g_lock);
+    struct pcm_tap *taps = g_taps;
+    g_taps = NULL;
+    pthread_mutex_unlock(&g_lock);
+    while (taps) {
+        struct pcm_tap *next = taps->next;
+        taps->next = NULL;
+        mem_deref(taps);
+        taps = next;
+    }
     g_initialized = 0;
 }
 
@@ -828,12 +1378,8 @@ static int create_account(struct account_entry **out, const char *id,
         if (tlower[i] >= 'A' && tlower[i] <= 'Z')
             tlower[i] = (char)(tlower[i] - 'A' + 'a');
 
-    if (strchr(uri, ':') && strstr(uri, ";transport=") == NULL && port > 0)
-        snprintf(aor, sizeof(aor), "%s:%d;transport=%s", uri, port, tlower);
-    else if (port > 0)
-        snprintf(aor, sizeof(aor), "%s:%d;transport=%s", uri, port, tlower);
-    else
-        snprintf(aor, sizeof(aor), "%s;transport=%s", uri, tlower);
+    if (account_uri_format(aor, sizeof(aor), uri, port, tlower))
+        return EOVERFLOW;
 
     struct ua *ua = NULL;
     int err = ua_alloc(&ua, aor);
@@ -847,10 +1393,10 @@ static int create_account(struct account_entry **out, const char *id,
         account_set_auth_pass(acc, password);
     if (outbound && outbound[0]) {
         char ob[256];
-        if (strstr(outbound, "sip:") == outbound || strstr(outbound, "sips:") == outbound)
-            snprintf(ob, sizeof(ob), "%s", outbound);
-        else
-            snprintf(ob, sizeof(ob), "sip:%s", outbound);
+        if (outbound_uri_format(ob, sizeof(ob), outbound, tlower)) {
+            mem_deref(ua);
+            return EOVERFLOW;
+        }
         account_set_outbound(acc, ob, 0);
     }
     if (reg_expiry > 0)
@@ -988,7 +1534,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeRevisionString(JNIE
 {
     (void)thiz;
     remember_vm(env);
-    return (*env)->NewStringUTF(env, "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-003");
+    return (*env)->NewStringUTF(env, "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-004");
 }
 
 JNIEXPORT jint JNICALL

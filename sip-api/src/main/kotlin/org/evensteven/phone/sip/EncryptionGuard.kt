@@ -32,6 +32,27 @@ object EncryptionGuard {
     ): SipMediaEncryption? = mode.takeIf { mandatory && it != SipMediaEncryption.NONE }
 
     /**
+     * True when an SDP offer must be refused before it is answered, so that no
+     * media stream is ever opened for it (issue #50).
+     *
+     * RFC 3264 section 6.1: the transport protocol of an answered stream must
+     * match the offer, so an `RTP/AVP` offer can only be answered in the
+     * clear. RFC 3261 section
+     * 13.3.1.3: an INVITE whose session description is not acceptable is
+     * refused with 488 (Not Acceptable Here).
+     *
+     * [offered] is null when the engine cannot tell (no SDP in the INVITE, or a
+     * mode it does not report); such a call stays with [decide] after answer.
+     */
+    fun refusesOffer(
+        required: SipMediaEncryption?,
+        offered: SipMediaEncryption?,
+    ): Boolean = required != null && offered != null && offered != required
+
+    /** `tier` of `onIncomingRejected` for a call refused by [refusesOffer]. */
+    const val REJECTED_UNPROTECTED_OFFER = "unprotected-offer"
+
+    /**
      * Forward when nothing is required or the negotiated mode matches the pin
      * exactly; terminate on every other combination.
      */

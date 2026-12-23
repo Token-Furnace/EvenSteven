@@ -48,7 +48,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val statusLock = Any()
     private val pendingStatusUpdates = HashMap<String, Pair<VoipMessageStatus, String>>()
 
+    /** Reentrant: "is it the second copy" and the insert are one step, SIP and mailbox run on different threads. */
+    private val copyLock = Any()
+
     init {
+        ensureSendAttemptColumn()
+        ensureCopyColumn()
         reconcileInterruptedSipSends()
         refreshConversations()
     }
@@ -77,6 +82,60 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         insertOrReplace(msg)
         refreshConversations()
         return msg
+    }
+
+    fun <T> oneCopyAtATime(block: () -> T): T = synchronized(copyLock, block)
+
+    /** A text that came by SIP; null when it is stored already because the line's mailbox was faster. */
+    fun recordSipIncoming(
+        accountId: String,
+        remoteAddress: String,
+        remoteDisplayName: String,
+        body: String,
+        messageId: String,
+    ): VoipMessage? = oneCopyAtATime {
+        val id = messageId.ifBlank { UUID.randomUUID().toString() }
+        val now = System.currentTimeMillis()
+        // A message with this id is the same SIP MESSAGE again and updates its row.
+        if (getMessage(id) == null && isSecondCopy(accountId, SmsCopies.Way.SIP, id, remoteAddress, body, now)) {
+            Log.i(TAG, "sip text is already stored from the mailbox")
+            null
+        } else {
+            recordIncoming(accountId, remoteAddress, remoteDisplayName, body, VoipMessageTransport.SIP_SIMPLE, id, now, false)
+        }
+    }
+
+    /** See [SmsCopies]; call inside [oneCopyAtATime] together with the insert. */
+    fun isSecondCopy(accountId: String, way: SmsCopies.Way, id: String, peer: String, text: String, timeMs: Long): Boolean =
+        SmsCopies(copyRows).isSecondCopy(accountId, way, id, peer, text, timeMs)
+
+    /** This mailbox text is a short one: its SIP copy may still come. */
+    fun expectSipCopy(messageId: String) = setCopyId(messageId, COPY_EXPECTED)
+
+    /** True when this message is stored, also when only its other copy is. */
+    fun isStored(accountId: String, messageId: String): Boolean =
+        getMessage(messageId) != null || copyRows.pairedWith(accountId, messageId) != null
+
+    private val copyRows = object : SmsCopies.Rows {
+        override fun unpaired(accountId: String, way: SmsCopies.Way, fromMs: Long, toMs: Long) = queryMessages(
+            if (way == SmsCopies.Way.SIP) UNPAIRED_SIP else UNPAIRED_MAILBOX,
+            arrayOf(accountId, fromMs.toString(), toMs.toString()),
+            200,
+        ).asReversed().map(::copyRow)
+
+        override fun pairedWith(accountId: String, copyId: String) =
+            if (copyId.isEmpty()) null else queryMessages(PAIRED_WITH, arrayOf(accountId, copyId), 1).firstOrNull()?.let(::copyRow)
+
+        override fun pair(rowId: String, copyId: String) = setCopyId(rowId, copyId)
+
+        private fun copyRow(message: VoipMessage) =
+            SmsCopies.Row(message.id, message.remoteAddress, message.body, message.timestampMs)
+    }
+
+    private fun setCopyId(messageId: String, copyId: String) {
+        dbHelper.writableDatabase.update(
+            TABLE_MESSAGES, ContentValues().apply { put("copy_id", copyId) }, "id = ?", arrayOf(messageId),
+        )
     }
 
     override fun recordOutgoing(
@@ -228,6 +287,68 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
     }
 
+    /** Durable "attempt started" mark for a provider send (see SendAttemptLog). */
+    fun markSendAttemptStarted(clientRef: String) {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply { put("send_attempt_started", 1) }
+            db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(clientRef))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun isSendAttemptStarted(clientRef: String): Boolean {
+        dbHelper.readableDatabase.query(
+            TABLE_MESSAGES,
+            arrayOf("send_attempt_started"),
+            "id = ?",
+            arrayOf(clientRef),
+            null,
+            null,
+            null
+        ).use { c ->
+            if (!c.moveToFirst()) return false
+            return c.getInt(0) != 0
+        }
+    }
+
+    fun clearSendAttemptStarted(clientRef: String) {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply { put("send_attempt_started", 0) }
+            db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(clientRef))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun ensureSendAttemptColumn() {
+        val db = dbHelper.writableDatabase
+        val columns = mutableListOf<String>()
+        db.rawQuery("PRAGMA table_info($TABLE_MESSAGES)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext()) columns += c.getString(idx)
+        }
+        if ("send_attempt_started" !in columns) {
+            db.execSQL("ALTER TABLE $TABLE_MESSAGES ADD COLUMN send_attempt_started INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    /** Added on demand like the column above: DB_VERSION is pinned (see companion). */
+    private fun ensureCopyColumn() {
+        val db = dbHelper.writableDatabase
+        val known = db.rawQuery("PRAGMA table_info($TABLE_MESSAGES)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            generateSequence { if (c.moveToNext()) c.getString(idx) else null }.any { it == "copy_id" }
+        }
+        if (!known) db.execSQL(ADD_COPY_COLUMN)
+    }
+
     override fun markThreadRead(threadKey: String) {
         val values = ContentValues().apply { put("is_read", 1) }
         dbHelper.writableDatabase.update(
@@ -252,16 +373,37 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun getMessagesByStatus(accountId: String, status: VoipMessageStatus): List<VoipMessage> =
         queryMessages("account_id = ? AND status = ?", arrayOf(accountId, status.name), 200).asReversed()
 
+    /** The same over every line, also those whose source is gone. */
+    fun getMessagesByStatus(status: VoipMessageStatus): List<VoipMessage> =
+        queryMessages("status = ?", arrayOf(status.name), 200).asReversed()
+
     /** Addresses already used on this line, latest first. */
     fun remoteAddresses(accountId: String): List<String> =
         _conversations.value.filter { it.accountId == accountId }.map { it.remoteAddress }
 
-    /** How far this line has read its provider's message service ("" = never). */
-    fun providerCursor(accountId: String): String = providerPrefs.getString("cursor:$accountId", "").orEmpty()
+    /** How far this line has read its provider's message service ("" = never), per [ProviderMessagePort.cursorScope]. */
+    fun providerCursor(accountId: String, scope: String): String =
+        providerPrefs.getString(cursorKey(accountId, scope), "").orEmpty()
 
-    fun saveProviderCursor(accountId: String, cursor: String) {
-        providerPrefs.edit().putString("cursor:$accountId", cursor).apply()
+    fun saveProviderCursor(accountId: String, scope: String, cursor: String) {
+        providerPrefs.edit().putString(cursorKey(accountId, scope), cursor).apply()
     }
+
+    /** Where this line is in its mailbox; the cursor is the one of [NtfyMailboxPort.CURSOR_SCOPE]. */
+    fun mailboxPlace(accountId: String) = MailboxPlace(
+        key = providerPrefs.getString("mailbox-key:$accountId", "").orEmpty(),
+        cursor = providerCursor(accountId, NtfyMailboxPort.CURSOR_SCOPE),
+        passedOverFor = providerPrefs.getString("mailbox-passed-over:$accountId", null),
+        resumeAt = providerPrefs.getString("mailbox-resume:$accountId", "").orEmpty(),
+    )
+
+    /** One edit: a new key with an old cursor would skip texts. */
+    fun saveMailboxPlace(accountId: String, place: MailboxPlace) = providerPrefs.edit()
+        .putString("mailbox-key:$accountId", place.key)
+        .putString(cursorKey(accountId, NtfyMailboxPort.CURSOR_SCOPE), place.cursor)
+        .putString("mailbox-passed-over:$accountId", place.passedOverFor)
+        .putString("mailbox-resume:$accountId", place.resumeAt)
+        .apply()
 
     fun providerHistoryDone(accountId: String): Boolean = providerPrefs.getBoolean("history:$accountId", false)
 
@@ -278,11 +420,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             args,
             null,
             null,
-            // #609: wall ties and cap boundaries need an explicit insert-order
-            // tiebreak; rowid is persisted at insert and stable per id (a
-            // same-id redelivery updates the row in place, see insertOrReplace),
-            // so DESC display keeps newest inserted first among equal timestamps.
-            "timestamp_ms DESC, rowid DESC",
+            // #609: rowid is the PRIMARY display key (insertion order, persisted
+            // at insert and stable per id; a same-id redelivery updates the row
+            // in place, see insertOrReplace). timestamp_ms is wall-clock and
+            // display-only: a backward wall-clock jump must never reorder a
+            // thread, so ordering is by rowid DESC, never timestamp_ms DESC.
+            "rowid DESC",
             limit.toString()
         ).use { c ->
             val names = c.columnNames
@@ -317,7 +460,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * thread per (accountId, user@domain) so sent and received messages always stay together.
      */
     override fun migrateThreadsForAccountDomain(accountId: String, accountDomain: String) {
-        val cleanDomain = accountDomain.trim().lowercase().substringBefore(':')
+        val cleanDomain = VoipMessageThreading.domainWithoutPort(accountDomain.trim().lowercase())
         if (accountId.isBlank() || cleanDomain.isEmpty()) return
         val db = dbHelper.writableDatabase
         val updates = mutableListOf<Triple<String, String, String>>()
@@ -375,7 +518,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SELECT thread_key, MAX(rowid) AS max_rowid
                 FROM $TABLE_MESSAGES
                 GROUP BY thread_key
-            ) latest ON m.rowid = latest.max_rowid
+            ) latest ON m.thread_key = latest.thread_key AND m.rowid = latest.max_rowid
+            -- #609: preview row = latest INSERTED per thread (highest rowid),
+            -- wall timestamp is display-only; a backward wall-clock jump must
+            -- not make an older-stamped row win the preview. Conversation
+            -- ordering is newest inserted first by preview row's rowid.
+            GROUP BY m.thread_key
             ORDER BY m.rowid DESC
         """.trimIndent()
 
@@ -540,7 +688,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     transport TEXT NOT NULL,
                     timestamp_ms INTEGER NOT NULL,
                     is_read INTEGER NOT NULL DEFAULT 0,
-                    error_detail TEXT NOT NULL DEFAULT ''
+                    error_detail TEXT NOT NULL DEFAULT '',
+                    send_attempt_started INTEGER NOT NULL DEFAULT 0
                 )
                 """.trimIndent()
             )
@@ -549,6 +698,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             // Existing installs get it lazily on the write path instead
             // of via a version bump (see assignMergedConversationSeqs).
             db.execSQL(CONVERSATION_SEQ_SCHEMA)
+            // #609: rowid-primary ordering (queryMessages / refreshConversations)
+            // is served by this index: SQLite ends every index with the rowid by itself
+            // and refuses it as a named column ("no such column: rowid"), which crashed
+            // fresh installs. The wall ts index stays for wall-filtered queries. IF NOT
+            // EXISTS, no schema change, so DB_VERSION is unchanged (onUpgrade stays a no-op).
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_voip_msg_thread ON $TABLE_MESSAGES(thread_key)")
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -573,9 +728,26 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     companion object {
         private const val TAG = "EvenStevenMessages"
+
+        internal fun cursorKey(accountId: String, scope: String): String =
+            if (scope.isEmpty()) "cursor:$accountId" else "cursor:$scope:$accountId"
+
         private const val DB_NAME = "evensteven_voip_messages.db"
         private const val DB_VERSION = 1
         private const val TABLE_MESSAGES = "voip_messages"
+
+        /**
+         * `copy_id` pairs the two copies of a short text ([SmsCopies]): NULL = nothing known,
+         * [COPY_EXPECTED] = a mailbox text whose SIP copy may still come, else the id of the
+         * second copy, which has no row of its own.
+         */
+        internal const val ADD_COPY_COLUMN = "ALTER TABLE $TABLE_MESSAGES ADD COLUMN copy_id TEXT"
+        internal const val COPY_EXPECTED = ""
+        private const val COPY_WHERE = "account_id = ? AND direction = 'INCOMING' AND timestamp_ms BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)"
+        internal const val UNPAIRED_SIP = "$COPY_WHERE AND transport = 'SIP_SIMPLE' AND copy_id IS NULL"
+        internal const val UNPAIRED_MAILBOX = "$COPY_WHERE AND transport = 'VOIP_SMS_GATEWAY' AND copy_id = ''"
+        internal const val PAIRED_WITH = "account_id = ? AND copy_id = ?"
+
         private const val TABLE_CONVERSATION_SEQ = "merged_conv_seq"
 
         /** Early engine callbacks held for a row insert; bounded on purpose. */

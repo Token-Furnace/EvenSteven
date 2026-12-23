@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui.settings
 
+import org.evensteven.phone.telecom.homeCountry
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -36,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
@@ -61,6 +64,7 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -76,11 +80,15 @@ import org.evensteven.phone.push.PushRuntimeState
 import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
+import org.evensteven.phone.ring.AccountRingSettings
+import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
 import org.evensteven.phone.service.shouldShowFsiExplainer
 import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
 
@@ -133,11 +141,13 @@ fun LinesAndSettingsSheet(
     onSetScreeningRejectUnknown: (Boolean) -> Unit,
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
+    onSetScreeningCountries: (CountryChoice) -> Unit,
     onSetSmsScreeningEnabled: (Boolean) -> Unit,
     onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
     onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
     onSetSmsSavedSendersOnly: (Boolean) -> Unit,
     onRenameSim: (CallLineId.Sim, String) -> Unit,
+    onAllowSimAccess: () -> Unit = {},
     onSaveSipAccount: (SipAccount) -> Unit,
     onDeleteSipAccount: (String) -> Unit,
     onToggleSipAccount: (SipAccount, Boolean) -> Unit,
@@ -157,6 +167,9 @@ fun LinesAndSettingsSheet(
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
+    onSetCaptionsEnabled: (Boolean) -> Unit = {}, // #834 live captions toggle
+    onSetCaptionsEngine: (CaptionsEngine) -> Unit = {}, // #834 captions engine choice
+    onSetTranscriptTapEnabled: (Boolean) -> Unit = {}, // NPU-transcript spike toggle
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
     featureReadModelFlow: StateFlow<FeatureReadModel>,
@@ -165,6 +178,8 @@ fun LinesAndSettingsSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Held here, not in the list item: an item that rotation pushes out of view is disposed (#957).
+    var pickingCountries by rememberSaveable { mutableStateOf(false) }
 
     var renamingSim by remember { mutableStateOf<SimLineDescriptor?>(null) }
     var editingSip by remember { mutableStateOf<SipAccount?>(null) }
@@ -173,9 +188,13 @@ fun LinesAndSettingsSheet(
     var showSipLogs by remember { mutableStateOf(false) }
     var showFaq by remember { mutableStateOf(false) }
     var showPrivacyNotice by remember { mutableStateOf(false) }
+    var showReportProblem by rememberSaveable { mutableStateOf(false) }
     var showEmbeddedTsConfig by remember { mutableStateOf(false) }
     var showPushConfig by remember { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
+    // #844: per-account ring settings for the line cards + ring editor.
+    val ringSettings by app.ringSettingsRepository.settings.collectAsState()
+    var ringEditing by remember { mutableStateOf<RingEditTarget?>(null) }
     val pushRuntimeState by rememberPushRuntimeState(app.pushUiDelegate)
     val distributors = remember { app.pushDistributorProvider.discoverDistributors() }
     val featureModel by featureReadModelFlow.collectAsState()
@@ -213,18 +232,14 @@ fun LinesAndSettingsSheet(
         if (uri != null) {
             onPickCustomRingback(uri)
                 .onSuccess { name ->
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.custom_ringback_saved, name),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    val saved = context.getString(R.string.custom_ringback_saved, name)
+                    Toast.makeText(context, saved, Toast.LENGTH_SHORT).show()
+                    EvenStevenEvents.text(kind = "toast", text = saved)
                 }
                 .onFailure {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.custom_ringback_failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    val failed = context.getString(R.string.custom_ringback_failed)
+                    Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                    EvenStevenEvents.text(kind = "toast", text = failed)
                 }
         }
     }
@@ -347,7 +362,8 @@ fun LinesAndSettingsSheet(
                         embeddedLoginUrl = embeddedTailscaleStatus.loginUrl,
                         systemInstalled = tailscaleStatus.isInstalled,
                         systemConnected = tailscaleStatus.isConnected,
-                        systemTailscaleIp = tailscaleStatus.tailscaleIp
+                        systemTailscaleIp = tailscaleStatus.tailscaleIp,
+                        restoredSignInInvalid = embeddedTailscaleStatus.restoredSignInInvalid
                     ),
                     onToggleEmbedded = onToggleEmbeddedTailscale,
                     onOpenEmbeddedLogin = onOpenEmbeddedTailscaleLogin,
@@ -383,10 +399,18 @@ fun LinesAndSettingsSheet(
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushUiDelegate.currentShareableEndpoint()))
                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
+                        EvenStevenEvents.text(
+                            kind = "toast",
+                            text = context.getString(R.string.push_endpoint_copied)
+                        )
                     },
                     onTestWakeClick = {
                         app.pushUiDelegate.handleIncomingPushWake()
                         Toast.makeText(context, R.string.push_test_triggered, Toast.LENGTH_SHORT).show()
+                        EvenStevenEvents.text(
+                            kind = "toast",
+                            text = context.getString(R.string.push_test_triggered)
+                        )
                     }
                 )
             }
@@ -420,11 +444,26 @@ fun LinesAndSettingsSheet(
             }
 
             item(key = "sim_header", contentType = "section_header") {
-                SimSectionHeader(status = simInventory.status, hasLines = simInventory.lines.isNotEmpty())
+                SimSectionHeader(
+                    status = simInventory.status,
+                    hasLines = simInventory.lines.isNotEmpty(),
+                    onAllowAccess = onAllowSimAccess
+                )
             }
 
             items(simInventory.lines, key = { "sim_${it.id.storageKey}" }, contentType = { "sim_card" }) { sim ->
-                SimLineCard(sim = sim, onRenameClick = { renamingSim = it })
+                val binding = simInventory.bindings.firstOrNull { it.descriptor.id == sim.id }
+                val ringKey = RingAccountKeys.sim(
+                    subscriptionId = binding?.subscriptionId,
+                    slotIndex = sim.slotIndex,
+                    handleId = sim.id.handleId
+                )
+                SimLineCard(
+                    sim = sim,
+                    ringSummary = ringSummaryText(ringSettings[ringKey]),
+                    onRenameClick = { renamingSim = it },
+                    onRingClick = { ringEditing = RingEditTarget(ringKey, it.effectiveLabel) }
+                )
             }
 
             item(key = "sip_header", contentType = "section_header") {
@@ -438,16 +477,21 @@ fun LinesAndSettingsSheet(
                 )
             }
 
+            item(key = "sip_store_notice", contentType = "store_notice") { LineStoreNotice(app) }
+
             items(sipAccounts, key = { "sip_${it.id}" }, contentType = { "sip_card" }) { acc ->
+                val ringKey = RingAccountKeys.sip(acc.id)
                 SipAccountCard(
                     acc = acc,
                     status = statuses[acc.id],
+                    ringSummary = ringSummaryText(ringSettings[ringKey]),
                     onToggle = onToggleSipAccount,
                     onEditClick = {
                         editingSip = it
                         isCreatingSip = true
                     },
                     onDeleteClick = onDeleteSipAccount,
+                    onRingClick = { ringEditing = RingEditTarget(ringKey, it.effectiveLabel) },
                     // Issue #752: same enable path as the Network card switch.
                     onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
                     builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
@@ -455,6 +499,7 @@ fun LinesAndSettingsSheet(
                 MessageServerRow(acc)
                 VoipMsTokenRow(acc)
                 VoipMsDidRow(acc)
+                MailboxRow(acc)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {
@@ -488,13 +533,21 @@ fun LinesAndSettingsSheet(
                         rejectUnknown = settings.screeningRejectUnknown,
                         rejectWithheld = settings.screeningRejectWithheld,
                         explicitDeny = settings.screeningExplicitDeny,
-                        explicitAllow = settings.screeningExplicitAllow
+                        explicitAllow = settings.screeningExplicitAllow,
+                        allowedCountries = settings.screeningAllowedCountries,
+                        rejectScamCodes = settings.screeningRejectScamCodes,
+                        scamCodeExceptions = settings.screeningScamCodeExceptions
                     ),
                     onSetScreeningEnabled = onSetScreeningEnabled,
                     onSetScreeningRejectUnknown = onSetScreeningRejectUnknown,
                     onSetScreeningRejectWithheld = onSetScreeningRejectWithheld,
-                    onSetScreeningRules = onSetScreeningRules
+                    onSetScreeningRules = onSetScreeningRules,
+                    onPickCountries = { pickingCountries = true },
+                    roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
+                        screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
+                    onRequestScreeningRole = onRequestScreeningRole
                 )
+                SpamListsSettings(canAdd = settings.screeningEnabled)
             }
 
             item(key = "sms_screening", contentType = "settings_block") {
@@ -524,7 +577,8 @@ fun LinesAndSettingsSheet(
                         customRingbackName = settings.customRingbackName,
                         autoStartSipOnBoot = settings.autoStartSipOnBoot,
                         nothingGlyphEnabled = settings.nothingGlyphEnabled,
-                        recordingConsentEnabled = settings.recordingConsentEnabled
+                        recordingConsentEnabled = settings.recordingConsentEnabled,
+                        transcriptTapEnabled = settings.transcriptTapEnabled
                     ),
                     onSetThemeMode = onSetThemeMode,
                     onSetDialpadSkin = onSetDialpadSkin,
@@ -542,13 +596,25 @@ fun LinesAndSettingsSheet(
                     onSetAutoStartSip = onSetAutoStartSip,
                     onSetGlyphEnabled = onSetGlyphEnabled,
                     onSetRecordingConsentEnabled = onSetRecordingConsentEnabled,
+                    captionsEnabled = settings.captionsEnabled,
+                    simLabels = simInventory.lines.map { it.effectiveLabel },
+                    captionsEngine = settings.captionsEngine,
+                    onSetCaptionsEnabled = onSetCaptionsEnabled,
+                    onSetCaptionsEngine = onSetCaptionsEngine,
+                    onSetTranscriptTapEnabled = onSetTranscriptTapEnabled,
                     recordings = recordings,
                     onDeleteRecording = onDeleteRecording,
                     onShowFaq = { showFaq = true },
                     onShowPrivacyNotice = { showPrivacyNotice = true },
+                    onShowReportProblem = { showReportProblem = true },
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs }
                 )
+            }
+
+            // Issue #22: passphrase-protected backup and restore of settings.
+            item(key = "backup_restore", contentType = "settings_block") {
+                SettingsBackupSection()
             }
 
             item(key = "features", contentType = "settings_block") {
@@ -612,6 +678,24 @@ fun LinesAndSettingsSheet(
                 }
             }
         }
+    }
+
+    // After the sheet, so that a restored picker's window opens above it.
+    if (pickingCountries) {
+        val context = LocalContext.current
+        CountryPickerDialog(
+            initial = CountryChoice.fromStored(
+                settings.screeningAllowedCountries,
+                settings.screeningRejectScamCodes,
+                settings.screeningScamCodeExceptions
+            ),
+            homeCountry = remember(context) { homeCountry(context) },
+            onSave = {
+                onSetScreeningCountries(it)
+                pickingCountries = false
+            },
+            onDismiss = { pickingCountries = false }
+        )
     }
 
     renamingSim?.let { sim ->
@@ -683,7 +767,9 @@ fun LinesAndSettingsSheet(
             onSave = { save ->
                 val prevDist = settings.pushDistributorPackage
                 if (save.mode == PushMode.UNIFIED_PUSH && prevDist.isNotBlank() && prevDist != save.selectedDistributor) {
-                    app.pushUiDelegate.unregisterUnifiedPushIfNeeded(prevDist)
+                    // Fault F1 fix: begin the switch; the old distributor is
+                    // retired only after register(new) -> endpoint -> test push.
+                    app.pushUiDelegate.beginDistributorSwitch(prevDist)
                 }
                 app.settingsRepository.setPushMode(save.mode)
                 if (save.mode == PushMode.UNIFIED_PUSH) {
@@ -721,6 +807,32 @@ fun LinesAndSettingsSheet(
 
     if (showPrivacyNotice) {
         PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false })
+    }
+
+    // #844: per-line ring editor (SIM line or SIP account), persisted through
+    // the ring repository and applied live by IncomingRingController.
+    ringEditing?.let { target ->
+        RingSettingsDialog(
+            accountLabel = target.label,
+            initial = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT,
+            onPickCustomTone = { uri ->
+                app.ringSettingsRepository.importCustomTone(target.accountKey, uri)
+            },
+            onSave = { updated ->
+                // #844: leaving a custom tone deletes its copied file too, so
+                // app storage never keeps a tone nothing references any more.
+                val previous = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT
+                if (previous.tone is RingTone.Custom && updated.tone !is RingTone.Custom) {
+                    app.ringSettingsRepository.clearCustomTone(target.accountKey)
+                }
+                app.ringSettingsRepository.set(target.accountKey, updated)
+            },
+            onDismiss = { ringEditing = null }
+        )
+    }
+
+    if (showReportProblem) {
+        ReportProblemDialog(onDismiss = { showReportProblem = false })
     }
 }
 
@@ -766,3 +878,6 @@ private fun openFullScreenIntentSettings(context: Context) {
         )
     }
 }
+
+/** #844: which line the ring editor is open for. */
+private data class RingEditTarget(val accountKey: String, val label: String)

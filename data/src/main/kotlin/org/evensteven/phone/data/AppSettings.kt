@@ -2,6 +2,7 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -20,6 +21,10 @@ data class AppSettings(
     val audioCodecPreferences: List<AudioCodecPreference> = emptyList(),
     val selectedLineId: CallLineId? = null,
     val hasEverSelectedLine: Boolean = false,
+    // Sender last picked or used in the new-message composer (#820): a SIP
+    // account id or "carrier:<subId>". Null until the first selection.
+    // Separate from selectedLineId, which is the line for calls.
+    val lastMessageSenderId: String? = null,
     val autoStartSipOnBoot: Boolean = true,
     val nothingGlyphEnabled: Boolean = true,
     val customRingbackEnabled: Boolean = false,
@@ -40,6 +45,10 @@ data class AppSettings(
     // Persisted opt-in for local call recording. Defaults off; a per-call
     // explicit tap consent is still required before anything is recorded.
     val recordingConsentEnabled: Boolean = false,
+    // Live captions toggle (#834). Defaults off; mirrors recordingConsentEnabled.
+    val captionsEnabled: Boolean = false,
+    // User-selected captions engine (#834); AUTO resolves by availability.
+    val captionsEngine: CaptionsEngine = CaptionsEngine.AUTO,
     // Persisted inbound-alert preference (#39): false (default) alerts
     // for every completed inbound message; true alerts only for resolved
     // saved contacts. Pure/proof layer only — no release runtime consumer
@@ -56,6 +65,9 @@ data class AppSettings(
     val screeningForeignPrefixes: Set<String> = emptySet(),
     val screeningExplicitDeny: Set<String> = emptySet(),
     val screeningExplicitAllow: Set<String> = emptySet(),
+    val screeningAllowedCountries: Set<String> = emptySet(),
+    val screeningRejectScamCodes: Boolean = false,
+    val screeningScamCodeExceptions: Set<String> = emptySet(),
     // Local SMS screening policy (#448). Defaults are fail-open: disabled and
     // no rules unless explicitly enabled. Persisted through the separate
     // evensteven_sms_screening prefs file via SmsScreeningConfigCodec; the
@@ -71,5 +83,11 @@ data class AppSettings(
     val smsScreeningKeywordRules: Set<String> = emptySet(),
     // One-time dismissal of the settings-only full-screen-intent explainer.
     val fsiExplainerDismissed: Boolean = false,
+    // NPU-transcript spike toggle: per-direction call-audio tap switch, default off.
+    val transcriptTapEnabled: Boolean = false,
+    // #489/#624 event-stream master switch: OFF by default, single runtime
+    // source of truth in every build (one app, one build); the stream emits
+    // nothing until turned on.
+    val debugEventStreamEnabled: Boolean = false,
 ) {
 }

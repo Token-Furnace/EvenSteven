@@ -32,8 +32,9 @@ every edge below is pinned lexically by `scripts/check_engine_baresip.py`
   compiles without the module.
 - ServiceLoader provider registration: the baresip factory registers in
   `app/src/engineFull/resources/META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider`
-  (`org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider`, next
-  to `LinphoneSipEngineFactoryProvider`). The `src/engineFull` source tree
+  (`org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider`, the
+  file's only line since the Linphone provider moved into the
+  `:engine-linphone` module). The `src/engineFull` source tree
   is added only `if (!engineFree)` (`app/build.gradle.kts:246-254`), and
   both providers share one ServiceLoader resource merged via
   `packaging.resources.merges += "META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"`
@@ -53,8 +54,9 @@ every edge below is pinned lexically by `scripts/check_engine_baresip.py`
 app-side Android port `NativeBaresipDialogPort(NativeBaresipPort())`,
 `app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt:21-24`):
 `:engine-baresip` stays a pure adapter module and cannot construct the
-app-side Android port itself, so both app-side provider implementations live
-in `engineFull` (`scripts/check_engine_free.py` check 4).
+app-side Android port itself, so its provider implementation stays app-side
+in `engineFull`; the Linphone provider moved into the `:engine-linphone`
+module (`scripts/check_engine_free.py` check 4).
 
 ## :engine-baresip → dependencies
 
@@ -97,6 +99,25 @@ status, with no fallback to another engine. The registry's localized
 engine-unavailable error is shown only when no BARESIP factory is
 bundled at all (engineFree builds)
 (`app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt:12-15`).
+
+## PCM tap for live captions (#834, G1)
+
+The shim registers a `pcmtap` aufilt from `shim_init` after every module, so
+the encode hook (NEAR, microphone) runs last in the TX chain and the decode
+hook (FAR, peer) runs first in the RX chain (`aureceiver.c` processes its
+filter list in reverse order; frames are therefore taken at whatever rate and
+format the hook observes, never assumed to be 16 kHz). Hooks copy mono S16LE
+frames into lock-free SPSC rings; a Kotlin drain thread in the app-side tap
+port pulls them through JNI into the shared `PcmTapQueue`. Nothing is copied
+unless the drain enabled the tap for that call; the audio thread never
+blocks, allocates, logs or calls JNI. Rings are allocated once per call,
+1500 ms per leg at the observed rate; overflow drops the newest whole frame,
+is counted, and surfaces as one injected gap so the decoder resets.
+
+The payload revision is `s1-baresip44-004`; `PINNED_REVISION` in
+`NativeBaresipPort.kt` must move with it or initialize fails `-4305`.
+Building the payload is unchanged (`scripts/build-baresip.sh`), and the `.so`
+stays gitignored and opt-in via `-PbaresipNative`.
 
 ## Prerequisite PRs (all merged)
 

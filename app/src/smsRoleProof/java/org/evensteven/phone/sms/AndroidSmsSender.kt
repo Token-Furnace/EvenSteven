@@ -2,17 +2,15 @@ package org.evensteven.phone.sms
 
 import android.app.Activity
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
+import android.net.Uri
 import android.os.Build
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.evensteven.smsprovider.OutgoingSmsPart
 import org.evensteven.smsprovider.OutgoingSmsPartId
@@ -59,15 +57,28 @@ class AndroidSmsSender(
     override val subscriptionId: Int,
     private val destinationAddress: String,
     private val onDelivered: (OutgoingSmsPartId) -> Unit = {},
+    /** Carrier SENT broadcast accepted the part (issue #41 late-report gate wiring). */
+    private val onSentReport: (OutgoingSmsPartId) -> Unit = {},
+    /** Carrier SENT broadcast definitively refused the part. */
+    private val onSentRefusedReport: (OutgoingSmsPartId) -> Unit = {},
+    /** Carrier DELIVERED broadcast reported delivery failed. */
+    private val onDeliveryFailedReport: (OutgoingSmsPartId) -> Unit = {},
+    /**
+     * Carrier DELIVERED broadcast accepted the part after its pending entry
+     * was already gone (close() cleared it, or an earlier DELIVERED removed
+     * it): state reconciliation without the [onDelivered] side effects.
+     */
+    private val onLateDeliveredReport: (OutgoingSmsPartId) -> Unit = {},
     private val sentTimeoutMs: Long = DEFAULT_SENT_TIMEOUT_MS,
     /** All parts of the one message this sender carries; more than one = one concatenated SMS. */
     private val multipartBodies: List<String> = emptyList(),
     /** Category-only failure lines (no recipient/body/part id details); never allowed to escape. */
     private val log: (String) -> Unit = {},
+    /** Provider row of this text for [SmsReportReceiver]; -1 = no stored row. */
+    private val row: Long = -1L,
 ) : OutgoingSmsSender {
 
     private val appContext = context.applicationContext
-    private val registered = AtomicBoolean(false)
     private val pending = ConcurrentHashMap<String, PendingPart>()
 
     // Kept apart from [pending]: a delivery report removes the pending entry and
@@ -89,33 +100,38 @@ class AndroidSmsSender(
         Thread(r, "sms-delivered-callback").apply { isDaemon = true }
     }
 
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(receivedContext: Context?, intent: Intent?) {
-            val key = intent?.getStringExtra(EXTRA_PART_ID) ?: return
-            val pendingPart = pending[key] ?: return
-            when (intent.action) {
-                SENT_ACTION -> {
-                    pendingPart.result.set(smsSentResultForCode(resultCode))
-                    pendingPart.latch.countDown()
+    /** One report from [SmsReportReceiver], on the main thread. */
+    private fun onReport(partId: OutgoingSmsPartId, report: PartReport) {
+        val key = partKey(partId)
+        // The report routes to the carrier-SMS state machine by part id
+        // even when its pending entry is gone (an earlier DELIVERED removed
+        // it): #474 unknown-part semantics decide truthfully.
+        val pendingPart = pending[key]
+        when (report) {
+            PartReport.SENT, PartReport.REFUSED -> {
+                // A DELIVERED report removes the pending entry before the part's
+                // SENT report may arrive (reordered callbacks), so the latch and
+                // result live on until close() through [multipartEntries].
+                (pendingPart ?: multipartEntries[key])?.let {
+                    it.result.set(if (report == PartReport.SENT) SmsSendResult.Sent else SmsSendResult.Failed)
+                    it.latch.countDown()
                 }
-                DELIVERED_ACTION -> {
-                    if (resultCode == Activity.RESULT_OK) {
-                        submitDeliveredCallback(
-                            deliveryExecutor,
-                            pendingPart.partId,
-                            onDelivered,
-                        )
-                    } else {
-                        // The carrier reports delivery failed: record the
-                        // category instead of silently dropping it — the
-                        // part otherwise reads as SENT awaiting delivery
-                        // forever with no trace of the failure.
-                        runCatching {
-                            log("SMS_DELIVERED category=delivery_failed part=${pendingPart.partId.partIndex}")
-                        }
-                    }
-                    pending.remove(key)
-                }
+                val callback = if (report == PartReport.SENT) onSentReport else onSentRefusedReport
+                submitDeliveredCallback(deliveryExecutor, partId, callback)
+            }
+            PartReport.DELIVERED -> {
+                // Pending entry gone: reconcile state without re-running the
+                // [onDelivered] side effects (a duplicate must not double-count).
+                val callback = if (pendingPart != null) onDelivered else onLateDeliveredReport
+                submitDeliveredCallback(deliveryExecutor, partId, callback)
+                pending.remove(key)
+            }
+            PartReport.NOT_DELIVERED -> {
+                // Record the category instead of silently dropping it: the part
+                // would otherwise read SENT awaiting delivery forever.
+                runCatching { log("SMS_DELIVERED category=delivery_failed part=${partId.partIndex}") }
+                submitDeliveredCallback(deliveryExecutor, partId, onDeliveryFailedReport)
+                pending.remove(key)
             }
         }
     }
@@ -124,26 +140,17 @@ class AndroidSmsSender(
         if (part.subscriptionId != subscriptionId) return SmsSendResult.Failed
         if (!AndroidSmsRoleGate(appContext).isSmsRoleHeld()) return SmsSendResult.Failed
         val manager = smsManagerFor(appContext, subscriptionId) ?: return SmsSendResult.Failed
-        ensureReceiverRegistered()
+        live[part.id.messageId] = this
         val key = partKey(part.id)
         if (multipartBodies.size > 1) return sendAsMultipart(manager, part, key)
         val entry = PendingPart(part.id, CountDownLatch(1), AtomicReference(SmsSendResult.Uncertain))
         pending[key] = entry
-        val sentIntent = Intent(SENT_ACTION).apply {
-            setPackage(appContext.packageName)
-            putExtra(EXTRA_PART_ID, key)
-        }
-        val deliveredIntent = Intent(DELIVERED_ACTION).apply {
-            setPackage(appContext.packageName)
-            putExtra(EXTRA_PART_ID, key)
-        }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val sentPi = PendingIntent.getBroadcast(appContext, part.id.hashCode(), sentIntent, flags)
-        val deliveredPi = PendingIntent.getBroadcast(
-            appContext, part.id.hashCode() xor 0x5eed, deliveredIntent, flags,
-        )
+        // Kept beside [pending] so a DELIVERED report that removes the pending
+        // entry before this part's SENT report arrives (reordered callbacks)
+        // still releases the sent latch instead of timing out.
+        multipartEntries[key] = entry
         try {
-            manager.sendTextMessage(destinationAddress, null, part.body, sentPi, deliveredPi)
+            manager.sendTextMessage(destinationAddress, null, part.body, sentIntent(part.id), deliveredIntent(part.id))
         } catch (_: RuntimeException) {
             // The carrier may already have accepted the part before the
             // throw; ambiguous by contract, never a definitive failure.
@@ -167,21 +174,14 @@ class AndroidSmsSender(
         if (part.id.partIndex == 0) {
             val sent = ArrayList<PendingIntent>()
             val delivered = ArrayList<PendingIntent>()
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             multipartBodies.indices.forEach { index ->
                 val id = OutgoingSmsPartId(part.id.messageId, index)
                 val k = partKey(id)
                 val partEntry = PendingPart(id, CountDownLatch(1), AtomicReference(SmsSendResult.Uncertain))
                 pending[k] = partEntry
                 multipartEntries[k] = partEntry
-                sent += PendingIntent.getBroadcast(
-                    appContext, id.hashCode(),
-                    Intent(SENT_ACTION).setPackage(appContext.packageName).putExtra(EXTRA_PART_ID, k), flags,
-                )
-                delivered += PendingIntent.getBroadcast(
-                    appContext, id.hashCode() xor 0x5eed,
-                    Intent(DELIVERED_ACTION).setPackage(appContext.packageName).putExtra(EXTRA_PART_ID, k), flags,
-                )
+                sent += sentIntent(id)
+                delivered += deliveredIntent(id)
             }
             try {
                 manager.sendMultipartTextMessage(
@@ -204,35 +204,55 @@ class AndroidSmsSender(
         return if (completed) entry.result.get() else SmsSendResult.Uncertain
     }
 
-    /** Unregister the callback receiver; safe to call more than once. */
+    /** Stop listening; later reports still reach the stored row. Safe to call more than once. */
     fun close() {
-        if (registered.getAndSet(false)) {
-            runCatching { appContext.unregisterReceiver(receiver) }
-        }
+        live.values.removeAll { it === this }
+        // No new reports after the removal above, but reports already
+        // queued on the delivery executor must surface before close()
+        // returns: a late report inside the delivery window is the bug this
+        // sender exists to keep, so drain (never drop) what was accepted.
+        deliveryExecutor.shutdown()
+        runCatching { deliveryExecutor.awaitTermination(2, TimeUnit.SECONDS) }
         pending.clear()
         multipartEntries.clear()
-        deliveryExecutor.shutdown()
     }
 
-    private fun ensureReceiverRegistered() {
-        if (!registered.compareAndSet(false, true)) return
-        val filter = IntentFilter().apply {
-            addAction(SENT_ACTION)
-            addAction(DELIVERED_ACTION)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            appContext.registerReceiver(receiver, filter)
-        }
-    }
+    private fun sentIntent(id: OutgoingSmsPartId): PendingIntent =
+        PendingIntent.getBroadcast(appContext, 0, reportIntent(SENT_ACTION, id), SENT_FLAGS)
+
+    private fun deliveredIntent(id: OutgoingSmsPartId): PendingIntent =
+        PendingIntent.getBroadcast(appContext, 0, reportIntent(DELIVERED_ACTION, id), DELIVERED_FLAGS)
+
+    // Explicit, non-exported target. The data URI makes every part its own
+    // PendingIntent: extras alone do not, so two parts could share one.
+    private fun reportIntent(action: String, id: OutgoingSmsPartId) =
+        Intent(appContext, SmsReportReceiver::class.java)
+            .setAction(action)
+            .setData(Uri.fromParts("sms-part", partKey(id), null))
+            .putExtra(EXTRA_PART_ID, partKey(id))
+            .putExtra(EXTRA_ROW, row)
 
     companion object {
         const val DEFAULT_SENT_TIMEOUT_MS = 30_000L
-        private const val SENT_ACTION = "org.evensteven.phone.sms.SENT_PART"
-        private const val DELIVERED_ACTION = "org.evensteven.phone.sms.DELIVERED_PART"
-        private const val EXTRA_PART_ID = "part_id"
+        internal const val SENT_ACTION = "org.evensteven.phone.sms.SENT_PART"
+        internal const val DELIVERED_ACTION = "org.evensteven.phone.sms.DELIVERED_PART"
+        internal const val EXTRA_PART_ID = "part_id"
+        internal const val EXTRA_ROW = "row"
+
+        private const val SENT_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+        // Mutable: the platform adds the status report ("pdu", "format") as a
+        // fill-in, which an immutable PendingIntent ignores. Before Android 12
+        // there is no such flag and every PendingIntent is mutable.
+        private val DELIVERED_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+
+        /** Senders still waiting for reports, by message id. */
+        private val live = ConcurrentHashMap<String, AndroidSmsSender>()
+
+        internal fun routeToLiveSender(part: OutgoingSmsPartId, report: PartReport) {
+            live[part.messageId]?.onReport(part, report)
+        }
 
         fun partKey(partId: OutgoingSmsPartId): String = "${partId.messageId}|${partId.partIndex}"
 

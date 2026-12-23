@@ -136,7 +136,7 @@ class RelayMessagePortJ4bTest {
     // Honest status mapping: only the relay's explicit "delivered"
     // becomes DELIVERED. An "undelivered" or unrecognised name stays
     // uncertain/pending, never a delivered claim. (The relay itself
-    // maps carrier "undelivered" to "accepted"; see the J4b python
+    // reports carrier "undelivered" as "unknown", then "refused"; see the J4b python
     // suite for that path.)
     @Test
     fun `only an explicit delivered name maps to delivered`() {

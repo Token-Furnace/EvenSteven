@@ -132,7 +132,7 @@ class LinphoneSocksTurnContractTest {
 
     @Test
     fun linphoneEngineWiringDisablesStunIceNeverUsesCoreGlobalForcedRelayAndImplementsRelayLifecycle() {
-        val linphone = readRepoFile("src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt")
+        val linphone = readRepoFile("../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt")
 
         // Uses shared engine-neutral admission with nativeTurnRelayCapable = false.
         assertTrue(linphone.contains("socksTurnRelayProvider: (SipAccount) -> Int?"))
@@ -185,7 +185,7 @@ class LinphoneSocksTurnContractTest {
         val occurrences = Regex("socksTurnRelayProvider\\s*=\\s*::socksTurnPluginRelayPort").findAll(app).count()
         assertEquals("shared context must inject ::socksTurnPluginRelayPort exactly once", 1, occurrences)
         val linphoneProvider = readRepoFile(
-            "src/engineFull/java/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"
+            "../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"
         )
         val baresipProvider = readRepoFile(
             "src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt"
@@ -202,9 +202,12 @@ class LinphoneSocksTurnContractTest {
         assertTrue(coordinator.contains("eng.reinviteActiveRelayCalls(relayKey)"))
         assertTrue(coordinator.contains("engine?.terminateRelayCallsOnFailure(relayKey, reason)"))
         // Issue #625 TURN leg: fixed date reason codes are allowlisted
-        // into the coordinator log line (raw reasons never logged).
+        // into the coordinator log line (raw reasons never logged), as is
+        // turn-auth-failed so credential/nonce rejections stay diagnosable.
         assertTrue(coordinator.contains("tls-cert-date-expired"))
         assertTrue(coordinator.contains("tls-cert-date-not-yet-valid"))
+        assertTrue(coordinator.contains("sip-leg-lost"))
+        assertTrue(coordinator.contains("turn-auth-failed"))
         assertTrue(coordinator.contains("reason=\$reason"))
 
         // EmbeddedTailscaleManager rebinds SOCKS+TURN before the embeddedTailscaleEnabled early return.

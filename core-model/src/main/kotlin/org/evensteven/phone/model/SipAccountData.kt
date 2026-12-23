@@ -50,10 +50,9 @@ data class SipAccount(
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,
     // Issue #750 Part B: per-account video permission ("Video enabled").
-    // Non-secret; persisted as "videoEnabled" in SipAccountRecords. Defaults
-    // true in memory (today's behavior); a legacy persisted row without the
-    // key defaults on read to !AudioOnlyProviderPolicy.isAudioOnlyProviderDomain
-    // (voip.ms -> false, every other/blank domain -> true).
+    // Non-secret; persisted as video_enabled in the encrypted accounts store
+    // (#851 step 3). Defaults true in memory; the audio-only classifier
+    // (AudioOnlyProviderPolicy) still governs the engine's video capability.
     val videoEnabled: Boolean = true,
     val useEmbeddedTailscale: Boolean = false,
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,
@@ -85,17 +84,17 @@ data class SipAccount(
      */
     override fun toString(): String =
         "SipAccount(id=$id, displayName=$displayName, callerIdName=$callerIdName," +
-            " username=$username, authUsername=$authUsername, password=<redacted>," +
+            " username=$username, authUsername=<redacted>, password=<redacted>," +
             " domain=$domain, port=$port, outboundProxy=$outboundProxy," +
             " signalingProxyType=$signalingProxyType, signalingProxyHost=$signalingProxyHost," +
             " signalingProxyPort=$signalingProxyPort," +
-            " signalingProxyUsername=$signalingProxyUsername," +
+            " signalingProxyUsername=<redacted>," +
             " signalingProxyPassword=<redacted>," +
             " signalingProxyAuthRequired=$signalingProxyAuthRequired," +
             " signalingProxyTls=$signalingProxyTls, mediaRelayPolicy=$mediaRelayPolicy," +
             " turnRelayHost=$turnRelayHost, turnRelayPort=$turnRelayPort," +
-            " turnRelayUsername=$turnRelayUsername, turnRelayPassword=<redacted>," +
-            " turnRelayRealm=$turnRelayRealm," +
+            " turnRelayUsername=<redacted>, turnRelayPassword=<redacted>," +
+            " turnRelayRealm=<redacted>," +
             " turnRelayTransport=$turnRelayTransport, transport=$transport, preset=$preset," +
             " enabled=$enabled, videoEnabled=$videoEnabled," +
             " useEmbeddedTailscale=$useEmbeddedTailscale," +

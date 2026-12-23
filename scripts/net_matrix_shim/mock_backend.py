@@ -756,17 +756,176 @@ def backend_alive(run_dir: Path) -> bool:
         return False
 
 
+def read_backend_pid(run_dir: Path) -> tuple[int, str | None] | None:
+    """Recorded (pid, starttime) of the backend for run_dir, if any."""
+    pid_file = Path(run_dir) / "backend.pid"
+    try:
+        parts = pid_file.read_text(encoding="ascii").split()
+        pid = int(parts[0])
+    except (OSError, ValueError, IndexError):
+        return None
+    starttime = parts[1] if len(parts) > 1 and parts[1] != "-" else None
+    return pid, starttime
+
+
+def _proc_stat_fields(pid: int) -> list[str]:
+    stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii", errors="replace")
+    # "pid (comm) state ..." - comm may contain spaces/parens, so split after the last ")".
+    return stat.rsplit(") ", 1)[1].split()
+
+
+def _proc_starttime(pid: int) -> str | None:
+    try:
+        return _proc_stat_fields(pid)[19]  # field 22 of /proc/pid/stat
+    except (OSError, IndexError):
+        return None
+
+
+def _pid_alive(pid: int) -> bool:
+    """True if pid names a live, non-zombie process."""
+    if pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    # A zombie has already exited.  /proc is Linux-only; elsewhere assume alive.
+    try:
+        fields = _proc_stat_fields(pid)
+    except FileNotFoundError:
+        return False  # it exited between kill(0) and the /proc read
+    except (OSError, IndexError):
+        pass
+    else:
+        if fields[0] in ("Z", "X"):
+            return False
+    return True
+
+
+def _proc_cmdline(pid: int) -> list[str] | None:
+    """Argv of pid; None when it cannot be read at all."""
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except FileNotFoundError:
+        if Path("/proc").is_dir():
+            return []  # Linux, process already gone
+    except OSError:
+        return []
+    else:
+        return [p.decode("utf-8", "replace") for p in raw.split(b"\0") if p]
+    # No /proc (non-Linux): ask ps instead.
+    try:
+        proc = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "args="], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return []
+    return proc.stdout.split()
+
+
+def _backend_state(pid: int, starttime: str | None, run_dir: Path) -> str:
+    """Classify the recorded pid: 'own', 'reused', 'dead' or 'unknown'.
+
+    A pid is only 'own' while it is our live mock backend for run_dir; the
+    starttime and argv checks keep a recycled pid from ever being signalled.
+    """
+    if not _pid_alive(pid):
+        return "dead"
+    if starttime:
+        now = _proc_starttime(pid)
+        if now is not None and now != starttime:
+            return "reused"
+    cmd = _proc_cmdline(pid)
+    if cmd is None:
+        return "own"  # cannot inspect (non-Linux): trust the recorded pid
+    if not cmd:
+        return "unknown"  # alive but argv unreadable right now
+    if "mock_backend.py" not in " ".join(cmd) or "--serve" not in cmd:
+        return "reused"
+    want = str(run_dir)
+    want_resolved = str(Path(run_dir).resolve())
+    for arg in cmd:
+        if arg == want:
+            return "own"
+        try:
+            if str(Path(arg).resolve()) == want_resolved:
+                return "own"
+        except OSError:
+            continue
+    return "reused"  # a mock backend, but for another run dir
+
+
+def _is_own_backend(pid: int, starttime: str | None, run_dir: Path) -> bool:
+    """Guard against pid reuse: the recorded pid must still be OUR mock backend."""
+    if pid <= 1 or pid == os.getpid():
+        return False
+    return _backend_state(pid, starttime, run_dir) == "own"
+
+
+def _remove_backend_files(run_dir: Path, pid: int | None = None) -> None:
+    current = read_backend_pid(run_dir)
+    if pid is not None and current is not None and current[0] != pid:
+        return  # a newer backend owns them
+    for name in ("backend.port", "backend.pid"):
+        try:
+            (run_dir / name).unlink()
+        except OSError:
+            pass
+
+
+def stop_backend(run_dir: Path, timeout: float = 5.0) -> bool:
+    """Stop the mock backend serving run_dir, by its own recorded pid only.
+
+    Does not report success until the pid is confirmed gone (dead, zombie or
+    reused), with SIGTERM then SIGKILL and bounded polling; only then are
+    backend.port/backend.pid removed.  Idempotent and safe when nothing runs.
+    """
+    run_dir = Path(run_dir)
+    record = read_backend_pid(run_dir)
+    if record is None:
+        _remove_backend_files(run_dir)
+        return False
+    pid, starttime = record
+
+    def gone() -> bool:
+        return _backend_state(pid, starttime, run_dir) in ("dead", "reused")
+
+    signalled = False
+    if _is_own_backend(pid, starttime, run_dir):
+        try:
+            os.kill(pid, signal.SIGTERM)
+            signalled = True
+        except OSError:
+            pass
+        deadline = time.time() + timeout
+        while time.time() < deadline and not gone():
+            time.sleep(0.05)
+        if not gone():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+            deadline = time.time() + timeout
+            while time.time() < deadline and not gone():
+                time.sleep(0.05)
+    if gone():
+        _remove_backend_files(run_dir, pid)
+    return signalled and gone()
+
+
 def ensure_backend(run_dir: Path, serial: str = DEFAULT_SERIAL) -> int:
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     if backend_alive(run_dir):
         return read_backend_port(run_dir)
-    # Fresh run directory: reset state so reruns are deterministic.
-    for stale in run_dir.glob("backend.port"):
-        try:
-            stale.unlink()
-        except OSError:
-            pass
+    # Fresh run directory: stop any stale server and reset state so reruns are deterministic.
+    stop_backend(run_dir)
     here = Path(__file__).resolve().parent
     proc = subprocess.Popen(
         [sys.executable, str(here / "mock_backend.py"), "--serve", str(run_dir), serial],
@@ -796,6 +955,10 @@ def serve(run_dir: Path, serial: str) -> int:
     srv.bind(("127.0.0.1", 0))
     srv.listen(64)
     port = srv.getsockname()[1]
+    # pid first: a visible port file then always implies a visible pid file.
+    # The starttime lets stop_backend() detect a reused pid.
+    starttime = _proc_starttime(os.getpid()) or "-"
+    (run_dir / "backend.pid").write_text(f"{os.getpid()} {starttime}", encoding="ascii")
     (run_dir / "backend.port").write_text(str(port), encoding="ascii")
     backend = Backend(run_dir, serial)
     stop = threading.Event()

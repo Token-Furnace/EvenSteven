@@ -1,12 +1,17 @@
 package org.evensteven.phone.service
 
+import android.telecom.DisconnectCause
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
+import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
+import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
@@ -55,7 +60,7 @@ class SipCallTransitionsTest {
         transportType: CallTransportType = CallTransportType.SIP,
         isConference: Boolean = false,
         videoFailure: VideoFailure? = null,
-        videoFailureDetail: String? = null
+        videoFailureDetail: SipFailureText? = null
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = id,
         transportType = transportType,
@@ -1307,6 +1312,115 @@ class SipCallTransitionsTest {
         assertNull(updated?.confirmedCaptureAudioRoute)
     }
 
+    // ------------------------------------------------- #831 echo dedupe
+
+    private fun settledCall(
+        route: AudioRoute,
+        requested: AudioRoute? = route,
+        available: Set<AudioRoute> = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH)
+    ): UnifiedCallInfo = sipCall().copy(
+        availableRoutes = available,
+        requestedAudioRoute = requested,
+        confirmedAudioRoute = route,
+        confirmedCaptureAudioRoute = route
+    )
+
+    @Test
+    fun shouldSkipFrameworkRouteDispatch_sameRouteRepeatedly_skipsEveryEcho() {
+        // #831 (a): Android reports the settled route several times; the
+        // engine must be asked once — every repeat evaluates to skip.
+        val settled = settledCall(AudioRoute.BLUETOOTH)
+        for (echo in 1..3) {
+            assertTrue(
+                "echo=$echo",
+                SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                    settled, AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+                )
+            )
+        }
+        // Non-Bluetooth settled route with a matching (non-BT) comm device.
+        assertTrue(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.EARPIECE), AudioRoute.EARPIECE, commDeviceIsBluetooth = false
+            )
+        )
+        // No recorded request yet (null requested) still skips when confirmed.
+        assertTrue(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.BLUETOOTH, requested = null), AudioRoute.BLUETOOTH,
+                commDeviceIsBluetooth = true
+            )
+        )
+    }
+
+    @Test
+    fun shouldSkipFrameworkRouteDispatch_realChange_askedEachTime() {
+        // #831 (b): Bluetooth -> earpiece -> Bluetooth dispatches each step.
+        val onBluetooth = settledCall(AudioRoute.BLUETOOTH)
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                onBluetooth, AudioRoute.EARPIECE, commDeviceIsBluetooth = true
+            )
+        )
+        val onEarpiece = settledCall(AudioRoute.EARPIECE)
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                onEarpiece, AudioRoute.BLUETOOTH, commDeviceIsBluetooth = false
+            )
+        )
+    }
+
+    @Test
+    fun shouldSkipFrameworkRouteDispatch_unconfirmedOrDeadComm_askedAgain() {
+        // #831 (c): wanted but NOT confirmed -> dispatch (recovery path).
+        val requestedOnly = sipCall().copy(
+            availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH),
+            requestedAudioRoute = AudioRoute.BLUETOOTH
+        )
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                requestedOnly, AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+            )
+        )
+        // Dead Bluetooth comm device: confirmed on paper, comm says no —
+        // a dead BT route must never be taken for "already active".
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.BLUETOOTH), AudioRoute.BLUETOOTH, commDeviceIsBluetooth = false
+            )
+        )
+        // Stuck comm device in the other direction: earpiece confirmed but
+        // comm device still Bluetooth — the echo must still dispatch.
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.EARPIECE), AudioRoute.EARPIECE, commDeviceIsBluetooth = true
+            )
+        )
+        // Outstanding different request: a late echo for the old route is
+        // not the settled state of the current request.
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(AudioRoute.BLUETOOTH, requested = AudioRoute.SPEAKER),
+                AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+            )
+        )
+        // Confirmed route no longer available (device lost): dispatch.
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                settledCall(
+                    AudioRoute.BLUETOOTH,
+                    available = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+                ),
+                AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+            )
+        )
+        assertFalse(
+            SipCallTransitions.shouldSkipFrameworkRouteDispatch(
+                null, AudioRoute.BLUETOOTH, commDeviceIsBluetooth = true
+            )
+        )
+    }
+
     @Test
     fun audioRouteSequence_requestConfirmFallbackReconfirm() {
         var call: UnifiedCallInfo? = sipCall().copy(
@@ -2317,27 +2431,29 @@ class SipCallTransitionsTest {
     }
 
     @Test
-    fun telecomDisconnectText_remoteFinalResponseCarriesCodeOnly() {
+    fun telecomDisconnectText_remoteFinalResponseCarriesPhraseAndCode() {
+        // #833 layout: main reason text = description (displayed prominently),
+        // code = label (small, shown where call state normally is); reason is
+        // logging-only per android.telecom.DisconnectCause.
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse("SIP 488 Not Acceptable Here")
         )
         assertEquals("SIP 488", text.label)
-        assertEquals("SIP 488", text.description)
+        assertEquals("Not Acceptable Here", text.description)
         assertEquals("SIP 488", text.reason)
     }
 
     @Test
-    fun telecomDisconnectText_peerPhraseAndServerNeverReachTelecom() {
-        // Peer-supplied free text (and any Server value embedded in it) must
-        // not reach a user-visible system surface; #595 R4 decided the same
-        // for the in-call banner.
+    fun telecomDisconnectText_serverValueNeverReachesTelecom() {
+        // #833 shows the reason phrase exactly as received, but the Server
+        // header value is infrastructure identity, never part of the message.
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse(
                 "SIP 488 Not Acceptable Here Server: user:pass@pbx.evil.example.com\nsecond line"
             )
         )
         assertEquals("SIP 488", text.label)
-        assertEquals("SIP 488", text.description)
+        assertEquals("Not Acceptable Here", text.description)
         assertEquals("SIP 488", text.reason)
         for (field in listOfNotNull(text.label, text.description, text.reason)) {
             assertFalse(field.contains("pbx.evil"))
@@ -2348,12 +2464,65 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun telecomDisconnectText_q850CauseOnlyFromReasonHeader() {
+        // RFC 3326 §2: Reason: Q.850;cause=34 carries the PSTN cause; the code
+        // line echoes it (RFC 3398 §7.2.4.1 maps Q.850 to SIP).
+        val withHeader = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 Service Unavailable\nReason: Q.850;cause=34")
+        )
+        assertEquals("SIP 503 · Q.850 34", withHeader.label)
+        assertEquals("Service Unavailable", withHeader.description)
+        // A SIP-protocol Reason header is not a Q.850 cause.
+        val sipHeader = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 Service Unavailable\nReason: SIP;cause=503")
+        )
+        assertEquals("SIP 503", sipHeader.label)
+        // Ordinary phrase text mentioning cause= is not a Reason header: the
+        // phrase is still shown exactly as received.
+        val plain = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 Service Unavailable cause=34")
+        )
+        assertEquals("SIP 503", plain.label)
+        assertEquals("Service Unavailable cause=34", plain.description)
+        // A Q.850 cause without any SIP code invents no code line.
+        val noCode = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("Reason: Q.850;cause=34")
+        )
+        assertNull(noCode.label)
+        assertNull(noCode.description)
+        assertNull(noCode.reason)
+        // The protocol token is case-insensitive; a non-numeric cause is ignored.
+        assertEquals(
+            "SIP 503 · Q.850 34",
+            SipCallTransitions.telecomDisconnectText(
+                SipEndReason.parse("SIP 503 Service Unavailable\nReason: q.850;cause=34")
+            ).label
+        )
+        assertEquals(
+            "SIP 503",
+            SipCallTransitions.telecomDisconnectText(
+                SipEndReason.parse("SIP 503 Service Unavailable\nReason: Q.850;cause=abc")
+            ).label
+        )
+    }
+
+    @Test
     fun telecomDisconnectText_baresipBareCodeFormIsTheSame() {
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse("503 Service Unavailable")
         )
         assertEquals("SIP 503", text.label)
-        assertEquals("SIP 503", text.description)
+        assertEquals("Service Unavailable", text.description)
+    }
+
+    @Test
+    fun telecomDisconnectText_codeWithoutPhraseFallsBackToCodeLine() {
+        // Nothing is invented when the network reported only a code: the main
+        // line is the code line (the only reported text), never raw text.
+        val text = SipCallTransitions.telecomDisconnectText(SipEndReason.parse("SIP 488"))
+        assertEquals("SIP 488", text.label)
+        assertEquals("SIP 488", text.description)
+        assertEquals("SIP 488", text.reason)
     }
 
     @Test
@@ -2366,7 +2535,9 @@ class SipCallTransitionsTest {
             "SIP 487 Request Terminated",
             "SIP 488 Not Acceptable Here",
             "SIP 603 Decline",
-            "SIP 486 Busy Here"
+            "SIP 486 Busy Here",
+            // A Q.850 Reason on our own end is suppressed with the rest.
+            "SIP 487 Request Terminated\nReason: Q.850;cause=16"
         )) {
             val text = SipCallTransitions.telecomDisconnectText(
                 SipEndReason.parse(reason), locallyEnded = true
@@ -2391,12 +2562,17 @@ class SipCallTransitionsTest {
 
     @Test
     fun telecomDisconnectText_remoteRejectionIsNotSuppressed() {
-        // The suppression is only for ends we initiated: a peer 488 with no
-        // pending local end keeps its text.
+        // The suppression is only for ends we initiated: a peer 488 (or a
+        // peer-cancelled 487) keeps its text.
         val text = SipCallTransitions.telecomDisconnectText(
             SipEndReason.parse("SIP 488 Not Acceptable Here"), locallyEnded = false
         )
         assertEquals("SIP 488", text.label)
+        val remote487 = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 487 Request Terminated"), locallyEnded = false
+        )
+        assertEquals("SIP 487", remote487.label)
+        assertEquals("Request Terminated", remote487.description)
     }
 
     @Test
@@ -2409,6 +2585,22 @@ class SipCallTransitionsTest {
         assertFalse(description.contains('\n'))
         assertTrue("length ${description.length}", description.length <= 120)
         assertEquals(description, text.reason)
+    }
+
+    @Test
+    fun telecomDisconnectText_sipTextIsBoundedByCodePoints() {
+        // A peer cannot inject a lone surrogate through truncation.
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 " + "a".repeat(119) + "😀")
+        )
+        val description = text.description!!
+        assertTrue(description.codePointCount(0, description.length) <= 120)
+        assertEquals(description, description.toByteArray(Charsets.UTF_8).toString(Charsets.UTF_8))
+        // Control characters and separators never reach Telecom.
+        val dirty = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("SIP 503 Forbidden\u0000x\u001b[31mred\u2028next\u2066override")
+        ).description!!
+        assertFalse(dirty.any { it.isISOControl() || it == '\u2028' || it == '\u2066' })
     }
 
     @Test
@@ -2441,7 +2633,9 @@ class SipCallTransitionsTest {
     @Test
     fun shouldRedialAudioAfterVideoReject_onlyNeverConnectedOutgoingVideo488() {
         val video = sipCall(isVideoCall = true, connectedAtMs = 0L)
-        assertTrue(
+        // b-fix3 Shri disposition: NO automatic audio call after refused video
+        // (488 audio redial included), pending Steve OK - gate disabled false.
+        assertFalse(
             SipCallTransitions.shouldRedialAudioAfterVideoReject(
                 video, "SIP 488 Not Acceptable Here"
             )
@@ -2955,7 +3149,7 @@ class SipCallTransitionsTest {
     // ---------------------------------------- #595 R4: SIP reason in the notice
 
     @Test
-    fun videoUpgradeFailed_threadsSipCodeToBannerDetail() {
+    fun videoUpgradeFailed_threadsTwoLineSipLayoutToBannerDetail() {
         val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
         val rejected = SipCallTransitions.videoUpgradeFailed(
             videoOn,
@@ -2964,20 +3158,46 @@ class SipCallTransitionsTest {
             reason = "SIP 488 Not Acceptable Here"
         )
         assertEquals(VideoFailure.UPGRADE_REJECTED, rejected?.videoFailure)
-        assertEquals("SIP 488", rejected?.videoFailureDetail)
+        // #833 layout: main line = phrase exactly as received, code = small line.
+        assertEquals(SipFailureText("Not Acceptable Here", "SIP 488"), rejected?.videoFailureDetail)
         // Same engine-neutral shape for the bare-code form baresip uses.
         assertEquals(
-            "SIP 488",
+            SipFailureText("Not acceptable here", "SIP 488"),
             SipCallTransitions.videoUpgradeFailed(
                 videoOn, callId, reason = "488 Not acceptable here"
+            )?.videoFailureDetail
+        )
+        // Code only when the network reported no phrase: nothing is invented.
+        assertEquals(
+            SipFailureText("SIP 488"),
+            SipCallTransitions.videoUpgradeFailed(videoOn, callId, reason = "SIP 488")
+                ?.videoFailureDetail
+        )
+    }
+
+    @Test
+    fun videoUpgradeFailed_q850SuffixOnlyFromReasonHeader() {
+        val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
+        // RFC 3326 §2: Reason: Q.850;cause=34 carries the PSTN cause.
+        assertEquals(
+            SipFailureText("Service Unavailable", "SIP 503 · Q.850 34"),
+            SipCallTransitions.videoUpgradeFailed(
+                videoOn, callId, reason = "SIP 503 Service Unavailable\nReason: Q.850;cause=34"
+            )?.videoFailureDetail
+        )
+        // Phrase text mentioning cause= is not a Reason header.
+        assertEquals(
+            SipFailureText("Service Unavailable cause=34", "SIP 503"),
+            SipCallTransitions.videoUpgradeFailed(
+                videoOn, callId, reason = "SIP 503 Service Unavailable cause=34"
             )?.videoFailureDetail
         )
     }
 
     @Test
-    fun videoUpgradeFailed_neverPutsRawEngineTextInBannerDetail() {
+    fun videoUpgradeFailed_neverPutsServerOrRawEngineTextInBannerDetail() {
         val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
-        fun detail(reason: String?) = SipCallTransitions.videoUpgradeFailed(
+        fun detail(reason: String?): SipFailureText? = SipCallTransitions.videoUpgradeFailed(
             videoOn, callId, previousLocalVideoEnabled = false, reason = reason
         )?.videoFailureDetail
         // Local/host-side rc text and engine-native errors carry no SIP code.
@@ -2990,26 +3210,31 @@ class SipCallTransitionsTest {
         assertNull(detail(null))
         // Provisional responses are not a rejection verdict.
         assertNull(detail("SIP 180 Ringing"))
-        // A hostile phrase after a valid code is still stripped to the code:
-        // no contact, number, server or markup can reach the banner.
-        assertEquals(
-            "SIP 488",
-            detail("SIP 488 Not Acceptable Here admin@example.com +15551234567 (Server: secret.example)")
+        // A hostile phrase after a valid code keeps the exact phrase (the
+        // ruling) but the Server value, contact and second line never reach
+        // the banner.
+        val hostile = detail(
+            "SIP 488 Not Acceptable Here admin@example.com +15551234567 (Server: secret.example)"
         )
-        assertEquals("SIP 488", detail("488 <b>long hostile\nphrase</b>"))
+        assertEquals("Not Acceptable Here admin@example.com +15551234567", hostile?.main)
+        assertEquals("SIP 488", hostile?.code)
+        assertFalse(hostile?.main?.contains("secret.example") ?: false)
+        val markup = detail("488 <b>long hostile\nphrase</b>")
+        assertEquals("<b>long hostile", markup?.main)
+        assertEquals("SIP 488", markup?.code)
     }
 
     @Test
     fun videoFailureDetail_clearsWithTheBanner() {
         val rejected = sipCall(
             videoFailure = VideoFailure.UPGRADE_REJECTED,
-            videoFailureDetail = "SIP 488"
+            videoFailureDetail = SipFailureText("Not Acceptable Here", "SIP 488")
         )
         // Same-turn StreamsRunning with video still off keeps the notice.
         val stillOff = SipCallTransitions.videoState(
             rejected, callId, local = false, remote = false, incomingOffer = false, canSwitch = false
         )
-        assertEquals("SIP 488", stillOff.info?.videoFailureDetail)
+        assertEquals(SipFailureText("Not Acceptable Here", "SIP 488"), stillOff.info?.videoFailureDetail)
         // Working video clears failure and detail together.
         val working = SipCallTransitions.videoState(
             rejected, callId, local = true, remote = false, incomingOffer = false, canSwitch = true
@@ -3098,5 +3323,179 @@ class SipCallTransitionsTest {
         assertNull(
             SipCallTransitions.mediaLost(sipCall(phase = CallPhase.ENDED), callId, "Connection lost")
         )
+    }
+
+    // ------------------------------------------------- #833 failed classification
+
+    private fun outgoingSip(connectedAtMs: Long = 0L): UnifiedCallInfo =
+        sipCall(isIncoming = false, connectedAtMs = connectedAtMs, transportType = CallTransportType.SIP)
+
+    @Test
+    fun classifyEnded_outgoing486NeverConnected_failedVerbatimBusyHere() {
+        val info = outgoingSip()
+        val endReason = SipEndReason(486, "Busy Here", null, "486 Busy Here")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+        assertEquals(CallOutcome.FAILED, ended.outcome)
+        assertNotNull(ended.failureFields)
+        assertEquals(486, ended.failureFields!!.sipStatus)
+        assertEquals("Busy Here", ended.failureFields!!.sipPhrase)
+        assertNotNull(ended.failureVerbatim)
+        assertEquals("486 Busy Here", ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_peerReasonPhrase_storedAsOneBoundedLine() {
+        val phrase = "Busy\u202E\nHere" + "x".repeat(500)
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(), 1_000_000L, endReason = SipEndReason(486, phrase, null, "486 Busy")
+        )
+        assertEquals(SipCallTransitions.boundedSipText(phrase), ended.failureFields!!.sipPhrase)
+        assertTrue(ended.failureFields!!.sipPhrase!!.length <= 120)
+    }
+
+    @Test
+    fun classifyEnded_outgoing603RemoteDecline_failed() {
+        val info = outgoingSip()
+        val endReason = SipEndReason(603, "Decline", null, "603 Decline")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+        assertEquals("603 Decline", ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_outgoing487RemoteCancel_failedFarEnd() {
+        val info = outgoingSip()
+        // Far-end CANCEL: no local end, 487 is a final response -> FAILED.
+        val endReason = SipEndReason(487, "Request Terminated", null, "487 Request Terminated")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason, locallyEnded = false)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+    }
+
+    @Test
+    fun classifyEnded_outgoing487OurCancelLocallyEnded_notFailedOutgoing() {
+        val info = outgoingSip()
+        val endReason = SipEndReason(487, "Request Terminated", null, "487 Request Terminated")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason, locallyEnded = true)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+        assertNull(ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_outgoing200OkAnsweredNormal_outgoingNotFailed() {
+        val info = outgoingSip(connectedAtMs = 100_000L)
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_000L)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+        assertNull(ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_outgoingMediaLostMidCall_failed() {
+        val info = outgoingSip(connectedAtMs = 100_000L)
+
+        val ended = SipCallTransitions.classifyEnded(
+            info, 165_000L, mediaLost = true, disconnectCause = DisconnectCause.ERROR
+        )
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+    }
+
+    @Test
+    fun classifyEnded_outgoingNoFinalTimeout_failed() {
+        val info = outgoingSip()
+        // Engine ended text carries no final response code (generic "Call ended").
+        val endReason = SipEndReason(null, "Call ended", null, "Call ended")
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L, endReason = endReason)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+        assertNotNull(ended.failureFields)
+        assertTrue(ended.failureFields!!.provisionalOnly)
+    }
+
+    @Test
+    fun verbatimRowText_sipCodeAndPhrase_exactAsReceived() {
+        assertEquals(
+            "486 Busy Here",
+            CallFailureDisplay.verbatimRowText(
+                CallFailureFields(sipStatus = 486, sipPhrase = "Busy Here"),
+                CallTransportType.SIP
+            )
+        )
+    }
+
+    @Test
+    fun verbatimRowText_sipWithReasonHeader_appendsLabelledQ850Cause() {
+        assertEquals(
+            "486 Busy Here Reason Q.850 cause=34 \"No Circuit Available\"",
+            CallFailureDisplay.verbatimRowText(
+                CallFailureFields(
+                    sipStatus = 486, sipPhrase = "Busy Here",
+                    sipReasonProtocol = "Q.850", sipReasonCause = 34, sipReasonText = "No Circuit Available"
+                ),
+                CallTransportType.SIP
+            )
+        )
+    }
+
+    @Test
+    fun verbatimRowText_sipBareCodeAndPhraseOnlyAndRawNeverEmpty() {
+        assertEquals("486", CallFailureDisplay.verbatimRowText(CallFailureFields(sipStatus = 486), CallTransportType.SIP))
+        assertEquals("Busy Here", CallFailureDisplay.verbatimRowText(CallFailureFields(sipPhrase = "Busy Here"), CallTransportType.SIP))
+        assertEquals("code 0", CallFailureDisplay.verbatimRowText(null, CallTransportType.SIP))
+    }
+
+    @Test
+    fun verbatimRowText_cellularOsLocalizedFirst() {
+        assertEquals("Number unobtainable",
+            CallFailureDisplay.verbatimRowText(CallFailureFields(telecomLabel = "Number unobtainable"), CallTransportType.CELLULAR))
+        assertEquals("user busy",
+            CallFailureDisplay.verbatimRowText(CallFailureFields(telecomDescription = "user busy"), CallTransportType.CELLULAR))
+        // reason is not-for-display/logging only: never display text (B3).
+        assertEquals("code 0",
+            CallFailureDisplay.verbatimRowText(CallFailureFields(telecomReason = "unassigned number"), CallTransportType.CELLULAR))
+        assertEquals("code 5",
+            CallFailureDisplay.verbatimRowText(CallFailureFields(telecomCode = 5), CallTransportType.CELLULAR))
+    }
+
+    @Test
+    fun verbatimRowText_cellularNullFieldsNeverEmpty() {
+        assertEquals("code 0", CallFailureDisplay.verbatimRowText(null, CallTransportType.CELLULAR))
+        assertFalse(
+            CallFailureDisplay.verbatimRowText(null, CallTransportType.CELLULAR).isBlank()
+        )
+        // Every representative chain must render non-blank (never-empty rule).
+        val chains = listOf(
+            CallFailureFields(),
+            CallFailureFields(telecomCode = 0),
+            CallFailureFields(telecomLabel = "", telecomDescription = "", telecomReason = ""),
+            CallFailureFields(sipStatus = null, sipPhrase = ""),
+        )
+        for (fields in chains) {
+            assertFalse("SIP must never be empty", CallFailureDisplay.verbatimRowText(fields, CallTransportType.SIP).isBlank())
+            assertFalse("Cellular must never be empty", CallFailureDisplay.verbatimRowText(fields, CallTransportType.CELLULAR).isBlank())
+        }
+    }
+
+    @Test
+    fun callDirection_failedRoundTrip() {
+        assertEquals(CallDirection.FAILED, CallDirection.valueOf("FAILED"))
     }
 }

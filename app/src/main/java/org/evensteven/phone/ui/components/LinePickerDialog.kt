@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -44,7 +43,8 @@ import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipLineDescriptor
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.ui.isolateLtr
 
 /**
@@ -219,7 +219,7 @@ fun LinePickerDialog(
                                         text = stringResource(
                                             R.string.line_status_format,
                                             isolateLtr("${sip.username}@${sip.domain}"),
-                                            stringResource(sip.registrationState.labelRes)
+                                            stringResource(registrationStateLabelRes(sip.registrationState.labelKey))
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -243,50 +243,6 @@ fun LinePickerDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
-            }
-        }
-    )
-}
-
-/**
- * Pure display model of the strict-route error dialog: the fixed title and
- * dismiss action plus the coordinator-formatted message, exactly as shown.
- * The RouteError → message mapping itself lives in
- * UnifiedCallCoordinator.formatRouteError (Android Context bound).
- */
-internal data class StrictRouteErrorDisplay(
-    @StringRes val titleRes: Int,
-    val message: String,
-    @StringRes val confirmRes: Int
-)
-
-internal fun strictRouteErrorDisplay(message: String): StrictRouteErrorDisplay =
-    StrictRouteErrorDisplay(
-        titleRes = R.string.route_error_title,
-        message = message,
-        confirmRes = R.string.close
-    )
-
-@Composable
-fun StrictRouteErrorDialog(
-    message: String,
-    onDismiss: () -> Unit
-) {
-    val display = strictRouteErrorDisplay(message)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                Icons.Rounded.ErrorOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error
-            )
-        },
-        title = { Text(stringResource(display.titleRes)) },
-        text = { Text(display.message, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(display.confirmRes))
             }
         }
     )

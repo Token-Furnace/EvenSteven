@@ -133,6 +133,9 @@ class SipMuteSync599Test {
         assertTrue("engine call present", engineAt >= 0)
         assertTrue("equal no-op must return before publish", guardAt < publishAt)
         assertTrue("equal no-op must return before engine.setMute", guardAt < engineAt)
+        // Publish-before-engine: coordinator state lands before the engine
+        // drive so any echo/state reader observes the new mute first.
+        assertTrue("publish must precede engine.setMute", publishAt < engineAt)
     }
 
     @Test
