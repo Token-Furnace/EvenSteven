@@ -1729,6 +1729,8 @@ private fun VideoFailureBanner(failure: VideoFailure?, detail: SipFailureText? =
         VideoFailure.CAMERA_NOT_WORKING -> R.string.in_call_camera_failed
         VideoFailure.VIDEO_DISPLAY_ERROR -> R.string.in_call_video_display_failed
         VideoFailure.UPGRADE_REJECTED -> R.string.sip_video_not_available
+        VideoFailure.NO_HARDWARE_CODEC -> R.string.in_call_video_no_hardware
+        VideoFailure.NO_SHARED_CODEC -> R.string.in_call_video_no_shared_codec
         null -> return
     }
     val baseText = stringResource(textRes)

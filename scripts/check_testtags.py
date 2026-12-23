@@ -312,6 +312,8 @@ class Finding:
     allowlistable: bool = True
     fingerprint: str = None  # <function>|<kind>:<name>|<signature>
     tag: str = None  # normalised applied tag (literal or template)
+    pos: int = None  # offset of the site in the file
+    end: int = None  # offset of the bracket closing its signature region
 
 
 @dataclass
@@ -431,7 +433,7 @@ class FileChecker:
             "untagged-interactive" if tag is None else "tagged-site",
             message, self.token_at(pos),
             fingerprint=self.fingerprint(pos, kind, *sig_region),
-            tag=tag))
+            tag=tag, pos=pos, end=sig_region[1]))
 
     def enclosing_call_open(self, pos):
         """Innermost '(' whose match is after pos (the enclosing call)."""

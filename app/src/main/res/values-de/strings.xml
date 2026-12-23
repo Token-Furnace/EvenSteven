@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video nicht verfügbar</string>
     <string name="in_call_camera_failed">Kamera nicht verfügbar - Ihr Bild wird nicht gesendet</string>
     <string name="in_call_video_display_failed">Videoproblem - Sie sehen die andere Person möglicherweise nicht</string>
+    <string name="in_call_video_no_hardware">Nur Ton - die Videohardware dieses Telefons ist nicht verfügbar</string>
+    <string name="in_call_video_no_shared_codec">Nur Ton - die beiden Telefone haben kein gemeinsames nutzbares Videoformat</string>
     <string name="in_call_connection_lost">Verbindung unterbrochen</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameraerlaubnis verweigert - Video nicht gestartet</string>
@@ -708,7 +710,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -910,4 +912,8 @@
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>
+    <string name="channel_incoming_unavailable">Eingehende Anrufe nicht verfügbar</string>
+    <string name="notif_incoming_off_title">Du kannst keine Internetanrufe empfangen</string>
+    <string name="notif_incoming_off_start_blocked">Android hat EvenSteven nicht im Hintergrund weiterlaufen lassen. Öffne die App, um die Verbindung wiederherzustellen.</string>
+    <string name="notif_incoming_off_time_limit">Das Android-Zeitlimit für den Hintergrund wurde erreicht. Öffne die App, um die Verbindung wiederherzustellen.</string>
 </resources>
