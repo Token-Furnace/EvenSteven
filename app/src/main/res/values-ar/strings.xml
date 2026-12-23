@@ -861,6 +861,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">لم يُنقل سجل المكالمات السابق</string>
+    <string name="legacy_history_message">تعذّر نقل سجل المكالمات السابق والمفضلة وتسميات المتصلين إلى مساحة التخزين المشفّرة الجديدة. لم يُحذف أي شيء: النسخة القديمة لا تزال على هذا الهاتف. يحاول EvenSteven مرة أخرى عند كل بدء تشغيل.</string>
     <string name="spam_list_license_callshield">الكود MIT؛ تختلف قواعد البيانات المصدر حسب المصدر — راجع README الناشر</string>
     <string name="spam_list_license_opencallshield">المشروع MIT؛ احتفظ بالإشعار عند المشاركة</string>
     <string name="spam_list_license_spamchile">GPL-2.0 للقائمة؛ احتفظ بالإشعارات وشارك التغييرات بموجب GPL</string>
