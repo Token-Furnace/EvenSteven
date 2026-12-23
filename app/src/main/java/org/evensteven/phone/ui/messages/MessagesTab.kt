@@ -787,7 +787,7 @@ fun MessageThreadSheet(
                                 runCatching { context.startActivity(intent) }
                             },
                             onSendAnyway = { warnDialog = null; pendingSend?.invoke(); pendingSend = null },
-                            onCancel = { warnDialog = null; pendingSend = null },
+                            onCancel = { warnDialog = null; pendingSend = null; dontWarn = false },
                         )
                     } else {
                         org.evensteven.phone.messaging.attachwarn.AttachWarnUnreliableDialog(
@@ -812,8 +812,9 @@ fun MessageThreadSheet(
                                 warnDialog = null
                                 pendingSend?.invoke()
                                 pendingSend = null
+                                dontWarn = false
                             },
-                            onCancel = { warnDialog = null; pendingSend = null },
+                            onCancel = { warnDialog = null; pendingSend = null; dontWarn = false },
                             onDontWarnChanged = { dontWarn = it },
                             dontWarn = dontWarn,
                         )

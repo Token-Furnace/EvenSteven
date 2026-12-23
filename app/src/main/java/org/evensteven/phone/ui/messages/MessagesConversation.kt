@@ -431,7 +431,7 @@ private fun MessageBubble(
                                 IconButton(
                                     onClick = onRetry,
                                     enabled = isOnline,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(20.dp).testTag("messages_message_retry_rejected")
                                 ) {
                                     Icon(
                                         Icons.Rounded.Refresh,
@@ -468,7 +468,7 @@ private fun MessageBubble(
                                 IconButton(
                                     onClick = onRetry,
                                     enabled = isOnline,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(20.dp).testTag("messages_message_retry_button")
                                 ) {
                                     Icon(
                                         Icons.Rounded.Refresh,
@@ -571,6 +571,7 @@ fun MessageActionDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
+                            .testTag("messages_action_delete")
                             .clickable { onDelete(item) }
                     ) {
                         Row(
@@ -596,7 +597,7 @@ fun MessageActionDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("messages_action_cancel")) {
                 Text(stringResource(R.string.cancel))
             }
         }

@@ -11,7 +11,8 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": "localized per surface, e.g. R.string.provider_issue_why_video_unavailable"
+        "contentDescriptionText": "localized per surface, e.g. R.string.provider_issue_why_video_unavailable",
+        "helper1": "R.string.provider_issue_info"
       },
       "states": [
         "visible next to the affected item while the provider issue applies"
@@ -20,7 +21,7 @@
         "onClick -> opens provider_issue_sheet (host holds show* boolean, dismiss resets it)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:161",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:175",
       "dataSource": "docs/provider-issues/provider-issues.json (app copy app/src/main/assets/provider_issues.json) row",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:150",
       "enginePaths": {
@@ -30,7 +31,7 @@
         "parityNote": "n/a"
       },
       "conditions": "provider-neutral; testTag optional param provider_issue_* naming (#489 slice A)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:150"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:175"
     },
     {
       "id": "provider_issue_sheet",
@@ -114,7 +115,7 @@
         "tap-only ACTION_VIEW browser https://github.com/Token-Furnace/EvenSteven/blob/main/docs/provider-results/<slug>.md#<anchor> (FLAG_ACTIVITY_NEW_TASK), failure Toast R.string.privacy_unavailable; github.com host inventoried docs/DATA-FLOW.md"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:288",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:303",
       "dataSource": "providerResultsUrl(issue)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:150",
       "enginePaths": {
@@ -124,7 +125,7 @@
         "parityNote": "n/a"
       },
       "conditions": "testTag provider_issue_test_results_link; no portal URL anywhere (CORRECTION)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:280"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:315"
     },
     {
       "id": "provider_issue_copied_toast",
@@ -241,6 +242,36 @@
       },
       "conditions": "testTag video_not_carried_copy_support; abrupt FAILS-tier dialog spec L59",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:280"
+    },
+    {
+      "id": "provider_issue_info_call_failure",
+      "parent": "call_failure_dialog",
+      "kind": "icon_button",
+      "role": "info_button_call_failure",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.provider_issue_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown only when the refusal words appear in the failure main line"
+      ],
+      "actions": [
+        "tap opens the provider-issue sheet with the support message; copy box byte-exact"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:113",
+      "dataSource": "docs/provider-issues/provider-issues.json (app copy app/src/main/assets/provider_issues.json) row",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:103",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "testTag provider_issue_info_call_failure; ccpump defect 4 surface",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:103"
     }
   ]
 }

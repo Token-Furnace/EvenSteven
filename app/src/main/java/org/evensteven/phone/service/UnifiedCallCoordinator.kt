@@ -859,6 +859,9 @@ class UnifiedCallCoordinator(
         displayName: String = rawNumber,
         withVideo: Boolean = false
     ): CallPlacementResult {
+        // ccpump defect 4: a new call starts clean; a stale call refusal never rides it.
+        _lastStrictRefusal.value = null
+        _lastStrictRefusalFill.value = null
         // #489 P5: API-originated dials of emergency numbers are refused. The
         // dispatcher cannot always recover the number from the tapped node, so
         // the guard lives here, keyed on dispatch origin. Touch-originated

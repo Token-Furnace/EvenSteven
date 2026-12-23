@@ -313,7 +313,7 @@
         "click -> editingSip = null; isCreatingSip = true (opens xref_sip_account_editor_dialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:234",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:244",
       "dataSource": "none (local sheet state)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:385",
       "enginePaths": {
@@ -4015,7 +4015,7 @@
         "tap radio -> onSelect(kind)"
       ],
       "codePath": "SipEngineKind.entries Row clickable(enabled = available) + RadioButton(onClick)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:528",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:518",
       "dataSource": "SipEngineSettingsState.available/requested/active; SipEngineKind.entries",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:474",
       "enginePaths": {
@@ -4048,7 +4048,7 @@
         "tap -> onSelect(SipEngineKind.LINPHONE): RadioButton onClick = { onSelect(kind) }; parent row .clickable(enabled = available) selects the same kind"
       ],
       "codePath": "RadioButton(selected/enabled/onClick = { onSelect(kind) }) in the SipEngineSection SipEngineKind loop, testTag if (kind == SipEngineKind.LINPHONE) \"sip_engine_radio_linphone\"; onSelect wired SipEngineSection(onSelect = onRequestSipEngine) -> MainActivity onRequestSipEngine = { app.callCoordinator.requestSipEngine(it) } -> UnifiedCallCoordinator.requestSipEngine(kind)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:534",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:556",
       "dataSource": "SipEngineSettingsState.available/requested/active (UnifiedCallCoordinator.sipEngineSettings: engineFactoryRegistry.availableKinds + settingsRepository.sipEngineChoiceRaw); SipEngineKind.LINPHONE constructible iff in availableKinds",
       "dataRef": "app/src/main/java/org/evensteven/phone/service/SipEngineSettingsState.kt:15",
       "enginePaths": {
@@ -4058,7 +4058,7 @@
         "parityNote": "identical for both radio rows; render/selection is local UI only, applying the choice flows through SipEngineSection onSelect"
       },
       "conditions": "SipEngineKind.entries loop row for SipEngineKind.LINPHONE; bundled default kind (EngineSelection.currentKind) selected on fresh install when constructible",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:534"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:562"
     },
     {
       "id": "sip_engine_radio_baresip",
@@ -7854,7 +7854,7 @@
         "click -> report dialog, review step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2049",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2090",
       "dataSource": "static",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2049",
       "enginePaths": {
@@ -7864,7 +7864,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2049"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2090"
     },
     {
       "id": "crash_prompt_not_now",
@@ -7882,7 +7882,7 @@
         "click -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2060",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2101",
       "dataSource": "static",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2060",
       "enginePaths": {

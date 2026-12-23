@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -134,6 +135,7 @@ fun LinePickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
+                                .testTag("line_picker_sim_row")
                                 .clickable { onSelectLine(sim.id) }
                                 // #8: one TalkBack stop per row — label and
                                 // sub-label merge into the clickable node.
@@ -197,6 +199,7 @@ fun LinePickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
+                                .testTag("line_picker_sip_row")
                                 .clickable { onSelectLine(sip.id) }
                                 .semantics(mergeDescendants = true) {}
                         ) {

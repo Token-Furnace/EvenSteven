@@ -175,7 +175,7 @@ fun ProviderIssueInfoButton(
         onClick = onClick,
         modifier = modifier
             .size(48.dp)
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier.testTag("provider_issue_info_button"))
     ) {
         Icon(
             imageVector = Icons.Rounded.Info,

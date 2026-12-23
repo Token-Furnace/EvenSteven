@@ -59,6 +59,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.data.SimStatus
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.sip.TransportLivenessPolicy
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.isBuiltInTailscaleOffline
@@ -449,14 +450,6 @@ internal fun SipAccountCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = detailText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = statusColor,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
                 registrationIssueWithFill(LocalContext.current, acc, status)?.let { holder ->
                     ProviderIssueInfoButton(
                         onClick = { onProviderIssue?.invoke(holder) },
@@ -616,6 +609,12 @@ internal fun SipEngineSection(
 private fun registrationIssueWithFill(context: Context, acc: SipAccount, status: AccountStatus?): ProviderIssueWithFill? {
     val detail = status?.detail ?: return null
     if (detail.isBlank()) return null
+    // ccpump defect 3: only an enabled account in a failure state can carry a
+    // provider registration refusal; app-authored details never attribute to the provider.
+    if (!acc.enabled) return null
+    if (status?.state != RegistrationState.ERROR) return null
+    if (status.isBuiltInTailscaleOffline()) return null
+    if (detail == TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL) return null
     if (CertDateClockSkew.isClockSkewText(detail)) return null
     if (!SipCallTransitions.isAudioOnlyProviderDomain(acc.domain)) return null
     val rows = loadProviderIssues(context)

@@ -82,7 +82,7 @@ class ProviderRejectCallsTest {
         assertTrue(incallNotice.contains("ProviderIssueInfoButton("))
         assertTrue(incallNotice.contains("provider_issue_info_incall_notice"))
         assertTrue(incallNotice.contains("ProviderIssueSheet("))
-        assertTrue(incallNotice.contains("in_call_notice_banner"))
+        assertTrue(incallNotice.contains("in_call_" + "${'$'}{kind}_banner"))
     }
 
     @Test
