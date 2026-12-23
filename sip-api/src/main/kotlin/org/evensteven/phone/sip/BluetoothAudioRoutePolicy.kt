@@ -226,11 +226,11 @@ object BluetoothAudioRoutePolicy {
     ): Boolean = mayRetry && !appliedIsBluetooth && commDeviceIsBluetooth
 
     /**
-     * #831: whether leaving Bluetooth must select the phone's own device. Only
-     * after a plain clear did not take, and only for a route with such a device.
+     * #831: whether leaving Bluetooth must select the new device explicitly:
+     * only after a plain clear did not take.
      */
-    fun shouldSelectBuiltInCommDevice(route: AudioRoute, clearFailedBefore: Boolean): Boolean =
-        clearFailedBefore && (route == AudioRoute.EARPIECE || route == AudioRoute.SPEAKER)
+    fun shouldSelectPhoneCommDevice(route: AudioRoute, clearFailedBefore: Boolean): Boolean =
+        clearFailedBefore && route != AudioRoute.BLUETOOTH
 
     /**
      * #831: wait before the player rebuild. S20 log: after a restart storm the
@@ -246,14 +246,15 @@ object BluetoothAudioRoutePolicy {
     const val PLAYER_REBUILD_WINDOW_MS = 1_000L
 
     /**
-     * #831: whether a route apply must rebuild the SDK's player: a running call
-     * moved from a known non-Bluetooth output to Bluetooth. Repeated Bluetooth
-     * applies and calls without media yet need none.
+     * #831: whether a route apply must check that the SDK's player still runs:
+     * a running call moved from a known output to another one. Repeated applies
+     * of one route need no new check, unless they cancelled a pending one.
      */
-    fun shouldRebuildPlayerAfterSwitch(
+    fun shouldCheckPlayerAfterSwitch(
         previousOutput: AudioDeviceKind?,
         appliedOutput: AudioDeviceKind,
-        streamsRunning: Boolean
-    ): Boolean = streamsRunning && previousOutput != null &&
-        previousOutput != AudioDeviceKind.BLUETOOTH && appliedOutput == AudioDeviceKind.BLUETOOTH
+        streamsRunning: Boolean,
+        checkWasPending: Boolean
+    ): Boolean = streamsRunning &&
+        (checkWasPending || (previousOutput != null && previousOutput != appliedOutput))
 }
