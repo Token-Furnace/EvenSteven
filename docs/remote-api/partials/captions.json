@@ -115,16 +115,16 @@
         "toggle on asks for consent first; toggle off disables captions at once"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:424",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:425",
       "dataSource": "captionsEnabled / onSetCaptionsEnabled passed to SettingsSwitchRow (SettingsAppearanceSections.kt:425-427)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:426",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:427",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Always visible in the appearance section (SettingsAppearanceSections.kt:422-429); testTag settings_captions_switch (427)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:424"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:425"
     },
     {
       "id": "settings_captions_engine_row",
@@ -146,16 +146,16 @@
         "tap opens captions engine picker"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:441",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:442",
       "dataSource": "showCaptionsEnginePicker state (SettingsAppearanceSections.kt:241), set true by the row clickable (396)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:242",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:243",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Always visible below the captions switch (SettingsAppearanceSections.kt:437-467); Row clickable testTag settings_captions_engine_row (396-397), title captions_engine_title (403), subtitle captions_engine_subtitle (408)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:441"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:442"
     },
     {
       "id": "settings_captions_download_model_captions_v2",
@@ -177,16 +177,16 @@
         "tap opens the captions consent dialog; the download starts only on confirm"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:803",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:804",
       "dataSource": "CaptionsEngineAvailability verdict NeedsProvisioning (SettingsAppearanceSections.kt:715)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:753",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:754",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Shown in the engine picker row when the verdict is NeedsProvisioning; TextButton testTag settings_captions_download_model (757), text captions_engine_download_model",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:803"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:804"
     },
     {
       "id": "settings_captions_picker_cancel_captions_v2",
@@ -206,16 +206,16 @@
         "tap closes the captions engine picker"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:820",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:821",
       "dataSource": "CaptionsEnginePickerDialog onDismiss callback (SettingsAppearanceSections.kt:691,701)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:818",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:819",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Shown as the picker AlertDialog dismissButton (SettingsAppearanceSections.kt:780-787); TextButton testTag settings_captions_picker_cancel (701-702), text cancel (704)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:821"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:822"
     },
     {
       "id": "settings_captions_engine_select",
@@ -237,16 +237,16 @@
         "tap (when available) selects the engine via onSelect(engine)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:754",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:755",
       "dataSource": "verdict = CaptionsEngineAvailability.verdict(engine, ...) -> available (SettingsAppearanceSections.kt:708-710); engineLabelText = captionsEngineLabel(engine) (641)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:748",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:749",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "One picker row per CaptionsEngine entry not skipped (engine-free ML Kit rows skipped at 632); Row clickable(enabled = available) (645), testTag captionsEngineRowTag(engine) (646), semantics contentDescription = engineLabelText (647)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:755"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:756"
     },
     {
       "id": "settings_captions_engine_disabled",
@@ -268,16 +268,16 @@
         "tap (disabled)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:764",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:765",
       "dataSource": "selected = current == engine && (available || engine == AUTO) (SettingsAppearanceSections.kt:725); enabled = available (656)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:763",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:764",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "RadioButton in each picker row (SettingsAppearanceSections.kt:722-729): onClick = null (655), enabled = available (656), testTag captionsEngineRadioTag(engine) (657); selection is handled by the row clickable at 645, so an unavailable engine is never marked selected except AUTO",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:766"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:767"
     },
     {
       "id": "captions_active_status",
@@ -328,16 +328,16 @@
         "display engine label"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:832",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:833",
       "dataSource": "captionsEngineLabel(engine) when-branch (SettingsAppearanceSections.kt:793-798)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:831",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:832",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Engine-picker row label when the row engine is the AUTO variant; the when branch returns this string at SettingsAppearanceSections.kt:794, used as the row text (662) and row contentDescription (647)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:832"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:833"
     },
     {
       "id": "captions_engine_auto_resolved",
@@ -357,16 +357,16 @@
         "display engine status"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:892",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:893",
       "dataSource": "captionsEngineStatusText: resolved = resolveAuto(...) when current == AUTO (SettingsAppearanceSections.kt:824-829)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:862",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:863",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Settings engine-row status line when current == AUTO and the resolved verdict is Available (SettingsAppearanceSections.kt:852-854); formatted with captionsEngineLabel(resolved) (774), shown at 415-421",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:892"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:893"
     },
     {
       "id": "captions_engine_download_needed",
@@ -386,17 +386,17 @@
         "display download-needed note"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:787",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:788",
       "dataSource": "verdict is CaptionsEngineVerdict.NeedsProvisioning (SettingsAppearanceSections.kt:711)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:749",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:750",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Picker row verdict text when verdict is NeedsProvisioning (SettingsAppearanceSections.kt:747-752), above the download-model button (685); same string reused as the settings-row status at 771",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:787",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:889"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:788",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:890"
     },
     {
       "id": "captions_engine_mlkit_advanced",
@@ -416,16 +416,16 @@
         "display engine label"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:835",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:836",
       "dataSource": "captionsEngineLabel(engine) when-branch (SettingsAppearanceSections.kt:793-798)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:831",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:832",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Engine-picker row label when the row engine is the MLKIT_ADVANCED variant; the when branch returns this string at SettingsAppearanceSections.kt:797, used as the row text (662) and row contentDescription (647)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:835"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:836"
     },
     {
       "id": "captions_engine_mlkit_basic",
@@ -445,16 +445,16 @@
         "display engine label"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:834",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:835",
       "dataSource": "captionsEngineLabel(engine) when-branch (SettingsAppearanceSections.kt:793-798)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:831",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:832",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Engine-picker row label when the row engine is the MLKIT_BASIC variant; the when branch returns this string at SettingsAppearanceSections.kt:796, used as the row text (662) and row contentDescription (647)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:834"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:835"
     },
     {
       "id": "call_notification_title",
@@ -504,17 +504,17 @@
         "display unavailable note"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:778",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:779",
       "dataSource": "verdict is Unavailable and mlKit && engineFree (SettingsAppearanceSections.kt:738-740)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:746",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:747",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Picker row verdict text for an ML Kit engine in an engine-free build (SettingsAppearanceSections.kt:738-746); same string reused in the settings-row status at 766",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:778",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:884"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:779",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:885"
     },
     {
       "id": "captions_engine_moonshine",
@@ -534,16 +534,16 @@
         "display engine label"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:833",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:834",
       "dataSource": "captionsEngineLabel(engine) when-branch (SettingsAppearanceSections.kt:793-798)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:831",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:832",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Engine-picker row label when the row engine is the MOONSHINE variant; the when branch returns this string at SettingsAppearanceSections.kt:795, used as the row text (662) and row contentDescription (647)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:833"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:834"
     },
     {
       "id": "captions_engine_none_available",
@@ -563,16 +563,16 @@
         "display unavailable note"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:882",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:883",
       "dataSource": "captionsEngineStatusText verdict Unavailable with current == AUTO (SettingsAppearanceSections.kt:833-844)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:869",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:870",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Settings engine-row status when AUTO resolves to an unavailable engine (SettingsAppearanceSections.kt:833-849), shown at 415-421",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:882"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:883"
     },
     {
       "id": "captions_engine_subtitle",
@@ -593,16 +593,16 @@
         "display subtitle"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:453",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:454",
       "dataSource": "static subtitle under the engine-row title (SettingsAppearanceSections.kt:451-455); row opens the picker via showCaptionsEnginePicker (396)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:452",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:453",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Subtitle text of the settings captions-engine row (SettingsAppearanceSections.kt:451-455), below captions_engine_title (403)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:453"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:454"
     },
     {
       "id": "captions_engine_unavailable",
@@ -622,18 +622,18 @@
         "display unavailable note"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:780",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:781",
       "dataSource": "verdict is Unavailable, not the engine-free ML Kit case (SettingsAppearanceSections.kt:738-743)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:746",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:747",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Picker row verdict text when the engine is Unavailable (SettingsAppearanceSections.kt:738-746); same string reused in the settings-row status at 768 and in CallTranscriptSheet engineLine at 220",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:780",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:781",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:886",
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:887",
         "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt:220"
       ]
     },
@@ -868,16 +868,16 @@
         "display captions title"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:424",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:425",
       "dataSource": "captionsEnabled / onSetCaptionsEnabled (SettingsAppearanceSections.kt:425-426)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:426",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:427",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Title of the captions SettingsSwitchRow (SettingsAppearanceSections.kt:422-429), rendered with settings_captions_switch",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:424"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:425"
     },
     {
       "id": "transcript_empty",
@@ -1109,16 +1109,16 @@
         "tap transcript subtitle"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:474",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:475",
       "dataSource": "state.transcriptTapEnabled / onSetTranscriptTapEnabled (SettingsAppearanceSections.kt:474-475)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:475",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:476",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Subtitle of the transcript-tap SettingsSwitchRow (SettingsAppearanceSections.kt:471-477), rendered with transcript_tap_title",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:474"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:475"
     },
     {
       "id": "transcript_tap_title",
@@ -1140,16 +1140,16 @@
         "toggle enables/disables the transcript tap (dev spike)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:473",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:474",
       "dataSource": "state.transcriptTapEnabled / onSetTranscriptTapEnabled (SettingsAppearanceSections.kt:474-475)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:475",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:476",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Always visible in the appearance section (SettingsAppearanceSections.kt:471-477); switch title transcript_tap_title (428), subtitle transcript_tap_subtitle (429), testTag settings_transcript_tap_switch (432)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:477"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:478"
     },
     {
       "id": "transcript_this_call",
@@ -1200,16 +1200,16 @@
         "display subtitle"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:425",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:426",
       "dataSource": "captionsEnabled / onSetCaptionsEnabled (SettingsAppearanceSections.kt:425-426)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:426",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:427",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Subtitle of the captions SettingsSwitchRow (SettingsAppearanceSections.kt:422-429), rendered with settings_captions_switch",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:425"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:426"
     },
     {
       "id": "settings_captions_consent",
@@ -1231,7 +1231,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:53",
       "dataSource": "captionsNeedDownload / showCaptionsConsent",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:264",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:265",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1260,7 +1260,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:57",
       "dataSource": "captionsNeedDownload / showCaptionsConsent",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:264",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:265",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1289,7 +1289,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:60",
       "dataSource": "captionsNeedDownload / showCaptionsConsent",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:264",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:265",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1318,7 +1318,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:68",
       "dataSource": "captionsNeedDownload / showCaptionsConsent",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:264",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:265",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1347,7 +1347,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:74",
       "dataSource": "captionsNeedDownload / showCaptionsConsent",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:264",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:265",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1376,7 +1376,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:89",
       "dataSource": "MoonshineModelProvisioner.state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:249",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:250",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1405,7 +1405,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:101",
       "dataSource": "MoonshineModelProvisioner.state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:249",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:250",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1434,7 +1434,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:116",
       "dataSource": "MoonshineModelProvisioner.state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:249",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:250",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1463,7 +1463,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:110",
       "dataSource": "MoonshineModelProvisioner.state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:249",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:250",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1492,7 +1492,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:111",
       "dataSource": "MoonshineModelProvisioner.state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:249",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:250",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1521,7 +1521,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:119",
       "dataSource": "MoonshineModelProvisioner.state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:249",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:250",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1550,7 +1550,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:130",
       "dataSource": "modelDeletable (SettingsAppearanceSections.kt:569)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:574",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:575",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1579,7 +1579,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:158",
       "dataSource": "simLabels passed to CaptionsSimLineRows",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:436",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:437",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1608,7 +1608,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:166",
       "dataSource": "simLabels passed to CaptionsSimLineRows",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:436",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:437",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
@@ -1637,7 +1637,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:172",
       "dataSource": "simLabels passed to CaptionsSimLineRows",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:436",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:437",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",

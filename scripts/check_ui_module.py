@@ -19,13 +19,26 @@ manifest content, app/src/main/kotlin resurrection):
   3. no resources: ui/src/main/res must not exist (module stays resource-free)
   4. manifest content: ui/src/main/AndroidManifest.xml must not declare
      permissions/services/receivers/activities/providers
-  5. build shape: ui/build.gradle.kts declares only project(":core-model")
-     among project() deps (literal only), no apply(from:), no engine artifact
+  5. build shape: ui/build.gradle.kts declares only the seam allowlist
+     project() deps (:core-model, :feature-api, :telecom-sim) literal exact,
+     no dynamic project()/apply(from:), no engine artifact
   6. wiring: settings.gradle.kts includes :ui; app/build.gradle.kts
      depends on :ui (uncommented implementation line)
   7. anti-resurrection: the moved declarations are absent from app's ui
-     package (java and kotlin source roots, indented/nested included)
+     package (java and kotlin source roots, indented/nested included,
+     fun interface included)
   8. presence: each moved declaration exists in :ui
+  9. anti-reintroduction: no app-side `.labelRes`/`.nameRes`/`.wordRes`
+     extension or resolver fun for the de-resourced enums (comments exempt)
+ 10. app-only fully-qualified references: no
+     org.evensteven.phone.{diagnostics,service,remote,ring,sms,i18n}.* token
+     in ui/src/main/**/*.kt comment-stripped (// and /* */ string-aware)
+ 11. seam anti-resurrection: the seam interfaces and moved pure seam decls
+     are absent from app/src/main (java and kotlin roots, indented/nested
+     included, fun interface included)
+ 12. seam import allowlist: org.evensteven.* imports outside
+     {org.evensteven.phone.model, org.evensteven.phone.ui} pass only when
+     the exact fully-qualified symbol is seam-allowlisted
 
 Usage: python3 scripts/check_ui_module.py [--root ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -59,6 +72,61 @@ FORBIDDEN_SYMBOLS = (
 )
 ENGINE_MARKERS = ("linphone", "baresip", "LinphoneEngine", "BaresipEngine")
 
+# Slice 3 seam boundary (#20): :ui now hosts the seam interfaces plus the pure
+# decls moved out of app-only packages. project() deps outside this literal
+# allowlist resurrect the app coupling (check 5). :telecom-sim lands with the
+# slice3 integration commit (SeamNotificationTarget's cellularActionUri) and
+# :feature-api carries RemoteControlSessionSeam's indicator state.
+SEAM_PROJECTS = (":core-model", ":feature-api", ":telecom-sim")
+# Exact fully-qualified symbols :ui seam files may import outside
+# {phone.model, phone.ui} (check 12) — RemoteControlSessionSeam's indicator
+# state lives in :feature-api (fakes import it too) and SeamNotificationTarget
+# imports telecom-sim's cellularActionUri.
+SEAM_ALLOWED_IMPORTS = (
+    "org.evensteven.remotecontrol.RemoteControlSessionIndicatorState",
+    "org.evensteven.phone.telecom.cellularActionUri",
+)
+SEAM_IFACES = (
+    "ForegroundServiceStarter",
+    "CanUseFullScreenIntent",
+    "MoonshineBundledFlag",
+    "CallActionKeys",
+    "NotificationTargetSeam",
+    "RemoteControlKillSwitch",
+    "RemoteControlSessionSeam",
+)
+# Pure decls moved into :ui alongside the seams (ring/sms/call placement/
+# notification target); funs (customToneLabel, notificationTarget,
+# SeamFsi.shouldShowFsiExplainer) stay movable app-side, only class/interface/
+# object names are pinned.
+SEAM_MOVED_DECLS = (
+    "NotificationTarget",
+    "CallPlacementResult",
+    "Placed",
+    "Blocked",
+    "AccountRingSettings",
+    "RingTone",
+    "SystemDefault",
+    "Preinstalled",
+    "Custom",
+    "RingAccountKeys",
+    "RingPolicy",
+    "RingSettingsCodec",
+    "SmsRoleAction",
+)
+SEAM_RESURRECT_NAMES = SEAM_IFACES + SEAM_MOVED_DECLS
+# Pre-existing app-side declarations that share a moved name but predate the
+# move (issue #41 outcome enum) — same-name collision, not a resurrection.
+SEAM_RESURRECT_EXEMPT = {
+    ("app/src/main/java/org/evensteven/phone/messaging/CarrierSmsSendGateway.kt", "Blocked"),
+    # #41 MessagesSimLoss.Blocked is an unrelated top-level gate verdict type
+    # (same simple name as CallPlacementResult.Blocked nested in :ui).
+    ("app/src/main/java/org/evensteven/phone/ui/messages/MessagesSimLoss.kt", "Blocked"),
+}
+APP_ONLY_FQ_RE = re.compile(
+    r"(?<!\w)org\.evensteven\.phone\.(?:diagnostics|service|remote|ring|sms|i18n)"
+    r"\.[A-Za-z_$][\w.$]*")
+
 MOVED = {
     "MainNavigationState.kt": (
         "MainTab", "RecentsFilter", "PendingLinePick", "MainFabAction",
@@ -83,7 +151,7 @@ MOVED = {
 }
 
 DECL_RE = re.compile(
-    r"(?m)^[ \t]*(?:public |internal |private )?(?:data |enum |sealed )?"
+    r"(?m)^[ \t]*(?:public |internal |private )?(?:data |enum |sealed |fun )?"
     r"(?:class|interface|object) (\w+)\b")
 
 
@@ -117,6 +185,41 @@ def _strip_line_comment(line):
     return line
 
 
+def _strip_block_comments(text):
+    """/* */ regions blanked string-aware; newlines kept so line numbers hold."""
+    out = []
+    i = 0
+    n = len(text)
+    in_str = False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\":
+                if i + 1 < n:
+                    out.append(text[i + 1])
+                    i += 2
+                    continue
+            elif c == '"':
+                in_str = False
+            i += 1
+            continue
+        if c == '"':
+            in_str = True
+            out.append(c)
+            i += 1
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            end = n if j == -1 else j + 2
+            out.append("".join(ch if ch == "\n" else " " for ch in text[i:end]))
+            i = end
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def problems(root):
     root = Path(root)
     out = []
@@ -132,7 +235,14 @@ def problems(root):
                 out.append(f"{rel}: import of app-only package {base!r}")
             if base in FORBIDDEN_SYMBOLS:
                 out.append(f"{rel}: import of app-only symbol {base!r}")
-            if base.startswith("org.evensteven.") and not base.startswith(ALLOWED_ORG):
+            # 12 seam import allowlist: org.evensteven.* outside
+            # {phone.model,phone.ui} passes only for exact seam-allowlisted
+            # fully-qualified symbols (:feature-api indicator state).
+            if (
+                base.startswith("org.evensteven.")
+                and not base.startswith(ALLOWED_ORG)
+                and base not in SEAM_ALLOWED_IMPORTS
+            ):
                 out.append(f"{rel}: org.evensteven import outside allowlist {base!r}")
         low = text.lower()
         for marker in ENGINE_MARKERS:
@@ -160,7 +270,7 @@ def problems(root):
         btext = build.read_text(encoding="utf-8")
         projects = re.findall(r'project\(\s*"([^"]+)"\s*\)', btext)
         for pr in projects:
-            if pr != ":core-model":
+            if pr not in SEAM_PROJECTS:
                 out.append(f"ui/build.gradle.kts: project dep outside allowlist {pr}")
         if re.search(r"project\(\s*[A-Za-z_$]", btext):
             out.append("ui/build.gradle.kts: dynamic project() dep")
@@ -188,7 +298,7 @@ def problems(root):
                 for names in MOVED.values():
                     for name in names:
                         if re.search(
-                            r"(?m)^[ \t]*(?:public |internal |private )?(?:data |enum |sealed )?"
+                            r"(?m)^[ \t]*(?:public |internal |private )?(?:data |enum |sealed |fun )?"
                             r"(?:class|interface|object) " + re.escape(name) + r"\b",
                             text,
                         ):
@@ -235,6 +345,37 @@ def problems(root):
                 out.append(f"{rel}:{n}: app-side *LabelRes/*NameRes/*WordRes resolver-function reintroduction: {line.strip()[:120]}")
             if re.search(r"(?m)\b(callLogPresentationLabelRes|recentsDirectionWordRes|recentsResultWordRes)\s*\(", code):
                 out.append(f"{rel}:{n}: removed label-mapper function still called: {line.strip()[:120]}")
+
+    # 10 app-only fully-qualified references in ui/src/main (comment-stripped):
+    # an FQ token of an app-only package couples :ui to app-only code even
+    # without an import; // and /* */ comments (KDoc links included) stay exempt.
+    for p in kt_files(root):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        rel = str(p.relative_to(root))
+        stripped = _strip_block_comments(text)
+        for n, line in enumerate(stripped.splitlines(), 1):
+            code = _strip_line_comment(line)
+            for m in APP_ONLY_FQ_RE.finditer(code):
+                out.append(f"{rel}:{n}: app-only fully-qualified reference {m.group(0)!r}")
+
+    # 11 seam anti-resurrection app-side: the seam interfaces (:ui hosts them
+    # now) plus the pure decls moved with them must not come back anywhere in
+    # app/src/main (java and kotlin roots, indented/nested included). funs
+    # (customToneLabel, notificationTarget, SeamFsi.shouldShowFsiExplainer)
+    # stay movable app-side; only class/interface/object names are pinned.
+    seam_resurrect = []
+    for seamroot in (root / "app/src/main/java", root / "app/src/main/kotlin"):
+        if not seamroot.is_dir():
+            continue
+        for p in sorted(seamroot.rglob("*.kt")):
+            text = p.read_text(encoding="utf-8", errors="replace")
+            rel = str(p.relative_to(root))
+            for m in DECL_RE.finditer(text):
+                name = m.group(1)
+                if name in SEAM_RESURRECT_NAMES and (rel, name) not in SEAM_RESURRECT_EXEMPT:
+                    seam_resurrect.append(
+                        f"{rel}: moved declaration {name!r} resurrected app-side")
+    out += seam_resurrect[:20]
     return out
 
 

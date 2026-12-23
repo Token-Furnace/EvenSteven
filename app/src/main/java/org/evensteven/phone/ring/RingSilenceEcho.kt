@@ -1,5 +1,7 @@
 package org.evensteven.phone.ring
 
+import org.evensteven.phone.ui.ring.RingSilenceRetries
+
 /**
  * #844: decides whether an InCallService silence callback is the echo of the
  * app's OWN `TelecomManager.silenceRinger()` request or a real user/system
