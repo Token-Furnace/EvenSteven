@@ -360,6 +360,7 @@ Entries: 805
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
 | `in_call_notice_close` | button/Dismiss | R.string.close | tap | engine-neutral |
+| `route_error_sip_offline` | error_text/strict_route_error_sip_offline | R.string.route_err_sip_offline |  | engine-neutral |
 
 ## incall_audio_route_dialog
 
@@ -835,8 +836,8 @@ Entries: 805
 |---|---|---|---|---|
 | `recents_selection_close_button` | button/icon_button |  | tap -> onClearSelection: clear selected keys and leave selection mode | identical |
 | `recents_selection_count` | text/status | recents_selected_count (plurals) |  | identical |
-| `recents_selection_delete_button` | button/icon_button |  | tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1106) | identical |
-| `recents_selection_select_all_button` | button/icon_button |  | tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1100) | identical |
+| `recents_selection_delete_button` | button/icon_button |  | tap -> onDeleteSelected: delete selected records from sip_call_logs and (default dialer with WRITE_CALL_LOG) the system CallLog, then clear selection (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1113) | identical |
+| `recents_selection_select_all_button` | button/icon_button |  | tap -> onSelectAll: select every key in filteredLogs (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1107) | identical |
 
 ## recents_tab
 
@@ -880,12 +881,6 @@ Entries: 805
 | `settings_shared_switch_row` | component/switch row primitive | title argument | onCheckedChange(checked) | engine-neutral |
 | `settings_sheet` | sheet/modal bottom sheet |  | dismiss via swipe-down, back or scrim (onDismissRequest -> onDismiss) | engine-neutral |
 | `transcript_sheet_title` | text/transcript_sheet | R.string.transcript_sheet_title | display sheet title | engine-neutral |
-
-## route_error_dialog
-
-| id (testTag) | kind/role | label | actions | engine parity |
-|---|---|---|---|---|
-| `route_error_sip_offline` | error_text/strict_route_error_sip_offline | R.string.route_err_sip_offline |  | engine-neutral |
 
 ## settings_appearance
 

@@ -79,8 +79,8 @@ class CallFailureSurfaceWiringTest {
             !stub.contains("retry_button"))
         assertTrue("b-fix3: every auto-dismiss path killed (no delay in the dialog)",
             !stub.contains("delay("))
-        assertTrue("blame-driven title branches kept",
-            stub.contains("FailureBlame.phone, FailureBlame.app"))
+        assertTrue("one neutral title for every blame (#750, #816)",
+            stub.contains("R.string.call_fail_title_failed") && !stub.contains("FailureBlame"))
     }
 
     @Test

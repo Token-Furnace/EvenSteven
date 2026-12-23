@@ -1118,7 +1118,9 @@ class UnifiedCallCoordinator(
                 )
                 if (requestId == null) {
                     cancelOutgoingSipHoldContingency(outgoingSipHoldToken)
-                    return CallPlacementResult.Blocked(appContext.getString(R.string.route_err_sip_busy))
+                    val msg = appContext.getString(R.string.route_err_sip_busy)
+                    _lastCallError.value = StrictErrorState(message = msg)
+                    return CallPlacementResult.Blocked(msg)
                 }
 
                 if (!sipTelecomHelper.placeOutgoingSipCall(requestId, decision.target)) {

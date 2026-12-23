@@ -2,6 +2,7 @@ package org.evensteven.phone
 
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.service.CallNotices
+import org.evensteven.phone.service.MainScreenVisibility
 import kotlinx.coroutines.MainScope
 import android.widget.Toast
 import android.app.Application
@@ -572,6 +573,24 @@ class EvenStevenApp : Application() {
                 callScreenVisible = IncomingCallUiVisibility.visible,
                 consume = callCoordinator::consumeCallError,
                 show = { Toast.makeText(this@EvenStevenApp, it, Toast.LENGTH_LONG).show() },
+            )
+        }
+        // #833: a call placed from another app may fail with no screen of ours up.
+        MainScope().launch {
+            val power = getSystemService(android.os.PowerManager::class.java)
+            CallNotices.relayFailures(
+                failures = callCoordinator.lastCallFailure,
+                mainScreens = MainScreenVisibility.started,
+                callScreenVisible = IncomingCallUiVisibility.visible,
+                displayOn = { power.isInteractive },
+                consume = callCoordinator::consumeLastCallFailure,
+                show = { chain ->
+                    val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
+                    val text = listOf(
+                        getString(R.string.call_fail_title_failed), verdict.plainMessage, verdict.exactCode,
+                    ).filter { it.isNotBlank() }.joinToString("\n")
+                    Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
+                },
             )
         }
 

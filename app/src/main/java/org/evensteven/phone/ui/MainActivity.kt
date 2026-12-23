@@ -233,8 +233,15 @@ class MainActivity : ComponentActivity() {
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.USER_INTERACTION)
     }
 
+    // #833: while this screen is up it shows a failed call itself.
+    override fun onStart() {
+        super.onStart()
+        org.evensteven.phone.service.MainScreenVisibility.started.value++
+    }
+
     override fun onStop() {
         super.onStop()
+        org.evensteven.phone.service.MainScreenVisibility.started.value--
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.BACKGROUND)
     }
 
