@@ -1,0 +1,89 @@
+package org.evensteven.phone.sip
+
+/** One MediaCodecList entry for one MIME type. */
+internal data class VideoComponent(
+    val name: String,
+    val mime: String,
+    val encoder: Boolean,
+    val hardware: Boolean,
+)
+
+/** What is known about the codec Linphone opened for one direction. */
+internal data class OpenedVideoCodec(
+    val name: String?,
+    val hardware: Boolean,
+    /** When the last create or configure failed; null while it works. */
+    val failedAtMs: Long? = null,
+)
+
+/**
+ * #834 owner rule: H.265 when both ends have it, else H.264, and video never
+ * runs on the CPU on our side. Pure decisions; [VideoCodecGuard] feeds them.
+ */
+internal object HardwareVideoPolicy {
+    /**
+     * SDP names in order of preference. RFC 3264 section 5.1: "the formats
+     * MUST be listed in order of preference". VP8, AV1 and H.263 are software
+     * in Linphone and therefore missing on purpose.
+     */
+    val PREFERENCE = listOf("H265", "H264")
+
+    /** Linphone retries a failed codec by itself; give that this long. */
+    const val RECOVERY_GRACE_MS = 3_000L
+
+    /** Video running this long without any observed codec cannot be verified. */
+    const val UNOBSERVED_LIMIT_MS = 10_000L
+
+    enum class Verdict { OK, FAILED }
+
+    /**
+     * [accelerated] and [softwareOnly] are null before Android 10. The vendor
+     * sets the flags and Android cannot test them, so the name must agree too.
+     */
+    fun isHardware(name: String, canonicalName: String, accelerated: Boolean?, softwareOnly: Boolean?): Boolean =
+        accelerated != false && softwareOnly != true &&
+            listOf(name, canonicalName).none { raw ->
+                val n = raw.lowercase()
+                SOFTWARE_PREFIXES.any { n.startsWith(it) } || n.contains(".sw.") || n.endsWith(".sw")
+            }
+
+    /** Component to open, or null. [allowSoftware] is the lab override (SDP names). */
+    fun pick(all: List<VideoComponent>, mime: String, encoder: Boolean, allowSoftware: Set<String>): String? {
+        val fitting = all.filter { it.encoder == encoder && it.mime.equals(mime, ignoreCase = true) }
+        val softwareAllowed = allowSoftware.any { LinphoneStatsMapping.mediaCodecMime(it).equals(mime, true) }
+        return (fitting.firstOrNull { it.hardware } ?: fitting.firstOrNull().takeIf { softwareAllowed })?.name
+    }
+
+    /** Codecs to offer, best first: only those we can both encode and decode. */
+    fun offer(all: List<VideoComponent>, allowSoftware: Set<String>): List<String> =
+        PREFERENCE.filter { codec ->
+            val mime = LinphoneStatsMapping.mediaCodecMime(codec) ?: return@filter false
+            pick(all, mime, encoder = true, allowSoftware) != null &&
+                pick(all, mime, encoder = false, allowSoftware) != null
+        }
+
+    /** Codec to renegotiate to after [failed] stopped working; null means audio only. */
+    fun fallback(failed: String, offer: List<String>, alreadySteppedDown: Boolean): String? {
+        val index = PREFERENCE.indexOf(failed.uppercase())
+        if (alreadySteppedDown || index < 0) return null
+        return PREFERENCE.drop(index + 1).firstOrNull { it in offer }
+    }
+
+    /** [softwareAllowed]: the lab override covers the codec in use. */
+    fun verdict(
+        encoder: OpenedVideoCodec?,
+        decoder: OpenedVideoCodec?,
+        runningMs: Long,
+        nowMs: Long,
+        softwareAllowed: Boolean,
+    ): Verdict {
+        val seen = listOfNotNull(encoder, decoder)
+        val broken = seen.any { it.failedAtMs != null && nowMs - it.failedAtMs >= RECOVERY_GRACE_MS }
+        val software = seen.any { it.name != null && !it.hardware }
+        val unobserved = seen.isEmpty() && runningMs >= UNOBSERVED_LIMIT_MS
+        return if (broken || (!softwareAllowed && (software || unobserved))) Verdict.FAILED else Verdict.OK
+    }
+
+    private val SOFTWARE_PREFIXES =
+        listOf("omx.google.", "c2.android.", "c2.google.", "omx.ffmpeg.", "c2.ffmpeg.")
+}

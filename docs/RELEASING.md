@@ -243,7 +243,7 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true 
 
 - [ ] Rename to `evensteven-X.Y.Z-<abi>.apk` (`universal`, `arm64-v8a`,
       `armeabi-v7a`) and, for SMS, the name in SMS-NONPLAY-RELEASE.md.
-- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib libmoonshine.so --require-lib libmoonshine-jni.so --require-lib libonnxruntime.so --require-lib libevensteven_tap.so --require-zipalign <apk>`
+- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib libmoonshine.so --require-lib libmoonshine-jni.so --require-lib libonnxruntime.so --require-lib libevensteven_tap.so --require-lib libevensteven_codecs.so --require-zipalign <apk>`
       on the signed universal and arm64 APKs of the standard release
       (CI: "Build and verify captions release splits"). `-PmoonshineEngine`
       and `-PlinphoneTapNative` add live captions (issue #834); without

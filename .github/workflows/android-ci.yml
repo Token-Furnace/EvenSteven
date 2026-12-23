@@ -193,6 +193,7 @@ jobs:
               --require-lib libgojni.so --require-lib libmsamr.so \
               --require-lib libmoonshine.so --require-lib libmoonshine-jni.so \
               --require-lib libonnxruntime.so --require-lib libevensteven_tap.so \
+              --require-lib libevensteven_codecs.so \
               --require-zipalign "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
           done
 
