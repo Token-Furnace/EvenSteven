@@ -187,6 +187,21 @@ class VoipMessageDaoSqlMirrorTest {
         assertEquals(1, (rows.first { it[0] == "t2" }[7] as Number).toInt())
     }
 
+    /** Through the thread index every text costs a page read and decrypt; a long history then blocks the store. */
+    @Test
+    fun conversationListCountsUnreadInOnePassWithoutTheThreadIndex() {
+        conn().createStatement().use { it.execute("CREATE INDEX IF NOT EXISTS mirror_thread_ts ON voip_messages (thread_key, timestamp_ms)") }
+        val plan = execute("EXPLAIN QUERY PLAN " + sqlOf("conversations")).map { it.last().toString() }
+        assertTrue("$plan", plan.none { "CORRELATED" in it || "USING INDEX" in it || "USING COVERING INDEX" in it })
+        assertEquals("$plan", 1, plan.count { it.startsWith("SCAN") && "voip_messages" in it })
+    }
+
+    @Test
+    fun conversationWithoutUnreadTextsCountsZero() {
+        insert("m1", "t1", 1000, isRead = 1)
+        assertEquals(0, (execute(sqlOf("conversations")).single()[7] as Number).toInt())
+    }
+
     @Test
     fun markThreadReadOnlyFlipsUnreadRows() {
         insert("u1", "t1", 1000, isRead = 0)

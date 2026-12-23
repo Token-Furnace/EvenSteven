@@ -112,17 +112,21 @@ interface VoipMessageDao {
     @Query("UPDATE voip_messages SET remote_address = :remoteAddress, thread_key = :threadKey WHERE id = :id")
     fun updateThreadIdentity(id: String, remoteAddress: String, threadKey: String)
 
-    /** Conversation snapshot; identical SQL to the legacy refresh query. */
+    /**
+     * Conversation snapshot; same result as the legacy refresh query. One pass over the
+     * table in file order (NOT INDEXED): counting the unread texts through the thread index
+     * reads, and decrypts, a page per text, and a long history then blocks the store for long.
+     */
     @Query(
         """
         SELECT m.thread_key, m.account_id, m.remote_address, m.remote_display_name,
                m.body, m.timestamp_ms, m.transport,
-               (SELECT COUNT(*) FROM voip_messages u WHERE u.thread_key = m.thread_key AND u.is_read = 0) AS unread_cnt,
+               latest.unread_cnt AS unread_cnt,
                m.id
         FROM voip_messages m
         INNER JOIN (
-            SELECT thread_key, MAX(rowid) AS max_rowid
-            FROM voip_messages
+            SELECT thread_key, MAX(rowid) AS max_rowid, SUM(is_read = 0) AS unread_cnt
+            FROM voip_messages NOT INDEXED
             GROUP BY thread_key
         ) latest ON m.rowid = latest.max_rowid
         ORDER BY m.rowid DESC
