@@ -83,7 +83,6 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionsEngine
-import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
@@ -110,6 +109,8 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
+import org.evensteven.phone.sip.BluetoothQuickReturn
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.CaptionSink
@@ -3135,7 +3136,52 @@ class UnifiedCallCoordinator(
         }
     }
 
+    // #831: the second half of leaving Bluetooth; a newer request replaces it.
+    private var bluetoothLeaveJob: Job? = null
+
+    // #831: repeats a Bluetooth request that the closing old link undid.
+    private val bluetoothQuickReturn = BluetoothQuickReturn()
+    private var bluetoothRepeatJob: Job? = null
+
+    /**
+     * #831: on the way off Bluetooth the player moves first, and the headset is
+     * released (Telecom, communication device) shortly after. See
+     * [BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS].
+     */
     private fun selectSipAudioRoute(route: AudioRoute) {
+        val callId = _sipActiveCall.value?.callId ?: return
+        bluetoothRepeatJob?.cancel()
+        if (route == AudioRoute.BLUETOOTH) {
+            // Noted before the apply: it can block this thread for up to a second.
+            bluetoothQuickReturn.on(
+                BluetoothQuickReturn.Event.Chosen(
+                    callId, route, SystemClock.elapsedRealtime(),
+                    linkKept = bluetoothLeaveJob?.isActive == true
+                )
+            )
+            applySipAudioRoute(route) // ends a pending leave unless it is refused
+            return
+        }
+        // A second tap while the player is still leaving must wait as well.
+        val leaving = bluetoothLeaveJob?.isActive == true
+        bluetoothLeaveJob?.cancel()
+        bluetoothLeaveJob = null
+        val playerMoved = engine?.movePlayerOffBluetooth(callId, route) == true
+        // Noted after the move, which blocks as well: the old link closes only from here.
+        bluetoothQuickReturn.on(
+            BluetoothQuickReturn.Event.Chosen(callId, route, SystemClock.elapsedRealtime())
+        )
+        if (!playerMoved && !leaving) {
+            applySipAudioRoute(route)
+            return
+        }
+        bluetoothLeaveJob = scope.launch {
+            delay(BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS)
+            if (_sipActiveCall.value?.callId == callId) applySipAudioRoute(route)
+        }
+    }
+
+    private fun applySipAudioRoute(route: AudioRoute) {
         val info = _sipActiveCall.value ?: return
         // #56 slice 7 Bluetooth-denial guard: refuse BEFORE any dispatch or
         // request-state transition, so a denied Bluetooth request never reaches
@@ -3158,6 +3204,7 @@ class UnifiedCallCoordinator(
             refuseBluetoothRoute(BluetoothRouteRefusal.TELECOM_NOT_APPLIED)
             return
         }
+        if (route == AudioRoute.BLUETOOTH) bluetoothLeaveJob?.cancel()
         // #831 D2: every refusal above returned before any Telecom/engine
         // dispatch, so reaching here means the request left for Telecom (and
         // the engine below); stamp it as the newest request dispatch.
@@ -3226,6 +3273,8 @@ class UnifiedCallCoordinator(
      * reports the exception type. The call itself continues unchanged.
      */
     private fun refuseBluetoothRoute(refusal: BluetoothRouteRefusal, rawCategory: String? = null) {
+        // #831: the user is told below; the request is not repeated for them.
+        bluetoothQuickReturn.on(BluetoothQuickReturn.Event.Refused)
         val (message, logReason) = when (refusal) {
             BluetoothRouteRefusal.PERMISSION_DENIED -> appContext.getString(
                 R.string.route_err_bluetooth_permission
@@ -3275,8 +3324,48 @@ class UnifiedCallCoordinator(
         return eng.sendDtmf(callId, normalized)
     }
 
+    /**
+     * #831: Telecom's report, after [onSipAudioRouteUpdated] applied it. If the old
+     * headset link took the user's new Bluetooth request down with it, the request
+     * is repeated once; see [BluetoothQuickReturn].
+     */
+    fun repeatBluetoothAfterQuickReturn(current: AudioRoute, headsetAvailable: Boolean) {
+        val callId = _sipActiveCall.value?.callId ?: return
+        val action = bluetoothQuickReturn.on(
+            BluetoothQuickReturn.Event.Reported(
+                callId, current, headsetAvailable,
+                atMs = SystemClock.elapsedRealtime()
+            )
+        )
+        when (action) {
+            BluetoothQuickReturn.Action.START_DELAY -> startBluetoothRepeatDelay()
+            BluetoothQuickReturn.Action.STOP_DELAY -> bluetoothRepeatJob?.cancel()
+            BluetoothQuickReturn.Action.KEEP, BluetoothQuickReturn.Action.REPEAT -> Unit
+        }
+    }
+
+    private fun startBluetoothRepeatDelay() {
+        bluetoothRepeatJob?.cancel()
+        bluetoothRepeatJob = scope.launch {
+            delay(BluetoothQuickReturn.REPEAT_DELAY_MS)
+            val call = _sipActiveCall.value
+            // The route buttons work before the other side answers, so the repeat does too.
+            val active = call?.isOnHold == false && when (call.phase) {
+                CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE -> true
+                else -> false
+            }
+            val action = bluetoothQuickReturn.on(BluetoothQuickReturn.Event.RepeatDue(call?.callId, active))
+            if (action != BluetoothQuickReturn.Action.REPEAT) return@launch
+            Log.i(TAG, "bluetooth requested again: the old headset link ended after the request")
+            applySipAudioRoute(AudioRoute.BLUETOOTH)
+        }
+    }
+
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {
         val info = _sipActiveCall.value ?: return
+        // #831: Telecom still reports the headset while the player leaves it first
+        // (selectSipAudioRoute). That echo must not undo the user's choice.
+        if (current == AudioRoute.BLUETOOTH && bluetoothLeaveJob?.isActive == true) return
         // #831 dedupe: a framework echo for the route that is already
         // CONFIRMED (and whose comm device agrees) must not re-dispatch
         // the engine — every dispatch re-applies devices and can restart
@@ -3585,6 +3674,7 @@ class UnifiedCallCoordinator(
         // drain threads, never here); the finished transcript goes with the
         // call-history row written below.
         val transcriptFuture = stopCaptionPipeline(callKey)
+        captionFinalizeFutures.remove(callKey)
         // #754: a pending local end may carry its own user-visible reason
         // ("connection lost") when the engine's ended text is generic.
         val pendingEnd = sipEnds.ended(callKey)
@@ -3678,19 +3768,17 @@ class UnifiedCallCoordinator(
                     }
                 }
             }
-            withTranscript(callKey, transcriptFuture) { transcript ->
-                callLogRepository.addSipCallRecord(
-                    remoteNumber = secondaryInfo.remoteNumber,
-                    remoteName = secondaryInfo.remoteName,
-                    accountId = accountId,
-                    accountLabel = secondaryInfo.lineLabel,
-                    direction = ended.direction,
-                    timestampMs = nowMs,
-                    durationSec = ended.durationSec,
-                    nameSource = secondaryInfo.nameSource,
-                    transcript = transcript
-                )
-            }
+            callLogRepository.addSipCallRecord(
+                remoteNumber = secondaryInfo.remoteNumber,
+                remoteName = secondaryInfo.remoteName,
+                accountId = accountId,
+                accountLabel = secondaryInfo.lineLabel,
+                direction = ended.direction,
+                timestampMs = nowMs,
+                durationSec = ended.durationSec,
+                nameSource = secondaryInfo.nameSource,
+                transcriptFuture = transcriptFuture
+            )
             clearSipActiveCall(callKey)
             // Issue #59: if this leg was staged for a merge that now cannot
             // happen (rejected/ended before merging), resume the primary
@@ -3762,19 +3850,17 @@ class UnifiedCallCoordinator(
         // (locallyEnded is computed once, above, and also gates Telecom text).
         val audioRedial = !info.isConference &&
             SipCallTransitions.shouldRedialAudioAfterVideoReject(info, reason, locallyEnded)
-        withTranscript(callKey, transcriptFuture) { transcript ->
-            callLogRepository.addSipCallRecord(
-                remoteNumber = info.remoteNumber,
-                remoteName = info.remoteName,
-                accountId = accountId,
-                accountLabel = info.lineLabel,
-                direction = ended.direction,
-                timestampMs = nowMs,
-                durationSec = ended.durationSec,
-                nameSource = info.nameSource,
-                transcript = transcript
-            )
-        }
+        callLogRepository.addSipCallRecord(
+            remoteNumber = info.remoteNumber,
+            remoteName = info.remoteName,
+            accountId = accountId,
+            accountLabel = info.lineLabel,
+            direction = ended.direction,
+            timestampMs = nowMs,
+            durationSec = ended.durationSec,
+            nameSource = info.nameSource,
+            transcriptFuture = transcriptFuture
+        )
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
             val updatedPrimary = SipCallTransitions.conferenceLegEnded(info, callKey, callKey)
             val hasLiveLegs = updatedPrimary?.conferenceLegs?.any { !it.ended } == true
@@ -3866,9 +3952,10 @@ class UnifiedCallCoordinator(
         captionPipelines[callKey]?.let { pipeline ->
             pipeline.setPaused(onHold)
             pipeline.setGeneration(captionGeneration.incrementAndGet())
-            if (onHold) _captionsActive.value = false
         }
         updateSipCallById(callKey) { current -> SipCallTransitions.remoteHold(current, callKey, onHold) }
+        // After the phase: a late pause notice must see ON_HOLD, or it turns the marker on again.
+        if (onHold && captionPipelines[callKey] != null) _captionsActive.value = false
     }
 
     override fun onCallEncryptionChanged(
@@ -4184,9 +4271,8 @@ class UnifiedCallCoordinator(
         // mid-call and the pipeline's own gate follows it.
         val productCaptions = settingsRepository.isCaptionsEnabled()
         val generation = captionGeneration.incrementAndGet()
-        // Completed exactly once after the bounded end-of-call drain: the
-        // call-history row is written with the finished transcript (DESIGN-C
-        // 5.3), without ever blocking the engine/call thread.
+        // Completed exactly once after the bounded end-of-call drain; the
+        // repository then attaches the transcript to the call-history row.
         val finalized = CompletableFuture<ClosedTranscript?>()
         captionFinalizeFutures[callKey] = finalized
         val pipeline = CaptionPipeline(
@@ -4213,7 +4299,9 @@ class UnifiedCallCoordinator(
                 // a mid-call change applies to this pipeline immediately.
                 if (isPrimaryCall && settingsRepository.isCaptionsEnabled()) {
                     _liveCaptions.value = live
-                    _captionsActive.value = live.state == CaptionsState.LIVE
+                    // A pause notice can still arrive while the call is on hold.
+                    _captionsActive.value = live.decoding &&
+                        _sipActiveCall.value?.phase != CallPhase.ON_HOLD
                 } else {
                     // The debug WAV tap alone never claims the product UI.
                     _liveCaptions.value = null
@@ -4287,8 +4375,8 @@ class UnifiedCallCoordinator(
     /**
      * Stops [callKey]'s pipeline (the bounded drain keeps running on its own
      * threads) and returns the future completed with the finished transcript,
-     * or null when the call never had a pipeline. Callers that write a call
-     * history row chain on it instead of blocking.
+     * or null when the call never had a pipeline. The call-history row is
+     * written without waiting for it; the transcript is attached afterwards.
      */
     private fun stopCaptionPipeline(callKey: String): CompletableFuture<ClosedTranscript?>? {
         val pipeline = captionPipelines.remove(callKey)
@@ -4308,27 +4396,6 @@ class UnifiedCallCoordinator(
             }
         }
         return captionFinalizeFutures[callKey]
-    }
-
-    /**
-     * Runs [write] with the finished transcript once the bounded drain for
-     * [callKey] completes; when no pipeline exists it writes immediately with
-     * no transcript. The continuation runs on the drain thread (or inline
-     * when already finalized), never on the engine thread for a pending drain.
-     */
-    private fun withTranscript(
-        callKey: String,
-        transcriptFuture: CompletableFuture<ClosedTranscript?>?,
-        write: (ClosedTranscript?) -> Unit
-    ) {
-        if (transcriptFuture == null) {
-            write(null)
-            return
-        }
-        transcriptFuture.thenAccept { transcript ->
-            captionFinalizeFutures.remove(callKey)
-            write(transcript)
-        }
     }
 
     // ---------------------------------------------------------------- Issue #489 debug events

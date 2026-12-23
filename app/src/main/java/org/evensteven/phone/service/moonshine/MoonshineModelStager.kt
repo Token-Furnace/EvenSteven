@@ -14,9 +14,8 @@ import java.security.MessageDigest
  * (a 147 MB graph as byte[] is impractical), so the models must physically
  * live in filesDir before the transcriber loads them.
  *
- * Offline by construction: this is the only model source; nothing here (or
- * anywhere in the captions path) downloads. A missing file is a typed
- * failure, never a fetch.
+ * Nothing here downloads: a missing file is a typed failure, never a fetch.
+ * The user-started download is [MoonshineModelDownloader].
  *
  * Crash safety: each file is copied to a temp name in the same directory,
  * hashed while copying, and only renamed into place when the hash matches.
