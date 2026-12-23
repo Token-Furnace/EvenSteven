@@ -14,7 +14,8 @@ class RingArbiterTest {
     private enum class S { NONE, RINGING, TALKING, HELD }
 
     private var arbiter = RingArbiter()
-    private val linesWithoutTone = mutableSetOf<String>()
+    private val levels = mutableMapOf<String, Int>()
+    private var audioModeShowsCall = false
     private val screened = mutableSetOf<String>()
 
     private fun call(owner: String, state: S) = RingCall(
@@ -33,8 +34,8 @@ class RingArbiterTest {
 
     /** What is heard: "FULL sim1", "WAIT sim1" or null. */
     private fun heard(vararg calls: Pair<String, S>): String? =
-        arbiter.decide(calls.filter { it.second != S.NONE }.map { call(it.first, it.second) }) {
-            it.owner !in linesWithoutTone
+        arbiter.decide(calls.filter { it.second != S.NONE }.map { call(it.first, it.second) }, audioModeShowsCall) { it, _ ->
+            levels[it.owner] ?: 2
         }.sound?.let { (if (it.callWaiting) "WAIT " else "FULL ") + it.call.owner }
 
     // ---- the sequences found in review of #921
@@ -113,12 +114,47 @@ class RingArbiterTest {
     }
 
     @Test
-    fun aLineWithoutAToneNeverTakesTheRingFromOneWithATone() {
-        linesWithoutTone += "sim1"
-        assertEquals("FULL sip1", heard("sip1" to S.RINGING))
-        assertEquals("FULL sip1", heard("sip1" to S.RINGING, "sim1" to S.RINGING))
-        // Alone it is still the one to alert: it may vibrate.
+    fun aWeakerAlertNeverTakesTheRingFromAStrongerOne() {
+        listOf(2 to 1, 2 to 0, 1 to 0).forEach { (sip, sim) ->
+            arbiter = RingArbiter()
+            levels += mapOf("sip1" to sip, "sim1" to sim)
+            assertEquals("FULL sip1", heard("sip1" to S.RINGING))
+            assertEquals("FULL sip1", heard("sip1" to S.RINGING, "sim1" to S.RINGING))
+            // Alone it is still the one to alert.
+            assertEquals("FULL sim1", heard("sim1" to S.RINGING))
+        }
+        levels += mapOf("sip1" to 1, "sim1" to 1)
+        assertEquals("FULL sip1", heard("sim1" to S.RINGING, "sip1" to S.RINGING))
+    }
+
+    @Test
+    fun aCallInAnotherAppTurnsTheRingIntoAWaitingTone() {
+        audioModeShowsCall = true
+        assertEquals("WAIT sim1", heard("sim1" to S.RINGING))
+        assertEquals("WAIT sim1", heard("sim1" to S.RINGING, "sip1" to S.HELD))
+        audioModeShowsCall = false
         assertEquals("FULL sim1", heard("sim1" to S.RINGING))
+        // It begins while our call rings.
+        audioModeShowsCall = true
+        assertEquals("WAIT sim1", heard("sim1" to S.RINGING))
+    }
+
+    @Test
+    fun theAudioModeOfOurOwnParkedCallIsNotAnotherAppsCall() {
+        audioModeShowsCall = true
+        assertEquals("FULL sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
+    }
+
+    @Test
+    fun androidsRingerIsKeptQuietForSilencedAndScreenedCallsUntilTheyAreAnswered() {
+        fun unanswered() = arbiter.decide(listOf(call("sim1", S.RINGING))) { _, _ -> 2 }.unanswered.map { it.owner }
+        assertEquals(listOf("sim1"), unanswered())
+        arbiter.silenceRinging()
+        assertEquals(listOf("sim1"), unanswered())
+        screened += "sim1"
+        assertEquals(listOf("sim1"), unanswered())
+        arbiter.answered("sim1")
+        assertEquals(emptyList<String>(), unanswered())
     }
 
     @Test

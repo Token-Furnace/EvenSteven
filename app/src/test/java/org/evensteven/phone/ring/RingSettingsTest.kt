@@ -367,6 +367,34 @@ class RingSettingsTest {
     }
 
     @Test
+    fun alertLevelFollowsWhatTheCallWouldReallyDo() {
+        val default = AccountRingSettings.DEFAULT
+        val chosen = AccountRingSettings(tone = RingTone.Preinstalled("content://media/internal/audio/media/7"))
+        fun level(settings: AccountRingSettings, environment: RingEnvironment, waiting: Boolean = false) =
+            RingPolicy.alertLevel(settings, environment, waiting)
+
+        assertEquals(2, level(default, RingEnvironment()))
+        assertEquals(1, level(AccountRingSettings(vibrateOnly = true), RingEnvironment()))
+        assertEquals(0, level(AccountRingSettings(silent = true), RingEnvironment()))
+        // Phone on vibrate: a Default line vibrates, a line with a chosen tone does nothing.
+        val vibrate = RingEnvironment(ringerMode = RingerMode.VIBRATE)
+        assertEquals(1, level(default, vibrate))
+        assertEquals(0, level(chosen, vibrate))
+        // Priority-only Do Not Disturb: by caller; not known yet counts as let through.
+        val priority = RingEnvironment(
+            ringerMode = RingerMode.SILENT,
+            interruptionFilter = InterruptionFilter.PRIORITY,
+            userRingerMode = RingerMode.NORMAL,
+        )
+        assertEquals(2, level(default, priority))
+        assertEquals(2, level(default, priority.copy(callerPassesDnd = true)))
+        assertEquals(0, level(default, priority.copy(callerPassesDnd = false)))
+        // The call-waiting tone depends on the line alone.
+        assertEquals(2, level(default, vibrate, waiting = true))
+        assertEquals(0, level(AccountRingSettings(vibrateOnly = true), RingEnvironment(), waiting = true))
+    }
+
+    @Test
     fun codecRoundTripsEveryToneKind() {
         val cases = listOf(
             AccountRingSettings.DEFAULT,

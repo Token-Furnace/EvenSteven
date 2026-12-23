@@ -89,6 +89,10 @@ class IncomingRingController(
     private val arbiter = RingArbiter()
     private val sources = LinkedHashMap<RingTransport, () -> List<RingCall>>()
 
+    /** Android's answer per ringing call whether Do Not Disturb lets it through; null = it cannot tell. */
+    private val dndVerdicts = HashMap<String, Boolean?>()
+    private val recheck = Runnable { sync() }
+
     // #844 lab hook (see setLabWavRingEngineActive): while true the lab WAV
     // ring engine owns the ring and this controller starts nothing.
     private var labWavRingEngineActive = false
@@ -119,9 +123,15 @@ class IncomingRingController(
      */
     @Synchronized
     fun sync() {
+        mainHandler.removeCallbacks(recheck)
         val calls = sources.values.flatMap { it() }
-        val hasTone = { call: RingCall -> RingPolicy.playsCallWaitingTone(repository.get(call.accountKey)) }
-        var decision = arbiter.decide(calls, hasTone)
+        dndVerdicts.keys.retainAll(calls.mapTo(HashSet()) { it.owner })
+        val environment by lazy(LazyThreadSafetyMode.NONE) { readEnvironment() }
+        val alertLevel = { call: RingCall, callWaiting: Boolean ->
+            RingPolicy.alertLevel(repository.get(call.accountKey), environmentFor(call, environment), callWaiting)
+        }
+        val audioModeShowsCall = audioModeShowsCall()
+        var decision = arbiter.decide(calls, audioModeShowsCall, alertLevel)
         if (labWavRingEngineActive && decision.wanting.isNotEmpty()) {
             decision.wanting.forEach {
                 Log.i(
@@ -131,16 +141,35 @@ class IncomingRingController(
                 )
             }
             arbiter.silenceRinging()
-            decision = arbiter.decide(calls, hasTone)
+            decision = arbiter.decide(calls, audioModeShowsCall, alertLevel)
         }
         val sound = decision.sound
         val unchanged = owner == sound?.call?.owner && accountKey == sound?.call?.accountKey &&
             ownerIsWaiting == (sound?.callWaiting ?: false)
         // Stop first: a full ring must be gone before anything else happens.
         if (!unchanged) stopLocked()
-        syncPlatformSilence(decision)
+        if (!labWavRingEngineActive) syncPlatformSilence(decision)
         if (!unchanged && sound != null) startLocked(sound)
+        // Another app's call begins and ends without telling us.
+        if (sound != null) mainHandler.postDelayed(recheck, RECHECK_MS)
     }
+
+    /**
+     * True while the phone's audio is set up for a call, ours or another app's.
+     * A phone that only rings is in MODE_RINGTONE or MODE_NORMAL. Limit, as in
+     * stock Android: a call in an app that hides it from Telecom is covered by
+     * Telecom's own MODE_RINGTONE while a SIM call rings.
+     */
+    private fun audioModeShowsCall(): Boolean = runCatching {
+        (appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode in CALL_AUDIO_MODES
+    }.getOrDefault(false)
+
+    /** [environment] as it applies to [call]. */
+    private fun environmentFor(call: RingCall, environment: RingEnvironment): RingEnvironment = environment.copy(
+        callerPassesDnd = call.suppressedByDnd?.not() ?: dndVerdicts[call.owner],
+        // Telecom's ringer honoured this setting; the app replaced it for SIM lines.
+        vibrateWhenRinging = call.transport == RingTransport.CELLULAR && vibrateWhenRinging(),
+    )
 
     /**
      * Starts the alert for [sound]. The per-account decision alerts for every
@@ -169,11 +198,13 @@ class IncomingRingController(
 
         val ownsPlatformRing = RingPolicy.needsPlatformSilencing(transport, settings, Build.VERSION.SDK_INT)
         val callerUri = sound.call.callerUri?.let(Uri::parse)
-        val reported = readEnvironment().copy(callerPassesDnd = sound.call.suppressedByDnd?.not())
+        val reported = environmentFor(sound.call, readEnvironment())
         val alert = { environment: RingEnvironment ->
             alertLocked(callOwner, transport, ringAccountKey, lineLabel, settings, environment, ownsPlatformRing)
         }
-        if (reported.interruptionFilter == InterruptionFilter.PRIORITY && reported.callerPassesDnd == null) {
+        if (reported.interruptionFilter == InterruptionFilter.PRIORITY && reported.callerPassesDnd == null &&
+            callOwner !in dndVerdicts
+        ) {
             // The query may wait for a contacts lookup, so never on the main
             // thread. Every stop path bumps the generation: a late answer for a
             // call that was answered, ended or silenced starts nothing.
@@ -182,7 +213,12 @@ class IncomingRingController(
                 val passes = queryCallerPassesDnd(callerUri)
                 mainHandler.post {
                     synchronized(this) {
-                        if (generation == ringGeneration) alert(reported.copy(callerPassesDnd = passes))
+                        if (generation == ringGeneration) {
+                            dndVerdicts[callOwner] = passes
+                            // A caller that is not let through leaves the ring to another call.
+                            sync()
+                            if (generation == ringGeneration) alert(reported.copy(callerPassesDnd = passes))
+                        }
                     }
                 }
             }
@@ -198,13 +234,9 @@ class IncomingRingController(
         ringAccountKey: String,
         lineLabel: String,
         settings: AccountRingSettings,
-        reported: RingEnvironment,
+        environment: RingEnvironment,
         ownsPlatformRing: Boolean,
     ) {
-        val environment = reported.let {
-            // Telecom's ringer honoured this setting; the app replaced it for SIM lines.
-            if (transport == RingTransport.CELLULAR) it.copy(vibrateWhenRinging = vibrateWhenRinging()) else it
-        }
         val systemDefaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.toString()
         }.getOrNull()
@@ -494,12 +526,13 @@ class IncomingRingController(
 
     /**
      * Runs the bounded [RingSilenceRetries] schedule while a SIM call of ours
-     * rings, also when another call is the one heard. It starts again when that
-     * changes, because an OEM's player may start then (S25 evidence: ~0.6 s
-     * after our first request); a dialer cannot remove that window completely.
+     * is unanswered, also when another call is the one heard or this one must be
+     * quiet. It starts again when that changes, because an OEM's player may
+     * start then (S25 evidence: ~0.6 s after our first request); a dialer
+     * cannot remove that window completely.
      */
     private fun syncPlatformSilence(decision: RingArbiter.Decision) {
-        val sim = decision.wanting.lastOrNull {
+        val sim = decision.unanswered.lastOrNull {
             RingPolicy.needsPlatformSilencing(it.transport, repository.get(it.accountKey), Build.VERSION.SDK_INT)
         }
         val target = sim?.let {
@@ -572,6 +605,10 @@ class IncomingRingController(
 
         /** ToneGenerator volume, 0-100: audible, but under the other party's voice. */
         private const val WAITING_TONE_VOLUME = 60
+
+        /** How often a ringing phone looks for another app's call. */
+        private const val RECHECK_MS = 500L
+        private val CALL_AUDIO_MODES = setOf(AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_IN_CALL)
 
         // Ring cadence: ~1 s vibrate, ~1 s pause, repeating.
         private val VIBRATION_PATTERN = longArrayOf(0, 1000, 1000)

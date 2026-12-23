@@ -221,6 +221,23 @@ object RingPolicy {
         !settings.silent && !settings.vibrateOnly
 
     /**
+     * How strongly a call on a line with [settings] alerts right now: 2 with a
+     * tone, 1 with vibration only, 0 not at all. Chooses between calls that ring
+     * together. A caller whose Do Not Disturb verdict is not known yet counts as
+     * let through; the verdict comes a moment later and decides again.
+     */
+    fun alertLevel(settings: AccountRingSettings, environment: RingEnvironment, callWaiting: Boolean): Int {
+        if (callWaiting) return if (playsCallWaitingTone(settings)) 2 else 0
+        val decision = resolve(
+            settings,
+            environment.copy(callerPassesDnd = environment.callerPassesDnd ?: true),
+            systemDefaultUri = "default",
+            customFileExists = true,
+        )
+        return if (decision.tone != null) 2 else if (decision.vibrate) 1 else 0
+    }
+
+    /**
      * What one call means for a new incoming one. [heldHere] is true when this
      * phone put it on hold; when only the far end did, the user is still
      * listening to that call.

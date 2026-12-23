@@ -43,8 +43,13 @@ data class RingSound(val call: RingCall, val callWaiting: Boolean)
  *    active SIP call when a SIM call comes in, and the user still listens. A
  *    call that was parked before the ring began does not hold it back.
  * 3. With no other call left the ringing one rings in full.
- * 4. Of several ringing calls the newest is heard, but a line the user made
- *    silent never takes the ring away from one that has a tone.
+ * 4. Of several ringing calls the one with the strongest alert is heard (see
+ *    [RingPolicy.alertLevel]), the newest among equals: a call that would be
+ *    silent never takes the ring away from one that would be heard.
+ *
+ * A call in another app (WhatsApp, Teams) is not in the list; the audio mode
+ * shows it. Our own calls set that mode too, so it only counts when none of
+ * them can explain it.
  */
 class RingArbiter {
     /** Ringing calls, oldest first. */
@@ -53,24 +58,39 @@ class RingArbiter {
     private val silenced = HashSet<String>()
     private var userOnCall = false
 
-    /** The calls that still want to ring, oldest first, and the one to hear. */
-    class Decision(val wanting: List<RingCall>, val sound: RingSound?)
+    /**
+     * [wanting]: the calls that still want to ring, oldest first. [sound]: the
+     * one to hear. [unanswered]: every call Android's own ringer could ring for,
+     * also those to be kept quiet.
+     */
+    class Decision(val wanting: List<RingCall>, val sound: RingSound?, val unanswered: List<RingCall>)
 
-    fun decide(calls: List<RingCall>, hasTone: (RingCall) -> Boolean): Decision {
+    /** [alertLevel] tells how strongly a call would alert, given whether it is a waiting one. */
+    fun decide(
+        calls: List<RingCall>,
+        audioModeShowsCall: Boolean = false,
+        alertLevel: (RingCall, callWaiting: Boolean) -> Int,
+    ): Decision {
         val byOwner = calls.filter { it.ringing }.associateBy { it.owner }
         ringing.retainAll(byOwner.keys)
         ringing += byOwner.keys
         answered.retainAll(byOwner.keys)
         silenced.retainAll(byOwner.keys)
 
-        val others = calls.maxOfOrNull { if (it.owner in answered) LineOccupancy.ENGAGED else it.occupancy }
+        val ours = calls.maxOfOrNull { if (it.owner in answered) LineOccupancy.ENGAGED else it.occupancy }
             ?: LineOccupancy.FREE
+        val others = if (ours == LineOccupancy.FREE && audioModeShowsCall) LineOccupancy.ENGAGED else ours
         userOnCall = ringing.isNotEmpty() && RingPolicy.isCallWaiting(others, wasWaiting = userOnCall)
 
-        val wanting = ringing.mapNotNull(byOwner::get)
-            .filter { it.owner !in answered && it.owner !in silenced && !it.screenedSilent }
-        val heard = if (wanting.size > 1) wanting.lastOrNull(hasTone) ?: wanting.last() else wanting.lastOrNull()
-        return Decision(wanting, heard?.let { RingSound(it, callWaiting = userOnCall) })
+        val unanswered = ringing.mapNotNull(byOwner::get).filter { it.owner !in answered }
+        val wanting = unanswered.filter { it.owner !in silenced && !it.screenedSilent }
+        // maxByOrNull keeps the first of equals, so newest first.
+        val heard = if (wanting.size > 1) {
+            wanting.asReversed().maxByOrNull { alertLevel(it, userOnCall) }
+        } else {
+            wanting.firstOrNull()
+        }
+        return Decision(wanting, heard?.let { RingSound(it, callWaiting = userOnCall) }, unanswered)
     }
 
     /** The user took this call: from now on it counts as a live call. */
