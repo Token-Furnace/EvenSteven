@@ -84,7 +84,11 @@ internal class NemotronEngine(
     }
 
     fun requestClose() {
-        synchronized(lock) { closeRequested = true }
+        synchronized(lock) {
+            closeRequested = true
+            // No load will follow, so nobody may wait for one.
+            if (!loadStarted) loaded.countDown()
+        }
         closeIfUnused()
     }
 

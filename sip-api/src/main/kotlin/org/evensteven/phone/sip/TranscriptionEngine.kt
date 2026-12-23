@@ -241,6 +241,10 @@ class TranscriptionEngine(
                 )
             }
             prepared.add(candidate)
+            // The call ended during the load: [stop] has already run and did not
+            // see this backend. It sets [stopped] before it reads [prepared], so
+            // one of the two always releases the model.
+            if (synchronized(lock) { stopped }) safe { candidate.stop() }
             verdict
         }
 
