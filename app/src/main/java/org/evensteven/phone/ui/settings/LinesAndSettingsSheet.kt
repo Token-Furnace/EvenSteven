@@ -81,6 +81,8 @@ import org.evensteven.phone.push.PushRuntimeState
 import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.ui.ring.AccountRingSettings
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ui.ring.RingTone
@@ -145,6 +147,7 @@ fun LinesAndSettingsSheet(
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onSetScreeningCountries: (CountryChoice) -> Unit,
+    onSetScreeningAction: (line: String, rule: CallRule, action: CallAction?) -> Unit,
     onSetSmsScreeningEnabled: (Boolean) -> Unit,
     onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
     onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
@@ -187,6 +190,7 @@ fun LinesAndSettingsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Held here, not in the list item: an item that rotation pushes out of view is disposed (#957).
     var pickingCountries by rememberSaveable { mutableStateOf(false) }
+    var settingPerLine by rememberSaveable { mutableStateOf(false) }
 
     var renamingSim by remember { mutableStateOf<SimLineDescriptor?>(null) }
     var editingSip by remember { mutableStateOf<SipAccount?>(null) }
@@ -537,12 +541,12 @@ fun LinesAndSettingsSheet(
                 ScreeningSettingsSection(
                     state = ScreeningSectionState(
                         enabled = settings.screeningEnabled,
-                        rejectUnknown = settings.screeningRejectUnknown,
-                        rejectWithheld = settings.screeningRejectWithheld,
+                        rejectUnknown = settings.screeningActions.rejectsOnAllLines(CallRule.NOT_CONTACT),
+                        rejectWithheld = settings.screeningActions.rejectsOnAllLines(CallRule.HIDDEN),
                         explicitDeny = settings.screeningExplicitDeny,
                         explicitAllow = settings.screeningExplicitAllow,
                         allowedCountries = settings.screeningAllowedCountries,
-                        rejectScamCodes = settings.screeningRejectScamCodes,
+                        rejectScamCodes = settings.screeningActions.rejectsOnAllLines(CallRule.SCAM_CODE),
                         scamCodeExceptions = settings.screeningScamCodeExceptions
                     ),
                     onSetScreeningEnabled = onSetScreeningEnabled,
@@ -550,6 +554,7 @@ fun LinesAndSettingsSheet(
                     onSetScreeningRejectWithheld = onSetScreeningRejectWithheld,
                     onSetScreeningRules = onSetScreeningRules,
                     onPickCountries = { pickingCountries = true },
+                    onSetPerLine = { settingPerLine = true },
                     roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
                     onRequestScreeningRole = onRequestScreeningRole
@@ -685,7 +690,7 @@ fun LinesAndSettingsSheet(
         CountryPickerDialog(
             initial = CountryChoice.fromStored(
                 settings.screeningAllowedCountries,
-                settings.screeningRejectScamCodes,
+                settings.screeningActions.rejectsOnAllLines(CallRule.SCAM_CODE),
                 settings.screeningScamCodeExceptions
             ),
             homeCountry = remember(context) { homeCountry(context) },
@@ -694,6 +699,29 @@ fun LinesAndSettingsSheet(
                 pickingCountries = false
             },
             onDismiss = { pickingCountries = false }
+        )
+    }
+
+    if (settingPerLine) {
+        val toneTitle = stringResource(R.string.screening_tone_title)
+        val spamLists by EvenStevenApp.instance.spamLists.lists.collectAsState()
+        ScreeningPerLineDialog(
+            lines = simInventory.lines.map { sim ->
+                val binding = simInventory.bindings.firstOrNull { it.descriptor.id == sim.id }
+                ScreeningLine(
+                    RingAccountKeys.sim(binding?.subscriptionId, sim.slotIndex, sim.id.handleId),
+                    sim.effectiveLabel
+                )
+            } + sipAccounts.map { ScreeningLine(RingAccountKeys.sip(it.id), it.effectiveLabel) },
+            // The lists keep their own choices; reading them here follows every change.
+            actions = spamLists.fold(settings.screeningActions) { all, list -> all.withRule(list.rule, list.actions) },
+            spamLists = spamLists.map { ScreeningList(it.rule, it.offer.name) },
+            allowedCountries = settings.screeningAllowedCountries,
+            isDefaultDialer = isDefaultDialer,
+            toneSummary = ringSummaryText(ringSettings[RingAccountKeys.SCREENING]),
+            onChoose = onSetScreeningAction,
+            onPickTone = { ringEditing = RingEditTarget(RingAccountKeys.SCREENING, toneTitle) },
+            onDismiss = { settingPerLine = false }
         )
     }
 
@@ -813,6 +841,7 @@ fun LinesAndSettingsSheet(
     ringEditing?.let { target ->
         RingSettingsDialog(
             accountLabel = target.label,
+            toneOnly = target.accountKey == RingAccountKeys.SCREENING,
             initial = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT,
             onPickCustomTone = { uri ->
                 app.ringSettingsRepository.importCustomTone(target.accountKey, uri)

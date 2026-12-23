@@ -46,7 +46,8 @@ class SmsScreeningCoordinator(
         if (afterNow - start >= budgetMs) return ScreeningOutcome.Allow
 
         return when (decision) {
-            ScreeningDecision.AllowRing -> ScreeningOutcome.Allow
+            // Actions such as a tone are for calls; the SMS rules never give one.
+            ScreeningDecision.AllowRing, is ScreeningDecision.Apply -> ScreeningOutcome.Allow
             is ScreeningDecision.SilentReject -> ScreeningOutcome.SilentReject(decision.reason)
             is ScreeningDecision.Reject -> ScreeningOutcome.Reject(decision.reason)
             ScreeningDecision.Abandon -> ScreeningOutcome.NoResponse

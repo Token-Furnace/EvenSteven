@@ -64,6 +64,13 @@ import org.evensteven.phone.service.shouldLaunchDirectActivity
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.IncomingRingController
 import org.evensteven.phone.service.NothingGlyphManager
+import org.evensteven.phone.model.screeningNotice
+import org.evensteven.phone.model.withScreeningNotice
+import org.evensteven.phone.data.ringAccountKey
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.ScreeningDecision
+import org.evensteven.phone.service.ringsQuietly
 import org.evensteven.phone.ui.ring.LineOccupancy
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingCall
@@ -92,6 +99,14 @@ class CellularCallManager(
     // this callback lets the coordinator log that refusal category-only.
     // Defaulted so existing constructions keep compiling unchanged.
     private val onMergeRefused: () -> Unit = {},
+    // Screening of a ringing call by creation time and line (null: SIM unknown).
+    /** A SIP call is ringing for the user to hear. */
+    private val sipRings: () -> Boolean = { false },
+    private val screeningOf: (Long, String?) -> SimCallScreening = { _, _ -> SimCallScreening() },
+    // Stores why a call was refused or silenced, for Recents.
+    private val onScreened: (Long, RejectReason) -> Unit = { _, _ -> },
+    // The user declined a quiet call: its row is no longer a silenced one.
+    private val onScreenedDeclined: (Long) -> Unit = {},
     // Issue #833: a cellular call end that carries a disconnect cause is
     // reported here as a CauseChain (primitives only, never raw text). The
     // coordinator publishes it to the shared lastCallFailure slot and logs a
@@ -108,6 +123,10 @@ class CellularCallManager(
     private var postedChannelId: String? = null
     private var quietIncoming = false
 
+    /** The call in the separate notification of a quiet call beside another SIM call. */
+    var quietNotifiedCallId: String? = null
+        private set
+
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             IncomingCallUiVisibility.visible.collect(::onCallScreenVisibility)
@@ -119,6 +138,7 @@ class CellularCallManager(
 
     private val calls = mutableListOf<Call>()
     private val callIds = HashMap<Call, String>()
+    private val screened = ScreenedRinging<Call>()
     private val callbacks = HashMap<Call, Call.Callback>()
     // Per-call disconnect-cause snapshot, keyed by Call object. Populated at
     // capture time (onStateChanged/onDetailsChanged) and read by the
@@ -304,10 +324,14 @@ class CellularCallManager(
         registerCaptureLinger(call)
 
         val isIncoming = call.stateCompat() == Call.STATE_RINGING
+        if (isIncoming) screenRingingCall(call)
+        val quiet = screened.isQuiet(call)
         if (isIncoming) {
             // #844: before the next line puts an active SIP call on hold, so the
             // ring decision still sees that the user is on a call.
             incomingRing.sync()
+        }
+        if (isIncoming && !quiet) {
             onCellularIncomingWhileSipActive()
             glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
         }
@@ -316,7 +340,33 @@ class CellularCallManager(
         // Issue #30: start the initial lookup (onCallAdded was the only
         // trigger before; onDetailsChanged now covers late numbers too).
         maybeStartIdentityLookup(call)
-        launchInCallScreenIfNeeded(isIncoming)
+        if (!quiet) launchInCallScreenIfNeeded(isIncoming)
+    }
+
+    /**
+     * Applies the choice of the SIM this call is on. Android's screening service
+     * is not told the SIM, so it could apply only what all SIMs agree on.
+     */
+    private fun screenRingingCall(call: Call) {
+        val createdMs = call.details?.creationTimeMillis ?: return
+        val result = screeningOf(createdMs, knownSimLine(call))
+        screened.add(call, result.decision)
+        result.reasonToRecord?.let { onScreened(createdMs, it) }
+        when (result.decision) {
+            is ScreeningDecision.Reject, is ScreeningDecision.SilentReject -> call.reject(false, null)
+            else -> Unit
+        }
+    }
+
+    /** The SIM [call] is on, or while that is not known every SIM it may be on. */
+    private fun linesOf(call: Call): Collection<String> = knownSimLine(call)?.let(::listOf)
+        ?: EvenStevenApp.instance.effectiveScreeningConfig.actions
+            .possibleSimLines(simRepository.inventory.value.bindings.map { it.ringAccountKey })
+
+    /** Null unless the SIM itself is known: a mere handle id could miss that SIM's own choice. */
+    private fun knownSimLine(call: Call): String? {
+        val handle = call.details?.accountHandle ?: return null
+        return simRepository.inventory.value.bindings.firstOrNull { it.handle == handle }?.ringAccountKey
     }
 
     fun onCallRemoved(service: InCallService, call: Call) {
@@ -344,6 +394,7 @@ class CellularCallManager(
         calls.remove(call)
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
+        screened.remove(call)
         callDisconnectCauses.remove(call) // #833 svc-e: per-call capture dies with the call.
         connectedElapsedStamps.remove(call)
         incomingCallFlags.remove(call)
@@ -639,7 +690,7 @@ class CellularCallManager(
         if (calls.isEmpty()) {
             isMuted = false
             CustomRingbackManager.stop()
-            glyphManager.stop()
+            stopGlyphUnlessSipRings()
             cancelCellularNotification()
         }
 
@@ -723,6 +774,7 @@ class CellularCallManager(
         }
         calls.clear()
         callIds.clear()
+        screened.clear()
         spamWarnings.clear()
         connectedElapsedStamps.clear()
         incomingCallFlags.clear()
@@ -730,8 +782,9 @@ class CellularCallManager(
         CustomRingbackManager.stop()
         // #844: no incoming call survives service teardown.
         incomingRing.sync()
-        glyphManager.stop()
+        stopGlyphUnlessSipRings()
         cancelCellularNotification()
+        syncQuietNotification(null)
         _snapshot.value = CellularCallsSnapshot()
     }
 
@@ -745,19 +798,27 @@ class CellularCallManager(
 
     fun hangup(callId: String? = null) = dispatch(callId, CellularAction.HANGUP)
 
-    private fun dispatch(callId: String?, action: CellularAction) = dispatchCellularAction(
-        topLevelCalls(), callId, action, ::primaryCallObject, callIds::get,
-        phaseOf = { mapPhase(it.stateCompat()) },
-        stopGlyph = { glyphManager.stop() },
-        stopRingback = { CustomRingbackManager.stop() },
-    ) { target, operation ->
-        // #844: answering/declining/hanging up a ringing call ends its ring now.
-        val ringOwner = CELL_RING_OWNER_PREFIX + callIds[target]
-        if (operation == CellularAction.ANSWER) incomingRing.answered(ringOwner) else incomingRing.declined(ringOwner)
-        when (operation) {
-            CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
-            CellularAction.DECLINE -> target.reject(false, null)
-            CellularAction.HANGUP -> target.disconnect()
+    private fun dispatch(callId: String?, action: CellularAction) {
+        // A quiet call has no glyph: what blinks now belongs to another call.
+        var wasQuiet = false
+        dispatchCellularAction(
+            topLevelCalls(), callId, action, ::primaryCallObject, callIds::get,
+            phaseOf = { mapPhase(it.stateCompat()) },
+            stopGlyph = { if (!wasQuiet) glyphManager.stop() },
+            stopRingback = { CustomRingbackManager.stop() },
+        ) { target, operation ->
+            wasQuiet = screened.isQuiet(target)
+            // #844: answering/declining/hanging up a ringing call ends its ring now.
+            val ringOwner = CELL_RING_OWNER_PREFIX + callIds[target]
+            if (operation == CellularAction.ANSWER) incomingRing.answered(ringOwner) else incomingRing.declined(ringOwner)
+            when (operation) {
+                CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
+                CellularAction.DECLINE -> {
+                    if (wasQuiet) target.details?.let { onScreenedDeclined(it.creationTimeMillis) }
+                    target.reject(false, null)
+                }
+                CellularAction.HANGUP -> target.disconnect()
+            }
         }
     }
 
@@ -867,11 +928,22 @@ class CellularCallManager(
     // ---------------------------------------------------------------- Internal State
 
     private fun refreshState(removed: Call? = null) {
+        // A quiet call answered on a watch or headset shows up now, and only now
+        // must a SIP call make way for it.
+        val answeredQuietly = calls.filter {
+            it.stateCompat() in ANSWERED_STATES && screened.onAnswered(it)
+        }
+        if (answeredQuietly.isNotEmpty()) onCellularIncomingWhileSipActive()
+
         // Telecom may report DISCONNECTED before onCallRemoved or skip that state.
         // Release callback and id first, or a later onCallRemoved would return
         // early and leak them (issue #66).
         val retired = calls.filter { it === removed || it.stateCompat() == Call.STATE_DISCONNECTED }
         for (call in retired) {
+            val details = call.details
+            if (details != null && screened.wasDeclined(call, details.disconnectCause?.code)) {
+                onScreenedDeclined(details.creationTimeMillis)
+            }
             contacts.forget(call)
             // #833 svc-e defensive capture: Telecom may retire a call without a
             // prior onStateChanged/onDetailsChanged DISCONNECTED callback (the
@@ -918,15 +990,19 @@ class CellularCallManager(
         } else {
             cancelCellularNotification()
         }
+        syncQuietNotification(
+            screened.quietBeside(primary, topLevel) { it.stateCompat() == Call.STATE_RINGING }
+        )
         if (retired.isNotEmpty()) onCallLogDirty()
     }
 
     /**
      * #844: the SIM calls as the ring decision needs them. Every ring policy,
      * the default one included, is app-owned (IN_CALL_SERVICE_RINGING is
-     * declared), so the controller also keeps Telecom's own ringer quiet.
+     * declared), so the controller also keeps Telecom's own ringer quiet. That
+     * goes for the calls screening hides too, so they are in this list.
      */
-    private fun ringCalls(): List<RingCall> = topLevelCalls().mapNotNull { call ->
+    private fun ringCalls(): List<RingCall> = calls.filter { it.parent == null }.mapNotNull { call ->
         val id = callIds[call] ?: return@mapNotNull null
         val state = call.stateCompat()
         RingCall(
@@ -940,7 +1016,8 @@ class CellularCallManager(
                 Call.STATE_HOLDING -> LineOccupancy.PARKED
                 else -> LineOccupancy.FREE
             },
-            screenedSilent = silentRingingRequested(call),
+            screenedSilent = silentRingingRequested(call) || screened.isQuiet(call),
+            screeningTone = screened.note(call)?.action == CallAction.TONE.key,
             callerUri = call.details?.handle?.toString(),
             suppressedByDnd = suppressedByDnd(call),
         )
@@ -990,17 +1067,24 @@ class CellularCallManager(
 
         if (state == Call.STATE_ACTIVE) {
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
-        } else if (state != Call.STATE_RINGING) {
-            glyphManager.stop()
+        } else if (state != Call.STATE_RINGING || primary?.let(screened::isQuiet) == true) {
+            // A quiet call can be what is left after a loud one gave up.
+            stopGlyphUnlessSipRings()
         }
     }
 
-    private fun topLevelCalls(): List<Call> = calls.filter { it.parent == null }
+    /** A hidden or ended SIM call must not stop the glyph of a ringing SIP call. */
+    private fun stopGlyphUnlessSipRings() {
+        if (!sipRings()) glyphManager.stop()
+    }
+
+    private fun topLevelCalls(): List<Call> = screened.visible(calls.filter { it.parent == null })
 
     private fun selectPrimaryCall(topLevel: List<Call>): Call? {
         // Priority: incoming ringing -> dialing/connecting -> active -> holding -> first
-        val index = selectPrimaryCallIndex(topLevel.map { it.stateCompat() })
-        return if (index < 0) null else topLevel[index]
+        val candidates = screened.foreground(topLevel)
+        val index = selectPrimaryCallIndex(candidates.map { it.stateCompat() })
+        return if (index < 0) null else candidates[index]
     }
 
     private fun primaryCallObject(): Call? = selectPrimaryCall(topLevelCalls())
@@ -1104,7 +1188,8 @@ class CellularCallManager(
                 spamWarnings.forget(call)
                 null
             },
-            callerNameAllowsName = presentation.showName
+            callerNameAllowsName = presentation.showName,
+            screening = screened.note(call)
         )
     }
 
@@ -1293,7 +1378,7 @@ class CellularCallManager(
             lookupScope.launch {
                 // The call may have started the app, before the saved lists were read.
                 EvenStevenApp.instance.spamLists.awaitLoaded(SPAM_LIST_WAIT_MS)
-                val list = runCatching { spamWarning(context, number) }.getOrNull()
+                val list = runCatching { spamWarning(context, number, linesOf(call)) }.getOrNull()
                 mainHandler.post { if (complete(list) && list != null) refreshState() }
             }
         }
@@ -1358,12 +1443,27 @@ class CellularCallManager(
         )
     }
 
-    private fun postCellularNotification(info: UnifiedCallInfo) {
+    private fun syncQuietNotification(call: Call?) {
+        val info = call?.let { buildUnifiedInfo(it) }
+        if (info != null) {
+            postCellularNotification(info, QUIET_NOTIFICATION_ID)
+        } else if (quietNotifiedCallId != null) {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .cancel(QUIET_NOTIFICATION_ID)
+        }
+        quietNotifiedCallId = info?.callId
+    }
+
+    private fun postCellularNotification(
+        info: UnifiedCallInfo,
+        notificationId: Int = CELLULAR_NOTIFICATION_ID,
+    ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val canFsi = canUseFullScreenIntentCompat(context)
         val isKeyguardLocked =
             (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
-        val presentation = incomingPresentation(canFsi, isKeyguardLocked)
+        val fullScreen = !info.ringsQuietly &&
+            incomingPresentation(canFsi, isKeyguardLocked) == IncomingPresentation.FULL_SCREEN
 
         val openIntent = PendingIntent.getActivity(
             context,
@@ -1379,14 +1479,17 @@ class CellularCallManager(
         // full-screen intent and reopen the screen the user just left: stay quiet.
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val keepQuiet = quietIncoming && (isKeyguardLocked || pm?.isInteractive == false)
-        val headsUp = !keepQuiet &&
+        val headsUp = !keepQuiet && !info.ringsQuietly &&
             useHeadsUpCallChannel(isIncoming, IncomingCallUiVisibility.visible.value)
-        quietIncoming = isIncoming && !headsUp
         val channelId = if (headsUp) CHANNEL_CELL_INCOMING else CHANNEL_CELL_ONGOING
-        // #967: a banner already on screen only goes away when the notification
-        // is removed, so cancel before moving it to another channel.
-        if (postedChannelId != null && postedChannelId != channelId) nm.cancel(CELLULAR_NOTIFICATION_ID)
-        postedChannelId = channelId
+        if (notificationId == CELLULAR_NOTIFICATION_ID) {
+            // A silenced call must not keep the next, ordinary call quiet.
+            quietIncoming = isIncoming && !headsUp && !info.ringsQuietly
+            // #967: a banner already on screen only goes away when the notification
+            // is removed, so cancel before moving it to another channel.
+            if (postedChannelId != null && postedChannelId != channelId) nm.cancel(CELLULAR_NOTIFICATION_ID)
+            postedChannelId = channelId
+        }
 
         val declineOrHangupIntent = PendingIntent.getBroadcast(
             context,
@@ -1422,8 +1525,12 @@ class CellularCallManager(
             lineLabel = info.lineLabel,
             unknownLabel = context.getString(R.string.history_unknown),
         )
+        val spamWarning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
+        val body = withScreeningNotice(
+            context.screeningNotice(info),
+            withScreeningNotice(spamWarning, identity.body)
+        )
 
-        val warning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
         val caller = Person.Builder()
             .setName(identity.title)
             .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
@@ -1432,7 +1539,7 @@ class CellularCallManager(
         val builder = Notification.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
-            .setContentText(warning ?: identity.body)
+            .setContentText(body)
             .setContentIntent(openIntent)
             .setCategory(Notification.CATEGORY_CALL)
             .setOngoing(true)
@@ -1441,7 +1548,7 @@ class CellularCallManager(
             builder.setStyle(
                 Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
             )
-            if (presentation == IncomingPresentation.FULL_SCREEN) builder.setFullScreenIntent(openIntent, true)
+            if (fullScreen) builder.setFullScreenIntent(openIntent, true)
         } else {
             builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
             if (info.connectedAtMs > 0L) {
@@ -1457,20 +1564,20 @@ class CellularCallManager(
             .setContentTitle(context.getString(R.string.history_unknown))
             .build()
         builder.setPublicVersion(publicVersion)
-        val posted = runCatching { nm.notify(CELLULAR_NOTIFICATION_ID, builder.build()) }.isSuccess
+        val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
         if (posted) return
 
         // Fallback if the CallStyle notification was rejected (e.g. Android 14+ non-FGS)
         val fallbackBuilder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
-            .setContentText(warning ?: identity.body)
+            .setContentText(body)
             .setContentIntent(openIntent)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
         if (isIncoming) {
             fallbackBuilder.setPriority(NotificationCompat.PRIORITY_MAX)
-            if (presentation == IncomingPresentation.FULL_SCREEN) fallbackBuilder.setFullScreenIntent(openIntent, true)
+            if (fullScreen) fallbackBuilder.setFullScreenIntent(openIntent, true)
             fallbackBuilder.addAction(0, context.getString(R.string.notif_answer), answerIntent)
             fallbackBuilder.addAction(0, context.getString(R.string.notif_decline), declineOrHangupIntent)
         } else {
@@ -1487,7 +1594,7 @@ class CellularCallManager(
             .setContentTitle(context.getString(R.string.history_unknown))
             .build()
         fallbackBuilder.setPublicVersion(publicFallbackVersion)
-        runCatching { nm.notify(CELLULAR_NOTIFICATION_ID, fallbackBuilder.build()) }
+        runCatching { nm.notify(notificationId, fallbackBuilder.build()) }
     }
 
     private fun cancelCellularNotification() {
@@ -1567,10 +1674,12 @@ class CellularCallManager(
     private fun Call.stateCompat(): Int = details.state
 
     companion object {
+        private val ANSWERED_STATES = setOf(Call.STATE_ACTIVE, Call.STATE_HOLDING)
         private const val TAG = "CellularCallManager"
         private const val CHANNEL_CELL_INCOMING = "cellular_incoming_call"
         private const val CHANNEL_CELL_ONGOING = "cellular_ongoing_call"
         private const val CELLULAR_NOTIFICATION_ID = 2001
+        private const val QUIET_NOTIFICATION_ID = 2003
         private const val CONTACTS_CHANGE_COALESCE_MS = 180L
         private const val SPAM_LIST_WAIT_MS = 10_000L
         /** States of another call that turn an incoming ring into a call-waiting tone. */

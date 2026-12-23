@@ -53,6 +53,7 @@ import org.evensteven.phone.spamlist.SpamListError
 import org.evensteven.phone.spamlist.SpamListOffer
 import org.evensteven.phone.spamlist.SpamListRefreshJob
 import org.evensteven.phone.spamlist.SpamListRefusal
+import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.spamlist.SpamListStore
 import org.evensteven.phone.spamlist.SubscribedSpamList
 import org.evensteven.phone.spamlist.groupOffers
@@ -413,7 +414,8 @@ private fun SubscribedList(
                 !list.hasCopy -> stringResource(R.string.spam_list_not_downloaded)
                 !canReadContacts -> stringResource(R.string.spam_list_needs_contacts)
                 list.block -> stringResource(R.string.spam_list_blocks)
-                else -> stringResource(R.string.spam_list_warns)
+                list.actionOnAllLines == CallAction.WARN -> stringResource(R.string.spam_list_warns)
+                else -> stringResource(list.actionOnAllLines.label)
             },
             checked = list.block,
             onCheckedChange = { onSetBlock(list.id, it) },
