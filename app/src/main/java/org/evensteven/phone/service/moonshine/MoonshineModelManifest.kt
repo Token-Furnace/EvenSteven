@@ -25,6 +25,9 @@ object MoonshineModelManifest {
     const val BASE_URL =
         "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02"
 
+    /** Changes with the model: results measured with another one are not valid. */
+    val MODEL_VERSION: String get() = MODEL_DIR_NAME + "/" + BASE_URL.substringAfterLast('/')
+
     /** Exact file sizes, for progress, free-space and truncation checks. */
     val SIZES: Map<String, Long> = mapOf(
         "adapter.ort" to 3_651_256L,

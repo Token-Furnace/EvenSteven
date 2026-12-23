@@ -43,6 +43,12 @@ class TranscriptionEngineTest {
         var stopped = 0
         var availabilityChecks = 0
         val pushed = mutableListOf<String>()
+        val decoding = mutableListOf<String>()
+        var onStart: () -> Unit = {}
+
+        override fun setDecoding(direction: PcmTapDirection, on: Boolean) {
+            decoding.add("$direction=$on")
+        }
 
         var peekVerdict: BackendAvailability? = null
 
@@ -58,6 +64,7 @@ class TranscriptionEngineTest {
         override fun start() {
             if (startThrows) throw IllegalStateException("fake start crash")
             started++
+            onStart()
         }
 
         override fun stop() {
@@ -242,6 +249,36 @@ class TranscriptionEngineTest {
         )
         val pushedSamples = backend.pushed.sumOf { it.substringAfter("frames=").substringBefore(' ').toInt() }
         assertEquals("retained audio still delivered", 9, pushedSamples)
+    }
+
+    @Test
+    fun aSideThatIsOffIsNeitherKeptNorForwardedNorLost() {
+        val backend = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+        val listener = RecordingListener()
+        val engine = TranscriptionEngine(listOf(backend), listener, preStartCapacitySamples = 4)
+        repeat(3) { engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(1, 2))) } // one is evicted
+        engine.setDecoding(PcmTapDirection.NEAR, false)
+        repeat(2) { engine.pushPcm(chunk(PcmTapDirection.FAR, shortArrayOf(1, 2))) }
+        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(3)))
+        engine.start()
+        assertEquals("told before it starts", listOf("NEAR=false", "FAR=true"), backend.decoding)
+        assertEquals("the whole allowance is free for the other side", 2, backend.pushed.size)
+        assertTrue(backend.pushed.all { it.contains("dir=FAR") })
+        assertEquals(emptyList<String>(), listener.gaps)
+
+        engine.setDecoding(PcmTapDirection.NEAR, true)
+        engine.pushPcm(chunk(PcmTapDirection.NEAR, shortArrayOf(4)))
+        assertEquals("NEAR=true", backend.decoding.last())
+        assertTrue(backend.pushed.last().contains("dir=NEAR"))
+    }
+
+    @Test
+    fun aSwitchWhileTheBackendStartsReachesIt() {
+        val backend = FakeTranscriber(TranscriptionBackendId.MOONSHINE, available = true)
+        val engine = TranscriptionEngine(listOf(backend), RecordingListener())
+        backend.onStart = { engine.setDecoding(PcmTapDirection.NEAR, false) }
+        engine.start()
+        assertEquals("NEAR=false", backend.decoding.last())
     }
 
     @Test

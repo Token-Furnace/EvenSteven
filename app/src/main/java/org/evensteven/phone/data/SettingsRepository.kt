@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionSpeedRecord
 import org.evensteven.phone.model.CaptionsEngine
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -35,13 +37,11 @@ import java.util.UUID
     val AppSettings.screeningConfig: ScreeningConfig
         get() = ScreeningConfig(
             enabled = screeningEnabled,
-            rejectUnknown = screeningRejectUnknown,
-            rejectWithheld = screeningRejectWithheld,
+            actions = screeningActions,
             foreignPrefixes = screeningForeignPrefixes,
             explicitDeny = screeningExplicitDeny,
             explicitAllow = screeningExplicitAllow,
             allowedCountries = screeningAllowedCountries,
-            rejectScamCodes = screeningRejectScamCodes,
             scamCodeExceptions = screeningScamCodeExceptions,
         )
 
@@ -83,13 +83,11 @@ class SettingsRepository(context: Context) {
         val sms = SmsScreeningConfigCodec.decode(smsPrefs.all.filterValues { it != null })
         return base.copy(
             screeningEnabled = screening.enabled,
-            screeningRejectUnknown = screening.rejectUnknown,
-            screeningRejectWithheld = screening.rejectWithheld,
+            screeningActions = screening.actions,
             screeningForeignPrefixes = screening.foreignPrefixes,
             screeningExplicitDeny = screening.explicitDeny,
             screeningExplicitAllow = screening.explicitAllow,
             screeningAllowedCountries = screening.allowedCountries,
-            screeningRejectScamCodes = screening.rejectScamCodes,
             screeningScamCodeExceptions = screening.scamCodeExceptions,
             smsScreeningEnabled = sms.enabled,
             smsScreeningRejectUnknown = sms.rejectUnknown,
@@ -374,6 +372,32 @@ class SettingsRepository(context: Context) {
 
     fun captionsEngine(): CaptionsEngine = _settings.value.captionsEngine
 
+    fun setSlowPhoneCaptions(choice: SlowPhoneCaptions) {
+        prefs.edit().putString(KEY_SLOW_PHONE_CAPTIONS, choice.name).apply()
+        _settings.value = _settings.value.copy(slowPhoneCaptions = choice)
+    }
+
+    fun slowPhoneCaptions(): SlowPhoneCaptions = _settings.value.slowPhoneCaptions
+
+    /** Keeps what is known with the engine/version ([engineKey], opaque) that produced it. */
+    fun setCaptionSpeed(record: CaptionSpeedRecord, engineKey: String) {
+        prefs.edit()
+            .putString(KEY_CAPTION_SPEED, record.speed.name)
+            .putString(KEY_CAPTION_SPEED_KEY, engineKey)
+            .putInt(KEY_CAPTION_CALLS_BEHIND, record.callsBehind)
+            .apply()
+        _settings.value = _settings.value.copy(
+            captionSpeed = record.speed,
+            captionSpeedKey = engineKey,
+            captionCallsBehind = record.callsBehind,
+        )
+    }
+
+    /** Empty when it came from another engine or version: check again. */
+    fun captionSpeed(engineKey: String): CaptionSpeedRecord = _settings.value.let {
+        if (it.captionSpeedKey == engineKey) CaptionSpeedRecord(it.captionSpeed, it.captionCallsBehind) else CaptionSpeedRecord()
+    }
+
     fun setTranscriptTapEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
         _settings.value = _settings.value.copy(transcriptTapEnabled = enabled)
@@ -427,26 +451,22 @@ class SettingsRepository(context: Context) {
         val encoded = ScreeningConfigCodec.encode(config)
         prefs.edit()
             .putBoolean(ScreeningConfigCodec.KEY_ENABLED, encoded[ScreeningConfigCodec.KEY_ENABLED] as Boolean)
-            .putBoolean(ScreeningConfigCodec.KEY_REJECT_UNKNOWN, encoded[ScreeningConfigCodec.KEY_REJECT_UNKNOWN] as Boolean)
-            .putBoolean(ScreeningConfigCodec.KEY_REJECT_WITHHELD, encoded[ScreeningConfigCodec.KEY_REJECT_WITHHELD] as Boolean)
+            .putString(ScreeningConfigCodec.KEY_ACTIONS, encoded[ScreeningConfigCodec.KEY_ACTIONS] as String)
             .putString(ScreeningConfigCodec.KEY_FOREIGN_PREFIXES, encoded[ScreeningConfigCodec.KEY_FOREIGN_PREFIXES] as String)
             .putString(ScreeningConfigCodec.KEY_EXPLICIT_DENY, encoded[ScreeningConfigCodec.KEY_EXPLICIT_DENY] as String)
             .putString(ScreeningConfigCodec.KEY_EXPLICIT_ALLOW, encoded[ScreeningConfigCodec.KEY_EXPLICIT_ALLOW] as String)
             .putString(ScreeningConfigCodec.KEY_ALLOWED_COUNTRIES, encoded[ScreeningConfigCodec.KEY_ALLOWED_COUNTRIES] as String)
-            .putBoolean(ScreeningConfigCodec.KEY_REJECT_SCAM_CODES, encoded[ScreeningConfigCodec.KEY_REJECT_SCAM_CODES] as Boolean)
             .putString(ScreeningConfigCodec.KEY_SCAM_CODE_EXCEPTIONS, encoded[ScreeningConfigCodec.KEY_SCAM_CODE_EXCEPTIONS] as String)
             .apply()
         // Re-decode to normalize (trim/drop blanks) exactly as persisted.
         val normalized = ScreeningConfigCodec.decode(encoded)
         _settings.value = _settings.value.copy(
             screeningEnabled = normalized.enabled,
-            screeningRejectUnknown = normalized.rejectUnknown,
-            screeningRejectWithheld = normalized.rejectWithheld,
+            screeningActions = normalized.actions,
             screeningForeignPrefixes = normalized.foreignPrefixes,
             screeningExplicitDeny = normalized.explicitDeny,
             screeningExplicitAllow = normalized.explicitAllow,
             screeningAllowedCountries = normalized.allowedCountries,
-            screeningRejectScamCodes = normalized.rejectScamCodes,
             screeningScamCodeExceptions = normalized.scamCodeExceptions,
         )
     }
@@ -482,9 +502,11 @@ class SettingsRepository(context: Context) {
      * Settings backup (issue #783): every preference of the settings and SMS-screening files
      * as typed entries, minus values that only make sense on this install (push token,
      * custom ringback file). Secrets never live here (they are in SipAccountRepository).
+     * A line key holding a SIM handle id (can be the ICCID) only goes into a
+     * passphrase-protected file ([includeSimHandles]), as in [RingSettingsRepository.exportBackup].
      */
-    fun exportPrefs(): JSONObject = JSONObject()
-        .put("settings", typedPrefs(prefs.all))
+    fun exportPrefs(includeSimHandles: Boolean): JSONObject = JSONObject()
+        .put("settings", typedPrefs(screeningForBackup(prefs.all, includeSimHandles)))
         .put("smsScreening", typedPrefs(smsPrefs.all))
 
     /** True when [backup] parses completely; used to validate before any write. */
@@ -509,11 +531,15 @@ class SettingsRepository(context: Context) {
     /**
      * Replaces both preference files with [backup] (from [exportPrefs]) and reloads state. False
      * when it is unusable or a write failed; the caller then undoes it with [checkpoint].
+     * A file without a passphrase carries no SIM handles, so with [keepSimHandles] the call
+     * screening choices for the ones on this phone stay. No lookup is turned on, whatever
+     * the file says ([screeningAfterRestore]).
      */
-    fun restorePrefs(backup: JSONObject): Boolean {
+    fun restorePrefs(backup: JSONObject, keepSimHandles: Boolean): Boolean {
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
-        val mainOps = try { parseTyped(main) } catch (_: Exception) { return false }
+        val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
+        val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles)
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
         if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false
@@ -624,6 +650,10 @@ class SettingsRepository(context: Context) {
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
         private const val KEY_CAPTIONS = SettingsSnapshotMapper.KEY_CAPTIONS
         private const val KEY_CAPTIONS_ENGINE = SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE
+        private const val KEY_SLOW_PHONE_CAPTIONS = SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS
+        private const val KEY_CAPTION_SPEED = SettingsSnapshotMapper.KEY_CAPTION_SPEED
+        private const val KEY_CAPTION_SPEED_KEY = SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY
+        private const val KEY_CAPTION_CALLS_BEHIND = SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND
         private const val KEY_TRANSCRIPT_TAP = SettingsSnapshotMapper.KEY_TRANSCRIPT_TAP
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
@@ -633,6 +663,12 @@ class SettingsRepository(context: Context) {
         private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
         /** Not exported and kept across a restore: they describe this install, not the user's choices. */
         private val DEVICE_ONLY_KEYS = setOf(
+            // Speed is measured on this phone, and agreeing to store audio is
+            // agreeing on this phone: a backup must carry neither to another one.
+            KEY_SLOW_PHONE_CAPTIONS,
+            KEY_CAPTION_SPEED,
+            KEY_CAPTION_SPEED_KEY,
+            KEY_CAPTION_CALLS_BEHIND,
             KEY_PUSH_UP_TOKEN,
             KEY_RINGBACK_ENABLED,
             KEY_RINGBACK_PATH,

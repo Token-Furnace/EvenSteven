@@ -7980,7 +7980,10 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`CrashPromptHost`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`CrashPromptHost`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
+      ]
     },
     {
       "id": "settings_sim_allow",

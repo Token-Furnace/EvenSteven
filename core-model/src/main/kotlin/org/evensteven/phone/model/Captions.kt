@@ -97,7 +97,24 @@ data class TranscriptMeta(
     val gapCount: Int = 0,
     val segmentCount: Int = 0,
     val truncated: Boolean = false,
+    /** The user's own side when it is written up after the call. Stored per call, not in this header. */
+    val nearWriteUp: NearWriteUp = NearWriteUp.NONE,
 )
+
+/** The user's own side of one saved call on a phone too slow to caption it live (#834). */
+enum class NearWriteUp {
+    /** Nothing was saved for later, or the user deleted it before it was written up. */
+    NONE,
+
+    /** Saved encrypted on this phone and still being written up. */
+    PENDING,
+
+    /** Written up; the audio is deleted. */
+    DONE,
+
+    /** Could not be written up; the audio is deleted and the missing part is a GAP. */
+    FAILED,
+}
 
 /**
  * A finished transcript as written to (and read from) the call log: the

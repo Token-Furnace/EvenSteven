@@ -1741,6 +1741,531 @@
       },
       "conditions": "Shown when captions are on but the speech engine is not ready; testTag incall_captions_unavailable",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`"
+    },
+    {
+      "id": "incall_slow_captions",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.slow_captions_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.slow_captions_change"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard`",
+      "dataSource": "CaptionPlan.ask",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "SlowPhonePrompt.visible: CaptionPlan.ask, one active call, keypad closed, unlocked, not dismissed in this call",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard`"
+    },
+    {
+      "id": "incall_slow_captions_later",
+      "parent": "incall_slow_captions",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.slow_captions_later",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.slow_captions_later_body"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap stores MY_SIDE_LATER"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:Choice|onClick={choose(SlowPhoneCaptions.MY_SIDE}`",
+      "dataSource": "SettingsRepository.setSlowPhoneCaptions",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:Choice|onClick={choose(SlowPhoneCaptions.MY_SIDE}`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "SlowPhonePrompt.visible: CaptionPlan.ask, one active call, keypad closed, unlocked, not dismissed in this call",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:Choice|onClick={choose(SlowPhoneCaptions.MY_SIDE}`"
+    },
+    {
+      "id": "incall_slow_captions_other",
+      "parent": "incall_slow_captions",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.slow_captions_other",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.slow_captions_other_body"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap stores OTHER_PERSON_ONLY"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:Choice|onClick={choose(SlowPhoneCaptions.OTHER_P}`",
+      "dataSource": "SettingsRepository.setSlowPhoneCaptions",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:Choice|onClick={choose(SlowPhoneCaptions.OTHER_P}`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "SlowPhonePrompt.visible: CaptionPlan.ask, one active call, keypad closed, unlocked, not dismissed in this call",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:Choice|onClick={choose(SlowPhoneCaptions.OTHER_P}`"
+    },
+    {
+      "id": "incall_slow_captions_off",
+      "parent": "incall_slow_captions",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.slow_captions_off",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap stores OFF"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:Choice|onClick={choose(SlowPhoneCaptions.OFF)}`",
+      "dataSource": "SettingsRepository.setSlowPhoneCaptions",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:Choice|onClick={choose(SlowPhoneCaptions.OFF)}`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "SlowPhonePrompt.visible: CaptionPlan.ask, one active call, keypad closed, unlocked, not dismissed in this call",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:Choice|onClick={choose(SlowPhoneCaptions.OFF)}`"
+    },
+    {
+      "id": "incall_slow_captions_dismiss",
+      "parent": "incall_slow_captions",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.recording_consent_cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap closes the question for this call and stores nothing"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:TextButton|onClick=onDismiss`",
+      "dataSource": "SlowPhonePrompt.dismissedCallId",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:TextButton|onClick=onDismiss`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "SlowPhonePrompt.visible: CaptionPlan.ask, one active call, keypad closed, unlocked, not dismissed in this call",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`SlowPhoneCaptionsCard|call:TextButton|onClick=onDismiss`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallSlowPhonePrompt.kt#`Choice|call:OutlinedButton|onClick=onClick`"
+      ]
+    },
+    {
+      "id": "settings_caption_speed",
+      "parent": "settings_appearance",
+      "kind": "text",
+      "role": "text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.caption_speed_fast",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.caption_speed_slow",
+          "R.string.caption_speed_unknown"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`",
+      "dataSource": "AppSettings.captionSpeed",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown when captions are on or saved audio is waiting",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`"
+    },
+    {
+      "id": "settings_caption_speed_check",
+      "parent": "settings_appearance",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.caption_speed_check_again",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap repeats the speed check"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick=onCheckAgain`",
+      "dataSource": "onCheckAgain callback",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick=onCheckAgain`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown when captions are on or saved audio is waiting and the host provides the check",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick=onCheckAgain`"
+    },
+    {
+      "id": "settings_slow_captions",
+      "parent": "settings_appearance",
+      "kind": "radiobutton",
+      "role": "radiobutton",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.slow_captions_setting_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.slow_captions_ask",
+          "R.string.slow_captions_later",
+          "R.string.slow_captions_other",
+          "R.string.slow_captions_off"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap changes the choice; leaving MY_SIDE_LATER deletes waiting audio, after a confirmation when some waits"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:RadioButton|onClick=null`",
+      "dataSource": "AppSettings.slowPhoneCaptions",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:RadioButton|onClick=null`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown when captions are on or saved audio is waiting; row testTag settings_slow_captions_<choice>",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:RadioButton|onClick=null`"
+    },
+    {
+      "id": "settings_slow_captions_pending",
+      "parent": "settings_appearance",
+      "kind": "text",
+      "role": "text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.slow_captions_pending",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`",
+      "dataSource": "pendingAudio",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown when pendingAudio > 0",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`"
+    },
+    {
+      "id": "settings_slow_captions_delete",
+      "parent": "settings_appearance",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.slow_captions_delete",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap asks before deleting the saved audio"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick={confirmChoice=null}`",
+      "dataSource": "pendingAudio",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick={confirmChoice=null}`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown when pendingAudio > 0",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick={confirmChoice=null}`"
+    },
+    {
+      "id": "settings_slow_captions_confirm",
+      "parent": "settings_slow_captions",
+      "kind": "dialog",
+      "role": "dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.slow_captions_delete_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.slow_captions_delete_body"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`",
+      "dataSource": "SlowPhoneCaptionsRules.needsConfirmation",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Before waiting audio is deleted",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`"
+    },
+    {
+      "id": "settings_slow_captions_confirm_delete",
+      "parent": "settings_slow_captions_confirm",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.delete",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap deletes the audio and applies the pending choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick={confirmOpen=false}~tag=settings_slow_captions_confirm_delete`",
+      "dataSource": "onDeleteSavedAudio callback",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick={confirmOpen=false}~tag=settings_slow_captions_confirm_delete`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "In the confirmation",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick={confirmOpen=false}~tag=settings_slow_captions_confirm_delete`"
+    },
+    {
+      "id": "settings_slow_captions_confirm_cancel",
+      "parent": "settings_slow_captions_confirm",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [
+        "tap keeps audio and choice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings|call:TextButton|onClick={confirmOpen=false}~tag=settings_slow_captions_confirm_cancel`",
+      "dataSource": "none",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "In the confirmation",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`SlowPhoneCaptionsSettings`"
+    },
+    {
+      "id": "incall_captions_experimental",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_experimental",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Captions visible and unlocked",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`"
+    },
+    {
+      "id": "incall_captions_near_status",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_near_later",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.captions_only_other"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`",
+      "dataSource": "CaptionPlan.near",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Own side is not captioned live",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`"
+    },
+    {
+      "id": "incall_captions_restart",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_restart",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`",
+      "dataSource": "CaptionsUiState.paused / pausedSide",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Captions of one or both sides are paused",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionRegion`"
+    },
+    {
+      "id": "transcript_near_write_up",
+      "parent": "call_transcript_sheet",
+      "kind": "text",
+      "role": "text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.transcript_near_pending",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.transcript_near_failed"
+        ]
+      },
+      "states": [
+        "visible",
+        "hidden"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt#`NearWriteUpStatus`",
+      "dataSource": "NearWriteUp",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt#`NearWriteUpStatus`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "PENDING or FAILED",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallTranscriptSheet.kt#`NearWriteUpStatus`"
     }
   ]
 }

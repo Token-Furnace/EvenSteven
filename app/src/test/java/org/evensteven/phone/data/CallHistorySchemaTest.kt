@@ -160,6 +160,7 @@ class CallHistorySchemaTest {
         for (table in listOf(
             "sip_call_logs", "favorites", "caller_labels", "merged_call_seq",
             "sip_call_transcript_meta", "sip_call_transcript_segments",
+            "screened_calls", "call_failures", "legacy_import_state",
         )) {
             db().createStatement().use { stmt ->
                 stmt.executeQuery("SELECT COUNT(*) FROM $table").use { rs -> rs.next() }

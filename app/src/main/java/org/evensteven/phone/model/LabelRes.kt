@@ -1,9 +1,11 @@
 package org.evensteven.phone.model
 
-import org.evensteven.phone.screening.RejectReason
+import android.content.Context
 import androidx.annotation.StringRes
 import org.evensteven.feature.FeatureAction
 import org.evensteven.phone.R
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.CallerPresentation as ScreeningCallerPresentation
 
 /**
@@ -149,7 +151,7 @@ fun featureActionLabelRes(key: String): Int = when (key) {
     else -> error("Unmapped FeatureAction label key: $key")
 }
 
-/** Why EvenSteven blocked a call, from the stored [RejectReason] name. */
+/** Which rule matched a call, from the stored [RejectReason] name. */
 @StringRes
 fun blockReasonLabelRes(reason: String?): Int? = when (reason) {
     RejectReason.WITHHELD.name -> R.string.screening_reason_withheld
@@ -160,3 +162,31 @@ fun blockReasonLabelRes(reason: String?): Int? = when (reason) {
     RejectReason.UNKNOWN.name -> R.string.screening_reason_contacts
     else -> null
 }
+
+/** "Blocked: ..." or, for a call that only did not ring, "Silenced: ...". */
+@StringRes
+fun screenedRowFormatRes(direction: CallDirection): Int =
+    if (direction == CallDirection.MISSED) R.string.screening_silenced else R.string.screening_blocked
+
+/** What screening did to this history row, or null when it did nothing. */
+fun Context.screenedRowText(record: UnifiedCallRecord): String? =
+    blockReasonLabelRes(record.blockReason)?.let {
+        getString(screenedRowFormatRes(record.direction), getString(it))
+    }
+
+/** The sentence for a ringing call, as format and reason; null when screening has nothing to say. */
+fun screeningNoticeRes(call: UnifiedCallInfo): Pair<Int, Int>? {
+    if (!call.isIncoming || call.phase != CallPhase.INCOMING) return null
+    val action = CallAction.of(call.screening?.action) ?: return null
+    val reason = blockReasonLabelRes(call.screening?.reason) ?: return null
+    // The warning with the name of the list already says this.
+    if (!action.isSilent && call.spamListName != null && call.screening?.reason == RejectReason.SPAM_LIST.name) return null
+    return (if (action.isSilent) R.string.screening_silenced else R.string.screening_warning) to reason
+}
+
+fun Context.screeningNotice(call: UnifiedCallInfo): String? =
+    screeningNoticeRes(call)?.let { (format, reason) -> getString(format, getString(reason)) }
+
+/** Notification text: the warning first, because long lines are cut at the end. */
+fun withScreeningNotice(notice: String?, body: String): String =
+    if (notice == null) body else "$notice · $body"

@@ -153,4 +153,18 @@ class MmsRulesTest {
         assertTrue("never enlarged", tried.all { it.first <= 400 })
         assertNull(fit(10, 1600))
     }
+
+    @Test
+    fun aMessageDeletedWhileItDownloadsStaysDeletedButAnUnreadableStoreDropsNothing() {
+        assertTrue(MmsRules.deletedMeanwhile(5, waitingRowGone = true, stored = emptyList(), messageId = "m"))
+        assertFalse(MmsRules.deletedMeanwhile(5, waitingRowGone = false, stored = emptyList(), messageId = "m"))
+        assertFalse(MmsRules.deletedMeanwhile(5, waitingRowGone = true, stored = null, messageId = "m"))
+        assertFalse("its own first copy", MmsRules.deletedMeanwhile(5, waitingRowGone = true, stored = listOf(MmsRules.Stored("t", "m")), messageId = "m"))
+        assertTrue("an older message at a reused location", MmsRules.deletedMeanwhile(5, waitingRowGone = true, stored = listOf(MmsRules.Stored("t", "old")), messageId = "m"))
+    }
+
+    @Test
+    fun aMessageWhoseWaitingRowWasNeverWrittenIsNotTakenForDeleted() {
+        assertFalse(MmsRules.deletedMeanwhile(-1, waitingRowGone = true, stored = emptyList(), messageId = "m"))
+    }
 }

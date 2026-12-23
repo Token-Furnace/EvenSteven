@@ -28,7 +28,7 @@
       "actions": [],
       "codePath": "EvenStevenMainScreen → Scaffold; navigation via snapshotNav()/applyNav() onto MainNavigationState reducers (openDialpad/closeDialpad/selectTab/applyIncomingEvent)",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
-      "dataSource": "settings, sipAccounts, sipStatuses, availableLines, callState, callLogs, favorites, tailscaleStatus, conversations, totalUnreadMessages StateFlows + selectedTab/showDialpad/dialpadNumber local state",
+      "dataSource": "settings, sipAccounts, sipStatuses, availableLines, callState, callLogs, favorites, tailscaleStatus, strictError, conversations, totalUnreadMessages StateFlows + selectedTab/showDialpad/dialpadNumber local state",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`parseIntent`",
       "enginePaths": {
         "baresip": "none",
@@ -231,7 +231,10 @@
         "parity": "engine-neutral"
       },
       "conditions": "Inside main_default_dialer_banner (second instance in wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
+      ]
     },
     {
       "id": "main_dismiss_default_banner",
@@ -264,11 +267,12 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Inside main_default_dialer_banner (second instance in wide layout)",
+      "conditions": "Inside main_default_dialer_banner (second instance in the wide layout)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={dismissDefaultBanner=true}~1`",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:TextButton|onClick=requestDefaultDialer~1`",
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:TextButton|onClick=requestDefaultDialer~2`"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:TextButton|onClick=requestDefaultDialer~2`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
       ]
     },
     {
@@ -391,7 +395,10 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`"
+      ]
     },
     {
       "id": "main_tab_contacts",
@@ -457,7 +464,10 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`"
+      ]
     },
     {
       "id": "main_messages_unread_badge",
@@ -2455,6 +2465,34 @@
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={searchQuery=}~1`",
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={searchQuery=}~2`"
       ]
+    },
+    {
+      "id": "strict_route_error_dialog",
+      "parent": "main_shell",
+      "kind": "dialog",
+      "role": "Dialog",
+      "label": {
+        "text": "<strictError message>",
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "incomingRefusedFormatResource": "R.string.sip_incoming_unencrypted_refused"
+      },
+      "states": [
+        "visible_when_strict_error_present"
+      ],
+      "actions": [],
+      "codePath": "StrictRouteErrorDialog(message, onDismiss → callCoordinator.consumeStrictError()); inner UI in components/LinePickerDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
+      "dataSource": "callCoordinator.lastStrictError",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`parseIntent`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "shellPlan.showStrictError (strict call routing refused a placement)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     }
   ]
 }
