@@ -414,6 +414,7 @@ class UnifiedCallCoordinator(
     val accountStatuses: StateFlow<Map<String, AccountStatus>> = _accountStatuses.asStateFlow()
 
     private val _sipActiveCall = MutableStateFlow<UnifiedCallInfo?>(null)
+    internal val sipActiveCall: UnifiedCallInfo? get() = _sipActiveCall.value
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
