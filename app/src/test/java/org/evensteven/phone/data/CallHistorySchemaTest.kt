@@ -13,7 +13,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Real-SQLite (JDBC) proof for the encrypted call-history schema v1
+ * Real-SQLite (JDBC) proof for the encrypted call-history schema
  * ([CallHistorySchema]): the CHECKs, FK cascade, transaction atomicity and
  * append-only id/seq semantics must survive the move off the old plaintext
  * store, because the repository code no longer has a migration test to lean
@@ -56,6 +56,57 @@ class CallHistorySchemaTest {
                 rs.getInt(1)
             }
         }
+
+    private fun execAll(vararg statements: String) =
+        db().createStatement().use { stmt -> statements.forEach(stmt::execute) }
+
+    private fun tableShape(): Map<String, List<String>> = db().createStatement().use { stmt ->
+        val names = buildList {
+            stmt.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table'").use { while (it.next()) add(it.getString(1)) }
+        }
+        names.associateWith { name ->
+            buildList {
+                stmt.executeQuery("PRAGMA table_info($name)").use {
+                    while (it.next()) add((2..6).joinToString("|") { c -> it.getString(c).orEmpty() })
+                }
+            }
+        }
+    }
+
+    @Test
+    fun upgradeFromVersionOneKeepsRowsAndEqualsAFreshStore() {
+        val fresh = tableShape()
+        // The schema that main builds with #992 created; frozen.
+        execAll(
+            "DROP TABLE sip_call_transcript_segments", "DROP TABLE sip_call_transcript_meta",
+            "DROP TABLE screened_calls", "DROP TABLE call_failures", "DROP TABLE legacy_import_state",
+            "DROP TABLE sip_call_logs",
+            """
+            CREATE TABLE sip_call_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, remote_number TEXT NOT NULL,
+                remote_name TEXT NOT NULL, account_id TEXT NOT NULL, account_label TEXT NOT NULL,
+                direction TEXT NOT NULL, timestamp_ms INTEGER NOT NULL, duration_sec INTEGER NOT NULL,
+                name_source TEXT NOT NULL DEFAULT 'UNKNOWN'
+            )
+            """,
+            CallHistorySchema.TRANSCRIPT_META, CallHistorySchema.TRANSCRIPT_SEGMENTS,
+        )
+        val callId = insertSipCallRow()
+        execAll("INSERT INTO sip_call_transcript_meta (call_id) VALUES ($callId)")
+
+        CallHistorySchema.upgrade(1, CallHistorySchema.VERSION) { execAll(it) }
+
+        assertEquals(fresh, tableShape())
+        assertEquals(1, count("sip_call_logs"))
+        assertEquals(1, count("sip_call_transcript_meta"))
+    }
+
+    @Test
+    fun aVersionWithoutAStepIsRefusedRatherThanSkipped() {
+        assertThrows(IllegalStateException::class.java) {
+            CallHistorySchema.upgrade(CallHistorySchema.VERSION, CallHistorySchema.VERSION + 1) {}
+        }
+    }
 
     private fun insertSipCallRow(number: String = "+15550100"): Long =
         db().prepareStatement(
@@ -108,7 +159,7 @@ class CallHistorySchemaTest {
     fun schemaCreatesEveryTableTheRepositoryReads() {
         for (table in listOf(
             "sip_call_logs", "favorites", "caller_labels", "merged_call_seq",
-            "sip_call_transcript_meta", "sip_call_transcript_segments", "call_failures",
+            "sip_call_transcript_meta", "sip_call_transcript_segments",
         )) {
             db().createStatement().use { stmt ->
                 stmt.executeQuery("SELECT COUNT(*) FROM $table").use { rs -> rs.next() }
@@ -266,37 +317,5 @@ class CallHistorySchemaTest {
             }
         }
         assertEquals(1, count("caller_labels"))
-    }
-
-    /** #833: main shipped v1 without cause/call_failures; its rows must survive. */
-    @Test
-    fun versionOneStoreUpgradesToTheFreshSchemaAndKeepsItsRows() {
-        val fresh = columns("sip_call_logs") to columns("call_failures")
-        db().createStatement().use { stmt ->
-            stmt.execute("DROP TABLE call_failures")
-            stmt.execute("ALTER TABLE sip_call_logs DROP COLUMN cause")
-        }
-        insertSipCallRow("+15550177")
-
-        (1 until CallHistoryStore.SCHEMA_VERSION).forEach { version ->
-            db().createStatement().use { stmt ->
-                CallHistorySchema.UPGRADES.getValue(version).forEach(stmt::execute)
-            }
-        }
-
-        assertEquals(fresh, columns("sip_call_logs") to columns("call_failures"))
-        db().createStatement().use { stmt ->
-            stmt.executeQuery("SELECT remote_number, cause FROM sip_call_logs").use { rs ->
-                check(rs.next())
-                assertEquals("+15550177", rs.getString(1))
-                assertEquals(null, rs.getString(2))
-            }
-        }
-    }
-
-    private fun columns(table: String): List<String> = db().createStatement().use { stmt ->
-        stmt.executeQuery("PRAGMA table_info($table)").use { rs ->
-            buildList { while (rs.next()) add("${rs.getString(2)} ${rs.getString(3)} ${rs.getString(4)}") }
-        }
     }
 }

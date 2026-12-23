@@ -172,7 +172,8 @@ class CallHistoryStore(context: Context) {
         passphrase,
         null,
         SCHEMA_VERSION,
-        MIN_SCHEMA_VERSION,
+        // minimumSupportedVersion: SQLCipher DELETES an older database. Never raise it.
+        1,
         null,
         null,
         true, // write-ahead logging: readers (UI) never block the single writer
@@ -191,14 +192,8 @@ class CallHistoryStore(context: Context) {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // SQLiteOpenHelper owns the transaction and sets user_version on
-            // success. Only encrypted stores get here; the old plaintext
-            // database is never read (#851 no-backcompat).
-            for (version in oldVersion until newVersion) {
-                val steps = CallHistorySchema.UPGRADES[version]
-                    ?: error("call-history store has no upgrade path ($oldVersion -> $newVersion)")
-                steps.forEach(db::execSQL)
-            }
+            // The helper runs this in one transaction.
+            CallHistorySchema.upgrade(oldVersion, newVersion, db::execSQL)
         }
 
         override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -210,10 +205,7 @@ class CallHistoryStore(context: Context) {
         private const val TAG = "CallHistory"
 
         const val LEGACY_DB_NAME = LegacyCallHistoryFiles.LEGACY_DB_NAME
-        const val SCHEMA_VERSION = 2
-
-        /** The helper drops a file older than this, so it stays at the first version. */
-        private const val MIN_SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = CallHistorySchema.VERSION
         const val KEY_ALIAS = "evensteven_callhistory_key_v1"
         const val PREFS_NAME = "callhistory_key_store"
         const val PREF_WRAPPED_KEY = "wrapped_db_key_v1"
