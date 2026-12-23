@@ -21,7 +21,11 @@ import java.util.concurrent.atomic.AtomicLong
  * separate atomic from the queue operations, DESIGN-B 6.1): it is only used
  * for occupancy telemetry and the detector, never for correctness.
  */
-class ChunkQueue(private val capacityChunks: Int = 50) {
+class ChunkQueue(
+    private val capacityChunks: Int = 50,
+    /** Whether an evicted chunk is speech, so that losing it is worth a gap. */
+    private val isSpeech: (ShortArray) -> Boolean = { true },
+) {
 
     class Chunk(val pcm: ShortArray, val capturedAtMs: Long, val generation: Long)
 
@@ -29,6 +33,7 @@ class ChunkQueue(private val capacityChunks: Int = 50) {
     private val count = AtomicInteger(0)
     private val overflowEvents = AtomicLong(0)
     private val droppedSamples = AtomicLong(0)
+    private val speechOverflowEvents = AtomicLong(0)
 
     /** Drain thread. Never blocks; evicts the oldest chunk on overflow. */
     fun offer(pcm: ShortArray, capturedAtMs: Long, generation: Long, capacity: Int = capacityChunks) {
@@ -38,6 +43,7 @@ class ChunkQueue(private val capacityChunks: Int = 50) {
             count.decrementAndGet()
             overflowEvents.incrementAndGet()
             droppedSamples.addAndGet(evicted.pcm.size.toLong())
+            if (isSpeech(evicted.pcm)) speechOverflowEvents.incrementAndGet()
         }
         queue.offer(Chunk(pcm, capturedAtMs, generation))
         count.incrementAndGet()
@@ -60,6 +66,9 @@ class ChunkQueue(private val capacityChunks: Int = 50) {
 
     /** Monotonic count of evicted chunks (one per 80 ms lost). */
     fun overflowEventCount(): Long = overflowEvents.get()
+
+    /** The part of [overflowEventCount] that was speech; silence is no loss to the reader. */
+    fun speechOverflowEventCount(): Long = speechOverflowEvents.get()
 
     /** Monotonic count of evicted samples. */
     fun droppedSampleCount(): Long = droppedSamples.get()

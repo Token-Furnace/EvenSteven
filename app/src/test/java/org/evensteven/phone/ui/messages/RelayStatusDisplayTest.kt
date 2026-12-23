@@ -24,6 +24,7 @@ class RelayStatusDisplayTest {
     )
 
     private val store = object : ProviderMessageStore {
+        override fun announce(message: ProviderIncoming) = Unit
         override fun cursor() = ""
         override fun saveCursor(cursor: String) = Unit
         override fun historyDone() = true

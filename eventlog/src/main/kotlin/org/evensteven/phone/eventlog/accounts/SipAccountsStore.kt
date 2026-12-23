@@ -89,8 +89,8 @@ class SipAccountsStore private constructor(
         }
     }
 
-    /** Deletes the line and its relay/token/DID rows in one transaction. */
-    fun deleteAccount(accountId: String): Boolean {
+    /** Deletes the line, its relay/token/DID rows and the single values [valueKeys] in one transaction. */
+    fun deleteAccount(accountId: String, valueKeys: List<String> = emptyList()): Boolean {
         val db = database ?: return refuseWrite()
         return try {
             db.runInTransaction(Callable {
@@ -99,6 +99,7 @@ class SipAccountsStore private constructor(
                 dao.deleteRelay(accountId)
                 dao.deleteVoipMsToken(accountId)
                 dao.deleteVoipMsDid(accountId)
+                valueKeys.forEach(dao::deleteKv)
                 Unit
             })
             true
@@ -115,6 +116,14 @@ class SipAccountsStore private constructor(
     } catch (e: Exception) {
         Log.w(TAG, "sip_account_value_read_failed")
         null
+    }
+
+    /** All single values whose key starts with [prefix], by the rest of the key. */
+    fun getValues(prefix: String): Map<String, String> = try {
+        dao?.allKv()?.filter { it.key.startsWith(prefix) }?.associate { it.key.removePrefix(prefix) to it.value }.orEmpty()
+    } catch (e: Exception) {
+        Log.w(TAG, "sip_account_value_read_failed")
+        emptyMap()
     }
 
     /** Null removes [key]. False when refused. */
@@ -238,7 +247,8 @@ class SipAccountsStore private constructor(
 
     /**
      * Replaces the lines, and each kind of secret that is not null, in one transaction.
-     * [values] sets the named single values (null removes one); all others stay.
+     * [values] sets the named single values (null removes one); all others stay, except those whose
+     * key starts with [replacedPrefix]: they are removed first.
      */
     fun replace(
         accounts: List<SipAccount>,
@@ -246,6 +256,7 @@ class SipAccountsStore private constructor(
         voipMsTokens: Map<String, String>?,
         voipMsDids: Map<String, String>?,
         values: Map<String, String?>,
+        replacedPrefix: String? = null,
     ): Boolean = writePerAccount("restore") { dao ->
         dao.accounts().forEach { dao.deleteAccount(it.id) }
         // Of two lines with one id the first counts, as in the older store.
@@ -261,6 +272,9 @@ class SipAccountsStore private constructor(
         if (voipMsDids != null) {
             dao.voipMsDids().forEach { dao.deleteVoipMsDid(it.accountId) }
             voipMsDids.forEach { (id, d) -> dao.upsertVoipMsDid(VoipMsDidRow(id, d)) }
+        }
+        if (replacedPrefix != null) {
+            dao.allKv().filter { it.key.startsWith(replacedPrefix) }.forEach { dao.deleteKv(it.key) }
         }
         values.forEach { (key, value) -> if (value == null) dao.deleteKv(key) else dao.putKv(AccountKvRow(key, value)) }
     }

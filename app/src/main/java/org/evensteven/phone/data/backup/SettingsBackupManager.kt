@@ -202,7 +202,7 @@ class SettingsBackupManager(
             app.embeddedTailscaleManager)
 
         /**
-         * Restarts SIP registration and Built-in Tailscale from the restored state.
+         * Restarts SIP registration, message sources and Built-in Tailscale from the restored state.
          * [restartTailscale] is false when a node state was just applied: applying it
          * already restarted the bridge, and restarting again would only flap it.
          */
@@ -213,6 +213,8 @@ class SettingsBackupManager(
             }
             if (restartTailscale) app.embeddedTailscaleManager.restartIfEnabled()
             app.callCoordinator.syncSipAccounts(accounts)
+            // Else the lines keep the tokens, relays, numbers and mailboxes from before the restore until the app restarts.
+            app.providerMessages.sourcesChanged(accounts.map { it.id })
         }
     }
 }

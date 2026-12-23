@@ -133,6 +133,7 @@ class SipAccountRepositoryStoreSafetyTest {
         assumeTrue("before API 31 a missing key may be a passing error", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         val repo = SipAccountRepository(context)
         assertTrue(repo.saveAccount(synthetic("1001")))
+        assertTrue(repo.setNtfyTopicUrl("1001", "https://ntfy.example/kept"))
         val dbBefore = databaseFile().length()
         assertTrue(dbBefore > 0)
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -143,6 +144,8 @@ class SipAccountRepositoryStoreSafetyTest {
         assertTrue(reopened.getAccounts().isEmpty())
         assertFalse(reopened.saveAccount(synthetic("1004")))
         assertFalse(reopened.deleteAccount("1001"))
+        assertFalse(reopened.setNtfyTopicUrl("1001", "https://ntfy.example/refused"))
+        assertTrue(reopened.getNtfyTopicUrls().isEmpty())
         // The old database was set aside, not deleted.
         val setAside = accountsDir().listFiles()!!
             .filter { it.name.contains(".quarantine-") }
@@ -278,6 +281,43 @@ class SipAccountRepositoryStoreSafetyTest {
         assertNull(reopened.getMessageRelays()["1001"])
         assertNull(reopened.getVoipMsTokens()["1001"])
         assertNull(reopened.getVoipMsDids()["1001"])
+    }
+
+    @Test
+    fun mailboxAddressesSurviveBackupAndRestore() {
+        val repo = SipAccountRepository(context)
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        assertTrue(repo.setNtfyTopicUrl("1001", " https://ntfy.example/synthetic "))
+        val backup = repo.exportSnapshot(includeCredentials = true)
+        assertFalse(repo.exportSnapshot(includeCredentials = false).toString().contains("ntfy.example"))
+        assertTrue(repo.setNtfyTopicUrl("1001", null))
+        assertTrue(repo.setNtfyTopicUrl("1002", "https://ntfy.example/not-in-the-backup"))
+        assertTrue(repo.restoreSnapshot(backup))
+        val restored = mapOf("1001" to "https://ntfy.example/synthetic")
+        assertEquals(restored, repo.getNtfyTopicUrls())
+        assertEquals(restored, SipAccountRepository(context).getNtfyTopicUrls())
+
+        // A backup without credentials leaves the stored addresses alone.
+        assertTrue(repo.restoreSnapshot(repo.exportSnapshot(includeCredentials = false)))
+        assertEquals(restored, repo.getNtfyTopicUrls())
+
+        val undo = repo.checkpoint()
+        assertTrue(repo.setNtfyTopicUrl("1001", null))
+        undo()
+        assertEquals(restored, repo.getNtfyTopicUrls())
+        assertFalse(databaseFile().readBytes().toString(Charsets.ISO_8859_1).contains("ntfy.example"))
+    }
+
+    @Test
+    fun deletingALineDeletesOnlyItsMailboxAddress() {
+        val repo = SipAccountRepository(context)
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        assertTrue(repo.saveAccount(synthetic("1002")))
+        assertTrue(repo.setNtfyTopicUrl("1001", "https://ntfy.example/one"))
+        assertTrue(repo.setNtfyTopicUrl("1002", "https://ntfy.example/two"))
+        assertTrue(repo.deleteAccount("1001"))
+        assertNull(repo.getNtfyTopicUrl("1001"))
+        assertEquals(mapOf("1002" to "https://ntfy.example/two"), SipAccountRepository(context).getNtfyTopicUrls())
     }
 
     @Test

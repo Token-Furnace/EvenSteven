@@ -3,6 +3,7 @@ package org.evensteven.phone.messaging
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -184,7 +185,7 @@ class VoipMsWebhookMessageTest {
     }
 
     @Test
-    fun `any bad media link rejects the whole message`() {
+    fun `a bad media link is not kept and does not lose the text`() {
         val good = "https://voip.ms/media/good.jpg"
         val badLinks = listOf(
             "https://evil.example/media/x",
@@ -207,14 +208,17 @@ class VoipMsWebhookMessageTest {
         for (bad in badLinks) {
             val root = webhook()
             payload(root).put("media", media(listOf(good, bad)))
-            rejected(root, VoipMsWebhook.Reason.MEDIA_INVALID)
+            val incoming = VoipMsWebhook.parse(root.toString(), line)!!
+            assertEquals("Hello", incoming.text)
+            assertEquals(bad, listOf(good, VoipMsWebhook.REFUSED_LINK), incoming.media.map { it.ref })
         }
         val missingUrl = webhook()
         payload(missingUrl).put("media", JSONArray().put(JSONObject().put("name", "x")))
-        rejected(missingUrl, VoipMsWebhook.Reason.MEDIA_INVALID)
+        assertEquals(listOf(VoipMsWebhook.REFUSED_LINK), VoipMsWebhook.parse(missingUrl.toString(), line)?.media?.map { it.ref })
         val notObject = webhook()
         payload(notObject).put("media", JSONArray().put(JSONObject().put("url", 5)))
-        rejected(notObject, VoipMsWebhook.Reason.MEDIA_INVALID)
+        assertFalse(VoipMsWebhook.isAllowedMediaUrl(VoipMsWebhook.REFUSED_LINK))
+        assertEquals(listOf(VoipMsWebhook.REFUSED_LINK), VoipMsWebhook.parse(notObject.toString(), line)?.media?.map { it.ref })
     }
 
     @Test
@@ -239,26 +243,19 @@ class VoipMsWebhookMessageTest {
     }
 
     @Test
-    fun `four media are rejected`() {
+    fun `more pictures than can be sent are all received`() {
         val root = webhook()
         payload(root).put("media", media(List(4) { "https://voip.ms/media/$it.jpg" }))
-        rejected(root, VoipMsWebhook.Reason.TOO_MANY_MEDIA)
+        assertEquals(List(4) { "https://voip.ms/media/$it.jpg" }, VoipMsWebhook.parse(root.toString(), line)?.media?.map { it.ref })
     }
 
     @Test
-    fun `text over 2048 times four utf8 bytes is rejected`() {
-        val overAscii = webhook()
-        payload(overAscii).put("text", "a".repeat(8193))
-        rejected(overAscii, VoipMsWebhook.Reason.TEXT_TOO_LARGE)
-        val overEuro = webhook()
-        payload(overEuro).put("text", "€".repeat(2731))
-        rejected(overEuro, VoipMsWebhook.Reason.TEXT_TOO_LARGE)
-        val atLimit = webhook()
-        payload(atLimit).put("text", "a".repeat(8192))
-        assertEquals(8192, VoipMsWebhook.parse(atLimit.toString(), line)?.text?.length)
-        val euroUnder = webhook()
-        payload(euroUnder).put("text", "€".repeat(2730))
-        assertEquals(2730, VoipMsWebhook.parse(euroUnder.toString(), line)?.text?.length)
+    fun `a long text is received whole`() {
+        for (text in listOf("a".repeat(8193), "€".repeat(2731), "a".repeat(60_000))) {
+            val root = webhook()
+            payload(root).put("text", text)
+            assertEquals(text, VoipMsWebhook.parse(root.toString(), line)?.text)
+        }
     }
 
     @Test
@@ -306,10 +303,10 @@ class VoipMsWebhookMessageTest {
         rejected(mediaString, VoipMsWebhook.Reason.WRONG_SHAPE)
         val mediaEntryString = webhook()
         payload(mediaEntryString).put("media", JSONArray().put("https://voip.ms/media/x"))
-        rejected(mediaEntryString, VoipMsWebhook.Reason.MEDIA_INVALID)
+        assertEquals(listOf(VoipMsWebhook.REFUSED_LINK), VoipMsWebhook.parse(mediaEntryString.toString(), line)?.media?.map { it.ref })
         val mediaStringUrl = webhook()
         payload(mediaStringUrl).put("media", JSONArray().put(JSONObject().put("url", 5)))
-        rejected(mediaStringUrl, VoipMsWebhook.Reason.MEDIA_INVALID)
+        assertEquals(listOf(VoipMsWebhook.REFUSED_LINK), VoipMsWebhook.parse(mediaStringUrl.toString(), line)?.media?.map { it.ref })
     }
 
     @Test
@@ -333,5 +330,15 @@ class VoipMsWebhookMessageTest {
         val offset = webhook()
         payload(offset).put("received_at", "2026-12-19T19:17:00+02:00")
         assertEquals(Instant.parse("2026-12-19T17:17:00Z").toEpochMilli(), VoipMsWebhook.parse(offset.toString(), line)?.timestampMs)
+    }
+
+    @Test
+    fun `every type but MMS may also come by SIP`() {
+        fun maybe(change: (JSONObject) -> Unit) =
+            VoipMsWebhook.parse(webhook().also { change(payload(it)) }.toString(), line)!!.maybeAlsoBySip
+        assertTrue(maybe { })
+        assertTrue(maybe { it.remove("type") })
+        assertFalse(maybe { it.put("type", "MMS") })
+        assertFalse(maybe { it.put("media", media(listOf("https://voip.ms/media/a.jpg"))) })
     }
 }
