@@ -61,9 +61,24 @@ class EmergencyCallNeverAutoEndedTest {
         val cancel = body("ActionKind.CANCEL_SIP_OUTGOING -> {", "val autoResumeOnPrimaryEnd")
         assertTrue(cancel.contains("mayAppEndCall(active)") && cancel.contains("mayAppEndCall(secondary)"))
         assertTrue(
-            body("private fun initiateSipOutgoing(", "eng.makeCall(")
+            body("private fun initiateSipOutgoing(", "eng::makeCall")
                 .contains("updateEngineSilenceHangup(eng, dialing = number)")
         )
         assertTrue(body("private fun startMediaWatchdog(", "scope.launch").contains("updateEngineSilenceHangup(it)"))
+    }
+
+    @Test
+    fun emergencyCallSkipsTheLinesMediaRequirements() {
+        val path = "engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"
+        val engine = listOf(File(path), File("../$path")).first { it.isFile }.readText()
+        for (skip in listOf(
+            "if (!emergencyDialing && meta.mediaEncryptionMandatory",
+            "val requiredMode = if (emergencyDialing) {",
+            "if (!emergencyDialing && (requiredMode != null",
+            "if (!emergencyDialing && accountId !in socksTurnBindings",
+        )) assertTrue(skip, engine.contains(skip))
+        val file = "src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"
+        val source = listOf(File(file), File("app/$file")).first { it.isFile }.readText()
+        assertTrue(source.contains("if (emergency) eng::makeEmergencyCall else eng::makeCall"))
     }
 }

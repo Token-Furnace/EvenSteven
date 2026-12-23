@@ -232,6 +232,17 @@ interface SipEngine {
         withVideo: Boolean = false,
         onCreated: (String) -> Unit = {}
     ): String?
+    /**
+     * An emergency call goes through even where the line asks for encrypted or
+     * relayed media; the caller is then warned that the call is not encrypted.
+     * RFC 6881 section 3: an emergency call is not blocked by optional settings.
+     */
+    fun makeEmergencyCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean = false,
+        onCreated: (String) -> Unit = {}
+    ): String? = makeCall(accountId, target, withVideo, onCreated)
     fun answer(key: String, withVideo: Boolean = false)
     fun setVideoWindows(remoteView: Any?, previewView: Any?)
     fun setVideoEnabled(key: String, enabled: Boolean)

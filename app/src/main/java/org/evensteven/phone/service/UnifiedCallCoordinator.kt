@@ -2378,7 +2378,11 @@ class UnifiedCallCoordinator(
             !SipCallTransitions.isAudioOnlyProviderDomain(account.domain) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         updateEngineSilenceHangup(eng, dialing = number)
-        val key = eng.makeCall(account.id, number, withVideo = canVideo) { id ->
+        // The same number test as routing, so no wider match can drop protection.
+        val emergency = CallRouter.extractEmergencyCandidate(number)
+            .let { it.isNotEmpty() && emergencyDetector.isEmergencyNumber(it) }
+        val place = if (emergency) eng::makeEmergencyCall else eng::makeCall
+        val key = place(account.id, number, canVideo) { id ->
             // #833 item 2: INVITE start stamp for the timeout class wait duration.
             noteInviteStart(id)
             if (conn != null) {

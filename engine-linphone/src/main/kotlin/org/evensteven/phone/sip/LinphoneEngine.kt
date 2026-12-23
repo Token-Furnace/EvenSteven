@@ -1580,6 +1580,23 @@ class LinphoneEngine(
 
     // ---------------------------------------------------------------- Calls
 
+    /** True only while [makeEmergencyCall] places its INVITE (main thread). */
+    private var emergencyDialing = false
+
+    override fun makeEmergencyCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean,
+        onCreated: (String) -> Unit
+    ): String? {
+        emergencyDialing = true
+        return try {
+            makeCall(accountId, target, withVideo, onCreated)
+        } finally {
+            emergencyDialing = false
+        }
+    }
+
     /** Strictly requires the exact requested accountId to exist in Linphone Core. Never falls back. */
     override fun makeCall(
         accountId: String,
@@ -1596,7 +1613,7 @@ class LinphoneEngine(
         }
         // Issue #50 defense in depth (syncAccounts already refuses these):
         // never place a mandatory call the engine cannot protect.
-        if (meta.mediaEncryptionMandatory &&
+        if (!emergencyDialing && meta.mediaEncryptionMandatory &&
             (meta.mediaEncryption == SipMediaEncryption.NONE || meta.transport != SipTransport.TLS)
         ) {
             log("Call blocked: mandatory encryption cannot be enforced for this account")
@@ -1627,12 +1644,15 @@ class LinphoneEngine(
         // It reads this switch when the 488 arrives, so it stays off while any
         // call that requires encryption is alive. Lines with optional
         // encryption keep the fallback.
-        val requiredMode = EncryptionGuard.requiredEncryption(
-            meta.mediaEncryption, meta.mediaEncryptionMandatory,
-        )
+        // An emergency call pins no requirement and may fall back to RTP/AVP.
+        val requiredMode = if (emergencyDialing) {
+            null
+        } else {
+            EncryptionGuard.requiredEncryption(meta.mediaEncryption, meta.mediaEncryptionMandatory)
+        }
         core.config.setInt(
             "sip", "retry_invite_after_offeranswer_failure",
-            if (requiredMode != null || requiredByKey.isNotEmpty()) 0 else 1,
+            if (!emergencyDialing && (requiredMode != null || requiredByKey.isNotEmpty())) 0 else 1,
         )
 
         val key = UUID.randomUUID().toString()
@@ -1645,7 +1665,9 @@ class LinphoneEngine(
                 socksTurnBindings[accountId]?.let { binding ->
                     callSocksTurnBindingByKey[key] = accountId to binding
                 }
-                if (MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy) && accountId !in socksTurnBindings) {
+                if (!emergencyDialing && accountId !in socksTurnBindings &&
+                    MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy)
+                ) {
                     relayRequiredByKey.add(key)
                 }
             },
