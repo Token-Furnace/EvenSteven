@@ -3781,7 +3781,7 @@ class LinphoneEngine(
                 if (pendingVideoUpgradeKeys.remove(key) && key in connectedKeys) {
                     listener.onSipVideoUpgradeRejected(key, reason)
                 }
-                finishCall(key, reason)
+                finishCall(key, callEndText(key, call, message))
             }
 
             Call.State.Released -> {
@@ -3790,7 +3790,7 @@ class LinphoneEngine(
                     // #532: a bare Released used to collapse to the generic
                     // message and lose the final response. errorInfo is
                     // still on the call here, so keep the code+phrase.
-                    if (!endedKeys.contains(key)) finishCall(key, endReasonText(call, message))
+                    if (!endedKeys.contains(key)) finishCall(key, callEndText(key, call, message))
                     calls.remove(key)
                     endedKeys.remove(key)
                 }
@@ -3811,6 +3811,22 @@ class LinphoneEngine(
     private fun endReasonText(call: Call, fallback: String): String {
         val info = runCatching { call.errorInfo }.getOrNull()
         return callEndReasonText(info?.protocolCode ?: 0, info?.phrase.orEmpty(), fallback)
+    }
+
+    /**
+     * Reason text for the end of the whole call. Before the answer it is the
+     * final response to our INVITE; after it, see [answeredCallEndReasonText].
+     * Must run before [finishCall], which forgets that the call was answered.
+     */
+    private fun callEndText(key: String, call: Call, message: String): String {
+        if (key !in connectedKeys) return endReasonText(call, message)
+        val info = runCatching { call.errorInfo }.getOrNull()
+        return answeredCallEndReasonText(
+            protocol = info?.protocol,
+            code = info?.protocolCode ?: 0,
+            phrase = info?.phrase.orEmpty(),
+            message = message,
+        )
     }
 
     private fun finishCall(key: String, reason: String) {
@@ -4105,6 +4121,41 @@ internal fun callEndReasonText(code: Int, phrase: String, message: String): Stri
         if (code > 0) append("SIP $code ")
         append(phrase.ifBlank { message })
     }.trim()
+
+/** liblinphone's state message when a dialog ended without a fatal error, normally by a BYE. */
+private const val LINPHONE_DIALOG_ENDED_MESSAGE = "Call ended"
+
+/**
+ * End text for a call that was already answered. A hang-up by the other side
+ * must not look like a failed call.
+ *
+ * RFC 3261 section 15: an answered session is ended with BYE. BYE is a request,
+ * so it carries no response code. RFC 3326 section 2: its optional `Reason`
+ * header names a protocol and a cause, e.g. `Reason: Q.850;cause=16`. A Q.850
+ * cause is not a SIP status code.
+ *
+ * liblinphone puts that header into the same ErrorInfo it uses for SIP
+ * responses, and turns `Q.850;cause=0` into protocol code 400. Printed as
+ * "SIP 400", it made a normal hang-up a failed call. ErrorInfo can also still
+ * hold an older refusal that did not end the call, such as a 488 to a video
+ * upgrade.
+ *
+ * Real failures keep their code:
+ * - RFC 3261 section 12.2.1.2: a 481 or 408 to a request inside the call ends
+ *   the dialog. liblinphone can report this with the same "Call ended" message.
+ * - Every other fatal error, such as a 503 for a lost connection, arrives with
+ *   its own message instead of "Call ended".
+ */
+internal fun answeredCallEndReasonText(
+    protocol: String?,
+    code: Int,
+    phrase: String,
+    message: String,
+): String {
+    val isSipStatus = protocol.isNullOrBlank() || protocol.equals("SIP", ignoreCase = true)
+    val endedTheDialog = message != LINPHONE_DIALOG_ENDED_MESSAGE || code == 408 || code == 481
+    return if (isSipStatus && endedTheDialog) callEndReasonText(code, phrase, message) else message
+}
 
 /**
  * Issue #365: registration-failure detail published in AccountStatus. Keeps
