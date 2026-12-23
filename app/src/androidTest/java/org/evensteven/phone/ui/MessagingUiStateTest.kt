@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import android.content.ComponentName
-import android.os.Process
 import android.telecom.PhoneAccountHandle
 import org.evensteven.phone.R
 import org.evensteven.phone.data.BoundSimLine
@@ -48,7 +47,7 @@ class MessagingUiStateTest {
                 ),
                 handle = PhoneAccountHandle(
                     ComponentName("com.example.test", "TestService"),
-                    Process.myUserHandle(),
+                    "1",
                 ),
                 subscriptionId = 1,
             )
