@@ -724,7 +724,10 @@ func emitRelayMediaFailed(key, reason string) {
 
 // relayTLSDateFailureCode maps a relay-setup TLS dial failure to the
 // Ensure* return code (issue #625 Go leg): -2 = peer certificate
-// expired, -3 = peer certificate not yet valid, -1 = anything else.
+// expired, -3 = peer certificate not yet valid, -1 = anything else —
+// including a mixed expired+not-yet-valid marker verdict with no time
+// discriminator, mirror-Kotlin contract (classifyText returns null
+// there: stay generic rather than guessing the skew side).
 // Classification only — verification is unchanged and still fails
 // closed; the codes let Kotlin render the dedicated clock-skew reason
 // (CertDateClockSkew) instead of a bare unavailable error. The typed
@@ -753,14 +756,24 @@ func relayTLSDateFailureCode(err error) int {
 		return -2
 	case strings.Contains(msg, "is before"):
 		return -3
-	case strings.Contains(msg, "certificate") && strings.Contains(msg, "has expired"):
-		// Bare "has expired" alone is not a clock-skew hint (#598):
-		// non-certificate texts ("password has expired", "subscription
-		// has expired") must stay generic. Real x509 verdicts carry the
-		// "is after" phrase above or the typed Detail, so requiring the
-		// certificate word here loses no true positive.
+	}
+	// Bare "has expired"/"expired" without a certificate word is not a
+	// clock-skew hint (#598): non-certificate texts ("password has
+	// expired", "subscription expired") must stay generic. Real x509
+	// verdicts carry the "is after" phrase above or the typed Detail,
+	// so requiring the certificate word here loses no true positive.
+	expiredMarker := strings.Contains(msg, "certificate") &&
+		(strings.Contains(msg, "has expired") || strings.Contains(msg, "expired"))
+	notYetMarker := strings.Contains(msg, "is not yet valid") || strings.Contains(msg, "not valid until")
+	switch {
+	case expiredMarker && notYetMarker:
+		// Mixed expired+not-yet-valid verdict without a time
+		// discriminator: stay generic (Kotlin classifyText null) —
+		// do not guess which side the clock skew is on.
+		return -1
+	case expiredMarker:
 		return -2
-	case strings.Contains(msg, "is not yet valid") || strings.Contains(msg, "not valid until"):
+	case notYetMarker:
 		return -3
 	}
 	return -1

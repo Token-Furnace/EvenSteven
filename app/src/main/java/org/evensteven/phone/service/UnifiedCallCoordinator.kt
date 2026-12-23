@@ -2050,10 +2050,10 @@ class UnifiedCallCoordinator(
      */
     fun onSocksTurnRelayMediaFailed(relayKey: String, reason: String) {
         // Reason codes are fixed bridge constants (never raw error
-        // text); the certificate-date codes are allowlisted so a
+        // text); the certificate-date and sip-leg-lost codes are allowlisted so a
         // skewed device clock is diagnosable from the SIP log (#625).
         val reasonSuffix = if (
-            reason == "tls-cert-date-expired" || reason == "tls-cert-date-not-yet-valid"
+            reason == "tls-cert-date-expired" || reason == "tls-cert-date-not-yet-valid" || reason == "sip-leg-lost"
         ) {
             " reason=$reason"
         } else {

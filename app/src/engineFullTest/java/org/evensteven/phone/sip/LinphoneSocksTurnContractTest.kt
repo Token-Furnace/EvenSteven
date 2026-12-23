@@ -205,6 +205,7 @@ class LinphoneSocksTurnContractTest {
         // into the coordinator log line (raw reasons never logged).
         assertTrue(coordinator.contains("tls-cert-date-expired"))
         assertTrue(coordinator.contains("tls-cert-date-not-yet-valid"))
+        assertTrue(coordinator.contains("sip-leg-lost"))
         assertTrue(coordinator.contains("reason=\$reason"))
 
         // EmbeddedTailscaleManager rebinds SOCKS+TURN before the embeddedTailscaleEnabled early return.
