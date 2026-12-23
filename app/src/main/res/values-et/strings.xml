@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video pole saadaval</string>
     <string name="in_call_camera_failed">Kaamera pole saadaval - teie pilti ei saadeta</string>
     <string name="in_call_video_display_failed">Videokuva probleem - te ei pruugi teist inimest näha</string>
+    <string name="in_call_video_no_hardware">Ainult heli - selle telefoni videoriistvara pole saadaval</string>
+    <string name="in_call_video_no_shared_codec">Ainult heli - telefonidel pole ühist kasutatavat videovormingut</string>
     <string name="in_call_connection_lost">Ühendus katkes</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>

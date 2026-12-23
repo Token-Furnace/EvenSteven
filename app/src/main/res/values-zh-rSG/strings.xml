@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">视频不可用</string>
     <string name="in_call_camera_failed">相机不可用 - 您的画面未发送</string>
     <string name="in_call_video_display_failed">视频显示问题 - 您可能看不到对方</string>
+    <string name="in_call_video_no_hardware">仅音频 - 此手机的视频硬件不可用</string>
+    <string name="in_call_video_no_shared_codec">仅音频 - 两部手机没有可用的共同视频格式</string>
     <string name="in_call_connection_lost">连接已断开</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">相机权限被拒绝 - 视频未启动</string>
