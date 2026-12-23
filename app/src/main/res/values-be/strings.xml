@@ -929,4 +929,8 @@
     <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
     <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
     <string name="exit_prompt_not_now">Не зараз</string>
+    <string name="call_checking_security">Праверка бяспекі…</string>
+    <string name="unencrypted_call_title">НЕЗАШЫФРАВАНЫ ВЫКЛІК</string>
+    <string name="unencrypted_call_audio">Гук гэтага выкліку не зашыфраваны.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP не зашыфраваны, і гэты выклік таксама.</string>
 </resources>

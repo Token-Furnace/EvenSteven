@@ -949,4 +949,8 @@
     <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
     <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
     <string name="exit_prompt_not_now">ليس الآن</string>
+    <string name="call_checking_security">جارٍ التحقق من الأمان…</string>
+    <string name="unencrypted_call_title">مكالمة غير مشفرة</string>
+    <string name="unencrypted_call_audio">صوت هذه المكالمة غير مشفر.</string>
+    <string name="unencrypted_call_sip_and_audio">اتصال SIP غير مشفر، وهذه المكالمة أيضًا غير مشفرة.</string>
 </resources>

@@ -912,4 +912,8 @@
     <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
     <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
     <string name="exit_prompt_not_now">Ahora no</string>
+    <string name="call_checking_security">Comprobando la seguridad…</string>
+    <string name="unencrypted_call_title">LLAMADA SIN CIFRAR</string>
+    <string name="unencrypted_call_audio">El sonido de esta llamada no está cifrado.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP no está cifrado y esta llamada tampoco.</string>
 </resources>

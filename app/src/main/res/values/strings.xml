@@ -928,4 +928,8 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
+    <string name="call_checking_security">Checking security…</string>
+    <string name="unencrypted_call_title">UNENCRYPTED CALL</string>
+    <string name="unencrypted_call_audio">The sound of this call is not encrypted.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP is not encrypted, and neither is this call.</string>
 </resources>

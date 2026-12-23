@@ -909,4 +909,8 @@
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>
+    <string name="call_checking_security">Sicherheit wird geprüft…</string>
+    <string name="unencrypted_call_title">UNVERSCHLÜSSELTER ANRUF</string>
+    <string name="unencrypted_call_audio">Der Ton dieses Anrufs ist nicht verschlüsselt.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP ist nicht verschlüsselt und dieser Anruf auch nicht.</string>
 </resources>

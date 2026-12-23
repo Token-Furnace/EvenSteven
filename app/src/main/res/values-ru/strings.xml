@@ -942,4 +942,8 @@
     <string name="exit_prompt_title">EvenSteven неожиданно остановился</string>
     <string name="exit_prompt_body">Короткий отчёт поможет это исправить. Вы сможете прочитать его до отправки.</string>
     <string name="exit_prompt_not_now">Не сейчас</string>
+    <string name="call_checking_security">Проверка безопасности…</string>
+    <string name="unencrypted_call_title">НЕЗАШИФРОВАННЫЙ ЗВОНОК</string>
+    <string name="unencrypted_call_audio">Звук этого звонка не зашифрован.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP не зашифрован, и этот звонок тоже.</string>
 </resources>

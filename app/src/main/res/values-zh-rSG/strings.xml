@@ -899,4 +899,8 @@
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份简短的报告有助于修复问题。发送前您可以先阅读。</string>
     <string name="exit_prompt_not_now">以后再说</string>
+    <string name="call_checking_security">正在检查安全性…</string>
+    <string name="unencrypted_call_title">未加密通话</string>
+    <string name="unencrypted_call_audio">此通话的声音未加密。</string>
+    <string name="unencrypted_call_sip_and_audio">SIP 未加密，此通话也未加密。</string>
 </resources>

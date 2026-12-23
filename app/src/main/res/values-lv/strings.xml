@@ -919,4 +919,8 @@
     <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
     <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
     <string name="exit_prompt_not_now">Ne tagad</string>
+    <string name="call_checking_security">Pārbauda drošību…</string>
+    <string name="unencrypted_call_title">NEŠIFRĒTS ZVANS</string>
+    <string name="unencrypted_call_audio">Šī zvana skaņa nav šifrēta.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP nav šifrēts, un šis zvans arī nav.</string>
 </resources>

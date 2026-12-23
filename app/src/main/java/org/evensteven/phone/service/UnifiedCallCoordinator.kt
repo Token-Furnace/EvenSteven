@@ -95,6 +95,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.VideoFailure
@@ -590,7 +591,7 @@ class UnifiedCallCoordinator(
                 composed.copy(secondaryCall = UnifiedCallComposer.sipAsSecondary(sipSecondary))
             } else {
                 composed
-            }
+            }.withMergedLegProtection(sipSecondary)
         // Issue #59 Bug A: nothing ever set canMerge=true for SIP, so the
         // merge tile was unreachable. Publish it exactly when the planner
         // says MERGE_READY for the live primary/secondary pair AND the
@@ -2407,6 +2408,7 @@ class UnifiedCallCoordinator(
                 // #50: seed negotiated-unknown (NONE), never the desired
                 // config; only an engine Forward overwrites this.
                 mediaEncryption = SipMediaEncryption.NONE,
+                signalingEncrypted = account.transport == SipTransport.TLS,
                 isVideoCall = canVideo,
                 localVideoEnabled = canVideo,
                 canSwitchCamera = eng.canSwitchCamera(),
@@ -3712,6 +3714,8 @@ class UnifiedCallCoordinator(
             // (the #49 snapshot carries the pinned DESIRED mode for policy;
             // this field is negotiated state, overwritten only on Forward).
             mediaEncryption = SipMediaEncryption.NONE,
+            signalingEncrypted = (accountSnapshot?.transportLabel ?: account?.transport?.label) ==
+                SipTransport.TLS.label,
             isVideoCall = hasVideoOffer,
             incomingVideoOffer = hasVideoOffer,
             canSwitchCamera = engine?.canSwitchCamera() ?: false,
