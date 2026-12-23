@@ -21,7 +21,9 @@ interface VideoCodecOpener {
 
         /** The codec that was really opened, or null when that failed. */
         fun onOpened(encoder: Boolean, codec: MediaCodec?)
-        fun onConfigured(encoder: Boolean, ok: Boolean)
+
+        /** True when the codec started, false when it was lost or refused to. */
+        fun onRunning(encoder: Boolean, ok: Boolean)
     }
 
     /** False when the native part did not load; video then stays off. */
@@ -64,9 +66,9 @@ internal class VideoCodecGuard(
             "${it.name}(${if (it.encoder) "enc" else "dec"},${if (it.hardware) "hw" else "sw"})"
         }
 
-    /** [codec] is the SDP name in use. */
-    fun verdict(codec: String, runningMs: Long): HardwareVideoPolicy.Verdict = HardwareVideoPolicy.verdict(
-        encoder, decoder, runningMs, SystemClock.elapsedRealtime(), codec.uppercase() in labSoftwareCodecs(),
+    /** [codec] is the SDP name in use; an unused direction is not judged. */
+    fun verdict(codec: String, runningMs: Long, sends: Boolean, receives: Boolean) = HardwareVideoPolicy.verdict(
+        encoder.takeIf { sends }, decoder.takeIf { receives }, runningMs, SystemClock.elapsedRealtime(), codec.uppercase() in labSoftwareCodecs(),
     )
 
     fun forget() {
@@ -88,20 +90,21 @@ internal class VideoCodecGuard(
         // Read back from the codec itself, not from what pick() asked for.
         val name = codec?.let { runCatching { it.name }.getOrNull() }
         val hardware = codec != null && runCatching { isHardware(codec.codecInfo) }.getOrDefault(false)
-        // Keep the time of the first failure: retries must not extend the grace.
+        // Keep the time of the first failure until a start succeeds: retries
+        // must not extend the grace.
         val before = if (encoder) this.encoder else decoder
-        val failedAt = if (codec == null) before?.failedAtMs ?: SystemClock.elapsedRealtime() else null
+        val failedAt = before?.failedAtMs ?: if (codec == null) SystemClock.elapsedRealtime() else null
         val opened = OpenedVideoCodec(name, hardware, failedAt)
         if (encoder) this.encoder = opened else decoder = opened
         log("Video codec opened: ${if (encoder) "encoder" else "decoder"}=${describe(encoder)}")
     }
 
-    override fun onConfigured(encoder: Boolean, ok: Boolean) {
+    override fun onRunning(encoder: Boolean, ok: Boolean) {
         val current = (if (encoder) this.encoder else decoder) ?: return
         val failedAt = if (ok) null else current.failedAtMs ?: SystemClock.elapsedRealtime()
         val next = current.copy(failedAtMs = failedAt)
         if (encoder) this.encoder = next else decoder = next
-        if (!ok) log("Video codec refused its configuration: ${describe(encoder)}")
+        if (!ok) log("Video codec lost or refused: ${describe(encoder)}")
     }
 
     private fun probe(): List<VideoComponent> = runCatching {

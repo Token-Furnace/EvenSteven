@@ -12,7 +12,7 @@ internal data class VideoComponent(
 internal data class OpenedVideoCodec(
     val name: String?,
     val hardware: Boolean,
-    /** When the last create or configure failed; null while it works. */
+    /** When it first failed since the last successful start; null while it works. */
     val failedAtMs: Long? = null,
 )
 
