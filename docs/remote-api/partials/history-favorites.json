@@ -320,6 +320,64 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:63"
     },
     {
+      "id": "main_legacy_history_notice",
+      "parent": "main_shell",
+      "kind": "dialog",
+      "role": "notice",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.legacy_history_title",
+        "contentDescriptionResource": null,
+        "messageResource": "R.string.legacy_history_message"
+      },
+      "states": [
+        "hidden (default)",
+        "shown: the old call history could not be imported"
+      ],
+      "actions": [
+        "dismiss"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2003",
+      "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:110",
+      "enginePaths": {
+        "baresip": "shared Compose UI",
+        "linphone": "shared Compose UI",
+        "parity": "identical"
+      },
+      "conditions": "Shown once per activity while the old plaintext call history is still waiting; the old file is kept and the import runs again at the next start (#1034)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2003"
+    },
+    {
+      "id": "main_legacy_history_notice_close",
+      "parent": "main_legacy_history_notice",
+      "kind": "button",
+      "role": "dismiss",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null
+      },
+      "states": [
+        "enabled"
+      ],
+      "actions": [
+        "tap: close the notice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2010",
+      "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:110",
+      "enginePaths": {
+        "baresip": "shared Compose UI",
+        "linphone": "shared Compose UI",
+        "parity": "identical"
+      },
+      "conditions": "Inside the notice dialog",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2010"
+    },
+    {
       "id": "recents_call_card",
       "parent": "recents_tab",
       "kind": "sheet",

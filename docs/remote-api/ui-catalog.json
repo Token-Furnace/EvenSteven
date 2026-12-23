@@ -26,7 +26,7 @@
     },
     {
       "area": "history-favorites",
-      "entries": 47
+      "entries": 49
     },
     {
       "area": "incall-incoming",
@@ -53,7 +53,7 @@
       "entries": 8
     }
   ],
-  "entryCount": 911,
+  "entryCount": 913,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -6007,9 +6007,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2021",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2045",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2021",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2045",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -6017,7 +6017,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2021",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2045",
       "area": "settings-main"
     },
     {
@@ -6036,9 +6036,9 @@
         "click -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2060",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2060",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -6046,7 +6046,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2060",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2047"
       ],
@@ -6068,9 +6068,9 @@
         "click -> report dialog, review step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2028",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2049",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2028",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2049",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -6078,7 +6078,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2028",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2049",
       "area": "settings-main"
     },
     {
@@ -11807,6 +11807,35 @@
       "area": "messages"
     },
     {
+      "id": "main_legacy_history_notice_close",
+      "parent": "main_legacy_history_notice",
+      "kind": "button",
+      "role": "dismiss",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null
+      },
+      "states": [
+        "enabled"
+      ],
+      "actions": [
+        "tap: close the notice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2010",
+      "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:110",
+      "enginePaths": {
+        "baresip": "shared Compose UI",
+        "linphone": "shared Compose UI",
+        "parity": "identical"
+      },
+      "conditions": "Inside the notice dialog",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2010",
+      "area": "history-favorites"
+    },
+    {
       "id": "crash_prompt",
       "parent": "main_screen",
       "kind": "dialog",
@@ -11822,9 +11851,9 @@
         "onDismissRequest -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2020",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2043",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2020",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2043",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -11832,7 +11861,7 @@
         "parityNote": "n/a"
       },
       "conditions": "opted in, crash or freeze recorded, no call",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2020",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2043",
       "area": "settings-main"
     },
     {
@@ -12132,6 +12161,37 @@
       "conditions": "MainActivity.onCreate/onNewIntent parseIntent",
       "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:43",
       "area": "dialer-shell"
+    },
+    {
+      "id": "main_legacy_history_notice",
+      "parent": "main_shell",
+      "kind": "dialog",
+      "role": "notice",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.legacy_history_title",
+        "contentDescriptionResource": null,
+        "messageResource": "R.string.legacy_history_message"
+      },
+      "states": [
+        "hidden (default)",
+        "shown: the old call history could not be imported"
+      ],
+      "actions": [
+        "dismiss"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2003",
+      "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:110",
+      "enginePaths": {
+        "baresip": "shared Compose UI",
+        "linphone": "shared Compose UI",
+        "parity": "identical"
+      },
+      "conditions": "Shown once per activity while the old plaintext call history is still waiting; the old file is kept and the import runs again at the next start (#1034)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2003",
+      "area": "history-favorites"
     },
     {
       "id": "main_line_picker_host",
@@ -12516,7 +12576,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1321",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1331",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:320",
       "enginePaths": {
@@ -12525,7 +12585,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1321",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1331",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1332"
       ],
@@ -12562,6 +12622,9 @@
       },
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1298",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1319"
+      ],
       "area": "dialer-shell"
     },
     {

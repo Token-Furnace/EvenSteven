@@ -831,6 +831,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">以前の通話履歴を移行できませんでした</string>
+    <string name="legacy_history_message">以前の通話履歴、お気に入り、発信者ラベルを新しい暗号化ストレージに移行できませんでした。何も削除されていません。古いコピーはこの端末に残っています。EvenSteven は起動するたびに再試行します。</string>
     <string name="spam_list_license_callshield">コードはMIT。上流データのルールは提供元によって異なります — 発行元のREADMEを参照してください</string>
     <string name="spam_list_license_opencallshield">プロジェクトはMIT。共有時には通知を保持してください</string>
     <string name="spam_list_license_spamchile">リストはGPL-2.0。通知を保持し、変更はGPLの下で共有してください</string>

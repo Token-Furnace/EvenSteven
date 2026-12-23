@@ -2214,7 +2214,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1321",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1331",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:320",
       "enginePaths": {
@@ -2223,7 +2223,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1321",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1331",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1332"
       ]
@@ -2258,7 +2258,10 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1298"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1298",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1319"
+      ]
     },
     {
       "id": "message_thread_sheet",

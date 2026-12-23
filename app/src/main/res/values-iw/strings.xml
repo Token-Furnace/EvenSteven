@@ -860,6 +860,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">יומן השיחות הקודם לא הועבר</string>
+    <string name="legacy_history_message">לא ניתן היה להעביר את יומן השיחות הקודם, המועדפים ותוויות המתקשרים לאחסון המוצפן החדש. דבר לא נמחק: העותק הישן עדיין נמצא בטלפון הזה. EvenSteven מנסה שוב בכל הפעלה.</string>
     <string name="spam_list_license_callshield">קוד MIT; כללי נתוני המקור משתנים לפי המקור — ראו את ה-README של המפרסם</string>
     <string name="spam_list_license_opencallshield">פרויקט MIT; שמרו את ההודעה בעת שיתוף</string>
     <string name="spam_list_license_spamchile">GPL-2.0 לרשימה; שמרו את ההודעות ושתפו שינויים תחת GPL</string>
