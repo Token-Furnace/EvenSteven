@@ -2,7 +2,7 @@ package org.evensteven.phone.ui.settings
 
 import org.evensteven.phone.R
 import org.evensteven.phone.data.ringAccountKey
-import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.ScreeningActions
@@ -126,6 +126,6 @@ internal fun consentLookupLines(
         val key = bound.ringAccountKey
         key.takeIf(::lineKeyWellFormed)?.let { ConsentLookupLine(it, bound.descriptor.effectiveLabel) }
     } + sipAccounts.mapNotNull { acc ->
-        val key = org.evensteven.phone.ring.RingAccountKeys.sip(acc.id)
+        val key = org.evensteven.phone.ui.ring.RingAccountKeys.sip(acc.id)
         key.takeIf(::lineKeyWellFormed)?.let { ConsentLookupLine(it, acc.effectiveLabel) }
     }

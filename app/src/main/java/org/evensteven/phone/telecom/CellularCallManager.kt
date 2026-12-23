@@ -1268,7 +1268,7 @@ class CellularCallManager(
         val handle = details.accountHandle ?: return
         val simLine = handle.let(::simLineId)
         val simBinding = simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == simLine }
-        val sccLineKey = org.evensteven.phone.ring.RingAccountKeys.sim(
+        val sccLineKey = org.evensteven.phone.ui.ring.RingAccountKeys.sim(
             subscriptionId = simBinding?.subscriptionId,
             slotIndex = simBinding?.descriptor?.slotIndex,
             handleId = simLine.handleId,
@@ -1424,7 +1424,7 @@ class CellularCallManager(
         val accountHandle = details.accountHandle ?: return null
         val simLine = accountHandle.let(::simLineId)
         val simBinding = simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == simLine }
-        val lineKey = org.evensteven.phone.ring.RingAccountKeys.sim(
+        val lineKey = org.evensteven.phone.ui.ring.RingAccountKeys.sim(
             subscriptionId = simBinding?.subscriptionId,
             slotIndex = simBinding?.descriptor?.slotIndex,
             handleId = simLine.handleId,
