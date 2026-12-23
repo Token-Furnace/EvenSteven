@@ -311,7 +311,7 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
         assertFalse(repo.keyLost.value)
         assertEquals("the key came back, so the texts stay", "kept text", repo.conversations.value.single().lastMessagePreview)
-        assertFalse(prefs.contains(VoipMessagesKeyManager.PREF_KEY_MISSING))
+        assertEquals("the first failure is forgotten", -1, prefs.getInt(VoipMessagesKeyManager.PREF_KEY_MISSING, -1))
     }
 
     @Test
