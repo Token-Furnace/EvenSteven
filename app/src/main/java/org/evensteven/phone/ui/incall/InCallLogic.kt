@@ -1049,9 +1049,21 @@ object InCallLogic {
             state.primaryCall?.phase != CallPhase.INCOMING &&
             state.secondaryCall?.phase != CallPhase.INCOMING
 
-    /** The banner takes height from the call screen: never so much that End call no longer fits (#833). */
-    fun hasRoomForFailureBanner(screenHeightDp: Int, showKeypad: Boolean, otherNotice: Boolean): Boolean =
-        screenHeightDp >= 700 && !showKeypad && !otherNotice
+    /**
+     * #833: the banner takes height from the call screen, and End call is what
+     * gets cut off when that runs out. So it may only use [spareDp], the empty
+     * height the call screen measured in its present state (held call, recording,
+     * captions, font size). A banner that is up has already taken its height; one
+     * that is not needs [bannerDp] and some more, so it does not come and go when
+     * a caption line does.
+     */
+    fun hasRoomForFailureBanner(
+        spareDp: Float,
+        bannerDp: Float,
+        bannerUp: Boolean,
+        showKeypad: Boolean,
+        otherNotice: Boolean
+    ): Boolean = !showKeypad && !otherNotice && spareDp >= if (bannerUp) 8f else bannerDp + 48f
 
     /** Keypad rows, exactly as originally laid out (see InCallKeypadState). */
     val DTMF_ROWS: List<List<Char>> = DTMF_KEYPAD_ROWS

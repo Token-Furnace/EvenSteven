@@ -254,14 +254,26 @@ class InCallActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
-                val room = InCallLogic.hasRoomForFailureBanner(
-                    androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp, showKeypad, callNotice != null
-                )
+                var spareHeightPx by remember { mutableStateOf(0) }
+                var bannerUp by remember { mutableStateOf(false) }
+                val room = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    InCallLogic.hasRoomForFailureBanner(
+                        spareDp = spareHeightPx.toDp().value,
+                        // InCallNoticeBanner: two text lines or the Close button, and its paddings.
+                        bannerDp = maxOf(
+                            48f, 2 * MaterialTheme.typography.bodyMedium.lineHeight.toDp().value
+                        ) + 28f,
+                        bannerUp = bannerUp,
+                        showKeypad = showKeypad,
+                        otherNotice = callNotice != null
+                    )
+                }
                 val failureBanner = callFailure?.takeIf { room && InCallLogic.showsFailureBanner(it, callState) }
                 androidx.compose.runtime.DisposableEffect(failureBanner) {
                     IncomingCallUiVisibility.failureBanner.value = failureBanner
                     onDispose { IncomingCallUiVisibility.failureBanner.value = null }
                 }
+                androidx.compose.runtime.SideEffect { bannerUp = failureBanner != null }
                 NoticesAboveCall(ownSpace = failureBanner != null, screen = {
                 if (primary != null) {
                     PixelInCallScreen(
@@ -388,6 +400,7 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onEndParticipant = { legId -> app.callCoordinator.endConferenceParticipant(legId) },
+                        onSpareHeight = { spareHeightPx = it },
                         recordingEnabled = recordingEnabled,
                         recordingActive = sipRecordingActive,
                         onToggleRecording = {

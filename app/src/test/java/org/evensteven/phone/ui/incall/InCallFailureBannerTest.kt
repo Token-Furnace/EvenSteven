@@ -57,9 +57,19 @@ class InCallFailureBannerTest {
 
     @Test
     fun bannerNeverTakesTheHeightTheControlsNeed() {
-        assertTrue(InCallLogic.hasRoomForFailureBanner(800, showKeypad = false, otherNotice = false))
-        assertFalse(InCallLogic.hasRoomForFailureBanner(800, showKeypad = true, otherNotice = false))
-        assertFalse(InCallLogic.hasRoomForFailureBanner(800, showKeypad = false, otherNotice = true))
-        assertFalse("landscape", InCallLogic.hasRoomForFailureBanner(360, showKeypad = false, otherNotice = false))
+        fun room(spare: Float, up: Boolean, keypad: Boolean = false, notice: Boolean = false) =
+            InCallLogic.hasRoomForFailureBanner(spare, 76f, up, keypad, notice)
+        assertTrue(room(200f, up = false))
+        assertFalse("not measured yet, or the screen scrolls", room(0f, up = false))
+        assertFalse("End call would be cut off", room(75f, up = false))
+        assertFalse(room(200f, up = false, keypad = true))
+        assertFalse(room(200f, up = false, notice = true))
+        // Up: its height is already taken, so what is left only has to be more than nothing.
+        assertTrue(room(200f - 76f, up = true))
+        assertFalse("a held call used up the rest", room(0f, up = true))
+        // Shown at the limit it stays, taken away at the limit it stays away.
+        assertTrue(room(124f, up = false))
+        assertTrue(room(124f - 76f, up = true))
+        assertFalse(room(7f + 76f, up = false))
     }
 }

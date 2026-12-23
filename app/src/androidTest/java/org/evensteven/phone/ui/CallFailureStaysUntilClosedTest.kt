@@ -7,8 +7,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.junit.After
@@ -29,11 +32,11 @@ class CallFailureStaysUntilClosedTest {
 
     private val coordinator get() = EvenStevenApp.instance.callCoordinator
 
-    private var ringing: String? = null
+    private val ringing = mutableListOf<String>()
 
     @After
     fun clearFailure() {
-        ringing?.let { onMain { coordinator.onCallEnded(it, "Call ended") } }
+        ringing.forEach { onMain { coordinator.onCallEnded(it, "Call ended") } }
         coordinator.consumeLastCallFailure()
     }
 
@@ -108,6 +111,52 @@ class CallFailureStaysUntilClosedTest {
         assertNull(coordinator.lastCallFailure.value)
     }
 
+    /**
+     * A held call and the encryption check fill the screen. Shown or held back, the failure
+     * takes nothing from End call. Holds on any screen and font size (`wm size`, `wm density`,
+     * font_scale).
+     */
+    @Test
+    fun endCallKeepsItsSizeHoweverFullTheCallScreenIs() {
+        ring("833-full")
+        waitFor(ANSWER)
+        onMain { coordinator.onCallConnected("833-full", "opus") }
+        waitFor(HANGUP)
+        assertFailureTakesNothingFromEndCall("one call")
+
+        holdASecondCall()
+        waitFor("incall_secondary_banner")
+        assertFailureTakesNothingFromEndCall("and a held call")
+
+        onMain { coordinator.onCallEncryptionChanged("833-full", SipMediaEncryption.ZRTP, false, "ab12") }
+        waitFor("incall_zrtp_banner")
+        assertFailureTakesNothingFromEndCall("and an unchecked ZRTP code")
+    }
+
+    private fun assertFailureTakesNothingFromEndCall(state: String) {
+        coordinator.reportCallFailure(BUSY)
+        composeRule.waitForIdle()
+        val shown = bannerShows()
+        val with = hangupHeight()
+        onMain { coordinator.consumeLastCallFailure() }
+        composeRule.waitForIdle()
+        val without = hangupHeight()
+        android.util.Log.i("Failure833", "$state: banner=$shown with=$with without=$without")
+        assertEquals(state, without, with, 1f)
+    }
+
+    /** A second call exists only after dialling one, so this test puts a copy of the first in its place. */
+    @Suppress("UNCHECKED_CAST")
+    private fun holdASecondCall() = onMain {
+        fun leg(name: String) = coordinator.javaClass.getDeclaredField(name)
+            .apply { isAccessible = true }.get(coordinator) as MutableStateFlow<UnifiedCallInfo?>
+        ringing += "833-held"
+        leg("_sipSecondaryLeg").value =
+            leg("_sipActiveCall").value!!.copy(callId = "833-held", phase = CallPhase.ON_HOLD)
+    }
+
+    private fun bannerShows() = composeRule.onAllNodesWithTag(BANNER).fetchSemanticsNodes().isNotEmpty()
+
     private fun hangupHeight() = composeRule.onNodeWithTag(HANGUP).fetchSemanticsNode().boundsInRoot.height
 
     private fun assertOnlyTheCallShows() {
@@ -119,7 +168,7 @@ class CallFailureStaysUntilClosedTest {
 
     /** What the SIP engine reports for an INVITE; no line and no network is used. */
     private fun ring(callKey: String) {
-        ringing = callKey
+        ringing += callKey
         onMain {
             coordinator.onIncomingCall(
                 callKey = callKey,
