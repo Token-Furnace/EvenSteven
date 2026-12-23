@@ -4,31 +4,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import org.evensteven.phone.EvenStevenApp
-import org.evensteven.phone.model.CallTransportType
-
-internal data class NotificationTarget(val id: String, val transport: CallTransportType)
+import org.evensteven.phone.ui.seam.NotificationTarget
+import org.evensteven.phone.ui.seam.notificationTarget
 
 // PendingIntent matching ignores extras. Include the per-call id in the
 // identity, mirroring cellularActionUri, so a stale notification for an
 // older call can never act on the current one.
 internal fun sipActionUri(id: String): String = "evensteven:sip/$id"
 
-internal fun notificationTarget(id: String?, transport: String?, data: String?): NotificationTarget? {
-    if (id.isNullOrBlank()) return null
-    return when (transport) {
-        CallTransportType.CELLULAR.name -> {
-            if (data != org.evensteven.phone.telecom.cellularActionUri(id)) return null
-            NotificationTarget(id, CallTransportType.CELLULAR)
-        }
-        CallTransportType.SIP.name -> {
-            if (data != sipActionUri(id)) return null
-            NotificationTarget(id, CallTransportType.SIP)
-        }
-        else -> null
-    }
-}
-
-internal fun Intent.notificationTarget(): NotificationTarget? = notificationTarget(
+fun Intent.notificationTarget(): NotificationTarget? = notificationTarget(
     getStringExtra(CallActionReceiver.EXTRA_CALL_ID),
     getStringExtra(CallActionReceiver.EXTRA_TRANSPORT),
     dataString,

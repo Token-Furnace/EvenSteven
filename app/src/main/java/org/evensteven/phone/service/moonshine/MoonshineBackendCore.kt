@@ -1,8 +1,10 @@
 package org.evensteven.phone.service.moonshine
 
+import java.util.concurrent.atomic.AtomicBoolean
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmTapDirection
+import org.evensteven.phone.sip.RtfSnapshot
 
 /**
  * The pure-JVM heart of the Moonshine caption backend (#834): one
@@ -28,8 +30,21 @@ class MoonshineBackendCore(
                 decoder = decoderFactory(direction),
                 config = config,
                 nowMs = nowMs,
+                onFallingBehind = ::onLegFallingBehind,
             )
         }
+
+    private val fallingBehindTold = AtomicBoolean(false)
+
+    /** One side alone too slow says nothing about both: only then is the speed judged again. */
+    private fun onLegFallingBehind() {
+        if (legs.values.all { it.isDecoding() } && fallingBehindTold.compareAndSet(false, true)) {
+            sink.onFallingBehind()
+        }
+    }
+
+    /** Any thread: switches one side off or on, see [LegDecoderCore.setDecoding]. */
+    fun setDecoding(direction: PcmTapDirection, on: Boolean) = leg(direction).setDecoding(on)
 
     fun leg(direction: PcmTapDirection): LegDecoderCore = legs.getValue(direction)
 
@@ -50,6 +65,12 @@ class MoonshineBackendCore(
     }
 
     fun shouldContinue(direction: PcmTapDirection): Boolean = leg(direction).shouldContinue()
+
+    /** Both legs' call-to-date RTF, each null when that leg measured nothing. */
+    fun rtfSnapshot(): RtfSnapshot = RtfSnapshot(
+        near = leg(PcmTapDirection.NEAR).rtfSnapshot(),
+        far = leg(PcmTapDirection.FAR).rtfSnapshot(),
+    )
 
     /** Decoder thread of [direction]: flush and release the stream. */
     fun finish(direction: PcmTapDirection) = leg(direction).finishOnDecoderThread()

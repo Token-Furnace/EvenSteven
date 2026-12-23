@@ -2,10 +2,15 @@ package org.evensteven.phone.service
 
 import android.util.Log
 import org.evensteven.phone.data.TranscriptSanitizer
+import org.evensteven.phone.model.CaptionDirection
+import org.evensteven.phone.model.CaptionPlan
+import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.sip.ActualModeEvidenceProvider
 import org.evensteven.phone.sip.CaptionKey
@@ -13,12 +18,14 @@ import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.DrainResult
 import org.evensteven.phone.sip.GapEvent
 import org.evensteven.phone.sip.LegPcmWriter
+import org.evensteven.phone.sip.LegRtfSnapshot
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmChunkSink
 import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.PcmTapQueue
 import org.evensteven.phone.sip.PcmTapSink
 import org.evensteven.phone.sip.PullTranscriber
+import org.evensteven.phone.sip.RtfSnapshot
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.TranscriptionEngine
@@ -26,6 +33,7 @@ import org.evensteven.phone.sip.TranscriptionListener
 import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.remotecontrol.EvenStevenEvent
 import org.evensteven.remotecontrol.EvenStevenEventSanitizer
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -102,7 +110,42 @@ class CaptionPipeline(
      * in tests and for callers that do not want the stream.
      */
     private val onCaptionEvent: (EvenStevenEvent.Caption) -> Unit = {},
+    /** Which sides are captioned, and whether the own side is saved; see [setPlan]. */
+    initialPlan: CaptionPlan = CaptionPlan.of(CaptionSpeed.UNKNOWN, SlowPhoneCaptions.ASK),
+    /** Where the own side goes under SAVE_FOR_LATER. Its owner commits or discards it. */
+    private val nearAudio: NearAudioLeg? = null,
+    /** On a drain thread: whether the own side is really being saved now. */
+    private val onNearSaving: (Boolean) -> Unit = {},
+    /** Both sides at once are too slow here. On a decoder thread, at most once. */
+    private val onFallingBehind: () -> Unit = {},
 ) : PcmTapSink {
+
+    @Volatile
+    private var plan: CaptionPlan = initialPlan
+
+    /** Audio from before the user agreed can still be in the ring: it is not saved. */
+    @Volatile
+    private var saveFromMs: Long = nowMs()
+
+    /**
+     * When captions fell behind and the own side went off, until the NEAR drain
+     * thread has handed the engine everything captured before that; else null.
+     * Written under [nearOffLock].
+     */
+    @Volatile
+    private var nearOffAtMs: Long? = null
+    private val nearOffLock = Any()
+
+    /** Own speech that no text will come from, until the transcript says so; see [NearSpeechSpans]. */
+    private val nearLost = NearSpeechSpans()
+
+    /** Counts plan changes, so that the drain thread also notices a quick there and back. */
+    private val planVersion = AtomicInteger(0)
+
+    private fun decodes(direction: PcmTapDirection): Boolean = when (direction) {
+        PcmTapDirection.FAR -> plan.far
+        PcmTapDirection.NEAR -> plan.near == NearCaptions.LIVE
+    }
 
     private val generation = AtomicLong(initialGeneration)
     private val running = AtomicBoolean(false)
@@ -231,7 +274,10 @@ class CaptionPipeline(
                 store.setState(CaptionsState.UNAVAILABLE)
             }
             engine.onBackendUnavailable(reason)
-            onUnavailable(reason)
+            // Qualified on purpose: a bare onUnavailable(reason) in here is THIS
+            // method again (endless recursion on the main thread), not the
+            // constructor's callback of the same name.
+            this@CaptionPipeline.onUnavailable(reason)
         }
 
         override fun onBackendAvailabilityChanged(backend: TranscriptionBackendId) {
@@ -257,7 +303,7 @@ class CaptionPipeline(
     // Explicit type: the listener above refers back to this engine, so
     // inference alone is recursive (the probe callback closes the loop).
     private val engine: TranscriptionEngine = TranscriptionEngine(
-        backendFactory(CaptionBackendContext(store, listener, { generation.get() })),
+        backendFactory(CaptionBackendContext(backendSink(), listener, { generation.get() })),
         listener,
         requested,
     )
@@ -266,6 +312,111 @@ class CaptionPipeline(
         // #834 K19: a call that begins with captions off (debug WAV tap only)
         // starts with the store gate closed; setCaptionsOn opens it.
         if (!initialCaptionsOn) store.setAccepting(false)
+        PcmTapDirection.entries.forEach { engine.setDecoding(it, decodes(it)) }
+    }
+
+    /** The store, plus the pipeline's own interest in how fast the decoder is. */
+    private fun backendSink(): CaptionSink = object : CaptionSink by store {
+        override fun onKeepUpPause(direction: PcmTapDirection, paused: Boolean) {
+            // A side that was just switched off is not paused.
+            store.onKeepUpPause(direction, paused && decodes(direction))
+        }
+
+        override fun onFallingBehind() = this@CaptionPipeline.onFallingBehind()
+    }
+
+    /**
+     * Changes how this call is captioned from now on. Any thread. The drain
+     * thread opens and deletes the saved audio, because both use the disk.
+     *
+     * The own side leaves LIVE only because the phone fell behind. Its audio
+     * from before now can still be in the ring: the engine gets that first and
+     * is switched off after it, so all undecoded words are under its one gap
+     * and saving starts where the gap ends.
+     */
+    fun setPlan(value: CaptionPlan) {
+        if (value == plan) return
+        val atMs = nowMs()
+        synchronized(nearOffLock) {
+            // Before the plan: the drain thread must not see the new plan with the old time.
+            if (value.near == NearCaptions.SAVE_FOR_LATER) saveFromMs = atMs
+            if (value.near == NearCaptions.LIVE) nearOffAtMs = null
+            else if (plan.near == NearCaptions.LIVE) nearOffAtMs = atMs
+            plan = value
+            planVersion.incrementAndGet()
+            for (direction in PcmTapDirection.entries) {
+                val on = decodes(direction)
+                if (direction == PcmTapDirection.FAR || nearOffAtMs == null) engine.setDecoding(direction, on)
+                if (!on) store.onKeepUpPause(direction, false)
+            }
+        }
+        if (value.near != NearCaptions.LIVE) store.clearPartial(CaptionDirection.NEAR)
+        if (!value.far) store.clearPartial(CaptionDirection.FAR)
+    }
+
+    /**
+     * The transcript says where own words are missing. Not when the user chose
+     * to have no own side: then its absence is what was asked for.
+     */
+    private fun markNearLost() {
+        if (plan.near == NearCaptions.NONE && !plan.ask) return
+        for (span in nearLost.take()) {
+            store.onLateGap(
+                CaptionKey(
+                    callGeneration = generation.get(),
+                    direction = PcmTapDirection.NEAR,
+                    engineUtteranceId = 0L,
+                    revision = 0,
+                    capturedAtMs = span.first,
+                ),
+                category = "near_off",
+                spanMs = span.last - span.first,
+            )
+        }
+    }
+
+    /** NEAR drain thread: the ring has nothing more from before the switch. */
+    private fun finishNearOff() {
+        if (nearOffAtMs == null) return
+        synchronized(nearOffLock) {
+            if (nearOffAtMs == null) return
+            nearOffAtMs = null
+            engine.setDecoding(PcmTapDirection.NEAR, false)
+        }
+    }
+
+    /**
+     * NEAR drain thread: follows the plan. One try per change of plan, so a
+     * phone without room is not asked again every few milliseconds.
+     */
+    private inner class NearSaver(private val audio: NearAudioLeg) {
+        private var seenVersion = -1
+        private var saving = false
+        private val saved = NearSpeechSpans()
+
+        fun followPlan() {
+            val version = planVersion.get()
+            if (version == seenVersion) return
+            val wanted = plan.near == NearCaptions.SAVE_FOR_LATER
+            // Captions off: nothing is opened, but what was saved before stays.
+            if (wanted && !captionsOn.get()) return
+            seenVersion = version
+            val before = saving
+            if (before) {
+                audio.stopSaving()
+                nearLost.addAll(saved.take())
+            }
+            saving = wanted && audio.startSaving()
+            if (wanted || before) onNearSaving(saving)
+        }
+
+        /** Whether [chunk] was saved. */
+        fun onChunk(chunk: PcmChunk): Boolean {
+            if (!saving || plan.near != NearCaptions.SAVE_FOR_LATER || chunk.capturedAtMs < saveFromMs) return false
+            audio.append(store.callMs(chunk.capturedAtMs), chunk.samples)
+            saved.add(chunk)
+            return true
+        }
     }
 
     private val threads = ArrayList<Thread>(2)
@@ -406,6 +557,8 @@ class CaptionPipeline(
      * new generation - callers bump it before re-enabling.
      */
     fun setCaptionsOn(on: Boolean) {
+        if (on && !captionsOn.get()) saveFromMs = nowMs()
+        if (!on) markNearLost() // the store takes nothing after this
         captionsOn.set(on)
         if (on) captionsEverOn.set(true)
         store.setAccepting(on)
@@ -458,18 +611,31 @@ class CaptionPipeline(
 
     private fun drainLeg(direction: PcmTapDirection) {
         val stream = queue.leg(direction)
+        val saver = nearAudio?.takeIf { direction == PcmTapDirection.NEAR }?.let(::NearSaver)
         val sink = PcmChunkSink { chunk ->
             debugWavSink?.onChunk(chunk)
-            if (captionsOn.get()) {
+            val saved = captionsOn.get() && saver?.onChunk(chunk) == true
+            val offAtMs = if (direction == PcmTapDirection.NEAR) nearOffAtMs else null
+            val beforeOff = offAtMs != null && chunk.capturedAtMs < offAtMs
+            if (offAtMs != null && !beforeOff) finishNearOff()
+            if (captionsOn.get() && (decodes(direction) || beforeOff)) {
                 // #834 health detector: same chunks the backend gets, before
                 // the backend sees them, so a slow decoder cannot hide speech.
                 health.onAudio(chunk.direction, chunk.samples, chunk.capturedAtMs)
                 engine.pushPcm(chunk)
+                if (direction == PcmTapDirection.NEAR) markNearLost()
+            } else if (saved) {
+                markNearLost()
+            } else if (captionsOn.get() && direction == PcmTapDirection.NEAR) {
+                nearLost.add(chunk)
             }
         }
         stream.setGapListener { gap ->
             onGap(gap)
-            if (captionsOn.get()) {
+            // A side that is neither captioned nor saved loses no words.
+            val inTranscript = decodes(direction) ||
+                (saver != null && plan.near == NearCaptions.SAVE_FOR_LATER)
+            if (captionsOn.get() && inTranscript) {
                 store.onGap(
                     CaptionKey(
                         callGeneration = generation.get(),
@@ -490,7 +656,8 @@ class CaptionPipeline(
                 // chance with its cached verdict before draining this pass.
                 engine.retryPending()
                 val stopping = !running.get()
-                val captionsLive = captionsOn.get()
+                saver?.followPlan()
+                val captionsLive = captionsOn.get() && decodes(direction)
                 if (!captionsLive && writer != null) {
                     // Off mid-call: EOF the PULL session so no collector thread
                     // keeps decoding already-written audio; a fresh session
@@ -510,9 +677,11 @@ class CaptionPipeline(
                 } else {
                     null
                 }
+                // Read before draining: an empty ring must be from after the switch.
+                val nearGoesOff = direction == PcmTapDirection.NEAR && nearOffAtMs != null
                 val result = if (current != null) {
                     stream.drainToWriter(current, maxSamples = 2048)
-                } else if (engine.activeBackend() is PullTranscriber) {
+                } else if (captionsLive && engine.activeBackend() is PullTranscriber) {
                     // A PULL backend is bound but its leg writer is not ready:
                     // never drain the ring into a push no-op (that is silent
                     // loss). The audio stays in the ring; a ring overflow is
@@ -521,6 +690,7 @@ class CaptionPipeline(
                 } else {
                     stream.drainToCallback(sink, maxChunks = 2)
                 }
+                if (nearGoesOff && result.samplesDrained == 0 && result.gapsDelivered == 0) finishNearOff()
                 if (result.gapsDelivered > 0) {
                     // The gap closed the writer's stream (EOF for the reader);
                     // a fresh writer/pipe is opened for post-gap audio.
@@ -549,6 +719,7 @@ class CaptionPipeline(
             }
         } finally {
             runCatching { writer?.closeForCallEnd() }
+            if (direction == PcmTapDirection.NEAR) runCatching { markNearLost() }
             if (legsRunning.decrementAndGet() == 0) finishCall()
         }
     }
@@ -561,13 +732,16 @@ class CaptionPipeline(
         val evidence = runCatching {
             (engine.activeBackend() as? ActualModeEvidenceProvider)?.actualModeEvidence()
         }.getOrNull()
+        // #834 RTF telemetry: also read before stop() - a backend may release
+        // its counters with the decoder. Cheap atomic read, never audio thread.
+        val rtf = runCatching { engine.activeBackend()?.rtfSnapshot() }.getOrNull()
         runCatching { engine.stop() }
         runCatching { store.close() }
         // #834 K19: persist only when captions were on at some point of this
         // call - the debug WAV tap alone never writes a transcript, and a
         // mid-call off leaves only the pre-off segments in the store. An empty
         // transcript is not a row either (the sheet could not show it).
-        val transcript = runCatching { buildTranscript(actualId, evidence) }.getOrNull()
+        val transcript = runCatching { buildTranscript(actualId, evidence, rtf) }.getOrNull()
             ?.takeIf { captionsEverOn.get() && it.segments.isNotEmpty() }
         // Consumers (the call-history row write) see the finished transcript
         // before awaiters unblock.
@@ -583,6 +757,7 @@ class CaptionPipeline(
     private fun buildTranscript(
         actualId: TranscriptionBackendId?,
         evidence: String?,
+        rtf: RtfSnapshot?,
     ): ClosedTranscript {
         val sanitized = TranscriptSanitizer.sanitize(store.persistedSegments())
         val fallbackReason = when {
@@ -596,9 +771,10 @@ class CaptionPipeline(
             actual = actualId?.name,
             fallbackReason = fallbackReason,
             evidence = evidence,
-            // RTF summary arrives with the real engines' telemetry (slice F/H);
-            // never invented here.
-            rtfSummary = null,
+            // #834 RTF telemetry: real per-leg measurement from the backend
+            // (format documented at [formatRtfSummary]); null when it
+            // measured nothing - never invented.
+            rtfSummary = formatRtfSummary(rtf),
             // Post-merge persisted gap rows (the sanitizer merged same-direction
             // GAPs within 500 ms), consistent with segmentCount.
             gapCount = sanitized.segments.count { it.kind == org.evensteven.phone.model.CaptionKind.GAP },
@@ -625,10 +801,36 @@ class CaptionPipeline(
     /**
      * #834: one caption event to the app sink, annotated with the bound
      * backend id. The store already filled call/side/kind/times; the engine is
-     * the one fact only the pipeline knows. Callers own the captions gate.
+     * the one fact only the pipeline knows. Engine-health events additionally
+     * carry the backend's RTF when it measures one ([rtfForEvent]); every other
+     * event keeps rtf=null - a text event is not an RTF measurement.
      */
     private fun emitCaption(event: EvenStevenEvent.Caption) {
-        onCaptionEvent(event.copy(engine = event.engine ?: activeEngineId))
+        val annotated = event.copy(engine = event.engine ?: activeEngineId)
+        val enriched =
+            if (annotated.kind == EvenStevenEvent.Caption.KIND_ENGINE_STALLED && annotated.rtf == null) {
+                annotated.copy(rtf = rtfForEvent(annotated.side))
+            } else {
+                annotated
+            }
+        onCaptionEvent(enriched)
+    }
+
+    /**
+     * #834: the RTF behind an engine-health event, from the same call-to-date
+     * snapshot that fills the transcript metadata: the event's own side when it
+     * has one, else the combined headroom metric (DESIGN-B 6.3), falling back
+     * to the only measured leg. Null when the bound backend measures nothing -
+     * ML Kit stays honest with rtf=null, never a fabricated number.
+     */
+    private fun rtfForEvent(side: String?): Float? {
+        val snapshot = runCatching { engine.activeBackend()?.rtfSnapshot() }.getOrNull() ?: return null
+        val value = when (side) {
+            EvenStevenEvent.Caption.SIDE_NEAR -> snapshot.near?.rtf
+            EvenStevenEvent.Caption.SIDE_FAR -> snapshot.far?.rtf
+            else -> snapshot.combined ?: snapshot.near?.rtf ?: snapshot.far?.rtf
+        } ?: return null
+        return value.takeIf { it.isFinite() }?.toFloat()
     }
 
     companion object {
@@ -680,3 +882,61 @@ internal fun captionEngineLogName(backend: Transcriber?): String =
         backend::class.simpleName?.contains("Fake", ignoreCase = true) == true -> "FAKE"
         else -> backend.id.name
     }
+
+/**
+ * #834 RTF summary persisted in [TranscriptMeta.rtfSummary] (TEXT column, no
+ * schema change). One line, leg sections then the combined metric:
+ *
+ * ```
+ * near:n=42 audio=12.000 wall=4.200 rtf=0.350 p50=0.340 p95=0.720 max=0.980; far:n=38 audio=11.400 wall=5.928 rtf=0.520 p50=0.500 p95=0.800 max=1.100; combined=0.870
+ * ```
+ *
+ * Grammar: `section ("; " section)* ["; combined=" FIXED]`, where a section is
+ * `("near"|"far") ":n=" INT " audio=" FIXED " wall=" FIXED " rtf=" FIXED
+ * " p50=" FIXED " p95=" FIXED " max=" FIXED`. A leg section exists only when
+ * that leg ran at least one analysis pass; combined exists only when both legs
+ * did (DESIGN-B 6.3: near + far headroom).
+ *
+ * Semantics (all wall/audio, RTF > 1 = slower than real time - the keep-up
+ * convention; DESIGN-B 6.2's "audio/wall" formula text only makes its 0.7/1.0
+ * thresholds meaningful inverted):
+ * - `n` analysis passes, `audio`/`wall` their summed seconds (so `rtf` is
+ *   verifiable as wall/audio);
+ * - `rtf` the call aggregate sum(wall)/sum(audio);
+ * - `p50`/`p95` per-pass RTF percentile estimates (histogram, 0.02-wide
+ *   buckets, error <= 0.01, clamped to `max`);
+ * - `max` the exact worst pass.
+ *
+ * Consumers: the Recents sheet prints the string verbatim after "RTF "; the
+ * acceptance scorer (wer_kit.parse_rtf_summary) reads the p50/p95/max
+ * triplets per near/far section and ignores the extra keys. Returns null when
+ * nothing was measured - never a zero or an estimate.
+ */
+internal fun formatRtfSummary(snapshot: RtfSnapshot?): String? {
+    if (snapshot == null) return null
+    val near = rtfSection("near", snapshot.near)
+    val far = rtfSection("far", snapshot.far)
+    if (near == null && far == null) return null
+    val sections = ArrayList<String>(3)
+    near?.let(sections::add)
+    far?.let(sections::add)
+    // Only two emitted leg sections make the headroom metric meaningful: a
+    // leg object with zero passes is not a measurement.
+    if (near != null && far != null) {
+        snapshot.combined?.takeIf { it.isFinite() }?.let { sections.add("combined=${fixed(it)}") }
+    }
+    return sections.joinToString("; ")
+}
+
+/** One leg's section of [formatRtfSummary]; null when the leg measured nothing. */
+private fun rtfSection(name: String, leg: LegRtfSnapshot?): String? {
+    if (leg == null || leg.passes <= 0L) return null
+    val values = listOf(leg.audioSec, leg.wallSec, leg.rtf, leg.p50, leg.p95, leg.max)
+    if (values.any { !it.isFinite() }) return null
+    return "$name:n=${leg.passes} audio=${fixed(leg.audioSec)} wall=${fixed(leg.wallSec)} " +
+        "rtf=${fixed(leg.rtf)} p50=${fixed(leg.p50)} p95=${fixed(leg.p95)} max=${fixed(leg.max)}"
+}
+
+/** Fixed 3-decimal form, locale-independent (comma decimals would break parsers). */
+private fun fixed(value: Double): String = String.format(Locale.ROOT, "%.3f", value)
+

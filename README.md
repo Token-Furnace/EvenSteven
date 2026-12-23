@@ -96,24 +96,28 @@ storage, with an in-memory fallback only if durable initialization
 fails — so user data and the one-app upgrade path are unchanged by
 feature disable/enable cycles.
 
-### Call screening (cellular/Telecom incoming only)
+### Call screening (incoming cellular and SIP calls)
 
+Everything is off by default and decided on the phone; only numbers you block
+yourself are blocked even while screening is off. For cellular calls
 Settings offers the independent Android `CALL_SCREENING` role (explicit
 opt-in; granting it leaves the default Phone, SMS and dialer roles
-unchanged) and local policy toggles: screen incoming calls, contacts-only
-(silently reject unsaved callers), reject withheld numbers, plus per-number
-block/allow lists (mutually exclusive; removing an entry reverses it).
-Evaluation order: explicit block > explicit allow > saved contact >
-contacts-only reject for unsaved callers > foreign-prefix reject > allow
-(withheld-number rejection, when enabled, is decided before the number
-rules). A withheld call carries no number to match, so the block/allow
-lists do not apply to it: when screening is enabled, the reject-withheld
-toggle alone decides (silent reject when on, ring when off). Uncertainty fails open: missing role/contacts/caller
-details, a stale or revoked role, or a reached deadline lets the call ring
-instead of rejecting it. Screening covers only incoming cellular calls
-Android delivers to EvenSteven — SIP and outgoing calls are not screened.
-
-Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.
+unchanged). SIP calls need no role. Policy: screen incoming calls,
+contacts-only (cellular only, silently rejects unsaved callers), reject
+withheld numbers, countries that may ring, one-ring scam codes, plus
+per-number block/allow lists (mutually exclusive; removing an entry reverses it).
+Evaluation order: 48 hours after an emergency call everything rings >
+withheld-number rule > explicit block > explicit allow or a number you dialled
+in the last 7 days > saved contact >
+the remaining rules (contacts-only, scam codes, countries) > allow.
+A withheld call carries no number to match, so the block/allow lists do not
+apply to it. +1 numbers are told apart by area code; toll-free and unknown
+codes ring. The scam codes are the ten area codes in the
+[US FTC warning](https://consumer.ftc.gov/consumer-alerts/2014/02/one-ring-cell-phone-scam-can-ding-your-wallet).
+Uncertainty fails open: missing role/contacts/caller details, a stale or
+revoked role, or a reached deadline lets the call ring instead of rejecting
+it. A blocked SIP call is answered 486, so other phones on the same number keep
+ringing. Blocked calls stay in Recents with the reason. Outgoing calls are not screened.
 
 For call history (#15): `:app` -> `:data` -> `:core-model`, where
 `:data` is a pure-JVM module holding the Android-free `HistorySnapshot`
@@ -281,6 +285,7 @@ gradle assembleRelease
 
 - Built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX**, and **Android Telecom**.
 - SIP/RTP/Video powered by **Linphone SDK (`liblinphone`, GPLv3)** + Belledonne **`msamr`** (`opencore-amr` & `vo-amrwbenc`, Apache 2.0 / GPLv2+).
+- Live captions (published builds, off by default) use **[Moonshine](https://github.com/moonshine-ai/moonshine)** speech-to-text, code and English streaming model (MIT, Copyright (c) 2025 Useful Sensors, Inc., dba Moonshine AI), on **ONNX Runtime** (MIT, Copyright (c) Microsoft Corporation). The library also contains Silero VAD (MIT) and data from pyannote speaker-diarization-community-1 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to C++). Notices for these and the other third-party components we identified ship in APKs built with the engine: [`moonshine-engine.txt`](app/src/moonshineFull/assets/licenses/moonshine-engine.txt).
 - Embedded userspace mesh powered by **Tailscale `tsnet`** (BSD-3-Clause, `logtail` stripped).
 - Combines design and telephony ideas from open-source **Fossify Phone** and **LibreDial**.
 

@@ -179,6 +179,11 @@ class LinphoneEngine(
     // core listener does not receive these; they are Call-scoped. Attached
     // when a call enters [calls] and detached at termination.
     private val callListeners = HashMap<String, CallListener>()
+    // #834: keys with a running periodic video-stats log.
+    private val videoStatsLogKeys = HashSet<String>()
+    // Keys asked to report their next decoded frame, and those that did.
+    private val videoFrameAskedKeys = HashSet<String>()
+    private val videoFrameSeenKeys = HashSet<String>()
     // Per-call SOCKS+TURN binding pinned at call creation/incoming INVITE (#49/#52/#53)
     // so mid-call account edits cannot orphan re-INVITE or fail-closed TURN teardown.
     private val callSocksTurnBindingByKey = HashMap<String, Pair<String, SocksTurnBinding>>()
@@ -206,6 +211,14 @@ class LinphoneEngine(
     // video params enabled = accepted; otherwise the upgrade was rejected
     // and the listener is told (audio call stays up per RFC 3261).
     private val pendingVideoUpgradeKeys = HashSet<String>()
+    // A PBX can answer our upgrade re-INVITE with video on before the far end
+    // decides, and a later decline then never reaches this side. So an upgrade
+    // that asked for remote video lands only once that video really arrives.
+    private val videoUpgradeWatch = LinphoneVideoUpgradeWatch()
+    private val videoUpgradeWatchRunnables = HashMap<String, Runnable>()
+    // Keys whose upgrade was refused while the params may still claim video:
+    // packet count at the refusal, so remote video stays off until more arrive.
+    private val refusedVideoPackets = HashMap<String, Long>()
     private val remoteHeldKeys = HashSet<String>()
     // Calls the core reported locally paused; StreamsRunning only confirms a
     // resume when the call was actually paused first.
@@ -235,6 +248,25 @@ class LinphoneEngine(
     private var playerRebuildWindowEnd: Runnable? = null
     private var playerRebuildKey: String? = null
     private var playerRebuildNudge = false
+
+    // #831: call whose player already left Bluetooth (movePlayerOffBluetooth), until its route is applied.
+    private var playerMovedOffBluetoothKey: String? = null
+
+    // #831: a return to Bluetooth whose player waits for the headset link
+    // (see waitForBluetoothLink), and the marker for the apply that ends the wait.
+    private val bluetoothLinkWait by lazy {
+        BluetoothLinkWait(
+            now = android.os.SystemClock::elapsedRealtime,
+            startTimer = { task -> mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS) },
+            stopTimer = mainHandler::removeCallbacks
+        )
+    }
+    private var bluetoothLinkWaitDone = false
+
+    // #831: this app's own communication device choices, withdrawn at the latest
+    // when the last call ends: a phone device (see selectPhoneCommDevice) or the headset.
+    private var phoneCommDeviceSelected = false
+    private var headsetCommDeviceSelected = false
     // #831 D1: per-call Bluetooth leave/return cycle. A return to Bluetooth
     // after a leave must re-assert Android's communication device; the SDK's
     // legacy startBluetoothSco() pair is ignored while a call owns SCO.
@@ -282,7 +314,10 @@ class LinphoneEngine(
             if (closedFlag || shutdownInProgress) {
                 return@OnCommunicationDeviceChangedListener
             }
-            runCatching { core.currentCall?.let { scheduleBluetoothDeadCommReapply(it) } }
+            runCatching {
+                if (bluetoothCommDeviceActive()) bluetoothLinkWait.finish(BluetoothLinkWait.End.LINK_UP)
+                core.currentCall?.let { scheduleBluetoothDeadCommReapply(it) }
+            }
         }
         runCatching {
             am.addOnCommunicationDeviceChangedListener(mainExecutorCompat, listener)
@@ -983,7 +1018,9 @@ class LinphoneEngine(
                 keepaliveProbeUptimeMs.clear()
             }
             runCatching { cancelBluetoothRetry() }
+            runCatching { bluetoothLinkWait.cancel() }
             runCatching { cancelPlayerRebuild() }
+            runCatching { clearSelectedCommDevice() }
             runCatching {
                 captureProbeExecutor?.shutdownNow()
                 captureProbeExecutor = null
@@ -1328,6 +1365,49 @@ class LinphoneEngine(
         mainHandler.postDelayed(task, TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS)
     }
 
+    // #834: redraw counts keep rising on a frozen picture, so log what the
+    // engine itself measured. Runs until the call is gone; quiet without video.
+    private fun scheduleVideoStatsLog(key: String) {
+        mainHandler.postDelayed({
+            val call = calls[key]
+            if (closedFlag || key in endedKeys || call == null) {
+                videoStatsLogKeys.remove(key)
+                videoFrameAskedKeys.remove(key)
+                videoFrameSeenKeys.remove(key)
+                return@postDelayed
+            }
+            runCatching { logVideoStats(key, call) }
+            scheduleVideoStatsLog(key)
+        }, VIDEO_STATS_LOG_INTERVAL_MS)
+    }
+
+    private fun logVideoStats(key: String, call: Call) {
+        val asked = videoFrameAskedKeys.remove(key)
+        val seen = videoFrameSeenKeys.remove(key)
+        if (call.state != Call.State.StreamsRunning) return
+        val params = call.currentParams ?: return
+        if (!params.isVideoEnabled) return
+        // The SDK's frame rate can stay at its last value after decoding stops
+        // (VP8), so also ask whether any frame decodes before the next line.
+        call.requestNotifyNextVideoFrameDecoded()
+        videoFrameAskedKeys.add(key)
+        val codec = params.usedVideoPayloadType?.mimeType.orEmpty()
+        val received = params.receivedVideoDefinition
+        val sent = params.sentVideoDefinition
+        log(
+            LinphoneStatsMapping.videoStatsLine(
+                codec = codec,
+                newFrame = if (asked) seen else null,
+                receivedFps = params.receivedFramerate,
+                captureFps = params.sentFramerate,
+                receivedSize = received?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+                sentSize = sent?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+                decoder = VideoCodecComponent.describe(codec, encoder = false),
+                encoder = VideoCodecComponent.describe(codec, encoder = true),
+            )
+        )
+    }
+
     private fun keepaliveTick() {
         // Prune bookkeeping for accounts removed since the last tick.
         keepaliveLastTrafficMs.keys.retainAll(accounts.keys)
@@ -1527,15 +1607,26 @@ class LinphoneEngine(
         params.isVideoEnabled = withVideo
         params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
 
+        // Issue #50: after a 488 to an RTP/SAVP offer liblinphone sends the
+        // INVITE again by itself with RTP/AVP (MediaSessionPrivate::failure).
+        // It reads this switch when the 488 arrives, so it stays off while any
+        // call that requires encryption is alive. Lines with optional
+        // encryption keep the fallback.
+        val requiredMode = EncryptionGuard.requiredEncryption(
+            meta.mediaEncryption, meta.mediaEncryptionMandatory,
+        )
+        core.config.setInt(
+            "sip", "retry_invite_after_offeranswer_failure",
+            if (requiredMode != null || requiredByKey.isNotEmpty()) 0 else 1,
+        )
+
         val key = UUID.randomUUID().toString()
         val call = invite.start(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
                 attachCallListener(key, it)
-                EncryptionGuard.requiredEncryption(
-                    meta.mediaEncryption, meta.mediaEncryptionMandatory,
-                )?.let { required -> requiredByKey[key] = required }
+                requiredMode?.let { required -> requiredByKey[key] = required }
                 socksTurnBindings[accountId]?.let { binding ->
                     callSocksTurnBindingByKey[key] = accountId to binding
                 }
@@ -1674,6 +1765,10 @@ class LinphoneEngine(
                 remoteHasVideo &&
                 call.currentParams?.isVideoEnabled != true
             var upgradeSent = false
+            // A new toggle replaces any earlier attempt and its refusal.
+            val remoteVideoAlreadyOn = receivesVideo(call)
+            cancelVideoUpgradeWatch(key)
+            refusedVideoPackets.remove(key)
             if (pendingRemoteVideoUpgrade) {
                 val acceptRc = call.acceptUpdate(params)
                 if (acceptRc == 0) {
@@ -1692,6 +1787,7 @@ class LinphoneEngine(
                     if (updateRc == 0) {
                         pendingVideoUpgradeKeys += key
                         upgradeSent = true
+                        if (!remoteVideoAlreadyOn) watchVideoUpgrade(key, call)
                     } else {
                         log("Video upgrade send failed rc=$updateRc")
                         // #642: a failed send must not leave the camera
@@ -1726,6 +1822,7 @@ class LinphoneEngine(
             params.isVideoEnabled = accept
             params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
             call.isCameraEnabled = accept
+            refusedVideoPackets.remove(key)
             val acceptRc = call.acceptUpdate(params)
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             if (acceptRc == 0) {
@@ -1795,6 +1892,19 @@ class LinphoneEngine(
         MediaEncryption.DTLS -> SipMediaEncryption.DTLS
         MediaEncryption.ZRTP -> SipMediaEncryption.ZRTP
         else -> SipMediaEncryption.NONE
+    }
+
+    /**
+     * Issue #50: the encryption mode in the caller's SDP offer, or null when it
+     * is unknown. liblinphone's remote params only report SRTP or None: None
+     * can also be a DTLS or ZRTP offer, so it is conclusive only for a line
+     * that requires SRTP. An INVITE without SDP has no audio stream here.
+     */
+    private fun offeredEncryption(call: Call, required: SipMediaEncryption?): SipMediaEncryption? {
+        val offer = runCatching { call.remoteParams }.getOrNull() ?: return null
+        if (!offer.isAudioEnabled) return null
+        val offered = fromLinphoneEncryption(offer.mediaEncryption)
+        return offered.takeIf { it != SipMediaEncryption.NONE || required == SipMediaEncryption.SRTP }
     }
 
     /**
@@ -1973,12 +2083,14 @@ class LinphoneEngine(
         val localActive = videoEnabled &&
             (dir == MediaDirection.SendRecv || dir == MediaDirection.SendOnly) &&
             runCatching { call.isCameraEnabled }.getOrDefault(true)
-        val remoteActive = videoEnabled &&
+        val refusedAt = refusedVideoPackets[key]
+        val refused = refusedAt != null && videoPacketsReceived(call) <= refusedAt
+        val remoteActive = videoEnabled && !refused &&
             (dir == MediaDirection.SendRecv || dir == MediaDirection.RecvOnly)
         // Issue #642: derive the codec chip from the settled params at this
         // transition (connectedBadge), so a mid-call video upgrade updates
         // the badge instead of keeping the initial audio-only snapshot.
-        val codecBadge = connectedBadge(call)
+        val codecBadge = connectedBadge(call).let { if (refused) it.substringBefore(" / ") else it }
         listener.onCallVideoStateChanged(
             callKey = key,
             localVideoEnabled = localActive,
@@ -1987,6 +2099,64 @@ class LinphoneEngine(
             canSwitchCamera = canSwitchCamera(),
             codecName = codecBadge
         )
+    }
+
+    private fun receivesVideo(call: Call): Boolean {
+        val params = call.currentParams ?: return false
+        return params.isVideoEnabled &&
+            (params.videoDirection == MediaDirection.SendRecv || params.videoDirection == MediaDirection.RecvOnly)
+    }
+
+    private fun videoPacketsReceived(call: Call): Long =
+        runCatching { call.videoStats?.rtpPacketRecv?.toLong() ?: 0L }.getOrDefault(0L)
+
+    private fun watchVideoUpgrade(key: String, call: Call) {
+        videoUpgradeWatch.start(key, videoPacketsReceived(call))
+        val task = object : Runnable {
+            override fun run() {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                val verdict = videoUpgradeWatch.tick(
+                    key,
+                    videoPacketsReceived(call),
+                    running = call.state == Call.State.StreamsRunning
+                )
+                when (verdict) {
+                    LinphoneVideoUpgradeWatch.Verdict.WAIT -> {
+                        // Asked again each tick: a request made before the
+                        // video stream exists is not remembered by it.
+                        runCatching { call.requestNotifyNextVideoFrameDecoded() }
+                        mainHandler.postDelayed(this, LinphoneVideoUpgradeWatch.TICK_MS)
+                    }
+                    LinphoneVideoUpgradeWatch.Verdict.LANDED -> {
+                        cancelVideoUpgradeWatch(key)
+                        pendingVideoUpgradeKeys.remove(key)
+                    }
+                    LinphoneVideoUpgradeWatch.Verdict.FAILED -> {
+                        cancelVideoUpgradeWatch(key)
+                        if (pendingVideoUpgradeKeys.remove(key)) {
+                            refuseVideoUpgrade(key, call, "video upgrade rejected")
+                        }
+                    }
+                    LinphoneVideoUpgradeWatch.Verdict.NONE -> Unit
+                }
+            }
+        }
+        videoUpgradeWatchRunnables[key] = task
+        mainHandler.postDelayed(task, LinphoneVideoUpgradeWatch.TICK_MS)
+    }
+
+    private fun cancelVideoUpgradeWatch(key: String) {
+        videoUpgradeWatch.cancel(key)
+        videoUpgradeWatchRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    /** A refused upgrade: camera off, video state off, then exactly one notice. */
+    private fun refuseVideoUpgrade(key: String, call: Call, reason: String) {
+        runCatching { call.isCameraEnabled = false }
+        refusedVideoPackets[key] = videoPacketsReceived(call)
+        log("Video upgrade rejected")
+        emitVideoState(key, call, incomingVideoOffer = false)
+        listener.onSipVideoUpgradeRejected(key, reason)
     }
 
     /**
@@ -1999,6 +2169,12 @@ class LinphoneEngine(
     private fun attachCallListener(key: String, call: Call) {
         if (callListeners.containsKey(key)) return
         val callListener = object : CallListenerStub() {
+            override fun onNextVideoFrameDecoded(call: Call) {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                videoFrameSeenKeys.add(key)
+                videoUpgradeWatch.onFrameDecoded(key)
+            }
+
             override fun onCameraNotWorking(call: Call, cameraName: String) {
                 if (closedFlag || key in endedKeys || calls[key] !== call) return
                 log("Video camera not working")
@@ -2506,6 +2682,27 @@ class LinphoneEngine(
         applyAudioRoute(key, route, mayRetry = true)
     }
 
+    override fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean {
+        val call = calls[key]
+        if (route == AudioRoute.BLUETOOTH || labAudioKey != null || closedFlag || key in endedKeys ||
+            call == null || call.state != Call.State.StreamsRunning
+        ) return false
+        val current = call.outputAudioDevice ?: return false
+        if (toAudioDeviceKind(current.type) != AudioDeviceKind.BLUETOOTH) return false
+        val output = selectAudioDevices(route, current.id).output ?: return false
+        if (toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH) return false
+        cancelBluetoothRetry()
+        if (bluetoothLinkWait.pendingKey == key) bluetoothLinkWait.cancel()
+        cancelPlayerRebuild()
+        playerMovedOffBluetoothKey = key
+        // The link may drop as soon as the player leaves it. That is wanted now:
+        // the dead-link recovery must not bring the call back to the headset.
+        setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
+        call.outputAudioDevice = output
+        log("audio player moved to ${route.name} before the headset is released")
+        return true
+    }
+
     private fun cancelBluetoothRetry(callKey: String? = null) {
         val pending = pendingBluetoothRetry ?: return
         if (callKey != null && pending.first != callKey) return
@@ -2545,6 +2742,8 @@ class LinphoneEngine(
     }
 
     private fun applyAudioRoute(key: String?, route: AudioRoute, mayRetry: Boolean) {
+        val linkWaitDone = bluetoothLinkWaitDone
+        bluetoothLinkWaitDone = false
         // #845: a lab-fed call runs the SDK's file filters instead of
         // soundcards; device route changes would fight that graph. This is
         // the only place that selects output/capture devices, so returning
@@ -2555,7 +2754,22 @@ class LinphoneEngine(
             return
         }
         val call = if (key == null) core.currentCall else calls[key] ?: return
+        // The link may have come up during the wait and killed the phone player,
+        // so leaving the wait needs a player check even if the output is unchanged.
+        val linkWaitCancelled = route != AudioRoute.BLUETOOTH && bluetoothLinkWait.pendingKey != null &&
+            (key == null || bluetoothLinkWait.pendingKey == key)
+        if (route != AudioRoute.BLUETOOTH) {
+            // Another call's wait stays: that call still wants the headset.
+            if (linkWaitCancelled) bluetoothLinkWait.cancel()
+        } else if (key != null && bluetoothLinkWait.pendingKey == key) {
+            return // already requested; the end of the wait applies it
+        }
         // #831: the SDK must accept the new device again before it is applied below.
+        // Repeated applies of one route must not lose the check they cancel here.
+        // A player that was moved ahead of this apply has not been checked yet.
+        val playerCheckWasPending = pendingPlayerRebuild != null || playerRebuildWindowEnd != null || linkWaitCancelled ||
+            (key != null && playerMovedOffBluetoothKey == key)
+        playerMovedOffBluetoothKey = null
         if (route != AudioRoute.BLUETOOTH) cancelPlayerRebuild()
         // #831: before anything below restarts the microphone, or the far
         // end's speech queues up in the echo canceller (RouteSwitchEchoBypass).
@@ -2586,13 +2800,24 @@ class LinphoneEngine(
             bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
         }
         var reassertAccepted = false
-        if (BluetoothAudioRoutePolicy.shouldReassertCommunicationDevice(route, cycleBefore) ||
+        if (!linkWaitDone && (BluetoothAudioRoutePolicy.shouldReassertCommunicationDevice(route, cycleBefore) ||
             BluetoothAudioRoutePolicy.shouldReassertCommunicationDeviceWhenCommNotBluetooth(
                 appliedIsBluetooth = route == AudioRoute.BLUETOOTH,
                 commDeviceIsBluetooth = commDeviceIsBluetoothBeforeApply
-            )
+            ))
         ) {
             reassertAccepted = reassertBluetoothCommunicationDevice()
+        }
+        if (linkWaitDone) {
+            reassertAccepted = true
+        } else if (key != null && call != null && BluetoothAudioRoutePolicy.shouldWaitForBluetoothLink(
+                requestAccepted = reassertAccepted,
+                streamsRunning = call.state == Call.State.StreamsRunning,
+                commDeviceIsBluetooth = bluetoothCommDeviceActive()
+            )
+        ) {
+            waitForBluetoothLink(key, call, mayRetry)
+            return
         }
         val currentOutput = if (call != null) call.outputAudioDevice else core.outputAudioDevice
         var selection = selectAudioDevices(route, currentOutput?.id)
@@ -2651,7 +2876,11 @@ class LinphoneEngine(
                 } else {
                     AudioRoute.EARPIECE
                 }
-            val btRelease = releaseBluetoothCommDeviceIfNeeded(appliedRoute, key)
+            val btRelease = releaseBluetoothCommDeviceIfNeeded(
+                appliedRoute, key,
+                // A Bluetooth request that fell back must not pin the call to the phone.
+                clearFailedBefore = !mayRetry && route != AudioRoute.BLUETOOTH
+            )
             if (fallback != null) {
                 if (call != null) {
                     call.outputAudioDevice = fallback
@@ -2698,13 +2927,22 @@ class LinphoneEngine(
             armRequestedRouteRetryOnMismatch(
                 key ?: call?.let(::keyOf), route, mayRetry, appliedIsBluetooth, commDeviceIsBluetooth
             )
+            if (call != null && playerCheckWasPending && route != AudioRoute.BLUETOOTH) {
+                schedulePlayerRebuild(call, BluetoothAudioRoutePolicy.PLAYER_REBUILD_MAX_WAITS)
+            }
             return
         }
         // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
         // route must not leave Android's comm device on a dead BT SCO.
-        val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key)
+        val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key, clearFailedBefore = !mayRetry)
         // Read before the assignment below: afterwards the SDK reports the new device.
         val previousOutputKind = currentOutput?.type?.let(::toAudioDeviceKind)
+        // A rebuild on the phone's player may still have the SDK's route changes off;
+        // the headset's player and microphone need them on. A rebuild that is already
+        // on the headset keeps its window: a repeated apply must not cut it short.
+        if (route == AudioRoute.BLUETOOTH && previousOutputKind != AudioDeviceKind.BLUETOOTH) {
+            closePlayerRebuildWindow()
+        }
         if (call != null) {
             call.outputAudioDevice = output
         } else {
@@ -2718,10 +2956,11 @@ class LinphoneEngine(
                 core.inputAudioDevice = input
             }
         }
-        if (call != null && BluetoothAudioRoutePolicy.shouldRebuildPlayerAfterSwitch(
+        if (call != null && BluetoothAudioRoutePolicy.shouldCheckPlayerAfterSwitch(
                 previousOutput = previousOutputKind,
                 appliedOutput = toAudioDeviceKind(output.type),
-                streamsRunning = call.state == Call.State.StreamsRunning
+                streamsRunning = call.state == Call.State.StreamsRunning,
+                checkWasPending = playerCheckWasPending && route != AudioRoute.BLUETOOTH
             )
         ) {
             schedulePlayerRebuild(call, BluetoothAudioRoutePolicy.PLAYER_REBUILD_MAX_WAITS)
@@ -2757,6 +2996,26 @@ class LinphoneEngine(
         armRequestedRouteRetryOnMismatch(
             key ?: call?.let(::keyOf), route, mayRetry, appliedIsBluetooth, commDeviceIsBluetooth
         )
+    }
+
+    /**
+     * #831: opens the headset player only once Android confirms the link.
+     *
+     * setCommunicationDevice() returns before the link is up; the documented
+     * signal is OnCommunicationDeviceChangedListener
+     * (https://developer.android.com/reference/android/media/AudioManager#setCommunicationDevice(android.media.AudioDeviceInfo)).
+     * On the S20 a player opened earlier is disconnected when the link comes up,
+     * and reopening it takes 0.4-1.6 s. Without a confirmation it opens after
+     * [BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS].
+     */
+    private fun waitForBluetoothLink(key: String, call: Call, mayRetry: Boolean) {
+        bluetoothLinkWait.start(key) { end, waitedMs ->
+            // A call held meanwhile still gets its device, or it resumes on the wrong one.
+            if (closedFlag || shutdownInProgress || key in endedKeys || calls[key] !== call) return@start
+            log("bluetooth link wait ended: confirmed=${bluetoothCommDeviceActive()}, ${end.word} after $waitedMs ms")
+            bluetoothLinkWaitDone = true
+            applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry)
+        }
     }
 
     /** True when Android's communication device is a Bluetooth SCO/BLE headset. */
@@ -2827,7 +3086,7 @@ class LinphoneEngine(
         val key = keyOf(call) ?: return
         if (key in endedKeys || calls[key] !== call) return
         if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return
-        if (pendingBluetoothRetry?.first == key) return
+        if (pendingBluetoothRetry?.first == key || bluetoothLinkWait.pendingKey == key) return
         if (!bluetoothConnectGrantedForReassert()) {
             log("bluetooth comm device auto-reapply skipped: BLUETOOTH_CONNECT not granted")
             return
@@ -2919,6 +3178,7 @@ class LinphoneEngine(
         // setCommunicationDevice without BLUETOOTH_CONNECT on API 31+.
         if (!bluetoothConnectGrantedForReassert()) {
             log("bluetooth comm device reassert skipped: BLUETOOTH_CONNECT not granted")
+            clearSelectedCommDevice() // so that Telecom's choice of the headset counts
             return false
         }
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -2943,7 +3203,61 @@ class LinphoneEngine(
             }
         }.getOrDefault(false)
         log("bluetooth comm device reassert requested: accepted=$accepted")
+        // The headset replaced this app's earlier choice of a phone device.
+        if (accepted) {
+            phoneCommDeviceSelected = false
+            headsetCommDeviceSelected = true
+        } else {
+            clearSelectedCommDevice()
+        }
         return accepted
+    }
+
+    /**
+     * #831: move the communication device to the phone's own earpiece or speaker,
+     * or to its wired headset.
+     *
+     * clearCommunicationDevice() only withdraws this app's choice; Android then
+     * picks the device
+     * (https://developer.android.com/reference/android/media/AudioManager#clearCommunicationDevice()).
+     * The S20 sometimes keeps Bluetooth. The SDK's earpiece stream is then moved
+     * to Bluetooth and disconnected about ten times a second, and the next
+     * return to the headset starts with 0.5-1 s of silence.
+     */
+    private fun selectPhoneCommDevice(route: AudioRoute): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val types = when (route) {
+            AudioRoute.EARPIECE -> setOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+            AudioRoute.SPEAKER -> setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            AudioRoute.WIRED_HEADSET -> setOf(
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET
+            )
+            AudioRoute.BLUETOOTH -> return false
+        }
+        val accepted = runCatching {
+            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.availableCommunicationDevices.firstOrNull { it.type in types }
+                ?.let(am::setCommunicationDevice) ?: false
+        }.getOrDefault(false)
+        if (accepted) {
+            phoneCommDeviceSelected = true
+            headsetCommDeviceSelected = false
+        }
+        log("phone comm device selected for ${route.name}: accepted=$accepted")
+        return accepted
+    }
+
+    /** #831: gives the choice back to Android; does nothing unless this app selected a device. */
+    private fun clearSelectedCommDevice() {
+        if (!phoneCommDeviceSelected && !headsetCommDeviceSelected) return
+        phoneCommDeviceSelected = false
+        headsetCommDeviceSelected = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        runCatching {
+            (appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).clearCommunicationDevice()
+        }
     }
 
     /**
@@ -2962,9 +3276,19 @@ class LinphoneEngine(
      */
     private fun releaseBluetoothCommDeviceIfNeeded(
         route: AudioRoute,
-        key: String?
+        key: String?,
+        clearFailedBefore: Boolean
     ): BluetoothAudioRoutePolicy.Release {
         val wasBluetooth = bluetoothCommDeviceActive()
+        // The headset may still be connecting: withdraw this app's choice of it,
+        // or the call moves to Bluetooth after the user left it.
+        if (headsetCommDeviceSelected && route != AudioRoute.BLUETOOTH && !wasBluetooth) {
+            clearSelectedCommDevice()
+        }
+        // A selected phone device must follow the route, or it would hold the call there.
+        if (phoneCommDeviceSelected && route != AudioRoute.BLUETOOTH && !wasBluetooth) {
+            if (!selectPhoneCommDevice(route)) clearSelectedCommDevice()
+        }
         if (!SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(route, wasBluetooth)) {
             return BluetoothAudioRoutePolicy.Release.NOT_NEEDED
         }
@@ -2972,6 +3296,11 @@ class LinphoneEngine(
         val accepted = am != null && runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 am.clearCommunicationDevice()
+                phoneCommDeviceSelected = false
+                headsetCommDeviceSelected = false
+                if (BluetoothAudioRoutePolicy.shouldSelectPhoneCommDevice(route, clearFailedBefore)) {
+                    selectPhoneCommDevice(route)
+                }
             } else {
                 @Suppress("DEPRECATION") am.stopBluetoothSco()
             }
@@ -2979,7 +3308,7 @@ class LinphoneEngine(
         }.getOrDefault(false)
         val stillBluetooth = bluetoothCommDeviceActive()
         val release = BluetoothAudioRoutePolicy.releaseOutcome(route, wasBluetooth, stillBluetooth)
-        log("bluetooth comm device release requested: released=$accepted")
+        log("bluetooth comm device release requested: released=${release == BluetoothAudioRoutePolicy.Release.RELEASED} accepted=$accepted")
         // Record the leave even when the platform read raced to non-Bluetooth:
         // the next Bluetooth request must re-assert SCO either way.
         if (release.attempted) {
@@ -2989,7 +3318,7 @@ class LinphoneEngine(
     }
 
     /**
-     * #831: no sound at the headset after Speaker -> Bluetooth.
+     * #831: no sound after a switch to or from Bluetooth.
      *
      * On Speaker the SDK pins its AAudio stream to the speaker while Android
      * moves it to Bluetooth. AAudio then disconnects the stream; the documented
@@ -3000,8 +3329,8 @@ class LinphoneEngine(
      * msaaudio_player.cpp 5.4.129). From then on it has no stream, and
      * android_snd_write_set_device_id() only sets checkForDeviceChange, which
      * is read only while a stream exists: no later route change revives it.
-     * The SDK reports none of this, so after a switch to Bluetooth the player
-     * is rebuilt once if none is running, after the refused tracks are freed.
+     * The SDK reports none of this, so after every switch the player is rebuilt
+     * once if none is running, after the refused tracks are freed.
      */
     private fun schedulePlayerRebuild(call: Call, waitsLeft: Int) {
         pendingPlayerRebuild?.let(mainHandler::removeCallbacks)
@@ -3011,13 +3340,20 @@ class LinphoneEngine(
             val key = keyOf(call) ?: return@Runnable
             if (closedFlag || shutdownInProgress || calls[key] !== call) return@Runnable
             if (call.state != Call.State.StreamsRunning) return@Runnable
+            // The player is about to move to the headset: a rebuild now would take
+            // the headset request back.
+            if (bluetoothLinkWait.pendingKey == key) {
+                schedulePlayerRebuild(call, waitsLeft)
+                return@Runnable
+            }
             val output = call.outputAudioDevice ?: return@Runnable
-            if (toAudioDeviceKind(output.type) != AudioDeviceKind.BLUETOOTH) return@Runnable
-            // The old tracks are only freed once the SCO link carries audio.
-            if (!bluetoothCommDeviceActive() && waitsLeft > 0) {
+            val onBluetooth = toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH
+            // Until Android has followed the switch, the old tracks are not freed
+            // and a player that looks alive may still be moved and die.
+            if (onBluetooth != bluetoothCommDeviceActive() && waitsLeft > 0) {
                 schedulePlayerRebuild(call, waitsLeft - 1)
             } else if (voiceCallPlayerRunning()) {
-                log("audio player alive after switch to Bluetooth, no rebuild")
+                log("audio player alive after switch to ${toAudioDeviceKind(output.type)}, no rebuild")
             } else {
                 rebuildPlayerStream(call, output)
             }
@@ -3055,14 +3391,23 @@ class LinphoneEngine(
      * Route changes stay disabled until that restart is done. Otherwise the
      * teardown calls stopBluetoothSco() on the live link. The price is that the
      * new stream opens without a device id: Android routes it to the
-     * communication device, which is the headset here.
+     * communication device, so that is set to the phone's device first when
+     * the call is not on Bluetooth.
      */
     private fun rebuildPlayerStream(call: Call, output: AudioDevice) {
-        val standIn = core.extendedAudioDevices.firstOrNull {
+        val others = core.extendedAudioDevices.filter {
             it.hasCapability(AudioDevice.Capabilities.CapabilityPlay) &&
-                toAudioDeviceKind(it.type) in setOf(AudioDeviceKind.EARPIECE, AudioDeviceKind.SPEAKER)
-        } ?: return
-        log("audio player rebuild after switch to Bluetooth")
+                toAudioDeviceKind(it.type) != toAudioDeviceKind(output.type)
+        }
+        val standIn = others.firstOrNull {
+            toAudioDeviceKind(it.type) in setOf(AudioDeviceKind.EARPIECE, AudioDeviceKind.SPEAKER)
+        } ?: others.firstOrNull() ?: return
+        log("audio player rebuild after switch to ${toAudioDeviceKind(output.type)}")
+        when (toAudioDeviceKind(output.type)) {
+            AudioDeviceKind.EARPIECE -> selectPhoneCommDevice(AudioRoute.EARPIECE)
+            AudioDeviceKind.SPEAKER -> selectPhoneCommDevice(AudioRoute.SPEAKER)
+            else -> Unit
+        }
         // Posted before anything can throw: the switch is process-wide and must never stay on.
         val windowEnd = Runnable { closePlayerRebuildWindow() }
         playerRebuildWindowEnd = windowEnd
@@ -3128,7 +3473,10 @@ class LinphoneEngine(
     private fun scheduleRequestedRouteRetry(key: String, call: Call?, route: AudioRoute) {
         val scheduleNow = android.os.SystemClock.elapsedRealtime()
         val delayMs = BluetoothRetryPolicy.retryDelayMs(scheduleNow, lastBluetoothDeviceRefresh)
+        // Kept as the pending retry so that a newer route request cancels it.
+        cancelBluetoothRetry()
         val task = Runnable {
+            pendingBluetoothRetry = null
             if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] === call &&
                 core.currentCall?.let(::keyOf) == key
             ) {
@@ -3136,6 +3484,7 @@ class LinphoneEngine(
                 applyAudioRoute(key, route, mayRetry = false)
             }
         }
+        pendingBluetoothRetry = key to task
         mainHandler.postDelayed(task, delayMs)
     }
 
@@ -3274,6 +3623,23 @@ class LinphoneEngine(
                     return
                 }
                 val accountId = resolved.accountId
+                // Issue #50: refuse an unencrypted offer here, before the
+                // phone rings. Checking after the answer is too late: the
+                // 200 OK opens the stream and plain RTP leaves the phone.
+                val requiredMode = accountMeta[accountId]?.let { meta ->
+                    EncryptionGuard.requiredEncryption(
+                        meta.mediaEncryption, meta.mediaEncryptionMandatory,
+                    )
+                }
+                if (EncryptionGuard.refusesOffer(requiredMode, offeredEncryption(call, requiredMode))) {
+                    log("Incoming SIP rejected: encryption required, unencrypted media offered (488)")
+                    listener.onIncomingRejected(
+                        key, number, name, EncryptionGuard.REJECTED_UNPROTECTED_OFFER, candidates = 0
+                    )
+                    // RFC 3261 section 21.4.26: 488 Not Acceptable Here.
+                    runCatching { call.decline(Reason.NotAcceptable) }
+                    return
+                }
                 // #49: capture the resolved meta ONCE and derive every pin
                 // (encryption, required-by-key, relay, snapshot incl. the
                 // audio-only verdict) from that single value, so a concurrent
@@ -3352,17 +3718,28 @@ class LinphoneEngine(
                 // pending video-upgrade re-INVITE. Video params on = the
                 // upgrade landed; off = rejected (488 class) — surface it
                 // instead of the old silent no-op. Audio call unaffected.
-                if (state == Call.State.StreamsRunning && pendingVideoUpgradeKeys.remove(key)) {
-                    val videoOn = call.currentParams?.isVideoEnabled == true
-                    if (!videoOn) {
-                        val reason = endReasonText(call, "video upgrade rejected")
-                        log("Video upgrade rejected")
-                        listener.onSipVideoUpgradeRejected(key, reason)
+                // Video on is not yet proof while the watch is still waiting
+                // for the peer's video; a peer that only receives sends none.
+                if (state == Call.State.StreamsRunning && key in pendingVideoUpgradeKeys) {
+                    val params = call.currentParams
+                    val videoOn = params?.isVideoEnabled == true
+                    val awaitsRemote = videoOn &&
+                        videoUpgradeWatch.isWatching(key) &&
+                        params?.videoDirection != MediaDirection.SendOnly
+                    if (!awaitsRemote) {
+                        pendingVideoUpgradeKeys.remove(key)
+                        cancelVideoUpgradeWatch(key)
+                        if (!videoOn) {
+                            refuseVideoUpgrade(key, call, endReasonText(call, "video upgrade rejected"))
+                        }
                     }
                 }
                 // #845: a settled stream is where early-media/ringback restarts
                 // can leave the file input unattached; re-assert it once.
-                if (state == Call.State.StreamsRunning) labAudioResync(key)
+                if (state == Call.State.StreamsRunning) {
+                    labAudioResync(key)
+                    if (videoStatsLogKeys.add(key)) scheduleVideoStatsLog(key)
+                }
             }
 
             Call.State.UpdatedByRemote -> {
@@ -3372,6 +3749,7 @@ class LinphoneEngine(
                 if (remoteWantsVideo && !localHasVideo) {
                     runCatching { call.deferUpdate() }
                     log("Remote peer requested video upgrade")
+                    refusedVideoPackets.remove(key)
                     emitVideoState(key, call, incomingVideoOffer = true)
                 } else {
                     // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
@@ -3453,10 +3831,19 @@ class LinphoneEngine(
         cancelBluetoothRetry(key)
         // #831: the SDK stops the streams before it reports the end. Inside the
         // rebuild window that skipped its stopBluetoothSco(), so do it here.
-        if (playerRebuildKey == key && cancelPlayerRebuild()) MediastreamerAndroidContext.stopBluetooth()
+        // A hold inside the window skips it too, so the last call always does this.
+        val lastCall = calls.keys.none { it != key && it !in endedKeys }
+        if (if (lastCall) playerRebuildKey != null else playerRebuildKey == key && cancelPlayerRebuild()) {
+            cancelPlayerRebuild()
+            MediastreamerAndroidContext.stopBluetooth()
+            playerRebuildKey = null
+        }
+        if (lastCall) clearSelectedCommDevice()
         // #845: restore the soundcard path before the end is published, so a
         // following call in the same process starts with normal audio.
         labAudioEnd(key)
+        if (playerMovedOffBluetoothKey == key) playerMovedOffBluetoothKey = null
+        if (bluetoothLinkWait.pendingKey == key) bluetoothLinkWait.cancel()
         bluetoothCycleByKey.remove(key)
         captureProbeArmedKeys.remove(key)
         captureProbeRanKeys.remove(key)
@@ -3469,6 +3856,8 @@ class LinphoneEngine(
         relayFirstNonRelayAtMsByKey.remove(key)
         connectedKeys.remove(key)
         pendingVideoUpgradeKeys.remove(key) // #532
+        cancelVideoUpgradeWatch(key)
+        refusedVideoPackets.remove(key)
         remoteHeldKeys.remove(key)
         localPauseMarker.onCallEnded(key)
         incomingPins.remove(key)
@@ -3676,6 +4065,7 @@ class LinphoneEngine(
         // #831 D5: settle time before the debug capture probe reads the mic, so
         // it starts after the SDK's own capture stream is up (StreamsRunning).
         private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
+        private const val VIDEO_STATS_LOG_INTERVAL_MS = 5_000L
         // Issue #755: the recovery ladder moved to TransportLivenessPolicy
         // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) and the fast
         // attempt count to .REREGISTER_FAST_ATTEMPTS (6) — one source for

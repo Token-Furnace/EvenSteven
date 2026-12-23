@@ -315,15 +315,36 @@ class BluetoothAudioRoutePolicyTest {
     }
 
     @Test
-    fun playerRebuild_onlyWhenARunningCallMovesToBluetooth() {
-        fun rebuild(from: AudioDeviceKind?, to: AudioDeviceKind, running: Boolean = true) =
-            BluetoothAudioRoutePolicy.shouldRebuildPlayerAfterSwitch(from, to, running)
+    fun playerCheck_afterEverySwitchOfARunningCall() {
+        fun check(from: AudioDeviceKind?, to: AudioDeviceKind, running: Boolean = true, pending: Boolean = false) =
+            BluetoothAudioRoutePolicy.shouldCheckPlayerAfterSwitch(from, to, running, pending)
 
-        assertTrue(rebuild(AudioDeviceKind.SPEAKER, AudioDeviceKind.BLUETOOTH))
-        assertTrue(rebuild(AudioDeviceKind.EARPIECE, AudioDeviceKind.BLUETOOTH))
-        assertFalse(rebuild(AudioDeviceKind.BLUETOOTH, AudioDeviceKind.BLUETOOTH))
-        assertFalse(rebuild(AudioDeviceKind.BLUETOOTH, AudioDeviceKind.SPEAKER))
-        assertFalse(rebuild(null, AudioDeviceKind.BLUETOOTH))
-        assertFalse(rebuild(AudioDeviceKind.SPEAKER, AudioDeviceKind.BLUETOOTH, running = false))
+        assertTrue(check(AudioDeviceKind.SPEAKER, AudioDeviceKind.BLUETOOTH))
+        assertTrue(check(AudioDeviceKind.EARPIECE, AudioDeviceKind.BLUETOOTH))
+        assertTrue(check(AudioDeviceKind.BLUETOOTH, AudioDeviceKind.EARPIECE))
+        assertTrue(check(AudioDeviceKind.BLUETOOTH, AudioDeviceKind.SPEAKER))
+        assertFalse(check(AudioDeviceKind.EARPIECE, AudioDeviceKind.EARPIECE))
+        assertTrue(check(AudioDeviceKind.EARPIECE, AudioDeviceKind.EARPIECE, pending = true))
+        assertFalse(check(null, AudioDeviceKind.BLUETOOTH))
+        assertFalse(check(AudioDeviceKind.SPEAKER, AudioDeviceKind.BLUETOOTH, running = false, pending = true))
+    }
+
+    @Test
+    fun phoneCommDevice_onlyAfterAFailedClearAndNeverForBluetooth() {
+        val select = BluetoothAudioRoutePolicy::shouldSelectPhoneCommDevice
+        assertTrue(select(AudioRoute.EARPIECE, true))
+        assertTrue(select(AudioRoute.SPEAKER, true))
+        assertTrue(select(AudioRoute.WIRED_HEADSET, true))
+        assertFalse(select(AudioRoute.EARPIECE, false))
+        assertFalse(select(AudioRoute.BLUETOOTH, true))
+    }
+
+    @Test
+    fun bluetoothLinkWait_onlyForAnAcceptedUnconfirmedRequestInARunningCall() {
+        val wait = BluetoothAudioRoutePolicy::shouldWaitForBluetoothLink
+        assertTrue(wait(true, true, false))
+        assertFalse(wait(true, true, true))
+        assertFalse(wait(false, true, false))
+        assertFalse(wait(true, false, false))
     }
 }

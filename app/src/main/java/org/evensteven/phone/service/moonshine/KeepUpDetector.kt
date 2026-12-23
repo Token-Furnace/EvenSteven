@@ -1,5 +1,7 @@
 package org.evensteven.phone.service.moonshine
 
+import org.evensteven.phone.sip.LegRtfSnapshot
+
 /**
  * Per-leg keep-up detector (DESIGN-B 6.3).
  *
@@ -31,6 +33,9 @@ class KeepUpDetector(
     private val passes = ArrayDeque<Pass>()
     private val overflows = ArrayDeque<OverflowSample>()
 
+    /** Whole-call RTF report; the 2 s window below stays detection-only. */
+    private val stats = RtfAccumulator()
+
     private var lastOverflowAtMs: Long = Long.MIN_VALUE
 
     private var rtfHighSinceMs: Long? = null
@@ -44,10 +49,18 @@ class KeepUpDetector(
         // A zero-wall call buffered only; it is not a pass and must not
         // pollute the window sums (no div-by-zero either).
         if (wallSec <= 0.0 || audioSec <= 0.0) return
+        stats.onPass(audioSec, wallSec)
         val now = nowMs()
         passes.addLast(Pass(now, audioSec, wallSec))
         prune(now)
     }
+
+    /**
+     * Call-to-date RTF report of this leg (aggregate, exact max, histogram
+     * p50/p95), or null before the first analysis pass. Cheap atomic read of
+     * published state - safe from any non-audio thread.
+     */
+    fun rtfSnapshot(): LegRtfSnapshot? = stats.snapshot()
 
     /** Current occupancy of the leg input queue (0..1). */
     fun onOccupancy(value: Double) {
@@ -75,6 +88,12 @@ class KeepUpDetector(
             )
             prune(now)
         }
+    }
+
+    /** Takes counters from before decoding began as the zero point: loss during the model load is not overload. */
+    fun baselineOverflow(totalEvents: Long, totalDroppedSamples: Long) {
+        lastOverflowEvents = totalEvents
+        lastOverflowDroppedSamples = totalDroppedSamples
     }
 
     private var lastOverflowEvents = 0L
@@ -142,24 +161,12 @@ class KeepUpDetector(
             (rtf && occupancy > config.occupancyTrigger)
     }
 
-    /**
-     * Records a detection and resets the trigger state. Returns true when this
-     * is a re-detection within the anti-flap window (2 detections in 10 s ->
-     * the leg stays paused for the rest of the call, user-only resume).
-     */
-    fun noteDetection(): Boolean {
-        val now = nowMs()
-        detectionTimes.addLast(now)
-        while (detectionTimes.isNotEmpty() && now - detectionTimes.first() > config.antiFlapWindowMs) {
-            detectionTimes.removeFirst()
-        }
+    /** Records a detection: resets the trigger state for the next episode. */
+    fun noteDetection() {
         rtfHighSinceMs = null
         clearSinceMs = null
         passes.clear()
-        return detectionTimes.size >= 2
     }
-
-    private val detectionTimes = ArrayDeque<Long>()
 
     /**
      * Clear conditions without the hold: RTF below the clear threshold,
@@ -198,18 +205,17 @@ class KeepUpDetector(
             (lastOverflowAtMs == Long.MIN_VALUE || now - lastOverflowAtMs >= config.overflowClearMs)
     }
 
-    /** Leaves the paused episode: clears detection state (keeps the anti-flap record). */
+    /** Forgets everything measured except the call report: the leg starts again as if fresh. */
+    fun reset() {
+        noteDetection()
+        overflows.clear()
+        lastOverflowAtMs = Long.MIN_VALUE
+        occupancy = 0.0
+    }
+
+    /** Leaves the paused episode: clears detection state. */
     fun noteResumed() {
         rtfHighSinceMs = null
         clearSinceMs = null
-    }
-
-    /** True once the anti-flap window holds 2 detections. */
-    fun isAntiFlapLocked(): Boolean {
-        val now = nowMs()
-        while (detectionTimes.isNotEmpty() && now - detectionTimes.first() > config.antiFlapWindowMs) {
-            detectionTimes.removeFirst()
-        }
-        return detectionTimes.size >= 2
     }
 }
