@@ -188,7 +188,7 @@ internal class SpamListStore(
     /**
      * Makes the lists match a backup; [refreshMissing] then downloads the new ones. A file
      * without a passphrase carries no typed addresses and is not authenticated: with
-     * [withPrivate] false such entries are ignored, this phone's own typed lists stay and
+     * [withPrivate] false such entries are ignored, no list this phone has is removed and
      * a list that is new to this phone does not block, and a list this phone already has keeps
      * its own block choice, so restoring the same file again changes nothing. A list new to this phone whose entry
      * carries no terms acceptance is left out: it would be downloaded without one.
@@ -216,9 +216,17 @@ internal class SpamListStore(
                     scopeCountries = offer.scopeCountries, hasCopy = false,
                 )
         }
-        val kept = if (withPrivate) emptyList() else before.filter { isPrivate(it.offer.url) }
-        // Kept lists first get their places: a restore never deletes a typed address.
-        val lists = restored.distinctBy { it.offer.url }.take(MAX_LISTS - kept.size) + kept
+        val wanted = restored.distinctBy { it.offer.url }
+        val lists = if (withPrivate) {
+            wanted.take(MAX_LISTS)
+        } else {
+            // This phone's lists keep their places; only the room left goes to new ones.
+            val ownIds = before.map { it.id }.toSet()
+            val added = wanted.filterNot { it.id in ownIds }.take((MAX_LISTS - before.size).coerceAtLeast(0))
+            val addedIds = added.map { it.id }.toSet()
+            val merged = wanted.filter { it.id in ownIds || it.id in addedIds }
+            merged + before.filterNot { own -> merged.any { it.id == own.id } }
+        }
         try {
             save(lists)
         } catch (e: IOException) {
