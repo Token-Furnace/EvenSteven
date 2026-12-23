@@ -55,6 +55,12 @@ ES_SYNTH_SOCKS_PASS="<ephemeral-test-pass>" \
   python3 -m scripts.net_matrix.synthetic_peers --bind 10.99.138.1 --state-dir /tmp/es-synth
 ```
 
+The SIP echo answers an SDES-SRTP offer with its own key and re-encrypts the echo, so an account
+with mandatory SRTP gets real two-way media. `stats.json` shows `srtp_calls`, `srtp_auth_fail`,
+`rtp_rx_packets`, `rtp_tx_packets` and `rtp_rx_peak` (loudest PCMU sample received).
+Faults while it runs: `touch STATE_DIR/kill-socks` drops all proxied connections once;
+TURN Allocate is refused while `STATE_DIR/turn-refuse` exists.
+
 ## Batch Matrix Run / Dry-Run
 
 ```bash

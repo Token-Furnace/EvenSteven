@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
+import re
 import secrets
 import socket
 import ssl
@@ -34,6 +36,7 @@ from scripts.net_matrix.synthetic_peers import (
     ATTR_XOR_PEER_ADDRESS,
     CaptivePortalServer,
     Socks5Server,
+    SrtpStream,
     SyntheticSipEchoServer,
     TurnServer,
     _decode_xor_addr,
@@ -117,6 +120,65 @@ class SyntheticPeersLoopbackTest(unittest.TestCase):
             self.assertNotIn(self.pw, json.dumps(socks.events))
         finally:
             socks.stop()
+            sip.stop()
+
+    def test_srtp_stream_matches_rfc3711_key_derivation_vectors(self) -> None:
+        # RFC 3711 appendix B.3
+        st = SrtpStream(bytes.fromhex("E1F97A0D3E018BE0D64FA32C06DE41390EC675AD498AFEEBB6960B3AABE6"), 10)
+        self.assertEqual(st._enc.hex().upper(), "C61E7A93744F39EE10734AFE3FF7A087")
+        self.assertEqual(st._salt.hex().upper(), "30CBBC08863D8C85D49DB34A9AE1")
+        self.assertEqual(st._auth.hex().upper(), "CEBE321F6FF7716B6FD4AB49AF256A156D38BAA4")
+
+    def test_srtp_offer_gets_contact_and_protected_two_way_echo(self) -> None:
+        sip = SyntheticSipEchoServer("127.0.0.1", 0).start()
+        key = secrets.token_bytes(30)
+        offer = (
+            "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\n"
+            "m=audio 4000 RTP/SAVP 96 0\r\na=rtpmap:96 opus/48000/2\r\n"
+            "a=crypto:1 AEAD_AES_256_GCM inline:AAAA\r\n"
+            f"a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:{base64.b64encode(key).decode()}\r\n"
+            "m=video 4002 RTP/SAVP 97\r\n"
+        )
+
+        def invite(cid: str, sdp: str) -> str:
+            s.sendall((
+                "INVITE sip:600@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1\r\nFrom: <sip:a@127.0.0.1>;tag=1\r\n"
+                f"To: <sip:600@127.0.0.1>\r\nCall-ID: {cid}\r\nCSeq: 1 INVITE\r\nContent-Length: {len(sdp)}\r\n\r\n{sdp}"
+            ).encode())
+            return s.recv(8192).decode()
+
+        try:
+            with socket.create_connection(("127.0.0.1", sip.port), 2) as s, \
+                    socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                s.settimeout(2)
+                udp.settimeout(2)
+                ans = invite("s1", offer)
+                self.assertIn(f"\r\nContact: <sip:echo@127.0.0.1:{sip.port};transport=tcp>\r\n", ans)
+                self.assertIn(f"m=audio {sip.rtp_port} RTP/SAVP 0\r\n", ans)
+                self.assertIn("m=video 0 RTP/SAVP 97\r\n", ans)
+                got = re.search(r"a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:(\S+)", ans)
+                assert got is not None
+                answer_key = base64.b64decode(got.group(1))
+                self.assertNotEqual(answer_key, key)
+                up, down = SrtpStream(key, 10), SrtpStream(answer_key, 10)
+                for seq in (65534, 65535, 0, 1):  # across the sequence number wrap (RFC 3711 section 3.3.1)
+                    udp.sendto(up.protect(struct.pack("!BBHII", 0x80, 0, seq, 160, 7) + b"voice"), ("127.0.0.1", sip.rtp_port))
+                    raw = udp.recv(2048)
+                    self.assertNotIn(b"voice", raw)
+                    plain = down.unprotect(raw)
+                    assert plain is not None
+                    self.assertTrue(plain.endswith(b"voice"))
+                    self.assertNotEqual(plain[8:12], struct.pack("!I", 7))
+                # Unprotected media must not be echoed while SRTP is negotiated.
+                udp.settimeout(0.3)
+                udp.sendto(struct.pack("!BBHII", 0x80, 0, 5, 160, 7) + b"clear-audio", ("127.0.0.1", sip.rtp_port))
+                with self.assertRaises(socket.timeout):
+                    udp.recv(2048)
+                self.assertEqual(sip.stats["srtp_auth_fail"], 1)
+                self.assertEqual(sip.stats["rtp_rx_packets"], 4)
+                bad = offer.replace("AES_CM_128_HMAC_SHA1_80", "UNKNOWN_SUITE")
+                self.assertTrue(invite("s2", bad).startswith("SIP/2.0 488 "))
+        finally:
             sip.stop()
 
     def test_tls_wrapped_socks5_proxy_carries_sip_register(self) -> None:
