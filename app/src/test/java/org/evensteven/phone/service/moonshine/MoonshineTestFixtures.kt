@@ -117,7 +117,7 @@ class FakeMoonshineDecoder(
 class RecordingCaptionSink : CaptionSink {
     data class Partial(val key: CaptionKey, val text: String)
     data class Final(val key: CaptionKey, val text: String)
-    data class Gap(val key: CaptionKey, val category: String)
+    data class Gap(val key: CaptionKey, val category: String, val spanMs: Long = 0L)
 
     val partials = mutableListOf<Partial>()
     val finals = mutableListOf<Final>()
@@ -139,6 +139,10 @@ class RecordingCaptionSink : CaptionSink {
 
     override fun onGap(key: CaptionKey, category: String) {
         gaps += Gap(key, category)
+    }
+
+    override fun onGap(key: CaptionKey, category: String, spanMs: Long) {
+        gaps += Gap(key, category, spanMs)
     }
 
     override fun onKeepUpPause(direction: PcmTapDirection, paused: Boolean) {

@@ -162,7 +162,8 @@ interface Transcriber {
     /**
      * Stops ([on] false) or starts decoding one side in the middle of a call.
      * While off the backend spends no model time on it and reports neither
-     * text nor gaps for it. Any thread; may come before [start].
+     * text nor gaps for it. Own-side audio from before the switch that will
+     * never be decoded is one gap. Any thread; may come before [start].
      */
     fun setDecoding(direction: PcmTapDirection, on: Boolean) {}
 

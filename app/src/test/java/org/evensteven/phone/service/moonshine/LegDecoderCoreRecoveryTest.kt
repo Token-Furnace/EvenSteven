@@ -233,11 +233,13 @@ class LegDecoderCoreRecoveryTest {
     }
 
     @Test
-    fun switchingOffKeepsTheWordsSoFarAndSwitchingOnStartsFresh() {
+    fun switchingOffKeepsTheWordsSoFarMarksTheQueuedOnesAndSwitchingOnStartsFresh() {
         core.start()
         decoder.script = { d, _ -> clock.advance(20); if (d.feeds == 1) d.emitStarted("before") }
         run(800)
+        val lostFromMs = chunks.capturedAtMs
         repeat(20) { core.pushPcm(chunks.chunk()) } // still queued when it goes off
+        val switchMs = chunks.capturedAtMs
         core.setDecoding(false)
         val feeds = decoder.feeds
         val starts = decoder.startCount
@@ -248,11 +250,82 @@ class LegDecoderCoreRecoveryTest {
         run(800)
         assertTrue(decoder.feeds > feeds)
         assertTrue("not the old stream", decoder.startCount > starts)
+        val gap = sink.gaps.single()
+        assertEquals(lostFromMs, gap.key.capturedAtMs)
+        assertEquals("up to the switch", switchMs, gap.key.capturedAtMs + gap.spanMs)
+    }
+
+    @Test
+    fun queuedSilenceIsNoLoss() {
+        core.start()
+        decoder.costPerFeedMs = 20
+        run(800)
+        repeat(20) { core.pushPcm(chunks.chunk(silence = true)) } // the gate is still open for the first ones
+        core.setDecoding(false)
+        run(800)
         assertEquals(emptyList<String>(), gaps())
     }
 
     @Test
-    fun switchingOffDuringAPassDropsItsTextAndItsFailure() {
+    fun speechTheEngineOnlyBufferedIsLostToo() {
+        core.start()
+        repeat(3) { core.pushPcm(chunks.chunk()) }
+        repeat(3) { core.step() } // too fast for an analysis pass
+        core.setDecoding(false)
+        core.step()
+        assertEquals(listOf(0L to 240L), sink.gaps.map { it.key.capturedAtMs to it.spanMs })
+    }
+
+    @Test
+    fun speechEvictedBeforeTheSwitchIsUnderTheSameGap() {
+        core.start()
+        core.step()
+        repeat(config.queueCapacityChunks + 100) { core.pushPcm(chunks.chunk()) }
+        core.setDecoding(false)
+        core.step()
+        assertEquals(1, sink.gaps.size)
+    }
+
+    @Test
+    fun speechWaitingForTheModelIsMarkedToo() {
+        decoder.ready = false
+        core.start()
+        repeat(20) { core.pushPcm(chunks.chunk()) }
+        core.step()
+        core.setDecoding(false)
+        core.step()
+        assertEquals(1L, sink.gaps.single().key.callGeneration)
+        assertEquals(0L to 1600L, sink.gaps.single().let { it.key.capturedAtMs to it.spanMs })
+    }
+
+    /** It goes off only when the user wants no captions at all. */
+    @Test
+    fun switchingTheOtherSideOffIsNoLoss() {
+        val far = LegDecoderCore(PcmTapDirection.FAR, sink, decoder, config, clock::read)
+        val builder = ChunkBuilder(PcmTapDirection.FAR)
+        far.start()
+        repeat(20) { far.pushPcm(builder.chunk()) }
+        far.step()
+        far.setDecoding(false)
+        far.step()
+        assertEquals(emptyList<String>(), gaps())
+    }
+
+    @Test
+    fun hangingUpWhileThePassOfTheSwitchIsStuckStillMarksTheLoss() {
+        core.start()
+        var marked = emptyList<String>()
+        decoder.script = { _, _ ->
+            core.setDecoding(false)
+            core.markAbandoned()
+            marked = gaps()
+        }
+        run(80)
+        assertEquals(listOf("stop_truncated"), marked)
+    }
+
+    @Test
+    fun switchingOffDuringAPassDropsItsTextAndMarksItAsOneGap() {
         core.start()
         decoder.script = { d, _ ->
             core.setDecoding(false) // from the UI thread, while the pass runs
@@ -260,7 +333,8 @@ class LegDecoderCoreRecoveryTest {
             throw IllegalStateException("engine")
         }
         run(800)
-        assertTrue(sink.partials.isEmpty() && sink.finals.isEmpty() && sink.gaps.isEmpty())
+        assertTrue(sink.partials.isEmpty() && sink.finals.isEmpty())
+        assertEquals(listOf(0L to 80L), sink.gaps.map { it.key.capturedAtMs to it.spanMs })
     }
 
     @Test
@@ -285,7 +359,7 @@ class LegDecoderCoreRecoveryTest {
         core.pushPcm(chunks.chunk())
         core.step()
         assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
-        assertEquals(emptyList<String>(), gaps())
+        assertEquals("only the words lost by the switch", 1, sink.gaps.size)
     }
 
     @Test

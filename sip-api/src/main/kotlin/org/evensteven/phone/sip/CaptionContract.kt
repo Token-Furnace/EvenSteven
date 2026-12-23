@@ -39,6 +39,9 @@ interface CaptionSink {
     /** Category-only discontinuity marker; the UI shows `[gap]`. */
     fun onGap(key: CaptionKey, category: String)
 
+    /** The same for a loss of known length: [spanMs] of audio from the capture time of [key]. */
+    fun onGap(key: CaptionKey, category: String, spanMs: Long) = onGap(key, category)
+
     /**
      * The decoder of [direction] stopped decoding because the phone cannot keep
      * up ([paused] true), or decodes again (false). The other side is not

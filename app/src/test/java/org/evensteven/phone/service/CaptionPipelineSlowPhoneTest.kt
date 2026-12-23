@@ -1,10 +1,15 @@
 package org.evensteven.phone.service
 
+import org.evensteven.phone.model.CaptionDirection
+import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
+import org.evensteven.phone.service.moonshine.FakeClock
+import org.evensteven.phone.service.moonshine.FakeMoonshineDecoder
+import org.evensteven.phone.service.moonshine.MoonshineBackendCore
 import org.evensteven.phone.sip.BackendAvailability
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmChunk
@@ -32,6 +37,18 @@ class CaptionPipelineSlowPhoneTest {
         override fun pushPcm(chunk: PcmChunk) {
             pushed += chunk.direction
         }
+    }
+
+    /** The real legs; their decoder threads run only when the test steps them. */
+    private class LegBackend(sink: CaptionSink, nowMs: () -> Long) : Transcriber {
+        val core = MoonshineBackendCore(sink, { FakeMoonshineDecoder(FakeClock(), it) }, nowMs = nowMs)
+        val near get() = core.leg(PcmTapDirection.NEAR)
+        override val id = TranscriptionBackendId.MOONSHINE
+        override fun isAvailable() = BackendAvailability(id, true, null)
+        override fun start() = core.start()
+        override fun stop() = PcmTapDirection.entries.forEach { core.finish(it) }
+        override fun pushPcm(chunk: PcmChunk) = core.pushPcm(chunk)
+        override fun setDecoding(direction: PcmTapDirection, on: Boolean) = core.setDecoding(direction, on)
     }
 
     private class Saved : NearAudioWriter {
@@ -234,6 +251,84 @@ class CaptionPipelineSlowPhoneTest {
         assertTrue(p.snapshotCaptions().pausedSides.isEmpty())
         backend.sink.onKeepUpPause(PcmTapDirection.NEAR, true)
         assertTrue(p.snapshotCaptions().pausedSides.isEmpty())
+    }
+
+    private lateinit var legs: LegBackend
+
+    /** A phone that was fast enough so far, with the real legs; not started. */
+    private fun withLegs() = CaptionPipeline(
+        callKey = "a",
+        connectElapsedMs = 10_000,
+        initialGeneration = 1,
+        backendFactory = { context -> listOf(LegBackend(context.sink, now::get).also { legs = it }) },
+        nowMs = now::get,
+        drainPollMs = 1,
+        onFinalized = { finalized += it },
+        initialPlan = CaptionPlan.of(CaptionSpeed.UNKNOWN, SlowPhoneCaptions.ASK),
+        nearAudio = leg,
+    ).also { pipeline = it }
+
+    /** Own speech is still undecoded when the phone falls behind; [inRing]: not even drained. */
+    private fun fallBehind(choice: SlowPhoneCaptions, inRing: Boolean) {
+        now.set(10_000)
+        opened.clear()
+        finalized.clear()
+        val p = withLegs()
+        if (inRing) {
+            p.tapStarted("a")
+            p.onPcmFrames("a", PcmTapDirection.NEAR, ShortArray(1600) { 9000 }, 8000)
+            now.addAndGet(200)
+        } else {
+            p.start()
+            repeat(5) { p.talk() }
+        }
+        val switchMs = now.get() - 10_000
+        p.setPlan(slow(choice))
+        p.start()
+        waitUntil { !legs.near.isDecoding() }
+        legs.near.step()
+        p.talk()
+        p.stop()
+        assertTrue(p.awaitClosed(5_000))
+
+        val gap = finalized.single()!!.segments.single { it.direction == CaptionDirection.NEAR }
+        val case = "$choice, in ring: $inRing: $gap"
+        assertEquals(case, CaptionKind.GAP, gap.kind)
+        assertEquals(case, 0L, gap.tMs)
+        assertTrue(case, gap.endMs in 1..switchMs)
+        if (choice == SlowPhoneCaptions.MY_SIDE_LATER) {
+            val saved = opened.single().chunks
+            assertTrue(case, saved.isNotEmpty() && saved.all { it.first >= gap.endMs })
+        } else {
+            assertTrue(case, opened.isEmpty())
+        }
+    }
+
+    @Test
+    fun fallingBehindMarksTheUndecodedOwnWordsOnceWhateverTheChoice() {
+        for (choice in SlowPhoneCaptions.entries) fallBehind(choice, inRing = false)
+    }
+
+    @Test
+    fun wordsStillInTheRingWhenItFallsBehindAreUnderThatGapToo() {
+        for (choice in SlowPhoneCaptions.entries) fallBehind(choice, inRing = true)
+    }
+
+    @Test
+    fun muteHoldAndCaptionsOffAreNotFallingBehind() {
+        val p = withLegs()
+        p.start()
+        p.setNearMuted(true)
+        p.talk()
+        p.setNearMuted(false)
+        p.setPaused(true)
+        p.talk()
+        p.setPaused(false)
+        p.setCaptionsOn(false)
+        p.talk()
+        legs.near.step()
+        assertTrue(legs.near.isDecoding())
+        assertEquals(0L, legs.near.gapsEmitted)
     }
 
     @Test

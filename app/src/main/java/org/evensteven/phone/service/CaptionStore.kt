@@ -239,7 +239,7 @@ class CaptionStore(
     }
 
     /** Gap with an explicit lost-audio span in ms (seam gaps know their span). */
-    fun onGap(key: CaptionKey, category: String, spanMs: Long) = mutate {
+    override fun onGap(key: CaptionKey, category: String, spanMs: Long) = mutate {
         if (closed || !accepting) return@mutate null
         if (key.callGeneration != currentGeneration()) return@mutate null
         enterGenerationLocked(key.callGeneration)

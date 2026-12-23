@@ -127,6 +127,15 @@ class CaptionPipeline(
     @Volatile
     private var saveFromMs: Long = nowMs()
 
+    /**
+     * When captions fell behind and the own side went off, until the NEAR drain
+     * thread has handed the engine everything captured before that; else null.
+     * Written under [nearOffLock].
+     */
+    @Volatile
+    private var nearOffAtMs: Long? = null
+    private val nearOffLock = Any()
+
     /** Counts plan changes, so that the drain thread also notices a quick there and back. */
     private val planVersion = AtomicInteger(0)
 
@@ -316,20 +325,40 @@ class CaptionPipeline(
     /**
      * Changes how this call is captioned from now on. Any thread. The drain
      * thread opens and deletes the saved audio, because both use the disk.
+     *
+     * The own side leaves LIVE only because the phone fell behind. Its audio
+     * from before now can still be in the ring: the engine gets that first and
+     * is switched off after it, so all undecoded words are under its one gap
+     * and saving starts where the gap ends.
      */
     fun setPlan(value: CaptionPlan) {
         if (value == plan) return
-        // Before the plan: the drain thread must not see the new plan with the old time.
-        if (value.near == NearCaptions.SAVE_FOR_LATER) saveFromMs = nowMs()
-        plan = value
-        planVersion.incrementAndGet()
-        for (direction in PcmTapDirection.entries) {
-            val on = decodes(direction)
-            engine.setDecoding(direction, on)
-            if (!on) store.onKeepUpPause(direction, false)
+        val atMs = nowMs()
+        synchronized(nearOffLock) {
+            // Before the plan: the drain thread must not see the new plan with the old time.
+            if (value.near == NearCaptions.SAVE_FOR_LATER) saveFromMs = atMs
+            if (value.near == NearCaptions.LIVE) nearOffAtMs = null
+            else if (plan.near == NearCaptions.LIVE) nearOffAtMs = atMs
+            plan = value
+            planVersion.incrementAndGet()
+            for (direction in PcmTapDirection.entries) {
+                val on = decodes(direction)
+                if (direction == PcmTapDirection.FAR || nearOffAtMs == null) engine.setDecoding(direction, on)
+                if (!on) store.onKeepUpPause(direction, false)
+            }
         }
         if (value.near != NearCaptions.LIVE) store.clearPartial(CaptionDirection.NEAR)
         if (!value.far) store.clearPartial(CaptionDirection.FAR)
+    }
+
+    /** NEAR drain thread: the ring has nothing more from before the switch. */
+    private fun finishNearOff() {
+        if (nearOffAtMs == null) return
+        synchronized(nearOffLock) {
+            if (nearOffAtMs == null) return
+            nearOffAtMs = null
+            engine.setDecoding(PcmTapDirection.NEAR, false)
+        }
     }
 
     /**
@@ -555,7 +584,10 @@ class CaptionPipeline(
         val sink = PcmChunkSink { chunk ->
             debugWavSink?.onChunk(chunk)
             if (captionsOn.get()) saver?.onChunk(chunk)
-            if (captionsOn.get() && decodes(direction)) {
+            val offAtMs = if (direction == PcmTapDirection.NEAR) nearOffAtMs else null
+            val beforeOff = offAtMs != null && chunk.capturedAtMs < offAtMs
+            if (offAtMs != null && !beforeOff) finishNearOff()
+            if (captionsOn.get() && (decodes(direction) || beforeOff)) {
                 // #834 health detector: same chunks the backend gets, before
                 // the backend sees them, so a slow decoder cannot hide speech.
                 health.onAudio(chunk.direction, chunk.samples, chunk.capturedAtMs)
@@ -609,6 +641,8 @@ class CaptionPipeline(
                 } else {
                     null
                 }
+                // Read before draining: an empty ring must be from after the switch.
+                val nearGoesOff = direction == PcmTapDirection.NEAR && nearOffAtMs != null
                 val result = if (current != null) {
                     stream.drainToWriter(current, maxSamples = 2048)
                 } else if (captionsLive && engine.activeBackend() is PullTranscriber) {
@@ -620,6 +654,7 @@ class CaptionPipeline(
                 } else {
                     stream.drainToCallback(sink, maxChunks = 2)
                 }
+                if (nearGoesOff && result.samplesDrained == 0 && result.gapsDelivered == 0) finishNearOff()
                 if (result.gapsDelivered > 0) {
                     // The gap closed the writer's stream (EOF for the reader);
                     // a fresh writer/pipe is opened for post-gap audio.
