@@ -48,6 +48,7 @@ class MoonshineTranscriber(
         nowMs = nowMs,
     )
     private val started = AtomicBoolean(false)
+    private val preparing = AtomicBoolean(false)
     private val threads = ArrayList<Thread>(2)
 
     /**
@@ -61,10 +62,25 @@ class MoonshineTranscriber(
         }
         val modelsPresent = modelFiles.isStaged() || modelFiles.isBundled()
         if (!modelsPresent) {
+            // Staging runs in prepare(): report pending (not unavailable) so
+            // AUTO defers Moonshine and rebinds when the staging completes.
+            if (preparing.get()) {
+                return BackendAvailability(id, false, "model staging/load in progress", pending = true)
+            }
             return BackendAvailability(id, false, "model files not bundled or provisioned")
         }
         return BackendAvailability(id, true, null)
     }
+
+    /**
+     * Cached-style verdict for the engine retry path (#834): Moonshine's
+     * availability check is synchronous and cheap (library probe + file
+     * presence), so it can be answered on any thread without a blocking
+     * network/SDK probe.
+     */
+    override fun peekAvailability(): BackendAvailability? = isAvailable()
+
+    override val availabilityPeekSupported: Boolean get() = true
 
     /**
      * Provision (copy bundled models to filesDir, hash-verified) and preload
@@ -75,18 +91,23 @@ class MoonshineTranscriber(
      */
     @Synchronized
     override fun prepare(): BackendAvailability {
-        val verdict = isAvailable()
-        if (!verdict.available) return verdict
-        when (val staged = modelFiles.stage()) {
-            is MoonshineModelStager.Outcome.Failed ->
-                return BackendAvailability(id, false, "model staging failed: ${staged.reason}")
-            is MoonshineModelStager.Outcome.Ready -> Unit
-        }
-        val (loaded, reason) = native.loadBlocking()
-        return if (loaded) {
-            BackendAvailability(id, true, null)
-        } else {
-            BackendAvailability(id, false, reason ?: "model load failed")
+        preparing.set(true)
+        try {
+            val verdict = isAvailable()
+            if (!verdict.available && !verdict.pending) return verdict
+            when (val staged = modelFiles.stage()) {
+                is MoonshineModelStager.Outcome.Failed ->
+                    return BackendAvailability(id, false, "model staging failed: ${staged.reason}")
+                is MoonshineModelStager.Outcome.Ready -> Unit
+            }
+            val (loaded, reason) = native.loadBlocking()
+            return if (loaded) {
+                BackendAvailability(id, true, null)
+            } else {
+                BackendAvailability(id, false, reason ?: "model load failed")
+            }
+        } finally {
+            preparing.set(false)
         }
     }
 
