@@ -938,8 +938,18 @@ internal fun PixelInCallScreen(
                 )
             }
 
+            val askSlowPhone = SlowPhonePrompt.visible(
+                plan = captionPlan,
+                callId = call.callId,
+                phase = call.phase,
+                hasOtherCall = secondary != null,
+                keypadVisible = keypadVisible,
+                locked = rememberKeyguardLocked(),
+                dismissedCallId = SlowPhonePrompt.dismissedCallId,
+            )
             if (!keypadVisible) {
-                if (compactIncoming) {
+                if (compactIncoming || askSlowPhone) {
+                    // #834 slow-phone question: its text needs the avatar's room too.
                     // #678 landscape incoming: drop the pulsing avatar (the same
                     // weight-only placeholder the live-video stage uses) so the
                     // full-screen Answer/Decline controls below stay on-screen.
@@ -1054,15 +1064,6 @@ internal fun PixelInCallScreen(
             // #834: live captions region (DESIGN-C 2.2) - inside the deck's
             // vertical flow, after the keypad block and before the controls.
             // Composes nothing when captions are off for this call.
-            val askSlowPhone = SlowPhonePrompt.visible(
-                plan = captionPlan,
-                callId = call.callId,
-                phase = call.phase,
-                hasOtherCall = secondary != null,
-                keypadVisible = keypadVisible,
-                locked = rememberKeyguardLocked(),
-                dismissedCallId = SlowPhonePrompt.dismissedCallId,
-            )
             if (askSlowPhone) {
                 // Weighted: measured after the controls below, so it can never
                 // push hang-up or mute off the screen. Held landscape scrolls.

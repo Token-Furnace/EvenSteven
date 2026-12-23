@@ -168,26 +168,96 @@ class CaptionPipelineSlowPhoneTest {
         .filter { it.kind == CaptionKind.GAP && it.direction == CaptionDirection.NEAR }
         .map { it.tMs to it.endMs }
 
+    /** Stops the call and gives the own gaps; every [talk] is 200 ms of speech. */
+    private fun CaptionPipeline.nearGapsAtEnd(): List<Pair<Long, Long>> {
+        stop()
+        waitUntil { finalized.isNotEmpty() }
+        return nearGaps()
+    }
+
+    private fun assertGaps(expected: List<Pair<Long, Long>>, actual: List<Pair<Long, Long>>) {
+        assertEquals(actual.toString(), expected.size, actual.size)
+        for ((e, a) in expected.zip(actual)) {
+            assertTrue("$e, was $a", kotlin.math.abs(e.first - a.first) <= 200 && kotlin.math.abs(e.second - a.second) <= 200)
+        }
+    }
+
+    private fun callMs() = now.get() - 10_000
+
     @Test
     fun ownWordsFromBeforeTheAnswerAreMarkedAsMissing() {
         val p = start(slow(SlowPhoneCaptions.ASK))
-        val startedMs = now.get() - 10_000
-        p.talk()
-        val answeredMs = now.get() - 10_000
+        repeat(5) { p.talk() }
+        val answeredMs = callMs()
         p.setPlan(slow(SlowPhoneCaptions.MY_SIDE_LATER))
+        waitUntil { saving.toList() == listOf(true) }
         p.talk()
-        p.stop()
-        waitUntil { finalized.isNotEmpty() }
-        assertEquals(listOf(startedMs to answeredMs), nearGaps())
+        assertGaps(listOf(0L to answeredMs), p.nearGapsAtEnd())
+    }
+
+    @Test
+    fun ownWordsAreMarkedWhenTheQuestionIsNeverAnswered() {
+        val p = start(slow(SlowPhoneCaptions.ASK))
+        repeat(5) { p.talk() }
+        assertGaps(listOf(0L to callMs()), p.nearGapsAtEnd())
+    }
+
+    @Test
+    fun ownWordsAreMarkedWhenThereIsNoRoomToSaveThem() {
+        canStore = false
+        val p = start(slow(SlowPhoneCaptions.MY_SIDE_LATER))
+        repeat(5) { p.talk() }
+        assertGaps(listOf(0L to callMs()), p.nearGapsAtEnd())
+    }
+
+    @Test
+    fun savedWordsThatAreDeletedInTheCallAreMarkedOnceTheOwnSideIsWantedAgain() {
+        val p = start(slow(SlowPhoneCaptions.MY_SIDE_LATER))
+        repeat(5) { p.talk() }
+        p.setPlan(slow(SlowPhoneCaptions.OTHER_PERSON_ONLY))
+        waitUntil { opened.single().discarded }
+        now.addAndGet(5_000)
+        p.setPlan(slow(SlowPhoneCaptions.MY_SIDE_LATER))
+        waitUntil { opened.size == 2 }
+        p.talk()
+        assertGaps(listOf(0L to 1_000L), p.nearGapsAtEnd())
+    }
+
+    @Test
+    fun aMuteOrAPauseBeforeTheAnswerIsNotPartOfTheMark() {
+        val p = start(slow(SlowPhoneCaptions.ASK))
+        repeat(5) { p.talk() }
+        p.setNearMuted(true)
+        now.addAndGet(60_000)
+        p.setNearMuted(false)
+        repeat(5) { p.talk() }
+        assertGaps(listOf(0L to 1_000L, 61_000L to 62_000L), p.nearGapsAtEnd())
+    }
+
+    @Test
+    fun switchingCaptionsOffKeepsTheMarkOfWhatWasLostBefore() {
+        val p = start(slow(SlowPhoneCaptions.ASK))
+        repeat(5) { p.talk() }
+        p.setCaptionsOn(false)
+        p.talk()
+        assertGaps(listOf(0L to 1_000L), p.nearGapsAtEnd())
+    }
+
+    @Test
+    fun silenceAndAnOwnSideThatIsNotWantedHaveNoMark() {
+        val p = start(slow(SlowPhoneCaptions.ASK))
+        p.onPcmFrames("a", PcmTapDirection.NEAR, ShortArray(1600), 8000)
+        waitUntil { p.idle() }
+        p.setPlan(slow(SlowPhoneCaptions.OTHER_PERSON_ONLY))
+        repeat(5) { p.talk() }
+        assertGaps(emptyList(), p.nearGapsAtEnd())
     }
 
     @Test
     fun anOwnSideSavedFromTheStartHasNoSuchMark() {
         val p = start(slow(SlowPhoneCaptions.MY_SIDE_LATER))
-        p.talk()
-        p.stop()
-        waitUntil { finalized.isNotEmpty() }
-        assertEquals(emptyList<Pair<Long, Long>>(), nearGaps())
+        repeat(5) { p.talk() }
+        assertGaps(emptyList(), p.nearGapsAtEnd())
     }
 
     @Test
@@ -322,7 +392,9 @@ class CaptionPipelineSlowPhoneTest {
         val case = "$choice, in ring: $inRing: $gap"
         assertEquals(case, CaptionKind.GAP, gap.kind)
         assertEquals(case, 0L, gap.tMs)
-        assertTrue(case, gap.endMs in 1..switchMs)
+        // Nobody answered: what was said after the switch is missing too.
+        val lastMs = if (choice == SlowPhoneCaptions.ASK) now.get() - 10_000 else switchMs
+        assertTrue(case, gap.endMs in 1..lastMs)
         if (choice == SlowPhoneCaptions.MY_SIDE_LATER) {
             val saved = opened.single().chunks
             assertTrue(case, saved.isNotEmpty() && saved.all { it.first >= gap.endMs })

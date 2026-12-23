@@ -136,11 +136,8 @@ class CaptionPipeline(
     private var nearOffAtMs: Long? = null
     private val nearOffLock = Any()
 
-    /**
-     * Since when the own side is neither captioned nor saved, usually because
-     * the question to the user is not answered yet; else null. Under [nearOffLock].
-     */
-    private var nearLostFromMs: Long? = null
+    /** Own speech that no text will come from, until the transcript says so; see [NearSpeechSpans]. */
+    private val nearLost = NearSpeechSpans()
 
     /** Counts plan changes, so that the drain thread also notices a quick there and back. */
     private val planVersion = AtomicInteger(0)
@@ -340,14 +337,7 @@ class CaptionPipeline(
     fun setPlan(value: CaptionPlan) {
         if (value == plan) return
         val atMs = nowMs()
-        var lostFromMs: Long? = null
         synchronized(nearOffLock) {
-            if (value.near == NearCaptions.NONE) {
-                nearLostFromMs = nearLostFromMs ?: atMs
-            } else {
-                lostFromMs = nearLostFromMs
-                nearLostFromMs = null
-            }
             // Before the plan: the drain thread must not see the new plan with the old time.
             if (value.near == NearCaptions.SAVE_FOR_LATER) saveFromMs = atMs
             if (value.near == NearCaptions.LIVE) nearOffAtMs = null
@@ -360,23 +350,30 @@ class CaptionPipeline(
                 if (!on) store.onKeepUpPause(direction, false)
             }
         }
-        // Nothing was stored before the answer, but the transcript says that words are missing.
-        lostFromMs?.let { if (running.get() && captionsOn.get()) markNearLost(it, atMs) }
         if (value.near != NearCaptions.LIVE) store.clearPartial(CaptionDirection.NEAR)
         if (!value.far) store.clearPartial(CaptionDirection.FAR)
     }
 
-    private fun markNearLost(fromMs: Long, toMs: Long) = store.onGap(
-        CaptionKey(
-            callGeneration = generation.get(),
-            direction = PcmTapDirection.NEAR,
-            engineUtteranceId = 0L,
-            revision = 0,
-            capturedAtMs = fromMs,
-        ),
-        category = "near_off",
-        spanMs = toMs - fromMs,
-    )
+    /**
+     * The transcript says where own words are missing. Not when the user chose
+     * to have no own side: then its absence is what was asked for.
+     */
+    private fun markNearLost() {
+        if (plan.near == NearCaptions.NONE && !plan.ask) return
+        for (span in nearLost.take()) {
+            store.onGap(
+                CaptionKey(
+                    callGeneration = generation.get(),
+                    direction = PcmTapDirection.NEAR,
+                    engineUtteranceId = 0L,
+                    revision = 0,
+                    capturedAtMs = span.first,
+                ),
+                category = "near_off",
+                spanMs = span.last - span.first,
+            )
+        }
+    }
 
     /** NEAR drain thread: the ring has nothing more from before the switch. */
     private fun finishNearOff() {
@@ -395,6 +392,7 @@ class CaptionPipeline(
     private inner class NearSaver(private val audio: NearAudioLeg) {
         private var seenVersion = -1
         private var saving = false
+        private val saved = NearSpeechSpans()
 
         fun followPlan() {
             val version = planVersion.get()
@@ -404,15 +402,20 @@ class CaptionPipeline(
             if (wanted && !captionsOn.get()) return
             seenVersion = version
             val before = saving
-            if (before) audio.stopSaving()
+            if (before) {
+                audio.stopSaving()
+                nearLost.addAll(saved.take())
+            }
             saving = wanted && audio.startSaving()
             if (wanted || before) onNearSaving(saving)
         }
 
-        fun onChunk(chunk: PcmChunk) {
-            if (saving && plan.near == NearCaptions.SAVE_FOR_LATER && chunk.capturedAtMs >= saveFromMs) {
-                audio.append(store.callMs(chunk.capturedAtMs), chunk.samples)
-            }
+        /** Whether [chunk] was saved. */
+        fun onChunk(chunk: PcmChunk): Boolean {
+            if (!saving || plan.near != NearCaptions.SAVE_FOR_LATER || chunk.capturedAtMs < saveFromMs) return false
+            audio.append(store.callMs(chunk.capturedAtMs), chunk.samples)
+            saved.add(chunk)
+            return true
         }
     }
 
@@ -487,7 +490,6 @@ class CaptionPipeline(
     fun start() {
         if (!running.compareAndSet(false, true)) return
         startedOnce.set(true)
-        synchronized(nearOffLock) { nearLostFromMs = if (plan.near == NearCaptions.NONE) nowMs() else null }
         tapStarted(callKey)
         engine.start()
         // #834: the bound backend never changes mid-call; capture it once for
@@ -556,6 +558,7 @@ class CaptionPipeline(
      */
     fun setCaptionsOn(on: Boolean) {
         if (on && !captionsOn.get()) saveFromMs = nowMs()
+        if (!on) markNearLost() // the store takes nothing after this
         captionsOn.set(on)
         if (on) captionsEverOn.set(true)
         store.setAccepting(on)
@@ -611,7 +614,7 @@ class CaptionPipeline(
         val saver = nearAudio?.takeIf { direction == PcmTapDirection.NEAR }?.let(::NearSaver)
         val sink = PcmChunkSink { chunk ->
             debugWavSink?.onChunk(chunk)
-            if (captionsOn.get()) saver?.onChunk(chunk)
+            val saved = captionsOn.get() && saver?.onChunk(chunk) == true
             val offAtMs = if (direction == PcmTapDirection.NEAR) nearOffAtMs else null
             val beforeOff = offAtMs != null && chunk.capturedAtMs < offAtMs
             if (offAtMs != null && !beforeOff) finishNearOff()
@@ -620,6 +623,11 @@ class CaptionPipeline(
                 // the backend sees them, so a slow decoder cannot hide speech.
                 health.onAudio(chunk.direction, chunk.samples, chunk.capturedAtMs)
                 engine.pushPcm(chunk)
+                if (direction == PcmTapDirection.NEAR) markNearLost()
+            } else if (saved) {
+                markNearLost()
+            } else if (captionsOn.get() && direction == PcmTapDirection.NEAR) {
+                nearLost.add(chunk)
             }
         }
         stream.setGapListener { gap ->
@@ -711,6 +719,7 @@ class CaptionPipeline(
             }
         } finally {
             runCatching { writer?.closeForCallEnd() }
+            if (direction == PcmTapDirection.NEAR) runCatching { markNearLost() }
             if (legsRunning.decrementAndGet() == 0) finishCall()
         }
     }

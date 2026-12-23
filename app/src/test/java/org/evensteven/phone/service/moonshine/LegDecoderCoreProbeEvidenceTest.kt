@@ -171,7 +171,7 @@ class LegDecoderCoreProbeEvidenceTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun forwardCaptureJumpDropsBufferedProbeAudioAndResetsStreak() {
+    fun forwardCaptureJumpDropsBufferedProbeAudioAndKeepsGoodProbes() {
         val h = Harness()
         h.pauseByOverload()
         h.goodProbe()
@@ -192,18 +192,14 @@ class LegDecoderCoreProbeEvidenceTest {
                 h.decoder.fedChunks.all { c -> c.all { it.toInt() == 2_222 } },
         )
         assertEquals(
-            "fresh evidence is required after a capture jump",
-            LegDecoderCore.PauseState.PAUSED,
+            "two good probes before the jump and one after it",
+            LegDecoderCore.PauseState.RESUMING,
             h.core.pauseState(),
         )
-        h.goodProbe(amplitude = 2_222)
-        assertEquals(LegDecoderCore.PauseState.PAUSED, h.core.pauseState())
-        h.goodProbe(amplitude = 2_222)
-        assertEquals(LegDecoderCore.PauseState.RESUMING, h.core.pauseState())
     }
 
     @Test
-    fun backwardCaptureJumpDropsBufferedProbeAudioAndResetsStreak() {
+    fun backwardCaptureJumpDropsBufferedProbeAudioAndKeepsGoodProbes() {
         val h = Harness()
         h.pauseByOverload()
         h.goodProbe()
@@ -225,13 +221,13 @@ class LegDecoderCoreProbeEvidenceTest {
                 h.decoder.fedChunks.all { c -> c.all { it.toInt() == 2_222 } },
         )
         assertEquals(
-            "fresh evidence is required after a backward capture jump",
-            LegDecoderCore.PauseState.PAUSED,
+            "two good probes before the backward jump and one after it",
+            LegDecoderCore.PauseState.RESUMING,
             h.core.pauseState(),
         )
     }
 
-    /** Dropped good probes are no sign of a slow phone, but the grown wait is not forgotten either. */
+    /** A jump is no sign of a slow phone, but the grown wait is not forgotten either. */
     @Test
     fun aCaptureJumpNeitherUsesUpNorForgetsTheGrownWait() {
         val h = Harness()

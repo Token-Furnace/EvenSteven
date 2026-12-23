@@ -850,7 +850,9 @@ class LegDecoderCore(
             if (abs(chunk.capturedAtMs - expected) > config.discontinuityMs) {
                 flushFinals()
                 resetStream()
-                clearProbeEvidence()
+                // Finished good probes stay good: a line that jumps every few
+                // seconds must not keep the captions paused for the whole call.
+                probeBuffer.clear()
             }
         }
         lastCapturedAtMs = chunk.capturedAtMs
