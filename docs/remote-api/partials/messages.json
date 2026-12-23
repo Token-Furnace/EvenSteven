@@ -28,8 +28,8 @@
         "linphone": "No engine call in this composable; it renders repository data and hosts the thread sheet.",
         "parity": "engine-neutral"
       },
-      "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1218). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1255"
+      "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1222). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1259"
     },
     {
       "id": "messages_thread_list",
@@ -1163,7 +1163,7 @@
       },
       "conditions": "Enabled = canSend; tint primary when enabled, 40% onSurfaceVariant when disabled. Send trims the draft and no-ops when it trims empty.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:198",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1571"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1575"
     },
     {
       "id": "messages_action_dialog",

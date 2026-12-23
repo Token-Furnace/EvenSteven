@@ -61,7 +61,6 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.ui.seam.MoonshineBundledFlag
 import org.evensteven.phone.service.MlKitModeAvailability
 import org.evensteven.phone.service.mlKitModeAvailability
-import org.evensteven.phone.service.moonshineEngineBundled
 import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
 import org.evensteven.phone.service.moonshineModelPresent
 
@@ -260,7 +259,7 @@ internal fun AppearanceSettingsSection(
         }
     }
     val engineFacts =
-        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent)
+        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent, moonshineFlag)
     // Captions cannot run yet and Moonshine only misses its model.
     val captionsNeedDownload = when (captionsEngine) {
         CaptionsEngine.AUTO ->
@@ -874,10 +873,11 @@ private fun captionsEngineFacts(
     mlkitEngine: Boolean,
     mlkitRuntime: MlKitModeAvailability?,
     moonshineRuntimePresent: Boolean?,
+    moonshineFlag: MoonshineBundledFlag,
 ): CaptionsEngineFacts {
     val legacy = CaptionsEngineAvailability.facts(
         engineFree = engineFree,
-        moonshineBundled = moonshineEngineBundled(),
+        moonshineBundled = moonshineFlag.moonshineEngineBundled(),
         mlkitBundled = mlkitEngine,
     )
     return legacy.copy(

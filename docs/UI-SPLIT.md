@@ -35,10 +35,12 @@ Consumers -> `:ui`:
 - `:app` -> `:ui` (`implementation(project(":ui"))`, app/build.gradle.kts) —
   `MainActivity` (composition root) and the remaining app-side screens compose
   and wire the moved state/events/nav.
-- `:ui` -> `:core-model` (`api`, ui/build.gradle.kts) — the only project
-  dependency; no AndroidX/Compose beyond the library defaults, no engines.
+- `:ui` -> `:core-model` (`api`) plus `:feature-api` and `:telecom-sim`
+  (`implementation`, ui/build.gradle.kts, slice 3) — no AndroidX/Compose
+  beyond the library defaults, no engines.
 
-Nothing in `:ui` depends back on `:app` or any feature module. The boundary is
+Nothing in `:ui` depends back on `:app`; its only feature-module edges are
+the slice-3 seam dependencies above. The boundary is
 enforced lexically by `scripts/check_ui_module.py` (source purity: no app-only
 package imports — `org.evensteven.phone.{diagnostics,service,remote,ring,sms,
 i18n}`, no `org.evensteven.phone.R`/`EvenStevenApp`/`BuildConfig`, no
