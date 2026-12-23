@@ -62,6 +62,10 @@ internal class AndroidCarrierTextStore(private val context: Context) : CarrierTe
         }
     }
 
+    override fun forgetMmsCards(mmsIds: Set<Long>): Boolean = runCatching {
+        ProofMmsRuntime.forgetMessages(MmsLive.transactions(context, mmsIds) ?: error("mms unreadable"))
+    }.onFailure { smsRoleLogger("SMS_DELETE category=card_failed error=${it.javaClass.simpleName}") }.getOrDefault(false)
+
     override fun cleared(threads: Set<String>, smsIds: Set<Long>): Boolean = runCatching {
         // The alert in the shade is a copy of the text too.
         val shade = context.getSystemService(NotificationManager::class.java)

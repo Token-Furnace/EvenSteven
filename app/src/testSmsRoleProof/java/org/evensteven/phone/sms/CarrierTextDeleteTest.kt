@@ -18,6 +18,8 @@ class CarrierTextDeleteTest {
         val forgotten = mutableListOf<Pair<String?, Set<Long>>>()
         var rowsWhenForgetting = emptySet<Long>()
         var clearedOk = true
+        var cardsOk = true
+        val cardRows = mutableListOf<Set<Long>>()
         val alertsDropped = mutableListOf<String>()
         val reportsDropped = mutableListOf<Long>()
         val cards = mutableSetOf("mms:1:known")
@@ -33,6 +35,11 @@ class CarrierTextDeleteTest {
             rowsWhenForgetting = sms.keys.toSet()
             forgotten += threadKey to smsIds
             return privateOk
+        }
+        override fun forgetMmsCards(mmsIds: Set<Long>): Boolean {
+            assertTrue("the rows hold the link to the cards", mms.keys.containsAll(mmsIds))
+            cardRows += mmsIds.toSet()
+            return cardsOk
         }
         override fun cleared(threads: Set<String>, smsIds: Set<Long>): Boolean {
             alertsDropped += threads
@@ -119,6 +126,23 @@ class CarrierTextDeleteTest {
     fun anMmsCardThreadIsDeletedFromTheCards() {
         assertTrue(delete.thread("mms:1:known"))
         assertFalse(delete.thread("mms:1:known"))
+        assertEquals(4, store.sms.size)
+    }
+
+    @Test
+    fun aDeletedPictureMessageTakesItsCardAlong() {
+        assertTrue(delete.message("mms:9:0"))
+        assertTrue(delete.thread("carrier:1|a"))
+        assertTrue(delete.thread("carrier:2|a"))
+        assertEquals(listOf(setOf(9L), setOf(1L)), store.cardRows)
+    }
+
+    @Test
+    fun aCardThatStaysIsAFailureAndThePictureStaysVisibleForARetry() {
+        store.cardsOk = false
+        assertFalse(delete.message("mms:9:0"))
+        assertFalse(delete.thread("carrier:1|a"))
+        assertEquals(setOf(1L, 9L), store.mms.keys)
         assertEquals(4, store.sms.size)
     }
 

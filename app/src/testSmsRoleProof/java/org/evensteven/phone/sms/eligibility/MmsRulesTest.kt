@@ -156,9 +156,14 @@ class MmsRulesTest {
 
     @Test
     fun aMessageDeletedWhileItDownloadsStaysDeletedButAnUnreadableStoreDropsNothing() {
-        assertTrue(MmsRules.deletedMeanwhile(waitingRowGone = true, stored = emptyList()))
-        assertFalse(MmsRules.deletedMeanwhile(waitingRowGone = false, stored = emptyList()))
-        assertFalse(MmsRules.deletedMeanwhile(waitingRowGone = true, stored = null))
-        assertFalse(MmsRules.deletedMeanwhile(waitingRowGone = true, stored = listOf(MmsRules.Stored("t", "m"))))
+        assertTrue(MmsRules.deletedMeanwhile(5, waitingRowGone = true, stored = emptyList()))
+        assertFalse(MmsRules.deletedMeanwhile(5, waitingRowGone = false, stored = emptyList()))
+        assertFalse(MmsRules.deletedMeanwhile(5, waitingRowGone = true, stored = null))
+        assertFalse(MmsRules.deletedMeanwhile(5, waitingRowGone = true, stored = listOf(MmsRules.Stored("t", "m"))))
+    }
+
+    @Test
+    fun aMessageWhoseWaitingRowWasNeverWrittenIsNotTakenForDeleted() {
+        assertFalse(MmsRules.deletedMeanwhile(-1, waitingRowGone = true, stored = emptyList()))
     }
 }

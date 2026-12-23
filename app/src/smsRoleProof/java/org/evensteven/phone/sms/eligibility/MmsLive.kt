@@ -336,7 +336,7 @@ internal object MmsLive {
                     // Per SIM: a message to both our numbers has one Message-ID and must show on both.
                     val have = c.contentResolver.query(MMS, arrayOf("tr_id", "m_id"), "m_type=132 AND sub_id=$sub AND ((ct_l=? AND ct_l<>'') OR (m_id=? AND m_id<>'' AND ct_l NOT LIKE '${MmsRules.INCOMPLETE}%'))", arrayOf(loc, r.messageId.orEmpty()), null)
                         ?.use { q -> buildList { while (q.moveToNext()) add(MmsRules.Stored(q.getString(0).orEmpty(), q.getString(1)?.takeIf(String::isNotBlank))) } }
-                    deleted = MmsRules.deletedMeanwhile(rowGone, have)
+                    deleted = MmsRules.deletedMeanwhile(row, rowGone, have)
                     repeated = MmsRules.isRepeat(have.orEmpty(), waiting, r.messageId)
                     owed = !deleted && (!repeated || MmsRules.alertStillOwed(have.orEmpty(), waiting))
                     // What a killed process left half written is replaced now.
@@ -454,6 +454,18 @@ internal object MmsLive {
                 }
             }
         }
+
+    /**
+     * (SIM, transaction id) of the stored messages [ids], the key an in-memory
+     * card has too: the complete row keeps the X-Mms-Transaction-ID of its
+     * notification. Null when the store cannot be read.
+     */
+    fun transactions(c: Context, ids: Set<Long>): Set<Pair<Int, String>>? = buildSet {
+        ids.chunked(500).forEach { chunk ->
+            val q = c.contentResolver.query(MMS, arrayOf("sub_id", "tr_id"), "_id IN (${chunk.joinToString(",")})", null, null) ?: return null
+            q.use { while (it.moveToNext()) it.getString(1)?.takeIf(String::isNotBlank)?.let { id -> add(it.getInt(0) to id) } }
+        }
+    }
 
     /** Rows for Messages; id is mms:<row>:<picture part or 0>. */
     fun rows(c: Context): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {

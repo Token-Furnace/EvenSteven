@@ -15,6 +15,8 @@ internal interface CarrierTextStore {
      * by the row's content.
      */
     fun forgetPrivate(threadKey: String?, smsIds: Set<Long>): Boolean
+    /** Removes the in-memory cards of the MMS rows [mmsIds]. False if any stayed. Call it while the rows still exist: they hold the link. */
+    fun forgetMmsCards(mmsIds: Set<Long>): Boolean
     /** Drops what the app keeps about rows that are gone: delivery reports and the [threads]' alerts. False if any stayed. */
     fun cleared(threads: Set<String>, smsIds: Set<Long>): Boolean
     /** One blocked text, or with null the whole blocked folder. False if any stayed. */
@@ -41,6 +43,7 @@ internal class CarrierTextDelete(private val store: CarrierTextStore) {
         val sms = store.rows(mms = false)?.filterValues { it == threadKey } ?: return false
         val mms = store.rows(mms = true)?.filterValues { it == threadKey } ?: return false
         if (!store.forgetPrivate(threadKey, sms.keys)) return false
+        if (mms.isNotEmpty() && !store.forgetMmsCards(mms.keys)) return false
         val smsGone = remove(mms = false, sms.keys)
         val mmsGone = remove(mms = true, mms.keys)
         val all = smsGone == sms.keys && mmsGone == mms.keys
@@ -62,7 +65,8 @@ internal class CarrierTextDelete(private val store: CarrierTextStore) {
 
     private fun row(mms: Boolean, id: Long): Boolean {
         val threadKey = (store.rows(mms) ?: return false)[id]
-        if (!mms && !store.forgetPrivate(null, setOf(id))) return false
+        val copiesGone = if (mms) store.forgetMmsCards(setOf(id)) else store.forgetPrivate(null, setOf(id))
+        if (!copiesGone) return false
         if (remove(mms, setOf(id)).isEmpty()) return false
         // A text is deleted from its open thread, so that thread's alert has been read.
         return store.cleared(setOfNotNull(threadKey), if (mms) emptySet() else setOf(id))

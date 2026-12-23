@@ -33,7 +33,14 @@ class MmsLiveWiringTest {
     fun aRepeatedDownloadIsCheckedAndStoredUnderOneLock() {
         val locked = fetched.substringAfter("synchronized(rowLock) {").substringBefore("val tid =")
         assertTrue(locked.contains("MmsRules.isRepeat(") && locked.contains("store("))
-        assertTrue(fetched.contains("owed = !repeated || MmsRules.alertStillOwed(have, waiting)") && fetched.contains("if (owed) alert("))
+        assertTrue(locked.contains("owed = !deleted && (!repeated || MmsRules.alertStillOwed(have.orEmpty(), waiting))") && fetched.contains("if (owed) alert("))
+    }
+
+    @Test
+    fun aMessageDeletedDuringItsDownloadIsNeitherStoredNorAnnounced() {
+        val locked = fetched.substringAfter("synchronized(rowLock) {").substringBefore("val tid =")
+        assertTrue(locked.substringBefore(" store(").contains("deleted = MmsRules.deletedMeanwhile(row, rowGone, have)"))
+        assertTrue(locked.contains("if (repeated || deleted) 0L else store("))
     }
 
     @Test
