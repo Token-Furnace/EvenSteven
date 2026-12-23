@@ -277,9 +277,23 @@
     <string name="messages_to_hint">SIP URI 或號碼（例如 sip:100@pbx.local）</string>
     <string name="messages_input_hint">訊息</string>
     <string name="messages_send">傳送</string>
+    <string name="messages_composer_characters">%1$d 個字元</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="other">%1$d 個字元，將以 %2$d 則簡訊傳送</item>
+    </plurals>
+    <string name="messages_composer_special_characters">特殊字元：每則簡訊 70 個字元</string>
+    <string name="messages_composer_bytes">%1$d / %2$d 位元組</string>
+    <string name="messages_composer_too_long">對此線路來說太長</string>
+    <string name="messages_composer_picture">以一則圖片訊息傳送</string>
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
     <string name="msg_err_too_large">內容過長或過大，無法透過此線路傳送</string>
+    <string name="msg_err_account_missing">訊息未傳送。SIP 帳號已不存在。\n%1$s</string>
+    <string name="msg_err_account_disabled">訊息未傳送。SIP 帳號「%1$s」已停用。\n%2$s</string>
+    <string name="msg_err_account_offline">訊息未傳送。SIP 帳號「%1$s」未上線。\n%2$s</string>
+    <string name="msg_err_engine_unavailable">訊息未傳送。SIP 引擎無法啟動。\n%1$s</string>
+    <string name="msg_err_engine_refused">訊息未傳送。SIP 引擎拒絕傳送，且未說明原因。\n%1$s</string>
+    <string name="msg_account_offline">SIP 帳號「%1$s」未上線，無法傳送訊息。\n%2$s</string>
     <string name="msgserver_title">圖片和長簡訊</string>
     <string name="msgserver_off">關閉：此線路只能接收短訊息</string>
     <string name="msgserver_on">已開啟，透過 %1$s</string>
@@ -317,6 +331,8 @@
     <string name="messages_copy">複製訊息</string>
     <string name="messages_copied">已複製到剪貼簿</string>
     <string name="messages_delete_single">刪除訊息</string>
+    <string name="messages_delete_conversation_title">刪除對話？</string>
+    <string name="messages_delete_conversation_message">刪除與 %1$s 的對話？其所有訊息都將被刪除。此操作無法復原。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">無</string>
