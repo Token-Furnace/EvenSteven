@@ -211,7 +211,7 @@
     <string name="faq_q1">哪些服務處理我的通話？</string>
     <string name="faq_a1">Android 和你的電訊商處理流動通話。網絡通話使用你的 SIP 服務供應商，並可能聯絡其他網絡服務。信號和媒體設有獨立的加密設定。某些設定允許未加密的通話。</string>
     <string name="faq_q2">嚴格路由如何避免打錯線路？</string>
-    <string name="faq_a2">Fail-closed 設計的 CallRouter 絕不會靜靜由 SIP 轉去 SIM 或改用另一張 SIM。</string>
+    <string name="faq_a2">Fail-closed 設計的通話路由 絕不會靜靜由 SIP 轉去 SIM 或改用另一張 SIM。</string>
     <string name="faq_q3">SIP 密碼如何保存？</string>
     <string name="faq_a3">EvenSteven 使用 Android Keystore 加密你裝置上保存的 SIP 帳戶。你的 SIP 服務供應商會驗證你的帳戶身分。移除帳戶不會刪除你的訊息或通話記錄。</string>
     <string name="faq_q4">SIM 與 SIP 如何並存？</string>
@@ -740,7 +740,7 @@
     <string name="restore_write_failed">無法儲存已恢復的設定。未有任何變更。請釋放一些儲存空間，然後再試一次。</string>
     <string name="ts_restored_signin_invalid">備份中的登入資料已失效。請重新登入。</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">僅供測試: 通話進行時，為通話的每一側分別儲存單獨的音訊檔案。</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">即時字幕</string>
@@ -826,4 +826,30 @@
     <string name="spam_list_add_failed">無法下載清單，因此沒有安裝任何內容。</string>
     <string name="spam_list_add_too_large">清單過大，因此沒有安裝任何內容。</string>
     <string name="spam_list_back">返回</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">回報問題</string>
+    <string name="report_desc_label">發生了什麼事</string>
+    <string name="report_steps_label">重現步驟</string>
+    <string name="report_expected_label">您預期的結果</string>
+    <string name="report_intro">在您檢查報告並選擇傳送方式之前，不會傳送任何內容。</string>
+    <string name="report_include_crash">附上最近一次當機或停止回應的詳細資料</string>
+    <string name="report_names_warning">請檢查是否有姓名或其他私人資訊，它們無法全部自動移除。</string>
+    <string name="report_opt_in_title">當機或停止回應後提議傳送報告</string>
+    <string name="report_opt_in_body">除非您開啟，否則保持關閉。詳細資料會留在此手機上，直到您傳送。</string>
+    <string name="report_review">檢查報告</string>
+    <string name="report_share">分享</string>
+    <string name="report_github">在 GitHub 上開啟（公開）</string>
+    <string name="report_github_note">瀏覽器會開啟 GitHub 並填好報告。您在那裡提交後，任何人都能閱讀。</string>
+    <string name="report_github_too_long">這份報告對 GitHub 來說太長，請改用「分享」。</string>
+    <string name="report_handed_over">已交給其他應用程式。EvenSteven 無法得知是否已傳送。</string>
+    <string name="report_no_app">此手機上沒有可以開啟它的應用程式。</string>
+    <string name="report_save_draft">儲存草稿</string>
+    <string name="report_delete_draft">刪除草稿</string>
+    <string name="report_drafts_title">已儲存的草稿</string>
+    <string name="report_load_draft">載入草稿</string>
+    <string name="report_preview_title">將分享的正是以下文字</string>
+    <string name="report_sanitized_warning">為保護隱私，已移除您輸入的部分內容。</string>
+    <string name="exit_prompt_title">EvenSteven 意外停止</string>
+    <string name="exit_prompt_body">一份簡短的報告有助於修正問題。傳送前您可以先閱讀。</string>
+    <string name="exit_prompt_not_now">稍後再說</string>
 </resources>

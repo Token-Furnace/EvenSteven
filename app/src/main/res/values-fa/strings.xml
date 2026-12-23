@@ -214,7 +214,7 @@
     <string name="faq_q1">کدام خدمات با تماس‌های من سروکار دارند؟</string>
     <string name="faq_a1">Android و اپراتور شما تماس‌های موبایل را مدیریت می‌کنند. تماس‌های اینترنتی از ارائه‌دهنده SIP شما استفاده می‌کنند و ممکن است با خدمات شبکه دیگری تماس بگیرند. سیگنالینگ و رسانه تنظیمات رمزگذاری جداگانه‌ای دارند. برخی تنظیمات اجازه تماس‌های رمزگذاری‌نشده را می‌دهند.</string>
     <string name="faq_q2">مسیریابی سخت‌گیرانه چگونه از تماس با خط اشتباه جلوگیری می‌کند؟</string>
-    <string name="faq_a2">مسیریاب CallRouter به‌صورت Fail-Closed عمل کرده و هرگز بی‌صدا از SIP به SIM یا بین سیم‌کارت‌ها جابه‌جا نمی‌شود.</string>
+    <string name="faq_a2">مسیریابی تماس به‌صورت Fail-Closed عمل کرده و هرگز بی‌صدا از SIP به SIM یا بین سیم‌کارت‌ها جابه‌جا نمی‌شود.</string>
     <string name="faq_q3">رمزهای SIP چگونه ذخیره می‌شوند؟</string>
     <string name="faq_a3">EvenSteven حساب‌های SIP ذخیره‌شده روی دستگاه شما را با استفاده از Android Keystore رمزگذاری می‌کند. ارائه‌دهنده SIP شما حساب شما را احراز هویت می‌کند. حذف حساب پیام‌ها یا سابقه تماس شما را حذف نمی‌کند.</string>
     <string name="faq_q4">SIM و SIP چگونه در کنار هم کار می‌کنند؟</string>
@@ -750,7 +750,7 @@
     <string name="restore_write_failed">تنظیمات بازیابی‌شده ذخیره نشد. هیچ چیز تغییر نکرد. کمی فضای ذخیره‌سازی آزاد کنید و دوباره امتحان کنید.</string>
     <string name="ts_restored_signin_invalid">ورود موجود در پشتیبان شما دیگر معتبر نیست. لطفاً دوباره وارد شوید.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">فقط برای تست: در حالی که تماس فعال است، یک فایل صوتی جداگانه برای هر طرف تماس ذخیره می‌کند.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">زیرنویس زنده</string>
@@ -836,4 +836,30 @@
     <string name="spam_list_add_failed">فهرست بارگیری نشد، بنابراین چیزی نصب نشد.</string>
     <string name="spam_list_add_too_large">فهرست بیش از حد بزرگ است، بنابراین چیزی نصب نشد.</string>
     <string name="spam_list_back">بازگشت</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">گزارش مشکل</string>
+    <string name="report_desc_label">چه اتفاقی افتاد</string>
+    <string name="report_steps_label">مراحل تکرار مشکل</string>
+    <string name="report_expected_label">چه انتظاری داشتید</string>
+    <string name="report_intro">تا زمانی که گزارش را مرور نکنید و روش ارسال را انتخاب نکنید، چیزی ارسال نمی‌شود.</string>
+    <string name="report_include_crash">افزودن جزئیات آخرین خرابی یا توقف پاسخ‌گویی</string>
+    <string name="report_names_warning">نام‌ها و دیگر جزئیات خصوصی را بررسی کنید. همهٔ آن‌ها به‌طور خودکار حذف‌شدنی نیستند.</string>
+    <string name="report_opt_in_title">پیشنهاد گزارش پس از خرابی یا توقف پاسخ‌گویی</string>
+    <string name="report_opt_in_body">خاموش است مگر آن را روشن کنید. جزئیات تا وقتی ارسالشان نکنید در همین تلفن می‌ماند.</string>
+    <string name="report_review">مرور گزارش</string>
+    <string name="report_share">هم‌رسانی</string>
+    <string name="report_github">باز کردن در GitHub (عمومی)</string>
+    <string name="report_github_note">مرورگر شما GitHub را با گزارش پرشده باز می‌کند. پس از ثبت در آنجا، همه می‌توانند آن را بخوانند.</string>
+    <string name="report_github_too_long">این گزارش برای GitHub بیش از حد طولانی است. به‌جای آن از هم‌رسانی استفاده کنید.</string>
+    <string name="report_handed_over">به برنامهٔ دیگر تحویل داده شد. EvenSteven نمی‌تواند بداند ارسال شده است یا نه.</string>
+    <string name="report_no_app">هیچ برنامه‌ای در این تلفن نمی‌تواند این را باز کند.</string>
+    <string name="report_save_draft">ذخیرهٔ پیش‌نویس</string>
+    <string name="report_delete_draft">حذف پیش‌نویس</string>
+    <string name="report_drafts_title">پیش‌نویس‌های ذخیره‌شده</string>
+    <string name="report_load_draft">بارگیری پیش‌نویس</string>
+    <string name="report_preview_title">دقیقاً همین متن هم‌رسانی می‌شود</string>
+    <string name="report_sanitized_warning">برخی از جزئیاتی که وارد کردید برای حفظ حریم خصوصی حذف شد.</string>
+    <string name="exit_prompt_title">EvenSteven به‌طور غیرمنتظره متوقف شد</string>
+    <string name="exit_prompt_body">یک گزارش کوتاه به رفع آن کمک می‌کند. پیش از ارسال هر چیزی می‌توانید آن را بخوانید.</string>
+    <string name="exit_prompt_not_now">اکنون نه</string>
 </resources>

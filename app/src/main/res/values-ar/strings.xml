@@ -226,7 +226,7 @@
     <string name="faq_q1">ما الخدمات التي تعالج مكالماتي؟</string>
     <string name="faq_a1">يعالج Android وشركة الاتصالات الخاصة بك المكالمات الجوالة. أما مكالمات الإنترنت فتستخدم موفر SIP الخاص بك وقد تتصل بخدمات شبكة أخرى. ولإشارات الاتصال ووسائطه إعدادات تشفير منفصلة. وتسمح بعض الإعدادات بإجراء مكالمات غير مشفرة.</string>
     <string name="faq_q2">كيف يمنع التوجيه الصارم الاتصال بالخط الخطأ؟</string>
-    <string name="faq_a2">يعمل CallRouter بنظام Fail-Closed ولا يحول أبداً بصمت من SIP إلى SIM أو بين الشرائح.</string>
+    <string name="faq_a2">يعمل موجه المكالمات بنظام Fail-Closed ولا يحول أبداً بصمت من SIP إلى SIM أو بين الشرائح.</string>
     <string name="faq_q3">كيف تُحفظ كلمات مرور SIP؟</string>
     <string name="faq_a3">يشفر EvenSteven حسابات SIP المحفوظة على جهازك باستخدام Android Keystore. ويقوم موفر SIP الخاص بك بمصادقة حسابك. ولا تؤدي إزالة الحساب إلى حذف رسائلك أو سجل مكالماتك.</string>
     <string name="faq_q4">كيف يعمل SIM و SIP معاً؟</string>
@@ -790,7 +790,7 @@
     <string name="restore_write_failed">تعذّر حفظ الإعدادات المستعادة. لم يتم تغيير أي شيء. وفّر بعض مساحة التخزين وحاول مرة أخرى.</string>
     <string name="ts_restored_signin_invalid">لم يعد تسجيل الدخول من نسختك الاحتياطية صالحًا. يُرجى تسجيل الدخول مرة أخرى.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">للاختبار فقط: يحفظ ملف صوت منفصلاً لكل طرف من أطراف المكالمة أثناء نشاط المكالمة.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">التسميات التوضيحية المباشرة</string>
@@ -876,4 +876,30 @@
     <string name="spam_list_add_failed">تعذّر تنزيل القائمة، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_add_too_large">القائمة كبيرة جدًا، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_back">رجوع</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">الإبلاغ عن مشكلة</string>
+    <string name="report_desc_label">ماذا حدث</string>
+    <string name="report_steps_label">خطوات إعادة المشكلة</string>
+    <string name="report_expected_label">ما الذي توقعته</string>
+    <string name="report_intro">لن يُرسل أي شيء حتى تراجع التقرير وتختار طريقة إرساله.</string>
+    <string name="report_include_crash">تضمين تفاصيل آخر تعطل أو تجمّد</string>
+    <string name="report_names_warning">تحقق من عدم وجود أسماء أو تفاصيل خاصة أخرى. لا يمكن إزالتها كلها تلقائيًا.</string>
+    <string name="report_opt_in_title">عرض إرسال تقرير بعد التعطل أو التجمّد</string>
+    <string name="report_opt_in_body">متوقف ما لم تشغّله. تبقى التفاصيل على هذا الهاتف حتى ترسلها.</string>
+    <string name="report_review">مراجعة التقرير</string>
+    <string name="report_share">مشاركة</string>
+    <string name="report_github">فتح على GitHub (علني)</string>
+    <string name="report_github_note">يفتح متصفحك GitHub مع تعبئة التقرير. بعد أن ترسله هناك يمكن لأي شخص قراءته.</string>
+    <string name="report_github_too_long">هذا التقرير طويل جدًا بالنسبة إلى GitHub. استخدم المشاركة بدلاً من ذلك.</string>
+    <string name="report_handed_over">تم تسليمه إلى التطبيق الآخر. لا يستطيع EvenSteven معرفة ما إذا كان قد أُرسل.</string>
+    <string name="report_no_app">لا يوجد تطبيق على هذا الهاتف يمكنه فتح هذا.</string>
+    <string name="report_save_draft">حفظ المسودة</string>
+    <string name="report_delete_draft">حذف المسودة</string>
+    <string name="report_drafts_title">المسودات المحفوظة</string>
+    <string name="report_load_draft">تحميل المسودة</string>
+    <string name="report_preview_title">هذا هو النص الذي ستتم مشاركته بالضبط</string>
+    <string name="report_sanitized_warning">أُزيلت بعض التفاصيل التي أدخلتها حفاظًا على الخصوصية.</string>
+    <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
+    <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
+    <string name="exit_prompt_not_now">ليس الآن</string>
 </resources>

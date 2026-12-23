@@ -214,7 +214,7 @@
     <string name="faq_q1">¿Qué servicios gestionan mis llamadas?</string>
     <string name="faq_a1">Android y su operador gestionan las llamadas móviles. Las llamadas por internet usan su proveedor SIP y pueden contactar otros servicios de red. La señalización y los medios tienen ajustes de cifrado separados. Algunos ajustes permiten llamadas sin cifrar.</string>
     <string name="faq_q2">¿Cómo evita el modo estricto llamar por la línea equivocada?</string>
-    <string name="faq_a2">CallRouter funciona en modo fail-closed: nunca desvía en silencio de SIP a SIM ni entre tarjetas SIM.</string>
+    <string name="faq_a2">El enrutador de llamadas funciona en modo fail-closed: nunca desvía en silencio de SIP a SIM ni entre tarjetas SIM.</string>
     <string name="faq_q3">¿Cómo se guardan las contraseñas SIP?</string>
     <string name="faq_a3">EvenSteven cifra las cuentas SIP guardadas en su dispositivo con Android Keystore. Su proveedor SIP autentica su cuenta. Eliminar la cuenta no borra sus mensajes ni su historial de llamadas.</string>
     <string name="faq_q4">¿Cómo conviven SIM y SIP?</string>
@@ -753,7 +753,7 @@
     <string name="restore_write_failed">No se pudieron guardar los ajustes restaurados. No se ha cambiado nada. Libera algo de almacenamiento e inténtalo de nuevo.</string>
     <string name="ts_restored_signin_invalid">El inicio de sesión de tu copia ya no es válido. Inicia sesión de nuevo.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Solo para pruebas: guarda un archivo de audio independiente para cada lado de la llamada mientras la llamada está activa.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Subtítulos en directo</string>
@@ -839,4 +839,30 @@
     <string name="spam_list_add_failed">No se pudo descargar la lista, así que no se instaló nada.</string>
     <string name="spam_list_add_too_large">La lista es demasiado grande, así que no se instaló nada.</string>
     <string name="spam_list_back">Atrás</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Informar de un problema</string>
+    <string name="report_desc_label">Qué ha pasado</string>
+    <string name="report_steps_label">Pasos para reproducirlo</string>
+    <string name="report_expected_label">Qué esperabas</string>
+    <string name="report_intro">No se envía nada hasta que revises el informe y elijas cómo enviarlo.</string>
+    <string name="report_include_crash">Incluir detalles del último cierre inesperado o bloqueo</string>
+    <string name="report_names_warning">Comprueba si hay nombres u otros datos privados. No todos se pueden quitar automáticamente.</string>
+    <string name="report_opt_in_title">Ofrecer un informe tras un cierre inesperado o bloqueo</string>
+    <string name="report_opt_in_body">Desactivado salvo que lo actives. Los detalles se quedan en este teléfono hasta que los envíes.</string>
+    <string name="report_review">Revisar informe</string>
+    <string name="report_share">Compartir</string>
+    <string name="report_github">Abrir en GitHub (público)</string>
+    <string name="report_github_note">El navegador abre GitHub con el informe rellenado. Cuando lo envíes allí, cualquiera podrá leerlo.</string>
+    <string name="report_github_too_long">Este informe es demasiado largo para GitHub. Usa Compartir.</string>
+    <string name="report_handed_over">Entregado a la otra aplicación. EvenSteven no puede saber si se envió.</string>
+    <string name="report_no_app">Ninguna aplicación de este teléfono puede abrir esto.</string>
+    <string name="report_save_draft">Guardar borrador</string>
+    <string name="report_delete_draft">Eliminar borrador</string>
+    <string name="report_drafts_title">Borradores guardados</string>
+    <string name="report_load_draft">Cargar borrador</string>
+    <string name="report_preview_title">Este es el texto exacto que se compartirá</string>
+    <string name="report_sanitized_warning">Se han quitado algunos datos que escribiste por privacidad.</string>
+    <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
+    <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
+    <string name="exit_prompt_not_now">Ahora no</string>
 </resources>

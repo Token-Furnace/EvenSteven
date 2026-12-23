@@ -220,7 +220,7 @@
     <string name="faq_q1">Kokios paslaugos tvarko mano skambučius?</string>
     <string name="faq_a1">Android ir jūsų operatorius tvarko mobiliuosius skambučius. Interneto skambučiai naudoja jūsų SIP teikėją ir gali kreiptis į kitas tinklo paslaugas. Signalizacija ir medija turi atskirus šifravimo nustatymus. Kai kurie nustatymai leidžia neužšifruotus skambučius.</string>
     <string name="faq_q2">Kaip griežtas maršrutizavimas apsaugo nuo klaidingos linijos?</string>
-    <string name="faq_a2">Fail-closed CallRouter niekada tyliai neperjungia iš SIP į SIM ar tarp SIM kortelių.</string>
+    <string name="faq_a2">Fail-closed skambučių maršrutizavimas niekada tyliai neperjungia iš SIP į SIM ar tarp SIM kortelių.</string>
     <string name="faq_q3">Kaip saugomi SIP slaptažodžiai?</string>
     <string name="faq_a3">EvenSteven šifruoja įrenginyje išsaugotas SIP paskyras naudodamas Android Keystore. Jūsų SIP teikėjas autentifikuoja jūsų paskyrą. Pašalinus paskyrą, jūsų žinutės ir skambučių istorija nepašalinamos.</string>
     <string name="faq_q4">Kaip kartu veikia SIM ir SIP?</string>
@@ -770,7 +770,7 @@
     <string name="restore_write_failed">Atkurtų nustatymų išsaugoti nepavyko. Niekas nebuvo pakeista. Atlaisvinkite vietos saugykloje ir bandykite dar kartą.</string>
     <string name="ts_restored_signin_invalid">Prisijungimas iš jūsų kopijos nebegalioja. Prisijunkite dar kartą.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Tik testavimui: kol skambutis aktyvus, įrašo atskirą garso failą kiekvienai skambučio pusei.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Tiesioginiai subtitrai</string>
@@ -856,4 +856,30 @@
     <string name="spam_list_add_failed">Sąrašo atsisiųsti nepavyko, todėl nieko neįdiegta.</string>
     <string name="spam_list_add_too_large">Sąrašas per didelis, todėl nieko neįdiegta.</string>
     <string name="spam_list_back">Atgal</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Pranešti apie problemą</string>
+    <string name="report_desc_label">Kas nutiko</string>
+    <string name="report_steps_label">Kaip pakartoti</string>
+    <string name="report_expected_label">Ko tikėjotės</string>
+    <string name="report_intro">Niekas nesiunčiama, kol neperžiūrėsite ataskaitos ir nepasirinksite siuntimo būdo.</string>
+    <string name="report_include_crash">Įtraukti paskutinės strigties ar užstrigimo duomenis</string>
+    <string name="report_names_warning">Patikrinkite, ar nėra vardų ir kitų privačių duomenų. Visų automatiškai pašalinti neįmanoma.</string>
+    <string name="report_opt_in_title">Siūlyti ataskaitą po strigties ar užstrigimo</string>
+    <string name="report_opt_in_body">Išjungta, kol neįjungsite. Duomenys lieka šiame telefone, kol jų neišsiųsite.</string>
+    <string name="report_review">Peržiūrėti ataskaitą</string>
+    <string name="report_share">Bendrinti</string>
+    <string name="report_github">Atidaryti „GitHub“ (vieša)</string>
+    <string name="report_github_note">Naršyklė atidarys „GitHub“ su užpildyta ataskaita. Kai ją ten pateiksite, ją galės skaityti bet kas.</string>
+    <string name="report_github_too_long">Ši ataskaita per ilga „GitHub“. Naudokite bendrinimą.</string>
+    <string name="report_handed_over">Perduota kitai programai. „EvenSteven“ negali žinoti, ar ji išsiųsta.</string>
+    <string name="report_no_app">Šiame telefone nėra programos, galinčios tai atidaryti.</string>
+    <string name="report_save_draft">Išsaugoti juodraštį</string>
+    <string name="report_delete_draft">Ištrinti juodraštį</string>
+    <string name="report_drafts_title">Išsaugoti juodraščiai</string>
+    <string name="report_load_draft">Įkelti juodraštį</string>
+    <string name="report_preview_title">Bus bendrinamas būtent šis tekstas</string>
+    <string name="report_sanitized_warning">Dėl privatumo kai kurie jūsų įvesti duomenys pašalinti.</string>
+    <string name="exit_prompt_title">„EvenSteven“ netikėtai sustojo</string>
+    <string name="exit_prompt_body">Trumpa ataskaita padės tai ištaisyti. Galėsite ją perskaityti prieš išsiunčiant.</string>
+    <string name="exit_prompt_not_now">Ne dabar</string>
 </resources>

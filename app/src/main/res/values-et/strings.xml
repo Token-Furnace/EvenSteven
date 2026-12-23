@@ -214,7 +214,7 @@
     <string name="faq_q1">Millised teenused töötlevad minu kõnesid?</string>
     <string name="faq_a1">Android ja teie operaator töötlevad mobiilikõnesid. Internetikõned kasutavad teie SIP-pakkujat ja võivad võtta ühendust teiste võrguteenustega. Signalisatsioonil ja meedial on eraldi krüptimise sätted. Mõned sätted lubavad krüpteerimata kõnesid.</string>
     <string name="faq_q2">Kuidas range marsruutimine väldib vale liini kõnesid?</string>
-    <string name="faq_a2">Fail-closed CallRouter ei lülitu kunagi vaikselt SIP-ilt SIM-ile ega SIM-kaartide vahel.</string>
+    <string name="faq_a2">Fail-closed kõnerouteerimine ei lülitu kunagi vaikselt SIP-ilt SIM-ile ega SIM-kaartide vahel.</string>
     <string name="faq_q3">Kuidas SIP-paroole salvestatakse?</string>
     <string name="faq_a3">EvenSteven krüpteerib teie seadmes salvestatud SIP-kontod Android Keystore abil. Teie SIP-pakkuja autentib teie konto. Konto eemaldamine ei kustuta teie sõnumeid ega kõneajalugu.</string>
     <string name="faq_q4">Kuidas SIM ja SIP koos töötavad?</string>
@@ -750,7 +750,7 @@
     <string name="restore_write_failed">Taastatud seadeid ei saanud salvestada. Midagi ei muudetud. Vabasta salvestusruumi ja proovi uuesti.</string>
     <string name="ts_restored_signin_invalid">Sinu varukoopia sisselogimine ei kehti enam. Palun logi uuesti sisse.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Ainult testimiseks: salvestab aktiivse kõne ajal iga kõnepoole kohta eraldi helifaili.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Reaalajas subtiitrid</string>
@@ -836,4 +836,30 @@
     <string name="spam_list_add_failed">Loendit ei saanud alla laadida, seega ei paigaldatud midagi.</string>
     <string name="spam_list_add_too_large">Loend on liiga suur, seega ei paigaldatud midagi.</string>
     <string name="spam_list_back">Tagasi</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Teata probleemist</string>
+    <string name="report_desc_label">Mis juhtus</string>
+    <string name="report_steps_label">Kuidas seda korrata</string>
+    <string name="report_expected_label">Mida ootasid</string>
+    <string name="report_intro">Midagi ei saadeta enne, kui vaatad aruande üle ja valid saatmisviisi.</string>
+    <string name="report_include_crash">Lisa viimase krahhi või hangumise andmed</string>
+    <string name="report_names_warning">Kontrolli, et poleks nimesid ega muid privaatseid andmeid. Kõiki ei saa automaatselt eemaldada.</string>
+    <string name="report_opt_in_title">Paku pärast krahhi või hangumist aruannet</string>
+    <string name="report_opt_in_body">Väljas, kuni selle sisse lülitad. Andmed jäävad sellesse telefoni, kuni need saadad.</string>
+    <string name="report_review">Vaata aruanne üle</string>
+    <string name="report_share">Jaga</string>
+    <string name="report_github">Ava GitHubis (avalik)</string>
+    <string name="report_github_note">Brauser avab GitHubi täidetud aruandega. Kui selle seal esitad, saavad kõik seda lugeda.</string>
+    <string name="report_github_too_long">See aruanne on GitHubi jaoks liiga pikk. Kasuta jagamist.</string>
+    <string name="report_handed_over">Teisele rakendusele üle antud. EvenSteven ei tea, kas see saadeti.</string>
+    <string name="report_no_app">Ükski rakendus selles telefonis ei saa seda avada.</string>
+    <string name="report_save_draft">Salvesta mustand</string>
+    <string name="report_delete_draft">Kustuta mustand</string>
+    <string name="report_drafts_title">Salvestatud mustandid</string>
+    <string name="report_load_draft">Laadi mustand</string>
+    <string name="report_preview_title">Täpselt seda teksti jagatakse</string>
+    <string name="report_sanitized_warning">Mõned sisestatud andmed eemaldati privaatsuse huvides.</string>
+    <string name="exit_prompt_title">EvenSteven peatus ootamatult</string>
+    <string name="exit_prompt_body">Lühike aruanne aitab selle parandada. Saad seda enne saatmist lugeda.</string>
+    <string name="exit_prompt_not_now">Mitte praegu</string>
 </resources>

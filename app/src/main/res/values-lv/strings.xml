@@ -217,7 +217,7 @@
     <string name="faq_q1">Kādi pakalpojumi apstrādā manus zvanus?</string>
     <string name="faq_a1">Android un jūsu operators apstrādā mobilos zvanus. Interneta zvani izmanto jūsu SIP pakalpojumu sniedzēju un var sazināties ar citiem tīkla pakalpojumiem. Signalizācijai un multividei ir atsevišķi šifrēšanas iestatījumi. Daži iestatījumi ļauj nešifrētus zvanus.</string>
     <string name="faq_q2">Kā stingrā maršrutēšana novērš nepareizas līnijas zvanus?</string>
-    <string name="faq_a2">Fail-closed CallRouter nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
+    <string name="faq_a2">Fail-closed zvanu maršrutēšana nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
     <string name="faq_q3">Kā tiek glabātas SIP paroles?</string>
     <string name="faq_a3">EvenSteven šifrē jūsu ierīcē saglabātos SIP kontus, izmantojot Android Keystore. Jūsu SIP pakalpojumu sniedzējs autentificē jūsu kontu. Konta noņemšana neizdzēš jūsu ziņojumus un zvanu vēsturi.</string>
     <string name="faq_q4">Kā kopā darbojas SIM un SIP?</string>
@@ -760,7 +760,7 @@
     <string name="restore_write_failed">Atjaunotos iestatījumus nevarēja saglabāt. Nekas netika mainīts. Atbrīvojiet vietu krātuvē un mēģiniet vēlreiz.</string>
     <string name="ts_restored_signin_invalid">Pieteikšanās no jūsu dublējuma vairs nav derīga. Lūdzu, piesakieties vēlreiz.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Tikai testēšanai: kamēr zvans ir aktīvs, saglabā atsevišķu audio failu katrai zvana pusei.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Tiešraides subtitri</string>
@@ -846,4 +846,30 @@
     <string name="spam_list_add_failed">Sarakstu neizdevās lejupielādēt, tāpēc nekas netika instalēts.</string>
     <string name="spam_list_add_too_large">Saraksts ir pārāk liels, tāpēc nekas netika instalēts.</string>
     <string name="spam_list_back">Atpakaļ</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Ziņot par problēmu</string>
+    <string name="report_desc_label">Kas notika</string>
+    <string name="report_steps_label">Kā to atkārtot</string>
+    <string name="report_expected_label">Ko gaidījāt</string>
+    <string name="report_intro">Nekas netiek nosūtīts, kamēr nepārskatāt ziņojumu un neizvēlaties sūtīšanas veidu.</string>
+    <string name="report_include_crash">Iekļaut informāciju par pēdējo avāriju vai sastingšanu</string>
+    <string name="report_names_warning">Pārbaudiet, vai nav vārdu un citu privātu datu. Visus automātiski noņemt nevar.</string>
+    <string name="report_opt_in_title">Piedāvāt ziņojumu pēc avārijas vai sastingšanas</string>
+    <string name="report_opt_in_body">Izslēgts, ja vien neieslēdzat. Informācija paliek šajā tālrunī, līdz to nosūtāt.</string>
+    <string name="report_review">Pārskatīt ziņojumu</string>
+    <string name="report_share">Kopīgot</string>
+    <string name="report_github">Atvērt GitHub (publiski)</string>
+    <string name="report_github_note">Pārlūks atver GitHub ar aizpildītu ziņojumu. Kad to tur iesniegsiet, to varēs lasīt ikviens.</string>
+    <string name="report_github_too_long">Šis ziņojums ir pārāk garš GitHub. Izmantojiet kopīgošanu.</string>
+    <string name="report_handed_over">Nodots citai lietotnei. EvenSteven nevar zināt, vai tas tika nosūtīts.</string>
+    <string name="report_no_app">Neviena lietotne šajā tālrunī nevar to atvērt.</string>
+    <string name="report_save_draft">Saglabāt melnrakstu</string>
+    <string name="report_delete_draft">Dzēst melnrakstu</string>
+    <string name="report_drafts_title">Saglabātie melnraksti</string>
+    <string name="report_load_draft">Ielādēt melnrakstu</string>
+    <string name="report_preview_title">Tiks kopīgots tieši šis teksts</string>
+    <string name="report_sanitized_warning">Daļa ievadītās informācijas tika noņemta privātuma dēļ.</string>
+    <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
+    <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
+    <string name="exit_prompt_not_now">Ne tagad</string>
 </resources>

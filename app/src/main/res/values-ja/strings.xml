@@ -211,7 +211,7 @@
     <string name="faq_q1">私の通話を処理するサービスはどこですか？</string>
     <string name="faq_a1">モバイル通話は Android とキャリアが処理します。インターネット通話は SIP プロバイダーを使用し、他のネットワークサービスに接続する場合があります。シグナリングとメディアには個別の暗号化設定があります。一部の設定では暗号化されていない通話が許可されます。</string>
     <string name="faq_q2">厳格ルーティングはどう誤発信を防ぎますか？</string>
-    <string name="faq_a2">フェイルクローズ設計のCallRouterにより、SIPからSIMや別SIMへの自動フォールバックは一切行いません。</string>
+    <string name="faq_a2">フェイルクローズ設計の通話ルーティングにより、SIPからSIMや別SIMへの自動フォールバックは一切行いません。</string>
     <string name="faq_q3">SIPパスワードの保存方法は？</string>
     <string name="faq_a3">EvenSteven は Android Keystore を使用して、端末に保存された SIP アカウントを暗号化します。SIP プロバイダーがアカウントを認証します。アカウントを削除してもメッセージや通話履歴は削除されません。</string>
     <string name="faq_q4">SIMとSIPはどのように共存しますか？</string>
@@ -740,7 +740,7 @@
     <string name="restore_write_failed">復元した設定を保存できませんでした。何も変更されていません。ストレージの空き容量を増やして、もう一度お試しください。</string>
     <string name="ts_restored_signin_invalid">バックアップのサインインは無効になっています。もう一度サインインしてください。</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">テスト専用: アクティブな通話中、通話の両側それぞれの音声を個別の音声ファイルとして保存します。</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">ライブ字幕</string>
@@ -826,4 +826,30 @@
     <string name="spam_list_add_failed">リストをダウンロードできなかったため、何もインストールされませんでした。</string>
     <string name="spam_list_add_too_large">リストが大きすぎるため、何もインストールされませんでした。</string>
     <string name="spam_list_back">戻る</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">問題を報告</string>
+    <string name="report_desc_label">何が起きましたか</string>
+    <string name="report_steps_label">再現手順</string>
+    <string name="report_expected_label">期待していた動作</string>
+    <string name="report_intro">レポートを確認して送信方法を選ぶまで、何も送信されません。</string>
+    <string name="report_include_crash">直近のクラッシュまたはフリーズの詳細を含める</string>
+    <string name="report_names_warning">名前などの個人情報がないか確認してください。すべてを自動で削除することはできません。</string>
+    <string name="report_opt_in_title">クラッシュやフリーズの後にレポートを提案する</string>
+    <string name="report_opt_in_body">オンにしない限りオフです。詳細は送信するまでこの電話に残ります。</string>
+    <string name="report_review">レポートを確認</string>
+    <string name="report_share">共有</string>
+    <string name="report_github">GitHub で開く（公開）</string>
+    <string name="report_github_note">ブラウザで GitHub が開き、レポートが入力されています。そこで送信すると誰でも読めるようになります。</string>
+    <string name="report_github_too_long">このレポートは GitHub には長すぎます。代わりに「共有」を使ってください。</string>
+    <string name="report_handed_over">別のアプリに渡しました。送信されたかどうかは EvenSteven にはわかりません。</string>
+    <string name="report_no_app">この電話にはこれを開けるアプリがありません。</string>
+    <string name="report_save_draft">下書きを保存</string>
+    <string name="report_delete_draft">下書きを削除</string>
+    <string name="report_drafts_title">保存した下書き</string>
+    <string name="report_load_draft">下書きを読み込む</string>
+    <string name="report_preview_title">この文章がそのまま共有されます</string>
+    <string name="report_sanitized_warning">プライバシー保護のため、入力内容の一部を削除しました。</string>
+    <string name="exit_prompt_title">EvenSteven が予期せず停止しました</string>
+    <string name="exit_prompt_body">短いレポートが修正に役立ちます。送信前に内容を確認できます。</string>
+    <string name="exit_prompt_not_now">今はしない</string>
 </resources>

@@ -231,13 +231,13 @@
     <string name="faq_q1">Which services handle my calls?</string>
     <string name="faq_a1">Android and your carrier handle mobile calls. Internet calls use your SIP provider and may contact other network services. Signaling and media have separate encryption settings. Some settings allow unencrypted calls.</string>
     <string name="faq_q2">How does strict line routing prevent wrong-line calls?</string>
-    <string name="faq_a2">EvenSteven uses a fail-closed CallRouter: it never silently falls back from SIP to SIM or from one SIM to another. If your chosen SIP account is offline or a SIM is removed, the call is strictly blocked with an explanation.</string>
+    <string name="faq_a2">EvenSteven uses a fail-closed call router: it never silently falls back from SIP to SIM or from one SIM to another. If your chosen SIP account is offline or a SIM is removed, the call is strictly blocked with an explanation.</string>
     <string name="faq_q3">How are SIP passwords stored?</string>
     <string name="faq_a3">EvenSteven encrypts saved SIP accounts on your device using Android Keystore. Your SIP provider authenticates your account. Removing the account does not delete your messages or call history.</string>
     <string name="faq_q4">How do SIM + SIP calls coexist?</string>
     <string name="faq_a4">EvenSteven registers as your default phone app (InCallService) for GSM/VoLTE/VoWiFi/CDMA and runs a separate Self-Managed ConnectionService + Linphone engine for SIP, with strict isolation between both stacks.</string>
     <string name="faq_q5">How do Custom Ringback, Nothing Glyph, and OLED Black work?</string>
-    <string name="faq_a5">Custom Ringback plays your chosen local audio file during dialing via USAGE_VOICE_COMMUNICATION. Nothing Glyph triggers custom pulse patterns on Nothing Phone without external SDKs. OLED Pitch Black sets true #000000 surfaces while preserving Material You dynamic accents.</string>
+    <string name="faq_a5">Custom Ringback plays your chosen local audio file while you dial. Nothing Glyph triggers custom pulse patterns on Nothing Phone without external SDKs. OLED Pitch Black sets true #000000 surfaces while preserving Material You dynamic accents.</string>
     <string name="faq_q6">What open-source components and stack does EvenSteven use?</string>
     <string name="faq_a6">EvenSteven uses Kotlin, Jetpack Compose, Android Telecom and Linphone for internet calling. Its design draws on Fossify Phone and LibreDial.</string>
     <plurals name="recents_selected_count">
@@ -785,7 +785,7 @@
     <string name="restore_write_failed">The restored settings could not be saved. Nothing was changed. Free some storage and try again.</string>
     <string name="ts_restored_signin_invalid">The sign-in from your backup is no longer valid. Please sign in again.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Testing only: saves a separate audio file for each side of a call while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Live captions</string>
@@ -855,4 +855,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Report a problem</string>
+    <string name="report_desc_label">What happened</string>
+    <string name="report_steps_label">Steps to reproduce</string>
+    <string name="report_expected_label">What you expected</string>
+    <string name="report_intro">Nothing is sent until you review the report and choose how to send it.</string>
+    <string name="report_include_crash">Include details of the last crash or freeze</string>
+    <string name="report_names_warning">Check for names and other private details. They cannot all be removed automatically.</string>
+    <string name="report_opt_in_title">Offer a report after a crash or freeze</string>
+    <string name="report_opt_in_body">Off unless you turn it on. The details stay on this phone until you send them.</string>
+    <string name="report_review">Review report</string>
+    <string name="report_share">Share</string>
+    <string name="report_github">Open on GitHub (public)</string>
+    <string name="report_github_note">Your browser opens GitHub with the report filled in. Once you submit it there, anyone can read it.</string>
+    <string name="report_github_too_long">This report is too long for GitHub. Use Share instead.</string>
+    <string name="report_handed_over">Handed to the other app. EvenSteven cannot tell whether it was sent.</string>
+    <string name="report_no_app">No app on this phone can open this.</string>
+    <string name="report_save_draft">Save draft</string>
+    <string name="report_delete_draft">Delete draft</string>
+    <string name="report_drafts_title">Saved drafts</string>
+    <string name="report_load_draft">Load draft</string>
+    <string name="report_preview_title">This is the exact text that will be shared</string>
+    <string name="report_sanitized_warning">Some details you entered were removed for privacy.</string>
+    <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
+    <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
+    <string name="exit_prompt_not_now">Not now</string>
 </resources>

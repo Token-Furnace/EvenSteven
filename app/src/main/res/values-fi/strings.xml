@@ -214,7 +214,7 @@
     <string name="faq_q1">Mitkä palvelut käsittelevät puheluni?</string>
     <string name="faq_a1">Android ja operaattorisi käsittelevät matkapuhelut. Internetpuhelut käyttävät SIP-palveluntarjoajaasi ja voivat ottaa yhteyttä muihin verkkopalveluihin. Signaloinnilla ja medialla on erilliset salausasetukset. Jotkin asetukset sallivat salaamattomat puhelut.</string>
     <string name="faq_q2">Miten tiukka reititys estää väärän linjan puhelut?</string>
-    <string name="faq_a2">Fail-closed CallRouter ei koskaan vaihda hiljaa SIP:stä SIM:iin tai SIM-korttien välillä.</string>
+    <string name="faq_a2">Fail-closed-puhelunreititys ei koskaan vaihda hiljaa SIP:stä SIM:iin tai SIM-korttien välillä.</string>
     <string name="faq_q3">Miten SIP-salasanat tallennetaan?</string>
     <string name="faq_a3">EvenSteven salaa laitteellesi tallennetut SIP-tilit Android Keystore -avaintallennuksen avulla. SIP-palveluntarjoajasi todentaa tilisi. Tilin poistaminen ei poista viestejäsi tai puheluhistoriaasi.</string>
     <string name="faq_q4">Miten SIM ja SIP toimivat yhdessä?</string>
@@ -750,7 +750,7 @@
     <string name="restore_write_failed">Palautettuja asetuksia ei voitu tallentaa. Mitään ei muutettu. Vapauta tallennustilaa ja yritä uudelleen.</string>
     <string name="ts_restored_signin_invalid">Varmuuskopion kirjautuminen ei ole enää voimassa. Kirjaudu uudelleen.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Vain testaukseen: tallentaa aktiivisen puhelun aikana erillisen äänitiedoston puhelun kummallekin osapuolelle.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Reaaliaikaiset tekstitykset</string>
@@ -836,4 +836,30 @@
     <string name="spam_list_add_failed">Listaa ei voitu ladata, joten mitään ei asennettu.</string>
     <string name="spam_list_add_too_large">Lista on liian suuri, joten mitään ei asennettu.</string>
     <string name="spam_list_back">Takaisin</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Ilmoita ongelmasta</string>
+    <string name="report_desc_label">Mitä tapahtui</string>
+    <string name="report_steps_label">Vaiheet ongelman toistamiseen</string>
+    <string name="report_expected_label">Mitä odotit</string>
+    <string name="report_intro">Mitään ei lähetetä, ennen kuin tarkistat raportin ja valitset lähetystavan.</string>
+    <string name="report_include_crash">Liitä viimeisimmän kaatumisen tai jumiutumisen tiedot</string>
+    <string name="report_names_warning">Tarkista, ettei mukana ole nimiä tai muita yksityisiä tietoja. Kaikkia ei voi poistaa automaattisesti.</string>
+    <string name="report_opt_in_title">Tarjoa raporttia kaatumisen tai jumiutumisen jälkeen</string>
+    <string name="report_opt_in_body">Pois päältä, ellet ota käyttöön. Tiedot pysyvät tässä puhelimessa, kunnes lähetät ne.</string>
+    <string name="report_review">Tarkista raportti</string>
+    <string name="report_share">Jaa</string>
+    <string name="report_github">Avaa GitHubissa (julkinen)</string>
+    <string name="report_github_note">Selain avaa GitHubin valmiiksi täytetyllä raportilla. Kun lähetät sen siellä, kuka tahansa voi lukea sen.</string>
+    <string name="report_github_too_long">Raportti on liian pitkä GitHubiin. Käytä jakamista.</string>
+    <string name="report_handed_over">Annettu toiselle sovellukselle. EvenSteven ei voi tietää, lähetettiinkö se.</string>
+    <string name="report_no_app">Mikään tämän puhelimen sovellus ei voi avata tätä.</string>
+    <string name="report_save_draft">Tallenna luonnos</string>
+    <string name="report_delete_draft">Poista luonnos</string>
+    <string name="report_drafts_title">Tallennetut luonnokset</string>
+    <string name="report_load_draft">Lataa luonnos</string>
+    <string name="report_preview_title">Juuri tämä teksti jaetaan</string>
+    <string name="report_sanitized_warning">Joitakin antamiasi tietoja poistettiin yksityisyyden suojaamiseksi.</string>
+    <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
+    <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
+    <string name="exit_prompt_not_now">Ei nyt</string>
 </resources>
