@@ -7,10 +7,11 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 
-/** id/status pair for the startup reconcile of interrupted SIP sends (#842 NETLOSS-5). */
+/** What is needed for the startup reconcile of interrupted SIP sends (#842 NETLOSS-5). */
 data class IdStatus(
     @ColumnInfo(name = "id") val id: String,
     @ColumnInfo(name = "status") val status: String,
+    @ColumnInfo(name = "timestamp_ms") val timestampMs: Long,
 )
 
 /** Storage identity of one message row, read by the account-domain thread migration. */
@@ -91,7 +92,7 @@ interface VoipMessageDao {
     fun count(): Long
 
     /** QUEUED/SENDING rows of one transport at process start (reconcile). */
-    @Query("SELECT id, status FROM voip_messages WHERE transport = :transport AND status IN (:statuses)")
+    @Query("SELECT id, status, timestamp_ms FROM voip_messages WHERE transport = :transport AND status IN (:statuses)")
     fun rowsWithStatus(transport: String, statuses: List<String>): List<IdStatus>
 
     @Query("SELECT id, remote_address, thread_key FROM voip_messages WHERE account_id = :accountId")
