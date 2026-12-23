@@ -4430,6 +4430,13 @@ func (s *sipRelayInstance) processOutboundSip(raw []byte, localClientAddr, local
 		return refuse("tailnet-address-unavailable")
 	}
 	if isSdpMessage(newHeaders) && len(body) > 0 && tailIP != "" {
+		// Fail-fast: active non-audio/video media (m=application, m=text, etc.)
+		// cannot be relayed via plain-tailnet path. Refuse to avoid leaking
+		// 127.0.0.1 addresses (TURN path covers this case differently).
+		if sdpHasActiveNonAudioVideoMedia(body) {
+			return refuse("tailnet-sdp-no-relayed-endpoint")
+		}
+
 		ep := extractSdpEndpoints(body)
 		spec := sdpRewriteSpec{IP: tailIP}
 		changed := false
@@ -4473,6 +4480,11 @@ func (s *sipRelayInstance) processOutboundSip(raw []byte, localClientAddr, local
 		if changed {
 			newBody = rewriteSdpEndpoints(body, spec)
 			newHeaders = updateContentLength(newHeaders, len(newBody))
+		} else if sdpHasActiveMedia(body) {
+			// Audio/video SDP present but port could not be parsed into rewritable
+			// endpoint (changed is false). Cannot relay, refuse to avoid leaking
+			// 127.0.0.1 addresses.
+			return refuse("tailnet-sdp-no-relayed-endpoint")
 		}
 	}
 
