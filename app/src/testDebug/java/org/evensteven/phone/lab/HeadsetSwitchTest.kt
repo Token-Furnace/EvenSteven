@@ -88,6 +88,32 @@ class HeadsetSwitchTest {
     }
 
     @Test
+    fun `telemetry reports only what changed, including a value that went away`() {
+        val before = mapOf("mode" to 3, "comm_device" to "earpiece", "sco" to false)
+        assertEquals(before, HeadsetSwitch.changes(emptyMap(), before))
+        assertEquals(emptyMap<String, Any?>(), HeadsetSwitch.changes(before, before.toMap()))
+        assertEquals(
+            mapOf("comm_device" to null, "sco" to true),
+            HeadsetSwitch.changes(before, mapOf("mode" to 3, "comm_device" to null, "sco" to true))
+        )
+        assertEquals(mapOf("route" to null), HeadsetSwitch.changes(emptyMap(), mapOf("route" to null)))
+    }
+
+    @Test
+    fun `a telemetry line has both clocks and no full mac`() {
+        val text = HeadsetSwitch.eventJson(
+            "state", "take", 5L, 7L, mapOf("play" to listOf("bt_sco"), "gone" to null, "who" to "on $a")
+        )
+        val json = JSONObject(text)
+        assertEquals(5L, json.getLong("elapsed_ns"))
+        assertEquals(7L, json.getLong("wall_ms"))
+        assertEquals("bt_sco", json.getJSONArray("play").getString(0))
+        assertTrue(json.isNull("gone"))
+        assertEquals("on xx:xx:xx:xx:EE:01", json.getString("who"))
+        assertFalse(text.contains(a))
+    }
+
+    @Test
     fun `the receiver is in the debug manifest only, behind DUMP and without an intent filter`() {
         val name = "HeadsetSwitchReceiver"
         val entry = read("app/src/debug/AndroidManifest.xml")

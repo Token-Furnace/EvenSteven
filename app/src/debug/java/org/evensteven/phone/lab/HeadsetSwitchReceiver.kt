@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -38,6 +39,8 @@ import kotlin.concurrent.thread
  * ```
  *
  * The answer is JSON in the broadcast result (`result=1` ok, `result=0` not).
+ * The log also has one line per event during the switch, see
+ * [HeadsetSwitchTelemetry]; Bluetooth addresses are shortened there.
  * The route request is the one the in-call Bluetooth and Phone buttons make.
  * That button cannot name a headset, so `mac` selects which headset is
  * watched; if Android moves the audio to another one, `take` fails.
@@ -57,7 +60,7 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
                 val reply = answer(app, word, mac, arrived)
                     .copy(totalMs = HeadsetSwitch.millis(arrived, SystemClock.elapsedRealtimeNanos()))
                 val json = reply.toJson()
-                Log.i(TAG, json)
+                Log.i(TAG, HeadsetSwitch.maskMacs(json))
                 pending.setResult(if (reply.ok) 1 else 0, json, null)
             } finally {
                 pending.finish()
@@ -70,11 +73,13 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
             ?: return HeadsetSwitchReply(word, error = "use --es command take, release or status")
         // Two requests at once would measure each other's change.
         if (!busy.compareAndSet(false, true)) return HeadsetSwitchReply(word, error = "another request is running")
+        val telemetry = command.route?.let { HeadsetSwitchTelemetry.start(app, command.word, arrived) }
         return try {
-            run(app, command, mac, arrived)
+            run(app, command, mac, arrived, telemetry)
         } catch (e: Exception) {
             HeadsetSwitchReply(word, error = e.toString())
         } finally {
+            telemetry?.finishSoon()
             busy.set(false)
         }
     }
@@ -85,6 +90,7 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
         command: HeadsetSwitch.Command,
         mac: String?,
         arrived: Long,
+        telemetry: HeadsetSwitchTelemetry?,
     ): HeadsetSwitchReply {
         val deadline = arrived + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MS)
         var reply = HeadsetSwitchReply(command.word)
@@ -105,6 +111,7 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
         }
         val device = connected.first { it.address == address }
         reply = reply.copy(device = address)
+        telemetry?.watch(headset, device)
 
         val route = command.route ?: return reply.copy(sco = headset.isAudioConnected(device))
         HeadsetSwitch.callRefusal(call?.phase)?.let { return reply.copy(error = it) }
@@ -114,7 +121,9 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
         // Requested even when SCO is already right: the app's own route may still differ.
         reply = reply.copy(already = headset.isAudioConnected(device) == take)
         requestRoute(coordinator, callId, route, deadline)?.let { return reply.copy(error = it) }
-        reply = reply.copy(requestedMs = HeadsetSwitch.millis(arrived, SystemClock.elapsedRealtimeNanos()))
+        val requestedAt = SystemClock.elapsedRealtimeNanos()
+        reply = reply.copy(requestedMs = HeadsetSwitch.millis(arrived, requestedAt))
+        telemetry?.event("requested", mapOf("route" to route.name), requestedAt)
 
         while (headset.isAudioConnected(device) != take) {
             if (coordinator.callState.value.primaryCall?.callId != callId) return reply.copy(error = CALL_ENDED)
@@ -123,7 +132,9 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
             }
             HeadsetProfile.waitForChange(POLL_MS)
         }
-        val changed = HeadsetSwitch.millis(arrived, SystemClock.elapsedRealtimeNanos())
+        val changedAt = SystemClock.elapsedRealtimeNanos()
+        val changed = HeadsetSwitch.millis(arrived, changedAt)
+        telemetry?.event("sco_reached", mapOf("sco_connected" to take), changedAt)
         // SCO also drops when the call or the headset goes away; that is not a measured release.
         return when {
             coordinator.callState.value.primaryCall?.callId != callId -> reply.copy(error = CALL_ENDED)
@@ -196,12 +207,31 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
             }
             if (!adapter.getProfileProxy(context, listener, BluetoothProfile.HEADSET)) return false
             val changed = object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) = synchronized(lock) { lock.notifyAll() }
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (isInitialStickyBroadcast) return // the state before this command
+                    if (intent.action == BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED) {
+                        synchronized(lock) { lock.notifyAll() }
+                        HeadsetSwitchTelemetry.current?.event(
+                            "bt_sco_broadcast",
+                            mapOf(
+                                "state" to intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1),
+                                "previous" to intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1),
+                            ),
+                        )
+                    } else {
+                        HeadsetSwitchTelemetry.current?.event(
+                            "audio_sco_broadcast",
+                            mapOf("state" to intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1)),
+                        )
+                    }
+                }
             }
             ContextCompat.registerReceiver(
                 context,
                 changed,
-                IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED),
+                IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED).apply {
+                    addAction(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+                },
                 ContextCompat.RECEIVER_EXPORTED,
             )
             return true
@@ -213,15 +243,15 @@ class HeadsetSwitchReceiver : BroadcastReceiver() {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "EvenStevenHeadsetSwitch"
-        const val EXTRA_COMMAND = "command"
-        const val EXTRA_MAC = "mac"
-        const val CALL_ENDED = "the call ended or changed during the switch"
+        private const val EXTRA_COMMAND = "command"
+        private const val EXTRA_MAC = "mac"
+        private const val CALL_ENDED = "the call ended or changed during the switch"
 
         /** Below the 10 s a foreground broadcast may take. */
-        const val TIMEOUT_MS = 6_000L
-        const val POLL_MS = 10L
-        val busy = AtomicBoolean(false)
+        private const val TIMEOUT_MS = 6_000L
+        private const val POLL_MS = 10L
+        private val busy = AtomicBoolean(false)
     }
 }

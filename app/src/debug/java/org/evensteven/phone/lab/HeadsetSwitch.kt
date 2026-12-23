@@ -2,6 +2,7 @@ package org.evensteven.phone.lab
 
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Pure decisions behind [HeadsetSwitchReceiver] (#831 lab tool); no Android types, so they are unit tested. */
@@ -43,6 +44,28 @@ internal object HeadsetSwitch {
 
     /** Milliseconds with one decimal between two elapsedRealtimeNanos readings. */
     fun millis(fromNanos: Long, toNanos: Long): Double = (toNanos - fromNanos) / 100_000 / 10.0
+
+    private val MAC = Regex("(?:[0-9A-Fa-f]{2}:){4}([0-9A-Fa-f]{2}:[0-9A-Fa-f]{2})")
+
+    /** Log form of [text]: of a Bluetooth address only the last two bytes stay readable. */
+    fun maskMacs(text: String): String = MAC.replace(text, "xx:xx:xx:xx:$1")
+
+    /** The entries of [now] that are new or different, nulls included. */
+    fun changes(before: Map<String, Any?>, now: Map<String, Any?>): Map<String, Any?> =
+        now.filter { (name, value) -> name !in before || before[name] != value }
+
+    fun eventJson(event: String, command: String, nanos: Long, wallMs: Long, fields: Map<String, Any?>): String =
+        maskMacs(
+            JSONObject().apply {
+                put("event", event)
+                put("command", command)
+                put("elapsed_ns", nanos)
+                put("wall_ms", wallMs)
+                fields.forEach { (name, value) ->
+                    put(name, if (value is Collection<*>) JSONArray(value) else value ?: JSONObject.NULL)
+                }
+            }.toString()
+        )
 }
 
 /** One answer. Times count from the arrival of the broadcast in onReceive; absent means "did not happen". */
