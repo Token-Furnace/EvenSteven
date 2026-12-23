@@ -7,6 +7,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,10 +61,15 @@ class EmergencyCallNeverAutoEndedTest {
         )
         val cancel = body("ActionKind.CANCEL_SIP_OUTGOING -> {", "val autoResumeOnPrimaryEnd")
         assertTrue(cancel.contains("mayAppEndCall(active)") && cancel.contains("mayAppEndCall(secondary)"))
-        assertTrue(
-            body("private fun initiateSipOutgoing(", "eng::makeCall")
-                .contains("updateEngineSilenceHangup(eng, dialing = number)")
-        )
+        val initBody = body("private fun initiateSipOutgoing(", "val key = if (emergency)")
+        assertTrue(initBody.contains("updateEngineSilenceHangup(eng, dialing = number)"))
+        val keyBlock = body("val key = if (emergency)", "if (key == null)")
+        assertTrue(initBody.contains("val onCreated: (String) -> Unit"))
+        assertTrue(keyBlock.contains("eng.makeEmergencyCall("))
+        assertTrue(keyBlock.contains("allowUnencrypted = cfg.emergencyAllowUnencrypted"))
+        assertTrue(keyBlock.contains("allowPathSkip = cfg.emergencyAllowPathSkip"))
+        assertTrue(keyBlock.contains("eng.makeCall(account.id, number, canVideo, onCreated)"))
+        assertFalse(source.contains("if (emergency) eng::makeEmergencyCall else eng::makeCall"))
         assertTrue(body("private fun startMediaWatchdog(", "scope.launch").contains("updateEngineSilenceHangup(it)"))
         // The global timer is recomputed when legs connect, clear, or promote:
         // an emergency leg ending must not leave it off for an ordinary survivor.
@@ -80,13 +86,54 @@ class EmergencyCallNeverAutoEndedTest {
         val path = "engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt"
         val engine = listOf(File(path), File("../$path")).first { it.isFile }.readText()
         for (skip in listOf(
-            "if (!emergencyDialing && meta.mediaEncryptionMandatory",
-            "val requiredMode = if (emergencyDialing) {",
-            "if (!emergencyDialing && (requiredMode != null",
-            "if (!emergencyDialing && accountId !in socksTurnBindings",
+            "if (!(emergencyDialing && emergencyAllowUnencrypted) && meta.mediaEncryptionMandatory",
+            "val requiredMode = if (emergencyDialing && emergencyAllowUnencrypted) {",
+            "!(emergencyDialing && emergencyAllowUnencrypted)) 0 else 1",
+            "if (!(emergencyDialing && emergencyAllowPathSkip) && accountId !in socksTurnBindings",
         )) assertTrue(skip, engine.contains(skip))
         val file = "src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"
         val source = listOf(File(file), File("app/$file")).first { it.isFile }.readText()
-        assertTrue(source.contains("if (emergency) eng::makeEmergencyCall else eng::makeCall"))
+        assertFalse(source.contains("if (emergency) eng::makeEmergencyCall else eng::makeCall"))
+        assertTrue(source.contains("allowUnencrypted = cfg.emergencyAllowUnencrypted"))
+        assertTrue(source.contains("allowPathSkip = cfg.emergencyAllowPathSkip"))
+        assertTrue(source.contains("val onCreated: (String) -> Unit"))
+    }
+
+    private fun sim() = CallLineId.Sim(
+        packageName = "com.android.phone",
+        componentClassName = "com.android.phone.SimpleAccount",
+        handleId = "sim1",
+        userId = 0
+    )
+
+    @Test
+    fun emergencyRetryLineOnlyFromSipToADifferentFailLine() {
+        val sip = CallLineId.Sip("a1")
+        val otherSip = CallLineId.Sip("a2")
+        val simLine = sim()
+
+        assertEquals(otherSip, emergencyRetryLine(true, false, sip, otherSip, false))
+        assertNull(emergencyRetryLine(true, false, sip, sip, false))
+        assertNull(emergencyRetryLine(true, false, sip, null, false))
+        assertNull(emergencyRetryLine(true, false, simLine, otherSip, false))
+        assertNull(emergencyRetryLine(true, false, sip, otherSip, true))
+        assertNull(emergencyRetryLine(true, true, sip, otherSip, false))
+        assertNull(emergencyRetryLine(false, false, sip, otherSip, false))
+    }
+
+    @Test
+    fun mayRetryEmergencyAfterEndOnlyForNeverConnectedOutgoingNonLocalSip() {
+        val sip = CallLineId.Sip("a1")
+        val otherSip = CallLineId.Sip("a2")
+        val simLine = sim()
+
+        assertTrue(mayRetryEmergencyAfterEnd(true, true, false, true, sip, otherSip, false))
+        assertFalse(mayRetryEmergencyAfterEnd(true, true, true, true, sip, otherSip, false))
+        assertFalse(mayRetryEmergencyAfterEnd(false, true, false, true, sip, otherSip, false))
+        assertFalse(mayRetryEmergencyAfterEnd(true, true, false, false, sip, otherSip, false))
+        assertFalse(mayRetryEmergencyAfterEnd(true, false, false, true, sip, otherSip, false))
+        assertFalse(mayRetryEmergencyAfterEnd(true, true, false, true, sip, sip, false))
+        assertFalse(mayRetryEmergencyAfterEnd(true, true, false, true, sip, otherSip, true))
+        assertFalse(mayRetryEmergencyAfterEnd(true, true, false, true, simLine, otherSip, false))
     }
 }

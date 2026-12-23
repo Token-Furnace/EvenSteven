@@ -11,6 +11,8 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
@@ -92,6 +94,7 @@ import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SimServiceState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
@@ -191,6 +194,51 @@ internal fun shouldRefuseRemoteEmergency(
  */
 internal fun mayAppEndCall(info: UnifiedCallInfo, isEmergency: (String) -> Boolean): Boolean =
     !CallRouter.reachesEmergencyNumber(info.remoteNumber, isEmergency)
+
+/**
+ * The line a one-shot emergency retry should try. Only a SIP attempt can be
+ * retried on another line, and only when the fail line is configured and
+ * differs from the attempted line. Pure so the fallback rules are testable
+ * without Android.
+ */
+internal fun emergencyRetryLine(
+    isEmergency: Boolean,
+    remoteOriginated: Boolean,
+    attemptedLineId: CallLineId?,
+    failLine: CallLineId?,
+    alreadyRetried: Boolean
+): CallLineId? =
+    if (isEmergency && !remoteOriginated && !alreadyRetried &&
+        attemptedLineId is CallLineId.Sip && failLine != null && failLine != attemptedLineId
+    ) failLine else null
+
+/**
+ * Pure gate for a later (post-end) emergency retry: an outgoing, never-connected
+ * emergency SIP call that ended locally-cleanly may be retried once on the fail
+ * line. [alreadyRetried] is the per-number consumed flag.
+ */
+internal fun mayRetryEmergencyAfterEnd(
+    isOutgoing: Boolean,
+    isEmergency: Boolean,
+    locallyEnded: Boolean,
+    neverConnected: Boolean,
+    attemptedLineId: CallLineId?,
+    failLine: CallLineId?,
+    alreadyRetried: Boolean
+): Boolean =
+    isOutgoing && isEmergency && !locallyEnded && neverConnected &&
+        emergencyRetryLine(true, false, attemptedLineId, failLine, alreadyRetried) != null
+
+/**
+ * UI surface for an emergency call that could not be placed (or whose retry
+ * was refused). The coordinator publishes one fallback; the UI decides how to
+ * present it. Never a silent failure.
+ */
+data class EmergencyFallbackUi(
+    val number: String,
+    val reason: String,
+    val triedPickedLineLabel: String?
+)
 
 /**
  * Central coordinator uniting Cellular (GSM/VoLTE/VoWiFi/CDMA via InCallService)
@@ -396,6 +444,9 @@ class UnifiedCallCoordinator(
     private var lastPlacedKey: String? = null
     private var lastPlacedAtMs: Long = 0L
 
+    // Per-number guard so an emergency call is never retried twice after end.
+    private val emergencyRetryConsumed = mutableSetOf<String>()
+
     /**
      * Test-only cellular placement seam (issue #28 exact-handle automation).
      *
@@ -530,6 +581,8 @@ class UnifiedCallCoordinator(
     // replaces it, a normal, missed or own-ended call does not.
     private val _lastCallFailure = MutableStateFlow<CauseChain?>(null)
     val lastCallFailure: StateFlow<CauseChain?> = _lastCallFailure.asStateFlow()
+    private val _emergencyFallback = MutableStateFlow<EmergencyFallbackUi?>(null)
+    val emergencyFallback: StateFlow<EmergencyFallbackUi?> = _emergencyFallback.asStateFlow()
 
     // #532: single-slot summary of the most recent ended SIP call (structured
     // seen/events remainder). One value, overwritten only by a callback for a
@@ -851,15 +904,116 @@ class UnifiedCallCoordinator(
         )
     }
 
+    /** Clears the last emergency fallback (the UI calls this after showing it). */
+    fun consumeEmergencyFallback() {
+        _emergencyFallback.value = null
+    }
+
+    private fun publishEmergencyFallback(number: String, reason: String, triedLabel: String?) {
+        _emergencyFallback.value = EmergencyFallbackUi(
+            number = number,
+            reason = reason,
+            triedPickedLineLabel = triedLabel
+        )
+        // One dialog surface from every entry point. If the launch is refused
+        // (activity-start restrictions), the inline call notice already set by
+        // the placement path remains visible as the fallback surface.
+        runCatching {
+            appContext.startActivity(
+                Intent(appContext, org.evensteven.phone.ui.EmergencyFallbackActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            )
+        }
+    }
+
+    private fun labelForLine(line: CallLineId?): String? = when (line) {
+        is CallLineId.Sip -> sipAccountRepository.getAccount(line.accountId)?.effectiveLabel
+        is CallLineId.Sim, is CallLineId.LegacySim ->
+            linesFor(simRepository.refreshSims()).labelFor(line)
+        null -> null
+    }
+
+    private fun hasUsableCellular(lines: AvailableLinesSnapshot): Boolean =
+        lines.sims.any {
+            it.serviceState == SimServiceState.IN_SERVICE ||
+                it.serviceState == SimServiceState.UNKNOWN
+        }
+
     /**
      * Strict fail-closed call placement entry point.
      * Routes exclusively via CallRouter and executes ONLY the exact approved RouteDecision.
+     * Emergency dials get one automatic retry on the configured fail line; a
+     * still-blocked result is published on [emergencyFallback].
      */
     fun placeCall(
         rawNumber: String,
         requestedLine: CallLineId?,
         displayName: String = rawNumber,
         withVideo: Boolean = false
+    ): CallPlacementResult = placeCallWithEmergencyRetry(
+        rawNumber = rawNumber,
+        requestedLine = requestedLine,
+        displayName = displayName,
+        withVideo = withVideo,
+        isEmergencyRetry = false,
+        triedLabel = null
+    )
+
+    private fun placeCallWithEmergencyRetry(
+        rawNumber: String,
+        requestedLine: CallLineId?,
+        displayName: String,
+        withVideo: Boolean,
+        isEmergencyRetry: Boolean,
+        triedLabel: String?
+    ): CallPlacementResult {
+        val result = placeCallInternal(
+            rawNumber = rawNumber,
+            requestedLine = requestedLine,
+            displayName = displayName,
+            withVideo = withVideo,
+            isEmergencyRetry = isEmergencyRetry
+        )
+        if (result !is CallPlacementResult.Blocked) return result
+
+        val candidate = CallRouter.extractEmergencyCandidate(rawNumber)
+        if (candidate.isEmpty() || !emergencyDetector.isEmergencyNumber(candidate)) return result
+        // Remote refusal is first inside [placeCallInternal]; this guard keeps
+        // a remote refusal from retrying or showing a fallback dialog.
+        if (RemoteControlDispatchContext.isRemoteDispatch()) return result
+        if (isEmergencyRetry) {
+            publishEmergencyFallback(candidate, result.message, triedLabel)
+            return result
+        }
+
+        val failLine = settingsRepository.current.emergencyLineFailLine
+        val retryLine = emergencyRetryLine(
+            isEmergency = true,
+            remoteOriginated = false,
+            attemptedLineId = result.attemptedLineId,
+            failLine = failLine,
+            alreadyRetried = false
+        )
+        if (retryLine != null) {
+            return placeCallWithEmergencyRetry(
+                rawNumber = rawNumber,
+                requestedLine = retryLine,
+                displayName = displayName,
+                withVideo = withVideo,
+                isEmergencyRetry = true,
+                triedLabel = labelForLine(retryLine)
+            )
+        }
+        publishEmergencyFallback(candidate, result.message, null)
+        return result
+    }
+
+    private fun placeCallInternal(
+        rawNumber: String,
+        requestedLine: CallLineId?,
+        displayName: String,
+        withVideo: Boolean,
+        isEmergencyRetry: Boolean = false
     ): CallPlacementResult {
         // #489 P5: API-originated dials of emergency numbers are refused. The
         // dispatcher cannot always recover the number from the tapped node, so
@@ -877,6 +1031,9 @@ class UnifiedCallCoordinator(
             _lastCallError.value = StrictErrorState(message = msg)
             return CallPlacementResult.Blocked(msg)
         }
+        if (isEmergencyRetry) {
+            onSipLog("emergency retry on line=${requestedLine?.storageKey}")
+        }
         // Any line counts, a PBX included: its emergency centre calls back too.
         if (CallRouter.reachesEmergencyNumber(rawNumber) { emergencyDetector.isEmergencyNumber(it) }) {
             settingsRepository.noteEmergencyCall()
@@ -892,6 +1049,19 @@ class UnifiedCallCoordinator(
         val inventory = simRepository.refreshSims()
         val lines = linesFor(inventory)
         val policy = settingsRepository.current.routingPolicy
+        val emergencyCandidate = CallRouter.extractEmergencyCandidate(rawNumber)
+        val isEmergency = emergencyCandidate.isNotEmpty() &&
+            emergencyDetector.isEmergencyNumber(emergencyCandidate)
+        // The line the fail-closed surface reports as attempted when routing
+        // rejects an emergency dial: with no usable cellular line and a
+        // configured emergency line, that is the effective line; otherwise the
+        // requested line is what was actually attempted.
+        val effectiveLine: CallLineId? =
+            if (isEmergency && policy.emergencyNoSimLine != null && !hasUsableCellular(lines)) {
+                policy.emergencyNoSimLine
+            } else {
+                requestedLine
+            }
 
         return when (
             val result = CallRouter.route(
@@ -909,7 +1079,11 @@ class UnifiedCallCoordinator(
                 (result.error as? RouteError.SipAccountNotOnline)?.let {
                     recordLineNotOnline(it, rawNumber, displayName, requestedLine)
                 }
-                CallPlacementResult.Blocked(msg, lineOffline = result.error is RouteError.SipAccountNotOnline)
+                CallPlacementResult.Blocked(
+                    msg,
+                    lineOffline = result.error is RouteError.SipAccountNotOnline,
+                    attemptedLineId = effectiveLine
+                )
             }
 
             is RouteResult.Proceed -> {
@@ -971,7 +1145,7 @@ class UnifiedCallCoordinator(
                 ) {
                     val msg = appContext.getString(R.string.route_err_sim_permission)
                     _lastCallError.value = StrictErrorState(message = msg)
-                    return CallPlacementResult.Blocked(msg)
+                    return CallPlacementResult.Blocked(msg, attemptedLineId = decision.sim.id)
                 }
 
                 val handle = if (decision.isEmergency) {
@@ -982,7 +1156,7 @@ class UnifiedCallCoordinator(
                 if (handle == null) {
                     val msg = appContext.getString(R.string.route_err_sim_unavailable, decision.sim.effectiveLabel)
                     _lastCallError.value = StrictErrorState(message = msg)
-                    return CallPlacementResult.Blocked(msg)
+                    return CallPlacementResult.Blocked(msg, attemptedLineId = decision.sim.id)
                 }
 
                 leaveQuietSipCallToDial()
@@ -1011,7 +1185,7 @@ class UnifiedCallCoordinator(
                         crossTransportHolds.cancel(token)
                         val msg = appContext.getString(R.string.route_err_sip_busy)
                         _lastCallError.value = StrictErrorState(message = msg)
-                        return CallPlacementResult.Blocked(msg)
+                        return CallPlacementResult.Blocked(msg, attemptedLineId = decision.sim.id)
                     }
                 }
 
@@ -1031,7 +1205,7 @@ class UnifiedCallCoordinator(
                     cellularDialToken?.let { crossTransportHolds.cancel(it) }
                     val msg = appContext.getString(R.string.route_err_cellular_failed)
                     _lastCallError.value = StrictErrorState(message = msg)
-                    CallPlacementResult.Blocked(msg)
+                    CallPlacementResult.Blocked(msg, attemptedLineId = decision.sim.id)
                 }
             }
 
@@ -1053,7 +1227,7 @@ class UnifiedCallCoordinator(
                 } else {
                     val msg = appContext.getString(R.string.route_err_cellular_failed)
                     _lastCallError.value = StrictErrorState(message = msg)
-                    CallPlacementResult.Blocked(msg)
+                    CallPlacementResult.Blocked(msg, attemptedLineId = decision.preferredSim?.id)
                 }
             }
 
@@ -1079,7 +1253,7 @@ class UnifiedCallCoordinator(
                 if ((activeSip != null && !stageSecondLeg) || pendingSipOutgoing.isBusy() || secondarySip != null) {
                     val msg = appContext.getString(R.string.route_err_sip_busy)
                     _lastCallError.value = StrictErrorState(message = msg)
-                    return CallPlacementResult.Blocked(msg)
+                    return CallPlacementResult.Blocked(msg, attemptedLineId = CallLineId.Sip(decision.accountId))
                 }
                 leaveQuietSipCallToDial()
                 if (stageSecondLeg) {
@@ -1089,7 +1263,7 @@ class UnifiedCallCoordinator(
                     if (!held) {
                         val msg = appContext.getString(R.string.route_err_sip_busy)
                         _lastCallError.value = StrictErrorState(message = msg)
-                        return CallPlacementResult.Blocked(msg)
+                        return CallPlacementResult.Blocked(msg, attemptedLineId = CallLineId.Sip(decision.accountId))
                     }
                 }
 
@@ -1147,7 +1321,7 @@ class UnifiedCallCoordinator(
                         }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
                         _lastCallError.value = StrictErrorState(message = msg)
-                        CallPlacementResult.Blocked(msg)
+                        CallPlacementResult.Blocked(msg, attemptedLineId = CallLineId.Sip(decision.accountId))
                     }
                 }
 
@@ -1158,7 +1332,7 @@ class UnifiedCallCoordinator(
                     cancelOutgoingSipHoldContingency(outgoingSipHoldToken)
                     val msg = appContext.getString(R.string.route_err_sip_busy)
                     _lastCallError.value = StrictErrorState(message = msg)
-                    return CallPlacementResult.Blocked(msg)
+                    return CallPlacementResult.Blocked(msg, attemptedLineId = CallLineId.Sip(decision.accountId))
                 }
 
                 if (!sipTelecomHelper.placeOutgoingSipCall(requestId, decision.target)) {
@@ -1171,7 +1345,7 @@ class UnifiedCallCoordinator(
                         }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
                         _lastCallError.value = StrictErrorState(message = msg)
-                        return CallPlacementResult.Blocked(msg)
+                        return CallPlacementResult.Blocked(msg, attemptedLineId = CallLineId.Sip(decision.accountId))
                     }
                 }
                 CallPlacementResult.Placed
@@ -2381,8 +2555,8 @@ class UnifiedCallCoordinator(
         // The same number test as routing, so no wider match can drop protection.
         val emergency = CallRouter.extractEmergencyCandidate(number)
             .let { it.isNotEmpty() && emergencyDetector.isEmergencyNumber(it) }
-        val place = if (emergency) eng::makeEmergencyCall else eng::makeCall
-        val key = place(account.id, number, canVideo) { id ->
+        val cfg = settingsRepository.current
+        val onCreated: (String) -> Unit = { id ->
             // #833 item 2: INVITE start stamp for the timeout class wait duration.
             noteInviteStart(id)
             if (conn != null) {
@@ -2437,6 +2611,18 @@ class UnifiedCallCoordinator(
                 }
             }
             launchInCallActivity()
+        }
+        val key = if (emergency) {
+            eng.makeEmergencyCall(
+                account.id,
+                number,
+                canVideo,
+                allowUnencrypted = cfg.emergencyAllowUnencrypted,
+                allowPathSkip = cfg.emergencyAllowPathSkip,
+                onCreated = onCreated
+            )
+        } else {
+            eng.makeCall(account.id, number, canVideo, onCreated)
         }
         if (key == null) {
             conn?.markDisconnected(DisconnectCause.ERROR)
@@ -4193,6 +4379,7 @@ class UnifiedCallCoordinator(
         // key?.also(onCreated) :1128), so sipConnections[id]=conn always precedes
         // any later onCallEnded for a makeCall-created outgoing call. The real
         // trigger is the deterministic conn==null never-registered paths above.
+        var pendingEmergencyRetry: Triple<String, String, CallLineId>? = null
         val conn = sipConnections.remove(callKey)
         if (conn != null) {
             conn.markDisconnected(
@@ -4221,22 +4408,75 @@ class UnifiedCallCoordinator(
             // the reverse would invent a cause the network never stated).
             val q850Reason = parseReasonHeader(endReason.raw)
                 ?.takeIf { it.protocol.equals("Q.850", ignoreCase = true) }
-            reportCallFailure(
-                CauseChain(
-                    telecomCode = cause,
-                    telecomLabel = telecomText.label,
-                    telecomDescription = telecomText.description,
-                    telecomReason = telecomText.reason,
-                    sipStatus = endReason.code.takeIf { endReason.isFinalResponse },
-                    sipReasonProtocol = q850Reason?.protocol,
-                    sipReasonCause = q850Reason?.cause,
-                    sipReasonText = q850Reason?.text,
-                    endedAtMs = System.currentTimeMillis(),
-                    // B2: direction/connected facts from the tracked call.
-                    isIncoming = endedInfo.isIncoming,
-                    neverConnected = endedInfo.connectedAtMs == 0L
-                )
+            val failureChain = CauseChain(
+                telecomCode = cause,
+                telecomLabel = telecomText.label,
+                telecomDescription = telecomText.description,
+                telecomReason = telecomText.reason,
+                sipStatus = endReason.code.takeIf { endReason.isFinalResponse },
+                sipReasonProtocol = q850Reason?.protocol,
+                sipReasonCause = q850Reason?.cause,
+                sipReasonText = q850Reason?.text,
+                endedAtMs = System.currentTimeMillis(),
+                // B2: direction/connected facts from the tracked call.
+                isIncoming = endedInfo.isIncoming,
+                neverConnected = endedInfo.connectedAtMs == 0L
             )
+            // Emergency later-failure: an outgoing, never-connected emergency
+            // SIP call that was never tracked in sipConnections gets one retry
+            // on the fail line after cleanup, or a single fallback publication.
+            // The consumed set guarantees at most one retry per number.
+            val candidate = CallRouter.extractEmergencyCandidate(endedInfo.remoteNumber)
+            val isEmergency = candidate.isNotEmpty() &&
+                emergencyDetector.isEmergencyNumber(candidate)
+            val failLine = settingsRepository.current.emergencyLineFailLine
+            if (isEmergency && mayRetryEmergencyAfterEnd(
+                    isOutgoing = !endedInfo.isIncoming,
+                    isEmergency = true,
+                    locallyEnded = locallyEnded,
+                    neverConnected = endedInfo.connectedAtMs == 0L,
+                    attemptedLineId = endedInfo.lineId,
+                    failLine = failLine,
+                    alreadyRetried = emergencyRetryConsumed.contains(candidate)
+                )
+            ) {
+                emergencyRetryConsumed.add(candidate)
+                // Deferred to the exit points below: engine threads can call
+                // onCallEnded off the main thread, so posting now could run
+                // before the cleanup in this callback.
+                pendingEmergencyRetry = Triple(candidate, endedInfo.remoteNumber, requireNotNull(failLine))
+            } else if (isEmergency && !endedInfo.isIncoming &&
+                endedInfo.connectedAtMs == 0L && !locallyEnded
+            ) {
+                // One dialog only: the user-facing fallback replaces the
+                // generic failure chain for a never-connected emergency call.
+                publishEmergencyFallback(
+                    candidate,
+                    telecomText.description ?: telecomText.label ?: reason,
+                    null
+                )
+            } else {
+                reportCallFailure(failureChain)
+            }
+        }
+        // Post after this callback unwinds (engines can invoke onCallEnded on
+        // a background thread), so the retry never races the cleanup below.
+        fun postPendingEmergencyRetry() {
+            val pending = pendingEmergencyRetry ?: return
+            pendingEmergencyRetry = null
+            val (candidate, number, failLine) = pending
+            Handler(Looper.getMainLooper()).post {
+                val retry = placeCallInternal(
+                    rawNumber = number,
+                    requestedLine = failLine,
+                    displayName = number,
+                    withVideo = false,
+                    isEmergencyRetry = true
+                )
+                if (retry is CallPlacementResult.Blocked) {
+                    publishEmergencyFallback(candidate, retry.message, labelForLine(failLine))
+                }
+            }
         }
         val secondaryInfo = _sipSecondaryLeg.value
         if (secondaryInfo?.callId == callKey) {
@@ -4312,6 +4552,7 @@ class UnifiedCallCoordinator(
             publishNoFinalResponseClass(
                 callKey, secondaryInfo, reason, failureGate, locallyEnded, mediaLostEnd
             )
+            postPendingEmergencyRetry()
             return
         }
         val info = _sipActiveCall.value
@@ -4319,6 +4560,7 @@ class UnifiedCallCoordinator(
             clearProvisional(callKey)
             // No call row, so nothing may own the saved audio.
             if (nearAudio != null) scope.launch(Dispatchers.IO) { nearAudio.discard() }
+            postPendingEmergencyRetry()
             return
         }
         stopCustomRingbackIfCellularIdle()
@@ -4393,6 +4635,7 @@ class UnifiedCallCoordinator(
                 publishNoFinalResponseClass(
                     callKey, info, reason, failureGate, locallyEnded, mediaLostEnd
                 )
+                postPendingEmergencyRetry()
                 return
             }
             if (updatedPrimary != null) {
@@ -4435,6 +4678,7 @@ class UnifiedCallCoordinator(
         publishNoFinalResponseClass(
             callKey, info, reason, failureGate, locallyEnded, mediaLostEnd
         )
+        postPendingEmergencyRetry()
     }
 
     /** #532: append the engine's SIP code/phrase to a user-facing base message. */

@@ -243,11 +243,15 @@ interface SipEngine {
      * An emergency call goes through even where the line asks for encrypted or
      * relayed media; the caller is then warned that the call is not encrypted.
      * RFC 6881 section 3: an emergency call is not blocked by optional settings.
+     * Default implementation ignores [allowUnencrypted] and [allowPathSkip] flags
+     * (Baresip per-account requirements; known gap for default impl).
      */
     fun makeEmergencyCall(
         accountId: String,
         target: String,
         withVideo: Boolean = false,
+        allowUnencrypted: Boolean = true,
+        allowPathSkip: Boolean = true,
         onCreated: (String) -> Unit = {}
     ): String? = makeCall(accountId, target, withVideo, onCreated)
     fun answer(key: String, withVideo: Boolean = false)

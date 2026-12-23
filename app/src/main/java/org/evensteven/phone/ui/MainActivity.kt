@@ -1480,6 +1480,7 @@ private fun EvenStevenMainScreen(
             lines = availableLines,
             selectedLineId = settings.selectedLineId,
             forceEmergencyViaSim = settings.forceEmergencyViaSim,
+            emergencyNoSimLine = settings.emergencyNoSimLine,
             listTapBehavior = settings.listTapBehavior,
             callButtonMode = settings.dialpadCallButtonMode,
             skin = settings.dialpadSkin,
@@ -1703,6 +1704,10 @@ private fun EvenStevenMainScreen(
                 app.callCoordinator.reconnectAllSip()
             },
             onSetForceEmergencyViaSim = { app.settingsRepository.setForceEmergencyViaSim(it) },
+            onSetEmergencyNoSimLine = { app.settingsRepository.setEmergencyNoSimLine(it) },
+            onSetEmergencyLineFailLine = { app.settingsRepository.setEmergencyLineFailLine(it) },
+            onSetEmergencyAllowUnencrypted = { app.settingsRepository.setEmergencyAllowUnencrypted(it) },
+            onSetEmergencyAllowPathSkip = { app.settingsRepository.setEmergencyAllowPathSkip(it) },
             onSetListTapBehavior = { app.settingsRepository.setListTapBehavior(it) },
             onSetDialpadCallButtonMode = { app.settingsRepository.setDialpadCallButtonMode(it) },
             onSetDialpadSkin = { app.settingsRepository.setDialpadSkin(it) },
