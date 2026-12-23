@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video ei ole käytettävissä</string>
     <string name="in_call_camera_failed">Kamera ei ole käytettävissä - kuvaasi ei lähetetä</string>
     <string name="in_call_video_display_failed">Videonnäytön ongelma - et ehkä näe toista osapuolta</string>
+    <string name="in_call_video_no_hardware">Vain ääni - tämän puhelimen videolaitteisto ei ole käytettävissä</string>
+    <string name="in_call_video_no_shared_codec">Vain ääni - puhelimilla ei ole yhteistä käyttökelpoista videomuotoa</string>
     <string name="in_call_connection_lost">Yhteys katkesi</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
@@ -707,7 +709,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -909,4 +911,8 @@
     <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
     <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
     <string name="exit_prompt_not_now">Ei nyt</string>
+    <string name="channel_incoming_unavailable">Saapuvat puhelut eivät ole käytettävissä</string>
+    <string name="notif_incoming_off_title">Et voi vastaanottaa internetpuheluita</string>
+    <string name="notif_incoming_off_start_blocked">Android ei antanut EvenStevenin toimia taustalla. Avaa sovellus yhdistääksesi uudelleen.</string>
+    <string name="notif_incoming_off_time_limit">Androidin taustatoiminnan aikaraja täyttyi. Avaa sovellus yhdistääksesi uudelleen.</string>
 </resources>
