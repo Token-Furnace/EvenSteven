@@ -79,6 +79,10 @@ class IncomingRingController(
     private var ownerIsWaiting = false
     private var waitingTone: ToneGenerator? = null
 
+    // Android waits for the tone to fade out, up to 3 s when the audio route just
+    // changed (emulator proof). The full ring that follows must not wait for it.
+    private val toneReleases = Executors.newSingleThreadExecutor()
+
     // Do Not Disturb caller queries run here; see start().
     private val dndQueries = Executors.newSingleThreadExecutor()
     private var ringGeneration = 0
@@ -366,7 +370,7 @@ class IncomingRingController(
         mediaPlayer = null
         runCatching { vibrator?.cancel() }
         vibrator = null
-        runCatching { waitingTone?.release() }
+        waitingTone?.let { tone -> toneReleases.execute { runCatching { tone.release() } } }
         waitingTone = null
         ownerIsWaiting = false
         owner = null

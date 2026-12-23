@@ -80,6 +80,13 @@ class IncomingRingWiringTest {
     }
 
     @Test
+    fun theFullRingNeverWaitsForTheWaitingToneToFade() {
+        val stop = controller.substringAfter("private fun stopLocked() {").substringBefore("\n    }")
+        assertTrue("waitingTone?.let { tone -> toneReleases.execute { runCatching { tone.release() } } }" in stop)
+        assertFalse("waitingTone?.release()" in controller)
+    }
+
+    @Test
     fun thePhonesAudioIsWatchedWhileTheEngineKeepsTheModeOfAnEndedCall() {
         val sync = controller.substringAfter("fun sync() {").substringBefore("\n    }")
         assertTrue("if (sound != null || decision.awaitsSipRelease) mainHandler.postDelayed(recheck, RECHECK_MS)" in sync)
