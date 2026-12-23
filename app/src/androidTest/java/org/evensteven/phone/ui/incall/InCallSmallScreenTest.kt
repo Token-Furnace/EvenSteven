@@ -42,9 +42,11 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionKind
+import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.NearCaptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
@@ -109,6 +111,7 @@ class InCallSmallScreenTest {
         transcript: Boolean = false,
         fontScale: Float = 2f,
         secondary: SecondaryCallInfo? = null,
+        captionPlan: CaptionPlan? = null,
         change: (UnifiedCallInfo) -> UnifiedCallInfo = { it }
     ) {
         // A window wider or taller than the test screen is clipped, and clipped nodes count as not
@@ -140,6 +143,7 @@ class InCallSmallScreenTest {
                                 zrtpSasToken = "abcd"
                             )),
                             captions = if (transcript) sampleTranscript else null,
+                            captionPlan = captionPlan,
                             secondary = secondary,
                             isOled = false,
                             showKeypad = keypad,
@@ -187,6 +191,24 @@ class InCallSmallScreenTest {
         composeRule.onNodeWithTag("incall_captions_list").performScrollTo().assertIsDisplayed()
         assertPressable("incall_hangup_button", "hangup", 60)
     }
+
+    /** The slow-phone question (#834) scrolls above the controls and never moves hang up. */
+    private fun slowPhoneQuestionKeepsHangUp(name: String, size: DpSize) {
+        show(
+            size, CallPhase.ACTIVE, transcript = true,
+            captionPlan = CaptionPlan(far = true, near = NearCaptions.NONE, ask = true)
+        )
+        capture(name)
+        composeRule.onNodeWithTag("incall_captions_region").assertDoesNotExist()
+        listOf("later", "other", "off", "dismiss").forEach {
+            composeRule.onNodeWithTag("incall_slow_captions_$it").performScrollTo().assertIsDisplayed()
+        }
+        assertPressable("incall_hangup_button", "hangup", 60)
+    }
+
+    @Test fun slowPhoneQuestionSmallPortrait() = slowPhoneQuestionKeepsHangUp("slow_question_portrait", portrait)
+    @Test fun slowPhoneQuestionSmallLandscape() = slowPhoneQuestionKeepsHangUp("slow_question_landscape", landscape)
+    @Test fun slowPhoneQuestionNormal() = slowPhoneQuestionKeepsHangUp("slow_question_normal", normal)
 
     /** A held second call on a landscape phone: Swap, Hold and Video are reachable. */
     @Test fun secondCallLandscapeKeepsSwapAndTiles() {

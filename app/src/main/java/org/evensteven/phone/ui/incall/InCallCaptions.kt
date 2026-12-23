@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.NearCaptions
 
 /**
  * #834 (DESIGN-C 2.2-2.5): the in-call captions region.
@@ -73,17 +74,19 @@ internal fun InCallCaptions(
      * pass true/false while the host reducer test covers the real logic.
      */
     lockedOverride: Boolean? = null,
+    /** What happens to the user's own side in this call. */
+    near: NearCaptions = NearCaptions.LIVE,
     listMaxHeight: Dp = 120.dp,
 ) {
     if (captions == null) return
     val observedLocked = rememberKeyguardLocked()
     val locked = lockedOverride ?: observedLocked
     val ui = InCallCaptionsLogic.reduce(captions, locked)
-    CaptionRegion(ui = ui, modifier = modifier, listMaxHeight = listMaxHeight)
+    CaptionRegion(ui = ui, near = near, modifier = modifier, listMaxHeight = listMaxHeight)
 }
 
 @Composable
-private fun CaptionRegion(ui: CaptionsUiState, modifier: Modifier, listMaxHeight: Dp) {
+private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Modifier, listMaxHeight: Dp) {
     if (!ui.visible) return
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -102,6 +105,25 @@ private fun CaptionRegion(ui: CaptionsUiState, modifier: Modifier, listMaxHeight
                     modifier = Modifier.testTag("incall_captions_locked"),
                 )
                 return@Column
+            }
+            Text(
+                text = stringResource(R.string.captions_experimental),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("incall_captions_experimental"),
+            )
+            val nearText = when (near) {
+                NearCaptions.LIVE -> null
+                NearCaptions.SAVE_FOR_LATER -> stringResource(R.string.captions_near_later)
+                NearCaptions.NONE -> stringResource(R.string.captions_only_other)
+            }
+            if (nearText != null && !ui.unavailable) {
+                Text(
+                    text = nearText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("incall_captions_near_status"),
+                )
             }
             if (ui.paused) {
                 // Exact English source string; sticky until the decoder resumes.
@@ -133,6 +155,16 @@ private fun CaptionRegion(ui: CaptionsUiState, modifier: Modifier, listMaxHeight
                         .fillMaxWidth()
                         .padding(bottom = 4.dp)
                         .testTag("incall_captions_paused_side"),
+                )
+            }
+            if (ui.paused || ui.pausedSide != null) {
+                Text(
+                    text = stringResource(R.string.captions_restart),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(bottom = 4.dp)
+                        .testTag("incall_captions_restart"),
                 )
             }
             if (ui.unavailable) {

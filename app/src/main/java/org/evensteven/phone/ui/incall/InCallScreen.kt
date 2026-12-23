@@ -129,7 +129,10 @@ import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
@@ -221,6 +224,9 @@ internal fun PixelInCallScreen(
      * nothing. Defaulted so non-call hosts and tests stay unchanged.
      */
     captions: LiveCaptions? = null,
+    /** How this call is captioned (#834); null while captions are off. */
+    captionPlan: CaptionPlan? = null,
+    onSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -332,10 +338,19 @@ internal fun PixelInCallScreen(
         controlsVisible = true
         controlsInteraction += 1L
     }
+    val askSlowPhone = SlowPhonePrompt.visible(
+        plan = captionPlan,
+        callId = call.callId,
+        phase = call.phase,
+        hasOtherCall = secondary != null,
+        keypadVisible = keypadVisible,
+        locked = rememberKeyguardLocked(),
+        dismissedCallId = SlowPhonePrompt.dismissedCallId,
+    )
     // With a transcript on screen the audio-route control never auto-hides,
     // and whatever is only decoration gives its room to the text.
     val transcript = InCallCaptionsLogic.hasTranscript(captions) && !rememberKeyguardLocked() &&
-        !keypadVisible && call.phase != CallPhase.INCOMING
+        !keypadVisible && call.phase != CallPhase.INCOMING && !askSlowPhone
     val controlsShown = transcript || InCallLogic.controlsPanelVisible(
         showVideoStage, a11yEnabled, controlsVisible,
         keypadVisible = keypadVisible, callOnHold = call.isOnHold
@@ -980,7 +995,8 @@ internal fun PixelInCallScreen(
                 if (!keypadVisible) {
                     if (transcript) {
                         // No avatar and no flexible gap: the text takes the room.
-                    } else if (compactIncoming || (compactHeader && !(showVideoStage && remoteVideoLive))) {
+                    } else if (compactIncoming || askSlowPhone || (compactHeader && !(showVideoStage && remoteVideoLive))) {
+                        // #834 slow-phone question: its text needs the avatar's room too.
                         // #678 landscape incoming: drop the pulsing avatar (the same
                         // weight-only placeholder the live-video stage uses) so the
                         // full-screen Answer/Decline controls below stay on-screen.
@@ -1095,11 +1111,26 @@ internal fun PixelInCallScreen(
                 // #834: live captions region (DESIGN-C 2.2) - inside the deck's
                 // vertical flow, after the keypad block and before the controls.
                 // Composes nothing when captions are off for this call.
-                if (!transcript) InCallCaptions(captions = captions)
+                if (askSlowPhone) {
+                    // #834 slow-phone question: inside the scrolling part, so it
+                    // can never push hang-up or mute off the screen. The cap is
+                    // needed because the card scrolls its own text.
+                    SlowPhoneCaptionsCard(
+                        onChoose = onSlowPhoneCaptions,
+                        onDismiss = { SlowPhonePrompt.dismiss(call.callId) },
+                        modifier = Modifier.heightIn(max = maxOf(infoHeight, 240.dp)),
+                    )
+                } else if (!transcript) {
+                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
+                }
             }
             if (transcript) {
                 TranscriptSlot(onSpareHeight) {
-                    InCallCaptions(captions = captions, listMaxHeight = Dp.Infinity)
+                    InCallCaptions(
+                        captions = captions,
+                        near = captionPlan?.near ?: NearCaptions.LIVE,
+                        listMaxHeight = Dp.Infinity,
+                    )
                 }
             }
             }
