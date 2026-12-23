@@ -36,6 +36,8 @@ internal class LinphoneTapNative : PcmTapNative {
     private external fun nativeStats(slot: Int, out: LongArray)
     private external fun nativeForceSoftwareEc(callPtr: Long): Int
     private external fun nativeReset()
+    private external fun nativeArmKeyFrameRequests(callPtr: Long): Int
+    private external fun nativeSendKeyFrame(callPtr: Long): Int
 
     override fun register(corePtr: Long): Boolean = nativeRegister(corePtr)
     override fun setEchoCancellerName(name: String) = nativeSetEchoCancellerFilterName(name)
@@ -55,6 +57,8 @@ internal class LinphoneTapNative : PcmTapNative {
     override fun stats(slot: Int, out: LongArray) = nativeStats(slot, out)
     override fun forceSoftwareEc(callPtr: Long): Int = nativeForceSoftwareEc(callPtr)
     override fun reset() = nativeReset()
+    override fun armKeyFrameRequests(callPtr: Long): Int = nativeArmKeyFrameRequests(callPtr)
+    override fun sendKeyFrame(callPtr: Long): Int = nativeSendKeyFrame(callPtr)
 }
 
 /**
