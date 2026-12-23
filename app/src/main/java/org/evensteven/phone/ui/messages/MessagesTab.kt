@@ -30,8 +30,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,8 +50,8 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
-import org.evensteven.phone.model.labelKey
-import org.evensteven.phone.model.registrationStateLabelRes
+import org.evensteven.phone.service.SipCallGuards
+import org.evensteven.phone.sms.carrierFailureText
 import org.evensteven.phone.sms.CarrierSmsHistoryHolder
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.smsprovider.SmsSubscriptionEligibility
@@ -220,8 +218,10 @@ fun decodeThreadUiStateSaveable(saved: List<String>?): ThreadUiState? {
 }
 
 /**
- * Saveable encoding of [NewMessageUiState]: the four text fields plus the
- * registration kind by stable name. [selectedRegistration] is re-derived by the
+ * Saveable encoding of [NewMessageUiState]: the four text fields, the
+ * registration kind by stable name, and whether the draft was started (a
+ * started draft keeps its sender, #820). A running send is not in here: the
+ * dialog's send token says whether one is still open. [selectedRegistration] is re-derived by the
  * wiring on every render, so an unknown renamed enum falls back to UNREGISTERED
  * instead of throwing (precedent: the persisted settings enum pattern).
  */
@@ -231,11 +231,12 @@ fun NewMessageUiState.encodeNewMessageUiSaveable(): List<String> = listOf(
     body,
     errorText ?: "",
     selectedRegistration.name,
+    draftStarted.toString(),
 )
 
 /** Inverse of [NewMessageUiState.encodeNewMessageUiSaveable]; null on a wrong shape, never throws. */
 fun decodeNewMessageUiSaveable(saved: List<String>?): NewMessageUiState? {
-    if (saved == null || saved.size != 5) return null
+    if (saved == null || saved.size != 6) return null
     val registration = RegistrationKind.entries.firstOrNull { it.name == saved[4] }
         ?: RegistrationKind.UNREGISTERED
     return NewMessageUiState(
@@ -244,8 +245,34 @@ fun decodeNewMessageUiSaveable(saved: List<String>?): NewMessageUiState? {
         body = saved[2],
         errorText = saved[3].ifEmpty { null },
         selectedRegistration = registration,
+        // Unreadable: keep the sender rather than let it move.
+        draftStarted = saved[5].toBooleanStrictOrNull() ?: true,
     )
 }
+
+/**
+ * State a new-message dialog opens with: [fresh], or the stored draft. That
+ * draft was started by the user, so it stays on its own line (#820, Refs #41).
+ */
+fun seedNewMessageUiState(fresh: NewMessageUiState, record: DialogDraftRecord?): NewMessageUiState =
+    if (record == null || record == DialogDraftRecord()) {
+        fresh
+    } else {
+        fresh.copy(
+            target = fresh.target.ifBlank { record.target },
+            body = record.body,
+            selectedAccountId = record.chosenLineId ?: fresh.selectedAccountId,
+            draftStarted = true,
+        )
+    }
+
+/** What to store of this dialog: only a started draft, and not one that is being sent. */
+fun NewMessageUiState.draftRecordOrNull(): DialogDraftRecord? =
+    if (draftStarted && !sending) {
+        DialogDraftRecord(target = target, body = body, chosenLineId = selectedAccountId.ifEmpty { null })
+    } else {
+        null
+    }
 
 /**
  * Live active subscription ids, fail-closed empty (Refs #41). Mirrors the proof
@@ -292,12 +319,17 @@ private fun simLossGateFor(chosenSubId: Int, context: Context, simInventory: Sim
     return simLossBlock(decision, chosenSubId, label)
 }
 
-/** Plain-words reason for a sim-loss block, naming the chosen line (Refs #41). */
-private fun Blocked.plain(context: Context): String {
+/** Plain-words reason for a sim-loss block, naming the chosen line (Refs #41). Texts have their own wording (#864). */
+internal fun Blocked.plain(context: Context): String {
     val label = lineLabel ?: context.getString(R.string.sim_badge)
     return when (reasonKind) {
-        is SimLossReasonKind.NotReady -> context.getString(R.string.route_err_no_line)
-        SimLossReasonKind.AmbiguousRequiresChoice -> context.getString(R.string.route_err_no_line)
+        // The same words as when the send itself finds the role missing.
+        is SimLossReasonKind.NotReady -> carrierFailureText(
+            VoipMessageSendResult.Failed("sms_role_not_held"),
+            context.getString(R.string.msg_status_failed),
+            context.getString(R.string.msg_status_not_confirmed),
+        )
+        SimLossReasonKind.AmbiguousRequiresChoice -> context.getString(R.string.choose_line)
         else -> context.getString(R.string.messages_sim_unavailable, label)
     }
 }
@@ -338,10 +370,11 @@ fun MessageThreadSheet(
     account: SipAccount?,
     accountStatus: AccountStatus?,
     simInventory: SimInventory,
-    onSend: (accountId: String, target: String, body: String, displayName: String) -> VoipMessageSendResult,
-    carrierSend: (accountId: String, target: String, body: String, displayName: String, onResult: (VoipMessageSendResult) -> Unit) -> Unit = { _, _, _, _, onResult ->
-        onResult(VoipMessageSendResult.Failed("carrier_send_unavailable"))
-    },
+    /** The outcome may come later; `onResult` answers false when this thread is no longer shown. */
+    onSend: (
+        accountId: String, target: String, body: String, displayName: String,
+        onResult: (VoipMessageSendResult) -> Boolean,
+    ) -> Unit,
     onCallPeer: (accountId: String, target: String, displayName: String) -> Unit,
     onDeleteMessage: (messageId: String) -> Unit,
     onDeleteThread: () -> Unit,
@@ -386,7 +419,11 @@ fun MessageThreadSheet(
         store.saveDraft(conversation.threadKey, threadState.draft)
     }
     // Render with the freshly computed availability (same value the effect stores).
-    val effectiveState = threadState.copy(isOnline = online)
+    val effectiveState = threadState.copy(
+        isOnline = online,
+        peer = conversation.remoteAddress,
+        line = if (isCarrier) null else app.providerMessages.lineOf(conversation.accountId)
+    )
 
     // --- Sim-loss pre-send gate (issue #41) ---
     // For carrier threads, gate the chosen line before any send attempt.
@@ -443,27 +480,25 @@ fun MessageThreadSheet(
 
     fun computeSimLossGate(): SimLossGate? = computeSimLossGateFor(simLossLatch.chosenLineId)
 
-    // Applies one carrier send outcome (posted back off-thread) honestly: a
-    // sim-loss category becomes plain words naming the chosen line; the draft
-    // is cleared only on real dispatch (Refs #41).
-    fun applyCarrierResult(res: VoipMessageSendResult) {
-        val plain = if (res is VoipMessageSendResult.Failed) {
-            val chosen = simLossLatch.chosenLineId?.removePrefix("carrier:")?.toIntOrNull()
-            val label = chosen?.let { sub ->
-                simInventory.bindings.firstOrNull { it.subscriptionId == sub }?.descriptor?.effectiveLabel
-            }
-            mapCategory(res.reason, label)?.plain(context)
-        } else null
-        if (plain != null) {
-            threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendFailed(plain))
-        } else {
-            threadState = reduceThreadUiState(
-                threadState,
-                ThreadUiEvent.SendOutcomeReceived(
-                    outcome = res.toSendOutcome(),
-                    clearDraftOnSuccess = true
-                )
-            )
+    // Blocked: plain reason, the text stays, nothing is sent.
+    fun blockSend(block: Blocked) {
+        simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
+        threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendFailed(block.plain(context)))
+    }
+
+    // The line the next text leaves from: the user's explicit choice, else the thread's own SIM.
+    fun sendAccountId(): String = simLossLatch.chosenLineId ?: conversation.accountId
+
+    // The composer is free again while a text is on its way, so its outcome may
+    // find a newer draft. A line choice ends with a sent text only when no draft
+    // still relies on it, and it comes back with a text that returns (Refs #41).
+    fun settleLineChoice(sentFrom: String, res: VoipMessageSendResult) {
+        val choiceDone = res is VoipMessageSendResult.Dispatched && threadState.draft.isBlank()
+        simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnSendDispatched(choiceDone))
+        if (res is VoipMessageSendResult.Failed && simLossLatch.chosenLineId == null &&
+            sentFrom != conversation.accountId
+        ) {
+            simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnLineChosen(sentFrom))
         }
     }
     var showLinePicker by rememberSaveable { mutableStateOf(false) }
@@ -475,9 +510,13 @@ fun MessageThreadSheet(
 
     val messageItems = remember(messages) { messages.toMessageItems() }
 
+    val shown = remember(conversation.threadKey) { java.util.concurrent.atomic.AtomicBoolean(true) }
     DisposableEffect(conversation.threadKey) {
         onActiveThreadChanged(conversation.threadKey)
-        onDispose { onActiveThreadChanged(null) }
+        onDispose {
+            shown.set(false)
+            onActiveThreadChanged(null)
+        }
     }
 
     LaunchedEffect(messageItems.size) {
@@ -490,9 +529,9 @@ fun MessageThreadSheet(
 
     val regState = accountStatus?.state ?: RegistrationState.UNREGISTERED
     val offlineBanner = stringResource(
-        R.string.route_err_sip_offline,
+        R.string.msg_account_offline,
         account?.effectiveLabel ?: "SIP",
-        stringResource(registrationStateLabelRes(regState.labelKey))
+        SipCallGuards.rawAccountState(regState, accountStatus?.detail)
     )
 
     ModalBottomSheet(
@@ -563,84 +602,32 @@ fun MessageThreadSheet(
                         }.start()
                         return@retry
                     }
+                    // Before the failed row is taken: a blocked retry must leave it there (Refs #41).
+                    val gate = computeSimLossGate()
+                    if (gate is Blocked) {
+                        blockSend(gate)
+                        return@retry
+                    }
                     if (isCarrier) {
                         // The new attempt replaces the failed bubble.
                         if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
-                        // Check sim-loss gate before retry (Refs #41)
-                        val gate = computeSimLossGate()
-                        when (gate) {
-                            is Sendable -> {
-                                val retryAccountId = simLossLatch.chosenLineId ?: conversation.accountId
-                                carrierSend(
-                                    retryAccountId,
-                                    conversation.remoteAddress,
-                                    item.body,
-                                    conversation.remoteDisplayName
-                                ) { res ->
-                                    val success = res is VoipMessageSendResult.Dispatched
-                                    simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnSendDispatched(success))
-                                    val plain = if (res is VoipMessageSendResult.Failed) {
-                                        val labelSub = (simLossLatch.chosenLineId ?: conversation.accountId).removePrefix("carrier:").toIntOrNull()
-                                        val label = simInventory.bindings
-                                            .firstOrNull { it.subscriptionId == labelSub }
-                                            ?.descriptor?.effectiveLabel
-                                        mapCategory(res.reason, label)?.plain(context)
-                                    } else null
-                                    if (plain != null) {
-                                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendFailed(plain))
-                                    } else {
-                                        threadState = reduceThreadUiState(
-                                            threadState,
-                                            ThreadUiEvent.SendOutcomeReceived(
-                                                outcome = res.toSendOutcome(),
-                                                clearDraftOnSuccess = false
-                                            )
-                                        )
-                                    }
-                                    if (success) simLossLatch = simLossLatch.copy(chosenLineId = null)
-                                }
-                            }
-                            is Blocked -> {
-                                // Blocked: show plain reason, keep draft, no send attempt
-                                val block = gate as Blocked
-                                simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
-                                threadState = reduceThreadUiState(
-                                    threadState,
-                                    ThreadUiEvent.SendFailed(block.plain(context))
-                                )
-                            }
-                            null -> {
-                                // SIP thread retry: original unconditional send (Refs #41 keeps it)
-                                val res = onSend(
-                                    conversation.accountId,
-                                    conversation.remoteAddress,
-                                    item.body,
-                                    conversation.remoteDisplayName
-                                )
-                                threadState = reduceThreadUiState(
-                                    threadState,
-                                    ThreadUiEvent.SendOutcomeReceived(
-                                        outcome = res.toSendOutcome(),
-                                        clearDraftOnSuccess = false
-                                    )
-                                )
-                            }
-                        }
                     } else {
                         onDeleteMessage(item.id)
-                        val res = onSend(
-                            conversation.accountId,
-                            conversation.remoteAddress,
-                            item.body,
-                            conversation.remoteDisplayName
-                        )
+                    }
+                    val sentFrom = sendAccountId()
+                    onSend(
+                        sentFrom,
+                        conversation.remoteAddress,
+                        item.body,
+                        conversation.remoteDisplayName
+                    ) { res ->
                         threadState = reduceThreadUiState(
                             threadState,
-                            ThreadUiEvent.SendOutcomeReceived(
-                                outcome = res.toSendOutcome(),
-                                clearDraftOnSuccess = false
-                            )
+                            // The failed row is gone: without a new row the text must come back.
+                            ThreadUiEvent.SendSettled(item.body, res.toSendOutcome())
                         )
+                        settleLineChoice(sentFrom, res)
+                        shown.get()
                     }
                 }
             )
@@ -657,12 +644,13 @@ fun MessageThreadSheet(
                         when (gate) {
                             is Sendable -> {
                                 val words = effectiveState.draftForSendOrNull().orEmpty()
-                                val sub = (simLossLatch.chosenLineId ?: conversation.accountId).removePrefix("carrier:").toIntOrNull() ?: -1
+                                val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
                                 Thread {
                                     val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
                                         context, sub, conversation.remoteAddress, picked, words,
                                     )
                                     android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                                         if (sent) {
                                             threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
                                         } else {
@@ -674,20 +662,20 @@ fun MessageThreadSheet(
                                 }.start()
                             }
                             is Blocked -> {
-                                // Blocked: show plain reason, keep draft, no send attempt
-                                val block = gate as Blocked
-                                simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
-                                threadState = reduceThreadUiState(
-                                    threadState,
-                                    ThreadUiEvent.SendFailed(block.plain(context))
-                                )
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
+                                blockSend(gate)
                             }
-                            null -> Unit
+                            null -> {
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
+                            }
                         }
+                    } else {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                     }
                 }
                 androidx.compose.material3.TextButton(
                     onClick = {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(true))
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
                                 androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
@@ -717,11 +705,15 @@ fun MessageThreadSheet(
                                 threadState,
                                 ThreadUiEvent.SendOutcomeReceived(outcome = res.toSendOutcome(), clearDraftOnSuccess = true),
                             )
+                            threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                         }
+                    } else {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(false))
                     }
                 }
                 androidx.compose.material3.TextButton(
                     onClick = {
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureChanged(true))
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
                                 androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
@@ -771,63 +763,23 @@ fun MessageThreadSheet(
                         if (text != null) {
                             // Re-check gate at send time (Refs #41)
                             val sendGate = computeSimLossGate()
-                            when (sendGate) {
-                                is Sendable -> {
-                                    if (isCarrier && !isBlockedThread) {
-                                        // Carrier send runs off-thread; the REAL result arrives on
-                                        // onResult and decides draft clearing + plain words (Refs #41).
-                                        val sendAccountId = simLossLatch.chosenLineId ?: conversation.accountId
-                                        carrierSend(
-                                            sendAccountId,
-                                            conversation.remoteAddress,
-                                            text,
-                                            conversation.remoteDisplayName
-                                        ) { res ->
-                                            val success = res is VoipMessageSendResult.Dispatched
-                                            simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnSendDispatched(success))
-                                            applyCarrierResult(res)
-                                            if (success) simLossLatch = simLossLatch.copy(chosenLineId = null)
-                                        }
-                                    } else {
-                                        val res = onSend(
-                                            conversation.accountId,
-                                            conversation.remoteAddress,
-                                            text,
-                                            conversation.remoteDisplayName
-                                        )
-                                        threadState = reduceThreadUiState(
-                                            threadState,
-                                            ThreadUiEvent.SendOutcomeReceived(
-                                                outcome = res.toSendOutcome(),
-                                                clearDraftOnSuccess = true
-                                            )
-                                        )
-                                    }
-                                }
-                                is Blocked -> {
-                                    // Blocked: show error, keep draft, do not attempt send
-                                    val block = sendGate as Blocked
-                                    simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
+                            if (sendGate is Blocked) {
+                                blockSend(sendGate)
+                            } else {
+                                val sentFrom = sendAccountId()
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendStarted)
+                                onSend(
+                                    sentFrom,
+                                    conversation.remoteAddress,
+                                    text,
+                                    conversation.remoteDisplayName
+                                ) { res ->
                                     threadState = reduceThreadUiState(
                                         threadState,
-                                        ThreadUiEvent.SendFailed(block.plain(context))
+                                        ThreadUiEvent.SendSettled(text, res.toSendOutcome())
                                     )
-                                }
-                                null -> {
-                                    // Not a carrier thread or blocked thread: normal send
-                                    val res = onSend(
-                                        conversation.accountId,
-                                        conversation.remoteAddress,
-                                        text,
-                                        conversation.remoteDisplayName
-                                    )
-                                    threadState = reduceThreadUiState(
-                                        threadState,
-                                        ThreadUiEvent.SendOutcomeReceived(
-                                            outcome = res.toSendOutcome(),
-                                            clearDraftOnSuccess = true
-                                        )
-                                    )
+                                    settleLineChoice(sentFrom, res)
+                                    shown.get()
                                 }
                             }
                         }
@@ -916,130 +868,72 @@ fun NewSipMessageDialog(
     simInventory: SimInventory,
     initialTarget: String = "",
     carrierOptions: List<AccountOptionUi> = emptyList(),
-    onSend: (accountId: String, target: String, body: String) -> VoipMessageSendResult,
-    carrierSend: (accountId: String, target: String, body: String, onResult: (VoipMessageSendResult) -> Unit) -> Unit = { _, _, _, onResult ->
-        onResult(VoipMessageSendResult.Failed("carrier_send_unavailable"))
-    },
+    lastUsedSenderId: String? = null,
+    onSenderUsed: (senderId: String) -> Unit = {},
+    /** The outcome may come later; `onResult` answers false when this dialog is no longer shown. */
+    onSend: (accountId: String, target: String, body: String, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
+    onOpenThread: (accountId: String, target: String, threadKey: String) -> Unit,
     onDismiss: () -> Unit,
     store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
 ) {
-    val defaultId = remember(sipAccounts, sipStatuses) { defaultAccountId(sipAccounts, sipStatuses) }
+    val dialogContext = LocalContext.current
 
-    fun seedDialogUiState(): NewMessageUiState {
-        val base = initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget)
-        val record = store.dialogRecord() ?: return base
-        return base.copy(
-            target = record.target.ifEmpty { base.target },
-            body = record.body,
-        )
+    // Carrier (SIM) options have no SIP registration: the role gate at send
+    // time is authoritative, so they present as REGISTERED for canSend.
+    // Only SIMs that are there now: a gone SIM must not remain sendable (Refs #41).
+    val senderOptions = remember(sipAccounts, sipStatuses, carrierOptions, simInventory) {
+        val availableSims = simInventory.bindings
+            .mapNotNull { binding -> binding.subscriptionId?.takeIf { it >= 0 }?.let { "carrier:$it" } }
+            .toSet()
+        sipAccounts.toEnabledAccountOptions(sipStatuses) +
+            carrierOptions.filter { !it.id.startsWith("carrier:") || it.id in availableSims }
     }
+    val senderId = composerSenderId(
+        lastUsedId = lastUsedSenderId,
+        options = senderOptions,
+        defaultId = defaultAccountId(sipAccounts, sipStatuses)
+    )
+
+    // A send on its way survives too: this screen may be recreated before its outcome.
+    var sendToken by rememberSaveable { mutableStateOf<String?>(null) }
+    val notConfirmed = stringResource(R.string.msg_status_not_confirmed)
+
+    // An untouched dialog opens with the last-used sender (#820). A stored draft
+    // keeps the line it was started on, also when that SIM is gone now: it is
+    // then blocked until the user chooses another line (Refs #41).
+    fun seedDialogUiState(): NewMessageUiState = seedNewMessageUiState(
+        fresh = withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget), senderId),
+        record = store.dialogRecord(),
+    )
 
     var uiState by rememberSaveable(
         stateSaver = Saver(
             save = { it.encodeNewMessageUiSaveable() },
-            restore = { decodeNewMessageUiSaveable(it) ?: seedDialogUiState() }
+            restore = {
+                (decodeNewMessageUiSaveable(it) ?: seedDialogUiState()).copy(sending = sendToken != null)
+            }
         )
     ) {
         mutableStateOf(seedDialogUiState())
     }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     // Blank initialTarget never clobbers a restart-restored recipient (Refs #41 persistence leg).
+    var appliedTarget by rememberSaveable { mutableStateOf(initialTarget) }
     LaunchedEffect(initialTarget) {
-        if (initialTarget.isNotBlank()) {
-            uiState = uiState.copy(target = initialTarget)
+        if (initialTarget != appliedTarget) {
+            appliedTarget = initialTarget
+            if (initialTarget.isNotBlank()) uiState = uiState.copy(target = initialTarget)
         }
     }
-    // Original: selected account was remember(defaultAccountId) — reset when the
-    // default changes, target/body/error kept. A carrier line the user chose is
-    // never auto-reset to the SIP default (Refs #41: no silent re-target).
-    LaunchedEffect(defaultId) {
-        if (uiState.selectedAccountId != defaultId && !uiState.selectedAccountId.startsWith("carrier:")) {
-            uiState = uiState.copy(
-                selectedAccountId = defaultId,
-                selectedRegistration = accountRegistrationKind(sipStatuses, defaultId)
-            )
-        }
+    LaunchedEffect(senderId) {
+        uiState = withComposerSender(uiState, senderId)
     }
 
-    // Filter carrierOptions to only include currently available SIMs (Refs #41)
-    // Gone SIM chips must not remain sendable.
-    val filteredCarrierOptions = remember(carrierOptions, simInventory) {
-        val availableSubIds = simInventory.bindings
-            .mapNotNull { it.subscriptionId?.takeIf { it >= 0 } }
-            .toSet()
-        carrierOptions.filter { opt ->
-            opt.id.startsWith("carrier:") && opt.id.removePrefix("carrier:").toIntOrNull()?.let { it in availableSubIds } == true
-                || !opt.id.startsWith("carrier:") // SIP options pass through
-        }
+    // Persist the started draft and its line write-through (Refs #41). Not while
+    // it is being sent: a restart in between must not offer a second copy.
+    LaunchedEffect(uiState.target, uiState.body, uiState.selectedAccountId, uiState.draftStarted, uiState.sending) {
+        store.saveDialogRecord(uiState.draftRecordOrNull())
     }
-
-    // Sim-loss gate for new message dialog (Refs #41)
-    // Gate helper declared before the latch so restore re-derivation can call
-    // it (it reads only uiState/simInventory, never the latch itself).
-    val dialogContext = LocalContext.current
-    fun computeNewMessageGate(): SimLossGate? {
-        val accountId = uiState.selectedAccountId
-        if (!accountId.startsWith("carrier:")) return null
-        val chosenSubId = accountId.removePrefix("carrier:").toIntOrNull() ?: return null
-        return simLossGateFor(chosenSubId, dialogContext, simInventory)
-    }
-
-    var simLossLatch by rememberSaveable(
-        stateSaver = Saver(
-            save = { it.encodeSaveable() },
-            restore = {
-                // Re-derive on restore exactly like the thread sheet: never
-                // stale block flags, only the last explicit line choice plus
-                // the current gate (Refs #41 persistence leg). The persisted
-                // store record wins over the Bundle so a dismissed dialog can
-                // never resurrect a stale choice.
-                simLossLatchRestored(store.dialogRecord()?.chosenLineId, computeNewMessageGate())
-            }
-        )
-    ) {
-        mutableStateOf(SimLossLatch(chosenLineId = store.dialogRecord()?.chosenLineId))
-    }
-    var showLinePicker by rememberSaveable { mutableStateOf(false) }
-
-    // Persist the dialog draft write-through (Refs #41 persistence leg).
-    LaunchedEffect(uiState.target, uiState.body, simLossLatch.chosenLineId) {
-        store.saveDialogRecord(
-            DialogDraftRecord(
-                target = uiState.target,
-                body = uiState.body,
-                chosenLineId = simLossLatch.chosenLineId,
-            )
-        )
-    }
-
-    // Registration resolved fresh each composition, as the original derived it.
-    // Carrier (SIM) options have no SIP registration: the role gate at send
-    // time is authoritative, so they present as REGISTERED for canSend.
-    val effectiveState = uiState.copy(
-        selectedRegistration = if (uiState.selectedAccountId.startsWith("carrier:")) {
-            RegistrationKind.REGISTERED
-        } else {
-            accountRegistrationKind(sipStatuses, uiState.selectedAccountId)
-        }
-    )
-    val accountOptions = remember(sipAccounts, sipStatuses, uiState.selectedAccountId, filteredCarrierOptions) {
-        sipAccounts.toEnabledAccountOptions(sipStatuses, selectedAccountId = uiState.selectedAccountId) +
-            filteredCarrierOptions.map { it.copy(isSelected = it.id == uiState.selectedAccountId) }
-    }
-
-    val selectedRegState = sipStatuses[effectiveState.selectedAccountId]?.state
-        ?: RegistrationState.UNREGISTERED
-    val selectedLabel = accountOptions.firstOrNull { it.id == effectiveState.selectedAccountId }?.label
-        ?: "SIP"
-    val offlineWarning = stringResource(
-        R.string.route_err_sip_offline,
-        selectedLabel,
-        stringResource(registrationStateLabelRes(selectedRegState.labelKey))
-    )
-
-    // Compute gate for current selection
-    val gate = computeNewMessageGate()
-    val isSimLossBlocked = gate is Blocked
 
     // Dismiss clears the persisted dialog draft so a reopened dialog starts fresh.
     val dismissWithClear = {
@@ -1047,23 +941,80 @@ fun NewSipMessageDialog(
         onDismiss()
     }
 
-    // Update latch when gate changes to blocked
-    LaunchedEffect(gate) {
-        if (gate is Blocked) {
-            val block = gate as Blocked
-            simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
+    val onSent: (NewMessageSendPayload, VoipMessageSendResult) -> Boolean = { payload, res ->
+        sendToken = null
+        when (res) {
+            is VoipMessageSendResult.Dispatched -> {
+                onOpenThread(payload.accountId, payload.target, res.threadKey)
+                dismissWithClear()
+                true
+            }
+            is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
+                // Staying open would invite a second copy; the thread shows the text as not confirmed.
+                if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
+                dismissWithClear()
+                false
+            } else {
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
+                true
+            }
         }
     }
+    DisposableEffect(Unit) {
+        sendToken?.let { token ->
+            if (!NewMessageSends.shared.attach(token, onSent)) {
+                // The app was stopped meanwhile. Nobody knows the outcome: say so, keep the text.
+                sendToken = null
+                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(notConfirmed))
+            }
+        }
+        onDispose { sendToken?.let(NewMessageSends.shared::detach) }
+    }
+
+    // Sim-loss gate for the chosen sender (Refs #41); null for a SIP sender.
+    fun computeNewMessageGate(): SimLossGate? {
+        val accountId = uiState.selectedAccountId
+        if (!accountId.startsWith("carrier:")) return null
+        val chosenSubId = accountId.removePrefix("carrier:").toIntOrNull() ?: return null
+        return simLossGateFor(chosenSubId, dialogContext, simInventory)
+    }
+    var showLinePicker by rememberSaveable { mutableStateOf(false) }
+
+    // Registration resolved fresh each composition, as the original derived it.
+    val effectiveState = uiState.copy(
+        selectedRegistration = senderRegistrationKind(senderOptions, uiState.selectedAccountId)
+    )
+    val accountOptions = senderOptions.map { it.copy(isSelected = it.id == uiState.selectedAccountId) }
+
+    val selectedOption = accountOptions.firstOrNull { it.isSelected }
+    val selectedRegState = selectedOption?.let { sipStatuses[it.id]?.state }
+        ?: RegistrationState.UNREGISTERED
+    val selectedLabel = selectedOption?.label ?: "SIP"
+    val offlineWarning = stringResource(
+        R.string.msg_account_offline,
+        selectedLabel,
+        SipCallGuards.rawAccountState(selectedRegState, sipStatuses[effectiveState.selectedAccountId]?.detail)
+    )
+
+    // Not while a text is on its way: "not sent" would be a guess then.
+    val gate = computeNewMessageGate()
+    val isSimLossBlocked = gate is Blocked && !uiState.sending
 
     // Effective state for dialog: if sim-loss blocked, treat as not REGISTERED for send gating
-    val dialogState = if (isSimLossBlocked) {
-        val block = gate as Blocked
+    val dialogState = if (gate is Blocked && isSimLossBlocked) {
         effectiveState.copy(
             selectedRegistration = RegistrationKind.UNREGISTERED,
-            errorText = simLossLatch.reason?.plain(LocalContext.current) ?: block.plain(LocalContext.current)
+            // "Not confirmed" outranks it: the sim-loss words say "not sent".
+            errorText = uiState.errorText.takeIf { it == notConfirmed } ?: gate.plain(dialogContext)
         )
     } else {
         effectiveState
+    }
+
+    // Only the user moves a started draft to another line: a chip, or the recovery picker.
+    val onEvent: (NewMessageUiEvent) -> Unit = { event ->
+        uiState = reduceNewMessageUiState(uiState, event)
+        if (event is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)
     }
 
     Column(
@@ -1073,84 +1024,30 @@ fun NewSipMessageDialog(
         NewMessageDialogUi(
             state = dialogState,
             accountOptions = accountOptions,
-            offlineWarningText = if (dialogState.showOfflineWarning) offlineWarning else null,
-            onEvent = { event ->
-                uiState = reduceNewMessageUiState(uiState, event)
-                if (isSimLossBlocked && event is NewMessageUiEvent.AccountSelected) {
-                    // User changed chip selection: clear the latch but don't auto-send (Refs #41)
-                    simLossLatch = reduceSimLossLatch(
-                        simLossLatch,
-                        SimLossLatchEvent.OnLineChosen(event.accountId)
-                    )
-                }
-            },
+            // The warning is worded for SIP accounts; a lost SIM has its own reason.
+            offlineWarningText = if (dialogState.showOfflineWarning && !isSimLossBlocked) offlineWarning else null,
+            onEvent = onEvent,
             onSendClick = {
                 val payload = dialogState.sendPayloadOrNull()
-                if (payload != null) {
-                    val sendGate = computeNewMessageGate()
-                    when (sendGate) {
-                        is Sendable -> {
-                            if (payload.accountId.startsWith("carrier:")) {
-                                // Carrier send runs off-thread; the REAL result decides dismiss
-                                // and plain words (Refs #41).
-                                carrierSend(payload.accountId, payload.target, payload.body) { res ->
-                                    simLossLatch = reduceSimLossLatch(
-                                        simLossLatch,
-                                        SimLossLatchEvent.OnSendDispatched(res is VoipMessageSendResult.Dispatched)
-                                    )
-                                    when (res) {
-                                        is VoipMessageSendResult.Dispatched -> dismissWithClear()
-                                        is VoipMessageSendResult.Failed -> {
-                                            val labelSub = payload.accountId.removePrefix("carrier:").toIntOrNull()
-                                            val label = labelSub?.let { sub ->
-                                                simInventory.bindings.firstOrNull { it.subscriptionId == sub }?.descriptor?.effectiveLabel
-                                            }
-                                            val plain = mapCategory(res.reason, label)?.plain(dialogContext)
-                                            uiState = reduceNewMessageUiState(
-                                                uiState,
-                                                NewMessageUiEvent.SendFailed(plain ?: res.reason)
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                when (val res = onSend(payload.accountId, payload.target, payload.body)) {
-                                    is VoipMessageSendResult.Dispatched -> {
-                                        simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnSendDispatched(true))
-                                        dismissWithClear()
-                                    }
-                                    is VoipMessageSendResult.Failed -> {
-                                        simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnSendDispatched(false))
-                                        uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
-                                    }
-                                }
-                            }
-                        }
-                        is Blocked -> {
-                            // Blocked: show plain reason, keep draft, do not attempt send
-                            val block = sendGate as Blocked
-                            simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnBlocked(block))
-                            uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(block.plain(dialogContext)))
-                        }
-                        null -> {
-                            if (simLossLatch.blocked) {
-                                // A sim-loss block must not fall through to another line (Refs #41)
-                                val reason = simLossLatch.reason?.plain(dialogContext)
-                                    ?: dialogContext.getString(R.string.messages_sim_unavailable, dialogContext.getString(R.string.sim_badge))
-                                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(reason))
-                            } else {
-                                // SIP path: normal send
-                                when (val res = onSend(payload.accountId, payload.target, payload.body)) {
-                                    is VoipMessageSendResult.Dispatched -> dismissWithClear()
-                                    is VoipMessageSendResult.Failed ->
-                                        uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(res.reason))
-                                }
-                            }
-                        }
+                // Re-check at send time: the SIM may have gone since the last render.
+                val sendGate = computeNewMessageGate()
+                if (payload != null && sendGate is Blocked) {
+                    uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(sendGate.plain(dialogContext)))
+                } else if (payload != null) {
+                    uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
+                    val token = NewMessageSends.shared.begin(payload, onSent)
+                    sendToken = token
+                    onSend(payload.accountId, payload.target, payload.body) { res ->
+                        // Also when the dialog was closed meanwhile: the text left from this line (#820).
+                        if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
+                        NewMessageSends.shared.settle(token, res)
                     }
                 }
             },
-            onDismiss = dismissWithClear
+            onDismiss = {
+                sendToken?.let(NewMessageSends.shared::forget)
+                dismissWithClear()
+            }
         )
 
         // "Choose line" button when carrier+blocked (Refs #41)
@@ -1189,9 +1086,7 @@ fun NewSipMessageDialog(
                         val subId = simInventory.bindings
                             .firstOrNull { it.descriptor.id == chosenLine }?.subscriptionId?.takeIf { it >= 0 }
                         subId?.let { newSubId ->
-                            // Select the new chip programmatically
-                            uiState = uiState.copy(selectedAccountId = "carrier:$newSubId")
-                            simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnLineChosen("carrier:$newSubId"))
+                            onEvent(NewMessageUiEvent.AccountSelected("carrier:$newSubId", RegistrationKind.REGISTERED))
                         }
                     }
                     else -> Unit

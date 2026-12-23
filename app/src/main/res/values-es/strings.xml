@@ -283,9 +283,24 @@
     <string name="messages_to_hint">URI SIP o número (ej. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Mensaje</string>
     <string name="messages_send">Enviar</string>
+    <string name="messages_composer_characters">Caracteres: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Caracteres: %1$d, SMS: %2$d</item>
+        <item quantity="other">Caracteres: %1$d, SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Caracteres especiales: 70 por SMS</string>
+    <string name="messages_composer_bytes">%1$d de %2$d bytes</string>
+    <string name="messages_composer_too_long">Demasiado largo para esta línea</string>
+    <string name="messages_composer_picture">se envía como un solo mensaje con imagen</string>
     <string name="msg_err_invalid_target">Introduce una URI SIP o número válido</string>
     <string name="msg_err_empty_body">El mensaje no puede estar vacío</string>
     <string name="msg_err_too_large">Demasiado largo o grande para enviarlo por esta línea</string>
+    <string name="msg_err_account_missing">Mensaje no enviado. La cuenta SIP ya no existe.\n%1$s</string>
+    <string name="msg_err_account_disabled">Mensaje no enviado. La cuenta SIP «%1$s» está desactivada.\n%2$s</string>
+    <string name="msg_err_account_offline">Mensaje no enviado. La cuenta SIP «%1$s» no está en línea.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Mensaje no enviado. El motor SIP no pudo iniciarse.\n%1$s</string>
+    <string name="msg_err_engine_refused">Mensaje no enviado. El motor SIP lo rechazó sin indicar el motivo.\n%1$s</string>
+    <string name="msg_account_offline">La cuenta SIP «%1$s» no está en línea. No se pueden enviar mensajes.\n%2$s</string>
     <string name="msgserver_title">Imágenes y textos largos</string>
     <string name="msgserver_off">Desactivado: esta línea solo recibe textos cortos</string>
     <string name="msgserver_on">Activado, a través de %1$s</string>

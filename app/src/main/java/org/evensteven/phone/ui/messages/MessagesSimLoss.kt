@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
 
 /**
@@ -196,6 +197,13 @@ fun mapCategory(category: String, lineLabel: String?): Blocked? = when (category
         )
     else -> null
 }
+
+/**
+ * [mapCategory] for a finished send. Null when part of the text may have left:
+ * the sim-loss words say "not sent", which would invite a second copy.
+ */
+fun simLossFailure(failure: VoipMessageSendResult.Failed, lineLabel: String?): Blocked? =
+    if (failure.mayHaveLeft) null else mapCategory(failure.reason, lineLabel)
 
 // ---------------------------------------------------------------------------
 // SimLossLatch: pure block latch for the composer
