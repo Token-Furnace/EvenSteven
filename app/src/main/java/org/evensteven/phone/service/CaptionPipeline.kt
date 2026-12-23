@@ -231,7 +231,10 @@ class CaptionPipeline(
                 store.setState(CaptionsState.UNAVAILABLE)
             }
             engine.onBackendUnavailable(reason)
-            onUnavailable(reason)
+            // Qualified on purpose: a bare onUnavailable(reason) in here is THIS
+            // method again (endless recursion on the main thread), not the
+            // constructor's callback of the same name.
+            this@CaptionPipeline.onUnavailable(reason)
         }
 
         override fun onBackendAvailabilityChanged(backend: TranscriptionBackendId) {
