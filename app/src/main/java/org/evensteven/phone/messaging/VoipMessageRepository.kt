@@ -23,6 +23,7 @@ import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -236,18 +237,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 return
             }
             _legacyImportPending.value = true
-            val added = LegacyMessagesImport.copy(old, store, append = keyManager.isLegacySettled)
-            importUnchecked = true
-            LegacyMessagesImport.flush(store)
-            // A second connection with the key as stored: this is what the next launch will see.
-            val key = checkNotNull(keyManager.load() as? KeyLoad.Ready) { "stored key does not load" }
-            val second = VoipMessagesDatabase.open(appContext, key.passphrase)
-            try {
-                LegacyMessagesImport.verify(old, second, added)
-            } finally {
-                second.close()
-            }
-            importUnchecked = false
+            // Checked before, only the removal failed: a second copy would bring back texts deleted since.
+            if (keyManager.checkedLegacyFile != LegacyMessagesImport.stamp(old)) copyLegacyStore(old, store)
             check(LegacyMessagesImport.retire(old)) { "old database could not be renamed" }
             keyManager.markLegacySettled()
             _legacyImportPending.value = false
@@ -258,6 +249,22 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             // import, so the store stays closed until a retry gets through.
             if (importUnchecked) disable(e)
         }
+    }
+
+    private fun copyLegacyStore(old: File, store: VoipMessagesDatabase) {
+        val added = LegacyMessagesImport.copy(old, store, append = keyManager.isLegacySettled)
+        importUnchecked = true
+        LegacyMessagesImport.flush(store)
+        // A second connection with the key as stored: this is what the next launch will see.
+        val key = checkNotNull(keyManager.load() as? KeyLoad.Ready) { "stored key does not load" }
+        val second = VoipMessagesDatabase.open(appContext, key.passphrase)
+        try {
+            LegacyMessagesImport.verify(old, second, added)
+        } finally {
+            second.close()
+        }
+        keyManager.markLegacyChecked(LegacyMessagesImport.stamp(old))
+        importUnchecked = false
     }
 
     /**
@@ -594,6 +601,19 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         val cleanDomain = VoipMessageThreading.domainWithoutPort(accountDomain.trim().lowercase())
         if (accountId.isBlank() || cleanDomain.isEmpty()) return
         val dao = writableDao("thread_migration") ?: return
+        try {
+            migrateThreads(dao, accountId, cleanDomain)
+        } catch (e: Exception) {
+            // Runs in Application.onCreate: a full disk or a damaged page must not stop every launch.
+            // The next launch merges again.
+            Log.w(TAG, "thread migration failed type=${e.javaClass.simpleName}")
+            if (isDamagedDatabase(e)) {
+                statusLock.withLock { if (this.dao === dao) quarantine("migration_failed type=${e.javaClass.simpleName}") }
+            }
+        }
+    }
+
+    private fun migrateThreads(dao: VoipMessageDao, accountId: String, cleanDomain: String) {
         val updates = mutableListOf<Triple<String, String, String>>()
         dao.threadAddresses(accountId).forEach { row ->
             val canonical = VoipMessageThreading.canonicalizeRemoteAddress(row.remoteAddress, cleanDomain)

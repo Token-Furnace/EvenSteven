@@ -439,6 +439,74 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     }
 
     @Test
+    fun aCheckedOldFileThatCouldNotBeRemovedDoesNotBringDeletedTextsBack() {
+        writeOldStore("m1", "m2")
+        val bytes = oldFile.readBytes()
+        repository().run { deleteMessage("m1"); close() }
+        // As if the removal had failed after the check.
+        oldFile.writeBytes(bytes)
+        VoipMessagesKeyManager(context).markLegacyChecked(LegacyMessagesImport.stamp(oldFile))
+
+        val repo = repository()
+
+        assertEquals(listOf("m2"), idsIn(repo))
+        assertFalse(repo.legacyImportPending.value)
+        assertFalse(oldFile.exists())
+    }
+
+    @Test
+    fun aFreshStartCopiesAnOldFileThatIsStillThere() {
+        writeOldStore("m1")
+        val bytes = oldFile.readBytes()
+        repository().close()
+        oldFile.writeBytes(bytes)
+        VoipMessagesKeyManager(context).markLegacyChecked(LegacyMessagesImport.stamp(oldFile))
+        prefs.edit().putString(VoipMessagesKeyManager.PREF_WRAPPED_KEY, "AAAA").commit()
+
+        val repo = repository()
+        repo.resetQuarantined()
+
+        assertEquals("the new store never had this text", listOf("m1"), idsIn(repo))
+    }
+
+    /** SQLite opens an empty file as a new database without any error. */
+    @Test
+    fun anEmptiedDatabaseFileIsReportedAsALoss() {
+        repository().run { storeRow(this, "lost text"); close() }
+        databaseFile().parentFile!!.listFiles()!!.filter { it != databaseFile() }.forEach { it.delete() }
+        databaseFile().writeBytes(ByteArray(0))
+
+        val repo = repository()
+
+        assertEquals(VoipMessageStoreState.QUARANTINED, repo.storeState.value)
+        repo.retry()
+        assertEquals(VoipMessageStoreState.QUARANTINED, repo.storeState.value)
+        repo.resetQuarantined()
+        assertTrue(repo.isWritable)
+    }
+
+    @Test
+    fun aFailedThreadMigrationDoesNotThrowAndKeepsTheTexts() {
+        repository().run {
+            recordIncoming(accountId = "acc", remoteAddress = "200", remoteDisplayName = "Peer", body = "kept", externalId = "kept")
+            close()
+        }
+        val key = VoipMessagesKeyManager(context).load() as KeyLoad.Ready
+        VoipMessagesDatabase.open(context, key.passphrase).run {
+            openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER no_update BEFORE UPDATE ON voip_messages BEGIN SELECT RAISE(ABORT, 'synthetic'); END"
+            )
+            close()
+        }
+        val repo = repository()
+
+        repo.migrateThreadsForAccountDomain("acc", "pbx.example")
+
+        assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
+        assertEquals("kept", repo.conversations.value.single().lastMessagePreview)
+    }
+
+    @Test
     fun aLostKeyLeavesTheOldFileAlone() {
         repository().close()
         writeOldStore("m1")

@@ -101,6 +101,9 @@ object LegacyMessagesImport {
         }
     }
 
+    /** Changes when an older app version writes to the old file again. */
+    fun stamp(old: File): String = "${old.length()}:${old.lastModified()}:${File(old.path + "-wal").length()}"
+
     /**
      * Removes the old plaintext database after [verify]. The rename is one step:
      * a file under the old name always still needs an import, and one under the

@@ -46,8 +46,9 @@ import javax.crypto.spec.GCMParameterSpec
 class VoipMessagesKeyManager(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val keyStore: KeyStore =
-        KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+
+    /** Asked for each time: an instance made before the Keystore service restarted never works again (#1002). */
+    private val keyStore: KeyStore get() = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
 
     /** Tells a passing Keystore error from a key that is still missing after a phone restart. */
     val lostKey = LostKeyWatch(appContext, prefs, PREF_KEY_MISSING)
@@ -64,12 +65,13 @@ class VoipMessagesKeyManager(context: Context) {
             return KeyLoad.Quarantined("quarantined earlier; explicit reset required")
         }
         val blob = prefs.getString(PREF_WRAPPED_KEY, null)
-        val dataExists = VoipMessagesDatabase.databaseFile(appContext).exists() ||
-            VoipMessagesQuarantine.hasSetAside(appContext)
+        // An empty file is a loss too: SQLite would open it as a new database without an error.
+        val databaseExists = VoipMessagesDatabase.databaseFile(appContext).length() > 0
+        val dataExists = databaseExists || VoipMessagesQuarantine.hasSetAside(appContext)
         val unwrapped = blob?.let(::tryUnwrap)
         if (prefs.getBoolean(PREF_DB_OPENED, false)) {
             // Opened before and gone now is a loss to report, not a first run.
-            if (!dataExists) return KeyLoad.Quarantined("database was opened before but is missing")
+            if (!databaseExists) return KeyLoad.Quarantined("database was opened before but is missing")
         } else if (!dataExists) {
             // Never opened: nothing to lose, so an interrupted first run starts again (#947).
             return KeyLoad.Ready(unwrapped ?: createFreshKey())
@@ -109,6 +111,14 @@ class VoipMessagesKeyManager(context: Context) {
         if (!isLegacySettled) prefs.edit().putBoolean(PREF_LEGACY_SETTLED, true).commit()
     }
 
+    /** [LegacyMessagesImport.stamp] of an old file that was copied and checked but could not be removed yet. */
+    val checkedLegacyFile: String? get() = prefs.getString(PREF_LEGACY_CHECKED, null)
+
+    @Suppress("ApplySharedPref")
+    fun markLegacyChecked(stamp: String) {
+        prefs.edit().putString(PREF_LEGACY_CHECKED, stamp).commit()
+    }
+
     /**
      * User action: when the stored key works (again), puts the set-aside files back and lifts the
      * quarantine, so that the next [load] opens them. A file that is really damaged is only set
@@ -141,6 +151,8 @@ class VoipMessagesKeyManager(context: Context) {
         VoipMessagesQuarantine.keepSetAside(appContext, stamp)
         check(
             prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_QUARANTINED).remove(PREF_DB_OPENED)
+                // The new store has none of the old texts, so an old file must be copied again.
+                .remove(PREF_LEGACY_CHECKED)
                 .putString(PREF_KEY_ALIAS, "${KEY_ALIAS}_$stamp").commit()
         ) { "could not start a new key" }
         lostKey.found()
@@ -227,6 +239,7 @@ class VoipMessagesKeyManager(context: Context) {
         const val PREF_QUARANTINED = "quarantined_v1"
         const val PREF_DB_OPENED = "db_opened_v1"
         const val PREF_LEGACY_SETTLED = "legacy_settled_v1"
+        const val PREF_LEGACY_CHECKED = "legacy_checked_file_v1"
         const val PREF_KEPT_KEY = "kept_wrapped_db_key_"
         const val PREF_KEPT_ALIAS = "kept_key_alias_"
         const val PREF_KEY_ALIAS = "key_alias_v1"
