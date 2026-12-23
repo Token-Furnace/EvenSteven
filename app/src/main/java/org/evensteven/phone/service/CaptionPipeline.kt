@@ -397,6 +397,18 @@ class CaptionPipeline(
 
     /** Coordinator generation boundary (connect, hold, resume, rebind, end). */
     fun setGeneration(value: Long) {
+        // #1041: finalize any open caption lines before the generation advances,
+        // so words spoken just before hold are saved to the transcript.
+        // Finalize only when the generation actually changes: a no-op setGeneration
+        // (same value) must not re-finalize lines that were already saved.
+        // The store's currentGeneration() still returns the old generation at this
+        // point, so onFinal's generation acceptance check passes for the keys we
+        // build here. After getAndSet advances the generation, old-generation
+        // results are dropped by the stale-drop gate (keeps test 3).
+        val oldGeneration = generation.get()
+        if (value != oldGeneration) {
+            store.finalizeOpenPartials()
+        }
         val changed = generation.getAndSet(value) != value
         queue.setGeneration(value)
         // A generation boundary starts a new caption epoch: never let a
