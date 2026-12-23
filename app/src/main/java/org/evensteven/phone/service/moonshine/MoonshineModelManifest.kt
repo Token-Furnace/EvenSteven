@@ -9,9 +9,10 @@ package org.evensteven.phone.service.moonshine
  * `SHA256SUMS` and re-checked with `sha256sum` on an EvenSteven builder.
  * Model and code are MIT (Moonshine).
  *
- * No network is ever involved: the files are either bundled as APK assets
- * (lab builds, `-PmoonshineModelsDir`) or already staged in filesDir. The
- * library's own AssetDownloader is never constructed or invoked.
+ * The files are bundled as APK assets (lab builds, `-PmoonshineModelsDir`) or
+ * downloaded once on the user's request ([MoonshineModelProvisioner]) from the
+ * publisher's dated, unchanging directory [BASE_URL]. Calls never use the
+ * network for captions, and the library's own AssetDownloader is never used.
  */
 object MoonshineModelManifest {
 
@@ -19,6 +20,22 @@ object MoonshineModelManifest {
 
     /** Directory name under filesDir/models/moonshine. */
     const val MODEL_DIR_NAME = "medium-streaming-en"
+
+    /** The publisher's dated directory; it serves exactly the bytes pinned in [SHA256]. */
+    const val BASE_URL =
+        "https://download.moonshine.ai/model/medium-streaming-en/quantized_26_11_02"
+
+    /** Exact file sizes, for progress, free-space and truncation checks. */
+    val SIZES: Map<String, Long> = mapOf(
+        "adapter.ort" to 3_651_256L,
+        "cross_kv.ort" to 11_643_720L,
+        "decoder_kv.ort" to 147_137_432L,
+        "encoder.ort" to 94_705_336L,
+        "frontend.model.ort" to 28_768L,
+        "frontend.weights.ort" to 11_889_512L,
+        "streaming_config.json" to 513L,
+        "tokenizer.bin" to 249_974L,
+    )
 
     val FILES: List<String> = listOf(
         "adapter.ort",

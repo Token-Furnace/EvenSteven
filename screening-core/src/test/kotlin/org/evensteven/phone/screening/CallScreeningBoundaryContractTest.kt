@@ -187,7 +187,7 @@ class CallScreeningBoundaryContractTest {
     }
 
     @Test
-    fun disabled_screening_allows_despite_deny_foreign_withheld_and_unknown_opts() {
+    fun disabled_screening_allows_despite_foreign_withheld_and_unknown_opts() {
         val config = ScreeningConfig(
             enabled = false,
             rejectUnknown = true,

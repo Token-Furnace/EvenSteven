@@ -89,6 +89,14 @@ class InCallCaptionsTest {
     }
 
     @Test
+    fun onePausedSide_isNamed() {
+        setContent(captions = snapshot(state = CaptionsState.LIVE).copy(pausedSides = setOf(CaptionDirection.NEAR)))
+        composeRule.onNodeWithTag("incall_captions_paused_side").assertIsDisplayed()
+        composeRule.onNodeWithText("Speaker 1: Live captions paused: this phone can't keep up").assertIsDisplayed()
+        composeRule.onNodeWithTag("incall_captions_paused").assertDoesNotExist()
+    }
+
+    @Test
     fun locked_hidesEveryCaptionTextNode() {
         setContent(
             captions = snapshot(

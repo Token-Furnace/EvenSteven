@@ -36,6 +36,14 @@ sealed interface ScreeningOutcome {
     data class Reject(val reason: RejectReason) : ScreeningOutcome
 }
 
+/** Why the call was blocked, or null when it was not. */
+val ScreeningOutcome.blockReason: RejectReason?
+    get() = when (this) {
+        is ScreeningOutcome.SilentReject -> reason
+        is ScreeningOutcome.Reject -> reason
+        ScreeningOutcome.Allow, ScreeningOutcome.NoResponse -> null
+    }
+
 class ScreeningCoordinator(
     private val snapshots: RoleSnapshotSource,
     private val configProvider: () -> ScreeningConfig,
@@ -90,6 +98,18 @@ class ScreeningCoordinator(
             ScreeningDecision.Abandon -> ScreeningOutcome.NoResponse
         }
     }
+
+    /**
+     * Decides about a SIP call. The app answers SIP itself, so Android's
+     * screening role plays no part. "Contacts only" stays a SIM rule: callers
+     * on a private PBX are often plain extensions that nobody saves.
+     */
+    fun sipBlockReason(call: IncomingCall): RejectReason? =
+        when (val decision = ScreeningRules.decide(call, configProvider().copy(rejectUnknown = false))) {
+            is ScreeningDecision.SilentReject -> decision.reason
+            is ScreeningDecision.Reject -> decision.reason
+            ScreeningDecision.AllowRing, ScreeningDecision.Abandon -> null
+        }
 
     companion object {
         const val DEFAULT_SNAPSHOT_TTL_MS: Long = 5_000L

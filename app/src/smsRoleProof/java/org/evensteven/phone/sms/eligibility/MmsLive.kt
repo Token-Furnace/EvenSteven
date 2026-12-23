@@ -24,6 +24,7 @@ import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.sms.AndroidContactLookup
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.phone.sms.AndroidSmsSender
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsinbound.decideInboundAlert
 import org.evensteven.smsinbound.toSenderContactOutcome
 import org.evensteven.smsprovider.ContactResult
@@ -148,15 +149,30 @@ internal object MmsLive {
     }.onFailure { log("SHRINK category=${it.javaClass.simpleName}") }.getOrNull()
 
     fun arrived(c: Context, i: Intent) {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return log("PUSH category=no_role")
-        val d = i.getByteArrayExtra("data") ?: return log("PUSH category=no_data")
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_ROLE_LOST_MIDWAY, f = mapOf("category" to "no_role"))
+            return log("PUSH category=no_role")
+        }
+        val d = i.getByteArrayExtra("data") ?: run {
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_NO_DATA, f = mapOf("category" to "no_data"))
+            return log("PUSH category=no_data")
+        }
         val sub = i.getIntExtra("subscription", i.getIntExtra("android.telephony.extra.SUBSCRIPTION_INDEX", -1))
-        val n = try { MmsWire.notice(d) } catch (e: MmsWire.Bad) { return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}") }
+        val n = try { MmsWire.notice(d) } catch (e: MmsWire.Bad) {
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.MmsRxCode.EXIT_UNPARSED,
+                f = FlightSmsRxRecorder.exceptionFields(e).plus("type" to d.getOrNull(1)?.toInt()?.and(255)),
+            )
+            return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}")
+        }
         val row = synchronized(rowLock) {
             // Same transaction AND same place: a reused id with a new location is a new message.
             val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND ct_l=?", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
             log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
-            if (known > 0) null else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from ?: MmsRules.UNKNOWN_SENDER, emptyList(), emptyList())
+            if (known > 0) {
+                FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_KNOWN_RETRY, f = mapOf("transaction_id" to n.transactionId, "known" to known))
+                null
+            } else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from ?: MmsRules.UNKNOWN_SENDER, emptyList(), emptyList())
         }
         if (row == null) { retryKnown(c, n.transactionId); return }
         fetch(c, sub, n.location, row)
@@ -167,16 +183,37 @@ internal object MmsLive {
     private fun fetch(c: Context, sub: Int, loc: String, row: Long, silent: Boolean = false): Boolean {
         // Acquire the in-flight slot BEFORE touching quiet: a tap during a silent
         // auto-retry must not clear the silent mark of the attempt still running.
-        if (!fetching.add(row)) { log("FETCH category=in_flight row=$row"); return false }
+        if (!fetching.add(row)) {
+            log("FETCH category=in_flight row=$row")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_FETCH_IN_FLIGHT, f = mapOf("row" to row))
+            return false
+        }
         if (silent) quiet.add(row) else quiet.remove(row)
         // Monotonic stamp: immune to wall-clock jumps (issue #607).
         lastAttempt[row] = SystemClock.elapsedRealtime()
         val f = file(c)
         try { f.createNewFile() } catch (e: Exception) { f.delete(); fetching.remove(row); throw e }
         val m = AndroidSmsSender.smsManagerFor(c, sub)
-        if (m == null) { f.delete(); fetching.remove(row); log("FETCH category=no_manager"); notifyDownloadFailed(c, row, sub); return false }
-        return runCatching { m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc)); log("FETCH category=start"); true }
-            .getOrElse { f.delete(); log("FETCH category=${it.javaClass.simpleName}"); fetching.remove(row); notifyDownloadFailed(c, row, sub); false }
+        if (m == null) {
+            f.delete(); fetching.remove(row); log("FETCH category=no_manager")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_FETCH_NO_MANAGER, f = mapOf("row" to row))
+            notifyDownloadFailed(c, row, sub); return false
+        }
+        return runCatching {
+            m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc))
+            log("FETCH category=start")
+            // FETCH_STARTED is the start of an async download, not its success exit: the
+            // download itself completes in MmsResultReceiver, whose result records belong
+            // to slice 4 (mms.tx/mms.rx download results) and are left documented there -
+            // no FETCH_COMPLETED terminal is added here because B.5's MMS exits do not
+            // clearly define one for a fetch that has not finished yet.
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.FETCH_STARTED, f = mapOf("row" to row))
+            true
+        }.getOrElse { e ->
+            log("FETCH category=${e.javaClass.simpleName}")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_FETCH_FAILED, f = FlightSmsRxRecorder.exceptionFields(e).plus("row" to row))
+            f.delete(); fetching.remove(row); notifyDownloadFailed(c, row, sub); false
+        }
     }
 
     /** All (address, type) pairs of one row; types are the OMA-TS-MMS_ENC header codes (137 From, 151 To, 130 Cc). */
@@ -454,6 +491,9 @@ internal object MmsLive {
 }
 
 class MmsResultReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) { val code = resultCode; val p = goAsync(); Thread { try { MmsLive.result(context.applicationContext, intent, code) } catch (e: Exception) { MmsLive.log("RESULT category=${e.javaClass.simpleName}") } finally { p.finish() } }.start() }
+    override fun onReceive(context: Context, intent: Intent) { val code = resultCode; val p = goAsync(); Thread { try { MmsLive.result(context.applicationContext, intent, code) } catch (e: Throwable) { MmsLive.log("RESULT category=${e.javaClass.simpleName}") } finally { p.finish() } }.start() }
 }
+// Slice 4 owns the mms.tx/mms.rx download and send result records (B.8 slice 4: result-code
+// table for API names, MMS network request); this receiver's download outcomes stay
+// unrecorded here by slice-1 scope and are left documented for slice 4.
 

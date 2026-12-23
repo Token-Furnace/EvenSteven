@@ -59,7 +59,8 @@ if (mlkitEngine && fdroidWithoutAmr) {
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
-// Issue #834: opt-in Moonshine captions engine (lab/proof builds only). The
+// Issue #834: Moonshine captions engine for the published release (docs/RELEASING.md
+// passes it together with -PlinphoneTapNative) and for lab builds. The
 // moonshine-voice AAR and the real backend sources are compiled in ONLY when
 // -PmoonshineEngine is set; the default, engineFree and F-Droid builds use the
 // stub catalog (empty backend list) and never resolve the AAR.
@@ -381,6 +382,8 @@ android {
             // and engineFree builds compile and stay byte-identical.
             if (moonshineEngine) {
                 java.srcDir("src/moonshineFull/java")
+                // MIT and friends: the notices travel with the engine.
+                assets.srcDir("src/moonshineFull/assets")
                 if (moonshineModelsDir != null) {
                     assets.srcDir(moonshineAssetsDir)
                 }
@@ -655,11 +658,18 @@ dependencies {
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
     implementation(files("libs/tailscale-bridge.aar"))
     if (moonshineEngine) {
-        // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only
-        // ONNX Runtime. Lab/proof builds only - the default, engineFree and
-        // F-Droid builds never resolve it (the stub catalog has no import).
-        implementation("ai.moonshine:moonshine-voice:0.1.6")
         androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")
+        // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only
+        // ONNX Runtime. Release and lab builds that pass -PmoonshineEngine; the
+        // default, engineFree and F-Droid builds never resolve it (the stub
+        // catalog has no import). Its downloader, background worker and
+        // microphone screen are unused, so their libraries stay out.
+        implementation("ai.moonshine:moonshine-voice:0.1.6") {
+            exclude(group = "com.squareup.okhttp3", module = "okhttp")
+            exclude(group = "androidx.work", module = "work-runtime")
+            exclude(group = "androidx.appcompat", module = "appcompat")
+            exclude(group = "com.google.android.material", module = "material")
+        }
     }
     if (mlkitEngine) {
         // Issue #834: ML Kit GenAI speech recognition (Basic + Advanced share

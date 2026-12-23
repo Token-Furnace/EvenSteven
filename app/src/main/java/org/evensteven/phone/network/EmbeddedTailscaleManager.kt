@@ -27,6 +27,7 @@ import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.sip.SipTrustStore
+import org.evensteven.phone.sip.SocksTurnRelayPolicy
 import org.evensteven.feature.TailnetBridge
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -557,6 +558,11 @@ class EmbeddedTailscaleManager(
     /**
      * Ensures a local loopback SIP+RTP relay on 127.0.0.1:<port> forwarding to remoteHost:remotePort
      * over the embedded Tailnet. Returns null if tsnet is not currently RUNNING.
+     * On a remote certificate-date failure the bridge returns the
+     * negative [SocksTurnRelayPolicy] setup codes (-2/-3, issue #598
+     * parity with the SOCKS legs); those are passed through verbatim
+     * (never usable ports) so the engine gate renders the dedicated
+     * clock-skew refusal instead of the generic offline detail.
      */
     fun ensureSipRelay(remoteHost: String, remotePort: Int, transport: String): Int? {
         if (!bridge.isActive) return null
@@ -591,7 +597,12 @@ class EmbeddedTailscaleManager(
             relayPorts[key] = port
             return port
         }
-        return null
+        return when (port) {
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED,
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID,
+            -> port
+            else -> null
+        }
     }
 
     /**

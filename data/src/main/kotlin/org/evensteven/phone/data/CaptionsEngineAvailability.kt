@@ -25,7 +25,7 @@ sealed interface CaptionsEngineVerdict {
 
     /**
      * The engine exists in this build but needs a one-time on-device model
-     * download (ML Kit). Provisioning is offered in settings only, never
+     * download (ML Kit, Moonshine). Provisioning is offered in settings only, never
      * mid-call; the download itself belongs to the engine backend.
      */
     data object NeedsProvisioning : CaptionsEngineVerdict
@@ -88,7 +88,7 @@ object CaptionsEngineAvailability {
                 !facts.moonshineBundled ->
                     CaptionsEngineVerdict.Unavailable("engine not bundled in this build")
                 !facts.moonshineModelPresent ->
-                    CaptionsEngineVerdict.Unavailable("model files not bundled or provisioned")
+                    CaptionsEngineVerdict.NeedsProvisioning
                 else -> CaptionsEngineVerdict.Available
             }
         }
