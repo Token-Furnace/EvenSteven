@@ -443,11 +443,10 @@ class CallLogRealSqliteMigrationTest {
         val conn = db()
         val seen = mutableListOf<String>()
 
-        // DB_VERSION is now 5 (#834 added the 4 -> 5 transcript step), so a
-        // version 5 database opened by this build has no step 5: fail before
-        // writing. (This previously asserted the missing 3 -> 4 / 4 -> 5 step.)
+        // DB_VERSION is 6, so a version 6 database has no further step: fail
+        // before writing.
         assertThrows(IllegalStateException::class.java) {
-            migrateCallLog(5, 6, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
+            migrateCallLog(6, 7, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
         }
         // A future database is never downgraded in place.
         assertThrows(IllegalArgumentException::class.java) {
@@ -457,6 +456,28 @@ class CallLogRealSqliteMigrationTest {
         assertEquals(emptyList<String>(), seen)
         assertV1DataIntact(conn)
     }
+
+    /** #833: phones on main are at version 5 without sip_call_logs.cause. */
+    @Test
+    fun mainVersionFiveDatabaseGainsCauseColumn() {
+        val conn = db()
+        val all = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS
+        upgrade(conn, 1, 5, all)
+        assertEquals(false, hasCause(conn))
+        upgrade(conn, 5, 6, all)
+        assertEquals(true, hasCause(conn))
+        assertEquals(6, userVersion(conn))
+    }
+
+    @Test
+    fun causeAlterIsSkippedOnlyWhenColumnAlreadyExists() {
+        val alter = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS.getValue(5).single()
+        assertEquals(true, UnifiedCallLogRepository.isAppliedMigration(alter, true))
+        assertEquals(false, UnifiedCallLogRepository.isAppliedMigration(alter, false))
+    }
+
+    private fun hasCause(conn: Connection): Boolean =
+        queryAll(conn, "PRAGMA table_info(sip_call_logs)", 2).any { it[1] == "cause" }
 
     private fun insertSipCallRow(conn: Connection, remoteNumber: String = "+1-555-0999"): Long {
         conn.createStatement().use { stmt ->

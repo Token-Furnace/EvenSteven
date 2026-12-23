@@ -20,13 +20,21 @@ enum class EventLogKeyState {
  * sets the old files aside and refuses writes until an explicit
  * `resetQuarantined()`. Only "nothing wrapped AND nothing stored" is a first
  * run.
+ *
+ * [quarantineMarked] is the durable marker a previous launch recorded. It
+ * wins over every other input: after an open failure the key can still
+ * unwrap, so without the marker the next launch would look READY and start
+ * fresh beside the set-aside files (#865 review finding; the messages store
+ * uses the same rule).
  */
 object KeyDecision {
     fun decide(
         blobExists: Boolean,
         unwrapSucceeded: Boolean,
         databaseExists: Boolean,
+        quarantineMarked: Boolean = false,
     ): EventLogKeyState = when {
+        quarantineMarked -> EventLogKeyState.QUARANTINED
         blobExists && unwrapSucceeded -> EventLogKeyState.READY
         blobExists -> EventLogKeyState.QUARANTINED
         databaseExists -> EventLogKeyState.QUARANTINED

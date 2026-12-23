@@ -354,7 +354,8 @@ fun LinesAndSettingsSheet(
                         embeddedLoginUrl = embeddedTailscaleStatus.loginUrl,
                         systemInstalled = tailscaleStatus.isInstalled,
                         systemConnected = tailscaleStatus.isConnected,
-                        systemTailscaleIp = tailscaleStatus.tailscaleIp
+                        systemTailscaleIp = tailscaleStatus.tailscaleIp,
+                        restoredSignInInvalid = embeddedTailscaleStatus.restoredSignInInvalid
                     ),
                     onToggleEmbedded = onToggleEmbeddedTailscale,
                     onOpenEmbeddedLogin = onOpenEmbeddedTailscaleLogin,
@@ -586,6 +587,11 @@ fun LinesAndSettingsSheet(
                 )
             }
 
+            // Issue #22: passphrase-protected backup and restore of settings.
+            item(key = "backup_restore", contentType = "settings_block") {
+                SettingsBackupSection()
+            }
+
             item(key = "features", contentType = "settings_block") {
                 FeatureSettingsSection(model = featureModel, onAction = onFeatureAction)
             }
@@ -718,7 +724,9 @@ fun LinesAndSettingsSheet(
             onSave = { save ->
                 val prevDist = settings.pushDistributorPackage
                 if (save.mode == PushMode.UNIFIED_PUSH && prevDist.isNotBlank() && prevDist != save.selectedDistributor) {
-                    app.pushUiDelegate.unregisterUnifiedPushIfNeeded(prevDist)
+                    // Fault F1 fix: begin the switch; the old distributor is
+                    // retired only after register(new) -> endpoint -> test push.
+                    app.pushUiDelegate.beginDistributorSwitch(prevDist)
                 }
                 app.settingsRepository.setPushMode(save.mode)
                 if (save.mode == PushMode.UNIFIED_PUSH) {

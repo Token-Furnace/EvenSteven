@@ -10,6 +10,7 @@ import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.sip.ActualModeEvidenceProvider
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
+import org.evensteven.phone.sip.DrainResult
 import org.evensteven.phone.sip.GapEvent
 import org.evensteven.phone.sip.LegPcmWriter
 import org.evensteven.phone.sip.PcmChunk
@@ -17,11 +18,14 @@ import org.evensteven.phone.sip.PcmChunkSink
 import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.PcmTapQueue
 import org.evensteven.phone.sip.PcmTapSink
+import org.evensteven.phone.sip.PullTranscriber
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.TranscriptionListener
 import org.evensteven.phone.sip.UnavailableReason
+import org.evensteven.remotecontrol.EvenStevenEvent
+import org.evensteven.remotecontrol.EvenStevenEventSanitizer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -90,6 +94,14 @@ class CaptionPipeline(
      * only when building it failed (the call row is still written).
      */
     private val onFinalized: (ClosedTranscript?) -> Unit = {},
+    /**
+     * #834 caption event stream: exactly the events the store accepted, plus
+     * the audio-health alarms, each already carrying this call's key and the
+     * bound engine id. The coordinator routes it through the existing
+     * EvenStevenEvents emitter (master-switch gated); the default drops them
+     * in tests and for callers that do not want the stream.
+     */
+    private val onCaptionEvent: (EvenStevenEvent.Caption) -> Unit = {},
 ) : PcmTapSink {
 
     private val generation = AtomicLong(initialGeneration)
@@ -108,11 +120,72 @@ class CaptionPipeline(
 
     private val queue = PcmTapQueue(callKey, capacityMs = capacityMs, nowMs = nowMs)
 
-    private val store = CaptionStore(
+    /**
+     * #834: bound backend id for event annotation, captured once at [start]
+     * (the backend never changes mid-call). Null before start or when no
+     * backend was available - the event stays honest with engine=null.
+     */
+    @Volatile
+    private var activeEngineId: String? = null
+
+    /**
+     * #834 audio-health detector: engine-agnostic, fed from the drain chunks
+     * (PUSH sink or PULL writer wrapper) and the seam gap listener. It only
+     * alarms when captions are on; the store is the text source.
+     */
+    private val health: CaptionHealthDetector = CaptionHealthDetector(
+        nowMs = nowMs,
+        onSpeechNoText = { alarm ->
+            // No bound engine means no text can ever appear; the engine_stalled
+            // event already says why, so the health alarm would only duplicate it.
+            if (captionsOn.get() && activeEngineId != null) {
+                emitCaption(
+                    EvenStevenEvent.Caption(
+                        tMono = 0L,
+                        tWall = 0L,
+                        screen = CAPTION_SCREEN,
+                        call = EvenStevenEventSanitizer.sanitizeCallId(callKey),
+                        kind = EvenStevenEvent.Caption.KIND_SPEECH_NO_TEXT,
+                        side = when (alarm.direction) {
+                            PcmTapDirection.NEAR -> EvenStevenEvent.Caption.SIDE_NEAR
+                            PcmTapDirection.FAR -> EvenStevenEvent.Caption.SIDE_FAR
+                        },
+                        startMs = store.callMs(alarm.windowStartMs),
+                        endMs = store.callMs(alarm.windowEndMs),
+                        rmsDbfs = alarm.rmsDbfs,
+                        droppedMs = alarm.droppedMs,
+                        gapCount = alarm.gapCount,
+                    ),
+                )
+            }
+        },
+    )
+
+    private val store: CaptionStore = CaptionStore(
         callKey = callKey,
         connectElapsedMs = connectElapsedMs,
         currentGeneration = { generation.get() },
         onUpdate = onLiveCaptions,
+        onCaptionEvent = { event ->
+            when (event.kind) {
+                EvenStevenEvent.Caption.KIND_PARTIAL,
+                EvenStevenEvent.Caption.KIND_FINAL -> when (event.side) {
+                    EvenStevenEvent.Caption.SIDE_NEAR -> health.onText(PcmTapDirection.NEAR)
+                    EvenStevenEvent.Caption.SIDE_FAR -> health.onText(PcmTapDirection.FAR)
+                }
+
+                // Loss attribution only for gaps the store ACCEPTED, so the
+                // alarm's droppedMs/gapCount can never include a dropped event.
+                EvenStevenEvent.Caption.KIND_GAP,
+                EvenStevenEvent.Caption.KIND_ENGINE_STALLED -> when (event.side) {
+                    EvenStevenEvent.Caption.SIDE_NEAR ->
+                        health.onGap(PcmTapDirection.NEAR, event.droppedMs ?: 0L)
+                    EvenStevenEvent.Caption.SIDE_FAR ->
+                        health.onGap(PcmTapDirection.FAR, event.droppedMs ?: 0L)
+                }
+            }
+            emitCaption(event)
+        },
     )
 
     private val listener = object : TranscriptionListener {
@@ -133,7 +206,43 @@ class CaptionPipeline(
         }
 
         override fun onUnavailable(reason: UnavailableReason) {
+            if (captionsOn.get()) {
+                val (engine, reasonToken) = when (reason) {
+                    is UnavailableReason.Backend ->
+                        reason.backend.name to "unavailable_${reason.backend.name.lowercase()}"
+                    UnavailableReason.AllBackends -> null to "all_backends"
+                }
+                emitCaption(
+                    EvenStevenEvent.Caption(
+                        tMono = 0L,
+                        tWall = 0L,
+                        screen = CAPTION_SCREEN,
+                        call = EvenStevenEventSanitizer.sanitizeCallId(callKey),
+                        kind = EvenStevenEvent.Caption.KIND_ENGINE_STALLED,
+                        reason = reasonToken,
+                        engine = engine,
+                    ),
+                )
+            }
+            // No engine at all: the captions region says so instead of looking
+            // live forever. A single backend's report first goes through the
+            // engine's AUTO fallback; only the final AllBackends is terminal.
+            if (reason == UnavailableReason.AllBackends) {
+                store.setState(CaptionsState.UNAVAILABLE)
+            }
+            engine.onBackendUnavailable(reason)
             onUnavailable(reason)
+        }
+
+        override fun onBackendAvailabilityChanged(backend: TranscriptionBackendId) {
+            // A deferred AUTO candidate's async probe answered: bind it now if
+            // it is provably available and surface the ACTUAL engine.
+            engine.onBackendAvailabilityChanged(backend)
+            val bound = engine.activeBackend()
+            if (bound != null) {
+                store.setState(CaptionsState.LIVE)
+                logLine("captions engine=${captionEngineLogName(bound)} bound")
+            }
         }
 
         override fun onGap(
@@ -145,7 +254,9 @@ class CaptionPipeline(
         }
     }
 
-    private val engine = TranscriptionEngine(
+    // Explicit type: the listener above refers back to this engine, so
+    // inference alone is recursive (the probe callback closes the loop).
+    private val engine: TranscriptionEngine = TranscriptionEngine(
         backendFactory(CaptionBackendContext(store, listener, { generation.get() })),
         listener,
         requested,
@@ -230,12 +341,16 @@ class CaptionPipeline(
         startedOnce.set(true)
         tapStarted(callKey)
         engine.start()
+        // #834: the bound backend never changes mid-call; capture it once for
+        // event annotation (null stays null - never a fabricated engine).
+        activeEngineId = engine.activeBackend()?.id?.name
         // #834: ONE engine-identity line per call, at the single choke point
         // every backend goes through (Moonshine, ML Kit, spike stubs, test
         // fakes). Category-only: backend identity, never transcript text and
         // never the call key.
         logLine("captions engine=${captionEngineLogName(engine.activeBackend())} started")
-        val hasConsumer = engine.activeBackend() != null || debugWavSink != null
+        val hasConsumer = engine.activeBackend() != null || debugWavSink != null ||
+            (captionsOn.get() && engine.canStillBind())
         if (!hasConsumer) {
             // Nothing consumes the ring: no drain threads, honest no-op.
             finishCall()
@@ -276,8 +391,11 @@ class CaptionPipeline(
 
     /** Coordinator generation boundary (connect, hold, resume, rebind, end). */
     fun setGeneration(value: Long) {
-        generation.set(value)
+        val changed = generation.getAndSet(value) != value
         queue.setGeneration(value)
+        // A generation boundary starts a new caption epoch: never let a
+        // speech window or alarm from the old one bleed into the new one.
+        if (changed) health.reset()
     }
 
     /**
@@ -291,6 +409,9 @@ class CaptionPipeline(
         captionsOn.set(on)
         if (on) captionsEverOn.set(true)
         store.setAccepting(on)
+        // Captions off is a hard stop for the health stream too: no alarm from
+        // audio heard while captions were off, no stale window after re-enable.
+        if (!on) health.reset()
     }
 
     /** True when captions were on at any point of this call (persistence gate). */
@@ -303,6 +424,7 @@ class CaptionPipeline(
             // callbacks for audio the decoder will never decode are dropped.
             val bumped = generation.incrementAndGet()
             queue.setGeneration(bumped)
+            health.reset()
         }
         store.setState(state)
     }
@@ -338,7 +460,12 @@ class CaptionPipeline(
         val stream = queue.leg(direction)
         val sink = PcmChunkSink { chunk ->
             debugWavSink?.onChunk(chunk)
-            if (captionsOn.get()) engine.pushPcm(chunk)
+            if (captionsOn.get()) {
+                // #834 health detector: same chunks the backend gets, before
+                // the backend sees them, so a slow decoder cannot hide speech.
+                health.onAudio(chunk.direction, chunk.samples, chunk.capturedAtMs)
+                engine.pushPcm(chunk)
+            }
         }
         stream.setGapListener { gap ->
             onGap(gap)
@@ -359,6 +486,9 @@ class CaptionPipeline(
         var writer: LegPcmWriter? = null
         try {
             while (true) {
+                // Non-blocking, rate-limited: give a deferred AUTO candidate a
+                // chance with its cached verdict before draining this pass.
+                engine.retryPending()
                 val stopping = !running.get()
                 val captionsLive = captionsOn.get()
                 if (!captionsLive && writer != null) {
@@ -369,12 +499,25 @@ class CaptionPipeline(
                     writer = null
                 }
                 val current = if (captionsLive) {
-                    writer ?: engine.legWriter(callKey, direction).also { writer = it }
+                    writer ?: engine.legWriter(callKey, direction)?.let { raw ->
+                        // #834: ML Kit-style PULL backends never pass through
+                        // the chunk sink, so level-tap the samples the writer
+                        // actually accepted - the detector stays engine-agnostic.
+                        LevelTapWriter(raw) { samples, offset, count ->
+                            health.onAudio(direction, samples, offset, count, nowMs())
+                        }
+                    }.also { writer = it }
                 } else {
                     null
                 }
                 val result = if (current != null) {
                     stream.drainToWriter(current, maxSamples = 2048)
+                } else if (engine.activeBackend() is PullTranscriber) {
+                    // A PULL backend is bound but its leg writer is not ready:
+                    // never drain the ring into a push no-op (that is silent
+                    // loss). The audio stays in the ring; a ring overflow is
+                    // surfaced as a [gap] by the seam itself.
+                    DrainResult(0, 0, 0, false)
                 } else {
                     stream.drainToCallback(sink, maxChunks = 2)
                 }
@@ -479,12 +622,44 @@ class CaptionPipeline(
     )
 
 
+    /**
+     * #834: one caption event to the app sink, annotated with the bound
+     * backend id. The store already filled call/side/kind/times; the engine is
+     * the one fact only the pipeline knows. Callers own the captions gate.
+     */
+    private fun emitCaption(event: EvenStevenEvent.Caption) {
+        onCaptionEvent(event.copy(engine = event.engine ?: activeEngineId))
+    }
+
     companion object {
         private const val LEGACY_UTTERANCE = -1L
     }
 }
 
+/** Emitting surface token for caption events (matches the store's). */
+private const val CAPTION_SCREEN = "incall"
+
 private const val CAPTION_LOG_TAG = "CaptionPipeline"
+
+/**
+ * #834 PULL-path level tap: forwards to the real writer and reports exactly
+ * the samples it accepted, so the audio-health detector sees the same audio
+ * the backend does without a copy or a second buffer.
+ */
+private class LevelTapWriter(
+    private val delegate: LegPcmWriter,
+    private val onWritten: (ShortArray, Int, Int) -> Unit,
+) : LegPcmWriter {
+    override fun write(samples: ShortArray, offset: Int, count: Int): Int {
+        val written = delegate.write(samples, offset, count)
+        if (written > 0) onWritten(samples, offset, written)
+        return written
+    }
+
+    override fun closeForGap(gap: GapEvent) = delegate.closeForGap(gap)
+
+    override fun closeForCallEnd() = delegate.closeForCallEnd()
+}
 
 /**
  * #834 category-only logcat line. Wrapped: logging must never break the call

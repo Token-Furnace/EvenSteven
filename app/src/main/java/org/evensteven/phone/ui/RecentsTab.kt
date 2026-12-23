@@ -36,11 +36,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -70,6 +73,7 @@ internal fun RecentsTab(
     logs: List<UnifiedCallRecord>,
     hasVisibleSipLogs: Boolean,
     listState: LazyListState,
+    previousNewestKey: MutableState<String?>,
     filter: RecentsFilter,
     selectedKeys: Set<String>,
     multiLine: Boolean,
@@ -82,6 +86,46 @@ internal fun RecentsTab(
     onClearSip: () -> Unit
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
+
+    // Hoisted current time for row age computation (#837): ticks once per
+    // minute while the tab is shown so relative timestamps update.
+    val nowMs = remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            nowMs.value = System.currentTimeMillis()
+        }
+    }
+
+    // Track previous newest key to detect when a new call is prepended (#837).
+    // Only scroll to top if the user is already at the very top (index 0, offset 0).
+    // The caller must keep previousNewestKey as long as listState: this tab leaves
+    // composition on a tab switch, while listState still anchors the old first row.
+    // A key remembered here would be lost, and a call that arrived on another tab
+    // would stay hidden above the visible part.
+    val newestKey = logs.firstOrNull()?.uniqueKey
+
+    // Captured during COMPOSITION (before LazyColumn re-layouts) so the list state
+    // reflects the pre-insert position. If the user is at top (index==0, offset==0)
+    // and a new call is prepended, we scroll. This fixes #837: keyed retention shifts
+    // firstVisibleItemIndex to 1 after layout, causing the old check to read false.
+    val shouldScrollDecision = remember(newestKey) {
+        recentsShouldScrollToTop(
+            previousNewestKey = previousNewestKey.value,
+            newestKey = newestKey,
+            firstVisibleItemIndex = listState.firstVisibleItemIndex,
+            firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset
+        )
+    }
+
+    LaunchedEffect(newestKey) {
+        if (newestKey != null && newestKey != previousNewestKey.value) {
+            previousNewestKey.value = newestKey
+            if (shouldScrollDecision) {
+                listState.animateScrollToItem(0)
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (inSelectionMode) {
@@ -216,6 +260,7 @@ internal fun RecentsTab(
                         isSelected = rec.uniqueKey in selectedKeys,
                         inSelectionMode = inSelectionMode,
                         multiLine = multiLine,
+                        nowMs = nowMs.value,
                         onToggleSelect = { onToggleSelect(rec.uniqueKey) },
                         onOpenCard = { onOpenCard(rec) }
                     )
@@ -233,6 +278,7 @@ private fun RecentRowItem(
     inSelectionMode: Boolean,
     multiLine: Boolean,
     compact: Boolean = false,
+    nowMs: Long,
     onToggleSelect: () -> Unit,
     onOpenCard: () -> Unit
 ) {
@@ -274,7 +320,6 @@ private fun RecentRowItem(
         )
     }
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
-    val nowMs = remember { System.currentTimeMillis() }
     val bucket = recentsTimeBucket(rec.timestampMs, nowMs)
     val timeWord = when (bucket) {
         RecentsTimeBucket.JUST_NOW -> stringResource(R.string.recents_time_just_now)

@@ -136,7 +136,13 @@ class UnifiedCallLogRepository(
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // SQLiteOpenHelper owns the transaction and updates user_version on success.
-        migrateCallLog(oldVersion, newVersion, CALL_LOG_MIGRATIONS) { db.execSQL(it) }
+        // #833 lab builds added sip_call_logs.cause while still at version 5.
+        val hasCause = db.rawQuery("PRAGMA table_info(sip_call_logs)", null).use { c ->
+            generateSequence { if (c.moveToNext()) c.getString(1) else null }.any { it == "cause" }
+        }
+        migrateCallLog(oldVersion, newVersion, CALL_LOG_MIGRATIONS) {
+            if (!isAppliedMigration(it, hasCause)) db.execSQL(it)
+        }
     }
 
     fun refreshAll() {
@@ -993,7 +999,7 @@ class UnifiedCallLogRepository(
 
     companion object {
         private const val DB_NAME = "evensteven.db"
-        private const val DB_VERSION = 5
+        private const val DB_VERSION = 6
 
         private val CALLER_LABELS_SCHEMA = """
             CREATE TABLE caller_labels (
@@ -1077,16 +1083,20 @@ class UnifiedCallLogRepository(
         internal val CALL_FAILURES_TRIM =
             "DELETE FROM call_failures WHERE id NOT IN (SELECT id FROM call_failures ORDER BY id DESC LIMIT ${CallFailureJoin.KEEP_LAST_ROWS})"
 
+        internal fun isAppliedMigration(sql: String, hasCause: Boolean): Boolean =
+            hasCause && sql == SIP_CAUSE_ALTER
+
         /**
          * Each key upgrades that version to the next: 1 -> 2 creates the
          * caller-label table (version 1 is the original schema, so that step
          * is keyed at 1, never 2), 2 -> 3 adds sip_call_logs.name_source,
          * 3 -> 4 creates the #609 merged_call_seq table (empty: existing
          * rows are seeded by the first refresh publication after upgrade),
-         * and 4 -> 5 creates the #834 transcript tables (empty: rows arrive
-         * with calls recorded after the upgrade) and adds sip_call_logs.cause
-         * (nullable, default NULL: legacy rows decode cause NULL and callers
-         * are unchanged).
+         * 4 -> 5 creates the #834 transcript tables (empty: rows arrive
+         * with calls recorded after the upgrade), and 5 -> 6 adds #833
+         * sip_call_logs.cause (nullable, default NULL: legacy rows decode
+         * cause NULL). It is its own step because main already ships
+         * version 5 without the column.
          */
         internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
             1 to listOf(CALLER_LABELS_SCHEMA),
@@ -1094,9 +1104,9 @@ class UnifiedCallLogRepository(
             3 to listOf(MERGED_CALL_SEQ_SCHEMA),
             4 to listOf(
                 SIP_CALL_TRANSCRIPT_META_SCHEMA,
-                SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA,
-                SIP_CAUSE_ALTER
-            )
+                SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA
+            ),
+            5 to listOf(SIP_CAUSE_ALTER)
         )
 
     }

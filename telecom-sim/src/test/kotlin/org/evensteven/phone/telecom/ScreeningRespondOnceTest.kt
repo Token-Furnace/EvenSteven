@@ -15,10 +15,15 @@ import org.junit.Test
  * [ScreeningCallScreeningService.onScreenCall]).
  *
  * The respond sink is the counter: every path invokes it at most once, and
- * only with an actual response - the delegate paths (outgoing guard,
- * NoResponse outcome) invoke it zero times. The Android framework stays in
- * the service adapter, so here the response type is [ScreeningCallResponse]
- * and the platform conversion is the identity (the service passes
+ * only with an actual response - the outgoing guard invokes it zero times.
+ * Ring-wait fix (cellular lane): an INCOMING NoResponse outcome must now
+ * invoke it exactly once with ALLOW. Telecom binds the default dialer's
+ * CallScreeningService regardless of the CALL_SCREENING role, and the
+ * coordinator returns NoResponse when that role is not held; sending
+ * nothing then made Telecom wait out its 5s screening filter timeout
+ * (~5s late ring). The Android framework stays in the service adapter, so
+ * here the response type is [ScreeningCallResponse] and the platform
+ * conversion is the identity (the service passes
  * `toPlatformCallResponse`).
  */
 class ScreeningRespondOnceTest {
@@ -60,11 +65,20 @@ class ScreeningRespondOnceTest {
     }
 
     @Test
-    fun `incoming no-response delegates without responding`() {
-        // The coordinator's safe role-loss outcome maps to NO_RESPONSE: the
-        // sink must not be invoked, so Telecom proceeds with the call.
+    fun `incoming no-response responds allow exactly once fail-open`() {
+        // Ring-wait fault (cellular lane): Telecom binds the default
+        // dialer's CallScreeningService even when EvenSteven lacks the
+        // CALL_SCREENING role, and the coordinator then returns NoResponse
+        // (role-not-held gate). Sending nothing made Telecom wait out its
+        // 5000ms call-screening filter timeout before ringing (~5s late:
+        // 6 calls at 5.0-5.4s without the role vs 0.1-0.3s with it).
+        // New contract: INCOMING + NoResponse fails open with exactly one
+        // prompt ALLOW. This cannot bypass deny rules: the coordinator
+        // still ran first (coordinated.size == 1) and only returns
+        // NoResponse when ineligible / role not held - when the role IS
+        // held, Reject/SilentReject outcomes still respond disallow below.
         val recorder = runScreen(coordinator = { ScreeningOutcome.NoResponse })
-        assertTrue(recorder.responded.isEmpty())
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
         assertEquals(1, recorder.coordinated.size)
     }
 
@@ -260,7 +274,7 @@ class ScreeningRespondOnceTest {
     }
 
     @Test
-    fun `no path responds more than once and no-response never responds`() {
+    fun `no path responds more than once and never sends a NO_RESPONSE response`() {
         val outcomes = listOf(
             ScreeningOutcome.Allow,
             ScreeningOutcome.NoResponse,

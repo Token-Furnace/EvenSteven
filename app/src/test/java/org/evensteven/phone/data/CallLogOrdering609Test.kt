@@ -337,11 +337,11 @@ class CallLogOrdering609Test {
         assertTrue(source.contains("assignMergedCallSeqs(encounter)"))
         assertTrue(source.contains("sortMergedCallRecords(encounter, seqs)"))
         assertTrue(!source.contains(".sortedByDescending { it.timestampMs }"))
-        assertTrue(source.contains("private const val DB_VERSION = 5")) // #833 bumped 4 -> 5 (cause column)
+        assertTrue(source.contains("private const val DB_VERSION = 6")) // #833 bumped 5 -> 6 (cause column)
         assertTrue(source.contains("merged_call_seq"))
         assertTrue(source.contains("3 to listOf(MERGED_CALL_SEQ_SCHEMA)"))
         assertTrue(
-            Regex("4 to listOf\\([\\s\\S]*SIP_CALL_TRANSCRIPT_META_SCHEMA[\\s\\S]*SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA[\\s\\S]*SIP_CAUSE_ALTER[\\s\\S]*\\)")
+            Regex("4 to listOf\\([\\s\\S]*SIP_CALL_TRANSCRIPT_META_SCHEMA[\\s\\S]*SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA[\\s\\S]*5 to listOf\\(SIP_CAUSE_ALTER\\)")
                 .containsMatchIn(source)
         )
     }

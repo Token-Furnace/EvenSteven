@@ -113,13 +113,73 @@ class RingSettingsTest {
 
     @Test
     fun ringerVibrateSuppressesToneButKeepsPolicyVibration() {
-        val plain = resolve(AccountRingSettings.DEFAULT, ringer = RingerMode.VIBRATE)
-        assertEquals(RingMode.SILENT, plain.mode)
-        assertNull(plain.tone)
-
         val vibrateOnly = resolve(AccountRingSettings(vibrateOnly = true), ringer = RingerMode.VIBRATE)
         assertEquals(RingMode.VIBRATE_ONLY, vibrateOnly.mode)
         assertTrue(vibrateOnly.vibrate)
+    }
+
+    // #844 follow-phone: a Default line must never go silent in the phone's
+    // VIBRATE mode. The matrix is pinned here before the resolver change.
+
+    @Test
+    fun defaultLineFollowsPhoneRingerMode() {
+        val normal = resolve(AccountRingSettings.DEFAULT, ringer = RingerMode.NORMAL)
+        assertEquals(RingMode.TONE, normal.mode)
+        assertEquals(ResolvedTone.UriTone(systemUri), normal.tone)
+        assertFalse(normal.vibrate)
+
+        val vibrate = resolve(AccountRingSettings.DEFAULT, ringer = RingerMode.VIBRATE)
+        assertEquals(RingMode.VIBRATE_ONLY, vibrate.mode)
+        assertNull(vibrate.tone)
+        assertTrue(vibrate.vibrate)
+
+        val silent = resolve(AccountRingSettings.DEFAULT, ringer = RingerMode.SILENT)
+        assertEquals(RingMode.SILENT, silent.mode)
+        assertNull(silent.tone)
+        assertFalse(silent.vibrate)
+    }
+
+    @Test
+    fun explicitSilentLineStaysSilentInPhoneVibrateMode() {
+        val decision = resolve(AccountRingSettings(silent = true), ringer = RingerMode.VIBRATE)
+        assertEquals(RingMode.SILENT, decision.mode)
+        assertNull(decision.tone)
+        assertFalse(decision.vibrate)
+    }
+
+    @Test
+    fun defaultLineVibrateFlagStillAddsVibrationInNormalMode() {
+        val decision = resolve(AccountRingSettings(vibrate = true), ringer = RingerMode.NORMAL)
+        assertEquals(RingMode.TONE_VIBRATE, decision.mode)
+        assertTrue(decision.vibrate)
+    }
+
+    @Test
+    fun nonDefaultToneKeepsOldRingerVibrateBehaviour() {
+        // Only a Default line follows the phone; a preinstalled/custom tone is
+        // still gated by the ringer mode and vibrates per its own flag.
+        val plain = resolve(
+            AccountRingSettings(tone = RingTone.Preinstalled(systemUri)),
+            ringer = RingerMode.VIBRATE,
+        )
+        assertEquals(RingMode.SILENT, plain.mode)
+        assertFalse(plain.vibrate)
+
+        val withFlag = resolve(
+            AccountRingSettings(tone = RingTone.Preinstalled(systemUri), vibrate = true),
+            ringer = RingerMode.VIBRATE,
+        )
+        assertEquals(RingMode.VIBRATE_ONLY, withFlag.mode)
+        assertTrue(withFlag.vibrate)
+    }
+
+    @Test
+    fun dndStillWinsOverFollowPhone() {
+        val priority = resolve(AccountRingSettings.DEFAULT, ringer = RingerMode.VIBRATE, dnd = InterruptionFilter.PRIORITY)
+        assertEquals(RingMode.VIBRATE_ONLY, priority.mode)
+        val none = resolve(AccountRingSettings.DEFAULT, ringer = RingerMode.VIBRATE, dnd = InterruptionFilter.NONE)
+        assertEquals(RingMode.SILENT, none.mode)
+        assertFalse(none.vibrate)
     }
 
     @Test
@@ -205,5 +265,59 @@ class RingSettingsTest {
         assertTrue(RingAccountKeys.isSim("sim:17"))
         assertTrue(RingAccountKeys.isSim("sim-slot:1"))
         assertFalse(RingAccountKeys.isSim("sip:abc"))
+    }
+
+    // #878: missed/message notice channel family per line ring setting.
+
+    @Test
+    fun noticeDefaultLineKeepsLegacyChannel() {
+        assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(AccountRingSettings.DEFAULT))
+        assertEquals(
+            NoticeAlert.LEGACY,
+            NoticeChannelPolicy.alertFor(AccountRingSettings(tone = RingTone.Preinstalled("content://media/x")))
+        )
+    }
+
+    @Test
+    fun noticeSilentLineUsesSilentChannel() {
+        assertEquals(NoticeAlert.SILENT, NoticeChannelPolicy.alertFor(AccountRingSettings(silent = true)))
+    }
+
+    @Test
+    fun noticeSilentWinsOverVibrateSwitch() {
+        // Acceptance of #878: a silent line's notice is shown with neither
+        // sound nor vibration, even when the separate vibrate switch is on.
+        assertEquals(
+            NoticeAlert.SILENT,
+            NoticeChannelPolicy.alertFor(AccountRingSettings(silent = true, vibrate = true))
+        )
+    }
+
+    @Test
+    fun noticeVibrateOnlyLineUsesNoSoundVibrateChannel() {
+        assertEquals(
+            NoticeAlert.VIBRATE,
+            NoticeChannelPolicy.alertFor(AccountRingSettings(vibrateOnly = true))
+        )
+        // The editor keeps silent and vibrate-only exclusive; if both were
+        // stored, vibrate-only has the same precedence as in RingPolicy.
+        assertEquals(
+            NoticeAlert.VIBRATE,
+            NoticeChannelPolicy.alertFor(AccountRingSettings(silent = true, vibrateOnly = true))
+        )
+    }
+
+    @Test
+    fun noticePlainVibrateKeepsLegacyChannel() {
+        // Legacy channels already vibrate; a vibrate switch alone changes
+        // nothing about the notice (personal lines stay exactly as today).
+        assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(AccountRingSettings(vibrate = true)))
+    }
+
+    @Test
+    fun noticeMissingSettingFailsOpenToLegacy() {
+        assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(null))
+        // An unknown account resolves to the repository default.
+        assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(AccountRingSettings.DEFAULT))
     }
 }

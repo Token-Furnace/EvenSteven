@@ -14,10 +14,28 @@ import java.util.TimeZone
  * wipe. The `-wal`/`-shm` companions are moved with the main file so a later
  * recovery attempt (or a forensic look by support) sees one consistent set.
  * Deletion happens only from the explicit reset path.
+ *
+ * The file is resolved through [EventLogDatabase.databaseFile] - the SAME
+ * source that creates the database. Resolving it from `Context.getDatabasePath`
+ * looked at `databases/eventlog.db`, a path that never exists, so quarantine
+ * silently moved nothing (#865 review finding).
  */
 internal object EventLogQuarantine {
-    fun setAside(context: Context, nowWallMs: Long): List<File> {
-        val database = context.getDatabasePath(EventLogDatabase.FILE_NAME)
+    fun setAside(context: Context, nowWallMs: Long): List<File> =
+        setAside(EventLogDatabase.databaseFile(context), nowWallMs)
+
+    /** Explicit reset only: removes every set-aside copy of this database. */
+    fun deleteSetAside(context: Context) =
+        deleteSetAside(EventLogDatabase.databaseFile(context))
+
+    fun hasSetAside(context: Context): Boolean =
+        hasSetAside(EventLogDatabase.databaseFile(context))
+
+    internal fun hasSetAside(database: File): Boolean =
+        setAsideFiles(database).isNotEmpty()
+
+    /** Renames db + wal + shm with a UTC timestamp; returns the moved files. */
+    internal fun setAside(database: File, nowWallMs: Long): List<File> {
         val stamp = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US)
             .apply { timeZone = TimeZone.getTimeZone("UTC") }
             .format(Date(nowWallMs))
@@ -31,13 +49,15 @@ internal object EventLogQuarantine {
         return moved
     }
 
-    /** Explicit reset only: removes every set-aside copy of this database. */
-    fun deleteSetAside(context: Context) {
-        val database = context.getDatabasePath(EventLogDatabase.FILE_NAME)
+    internal fun deleteSetAside(database: File) {
+        setAsideFiles(database).forEach { it.delete() }
+    }
+
+    internal fun setAsideFiles(database: File): List<File> =
         database.parentFile?.listFiles()
             ?.filter { it.name.startsWith("${database.name}.quarantine-") }
-            ?.forEach { it.delete() }
-    }
+            ?.sortedBy { it.name }
+            ?: emptyList()
 
     private val COMPANIONS = listOf("", "-wal", "-shm")
 }

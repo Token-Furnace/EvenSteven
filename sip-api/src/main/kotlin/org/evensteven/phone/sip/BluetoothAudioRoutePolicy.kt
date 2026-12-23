@@ -181,4 +181,47 @@ object BluetoothAudioRoutePolicy {
     ): SipAudioDevicePolicy.RouteClasses =
         if (!linkUnproven && commDeviceMatchesRoute(appliedIsBluetooth, commDeviceIsBluetooth)) classes
         else SipAudioDevicePolicy.unavailableRouteClasses(classes.requested)
+
+    /**
+     * #831 (S20 repro: Speaker -> Phone lands on Bluetooth): whether a
+     * missing playback selection should trigger one sound-device reload
+     * + reselect. Any route (was Bluetooth-only at the engine call
+     * site): the SDK device list can transiently lack the requested
+     * playback device, and a null EARPIECE selection then falls back to
+     * the core default output — on a headset-connected call that is the
+     * Bluetooth device, which sticks behind an unavailable publish.
+     * The refresh throttle stays at the call site.
+     */
+    fun shouldReloadForMissingOutput(outputPresent: Boolean): Boolean = !outputPresent
+
+    /**
+     * #831: whether a fallback apply that landed on a DIFFERENT route
+     * than requested should schedule one delayed re-apply of the
+     * REQUESTED route (the device list may have settled by then).
+     * Non-Bluetooth requests only — a Bluetooth request's fallback
+     * retry is owned by BluetoothRetryPolicy.shouldScheduleRetry.
+     * Single-shot by construction: the retry runs mayRetry=false.
+     */
+    fun shouldRetryRequestedRouteAfterFallback(
+        requested: AudioRoute,
+        appliedFallback: AudioRoute,
+        mayRetry: Boolean,
+        keyActive: Boolean
+    ): Boolean = mayRetry && keyActive &&
+        requested != AudioRoute.BLUETOOTH && requested != appliedFallback
+
+    /**
+     * #831: whether a post-apply comm-device mismatch should arm one
+     * delayed re-apply of the requested route: a non-Bluetooth route
+     * was applied, but the comm device reads Bluetooth at publish time
+     * (it flipped/stayed Bluetooth after the release check at apply
+     * entry read NOT_NEEDED). Without the re-drive the mismatch is
+     * published unavailable forever. Bounded by mayRetry, exactly like
+     * the fallback retry.
+     */
+    fun shouldArmRouteRetryOnCommMismatch(
+        mayRetry: Boolean,
+        appliedIsBluetooth: Boolean,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean = mayRetry && !appliedIsBluetooth && commDeviceIsBluetooth
 }

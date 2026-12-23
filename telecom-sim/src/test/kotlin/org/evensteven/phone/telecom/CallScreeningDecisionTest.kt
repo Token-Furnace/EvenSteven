@@ -9,8 +9,13 @@ import org.junit.Test
  *
  * Current packet behavior (ScreeningCallScreeningService.onScreenCall):
  * - the service maps the coordinator outcome to a platform CallResponse and
- *   responds when action.respond is true; it sends nothing when action.respond
- *   is false ("NoResponse intentionally sends nothing: Telecom proceeds").
+ *   responds when action.respond is true. Ring-wait fix (cellular lane):
+ *   for INCOMING calls a no-response mapped action now decides
+ *   RESPOND_ALLOW (screenAndRespondOnce converts it to one explicit ALLOW),
+ *   because Telecom binds the default dialer's screening service regardless
+ *   of the CALL_SCREENING role and sending nothing made it wait out its 5s
+ *   filter timeout (~5s late ring). OUTGOING still delegates with no
+ *   response (screening never answers outgoing calls).
  * - on exception it fails open with allowCallResponse() (not modeled here;
  *   that is the service catch path, not the pure decision).
  * - onScreenCall is only invoked for incoming calls by platform contract, so
@@ -80,26 +85,39 @@ class CallScreeningDecisionTest {
     }
 
     @Test
-    fun `no-response action delegates to default for incoming and outgoing`() {
-        for (direction in listOf(
-            CallScreeningDirection.INCOMING,
-            CallScreeningDirection.OUTGOING,
-        )) {
-            for (caller in availabilities) {
-                for (roleHeld in roleHeldValues) {
-                    val decision = decideCallScreening(
-                        direction = direction,
+    fun `no-response action responds allow for incoming and delegates for outgoing`() {
+        // Ring-wait fix (cellular lane): INCOMING with a no-response mapped
+        // action (coordinator NoResponse, e.g. CALL_SCREENING role not held
+        // while Telecom bound us as default dialer) must fail open with a
+        // prompt RESPOND_ALLOW instead of delegating by silence, which made
+        // Telecom wait out its 5000ms screening timeout before ringing.
+        // OUTGOING is unchanged: it still delegates WITHOUT responding -
+        // Telecom proceeds with default handling for outgoing calls and
+        // screening must never answer them.
+        for (caller in availabilities) {
+            for (roleHeld in roleHeldValues) {
+                assertEquals(
+                    "direction=INCOMING caller=$caller roleHeld=$roleHeld",
+                    CallScreeningDecision.RESPOND_ALLOW,
+                    decideCallScreening(
+                        direction = CallScreeningDirection.INCOMING,
                         callerAvailability = caller,
                         roleHeld = roleHeld,
                         screeningResponds = false,
                         screeningDisallows = false,
-                    )
-                    assertEquals(
-                        "direction=$direction caller=$caller roleHeld=$roleHeld",
-                        CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT,
-                        decision,
-                    )
-                }
+                    ),
+                )
+                assertEquals(
+                    "direction=OUTGOING caller=$caller roleHeld=$roleHeld",
+                    CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT,
+                    decideCallScreening(
+                        direction = CallScreeningDirection.OUTGOING,
+                        callerAvailability = caller,
+                        roleHeld = roleHeld,
+                        screeningResponds = false,
+                        screeningDisallows = false,
+                    ),
+                )
             }
         }
     }
@@ -223,12 +241,17 @@ class CallScreeningDecisionTest {
     }
 
     @Test
-    fun `role not held does not change respond decision at service boundary`() {
-        // Role loss/denial is enforced by the coordinator snapshot; the service's
-        // extracted decision mirrors the mapped outcome it receives. A no-response
-        // outcome (the safe coordinator result when role is not held) delegates.
+    fun `role not held incoming no-response responds allow at service boundary`() {
+        // Ring-wait fix (cellular lane): role loss is still enforced by the
+        // coordinator snapshot (it returns NoResponse and runs no deny
+        // rules), but at this service boundary an INCOMING no-response
+        // outcome must now fail open with RESPOND_ALLOW - the coordinator
+        // outcome and #35 gates are unchanged, only the respond boundary
+        // translates silence into a prompt ALLOW so Telecom does not wait
+        // out its 5s screening timeout on a call bound to us as default
+        // dialer without the screening role. OUTGOING still delegates.
         assertEquals(
-            CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT,
+            CallScreeningDecision.RESPOND_ALLOW,
             decideCallScreening(
                 direction = CallScreeningDirection.INCOMING,
                 callerAvailability = CallerAvailability.AVAILABLE,

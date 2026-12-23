@@ -250,6 +250,50 @@ class RecentRowPresentationTest {
         assertTrue(recentsShowLineIndicator(0, 2))
     }
 
+    // ------------------------------------------------- scroll decision (#837)
+
+    @Test
+    fun scrollToTopDecision_prevNull_false() {
+        assertFalse(recentsShouldScrollToTop(null, "new_key", 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newestNull_false() {
+        assertFalse(recentsShouldScrollToTop("old_key", null, 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_sameKey_false() {
+        assertFalse(recentsShouldScrollToTop("same_key", "same_key", 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newKeyAtTop_true() {
+        assertTrue(recentsShouldScrollToTop("old_key", "new_key", 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newKeyScrolledDown_false() {
+        // User scrolled down (index >= 1)
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 1, 0))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 2, 0))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 5, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newKeyOffsetNonZero_false() {
+        // User scrolled by offset but still at first item
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 5))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 1))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 100))
+    }
+
+    @Test
+    fun scrollToTopDecision_emptyToNewKey_false() {
+        // Empty list to non-empty: previous is null
+        assertFalse(recentsShouldScrollToTop(null, "first_key", 0, 0))
+    }
+
     @Test
     fun relativeTimeBucketsBoundaries() {
         val now = 1_700_000_000_000L

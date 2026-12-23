@@ -2244,6 +2244,11 @@ class UnifiedCallCoordinator(
                 conn.sipCallId = id
                 sipConnections[id] = conn
             }
+            // #834: preload the caption model at dial time - the earliest legal
+            // point for an outgoing call. Ringing (180) may never arrive before
+            // the answer, and the Moonshine load takes seconds; starting it
+            // only at connect is what ate the first ~13 s of the call.
+            prepareCaptionPipeline(id)
 
             val outgoingInfo = UnifiedCallInfo(
                 callId = id,
@@ -3396,6 +3401,12 @@ class UnifiedCallCoordinator(
             glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
         }
 
+        // #834: preload the caption model as early as the INVITE allows. The
+        // ringing callback only exists for OUTGOING calls, so an incoming call
+        // would otherwise start the multi-second model load at answer time and
+        // lose the first seconds of speech.
+        prepareCaptionPipeline(callKey)
+
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
         onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
@@ -3777,15 +3788,18 @@ class UnifiedCallCoordinator(
             waitMs = sipWaitMs(callKey)
         )
 
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()
         if (ended.isMissed) {
+            // #878: the missed notice follows the line's ring setting, so the
+            // line's ring key travels with it (blank/unknown stays legacy).
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 info.lineLabel,
-                info.remoteName.ifBlank { info.remoteNumber }
+                info.remoteName.ifBlank { info.remoteNumber },
+                accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip)
             )
         }
 
-        val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()
         // Issue #532: 488 to a never-connected outgoing VIDEO invite ->
         // one automatic AUDIO redial (same account via normal placement,
         // so encryption policy is unchanged). Decided here from the
@@ -4070,13 +4084,17 @@ class UnifiedCallCoordinator(
         if (activeMessageThreadKey == saved.threadKey) {
             voipMessageRepository?.markThreadRead(saved.threadKey)
         } else {
-            val lineLabel = sipAccountRepository.getAccount(saved.accountId)?.effectiveLabel ?: "SIP"
+            val account = sipAccountRepository.getAccount(saved.accountId)
+            val lineLabel = account?.effectiveLabel ?: "SIP"
+            // #878: only a real SIP account has a ring key; carrier/provider
+            // rows without one keep the legacy channel.
             SipForegroundService.showIncomingMessageNotification(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
                 body = saved.body.ifBlank { appContext.getString(R.string.messages_mms_picture_message) },
-                threadKey = saved.threadKey
+                threadKey = saved.threadKey,
+                accountKey = account?.let { RingAccountKeys.sip(it.id) }
             )
         }
     }
@@ -4274,6 +4292,10 @@ class UnifiedCallCoordinator(
                 }
             },
             onGap = { gap -> Log.d(TAG, "captions gap direction=${gap.direction} reason=${gap.reason}") },
+            // #834 caption event stream: the same store emissions the UI sees,
+            // routed through the one existing event emitter (master-switch
+            // gated, logcat redacted, ring serves the authenticated API feed).
+            onCaptionEvent = { event -> EvenStevenEvents.caption(event) },
             nowMs = { SystemClock.elapsedRealtime() },
             debugWavSink = transcriptTap.takeIf { debugWav },
             // #834 K19: the pipeline already gates this on "captions were on
