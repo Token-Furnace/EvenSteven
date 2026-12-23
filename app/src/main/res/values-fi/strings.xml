@@ -214,7 +214,7 @@
     <string name="faq_q1">Mitkä palvelut käsittelevät puheluni?</string>
     <string name="faq_a1">Android ja operaattorisi käsittelevät matkapuhelut. Internetpuhelut käyttävät SIP-palveluntarjoajaasi ja voivat ottaa yhteyttä muihin verkkopalveluihin. Signaloinnilla ja medialla on erilliset salausasetukset. Jotkin asetukset sallivat salaamattomat puhelut.</string>
     <string name="faq_q2">Miten tiukka reititys estää väärän linjan puhelut?</string>
-    <string name="faq_a2">Fail-closed CallRouter ei koskaan vaihda hiljaa SIP:stä SIM:iin tai SIM-korttien välillä.</string>
+    <string name="faq_a2">Fail-closed-puhelunreititys ei koskaan vaihda hiljaa SIP:stä SIM:iin tai SIM-korttien välillä.</string>
     <string name="faq_q3">Miten SIP-salasanat tallennetaan?</string>
     <string name="faq_a3">EvenSteven salaa laitteellesi tallennetut SIP-tilit Android Keystore -avaintallennuksen avulla. SIP-palveluntarjoajasi todentaa tilisi. Tilin poistaminen ei poista viestejäsi tai puheluhistoriaasi.</string>
     <string name="faq_q4">Miten SIM ja SIP toimivat yhdessä?</string>
@@ -701,7 +701,7 @@
     <string name="restore_write_failed">Palautettuja asetuksia ei voitu tallentaa. Mitään ei muutettu. Vapauta tallennustilaa ja yritä uudelleen.</string>
     <string name="ts_restored_signin_invalid">Varmuuskopion kirjautuminen ei ole enää voimassa. Kirjaudu uudelleen.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Vain testaukseen: tallentaa aktiivisen puhelun aikana erillisen äänitiedoston puhelun kummallekin osapuolelle.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Reaaliaikaiset tekstitykset</string>

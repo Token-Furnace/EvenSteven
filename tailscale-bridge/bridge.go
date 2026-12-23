@@ -568,6 +568,34 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	if existing, ok := relays[key]; ok {
 		port := existing.localPort
 		mu.Unlock()
+		if t == "TLS" {
+			// #598 residual reuse probe: creation-time eager probes
+			// (#625/#1054) classify cert-date failures at relay
+			// creation, but this fast path returned the existing port
+			// unconditionally — a certificate rotated expired on a
+			// live reused relay was swallowed per-connection forever.
+			// Probe the EXISTING instance's remote TLS leg exactly
+			// like the creation probe (probeSipTlsDateCode, parity
+			// cross-ref startTlsTunnel): a date failure (-2/-3) is
+			// returned instead of the port WITHOUT closing or
+			// deleting the relay — every subsequent Ensure re-probes
+			// consistently, and closing mid-call stays deferred
+			// aggression. Non-date probe failure returns the port;
+			// the lazy per-connection dial is unchanged. TCP/UDP
+			// have no TLS leg and keep the unconditional port return.
+			dateCode, _ := probeSipTlsDateCode(existing, context.Background())
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
+		}
 		return port
 	}
 	mu.Unlock()
@@ -600,6 +628,22 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 		port := existing.localPort
 		mu.Unlock()
 		inst.close()
+		if t == "TLS" {
+			// Reuse probe of the winner (same as the fast path above):
+			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			dateCode, _ := probeSipTlsDateCode(existing, context.Background())
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
+		}
 		return port
 	}
 	relays[key] = inst
@@ -844,13 +888,37 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	// WITHOUT mu held, and insertion re-checks under mu — a concurrent
 	// creator that loses the race closes its duplicate and returns
 	// the winner's port. A concurrent StopAllRelays either runs
-	// entirely before creation or closes the inserted relay.
+	// entirely before creation or closes the inserted relay. The
+	// hash-match hit additionally re-probes the reused relay's SIP
+	// TLS leg WITHOUT mu held (reuseSocksDateCode) and re-checks
+	// relays[key] under mu before returning, so a StopAllRelays race
+	// during the probe fails closed instead of handing out a dead port.
 	mu.Lock()
 	capturedRunGen, capturedStopGen := runGen, relayStopGen
 	if existing, ok := relays[key]; ok {
 		if existing.socksCredHash == credHash {
 			port := existing.localPort
 			mu.Unlock()
+			// #598 residual reuse probe (parity with the creation probe
+			// in startSocksTunnel via reuseSocksDateCode): a certificate
+			// rotated expired on a live reused relay must surface as the
+			// date code (-2/-3) instead of the port, WITHOUT closing or
+			// deleting the relay — every subsequent Ensure re-probes
+			// consistently, closing mid-call stays deferred aggression.
+			// Non-date probe failure returns the port; the lazy
+			// per-connection dial is unchanged.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		existing.close()
@@ -894,6 +962,20 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 			port := existing.localPort
 			mu.Unlock()
 			inst.close()
+			// Reuse probe of the winner (same as the fast path above):
+			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		existing.close()
@@ -984,6 +1066,25 @@ func EnsureSocksTurnRelay(
 		if existing.socksCredHash == credHash {
 			port := existing.localPort
 			mu.Unlock()
+			// #598 residual reuse probe (parity with the creation probe
+			// in startSocksTunnel via reuseSocksDateCode): probe only the
+			// SIP leg — TURN-leg certificate failures already surface
+			// via allocation reasons and are deliberately NOT probed
+			// here. A date failure (-2/-3) is returned instead of the
+			// port WITHOUT closing or deleting the relay; non-date
+			// probe failure returns the port (lazy unchanged).
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		if existing.socksOnlyHash == socksOnlyHash && existing.turnCfg != nil {
@@ -999,6 +1100,23 @@ func EnsureSocksTurnRelay(
 			refreshTurnCredsInPlace(existing, turnUser, turnPass, turnRealm)
 			port := existing.localPort
 			mu.Unlock()
+			// #598 residual reuse probe, same as the hash-match arm
+			// above: a SIP-leg certificate rotated date-bad must
+			// surface -2/-3 on this refreshed relay too instead of
+			// swallowing per-connection. The credential refresh and
+			// hash stamp above stand either way.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		existing.close()
@@ -1055,6 +1173,20 @@ func EnsureSocksTurnRelay(
 			port := existing.localPort
 			mu.Unlock()
 			inst.close()
+			// Reuse probe of the winner (same as the fast path above):
+			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		if existing.socksOnlyHash == socksOnlyHash && existing.turnCfg != nil {
@@ -1066,6 +1198,20 @@ func EnsureSocksTurnRelay(
 			port := existing.localPort
 			mu.Unlock()
 			inst.close()
+			// Reuse probe of the winner (same as the fast-path arms):
+			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			dateCode := reuseSocksDateCode(existing)
+			mu.Lock()
+			if relays[key] != existing {
+				// StopAllRelays raced the probe: fail closed.
+				mu.Unlock()
+				return -1
+			}
+			port = existing.localPort
+			mu.Unlock()
+			if dateCode != -1 {
+				return dateCode
+			}
 			return port
 		}
 		existing.close()

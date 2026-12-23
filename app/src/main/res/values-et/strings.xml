@@ -214,7 +214,7 @@
     <string name="faq_q1">Millised teenused töötlevad minu kõnesid?</string>
     <string name="faq_a1">Android ja teie operaator töötlevad mobiilikõnesid. Internetikõned kasutavad teie SIP-pakkujat ja võivad võtta ühendust teiste võrguteenustega. Signalisatsioonil ja meedial on eraldi krüptimise sätted. Mõned sätted lubavad krüpteerimata kõnesid.</string>
     <string name="faq_q2">Kuidas range marsruutimine väldib vale liini kõnesid?</string>
-    <string name="faq_a2">Fail-closed CallRouter ei lülitu kunagi vaikselt SIP-ilt SIM-ile ega SIM-kaartide vahel.</string>
+    <string name="faq_a2">Fail-closed kõnerouteerimine ei lülitu kunagi vaikselt SIP-ilt SIM-ile ega SIM-kaartide vahel.</string>
     <string name="faq_q3">Kuidas SIP-paroole salvestatakse?</string>
     <string name="faq_a3">EvenSteven krüpteerib teie seadmes salvestatud SIP-kontod Android Keystore abil. Teie SIP-pakkuja autentib teie konto. Konto eemaldamine ei kustuta teie sõnumeid ega kõneajalugu.</string>
     <string name="faq_q4">Kuidas SIM ja SIP koos töötavad?</string>
@@ -701,7 +701,7 @@
     <string name="restore_write_failed">Taastatud seadeid ei saanud salvestada. Midagi ei muudetud. Vabasta salvestusruumi ja proovi uuesti.</string>
     <string name="ts_restored_signin_invalid">Sinu varukoopia sisselogimine ei kehti enam. Palun logi uuesti sisse.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Ainult testimiseks: salvestab aktiivse kõne ajal iga kõnepoole kohta eraldi helifaili.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Reaalajas subtiitrid</string>

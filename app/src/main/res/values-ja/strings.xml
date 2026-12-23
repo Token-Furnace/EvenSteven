@@ -211,7 +211,7 @@
     <string name="faq_q1">私の通話を処理するサービスはどこですか？</string>
     <string name="faq_a1">モバイル通話は Android とキャリアが処理します。インターネット通話は SIP プロバイダーを使用し、他のネットワークサービスに接続する場合があります。シグナリングとメディアには個別の暗号化設定があります。一部の設定では暗号化されていない通話が許可されます。</string>
     <string name="faq_q2">厳格ルーティングはどう誤発信を防ぎますか？</string>
-    <string name="faq_a2">フェイルクローズ設計のCallRouterにより、SIPからSIMや別SIMへの自動フォールバックは一切行いません。</string>
+    <string name="faq_a2">フェイルクローズ設計の通話ルーティングにより、SIPからSIMや別SIMへの自動フォールバックは一切行いません。</string>
     <string name="faq_q3">SIPパスワードの保存方法は？</string>
     <string name="faq_a3">EvenSteven は Android Keystore を使用して、端末に保存された SIP アカウントを暗号化します。SIP プロバイダーがアカウントを認証します。アカウントを削除してもメッセージや通話履歴は削除されません。</string>
     <string name="faq_q4">SIMとSIPはどのように共存しますか？</string>
@@ -694,7 +694,7 @@
     <string name="restore_write_failed">復元した設定を保存できませんでした。何も変更されていません。ストレージの空き容量を増やして、もう一度お試しください。</string>
     <string name="ts_restored_signin_invalid">バックアップのサインインは無効になっています。もう一度サインインしてください。</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">テスト専用: アクティブな通話中、通話の両側それぞれの音声を個別の音声ファイルとして保存します。</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">ライブ字幕</string>
