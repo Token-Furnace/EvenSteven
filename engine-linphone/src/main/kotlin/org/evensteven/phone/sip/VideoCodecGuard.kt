@@ -79,7 +79,8 @@ internal class VideoCodecGuard(
 
     /** [codec] is the SDP name in use; an unused direction is not judged. */
     fun verdict(codec: String, runningMs: Long, sends: Boolean, receives: Boolean) = HardwareVideoPolicy.verdict(
-        encoder.takeIf { sends }, decoder.takeIf { receives }, runningMs, SystemClock.elapsedRealtime(), codec.uppercase() in LabSoftwareVideo.codecs(),
+        codec, encoder, decoder, runningMs, SystemClock.elapsedRealtime(),
+        codec.uppercase() in LabSoftwareVideo.codecs(), sends, receives,
     )
 
     fun forget() {

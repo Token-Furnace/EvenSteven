@@ -29,6 +29,9 @@ class HardwareVideoPolicyTest {
         assertFalse(hw("OMX.google.h264.decoder"))
         assertFalse(hw("OMX.SEC.avc.sw.dec"))
         assertFalse(hw("c2.vendor.avc", accelerated = false, software = false))
+        // Unknown vendor: in doubt, so no, whatever its flags claim.
+        assertFalse(hw("c2.vendor.avc", accelerated = true, software = false))
+        assertFalse(hw("OMX.Intel.sw_vd.h264", accelerated = true, software = false))
         assertFalse(hw("c2.vendor.avc", accelerated = true, software = true))
         // A vendor flag must not overrule Android's own software names.
         assertFalse(hw("c2.android.avc.decoder", accelerated = true, software = false))
@@ -67,20 +70,21 @@ class HardwareVideoPolicyTest {
     }
 
     @Test
-    fun aFailedH264CodecFallsToAudioOnly() {
-        for (failed in listOf("H264", "H265", "VP8", "H263")) {
-            assertNull(HardwareVideoPolicy.fallback(failed, listOf("H264"), false))
-        }
-    }
-
-    @Test
     fun verdictFailsOnSoftwareBrokenOrUnseenCodecs() {
         val good = OpenedVideoCodec("c2.qti.avc.encoder", true)
         val soft = OpenedVideoCodec("c2.android.avc.decoder", false)
         val broken = OpenedVideoCodec("c2.qti.avc.encoder", true, failedAtMs = 1_000)
         fun verdict(e: OpenedVideoCodec?, d: OpenedVideoCodec?, running: Long = 0, now: Long = 0, sw: Boolean = false) =
-            HardwareVideoPolicy.verdict(e, d, running, now, sw)
-        assertEquals(Verdict.OK, verdict(good, null, running = 60_000))
+            HardwareVideoPolicy.verdict("H264", e, d, running, now, sw)
+        // Each direction in use must have been seen.
+        assertEquals(Verdict.FAILED, verdict(good, null, running = 60_000))
+        assertEquals(Verdict.FAILED, verdict(null, good, running = 60_000))
+        assertEquals(Verdict.OK, HardwareVideoPolicy.verdict("H264", good, null, 60_000, 0, false, receives = false))
+        assertEquals(Verdict.OK, HardwareVideoPolicy.verdict("H264", null, good, 60_000, 0, false, sends = false))
+        // Another codec on the wire is never right, not even on the emulator.
+        for (other in listOf("VP8", "H265")) {
+            assertEquals(Verdict.FAILED, HardwareVideoPolicy.verdict(other, good, good, 0, 0, true))
+        }
         assertEquals(Verdict.FAILED, verdict(good, soft))
         assertEquals(Verdict.OK, verdict(good, soft, sw = true))
         assertEquals(Verdict.OK, verdict(broken, good, now = 3_999))
@@ -104,15 +108,6 @@ class HardwareVideoPolicyTest {
 
         // Refused with low latency, accepted without: works, also before a frame came.
         assertEquals(running, running.on(VideoCodecEvent.FAILED, 100).on(VideoCodecEvent.STARTED, 110))
-    }
-
-    @Test
-    fun refusedStepIsSeenFromTheCodecInUse() {
-        assertEquals(true, HardwareVideoPolicy.stepRefused("h265", steppedDown = true, 3_000))
-        assertEquals(false, HardwareVideoPolicy.stepRefused("H265", steppedDown = true, 2_999)) // re-INVITE on its way
-        assertEquals(false, HardwareVideoPolicy.stepRefused("H265", steppedDown = false, 9_000))
-        assertEquals(false, HardwareVideoPolicy.stepRefused("H264", steppedDown = true, 9_000))
-        assertEquals(false, HardwareVideoPolicy.stepRefused("", steppedDown = true, 9_000))
     }
 
     @Test

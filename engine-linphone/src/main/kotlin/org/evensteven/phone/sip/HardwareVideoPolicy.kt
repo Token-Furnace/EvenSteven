@@ -40,7 +40,8 @@ internal object HardwareVideoPolicy {
 
     /**
      * [accelerated] and [softwareOnly] are null before Android 10. The vendor
-     * sets the flags and Android cannot test them, so the name must agree too.
+     * sets the flags and Android cannot test them, so the name must also be a
+     * known video processor: an unknown vendor is in doubt, so no.
      */
     fun isHardware(name: String, canonicalName: String, accelerated: Boolean?, softwareOnly: Boolean?): Boolean =
         accelerated != false && softwareOnly != true &&
@@ -48,8 +49,7 @@ internal object HardwareVideoPolicy {
                 val n = raw.lowercase()
                 SOFTWARE_PREFIXES.any { n.startsWith(it) } || SOFTWARE_MARKS.any { it in n } || n.endsWith(".sw")
             } &&
-            // Before Android 10 only the name tells: an unknown vendor is in doubt, so no.
-            (accelerated != null || HARDWARE_PREFIXES.any { name.lowercase().startsWith(it) })
+            HARDWARE_PREFIXES.any { canonicalName.lowercase().startsWith(it) }
 
     /** Component to open, or null. [allowSoftware] is the lab override (SDP names). */
     fun pick(all: List<VideoComponent>, mime: String, encoder: Boolean, allowSoftware: Set<String>): String? {
@@ -74,41 +74,33 @@ internal object HardwareVideoPolicy {
         VideoCodecEvent.PRODUCED -> codec.copy(failedAtMs = null, lost = false)
     }
 
-    /**
-     * True when the call still uses the codec it should have left. RFC 3261
-     * section 14.1: after a refused re-INVITE "the session parameters MUST
-     * remain unchanged, as if no re-INVITE had been issued".
-     */
-    fun stepRefused(used: String, steppedDown: Boolean, runningMs: Long): Boolean =
-        steppedDown && runningMs >= RECOVERY_GRACE_MS && used.uppercase() in PREFERENCE.dropLast(1)
-
-    /** Codec to renegotiate to after [failed] stopped working; null means audio only. */
-    fun fallback(failed: String, offer: List<String>, alreadySteppedDown: Boolean): String? {
-        val index = PREFERENCE.indexOf(failed.uppercase())
-        if (alreadySteppedDown || index < 0) return null
-        return PREFERENCE.drop(index + 1).firstOrNull { it in offer }
-    }
-
     /** [softwareAllowed]: the lab override covers the codec in use. */
     fun verdict(
+        used: String,
         encoder: OpenedVideoCodec?,
         decoder: OpenedVideoCodec?,
         runningMs: Long,
         nowMs: Long,
         softwareAllowed: Boolean,
+        sends: Boolean = true,
+        receives: Boolean = true,
     ): Verdict {
-        val seen = listOfNotNull(encoder, decoder)
+        val seen = listOfNotNull(encoder.takeIf { sends }, decoder.takeIf { receives })
         val broken = seen.any { it.failedAtMs != null && nowMs - it.failedAtMs >= RECOVERY_GRACE_MS }
         val software = seen.any { it.name != null && !it.hardware }
-        val unobserved = seen.isEmpty() && runningMs >= UNOBSERVED_LIMIT_MS
-        return if (broken || (!softwareAllowed && (software || unobserved))) Verdict.FAILED else Verdict.OK
+        // Each direction in use must be seen: one hardware codec says nothing about the other.
+        val unobserved = runningMs >= UNOBSERVED_LIMIT_MS &&
+            (used.isBlank() || (sends && encoder?.name == null) || (receives && decoder?.name == null))
+        val foreign = used.isNotBlank() && used.uppercase() !in PREFERENCE
+        return if (foreign || broken || (!softwareAllowed && (software || unobserved))) Verdict.FAILED else Verdict.OK
     }
 
-    private val SOFTWARE_MARKS = listOf(".sw.", ".sw-", "swvdec", "swvenc", "sw.dec", "sw.enc")
+    private val SOFTWARE_MARKS = listOf(".sw.", ".sw-", "swvdec", "swvenc", "sw.dec", "sw.enc", "sw_")
 
     private val HARDWARE_PREFIXES = listOf(
         "omx.qcom.", "c2.qti.", "omx.exynos.", "c2.exynos.", "omx.mtk.", "c2.mtk.", "omx.sec.",
-        "omx.hisi.", "omx.nvidia.", "omx.intel.", "omx.amlogic.", "omx.rk.",
+        "omx.hisi.", "c2.hisi.", "omx.nvidia.", "c2.nvidia.", "omx.intel.", "c2.intel.",
+        "omx.amlogic.", "c2.amlogic.", "omx.rk.", "c2.rk.", "omx.sprd.", "c2.sprd.", "c2.unisoc.",
     )
 
     private val SOFTWARE_PREFIXES =

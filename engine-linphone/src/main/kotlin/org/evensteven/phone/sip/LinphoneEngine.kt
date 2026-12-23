@@ -186,9 +186,7 @@ class LinphoneEngine(
     private val videoFrameAskedKeys = HashSet<String>()
     private val videoFrameSeenKeys = HashSet<String>()
 
-    // #834: calls whose video fell back to the next codec, calls that owe the
-    // user a "no video" notice, and since when each call's video is running.
-    private val videoSteppedDownKeys = HashSet<String>()
+    // #834: calls that owe the user a reason for having no video.
     private val pendingVideoNotices = HashMap<String, VideoFailure>()
     private val offeredVideoKeys = HashSet<String>() // we accepted the peer's video
     private val invitedWithVideoKeys = HashSet<String>()
@@ -1749,25 +1747,27 @@ class LinphoneEngine(
         }
     }
 
-    /** #834: offers [codecs] in this order and switches every other video codec off. */
-    private fun applyVideoCodecs(codecs: List<String>) {
-        runCatching {
-            val types = core.videoPayloadTypes
-            types.forEach { it.enable(it.mimeType.uppercase() in codecs) }
-            val (on, off) = types.partition { it.enabled() }
-            core.setVideoPayloadTypes(
-                (on.sortedBy { codecs.indexOf(it.mimeType.uppercase()) } + off).toTypedArray(),
-            )
-        }.onFailure { log("Video codec setup failed: ${it.javaClass.simpleName}") }
-    }
+    /**
+     * #834: offers [codecs] in this order and switches every other video codec
+     * off. True only when the core confirms that nothing else is left on.
+     */
+    private fun applyVideoCodecs(codecs: List<String>): Boolean = runCatching {
+        val types = core.videoPayloadTypes
+        types.forEach { it.enable(it.mimeType.uppercase() in codecs) }
+        val (on, off) = types.partition { it.enabled() }
+        core.setVideoPayloadTypes(
+            (on.sortedBy { codecs.indexOf(it.mimeType.uppercase()) } + off).toTypedArray(),
+        )
+        val left = core.videoPayloadTypes.filter { it.enabled() }.map { it.mimeType.uppercase() }
+        left.all { it in codecs } && (codecs.isEmpty() || left.isNotEmpty())
+    }.onFailure { log("Video codec setup failed: ${it.javaClass.simpleName}") }.getOrDefault(false)
 
     /** Applies the current offer before video starts; false = this phone must stay on audio. */
     private fun refreshVideoCodecs(): Boolean {
         val offer = videoCodecs.offer()
-        // A call that stepped down keeps its shorter list until it ends.
-        if (videoSteppedDownKeys.isEmpty()) applyVideoCodecs(offer)
+        val applied = applyVideoCodecs(offer)
         if (offer.isEmpty()) log("Video not started: no hardware codec")
-        return offer.isNotEmpty()
+        return applied && offer.isNotEmpty()
     }
 
     /** #834: the opened codecs are not hardware or stopped working. Audio keeps running. */
@@ -1781,49 +1781,31 @@ class LinphoneEngine(
         }
         val sends = direction != MediaDirection.RecvOnly
         val receives = direction != MediaDirection.SendOnly
-        val failed = params.usedVideoPayloadType?.mimeType.orEmpty()
+        val used = params.usedVideoPayloadType?.mimeType.orEmpty()
         val now = SystemClock.elapsedRealtime()
         val since = videoRunningSinceMs.getOrPut(key) { now }
-        val refused = HardwareVideoPolicy.stepRefused(failed, key in videoSteppedDownKeys, now - since)
-        if (!refused &&
-            videoCodecs.verdict(failed, now - since, sends, receives) == HardwareVideoPolicy.Verdict.OK
-        ) return
+        if (videoCodecs.verdict(used, now - since, sends, receives) == HardwareVideoPolicy.Verdict.OK) return
 
-        val next = HardwareVideoPolicy.fallback(failed, videoCodecs.offer(), key in videoSteppedDownKeys)
         log(
-            "Video codec $failed unusable (decoder=${videoCodecs.describe(encoder = false)} " +
-                "encoder=${videoCodecs.describe(encoder = true)}), next=${next ?: "audio only"}"
+            "Video codec $used unusable (decoder=${videoCodecs.describe(encoder = false)} " +
+                "encoder=${videoCodecs.describe(encoder = true)}), going to audio only"
         )
+        // Stop feeding the encoder now, whether or not the update can be sent.
+        call.isCameraEnabled = false
         val update = core.createCallParams(call) ?: return
         // Issue #50: re-pin the mandatory mode on every renegotiation.
         requiredByKey[key]?.let { update.mediaEncryption = toLinphoneEncryption(it) }
-        if (next != null) {
-            videoSteppedDownKeys += key
-            applyVideoCodecs(listOf(next))
-        } else {
-            update.isVideoEnabled = false
-            update.videoDirection = MediaDirection.Inactive
-        }
+        update.isVideoEnabled = false
+        update.videoDirection = MediaDirection.Inactive
         val rc = call.update(update)
         if (rc != 0) {
-            // The verdict stays, so the next check tries the same step again.
-            if (next != null) {
-                videoSteppedDownKeys -= key
-                refreshVideoCodecs()
-            }
+            // The verdict stays, so the next check tries again.
             log("Video codec change could not be sent rc=$rc")
             return
         }
         videoCodecs.forget()
         videoRunningSinceMs.remove(key)
-        if (next == null) {
-            listener.onSipVideoUnavailable(
-                key, if (refused) VideoFailure.NO_SHARED_CODEC else VideoFailure.NO_HARDWARE_CODEC,
-            )
-        } else {
-            // Shown only if the peer answers the next codec without video.
-            pendingVideoNotices[key] = VideoFailure.NO_SHARED_CODEC
-        }
+        listener.onSipVideoUnavailable(key, VideoFailure.NO_HARDWARE_CODEC)
     }
 
     /** #834: tells the user once why a call with requested video runs on audio only. */
@@ -3977,7 +3959,6 @@ class LinphoneEngine(
         offeredVideoKeys.remove(key)
         invitedWithVideoKeys.remove(key)
         videoRunningSinceMs.remove(key)
-        if (videoSteppedDownKeys.remove(key)) refreshVideoCodecs() // #834: full list again
         if (lastCall) videoCodecs.forget()
         cancelVideoUpgradeWatch(key)
         refusedVideoPackets.remove(key)
