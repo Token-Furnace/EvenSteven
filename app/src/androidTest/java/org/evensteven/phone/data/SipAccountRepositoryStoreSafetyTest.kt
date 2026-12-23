@@ -269,4 +269,16 @@ class SipAccountRepositoryStoreSafetyTest {
         assertTrue(reopened.quarantinedRowTexts.isEmpty())
         assertEquals(null, prefs().getString(quarantineKey, null))
     }
+
+    @Test
+    fun mailboxAddressesSurviveBackupAndRestore() {
+        val repo = seedThree()
+        assertTrue(repo.setNtfyTopicUrl("1001", "https://ntfy.example/synthetic"))
+        val backup = repo.exportSnapshot(includeCredentials = true)
+        assertFalse(repo.exportSnapshot(includeCredentials = false).toString().contains("ntfy.example"))
+        assertTrue(repo.setNtfyTopicUrl("1001", null))
+        assertTrue(repo.restoreSnapshot(backup))
+        assertEquals("https://ntfy.example/synthetic", repo.getNtfyTopicUrls()["1001"])
+        assertEquals("https://ntfy.example/synthetic", SipAccountRepository(context).getNtfyTopicUrls()["1001"])
+    }
 }

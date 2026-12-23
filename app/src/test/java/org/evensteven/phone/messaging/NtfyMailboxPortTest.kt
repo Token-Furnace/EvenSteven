@@ -662,4 +662,25 @@ class NtfyMailboxPortTest {
             assertFalse(answer.overLimit)
         }
     }
+
+    @Test
+    fun `texts for another number are reported and those for this one are still read`() {
+        val server = server()
+        server.page = pageOf(ntfyLine("n1", body = webhook(1L).toString()), ntfyLine("n2", body = webhook(2L).toString()))
+        val wrong = NtfyMailboxPort(server.topicUrl, "2265550199").fetch("") as ProviderFetch.Page
+        assertTrue(wrong.otherNumber)
+        assertTrue(wrong.incoming.isEmpty())
+        val right = NtfyMailboxPort(server.topicUrl, line).fetch("") as ProviderFetch.Page
+        assertFalse(right.otherNumber)
+        assertEquals(2, right.incoming.size)
+    }
+
+    @Test
+    fun `a text without its own time gets the time of its mailbox entry`() {
+        val server = server()
+        val undated = webhook().also { freqPayload(it).remove("received_at") }
+        server.page = pageOf(JSONObject(ntfyLine("n1", body = undated.toString())).put("time", 1_766_000_000L).toString())
+        val page = NtfyMailboxPort(server.topicUrl, line).fetch("") as ProviderFetch.Page
+        assertEquals(1_766_000_000_000L, page.incoming.single().timestampMs)
+    }
 }

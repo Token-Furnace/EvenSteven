@@ -161,4 +161,10 @@ class MailboxCompositePortTest {
         assertTrue(store.messages.isEmpty())
         assertEquals("", store.cursor())
     }
+
+    @Test
+    fun `a text for another number is reported through the composite`() {
+        val mailbox = FakePort(page = ProviderFetch.Page(emptyList(), emptyList(), "n1", otherNumber = true))
+        assertTrue((MailboxCompositePort(FakePort(), mailbox).fetch("") as ProviderFetch.Page).otherNumber)
+    }
 }

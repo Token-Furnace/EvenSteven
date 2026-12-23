@@ -331,4 +331,14 @@ class VoipMsWebhookMessageTest {
         payload(offset).put("received_at", "2026-12-19T19:17:00+02:00")
         assertEquals(Instant.parse("2026-12-19T17:17:00Z").toEpochMilli(), VoipMsWebhook.parse(offset.toString(), line)?.timestampMs)
     }
+
+    @Test
+    fun `every type but MMS may also come by SIP`() {
+        fun maybe(change: (JSONObject) -> Unit) =
+            VoipMsWebhook.parse(webhook().also { change(payload(it)) }.toString(), line)!!.maybeAlsoBySip
+        assertTrue(maybe { })
+        assertTrue(maybe { it.remove("type") })
+        assertFalse(maybe { it.put("type", "MMS") })
+        assertFalse(maybe { it.put("media", media(listOf("https://voip.ms/media/a.jpg"))) })
+    }
 }

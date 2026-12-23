@@ -113,7 +113,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun expectSipCopy(messageId: String) = setCopyId(messageId, COPY_EXPECTED)
 
     /** True when this message is stored, also when only its other copy is. */
-    fun isStored(messageId: String): Boolean = getMessage(messageId) != null || copyRows.pairedWith(messageId) != null
+    fun isStored(accountId: String, messageId: String): Boolean =
+        getMessage(messageId) != null || copyRows.pairedWith(accountId, messageId) != null
 
     private val copyRows = object : SmsCopies.Rows {
         override fun unpaired(accountId: String, way: SmsCopies.Way, fromMs: Long, toMs: Long) = queryMessages(
@@ -122,8 +123,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             200,
         ).asReversed().map(::copyRow)
 
-        override fun pairedWith(copyId: String) =
-            if (copyId.isEmpty()) null else queryMessages(PAIRED_WITH, arrayOf(copyId), 1).firstOrNull()?.let(::copyRow)
+        override fun pairedWith(accountId: String, copyId: String) =
+            if (copyId.isEmpty()) null else queryMessages(PAIRED_WITH, arrayOf(accountId, copyId), 1).firstOrNull()?.let(::copyRow)
 
         override fun pair(rowId: String, copyId: String) = setCopyId(rowId, copyId)
 
@@ -735,7 +736,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         private const val COPY_WHERE = "account_id = ? AND direction = 'INCOMING' AND timestamp_ms BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)"
         internal const val UNPAIRED_SIP = "$COPY_WHERE AND transport = 'SIP_SIMPLE' AND copy_id IS NULL"
         internal const val UNPAIRED_MAILBOX = "$COPY_WHERE AND transport = 'VOIP_SMS_GATEWAY' AND copy_id = ''"
-        internal const val PAIRED_WITH = "copy_id = ?"
+        internal const val PAIRED_WITH = "account_id = ? AND copy_id = ?"
 
         private const val TABLE_CONVERSATION_SEQ = "merged_conv_seq"
 

@@ -121,6 +121,15 @@ One conversation per line and number, however the number is written. A long text
 is one bubble. A picture that did not arrive shows "tap to retry". Separate
 incoming SMS are not joined: nothing in them proves that they belong together.
 
+With the webhook mailbox (ntfy) on, voip.ms gives a short text twice: by SIP and
+to the mailbox. The two copies share no id, so the app pairs them one to one
+(`SmsCopies`): same line, sender and text, with the SIP copy at most 10 minutes
+after voip.ms got the text (2 minutes before it, for a wrong phone clock). The
+first copy is shown at once, the second is only noted on it. A paired text is
+never used again, so two equal texts stay two. When in doubt the text is shown
+twice. MMS are not paired: voip.ms gives them to no SIP line. A line with a
+relay and a mailbox reads both; there the message number is the same.
+
 ## Limits
 
 voip.ms: 3 files and about 1.2 MB per message, and (its wiki) 100 API messages

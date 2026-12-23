@@ -2739,6 +2739,38 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:537"
     },
     {
+      "id": "mailbox_problem_text",
+      "parent": "settings_tab",
+      "kind": "text",
+      "role": "mailbox_problem",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.mailbox_no_number",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceOtherNumber": "R.string.mailbox_other_number"
+      },
+      "states": [
+        "no_number",
+        "other_number"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:94",
+      "dataSource": "mailboxProblem(): line number and ProviderMessageService.mailboxSawOtherNumber",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:59",
+      "enginePaths": {
+        "baresip": "none (provider mailbox)",
+        "linphone": "none (provider mailbox)",
+        "parity": "engine-neutral",
+        "parityNote": "no engine effect"
+      },
+      "conditions": "In place of the On text when texts cannot arrive in the mailbox, or came for another number.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:94"
+    },
+    {
       "id": "mailbox_copy_button",
       "parent": "settings_tab",
       "kind": "button",
@@ -2754,9 +2786,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:87",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:109",
       "dataSource": "stored mailbox topic address",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:87",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:109",
       "enginePaths": {
         "baresip": "none (provider mailbox)",
         "linphone": "none (provider mailbox)",
@@ -2764,7 +2796,7 @@
         "parityNote": "no engine effect"
       },
       "conditions": "Only when the line has a mailbox address; copies it.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:87"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MailboxRow.kt:109"
     }
   ]
 }

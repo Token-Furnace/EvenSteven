@@ -71,4 +71,18 @@ class LinePortsTest {
         assertNotEquals(VoipMessageRepository.cursorKey("a", mailbox), VoipMessageRepository.cursorKey("a", relayOnly))
         assertEquals("the relay keeps the cursor it already has", "cursor:a", VoipMessageRepository.cursorKey("a", relayOnly))
     }
+
+    @Test
+    fun `a mailbox beside a relay is read too, and only then as a second source`() {
+        val token = mapOf("a" to "k"); val relays = mapOf("a" to relay); val topics = mapOf("a" to topic)
+        for (lines in listOf(ports(relays = relays, topics = topics), ports(token, relays, topics))) {
+            val beside = lines.mailboxBesideRelay("a")
+            assertTrue(beside is NtfyMailboxPort)
+            assertNotEquals(lines.portOf("a")!!.cursorScope, beside!!.cursorScope)
+        }
+        assertNull("portOf reads it already", ports(topics = topics).mailboxBesideRelay("a"))
+        assertNull("portOf reads it already", ports(token, topics = topics).mailboxBesideRelay("a"))
+        assertNull(ports(relays = relays).mailboxBesideRelay("a"))
+        assertNull(ports(relays = relays, topics = topics, enabled = false).mailboxBesideRelay("a"))
+    }
 }

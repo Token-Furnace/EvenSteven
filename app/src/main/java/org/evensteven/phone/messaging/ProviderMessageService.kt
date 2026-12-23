@@ -83,13 +83,17 @@ class ProviderMessageService(
     }
 
     /** The line has a new source, or none: forget what the old one was told. */
-    fun sourceChanged(accountId: String) = worker.execute {
-        toldWake.remove(accountId)
-        invalidatePort(accountId)
-        if (repository.otherNumberSeen(accountId)) {
-            // The number may be right now: read again what the mailbox still has. Stored texts are known by id.
-            repository.saveProviderCursor(accountId, NtfyMailboxPort.CURSOR_SCOPE, "")
-            repository.setOtherNumberSeen(accountId, false)
+    fun sourceChanged(accountId: String) = sourcesChanged(listOf(accountId))
+
+    fun sourcesChanged(accountIds: Collection<String>) = worker.execute {
+        for (accountId in accountIds) {
+            toldWake.remove(accountId)
+            invalidatePort(accountId)
+            if (repository.otherNumberSeen(accountId)) {
+                // The number may be right now: read again what the mailbox still has. Stored texts are known by id.
+                repository.saveProviderCursor(accountId, NtfyMailboxPort.CURSOR_SCOPE, "")
+                repository.setOtherNumberSeen(accountId, false)
+            }
         }
         _mailboxRevision.update { it + 1 }
         syncAll()
@@ -262,7 +266,7 @@ class ProviderMessageService(
         override fun historyDone() = scope == NtfyMailboxPort.CURSOR_SCOPE || repository.providerHistoryDone(accountId)
         override fun markHistoryDone() = repository.markProviderHistoryDone(accountId)
 
-        override fun hasIncoming(providerId: String) = repository.isStored(incomingId(accountId, providerId))
+        override fun hasIncoming(providerId: String) = repository.isStored(accountId, incomingId(accountId, providerId))
 
         override fun otherNumberSeen() {
             log("mailbox message for another number passed over")
@@ -273,7 +277,7 @@ class ProviderMessageService(
 
         override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean = repository.oneCopyAtATime {
             val id = incomingId(accountId, message.providerId)
-            if (repository.isStored(id)) return@oneCopyAtATime false
+            if (repository.isStored(accountId, id)) return@oneCopyAtATime false
             if (message.maybeAlsoBySip && repository.isSecondCopy(accountId, SmsCopies.Way.MAILBOX, id, message.peer, message.text, message.timestampMs)) {
                 return@oneCopyAtATime false
             }

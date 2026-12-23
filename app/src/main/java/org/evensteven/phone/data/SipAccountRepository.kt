@@ -189,12 +189,7 @@ class SipAccountRepository(context: Context) {
             getVoipMsTokens().forEach { (id, t) -> tokens.put(id, t) }
             out.put(
                 "credentials",
-                JSONObject()
-                    .put("tailscaleAuthKey", getTailscaleAuthKey())
-                    .put("ntfyAuthToken", getNtfyAuthToken())
-                    .put("messageRelays", relays)
-                    .put("voipmsTokens", tokens)
-                    .put(MAILBOX_TOPICS, JSONObject(getNtfyTopicUrls()))
+                backupCredentials(getTailscaleAuthKey(), getNtfyAuthToken(), relays, tokens, getNtfyTopicUrls())
             )
         }
         return out
@@ -593,6 +588,20 @@ class SipAccountRepository(context: Context) {
 
 /** Settings backup, only inside its "credentials": who knows a mailbox address can read and post texts there. */
 internal const val MAILBOX_TOPICS = "mailboxTopics"
+
+/** The part of a settings backup that is written only with a passphrase. */
+internal fun backupCredentials(
+    tailscaleAuthKey: String,
+    ntfyAuthToken: String,
+    messageRelays: JSONObject,
+    voipmsTokens: JSONObject,
+    mailboxTopics: Map<String, String>,
+): JSONObject = JSONObject()
+    .put("tailscaleAuthKey", tailscaleAuthKey)
+    .put("ntfyAuthToken", ntfyAuthToken)
+    .put("messageRelays", messageRelays)
+    .put("voipmsTokens", voipmsTokens)
+    .put(MAILBOX_TOPICS, JSONObject(mailboxTopics))
 
 /** Null = leave the stored addresses alone: a file without credentials, or made before this field existed. Throws on a damaged one. */
 internal fun mailboxTopicsIn(credentials: JSONObject?): Map<String, String>? {

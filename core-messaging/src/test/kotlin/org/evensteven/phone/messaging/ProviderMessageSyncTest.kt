@@ -49,6 +49,8 @@ class ProviderMessageSyncTest {
             statuses[clientRef] = status
             errors[clientRef] = errorDetail
         }
+        var otherNumbers = 0
+        override fun otherNumberSeen() { otherNumbers++ }
         override fun unanswered() = outbox.values.filter { statuses[it.clientRef] == VoipMessageStatus.SENDING }
         override fun missingMedia() = media.filterValues { it == null }.keys.map { ProviderMediaRef(it, "image/jpeg") }
         override fun saveMedia(ref: String, bytes: ByteArray) { media[ref] = bytes }
@@ -363,5 +365,43 @@ class ProviderMessageSyncTest {
         val line = LineMessaging(token = true, relay = false)
         val text = "a".repeat(2049)
         assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.LongTextRoute.SIP_SPLIT))
+    }
+
+    @Test
+    fun `a source that only receives leaves the open sends of the line alone`() {
+        val mailbox = object : FakePort() { override val canSend get() = false }
+        mailbox.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+        store.queue("r1")
+        ProviderMessageSync(mailbox, store).run()
+        assertEquals(VoipMessageStatus.SENDING, store.statuses["r1"])
+        assertTrue(mailbox.sent.isEmpty())
+        sync.run()
+        assertEquals(VoipMessageStatus.SENT, store.statuses["r1"])
+    }
+
+    @Test
+    fun `a relay and a mailbox read one after the other store each text once`() {
+        val mailbox = FakePort()
+        val mailboxStore = object : ProviderMessageStore by store {
+            private var own = ""
+            override fun cursor() = own
+            override fun saveCursor(cursor: String) { own = cursor }
+        }
+        port.pages += page("r1", incoming("7"))
+        mailbox.pages += page("n1", incoming("mailbox:7"), incoming("mailbox:8"))
+        assertEquals(listOf("7"), sync.run().added.map { it.providerId })
+        assertEquals(listOf("mailbox:8"), ProviderMessageSync(mailbox, mailboxStore).run().added.map { it.providerId })
+        assertEquals("r1", store.cursor())
+        assertEquals("n1", mailboxStore.cursor())
+    }
+
+    @Test
+    fun `a passed over text for another number reaches the store`() {
+        port.pages += page("c1")
+        sync.run()
+        assertEquals(0, store.otherNumbers)
+        port.pages += ProviderFetch.Page(emptyList(), emptyList(), "c2", otherNumber = true)
+        sync.run()
+        assertEquals(1, store.otherNumbers)
     }
 }

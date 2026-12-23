@@ -23,20 +23,22 @@ class SmsCopies(private val rows: Rows) {
         /** Incoming short texts of this line that came by [way] and have no second copy yet, oldest first. */
         fun unpaired(accountId: String, way: Way, fromMs: Long, toMs: Long): List<Row>
 
-        /** The stored text whose second copy has this id. */
-        fun pairedWith(copyId: String): Row?
+        /** The stored text of this line whose second copy has this id. */
+        fun pairedWith(accountId: String, copyId: String): Row?
         fun pair(rowId: String, copyId: String)
     }
 
     /** True: this text is already stored from the other way; the pair is now recorded and nothing is to be stored or announced. */
     fun isSecondCopy(accountId: String, way: Way, id: String, peer: String, text: String, timeMs: Long): Boolean {
-        // The same second copy again. SIP ids are only as unique as the engine makes them, so the text must fit too.
-        rows.pairedWith(id)?.let { if (sameText(it.body, text)) return true }
         // SIP comes after voip.ms got the text, never before: only the phone's clock may be somewhat behind.
-        val first = when (way) {
-            Way.SIP -> rows.unpaired(accountId, Way.MAILBOX, timeMs - MAX_SIP_DELAY_MS, timeMs + CLOCK_DIFFERENCE_MS)
-            Way.MAILBOX -> rows.unpaired(accountId, Way.SIP, timeMs - CLOCK_DIFFERENCE_MS, timeMs + MAX_SIP_DELAY_MS)
-        }.firstOrNull { samePeer(it.remoteAddress, peer) && sameText(it.body, text) } ?: return false
+        val (other, times) = when (way) {
+            Way.SIP -> Way.MAILBOX to timeMs - MAX_SIP_DELAY_MS..timeMs + CLOCK_DIFFERENCE_MS
+            Way.MAILBOX -> Way.SIP to timeMs - CLOCK_DIFFERENCE_MS..timeMs + MAX_SIP_DELAY_MS
+        }
+        fun fits(row: Row) = row.timestampMs in times && samePeer(row.remoteAddress, peer) && sameText(row.body, text)
+        // The same second copy again. An engine may use a SIP id again for a later text, so everything else must fit too.
+        if (rows.pairedWith(accountId, id)?.let(::fits) == true) return true
+        val first = rows.unpaired(accountId, other, times.first, times.last).firstOrNull(::fits) ?: return false
         rows.pair(first.id, id)
         return true
     }

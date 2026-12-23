@@ -16,6 +16,7 @@ interface ProviderMessageStore {
 
     /** False when the message is already stored. Must not touch a stored message (its read state stays). */
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
+
     /** The source passed over a message for another phone number; the user must be able to see that. */
     fun otherNumberSeen() = Unit
     fun status(clientRef: String): VoipMessageStatus?
