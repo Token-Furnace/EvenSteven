@@ -170,6 +170,7 @@ import org.evensteven.phone.sms.SmsRoleAction
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
+import org.evensteven.phone.ui.components.InitialFocusSink
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.components.StrictRouteErrorDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
@@ -848,6 +849,8 @@ private fun EvenStevenMainScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
+                // #1012: keep this ahead of the search field.
+                InitialFocusSink()
                 // #489 W4: REMOTE CONTROL banner — first child so it is above
                 // search/banners; renders nothing unless a session is active.
                 org.evensteven.phone.remote.RemoteControlIndicatorBanner(
