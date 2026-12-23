@@ -39,7 +39,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "shellPlan.showContactCard && selectedContactForCard != null (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1649); contact may be a synthetic recent-call identity when no unique match exists (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1366); sheet closes when READ_CONTACTS is revoked (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:509)",
+      "conditions": "shellPlan.showContactCard && selectedContactForCard != null (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1653); contact may be a synthetic recent-call identity when no unique match exists (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1366); sheet closes when READ_CONTACTS is revoked (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:509)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:88"
     },
     {
@@ -215,7 +215,7 @@
         "linphone": "same UI; line chosen by the call coordinator",
         "parity": "identical"
       },
-      "conditions": "onCallDefault callback wired at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1654",
+      "conditions": "onCallDefault callback wired at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1658",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:238"
     },
     {
@@ -274,7 +274,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "onOpenInDialpad -> snapshotNav().openDialpad(contact.number) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1664)",
+      "conditions": "onOpenInDialpad -> snapshotNav().openDialpad(contact.number) (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1668)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:254"
     },
     {
@@ -334,7 +334,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "onAddToFavorites wired at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1666; no duplicate check in the sheet",
+      "conditions": "onAddToFavorites wired at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1670; no duplicate check in the sheet",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:273"
     },
     {
