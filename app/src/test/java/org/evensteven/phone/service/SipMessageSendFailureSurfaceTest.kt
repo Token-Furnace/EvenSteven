@@ -66,8 +66,8 @@ class SipMessageSendFailureSurfaceTest {
     /** An unsaved text is not in its thread: also with the thread open it needs a notification of its own. */
     @Test
     fun anUnsavedTextAlwaysGetsItsOwnNotification() {
-        val intake = source.substringAfter("private fun keepAndAnnounce(").substringBefore("override fun onSipMessageStateChanged(")
-        assertTrue(intake.contains("repository.keepIncomingSip("))
+        val intake = source.substringAfter("override fun onSipMessageReceived(").substringBefore("override fun onSipMessageStateChanged(")
+        assertTrue(intake.contains("repository.receiveSipText("))
         assertTrue(intake.contains("unsaved = true"))
         assertTrue(intake.contains("if (!unsaved && activeMessageThreadKey == saved.threadKey)"))
         assertTrue(intake.contains("tag = if (unsaved) saved.id else null"))

@@ -610,27 +610,77 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     private fun freeDisk(repo: VoipMessageRepository) = limitPages(repo, 1_000_000)
     private val longText = "fixture text ".repeat(4_000)
 
+    private fun sip(id: String, body: String) = IncomingSipText("acc", id, "200@pbx.example", "Peer", body, 1_800_000_000_000)
+
+    private fun receive(repo: VoipMessageRepository, text: IncomingSipText): SipTextKept? {
+        var kept: SipTextKept? = null
+        repo.receiveSipText(text) { _, where -> kept = where }
+        return kept
+    }
+
+    private val spool get() = File(context.noBackupFilesDir, "sip_spool")
+
+    private fun heldFiles() = spool.listFiles().orEmpty().filter { it.name.endsWith(".sip") }
+
     @Test
-    fun aFullDiskKeepsAnIncomingTextAndWritesItLater() {
+    fun aFullDiskHoldsAnIncomingTextOnDiskAndReplaysItOnce() {
         val repo = repository()
         storeRow(repo, "before")
         fillDisk(repo)
 
-        val (text, stored) = repo.keepIncomingSip("acc", "200@pbx.example", "Peer", longText, "sip-in:acc:1")
+        assertEquals(SipTextKept.HELD, receive(repo, sip("1", longText)))
 
-        assertFalse("must be reported as not saved", stored)
-        assertEquals(longText, text.body)
-        assertEquals(null, repo.getMessage(text.id))
+        assertFalse("encrypted", containsAscii(heldFiles().single().readBytes(), "fixture text"))
+        assertEquals(null, receive(repo, sip("1", longText)).takeIf { it != SipTextKept.HELD })
         repo.writeUnsaved()
-        assertEquals("still full", null, repo.getMessage(text.id))
+        assertEquals("still full", null, repo.getMessage("sip-in:acc:1"))
+        repo.close()
+        // A new process: the text comes from the file.
+        val next = repository()
+        assertEquals(longText, next.getMessage("sip-in:acc:1")!!.body)
+        assertTrue(heldFiles().isEmpty())
+        assertEquals("a repeat is not announced", null, receive(next, sip("1", longText)))
+    }
+
+    @Test
+    fun withoutAnyDiskATextStaysInMemoryAndSaysSo() {
+        val repo = repository()
+        storeRow(repo, "before")
+        spool.writeText("not a folder")
+        fillDisk(repo)
+
+        assertEquals(SipTextKept.MEMORY_ONLY, receive(repo, sip("1", longText)))
+
         freeDisk(repo)
         repo.writeUnsaved()
-        assertEquals(longText, repo.getMessage(text.id)!!.body)
-        repo.markThreadRead(text.threadKey)
-        repo.writeUnsaved()
-        assertTrue("written once only", repo.getMessage(text.id)!!.isRead)
-        repo.close()
-        assertEquals(longText, repository().getMessage(text.id)!!.body)
+        assertEquals(longText, repo.getMessage("sip-in:acc:1")!!.body)
+    }
+
+    @Test
+    fun aTextThatArrivesDuringTheCopyIsOnDiskAtOnceAndStoredOnce() {
+        prefs.edit().remove(VoipMessagesKeyManager.PREF_LEGACY_SETTLED).commit()
+        writeOldStore(*Array(20_000) { "m$it" })
+        val repo = repository()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var importing = false
+        while (!importing && repo.legacyImportPending.value) instrumentation.runOnMainSync { importing = !repo.isWritable }
+        assertTrue("the copy must be running", importing)
+        var kept: SipTextKept? = null
+        var onDisk = 0
+        instrumentation.runOnMainSync {
+            kept = receive(repo, sip("1", "during the copy"))
+            onDisk = heldFiles().size
+        }
+        assertEquals(SipTextKept.HELD, kept)
+        assertEquals("on disk before the callback returned", 1, onDisk)
+
+        repo.awaitFirstImport()
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        while (heldFiles().isNotEmpty() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(20)
+
+        assertTrue(heldFiles().isEmpty())
+        assertEquals("during the copy", repo.getMessage("sip-in:acc:1")!!.body)
+        assertEquals("body m0", repo.getMessage("m0")?.body)
     }
 
     @Test

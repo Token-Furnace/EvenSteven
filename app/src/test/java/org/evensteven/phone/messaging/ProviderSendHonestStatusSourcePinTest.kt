@@ -90,9 +90,11 @@ class ProviderSendHonestStatusSourcePinTest {
             "SIP intake must not use the bare, unscoped SIP message id as the row id",
             intake.contains("externalId = messageId"),
         )
+        assertTrue(intake.contains("repository.receiveSipText("))
+        val keep = readSource("VoipMessageRepository.kt").substringAfter("private fun keepSipTextLocked(")
         assertTrue(
             "SIP intake must recognise an already-stored messageId before announcing again",
-            intake.contains("getMessage("),
+            keep.contains("SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) }"),
         )
     }
 }

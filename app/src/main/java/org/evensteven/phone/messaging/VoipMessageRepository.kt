@@ -46,6 +46,9 @@ enum class VoipMessageStoreState {
     UNAVAILABLE,
 }
 
+/** Where a SIP text that arrived is now: in the database, in an encrypted file, or nowhere on disk. */
+enum class SipTextKept { STORED, HELD, MEMORY_ONLY }
+
 /**
  * :app adapter for [VoipMessageStore] (#18), now backed by the encrypted
  * Room/SQLCipher foundation in :eventlog (#851 Store B). SQLite persistence
@@ -133,6 +136,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     @Volatile
     private var importRunning = false
     private val background by lazy { Executors.newSingleThreadExecutor() }
+    private val sipSpool = SipTextSpool(File(appContext.noBackupFilesDir, "sip_spool"))
     private val queued = AtomicInteger()
 
     /** Opens when the first copy of the old texts has ended, whether it worked or not. */
@@ -196,7 +200,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         // 7 to 15 s on emulators), so it is copied after the start, with the notice shown until then.
         val old = LegacyMessagesImport.oldFile(appContext)
         val large = old.length() + File(old.path + "-wal").length() > LARGE_OLD_STORE_BYTES
-        start(withImport = !large)
+        // A large history is copied first: held SIP texts are stored after it.
+        start(withImport = !large, storeHeld = !large)
         if (!large) {
             firstImport.countDown()
         } else {
@@ -217,7 +222,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      */
     fun awaitFirstImport() = firstImport.await()
 
-    private fun start(withImport: Boolean) {
+    private fun start(withImport: Boolean, storeHeld: Boolean = true) {
         openStore()
         if (withImport) {
             importLegacyStore()
@@ -227,6 +232,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         try {
             reconcileInterruptedSipSends()
             refreshConversations()
+            if (storeHeld) statusLock.withLock { storeHeldSipTexts() }
         } catch (e: Exception) {
             // Opening reads no message page, so damage can surface here. This runs in
             // Application.onCreate: refuse the store instead of crashing every launch.
@@ -246,6 +252,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                         // The old texts were not there yet when start() did this.
                         reconcileInterruptedSipSends(sentBeforeMs = startedAtMs)
                         refreshConversations()
+                        storeHeldSipTexts()
                     }.onFailure(::disable)
                 }
             }
@@ -503,38 +510,82 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /**
-     * Stores a SIP text that arrived. The server was already told that this phone has it
-     * (RFC 3428 section 4: "If the UAC receives a 200 OK response to a MESSAGE request, it may assume the
-     * message has been delivered to the final destination"), so it does not come again: what cannot
-     * be stored now is kept in memory and written later. False means "not saved yet".
+     * Takes a SIP text that arrived and calls [announce] for it, at once; not for a repeat.
+     * Before this returns, the text is in the database or in [SipTextSpool] on the disk:
+     * the main thread does not wait for a busy store, it holds the text on the disk and
+     * stores it after what runs now. A full disk or a closed store holds it too.
      */
-    fun keepIncomingSip(
-        accountId: String,
-        remoteAddress: String,
-        remoteDisplayName: String,
-        body: String,
-        rowId: String,
-    ): Pair<VoipMessage, Boolean> {
-        val msg = VoipMessageFactory.incoming(
-            accountId = accountId,
-            remoteAddress = remoteAddress,
-            remoteDisplayName = remoteDisplayName,
-            body = body,
-            transport = VoipMessageTransport.SIP_SIMPLE,
-            externalId = rowId,
-            timestampMs = System.currentTimeMillis(),
-            isRead = false,
-            newId = { rowId },
-        )
-        val stored = statusLock.withLock {
-            storeNow(msg).also { stored ->
-                if (!stored && unsavedTexts.size < MAX_UNSAVED) {
-                    unsavedTexts[msg.id] = msg
-                    planUnsavedRetry()
-                }
+    fun receiveSipText(text: IncomingSipText, announce: (VoipMessage, SipTextKept) -> Unit) {
+        val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
+        if (!onMainThread) {
+            statusLock.lock()
+        } else if (queued.get() != 0 || !statusLock.tryLock()) {
+            // No database read here, so a repeat is only recognised among the held texts.
+            if (sipSpool.has(rowId)) return
+            val held = sipSpool.put(rowId, text)
+            // Queued first: what [announce] queues (read, when the thread is open) comes after it.
+            withoutFreezing {
+                statusLock.withLock { if (held) storeHeldSipTexts() else keepSipTextLocked(text) }
             }
+            announce(sipMessage(text, rowId, text.remoteAddress), if (held) SipTextKept.HELD else SipTextKept.MEMORY_ONLY)
+            return
         }
-        return msg to stored
+        val result = try {
+            keepSipTextLocked(text)
+        } finally {
+            statusLock.unlock()
+        }
+        result?.let { announce(it.first, it.second) }
+    }
+
+    private fun sipMessage(text: IncomingSipText, rowId: String, remoteAddress: String) = VoipMessageFactory.incoming(
+        accountId = text.accountId,
+        remoteAddress = remoteAddress,
+        remoteDisplayName = text.remoteDisplayName,
+        body = text.body,
+        transport = VoipMessageTransport.SIP_SIMPLE,
+        externalId = rowId,
+        timestampMs = text.receivedAtMs,
+        isRead = false,
+        newId = { rowId },
+    )
+
+    /**
+     * Stores [text], or keeps it on the disk or at last in memory. Null for a repeat of a
+     * text that is already stored. The caller holds [statusLock].
+     */
+    private fun keepSipTextLocked(text: IncomingSipText): Pair<VoipMessage, SipTextKept>? {
+        val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
+        var repeat = false
+        var remote = text.remoteAddress
+        // A store that cannot be read must not stop the text from being kept.
+        logFailedWrite {
+            repeat = SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) } == null
+            remote = NanpNumber.sameContact(remote, remoteAddresses(text.accountId))
+        }
+        if (repeat) {
+            sipSpool.remove(rowId)
+            return null
+        }
+        val msg = sipMessage(text, rowId, remote)
+        if (storeNow(msg)) {
+            sipSpool.remove(rowId)
+            unsavedTexts.remove(rowId)
+            return msg to SipTextKept.STORED
+        }
+        planUnsavedRetry()
+        if (sipSpool.has(rowId) || sipSpool.put(rowId, text)) return msg to SipTextKept.HELD
+        if (unsavedTexts.size < MAX_UNSAVED) unsavedTexts[rowId] = msg
+        return msg to SipTextKept.MEMORY_ONLY
+    }
+
+    /** Brings held texts into the store; a file goes only when its row is there. Caller holds [statusLock]. */
+    private fun storeHeldSipTexts() {
+        if (dao == null) return
+        for (text in sipSpool.all()) {
+            val result = keepSipTextLocked(text)
+            if (result != null && result.second != SipTextKept.STORED) break
+        }
     }
 
     /**
@@ -625,7 +676,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             if (dao == null || !logFailedWrite { applyStatus(rowId, outcome.first, outcome.second) }) break
             unsavedStatuses.remove(rowId)
         }
-        if (unsavedTexts.isNotEmpty() || unsavedStatuses.isNotEmpty()) planUnsavedRetry()
+        storeHeldSipTexts()
+        if (unsavedTexts.isNotEmpty() || unsavedStatuses.isNotEmpty() || !sipSpool.isEmpty) planUnsavedRetry()
     }
 
     override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) =

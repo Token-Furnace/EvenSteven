@@ -62,8 +62,9 @@ import org.evensteven.phone.diagnostics.EvenStevenCallSignal
 import org.evensteven.phone.diagnostics.EvenStevenEndReason
 import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
+import org.evensteven.phone.messaging.IncomingSipText
+import org.evensteven.phone.messaging.SipTextKept
 import org.evensteven.phone.messaging.NanpNumber
-import org.evensteven.phone.messaging.SipMessageIntake
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.ProviderSendPolicy
@@ -139,6 +140,7 @@ import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -3955,41 +3957,26 @@ class UnifiedCallCoordinator(
         messageId: String
     ) {
         val repository = voipMessageRepository ?: return
-        // During an import of old texts this waits off the main thread, and says "saved" only afterwards.
-        repository.withoutFreezing { keepAndAnnounce(repository, accountId, fromAddress, fromName, body, messageId) }
-    }
-
-    private fun keepAndAnnounce(
-        repository: VoipMessageRepository,
-        accountId: String,
-        fromAddress: String,
-        fromName: String,
-        body: String,
-        messageId: String
-    ) {
-        // Looked up here, after any import: an old text must be found. Null: a repeat of a
-        // text that is already stored and was announced.
-        val rowId = SipMessageIntake.newRowId(accountId, messageId) { repository.getMessage(it) } ?: return
-        val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }
-        val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(
-            fromAddress,
-            account?.domain.orEmpty()
-        )
-        val (text, stored) = repository.keepIncomingSip(
+        val domain = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }?.domain.orEmpty()
+        val incoming = IncomingSipText(
             accountId = accountId,
-            remoteAddress = NanpNumber.sameContact(canonicalRemote, repository.remoteAddresses(accountId)),
+            messageId = messageId.ifBlank { UUID.randomUUID().toString() },
+            remoteAddress = VoipMessageRepository.canonicalizeRemoteAddress(fromAddress, domain),
             remoteDisplayName = fromName,
             body = body,
-            rowId = rowId
+            receivedAtMs = System.currentTimeMillis()
         )
-        // This text exists nowhere else, so the notification must say that it was not kept.
-        if (stored) {
-            announceIncomingMessage(text)
-        } else {
-            announceIncomingMessage(
-                text.copy(body = text.body + "\n" + appContext.getString(R.string.msg_not_saved)),
-                unsaved = true
-            )
+        repository.receiveSipText(incoming) { text, kept ->
+            when (kept) {
+                SipTextKept.STORED -> announceIncomingMessage(text)
+                // Safe on the disk but not in its thread yet.
+                SipTextKept.HELD -> announceIncomingMessage(text, unsaved = true)
+                // This text exists nowhere else, so the notification must say that it was not kept.
+                SipTextKept.MEMORY_ONLY -> announceIncomingMessage(
+                    text.copy(body = text.body + "\n" + appContext.getString(R.string.msg_not_saved)),
+                    unsaved = true
+                )
+            }
         }
     }
 
