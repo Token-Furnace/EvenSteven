@@ -104,14 +104,26 @@ class Swaps(unittest.TestCase):
     def test_our_call_missing_from_the_log(self):
         w = World(); w.log_calls = False
         with self.assertRaisesRegex(S.Failed, "not in Telecom's log"): w.run()
-        self.assertEqual(w.up(), [])                             # ended by its PBX leg
-        w = World(fail=[("hangup", "PJSIP/100-0000000b")]); w.log_calls = False
-        with self.assertRaises(S.Failed): w.run()
-        self.assertIn("NOT CLEANED UP: s20 hang up", w.out.getvalue())
+        self.assertEqual(w.up(), ["TC@new"])                     # not known as ours: left up and reported
+        self.assertIn("not clear whether it is ours", w.out.getvalue())
+        self.assertFalse([x for x in w.log if x[:2] == ("pbx", "hangup") or "ENDCALL" in x[1]])
         w = World(); w.log_calls = False; w.at_tap = ("TC@in", "PJSIP/100-0000000c")   # two legs, neither known as ours
         with self.assertRaises(S.Failed): w.run()
         self.assertEqual(len(w.up()), 2)
         self.assertIn("not clear whether it is ours", w.out.getvalue())
+
+    def test_tap_without_a_call_never_ends_someone_elses(self):
+        for shown in (True, False):                              # their call: on the phone, or so far only on the PBX
+            w = World(); real = w.adb
+            def adb(s, c):
+                if "input tap" in c: w.calls[s].append(("TC@in", "PJSIP/100-0000000c")); return ""
+                r = real(s, c)
+                return r if shown else re.sub(r"\[Call id=TC@in.*\n", "", r)
+            w.adb = adb
+            with self.assertRaises(S.Failed): w.run()
+            self.assertEqual(w.up(), ["TC@in"])
+            self.assertFalse([x for x in w.log if x[:2] == ("pbx", "hangup") or "ENDCALL" in x[1]])
+            self.assertIn("not clear whether it is ours", w.out.getvalue())
 
     def test_lost_pbx_falls_back_to_the_phone(self):
         w = World(fail=[("hangup", f"PJSIP/{e}-0000000b") for e in EXT.values()]); w.run()

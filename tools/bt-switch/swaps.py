@@ -134,9 +134,11 @@ class Leg:
         return ours, current(dump) - ours
 
     def find(self):
-        """The PBX leg. check_idle() saw none just before the tap, so a single one is ours; with several, do not guess."""
-        found = channels(CALLS[self.phone][0])
-        if not self.channel and len(found) == 1: self.channel = found[0]
+        """The PBX leg, taken only while Telecom shows a call placed since the tap; without that a single leg may be someone else's.
+        check_idle() saw no leg just before the tap. With several, do not guess."""
+        if not self.channel and self.ids()[0]:
+            found = channels(CALLS[self.phone][0])
+            if len(found) == 1: self.channel = found[0]
         return self.channel
 
     def end(self):
@@ -148,7 +150,7 @@ class Leg:
             S.wait(lambda: not self.ids()[0], 5, 0.5)
         ours, others = self.ids()
         if ours or (self.channel and self.channel in channels(CALLS[self.phone][0])): raise S.Failed(f"{self.phone}: our call is still up")
-        if others and not self.seen: raise S.Failed(f"{self.phone}: a call is up and it is not clear whether it is ours; look at the phone")
+        if not self.seen and (others or channels(CALLS[self.phone][0])): raise S.Failed(f"{self.phone}: a call is up and it is not clear whether it is ours; look at the phone")
 
 
 def dial(phone, s, legs):
@@ -166,7 +168,7 @@ def dial(phone, s, legs):
     legs[phone] = leg
     S.adb(s, f"input tap {(a + c) // 2} {(b + d) // 2}")
     active = S.wait(lambda: telecom(s)[0], 20, 0.5)
-    leg.find()                                  # first of all, so that every error below can still end the call
+    leg.find()                                  # first of all, so that the errors below can still end our call
     if not active: raise S.Failed(f"{phone}: call not active")
     ours, others = leg.ids()
     if not ours: raise S.Failed(f"{phone}: our call is not in Telecom's log of outgoing calls")
