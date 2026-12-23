@@ -15,7 +15,7 @@ never silent skips.
 This covers inputs AGP resolves before compilation (runtime classpath AARs
 incl. transitive deps, local file deps, jniLibs sources). It cannot inspect
 libraries *generated during* the build (e.g. externalNativeBuild outputs such
-as the Linphone tap libevensteven_tap.so and the baresip payload); those
+as libevensteven_codecs.so, libevensteven_tap.so and the baresip payload); those
 remain covered by the final APK gate (scripts/verify-16k-apk.py). See
 ALIGN16K.md "Early gate boundary".
 

@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Відэа недаступна</string>
     <string name="in_call_camera_failed">Камера недаступная - ваша выява не адпраўляецца</string>
     <string name="in_call_video_display_failed">Праблема з адлюстраваннем відэа - вы можаце не бачыць суразмоўцу</string>
+    <string name="in_call_video_no_hardware">Толькі гук - відэаабсталяванне гэтага тэлефона недаступнае</string>
+    <string name="in_call_video_no_shared_codec">Толькі гук - у тэлефонаў няма агульнага прыдатнага фармату відэа</string>
     <string name="in_call_connection_lost">Злучэнне страчана</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Дазвол на камеру адхілены - відэа не запушчана</string>
@@ -727,7 +729,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -929,4 +931,8 @@
     <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
     <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
     <string name="exit_prompt_not_now">Не зараз</string>
+    <string name="channel_incoming_unavailable">Уваходныя выклікі недаступныя</string>
+    <string name="notif_incoming_off_title">Вы не можаце прымаць інтэрнэт-выклікі</string>
+    <string name="notif_incoming_off_start_blocked">Android не дазволіў EvenSteven працаваць у фоне. Адкрыйце праграму, каб падключыцца зноў.</string>
+    <string name="notif_incoming_off_time_limit">Дасягнуты ліміт часу фонавай працы Android. Адкрыйце праграму, каб падключыцца зноў.</string>
 </resources>

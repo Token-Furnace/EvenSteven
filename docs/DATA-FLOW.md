@@ -9,9 +9,9 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 ## Method and counts
 
 - Permissions: every `android.permission.*` string in
-  `app/src/main/AndroidManifest.xml`. **24** `<uses-permission>` entries
-  (lines 6–35), plus **4** service-binding `android:permission=` strings
-  (lines 147, 153, 166, 179) = **28** distinct verbatim strings, all listed in §1.
+  `app/src/main/AndroidManifest.xml`. **25** `<uses-permission>` entries
+  (lines 6–37), plus **4** service-binding `android:permission=` strings
+  (lines 147, 153, 166, 179) = **29** distinct verbatim strings, all listed in §1.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
@@ -71,9 +71,10 @@ call, see §2–§5).
 | Notifications, wake and boot | `android.permission.RECEIVE_BOOT_COMPLETED` | Restart SIP foreground service after boot / package replaced, if configured | No | `app/src/main/AndroidManifest.xml:17`; `app/src/main/java/org/evensteven/phone/service/BootReceiver.kt:17-21` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE` | Base permission for the SIP foreground service | No | `app/src/main/AndroidManifest.xml:31`; `app/src/main/AndroidManifest.xml:179-183` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_PHONE_CALL` | Foreground service during phone calls | No | `app/src/main/AndroidManifest.xml:32`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:65` |
-| Foreground services | `android.permission.FOREGROUND_SERVICE_MICROPHONE` | Foreground service while the microphone is in use | No | `app/src/main/AndroidManifest.xml:33` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_CAMERA` | Foreground service during video calls | No | `app/src/main/AndroidManifest.xml:34`; `app/src/main/AndroidManifest.xml:183`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:571-583` |
-| Foreground services | `android.permission.FOREGROUND_SERVICE_DATA_SYNC` | Fallback/status foreground-service type inherited in the service declaration | No | `app/src/main/AndroidManifest.xml:35`; `app/src/main/AndroidManifest.xml:183`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:77-79` |
+| Foreground services | `android.permission.FOREGROUND_SERVICE_SPECIAL_USE` | Keep SIP registered for incoming calls (idle foreground service) | No | `app/src/main/AndroidManifest.xml:35`; `app/src/main/AndroidManifest.xml:183`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:77-79` |
+| Foreground services | `android.permission.FOREGROUND_SERVICE_MICROPHONE` | Not requested: removed from the merged manifest (the Linphone library asks for it) | No | `app/src/main/AndroidManifest.xml:36` |
+| Foreground services | `android.permission.FOREGROUND_SERVICE_DATA_SYNC` | Not requested: removed from the merged manifest (the Linphone library asks for it) | No | `app/src/main/AndroidManifest.xml:37` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_INCALL_SERVICE` | Restricts the default-phone `InCallService` to the system | No | `app/src/main/AndroidManifest.xml:147`; `app/src/main/AndroidManifest.xml:143-154` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_TELECOM_CONNECTION_SERVICE` | Restricts the self-managed VoIP `ConnectionService` to the system | No | `app/src/main/AndroidManifest.xml:160`; `app/src/main/AndroidManifest.xml:157-164` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_SCREENING_SERVICE` | Restricts the `CallScreeningService` to the system Telecom binder | No | `app/src/main/AndroidManifest.xml:173`; `app/src/main/AndroidManifest.xml:169-177` |
@@ -85,7 +86,7 @@ no location permission, and no carrier-SMS permission in `app/src/main`
 RECEIVE_SMS` returns no matches; the optional `smsRoleProof` flavour is
 off by default, `app/build.gradle.kts:25` and `app/build.gradle.kts:165-168`).
 Library-merged permissions reported by Play tooling
-(`scripts/play-permissions.txt:1-28`, e.g. `ACCESS_NOTIFICATION_POLICY`,
+(`scripts/play-permissions.txt:1-27`, e.g. `ACCESS_NOTIFICATION_POLICY`,
 `BLUETOOTH`, `CHANGE_WIFI_MULTICAST_STATE`) are **not** declared in the main
 manifest above and must be rechecked against a merged manifest — **UNKNOWN**
 U4 in §9.
