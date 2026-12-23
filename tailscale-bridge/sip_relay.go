@@ -4073,12 +4073,17 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 
 	failed, pending := false, false
 	dateReason := ""
+	authReason := ""
 	for _, p := range pairs {
 		if s.ctx != nil && s.ctx.Err() != nil {
 			return
 		}
 		if err := s.rebindPair(p, cfg); err != nil {
-			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+			if r := turnAllocFailureReason(err, ""); r == "turn-auth-failed" {
+				if authReason == "" {
+					authReason = r
+				}
+			} else if r != "" && dateReason == "" {
 				dateReason = r
 			}
 			if p.isEstablished() && !p.isClosed() {
@@ -4112,7 +4117,11 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 			// mark failed so OnRelayRebound is NOT emitted for a
 			// session whose SIP leg was never re-established. With a live
 			// call the leg keeps redialling and emitReboundWhenSipUp waits.
-			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+			if r := turnAllocFailureReason(err, ""); r == "turn-auth-failed" {
+				if authReason == "" {
+					authReason = r
+				}
+			} else if r != "" && dateReason == "" {
 				dateReason = r
 			}
 			if !s.hasEstablishedPair() {
@@ -4128,8 +4137,13 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 	}
 	if failed {
 		// Aggregate emit keeps the first date-classified cause when
-		// one was seen (#625 TURN leg); otherwise the generic code.
+		// one was seen (#625 TURN leg), then the first auth-classified
+		// cause (turn-auth-failed), then the generic code: priority
+		// date > auth > generic.
 		reason := dateReason
+		if reason == "" {
+			reason = authReason
+		}
 		if reason == "" {
 			reason = "turn-rebind-failed"
 		}
