@@ -386,6 +386,7 @@ class LinphoneEngine(
         core.verifyServerCn(true)
         core.setUserAgent("EvenSteven", "1.0")
         core.setIpv6Enabled(false)
+        core.setMtu(TUNNEL_SAFE_MTU)
         core.setVideoCaptureEnabled(true)
         core.setVideoDisplayEnabled(true)
         core.videoActivationPolicy?.let { policy ->
