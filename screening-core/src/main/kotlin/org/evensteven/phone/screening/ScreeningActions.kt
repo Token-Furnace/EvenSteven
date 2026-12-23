@@ -1,0 +1,112 @@
+package org.evensteven.phone.screening
+
+/**
+ * What the user wants done with a caller that a rule matched. Ordered from
+ * mildest to strictest: when several rules match one call, the strictest wins.
+ */
+enum class CallAction(val key: String) {
+    /** The rule does nothing. */
+    OFF("off"),
+
+    /** Rings as usual, with a warning on screen. */
+    WARN("warn"),
+
+    /** Rings with the tone the user picked for unwanted callers, with a warning. */
+    TONE("tone"),
+
+    /** Does not ring; the user still gets the call notification. */
+    SILENT_NOTIFY("silent_notify"),
+
+    /** Does not ring and shows nothing; the call is in Recents. */
+    SILENT("silent"),
+
+    /** The call is refused. */
+    REJECT("reject");
+
+    companion object {
+        fun of(key: String?): CallAction? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/** A row of the "set per line" screen. */
+@JvmInline
+value class CallRule(val key: String) {
+    companion object {
+        val HIDDEN = CallRule("hidden")
+        val SCAM_CODE = CallRule("scam_code")
+        val COUNTRY = CallRule("country")
+        val NOT_CONTACT = CallRule("not_contact")
+
+        /** One list the user added. */
+        fun spamList(id: String) = CallRule("list:$id")
+
+        /** A service asked about each caller while the phone rings. */
+        fun lookup(provider: String) = CallRule("lookup:$provider")
+    }
+
+    val isLookup: Boolean get() = key.startsWith("lookup:")
+
+    /**
+     * What applies until the user chooses. A lookup sends the caller's number
+     * away, so it never starts by itself. Most callers nobody saved are
+     * harmless, so [NOT_CONTACT] is quiet too.
+     */
+    val defaultAction: CallAction
+        get() = if (isLookup || this == NOT_CONTACT) CallAction.OFF else CallAction.WARN
+}
+
+/**
+ * The user's choices. A line is named by its ring-settings key (`sim:3`,
+ * `sip:<account id>`), so both features mean the same line.
+ *
+ * Order: the line's own choice, then the choice for [ALL_LINES], then
+ * [CallRule.defaultAction].
+ */
+data class ScreeningActions(
+    val choices: Map<String, Map<CallRule, CallAction>> = emptyMap(),
+) {
+    fun actionFor(line: String?, rule: CallRule): CallAction {
+        val chosen = choices[line]?.get(rule) ?: choices[ALL_LINES]?.get(rule) ?: rule.defaultAction
+        // ScamCallCheck's terms: "Data may be incomplete or wrong; do not rely on it
+        // as the sole basis for any decision." So an online answer only warns.
+        return if (rule.isLookup) minOf(chosen, CallAction.WARN) else chosen
+    }
+
+    /** Whether the caller's number may be sent to [rule]'s service. Never while the line is unknown. */
+    fun mayLookUp(line: String?, rule: CallRule): Boolean =
+        line != null && rule.isLookup && actionFor(line, rule) != CallAction.OFF
+
+    /** The strictest action among the [matched] rules; OFF when none matched. */
+    fun actionFor(line: String?, matched: Collection<CallRule>): CallAction =
+        matched.maxOfOrNull { actionFor(line, it) } ?: CallAction.OFF
+
+    /**
+     * Android's call screening service is not told which SIM a call is for, so
+     * it may only do what every SIM agrees on: the mildest action. The in-call
+     * service knows the SIM and applies that line's own choice.
+     */
+    fun actionForAnyOf(lines: Collection<String>, matched: Collection<CallRule>): CallAction =
+        lines.minOfOrNull { actionFor(it, matched) } ?: actionFor(null, matched)
+
+    /** [action] null on a line means "same as all lines". */
+    fun with(line: String, rule: CallRule, action: CallAction?): ScreeningActions {
+        val row = choices[line].orEmpty().let { if (action == null) it - rule else it + (rule to action) }
+        return ScreeningActions(if (row.isEmpty()) choices - line else choices + (line to row))
+    }
+
+    /** One choice per line of text: line, rule and action, separated by tabs. */
+    fun encode(): String = choices.toSortedMap().flatMap { (line, row) ->
+        row.entries.sortedBy { it.key.key }.map { (rule, action) -> "$line\t${rule.key}\t${action.key}" }
+    }.joinToString("\n")
+
+    companion object {
+        const val ALL_LINES = "all"
+
+        /** A row that cannot be read is dropped, so its default applies; it never blocks a call. */
+        fun decode(text: String?): ScreeningActions = text.orEmpty().lineSequence().fold(ScreeningActions()) { all, row ->
+            val parts = row.split('\t')
+            val action = CallAction.of(parts.getOrNull(2))
+            if (parts.size != 3 || action == null) all else all.with(parts[0], CallRule(parts[1]), action)
+        }
+    }
+}
