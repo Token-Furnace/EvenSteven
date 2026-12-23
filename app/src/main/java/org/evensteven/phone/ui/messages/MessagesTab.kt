@@ -3,8 +3,10 @@ package org.evensteven.phone.ui.messages
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -248,11 +250,20 @@ fun decodeNewMessageUiSaveable(saved: List<String>?): NewMessageUiState? {
  * flavor's candidatesNow() subscription evidence without referencing smsRoleProof
  * sources: a disabled/removed SIM must never pass as eligible.
  */
-private fun activeSubscriptionIds(context: Context): Set<Int> =
-    runCatching {
+private fun activeSubscriptionIds(context: Context): Set<Int> {
+    // Explicit permission gate (lint MissingPermission): without
+    // READ_PHONE_STATE the answer is fail-closed empty, same as the
+    // runCatching fallback below.
+    if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_PHONE_STATE) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        return emptySet()
+    }
+    return runCatching {
         android.telephony.SubscriptionManager.from(context)?.activeSubscriptionInfoList
             ?.map { it.subscriptionId }?.toSet()
     }.getOrNull().orEmpty()
+}
 
 /**
  * Eligibility candidates exactly like the carrier send stack builds them:
