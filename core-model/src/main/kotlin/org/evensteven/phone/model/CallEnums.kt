@@ -13,6 +13,11 @@ enum class CallDirection {
     BLOCKED,
     ANSWERED_ELSEWHERE,
     VOICEMAIL,
+    /**
+     * A failed / ended-early outgoing call: the call was not answered by the
+     * user and did not reach a normal end. Not a user-answered normal end.
+     */
+    FAILED,
     UNKNOWN
 }
 
@@ -74,6 +79,8 @@ enum class CallOutcome {
     REJECTED,
     MISSED,
     ANSWERED,
+    /** The call ended as a failure / ended-early rather than a normal answered end. */
+    FAILED,
     UNKNOWN
 }
 

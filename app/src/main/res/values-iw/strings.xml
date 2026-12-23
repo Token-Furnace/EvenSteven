@@ -69,14 +69,12 @@
     <string name="call_via_line">דרך %1$s</string>
     <string name="emergency_override_hint">מספר חירום — יחויג דרך הרשת הסלולרית</string>
 
-    <string name="route_error_title">השיחה נחסמה (מצב קפדני)</string>
     <string name="route_err_empty_number">הזן מספר טלפון או כתובת SIP.</string>
     <string name="route_err_no_line">לא נבחר קו חיוג. בחר תחילה SIM או SIP.</string>
     <string name="route_err_sim_unavailable">כרטיס ה-SIM ”%1$s“ אינו זמין. השיחה בוטלה ללא החלפת קו.</string>
     <string name="messages_sim_unavailable">כרטיס ה-SIM ”%1$s” אינו זמין או הוסר. הטקסט שלך לא נשלח ולא יועבר לכרטיס SIM או SIP אחר.</string>
     <string name="route_err_sim_permission">חסרה הרשאת CALL_PHONE לשיחות SIM.</string>
     <string name="route_err_bluetooth_permission">נתב השמע Bluetooth נדחה: חסרה הרשאת BLUETOOTH_CONNECT.</string>
-    <string name="route_error_title_bluetooth">שמע Bluetooth אינו מחובר</string>
     <string name="route_err_bluetooth_not_connected">נתיב שמע Bluetooth לא הוחל (%1$s). השיחה ממשיכה ללא Bluetooth.</string>
     <string name="route_err_sip_missing">חשבון ה-SIP שנבחר אינו קיים עוד. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_disabled">חשבון ה-SIP ”%1$s“ מושבת. לא יתבצע מעבר ל-SIM.</string>
@@ -94,7 +92,13 @@
     <string name="sip_call_rejected">השיחה נדחתה: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">השיחה מ-%1$s נדחתה: קו זה מחייב הצפנה והמתקשר לא הציע אותה.</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
+    <string name="call_fail_title_failed">השיחה נכשלה</string>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
+    <string name="dialpad_line_offline">%1$s לא מקוון</string>
+    <string name="dialpad_sim_no_service">אין שירות עבור %1$s</string>
+    <string name="dialpad_sim_airplane">%1$s: מצב טיסה פעיל</string>
+    <string name="dialpad_sim_absent">%1$s אינו זמין</string>
+    <string name="dialpad_call_failed_offline">לא ניתן היה להתחיל את השיחה: %1$s נותק</string>
 
     <string name="decline">דחה</string>
     <string name="answer">ענה</string>
@@ -141,7 +145,7 @@
     <string name="provider_custom_name">SIP מותאם אישית</string>
 
     <string name="settings_title">קווים והגדרות</string>
-    <string name="settings_subtitle">כרטיסי SIM, חשבונות SIP, ניתוב קפדני, עיצוב</string>
+    <string name="settings_subtitle">כרטיסי SIM, חשבונות SIP, עיצוב</string>
     <string name="sim_rename_title">שנה שם לכרטיס SIM</string>
     <string name="sim_rename_hint">שם מותאם (למשל אישי / עבודה)</string>
     <string name="sim_none_detected">אין קווי SIM פעילים</string>
@@ -216,7 +220,7 @@
     <string name="faq_q1">אילו שירותים מטפלים בשיחות שלי?</string>
     <string name="faq_a1">Android והספק הסלולרי שלך מטפלים בשיחות נייד. שיחות אינטרנט משתמשות בספק ה-SIP שלך ועלולות ליצור קשר עם שירותי רשת אחרים. לאיתות ולמדיה יש הגדרות הצפנה נפרדות. הגדרות מסוימות מאפשרות שיחות לא מוצפנות.</string>
     <string name="faq_q2">כיצד ניתוב קפדני מונע שיחה מהקו השגוי?</string>
-    <string name="faq_a2">נתב ה-CallRouter עובד במצב Fail-Closed ולעולם אינו עובר בשקט מ-SIP ל-SIM או בין כרטיסי SIM.</string>
+    <string name="faq_a2">נתב השיחות עובד במצב Fail-Closed ולעולם אינו עובר בשקט מ-SIP ל-SIM או בין כרטיסי SIM.</string>
     <string name="faq_q3">כיצד נשמרות סיסמאות ה-SIP?</string>
     <string name="faq_a3">EvenSteven מצפין חשבונות SIP שמורים במכשיר שלך באמצעות Android Keystore. ספק ה-SIP שלך מאמת את החשבון שלך. הסרת החשבון אינה מוחקת את ההודעות או היסטוריית השיחות שלך.</string>
     <string name="faq_q4">כיצד SIM ו-SIP עובדים יחד?</string>
@@ -460,6 +464,8 @@
     <string name="history_elsewhere">נענתה במכשיר אחר</string>
     <string name="history_voicemail">תא קולי</string>
     <string name="history_unknown">לא ידוע</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">How calls wake this phone</string>
     <string name="push_wake_choice_always_on">Always connected</string>
     <string name="push_wake_choice_always_on_req">No extra app or server. The SIP connection stays open all the time, so battery use is highest.</string>
@@ -485,6 +491,22 @@
     <string name="push_wake_configure">Set up</string>
     <string name="history_name_source_contact">איש קשר</string>
     <string name="history_name_source_cached">שם שמור</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">הוספת תווית</string>
     <string name="caller_label_edit_title">עריכת תווית</string>
     <string name="caller_label_hint">תווית אישית</string>
@@ -548,6 +570,58 @@
     <string name="screening_reason_scam">נחסמה: קידומת הונאת צלצול אחד</string>
     <string name="screening_reason_number">נחסמה: ברשימת החסימה שלך</string>
     <string name="screening_reason_contacts">נחסמה: לא באנשי הקשר</string>
+    <string name="spam_list_covers_callshield">‏CallShield של SysAdminDoc משלב תלונות FTC/FCC מהארצות הברית עם דיווחי קהילה. כולל מספרי חינם המשותפים לארצות הברית ולקנדה.</string>
+    <string name="spam_list_covers_colombia">‏OpenCallShield של jhonsu01 משתמש בהגשות מהקהילה</string>
+    <string name="spam_list_covers_chile">‏SpamChile של racuna (מאז 2024) מתמקד בשיחות ספאם צ׳יליאניות בעיקרן</string>
+    <string name="spam_list_covers_paraguay">‏Lista Hũ של Marcelo Elizeche Landó אוסף דיווחי קהילה בפרגוואי</string>
+    <string name="spam_lists_title">רשימות מספרי ספאם</string>
+    <string name="spam_lists_intro">הטלפון מוריד את הרשימות שבחרת מהמפרסמים שלהן ובודק את המתקשרים בטלפון עצמו. אנשי קשר ומספרים מותרים תמיד מצלצלים.</string>
+    <string name="spam_list_add">הוספה</string>
+    <string name="spam_list_address">כתובת הרשימה (https)</string>
+    <string name="spam_list_add_address">הוספת כתובת זו</string>
+    <string name="spam_list_terms_explained">הרשימה הזו שייכת למפרסם שלה, לא ל-EvenSteven. יש לקרוא את התנאים שלו באתר שלו; אישור התנאים מתקין את הרשימה ומוריד אותה.</string>
+    <string name="spam_list_license">רישיון: %1$s</string>
+    <string name="spam_list_open_terms">פתיחת התנאים של המפרסם</string>
+    <string name="spam_list_terms_attest">בהקשה על \"אישור והתקנה\", אתה מאשר שביקרת באתר של המפרסם ושאתה מקבל את התנאים שלו. EvenSteven יוריד את הרשימה לטלפון הזה.</string>
+    <string name="spam_list_accept">אישור והתקנה</string>
+    <string name="spam_list_blocks">מתקשרים שברשימה נחסמים</string>
+    <string name="spam_list_warns">מתקשרים שברשימה מצלצלים עם אזהרה. יש להפעיל כדי לחסום אותם</string>
+    <string name="spam_list_needs_contacts">מתקשרים מהרשימה לא נבדקים עד שתינתן ל־EvenSteven גישה לאנשי הקשר</string>
+    <string name="spam_list_accepted">התנאים אושרו: %1$s</string>
+    <string name="spam_list_ranges">כולל טווחי מספרים: תואם לעד %1$s מספרי טלפון</string>
+    <string name="spam_list_not_downloaded">עדיין לא הורד, ולכן אף מתקשר לא מזוהה. יש להקיש על \"עדכון עכשיו\"</string>
+    <string name="spam_list_update">עדכון עכשיו</string>
+    <string name="spam_list_remove">הסרה</string>
+    <string name="spam_list_error_download">ההורדה האחרונה נכשלה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
+    <string name="spam_list_error_large">הרשימה גדולה מדי. אם יש עותק קודם, הוא עדיין בשימוש.</string>
+    <string name="spam_list_error_unreadable">הקובץ שהורד אינו רשימת מספרים קריאה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
+    <string name="spam_list_error_shrank">הרשימה החדשה קטנה מחצי מהגודל הקודם, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
+    <string name="spam_list_error_grew">הרשימה החדשה גדולה בהרבה מהקודמת, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
+    <string name="spam_list_error_unsupported">ברשימה החדשה אין מספרים ממדינה נתמכת (US, CA, CL, CO, PY). העותק הקודם, אם קיים, עדיין בשימוש.</string>
+    <string name="spam_list_error_save">לא ניתן היה לשמור את הרשימה בטלפון הזה. בדקו את שטח האחסון הפנוי ונסו שוב.</string>
+    <string name="screening_reason_spam_list">נחסמה: ברשימת ספאם</string>
+    <string name="spam_warning">ייתכן ספאם: ברשימה %1$s</string>
+    <string name="spam_list_duplicate">הרשימה הזו כבר נוספה.</string>
+    <string name="spam_list_full">הגעת למספר הרשימות המרבי (%1$d). יש להסיר אחת כדי להוסיף אחרת.</string>
+    <string name="channel_spam_warnings">אזהרות ספאם</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d מספר קנדי בעת הבדיקה שלנו</item>
+        <item quantity="two">%1$d מספרים קנדיים בעת הבדיקה שלנו</item>
+        <item quantity="many">%1$d מספרים קנדיים בעת הבדיקה שלנו</item>
+        <item quantity="other">%1$d מספרים קנדיים בעת הבדיקה שלנו</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d רשומה, נבדק %2$s</item>
+        <item quantity="two">%1$d רשומות, נבדק %2$s</item>
+        <item quantity="many">%1$d רשומות, נבדק %2$s</item>
+        <item quantity="other">%1$d רשומות, נבדק %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="one">שורות לא קריאות שדולגו: %1$d</item>
+        <item quantity="two">שורות לא קריאות שדולגו: %1$d</item>
+        <item quantity="many">שורות לא קריאות שדולגו: %1$d</item>
+        <item quantity="other">שורות לא קריאות שדולגו: %1$d</item>
+    </plurals>
 
     <string name="sms_screening_section_title">סינון SMS</string>
     <string name="sms_screening_enable_title">סנן הודעות נכנסות</string>
@@ -678,6 +752,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: ההגדרות והכניסה שוחזרו</string>
     <string name="restore_done_tailscale_settings">Tailscale: ההגדרות שוחזרו. ייתכן שתצטרך להיכנס שוב.</string>
     <string name="restore_done_prefs">ההעדפות שוחזרו: %1$d</string>
+    <string name="restore_done_spam_lists">רשימות ספאם: %1$d, חוסמות: %2$d</string>
+    <string name="restore_done_spam_unblocked">רשימות חדשות בטלפון הזה רק מזהירות. אפשר להפעיל להן חסימה ברשימות מספרי הספאם.</string>
     <string name="restore_done_no_passwords">בגיבוי הזה אין סיסמאות. הזן אותן שוב לכל קו.</string>
     <string name="restore_offer_title">לשחזר מגיבוי?</string>
     <string name="restore_offer_body">אם שמרת גיבוי של ההגדרות, אפשר להחזיר עכשיו את קווי הטלפון וההעדפות.</string>
@@ -685,6 +761,7 @@
     <string name="restore_offer_no">לא עכשיו</string>
     <string name="backup_tailscale_note">הקובץ שומר גם את הכניסה ל-Tailscale של הטלפון הזה. אם תשחזר אותו בטלפון אחר, אל תשתמש בשני הטלפונים בו-זמנית: הם יתנגשו זה בזה.</string>
     <string name="backup_plain_no_tailscale">ללא ביטוי סיסמה, הכניסה ל-Tailscale לא נכללת.</string>
+    <string name="backup_plain_no_typed_lists">כתובות של רשימות ספאם שהקלדת אינן נכללות, כי הן עשויות להכיל מפתח פרטי. בלי הכתובת אי אפשר להוריד את הרשימה שוב.</string>
     <string name="restore_clash_title">לשחזר את הכניסה ל-Tailscale?</string>
     <string name="restore_clash_body">הטלפון הזה יקבל את הכניסה ל-Tailscale ואת הכתובת של הטלפון שיצר את הגיבוי הזה. אם הטלפון ההוא עדיין בשימוש, כבה בו קודם את Tailscale המובנה. שימוש בשניהם בו-זמנית גורם להם להתנגש.</string>
     <string name="restore_replace_body">קווי הטלפון וההגדרות בטלפון הזה יוחלפו באלה שבגיבוי.</string>
@@ -692,7 +769,7 @@
     <string name="restore_write_failed">לא ניתן היה לשמור את ההגדרות ששוחזרו. שום דבר לא השתנה. פנה מעט שטח אחסון ונסה שוב.</string>
     <string name="ts_restored_signin_invalid">הכניסה מהגיבוי שלך כבר אינה תקפה. היכנס שוב.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">לבדיקה בלבד: שומר קובץ שמע נפרד לכל צד של השיחה בזמן שהשיחה פעילה.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">כתוביות בזמן אמת</string>
@@ -762,4 +839,48 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">יומן השיחות הקודם לא הועבר</string>
+    <string name="legacy_history_message">לא ניתן היה להעביר את יומן השיחות הקודם, המועדפים ותוויות המתקשרים לאחסון המוצפן החדש. דבר לא נמחק: העותק הישן עדיין נמצא בטלפון הזה. EvenSteven מנסה שוב בכל הפעלה.</string>
+    <string name="spam_list_license_callshield">קוד MIT; כללי נתוני המקור משתנים לפי המקור — ראו את ה-README של המפרסם</string>
+    <string name="spam_list_license_opencallshield">פרויקט MIT; שמרו את ההודעה בעת שיתוף</string>
+    <string name="spam_list_license_spamchile">GPL-2.0 לרשימה; שמרו את ההודעות ושתפו שינויים תחת GPL</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: ייחוס ל-Marcelo Elizeche Landó, שימוש לא מסחרי, שיתוף זהה</string>
+    <string name="spam_list_freshness">עדכון מאומת לתאריך %1$s</string>
+    <string name="spam_list_terms_govern">התנאים של המפרסם באתר שלו חלים על רשימה זו.</string>
+    <string name="spam_list_us_limited_ca">רשימת ארצות הברית עם כיסוי מוגבל בקנדה</string>
+    <string name="spam_list_choice_title">חלק מהמספרים נדחו</string>
+    <string name="spam_list_choice_counts">מספרים ייחודיים תקינים: %1$d\nנדחו: %2$d\nכפילויות שהוסרו: %3$d</string>
+    <string name="spam_list_install_valid">התקנת מספרים תקינים בלבד</string>
+    <string name="spam_list_dont_install">ללא התקנה</string>
+    <string name="spam_list_zero_valid">לא נמצאו מספרים תקינים ברשימה זו, ולכן לא הותקן דבר.</string>
+    <string name="spam_list_unsupported_countries">לא נמצאו ברשימה זו מספרים ממדינה נתמכת, ולכן לא הותקן דבר. רק מספרים מ־US, CA, CL, CO, PY נתמכים.</string>
+    <string name="spam_list_add_failed">לא ניתן היה להוריד את הרשימה, ולכן לא הותקן דבר.</string>
+    <string name="spam_list_add_too_large">הרשימה גדולה מדי, ולכן לא הותקן דבר.</string>
+    <string name="spam_list_back">חזרה</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">דיווח על בעיה</string>
+    <string name="report_desc_label">מה קרה</string>
+    <string name="report_steps_label">שלבים לשחזור</string>
+    <string name="report_expected_label">למה ציפיתם</string>
+    <string name="report_intro">שום דבר לא נשלח עד שתבדקו את הדוח ותבחרו איך לשלוח אותו.</string>
+    <string name="report_include_crash">לצרף פרטים על הקריסה או הקיפאון האחרונים</string>
+    <string name="report_names_warning">בדקו אם יש שמות או פרטים פרטיים אחרים. אי אפשר להסיר את כולם אוטומטית.</string>
+    <string name="report_opt_in_title">להציע דוח אחרי קריסה או קיפאון</string>
+    <string name="report_opt_in_body">כבוי אלא אם תפעילו. הפרטים נשארים בטלפון הזה עד שתשלחו אותם.</string>
+    <string name="report_review">בדיקת הדוח</string>
+    <string name="report_share">שיתוף</string>
+    <string name="report_github">פתיחה ב-GitHub (ציבורי)</string>
+    <string name="report_github_note">הדפדפן יפתח את GitHub עם הדוח מלא. אחרי שתשלחו אותו שם, כל אחד יוכל לקרוא אותו.</string>
+    <string name="report_github_too_long">הדוח ארוך מדי עבור GitHub. השתמשו בשיתוף במקום.</string>
+    <string name="report_handed_over">נמסר לאפליקציה האחרת. EvenSteven לא יכולה לדעת אם הוא נשלח.</string>
+    <string name="report_no_app">אין בטלפון הזה אפליקציה שיכולה לפתוח את זה.</string>
+    <string name="report_save_draft">שמירת טיוטה</string>
+    <string name="report_delete_draft">מחיקת טיוטה</string>
+    <string name="report_drafts_title">טיוטות שמורות</string>
+    <string name="report_load_draft">טעינת טיוטה</string>
+    <string name="report_preview_title">זה בדיוק הטקסט שישותף</string>
+    <string name="report_sanitized_warning">חלק מהפרטים שהזנתם הוסרו לשמירה על הפרטיות.</string>
+    <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
+    <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
+    <string name="exit_prompt_not_now">לא עכשיו</string>
 </resources>

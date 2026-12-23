@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.ContactsContract
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +72,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.ui.CallHistoryIndicator
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
@@ -521,6 +523,61 @@ fun ContactCardSheet(
                     }
                 }
             }
+            // #833 raw cause chain section for a failed source call (details):
+            // main reason line exactly as reported + small code line under it,
+            // then labelled raw chain fields for every received field.
+            contact.sourceCall?.takeIf { it.failureFields != null }?.let { failed ->
+                val fields = failed.failureFields
+                val transport = failed.transportType
+                Spacer(Modifier.height(18.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.cause_section_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                val reasonMain = CallFailureDisplay.reasonMain(fields, transport)
+                val reasonCode = CallFailureDisplay.codeLine(fields, transport)
+                // B3 repair: no invented sentence. With no reported reason
+                // text, the code line itself is the main line and the small
+                // code line is suppressed, so each code appears once.
+                val mainReason = reasonMain
+                    ?: reasonCode
+                    ?: ("code " + (fields?.telecomCode ?: 0))
+                Text(
+                    text = mainReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+                (if (reasonMain != null) reasonCode else null)?.let { code ->
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FailureCauseRow(R.string.cause_label_telecom_code, fields?.telecomCode?.toString())
+                FailureCauseRow(R.string.cause_label_telecom_label, fields?.telecomLabel)
+                FailureCauseRow(R.string.cause_label_telecom_description, fields?.telecomDescription)
+                FailureCauseRow(R.string.cause_label_telecom_reason, fields?.telecomReason)
+                FailureCauseRow(R.string.cause_label_telephony_cause, fields?.telephonyCause?.toString())
+                FailureCauseRow(R.string.cause_label_precise_cause, fields?.preciseCause?.toString())
+                FailureCauseRow(R.string.cause_label_ims_code, fields?.imsCode?.toString())
+                FailureCauseRow(R.string.cause_label_ims_extra, fields?.imsExtra?.toString())
+                FailureCauseRow(R.string.cause_label_ims_extra_text, fields?.imsExtraText)
+                FailureCauseRow(R.string.cause_label_sip_status, fields?.sipStatus?.toString())
+                FailureCauseRow(R.string.cause_label_sip_phrase, fields?.sipPhrase)
+                FailureCauseRow(R.string.cause_label_reason_protocol, fields?.sipReasonProtocol)
+                FailureCauseRow(R.string.cause_label_reason_cause, fields?.sipReasonCause?.toString())
+                // Peer Reason header text, quoted, labelled as received where received.
+                fields?.sipReasonText?.let { text ->
+                    FailureCauseRow(R.string.cause_label_reason_text, "\"$text\"")
+                }
+            }
         }
     }
 }
@@ -559,4 +616,19 @@ private fun ContactActionCircle(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+/**
+ * #833: one labelled raw cause-chain row ("Label: value"). Emits nothing for
+ * blank values so only received fields are rendered; the section-level
+ * main line falls back to the reported code line ("code N" / "SIP …").
+ */
+@Composable
+private fun FailureCauseRow(@StringRes labelRes: Int, value: String?) {
+    if (value.isNullOrBlank()) return
+    Text(
+        text = stringResource(R.string.label_value_format, stringResource(labelRes), value),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }

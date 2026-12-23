@@ -157,7 +157,7 @@ class MainNavigationStateTest {
         val hiddenDialpad = richState(tab = MainTab.FAVORITES, showDialpad = false).applyIncomingEvent(
             IncomingIntentEvent(dialNumber = "222", openLinePicker = true)
         )
-        assertEquals(PendingLinePick(number = "222", displayName = "222"), hiddenDialpad.pendingLinePick)
+        assertEquals(PendingLinePick(number = "222", displayName = "222", fromIntent = true), hiddenDialpad.pendingLinePick)
         assertEquals(MainTab.FAVORITES, hiddenDialpad.tab)
         assertEquals(false, hiddenDialpad.showDialpad)
         assertEquals("555", hiddenDialpad.dialpadNumber)
@@ -166,7 +166,7 @@ class MainNavigationStateTest {
         val shownDialpad = richState(tab = MainTab.RECENTS, showDialpad = true).applyIncomingEvent(
             IncomingIntentEvent(dialNumber = "333", openLinePicker = true)
         )
-        assertEquals(PendingLinePick(number = "333", displayName = "333"), shownDialpad.pendingLinePick)
+        assertEquals(PendingLinePick(number = "333", displayName = "333", fromIntent = true), shownDialpad.pendingLinePick)
         assertEquals(MainTab.RECENTS, shownDialpad.tab)
         assertEquals(true, shownDialpad.showDialpad)
         assertEquals("555", shownDialpad.dialpadNumber)
@@ -178,7 +178,7 @@ class MainNavigationStateTest {
         val after = richState().applyIncomingEvent(
             IncomingIntentEvent(dialNumber = "", openLinePicker = true)
         )
-        assertEquals(PendingLinePick(number = "", displayName = ""), after.pendingLinePick)
+        assertEquals(PendingLinePick(number = "", displayName = "", fromIntent = true), after.pendingLinePick)
         assertEquals("555", after.dialpadNumber)
     }
 
@@ -487,8 +487,7 @@ class MainShellBoundariesTest {
         hasConversationForActiveThread: Boolean = false,
         showNewMessageDialog: Boolean = false,
         showAddFavoriteDialog: Boolean = false,
-        hasEditingFavorite: Boolean = false,
-        strictErrorPresent: Boolean = false
+        hasEditingFavorite: Boolean = false
     ): MainShellPlan = MainShellFeatureBoundaries.plan(
         state = state,
         showSettingsSheet = showSettingsSheet,
@@ -496,8 +495,7 @@ class MainShellBoundariesTest {
         hasConversationForActiveThread = hasConversationForActiveThread,
         showNewMessageDialog = showNewMessageDialog,
         showAddFavoriteDialog = showAddFavoriteDialog,
-        hasEditingFavorite = hasEditingFavorite,
-        strictErrorPresent = strictErrorPresent
+        hasEditingFavorite = hasEditingFavorite
     )
 
     // ---------- message thread requires conversation present ----------
@@ -565,8 +563,7 @@ class MainShellBoundariesTest {
             hasConversationForActiveThread = true,
             showNewMessageDialog = true,
             showAddFavoriteDialog = true,
-            hasEditingFavorite = false,
-            strictErrorPresent = true
+            hasEditingFavorite = false
         )
         assertEquals(MainTab.MESSAGES, result.tab)
         assertEquals(MainFabAction.COMPOSE_NEW_MESSAGE, result.fabAction)
@@ -577,7 +574,6 @@ class MainShellBoundariesTest {
         assertTrue(result.showMessageThread)
         assertTrue(result.showNewMessageDialog)
         assertTrue(result.showFavoriteEditor)
-        assertTrue(result.showStrictError)
     }
 
     @Test
@@ -592,7 +588,6 @@ class MainShellBoundariesTest {
         assertEquals(false, result.showMessageThread)
         assertEquals(false, result.showNewMessageDialog)
         assertEquals(false, result.showFavoriteEditor)
-        assertEquals(false, result.showStrictError)
     }
 
     @Test

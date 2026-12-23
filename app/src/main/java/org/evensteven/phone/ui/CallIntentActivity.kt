@@ -57,9 +57,8 @@ class CallIntentActivity : ComponentActivity() {
             // Full-identity gate before ordinary placement: only an Exact match
             // against the refreshed inventory may place; Missing / Ambiguous /
             // WrongProfile make zero placement attempts (no selected/default
-            // retry) and surface the strict SIM-unavailable error through the
-            // coordinator (the same dialog the Blocked path shows in
-            // MainActivity) instead of silently landing on the dialer.
+            // retry) and surface the SIM-unavailable notice through the
+            // coordinator instead of silently landing on the dialer.
             // Emergency-forced numbers bypass this gate unchanged so the router's
             // first-SIM emergency exception (maintainer decision pending) is
             // not altered by this fix.
@@ -69,13 +68,13 @@ class CallIntentActivity : ComponentActivity() {
                 coordinator.emergencyDetector.isEmergencyNumber(emergencyCandidate)
             val candidates = refreshedInventory.lines.map { it.id }
             if (!emergencyForced && matchExplicit(simId, candidates) !is ExplicitSimMatch.Exact) {
-                coordinator.reportStrictError(RouteError.SimUnavailable(simId.handleId))
-                openMain(number = rawNumber, openPicker = false)
+                coordinator.reportCallError(RouteError.SimUnavailable(simId.handleId))
+                openMain(number = rawNumber, openPicker = true)
                 return
             }
             val result = coordinator.placeCall(rawNumber, simId, rawNumber)
             if (result is CallPlacementResult.Blocked) {
-                openMain(number = rawNumber, openPicker = false)
+                openMain(number = rawNumber, openPicker = true)
             }
             return
         }
@@ -90,7 +89,7 @@ class CallIntentActivity : ComponentActivity() {
             ) {
                 val res = coordinator.placeCall(fullTarget, selected, rawNumber.substringBefore('@'))
                 if (res is CallPlacementResult.Blocked) {
-                    openMain(number = fullTarget, openPicker = false)
+                    openMain(number = fullTarget, openPicker = true)
                 }
             } else {
                 openMain(number = fullTarget, openPicker = true)
@@ -104,7 +103,7 @@ class CallIntentActivity : ComponentActivity() {
             is ListTapDecision.DialWithLine -> {
                 val res = coordinator.placeCall(rawNumber, decision.lineId, rawNumber)
                 if (res is CallPlacementResult.Blocked) {
-                    openMain(number = rawNumber, openPicker = false)
+                    openMain(number = rawNumber, openPicker = true)
                 }
             }
             ListTapDecision.AskUser -> {
@@ -113,6 +112,8 @@ class CallIntentActivity : ComponentActivity() {
         }
     }
 
+    // A refused request opens the picker, never the dialpad on another line;
+    // CallNotices shows the reason.
     private fun openMain(number: String, openPicker: Boolean) {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP

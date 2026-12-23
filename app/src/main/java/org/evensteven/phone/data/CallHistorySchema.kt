@@ -121,6 +121,11 @@ object CallHistorySchema {
         )
     """
 
+    /** #833: keeps only the newest failures, so the table stays small. */
+    val CALL_FAILURES_TRIM =
+        "DELETE FROM call_failures WHERE id NOT IN " +
+            "(SELECT id FROM call_failures ORDER BY id DESC LIMIT ${CallFailureJoin.KEEP_LAST_ROWS})"
+
     /** Flags about importing the old plaintext file. Empty once that is done. */
     const val IMPORT_STATE = """
         CREATE TABLE IF NOT EXISTS legacy_import_state (

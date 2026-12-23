@@ -413,4 +413,84 @@ class SystemCallLogMapperTest {
             .map { it.outcome }
             .containsAll(listOf(CallOutcome.MISSED, CallOutcome.BLOCKED)))
     }
+
+    // ------------------------------------------------------------------
+    // #833 cause carry: sip_call_logs.cause decode
+    // ------------------------------------------------------------------
+
+    private fun sipRow(cause: String?) = SipCallLogRow(
+        id = 7L,
+        remoteNumber = "101",
+        remoteName = "Desk",
+        accountId = "acct",
+        storedDirection = "OUTGOING",
+        timestampMs = 1L,
+        durationSec = 5L,
+        nameSource = CallerNameSource.UNKNOWN,
+        cause = cause
+    )
+
+    @Test
+    fun legacyNullCauseKeepsTodayDecodeExactly() {
+        // Positional 7-arg construction (pre-#833 callers) still compiles.
+        val positional = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(1L, "101", "Desk", "acct", "INCOMING", 1L, 5L),
+            lineLabel = "PBX"
+        )
+        assertEquals(CallDirection.INCOMING, positional.direction)
+        assertEquals(CallOutcome.UNKNOWN, positional.outcome) // never serialized: default kept
+        assertNull(positional.failureFields)
+        assertNull(positional.failureVerbatim)
+        val legacy = SystemCallLogMapper.mapSipRow(sipRow(null), lineLabel = "PBX")
+        assertEquals(CallDirection.OUTGOING, legacy.direction)
+        assertEquals(CallOutcome.UNKNOWN, legacy.outcome)
+        assertNull(legacy.failureFields)
+        assertNull(legacy.failureVerbatim)
+        assertEquals("sip_7", legacy.uniqueKey)
+    }
+
+    @Test
+    fun causeJsonDecodesFailureSnapshotAndVerbatim() {
+        val json = """{"v":1,"telecomCode":2,"telecomLabel":"Busy","telecomDescription":"d",
+            |"telephonyCause":3,"telephonyCauseDefaulted":true,"imsAbsent":false,
+            |"sipStatus":486,"sipPhrase":"Busy Here","sipReasonCause":16,
+            |"endedAtMs":1700000000000,"failureVerbatim":"Busy"}""".trimMargin()
+        val record = SystemCallLogMapper.mapSipRow(sipRow(json), lineLabel = "PBX")
+        val fields = checkNotNull(record.failureFields)
+        assertEquals(2, fields.telecomCode)
+        assertEquals("Busy", fields.telecomLabel)
+        assertEquals("d", fields.telecomDescription)
+        assertEquals(3, checkNotNull(fields.telephonyCause))
+        assertTrue(fields.telephonyCauseDefaulted)
+        assertFalse(fields.imsAbsent)
+        assertEquals(486, checkNotNull(fields.sipStatus))
+        assertEquals("Busy Here", fields.sipPhrase)
+        assertEquals(16, checkNotNull(fields.sipReasonCause))
+        assertEquals(1700000000000L, fields.endedAtMs)
+        assertEquals("Busy", record.failureVerbatim)
+        // Outcome keeps its default: cause carry never rewrites platform mapping.
+        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+        assertEquals(CallDirection.OUTGOING, record.direction)
+    }
+
+    @Test
+    fun nullsOmittedCauseJsonDecodesDefaults() {
+        val json = """{"v":1,"telecomCode":0}"""
+        val record = SystemCallLogMapper.mapSipRow(sipRow(json), lineLabel = "PBX")
+        val fields = checkNotNull(record.failureFields)
+        assertEquals(0, fields.telecomCode)
+        assertNull(fields.telecomLabel)
+        assertFalse(fields.telephonyCauseDefaulted)
+        assertTrue(fields.imsAbsent)
+        assertEquals(0L, fields.endedAtMs)
+        assertNull(record.failureVerbatim)
+    }
+
+    @Test
+    fun unparseableCauseStaysNullFailureFields() {
+        val record = SystemCallLogMapper.mapSipRow(sipRow("{not json"), lineLabel = "PBX")
+        assertNull(record.failureFields)
+        assertNull(record.failureVerbatim)
+        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+    }
 }
