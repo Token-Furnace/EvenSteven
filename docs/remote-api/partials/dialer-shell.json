@@ -1664,16 +1664,16 @@
         "tap"
       ],
       "codePath": "Surface clickable → context.startActivity(InCallActivity, FLAG_ACTIVITY_SINGLE_TOP)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1115",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1119",
       "dataSource": "callState.primaryCall (remoteName, remoteNumber)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1106",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1110",
       "enginePaths": {
         "baresip": "call state via UnifiedCallCoordinator",
         "linphone": "call state via UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callState.primaryCall != null",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1114"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1118"
     },
     {
       "id": "main_dismiss_default_banner",
@@ -1694,22 +1694,22 @@
         "tap"
       ],
       "codePath": "IconButton onClick { dismissDefaultBanner = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1215",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1219",
       "sourceRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1127",
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1175"
       ],
       "dataSource": "dismissDefaultBanner",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:478",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:482",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Inside main_default_dialer_banner (second instance at line 1139 in the wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1215",
+      "conditions": "Inside main_default_dialer_banner (second instance at line 1266 in the wide layout)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1219",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1261"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1266"
       ]
     },
     {
