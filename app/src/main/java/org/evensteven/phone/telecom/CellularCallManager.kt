@@ -1001,7 +1001,8 @@ class CellularCallManager(
 
         if (state == Call.STATE_ACTIVE) {
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
-        } else if (state != Call.STATE_RINGING) {
+        } else if (state != Call.STATE_RINGING || primary?.let(screened::isQuiet) == true) {
+            // A quiet call can be what is left after a loud one gave up.
             stopGlyphUnlessSipRings()
         }
     }

@@ -56,6 +56,13 @@ internal val UnifiedCallInfo.screenedSilent: Boolean
 internal fun cellularCallToHold(primary: UnifiedCallInfo?): UnifiedCallInfo? =
     primary?.takeUnless { it.phase == CallPhase.ON_HOLD || it.ringsQuietly }
 
+/**
+ * The SIM call that may be the reason SIP is on hold. One that rings unheard never
+ * is: SIP resumes beside it, and its end does not resume what the user held.
+ */
+internal fun cellularCallHoldingSip(primary: UnifiedCallInfo?): UnifiedCallInfo? =
+    primary?.takeUnless { it.ringsQuietly }
+
 internal val UnifiedCallInfo.usesScreeningTone: Boolean get() = ringingAction == CallAction.TONE
 
 /** Why a call that ended as [direction] did not ring, for its history row. */

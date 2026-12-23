@@ -648,11 +648,12 @@ class UnifiedCallCoordinator(
         // cellular hold, and auto-resume a held leg when the other transport's
         // leg ends. Snapshot-driven so CellularCallManager needs no new hook.
         scope.launch {
-            var lastCellularPrimaryId: String? = null
+            var lastHoldingSipId: String? = null
             cellularCallManager.snapshot.collect { snap ->
                 val cell = snap.primary
-                val previousId = lastCellularPrimaryId
-                lastCellularPrimaryId = cell?.callId
+                val holdingSip = cellularCallHoldingSip(cell)
+                val previousId = lastHoldingSipId
+                lastHoldingSipId = holdingSip?.callId
                 // #462: observed cellular ON_HOLD confirms swap continuations
                 // (resume SIP) and clears outgoing-SIP contingencies; a vanished
                 // tracked leg clears without touching SIP (kept held).
@@ -661,7 +662,7 @@ class UnifiedCallCoordinator(
                 )
                 val sip = _sipActiveCall.value
                 if (sip != null && UnifiedCallActionPlanner.CrossTransportSwapPolicy.resumeSipAfterCellularEnd(
-                        cellularEnded = previousId != null && cell == null,
+                        cellularEnded = previousId != null && holdingSip == null,
                         sipIsOnHold = sip.isOnHold
                     )
                 ) {

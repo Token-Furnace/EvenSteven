@@ -49,6 +49,15 @@ class ScreenedIncomingTest {
         assertFalse(call(CallAction.SILENT_NOTIFY, CallPhase.ACTIVE).ringsQuietly)
     }
 
+    @Test fun `SIP resumes beside a quiet SIM call, and that call's end resumes nothing`() {
+        val quiet = call(CallAction.SILENT_NOTIFY)
+        assertNull(cellularCallHoldingSip(quiet))
+        assertNull(cellularCallHoldingSip(null))
+        for (other in listOf(call(null), call(CallAction.WARN), call(CallAction.SILENT_NOTIFY, CallPhase.ACTIVE))) {
+            assertEquals(other, cellularCallHoldingSip(other))
+        }
+    }
+
     @Test fun `the missed row of a silenced call has the reason`() {
         assertEquals(reason, call(CallAction.SILENT_NOTIFY, CallPhase.ENDED).silencedReason(CallDirection.MISSED))
         assertNull(call(CallAction.SILENT_NOTIFY).silencedReason(CallDirection.REJECTED))
