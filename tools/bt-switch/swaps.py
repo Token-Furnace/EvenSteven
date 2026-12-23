@@ -61,8 +61,10 @@ def level(x, f):
 
 
 def tonal(x):
+    """Share of the power near 500 and 1000 Hz, the two tones of extension 633. Bands, not lines: while the phone
+    catches up after a gap it skips a little sound every 20 ms, which spreads a tone over about 50 Hz each side."""
     power = sum(v * v for v in x) / max(len(x), 1) or 1
-    return max(level(x, f) for f in range(400, 1500, 20)) ** 2 / 2 / power   # test tones from 400 to 1500 Hz
+    return min(1.0, sum(level(x, f) ** 2 for f in [*range(430, 571, 10), *range(900, 1101, 10)]) / 2 / power)
 
 
 def windows(x, n=RATE // 10): return [x[i:i + n] for i in range(0, len(x) - n + 1, n)]
