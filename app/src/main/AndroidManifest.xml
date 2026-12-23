@@ -143,6 +143,11 @@
 
         <!-- Default Phone App InCallService (GSM / VoLTE / VoWiFi / CDMA) -->
         <service
+            android:name=".spamlist.SpamListRefreshJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".telecom.EvenStevenInCallService"
             android:enabled="true"
             android:exported="true"

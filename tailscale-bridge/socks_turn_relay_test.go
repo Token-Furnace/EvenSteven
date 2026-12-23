@@ -382,6 +382,232 @@ func TestEnsureSocksTurnRelayConcurrentAndRotation(t *testing.T) {
 	}
 }
 
+// TestEnsureSocksTurnRelayReuseDateProbe pins the #598 residual reuse
+// probe on the SOCKS+TURN relay: only the SIP leg is re-probed (TURN-leg
+// certificate failures already surface via allocation reasons), so a
+// reused relay whose SIP registrar certificate rotated date-bad behind
+// the same SOCKS listen address must surface the date code instead of
+// the cached port, without closing or deleting the relay.
+func TestEnsureSocksTurnRelayReuseDateProbe(t *testing.T) {
+	cases := []struct {
+		name      string
+		notBefore time.Time
+		notAfter  time.Time
+		want      int
+	}{
+		{"expired", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), -2},
+		{"not yet valid", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), -3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			installTestCallbacks(t)
+			validCert, badCert, _, caPEM := testCAAndRotatedLeaf(t, tc.notBefore, tc.notAfter)
+			regAddr, _, regStop := testTlsRegistrar(t, "127.0.0.1:0", validCert)
+			socksLn, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			socksAddr := socksLn.Addr().String()
+			serveFakeSocksListener(t, socksLn, regAddr, "accept")
+			proxyHost, proxyPortStr, err := net.SplitHostPort(socksAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proxyPort, err := strconv.Atoi(proxyPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, regPortStr, err := net.SplitHostPort(regAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			regPort, err := strconv.Atoi(regPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			caPath := filepath.Join(t.TempDir(), "ca.pem")
+			if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			first := EnsureSocksTurnRelay(
+				proxyHost, proxyPort, "socks-user", "socks-pass", false,
+				"127.0.0.1", regPort,
+				"127.0.0.1", 19444, "turn-user", "turn-pass", "lab.realm",
+				"", caPath,
+			)
+			if first <= 0 {
+				t.Fatalf("first EnsureSocksTurnRelay = %d, want > 0", first)
+			}
+
+			// Rotate the SIP registrar's certificate behind the same SOCKS
+			// listen address; TURN stays untouched (not probed on reuse).
+			regStop()
+			_ = socksLn.Close()
+			regAddr2, _, regStop2 := testTlsRegistrar(t, regAddr, badCert)
+			if regAddr2 != regAddr {
+				t.Fatalf("registrar rebind address %s, want %s", regAddr2, regAddr)
+			}
+			defer regStop2()
+			socksLn2, err := net.Listen("tcp", socksAddr)
+			if err != nil {
+				t.Fatalf("SOCKS rebind %s: %v", socksAddr, err)
+			}
+			serveFakeSocksListener(t, socksLn2, regAddr2, "accept")
+
+			second := EnsureSocksTurnRelay(
+				proxyHost, proxyPort, "socks-user", "socks-pass", false,
+				"127.0.0.1", regPort,
+				"127.0.0.1", 19444, "turn-user", "turn-pass", "lab.realm",
+				"", caPath,
+			)
+			if second != tc.want {
+				t.Fatalf("reused EnsureSocksTurnRelay = %d, want date code %d", second, tc.want)
+			}
+			mu.Lock()
+			var still int
+			for _, inst := range relays {
+				if inst.turnMode && inst.remoteHost == "127.0.0.1" && inst.remotePort == regPort {
+					still++
+				}
+			}
+			mu.Unlock()
+			if still != 1 {
+				t.Fatalf("SIP+TURN relay for registrar port %d must persist across the date-failed reuse probe, found %d", regPort, still)
+			}
+		})
+	}
+}
+
+// TestEnsureSocksTurnRelayRotationReuseDateProbe pins the #598 residual reuse
+// probe on the TURN-credential-rotation path (PR #1068 socks-only in-place
+// refresh): rotating only the TURN credentials (same SOCKS leg) refreshes the
+// existing relay in place, and that refresh arm carries the same SIP-leg reuse
+// probe as the hash-match arm, so a registrar certificate rotated date-bad
+// behind the same SOCKS listen address must surface the date code (-2/-3)
+// instead of the cached port — with the rotated credentials stamped despite
+// the date refusal and the relay instance kept (same pointer/port, no
+// close+recreate).
+func TestEnsureSocksTurnRelayRotationReuseDateProbe(t *testing.T) {
+	cases := []struct {
+		name      string
+		notBefore time.Time
+		notAfter  time.Time
+		want      int
+	}{
+		{"expired", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), -2},
+		{"not yet valid", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), -3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			installTestCallbacks(t)
+			validCert, badCert, _, caPEM := testCAAndRotatedLeaf(t, tc.notBefore, tc.notAfter)
+			regAddr, _, regStop := testTlsRegistrar(t, "127.0.0.1:0", validCert)
+			socksLn, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			socksAddr := socksLn.Addr().String()
+			serveFakeSocksListener(t, socksLn, regAddr, "accept")
+			proxyHost, proxyPortStr, err := net.SplitHostPort(socksAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proxyPort, err := strconv.Atoi(proxyPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, regPortStr, err := net.SplitHostPort(regAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			regPort, err := strconv.Atoi(regPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			caPath := filepath.Join(t.TempDir(), "ca.pem")
+			if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			first := EnsureSocksTurnRelay(
+				proxyHost, proxyPort, "socks-user", "socks-pass", false,
+				"127.0.0.1", regPort,
+				"127.0.0.1", 19444, "turn-user", "OLD_TURN_PASS", "lab.realm",
+				"", caPath,
+			)
+			if first <= 0 {
+				t.Fatalf("first EnsureSocksTurnRelay = %d, want > 0", first)
+			}
+			mu.Lock()
+			var preRot *sipRelayInstance
+			for _, inst := range relays {
+				if inst.turnMode && inst.remoteHost == "127.0.0.1" && inst.remotePort == regPort {
+					preRot = inst
+				}
+			}
+			mu.Unlock()
+			if preRot == nil {
+				t.Fatal("SOCKS+TURN relay missing from map after EnsureSocksTurnRelay")
+			}
+			if preRot.localPort != first {
+				t.Fatalf("created relay port %d, map holds %d", first, preRot.localPort)
+			}
+
+			// Rotate the SIP registrar's certificate behind the same SOCKS
+			// listen address; TURN stays untouched (not probed on reuse).
+			regStop()
+			_ = socksLn.Close()
+			regAddr2, _, regStop2 := testTlsRegistrar(t, regAddr, badCert)
+			if regAddr2 != regAddr {
+				t.Fatalf("registrar rebind address %s, want %s", regAddr2, regAddr)
+			}
+			defer regStop2()
+			socksLn2, err := net.Listen("tcp", socksAddr)
+			if err != nil {
+				t.Fatalf("SOCKS rebind %s: %v", socksAddr, err)
+			}
+			serveFakeSocksListener(t, socksLn2, regAddr2, "accept")
+
+			// Same SOCKS creds/hosts, rotated TURN credentials: the
+			// socks-only fingerprint matches, so this refreshes the relay
+			// in place instead of close+recreate.
+			rotated := EnsureSocksTurnRelay(
+				proxyHost, proxyPort, "socks-user", "socks-pass", false,
+				"127.0.0.1", regPort,
+				"127.0.0.1", 19444, "turn-user", "ROTATED_TURN_PASS", "lab.realm",
+				"", caPath,
+			)
+			if rotated != tc.want {
+				t.Fatalf("rotated-cred EnsureSocksTurnRelay = %d, want date code %d, not the cached port %d", rotated, tc.want, first)
+			}
+			mu.Lock()
+			var postRot *sipRelayInstance
+			var still int
+			for _, inst := range relays {
+				if inst.turnMode && inst.remoteHost == "127.0.0.1" && inst.remotePort == regPort {
+					still++
+					postRot = inst
+				}
+			}
+			mu.Unlock()
+			if still != 1 {
+				t.Fatalf("SIP+TURN relay for registrar port %d must persist across the date-failed rotation reuse probe, found %d", regPort, still)
+			}
+			if postRot != preRot {
+				t.Fatal("TURN-cred rotation recreated the relay instance instead of refreshing in place")
+			}
+			if postRot.localPort != first {
+				t.Fatalf("TURN-cred rotation churned the loopback port %d -> %d", first, postRot.localPort)
+			}
+			postRot.mu.Lock()
+			gotPass := postRot.turnCfg.pass
+			postRot.mu.Unlock()
+			if gotPass != "ROTATED_TURN_PASS" {
+				t.Fatalf("inst.turnCfg.pass = %q, want rotated %q (refresh stamped despite date refusal)", gotPass, "ROTATED_TURN_PASS")
+			}
+		})
+	}
+}
+
 // TestSocksTurnCredRotationInPlaceRebindReadsRefreshedCfg pins #598 residual 1:
 // rotating only the TURN credentials (same SOCKS leg) refreshes the existing
 // relay in place — same port, same instance — and the rebind path re-allocates

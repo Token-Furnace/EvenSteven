@@ -512,6 +512,15 @@ internal fun PixelInCallScreen(
                     }
                 }
 
+                call.spamListName?.takeIf { call.phase == CallPhase.INCOMING }?.let {
+                    Text(
+                        text = stringResource(R.string.spam_warning, it),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("incoming_spam_warning")
+                    )
+                }
+
                 if (!compactIncoming && call.detailBadge.isNotBlank()) {
                     Surface(
                         shape = CircleShape,

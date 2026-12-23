@@ -40,6 +40,8 @@ data class UnifiedCallInfo(
      */
     val availableCaptureRoutes: Set<AudioRoute> = availableRoutes,
     val detailBadge: String = "",
+    /** Spam list naming this caller, for the warning while it rings. */
+    val spamListName: String? = null,
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,
     val encryptionVerified: Boolean = false,
     val zrtpSasToken: String = "",

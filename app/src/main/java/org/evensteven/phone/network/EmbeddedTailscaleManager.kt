@@ -557,6 +557,10 @@ class EmbeddedTailscaleManager(
     /**
      * Ensures a local loopback SIP+RTP relay on 127.0.0.1:<port> forwarding to remoteHost:remotePort
      * over the embedded Tailnet. Returns null if tsnet is not currently RUNNING.
+     * Every call delegates to the bridge: its fast path reuses the existing
+     * relay and re-probes it, so a certificate rotated expired on a live
+     * reused relay surfaces fail-closed (#598 residual) instead of a
+     * silently cached port.
      * On a remote certificate-date failure the bridge returns the
      * negative [SocksTurnRelayPolicy] setup codes (-2/-3, issue #598
      * parity with the SOCKS legs); those are passed through verbatim
@@ -575,7 +579,6 @@ class EmbeddedTailscaleManager(
             else -> "UDP"
         }
         val key = "${host.lowercase()}:$remotePort:$normalizedTransport"
-        relayPorts[key]?.let { if (it > 0) return it }
         if (st != EmbeddedTailscaleState.RUNNING) return null
 
         // Same root list LinphoneEngine trusts (#499): system store + bundled

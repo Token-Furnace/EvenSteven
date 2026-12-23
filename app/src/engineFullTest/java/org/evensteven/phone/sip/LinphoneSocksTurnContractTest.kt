@@ -206,6 +206,7 @@ class LinphoneSocksTurnContractTest {
         // turn-auth-failed so credential/nonce rejections stay diagnosable.
         assertTrue(coordinator.contains("tls-cert-date-expired"))
         assertTrue(coordinator.contains("tls-cert-date-not-yet-valid"))
+        assertTrue(coordinator.contains("sip-leg-lost"))
         assertTrue(coordinator.contains("turn-auth-failed"))
         assertTrue(coordinator.contains("reason=\$reason"))
 

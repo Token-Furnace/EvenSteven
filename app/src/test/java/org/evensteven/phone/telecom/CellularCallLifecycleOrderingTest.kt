@@ -202,6 +202,16 @@ class CellularCallLifecycleOrderingTest {
     }
 
     @Test
+    fun serviceTeardownClearsSpamWarningsAfterTheCallsAreCaptured() {
+        val teardown = section("fun onServiceDestroyed()", "\n    private fun clearServiceState")
+        val capture = teardown.indexOf("captureTrackedCallsAtTeardown()")
+        val cleared = teardown.indexOf("spamWarnings.clear()")
+        assertTrue("teardown must capture the calls", capture >= 0)
+        assertTrue("warnings are still needed while the calls are captured (capture=$capture, clear=$cleared)", cleared > capture)
+        assertTrue("warnings must go with the calls", cleared > teardown.indexOf("calls.clear()"))
+    }
+
+    @Test
     fun contactsChangeInvalidatesGuardBeforeCacheAndRefresh() {
         val task = section("private val contactsRefreshTask", "\n    private val contactsObserver")
         val guard = task.indexOf("lookupGuard.invalidateAll()")
