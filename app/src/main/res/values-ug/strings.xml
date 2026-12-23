@@ -909,4 +909,8 @@
     <string name="exit_prompt_title">EvenSteven ئويلىمىغان يەردىن توختاپ قالدى</string>
     <string name="exit_prompt_body">قىسقا دوكلات ئۇنى تۈزىتىشكە ياردەم بېرىدۇ. ئەۋەتىشتىن بۇرۇن ئۇنى ئوقۇيالايسىز.</string>
     <string name="exit_prompt_not_now">ھازىر ئەمەس</string>
+    <string name="channel_incoming_unavailable">كەلگەن چاقىرىقنى ئىشلەتكىلى بولمايدۇ</string>
+    <string name="notif_incoming_off_title">تور تېلېفونىنى قوبۇل قىلالمايسىز</string>
+    <string name="notif_incoming_off_start_blocked">Android EvenSteven نىڭ ئارقا سۇپىدا ئىجرا بولۇشىغا يول قويمىدى. قايتا ئۇلىنىش ئۈچۈن ئەپنى ئېچىڭ.</string>
+    <string name="notif_incoming_off_time_limit">Android ئارقا سۇپا ۋاقىت چېكىگە يەتتى. قايتا ئۇلىنىش ئۈچۈن ئەپنى ئېچىڭ.</string>
 </resources>

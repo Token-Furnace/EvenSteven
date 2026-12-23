@@ -909,4 +909,8 @@
     <string name="exit_prompt_title">EvenSteven به‌طور غیرمنتظره متوقف شد</string>
     <string name="exit_prompt_body">یک گزارش کوتاه به رفع آن کمک می‌کند. پیش از ارسال هر چیزی می‌توانید آن را بخوانید.</string>
     <string name="exit_prompt_not_now">اکنون نه</string>
+    <string name="channel_incoming_unavailable">تماس‌های ورودی در دسترس نیست</string>
+    <string name="notif_incoming_off_title">نمی‌توانید تماس اینترنتی دریافت کنید</string>
+    <string name="notif_incoming_off_start_blocked">Android اجازه نداد EvenSteven در پس‌زمینه فعال بماند. برای اتصال دوباره، برنامه را باز کنید.</string>
+    <string name="notif_incoming_off_time_limit">به محدودیت زمانی پس‌زمینه Android رسیدید. برای اتصال دوباره، برنامه را باز کنید.</string>
 </resources>

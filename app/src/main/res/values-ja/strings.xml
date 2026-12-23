@@ -899,4 +899,8 @@
     <string name="exit_prompt_title">EvenSteven が予期せず停止しました</string>
     <string name="exit_prompt_body">短いレポートが修正に役立ちます。送信前に内容を確認できます。</string>
     <string name="exit_prompt_not_now">今はしない</string>
+    <string name="channel_incoming_unavailable">着信を受けられません</string>
+    <string name="notif_incoming_off_title">インターネット通話を受けられません</string>
+    <string name="notif_incoming_off_start_blocked">Android により EvenSteven のバックグラウンド実行が許可されませんでした。アプリを開いて再接続してください。</string>
+    <string name="notif_incoming_off_time_limit">Android のバックグラウンド実行時間の上限に達しました。アプリを開いて再接続してください。</string>
 </resources>
