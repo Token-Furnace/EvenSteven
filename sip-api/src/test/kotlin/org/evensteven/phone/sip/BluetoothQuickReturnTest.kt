@@ -95,6 +95,17 @@ class BluetoothQuickReturnTest {
     }
 
     @Test
+    fun bluetoothTappedTwiceIsStillRepaired() {
+        quickReturn()
+        tap(BLUETOOTH, 1_300)
+        assertEquals("no second Bluetooth report", Action.START_DELAY, report(EARPIECE, 1_400))
+        tap(BLUETOOTH, 1_500) // the user is faster than the planned repeat
+        assertEquals(Action.START_DELAY, report(EARPIECE, 1_600))
+        assertEquals(Action.REPEAT, due())
+        assertEquals(Action.STOP_DELAY, report(EARPIECE, 1_700))
+    }
+
+    @Test
     fun phoneIsObeyedWhenTheHeadsetWasNotReleasedYet() {
         quickReturn()
         tap(EARPIECE, 1_300)
