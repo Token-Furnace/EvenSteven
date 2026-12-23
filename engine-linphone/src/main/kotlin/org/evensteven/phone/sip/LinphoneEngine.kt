@@ -168,6 +168,13 @@ class LinphoneEngine(
     // AND the native library is packaged; per-call sinks attach when the
     // captions pipeline starts. Default off: no bridge, no name change.
     private var tapBridge: LinphoneTapBridge? = null
+    // #819: the same native library also sends RTCP key-frame requests. That
+    // needs no enabled tap; null when the library is not packaged.
+    private val videoFeedback: PcmTapNative? by lazy {
+        runCatching {
+            java.util.ServiceLoader.load(PcmTapNativeFactory::class.java).firstOrNull()?.create()
+        }.getOrNull()
+    }
     private val tapSinks = HashMap<String, PcmTapSink>()
     // Calls whose AudioStream is running: a sink attached later binds now.
     private val tapRunningKeys = HashSet<String>()
@@ -1375,8 +1382,27 @@ class LinphoneEngine(
                 return@postDelayed
             }
             runCatching { logVideoStats(key, call) }
+            // #819: the SDK's own key-frame interval is 20 s and has no setting.
+            // Without negotiated feedback the far end may be unable to ask, so
+            // its picture must not stay frozen longer than this 5 s tick.
+            if (call.state == Call.State.StreamsRunning && call.currentParams?.isVideoEnabled == true) {
+                runCatching { videoFeedback?.sendKeyFrame(call.nativePointer) }
+            }
             scheduleVideoStatsLog(key)
         }, VIDEO_STATS_LOG_INTERVAL_MS)
+    }
+
+    // #819: every StreamsRunning can bring a new video stream (upgrade, resume,
+    // re-INVITE), so arm again each time; the native side never doubles it.
+    private fun armKeyFrameRequests(call: Call) {
+        if (call.currentParams?.isVideoEnabled != true) return
+        val result = runCatching { videoFeedback?.armKeyFrameRequests(call.nativePointer) }.getOrNull()
+        val how = when (result) {
+            PcmTapNative.KEY_FRAME_ARMED -> "info+pli"
+            PcmTapNative.KEY_FRAME_NEGOTIATED -> "negotiated"
+            else -> "info"
+        }
+        log("video key-frame requests by=$how category=video")
     }
 
     private fun logVideoStats(key: String, call: Call) {
@@ -3727,6 +3753,7 @@ class LinphoneEngine(
                 if (state == Call.State.StreamsRunning) {
                     labAudioResync(key)
                     if (videoStatsLogKeys.add(key)) scheduleVideoStatsLog(key)
+                    armKeyFrameRequests(call)
                 }
             }
 

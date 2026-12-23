@@ -12,6 +12,8 @@ Design: DESIGN-A section 5 (lane sipcaptions, EvenSteven #834), summary in
 | `pcm_tap_ring.h` (shared, in `engine-baresip/src/main/cpp/`) | SPSC sample ring used between the audio thread and the JNI drain thread - the same header and host test as the baresip shim, not a copy. |
 | `evensteven_tap.c` | The `EvenStevenTap` MSFilterDesc: taps pin 1 (NEAR) and pin 0 (FAR), chains the stock `MSWebRTCAEC`. |
 | `tap_jni.c` | JNI bridge: dlopen/dlsym the SDK, register the filter, pointer-tag a call to its filter instance, drain/control. |
+| `video_feedback.c` | #819: adds an RTCP PLI to the SDK's SIP INFO when a video picture is lost and the peer negotiated no RTCP feedback; own key frame on request. |
+| `tests/video_stream_offsets_probe.c` | Host probe for the offsets in `video_feedback.c` (not built). |
 | `tests/audio_stream_offsets_probe.c` | Host probe that re-derives the AudioStream offsets (not built). |
 
 Build on a builder with the tap enabled:
