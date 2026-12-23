@@ -132,6 +132,18 @@ class CellularCallManager(
     // One bounded capture per ringing SIM callId+number; memoized so snapshot
     // refreshes while ringing reuse it instead of re-querying contacts.
     private val sccIdentityFutures = ConcurrentHashMap<String, CompletableFuture<org.evensteven.phone.screening.CallerIdentity>>()
+    // ES-PEI23 RACE-FOLD PRIVACY RACE: confined ownership mirror for the capture
+    // workers. The workers must never read the unsynchronized main HashMap
+    // callIds (concurrent refine-during-capture would CME); they read this
+    // ConcurrentHashMap copy instead - thread-safe for concurrent main-side
+    // put/remove/clear while a worker reads, lifetime-safe for the worker.
+    private val sccOwnership = ConcurrentHashMap<Call, String>()
+    // Capture generation per cellular callId: a refinement re-arm that starts a
+    // NEW capture bumps it, superseding any older queued capture for the same
+    // callId (old capture discarded, zero transmission). Main-thread writes,
+    // worker reads through the ConcurrentHashMap only.
+    private val sccCaptureGenerations = ConcurrentHashMap<String, Pair<String, Long>>()
+    private var sccCaptureNextToken: Long = 1L
     private var postedChannelId: String? = null
     private var quietIncoming = false
 
@@ -283,6 +295,7 @@ class CellularCallManager(
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
         callIds[call] = callId
+        sccOwnership[call] = callId // ES-PEI23 RACE-FOLD: mirror for capture workers
         audioAssertedCalls.remove(call)
         registerContactsObserver()
 
@@ -405,6 +418,8 @@ class CellularCallManager(
         calls.remove(call)
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
+        sccOwnership.remove(call) // ES-PEI23 RACE-FOLD: mirror keeps worker reads fresh
+        if (callKey != null) sccCaptureGenerations.remove(callKey) // ES-PEI23 RACE-FOLD: capture generation dies with the call
         screened.remove(call)
         callDisconnectCauses.remove(call) // #833 svc-e: per-call capture dies with the call.
         connectedElapsedStamps.remove(call)
@@ -769,6 +784,8 @@ class CellularCallManager(
         }
         calls.clear()
         callIds.clear()
+        sccOwnership.clear() // ES-PEI23 RACE-FOLD: teardown clears the worker mirror too
+        sccCaptureGenerations.clear()
         screened.clear()
         spamWarnings.clear()
         connectedElapsedStamps.clear()
@@ -1231,10 +1248,27 @@ class CellularCallManager(
         )
         val afterEmergencyCall = settingsRepository.isAfterEmergencyCall()
         val config = settingsRepository.current.screeningConfig
-        val stillRinging = { mapPhase(call.stateCompat()) == CallPhase.INCOMING }
+        val capturedHandleId = handle.id
+        // ES-PEI23 RACE-FOLD PRIVACY RACE: the fetch-time stillRinging gate binds
+        // the CURRENT identity line+digits live (any mismatch, e.g. a refine
+        // handle A->B or changed digits while queued, means no GET) together
+        // with still-incoming; consent/generation stay bound by the facade
+        // recheck (live owner store) and the engine generation CAS.
+        val stillRinging = {
+            try {
+                mapPhase(call.stateCompat()) == CallPhase.INCOMING &&
+                    simBindingStill(call, sccNumber, sccLineKey, capturedHandleId)
+            } catch (t: Throwable) {
+                false
+            }
+        }
         if (sccConsented) {
             val memoKey = "$id|$sccNumber"
             val future = sccIdentityFutures.computeIfAbsent(memoKey) { _ ->
+                // A re-arm that starts a NEW capture bumps this callId's capture
+                // generation: any older capture for the same callId is superseded
+                // (old capture discarded, zero transmission).
+                sccCaptureGenerations[id] = sccNumber to (sccCaptureNextToken++)
                 CompletableFuture.supplyAsync(
                     {
                         org.evensteven.phone.screening.LookupBudget().within(
@@ -1246,6 +1280,7 @@ class CellularCallManager(
                     sccCaptureExecutor,
                 )
             }
+            val captureToken = sccCaptureGenerations[id]?.second ?: -1L
             future.whenCompleteAsync(
                 { identity: org.evensteven.phone.screening.CallerIdentity?, err: Throwable? ->
                     if (err != null) {
@@ -1255,15 +1290,44 @@ class CellularCallManager(
                     // ended/revoked during the async identity fetch: gate discards
                     // (0 GET, no stale verdict) before any start.
                     val stillRingingNow = try {
-                        callIds[call] == id && mapPhase(call.stateCompat()) == CallPhase.INCOMING
+                        // RACE-FOLD: same-ownership read goes through the confined
+                        // ConcurrentHashMap mirror only - never the unsynchronized
+                        // main HashMap callIds (concurrent refine-during-capture
+                        // must not CME; the copy is worker-lifetime-safe).
+                        sccOwnership[call] == id && mapPhase(call.stateCompat()) == CallPhase.INCOMING
                     } catch (t: Throwable) {
                         false
                     }
-                    val consentStill = org.evensteven.phone.scamcallcheck.ScamCallCheckLineConsent.forLine(
-                        sccLineKey, settingsRepository.current.screeningConfig
-                    ) == org.evensteven.phone.screening.scamcallcheck.LineLookupConsent.ENABLED
-                    if (!stillRingingNow || !consentStill) {
-                        sccIdentityFutures.remove(memoKey)
+                    // RACE-FOLD PRIVACY RACE: re-resolve the CURRENT line+number at
+                    // completion/fetch time. The current handle/lineKey/digits must
+                    // match the captured identity AND current consent of the
+                    // CURRENT line must be ENABLED; a refinement (disabled line or
+                    // changed digits) supersedes the queued generation (bumped at
+                    // the re-arm's new capture) - old capture discarded, ZERO
+                    // transmission, no restart GET on the stale A identity after B
+                    // cancelled consent (B OFF must not leave A stale live).
+                    val current = runCatching { currentSimLineBinding(call) }.getOrNull()
+                    val bindingStill = current != null &&
+                        current.handleId == capturedHandleId &&
+                        current.digits == sccNumber &&
+                        current.lineKey == sccLineKey
+                    val consentStill = current != null &&
+                        org.evensteven.phone.scamcallcheck.ScamCallCheckLineConsent.forLine(
+                            current.lineKey, settingsRepository.current.screeningConfig
+                        ) == org.evensteven.phone.screening.scamcallcheck.LineLookupConsent.ENABLED
+                    val generationStill = sccCaptureGenerations[id]?.let { pair ->
+                        pair.first == sccNumber && pair.second == captureToken
+                    } ?: false
+                    if (!stillRingingNow || !bindingStill || !consentStill || !generationStill) {
+                        // refinement / ended / revoked supersede the old capture:
+                        // discard before any start (0 GET, no stale verdict, zero
+                        // transmission). The memo entry dies with changed digits
+                        // or the call; a same-digits shared capture stays memoized.
+                        if (!stillRingingNow || current == null || current.digits != sccNumber ||
+                            (bindingStill && !consentStill)
+                        ) {
+                            sccIdentityFutures.remove(memoKey)
+                        }
                         return@whenCompleteAsync
                     }
                     val resolved = identity ?: org.evensteven.phone.screening.CallerIdentity.LookupError
@@ -1304,6 +1368,45 @@ class CellularCallManager(
                 )
             }
         }
+    }
+
+    // ES-PEI23 RACE-FOLD PRIVACY RACE helpers: the CURRENT line+number binding
+    // of [call], re-resolved live at completion/fetch time (never the arm-time
+    // capture). handleId/digits come from the call's current details; lineKey
+    // resolves through the live SIM inventory exactly like the arm site, so a
+    // refine handle A->B (or a digits change) while the capture was pending is
+    // seen here. Any read failure fails closed (null => mismatch => discard).
+    private data class SimLineBinding(
+        val handleId: String?,
+        val digits: String?,
+        val lineKey: String?,
+    )
+
+    private fun currentSimLineBinding(call: Call): SimLineBinding? = try {
+        val details = call.details ?: return null
+        val digits = details.handle?.schemeSpecificPart
+        val accountHandle = details.accountHandle ?: return null
+        val simLine = accountHandle.let(::simLineId)
+        val simBinding = simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == simLine }
+        val lineKey = org.evensteven.phone.ring.RingAccountKeys.sim(
+            subscriptionId = simBinding?.subscriptionId,
+            slotIndex = simBinding?.descriptor?.slotIndex,
+            handleId = simLine.handleId,
+        )
+        SimLineBinding(handleId = accountHandle.id, digits = digits, lineKey = lineKey)
+    } catch (t: Throwable) {
+        null
+    }
+
+    /** Live identity binding: current line+digits still match the captured identity. */
+    private fun simBindingStill(
+        call: Call,
+        digits: String?,
+        lineKey: String?,
+        handleId: String?,
+    ): Boolean {
+        val current = currentSimLineBinding(call) ?: return false
+        return current.handleId == handleId && current.digits == digits && current.lineKey == lineKey
     }
 
     /**
