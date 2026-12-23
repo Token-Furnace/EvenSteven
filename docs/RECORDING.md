@@ -174,8 +174,9 @@ sites compute only phoneCall/camera types
 `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:537-540`).
 The enabling PR must add the `microphone` FGS type while recording
 (permission, manifest and runtime type), plus a permission-loss stop hook (none
-exists today — the only `RECORD_AUDIO` request is the startup one at
-`ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:7`),
+exists today — the `RECORD_AUDIO` asks are the first-need call-placement one
+(`app/src/main/java/org/evensteven/phone/ui/MainActivity.kt`) and no longer any
+startup ask, #1105),
 and prove it on Android 14+ devices. This change makes **no** manifest
 or FGS changes.
 

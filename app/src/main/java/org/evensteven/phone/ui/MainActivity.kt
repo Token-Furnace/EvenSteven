@@ -166,6 +166,7 @@ import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.routing.TapSource
@@ -648,6 +649,39 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #1105: the microphone is a first-need permission, asked when a call is
+    // placed without it — never at startup, so opening any screen (a
+    // conversation included) cannot prompt. A denied ask still places the
+    // call mic-less, exactly like a denied startup ask behaved before.
+    var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        val action = pendingMicAction
+        pendingMicAction = null
+        // #1105: granted or denied, the pending dial still runs — a denied mic
+        // ask must not block placing the call, so permanent denial keeps calls
+        // placable exactly as a denied startup ask was before.
+        action?.invoke()
+    }
+
+    // #1105: every outgoing placement asks for the microphone first when it is
+    // missing; emergency dials skip the ask so a prompt never delays them.
+    val placeWithMicFirstNeed: (String, () -> Unit) -> Unit = { number, dial ->
+        if (MainPermissionDecisions.needsMicrophonePermissionForCall(
+                hasMic = hasPermission(context, Manifest.permission.RECORD_AUDIO),
+                emergencyDial = CallRouter.reachesEmergencyNumber(number) {
+                    app.callCoordinator.emergencyDetector.isEmergencyNumber(it)
+                }
+            )
+        ) {
+            pendingMicAction = dial
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            dial()
+        }
+    }
+
     val placeCallAndCloseDialpad: (String, CallLineId?, String, Boolean) -> Unit =
         { number, lineId, displayName, withVideo ->
             val place = {
@@ -680,16 +714,19 @@ private fun EvenStevenMainScreen(
                     }
                 }
             }
-            if (MainPermissionDecisions.needsCameraPermissionForCall(
-                    withVideo = withVideo,
-                    hasCamera = hasPermission(context, Manifest.permission.CAMERA)
-                )
-            ) {
-                pendingCameraAction = place
-                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-            } else {
-                place()
+            val dialWithCamera = {
+                if (MainPermissionDecisions.needsCameraPermissionForCall(
+                        withVideo = withVideo,
+                        hasCamera = hasPermission(context, Manifest.permission.CAMERA)
+                    )
+                ) {
+                    pendingCameraAction = place
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                } else {
+                    place()
+                }
             }
+            placeWithMicFirstNeed(number, dialWithCamera)
         }
 
     // #750: refresh SIM/service availability when the dialpad opens so the
@@ -880,7 +917,9 @@ private fun EvenStevenMainScreen(
         { source ->
             when (val decision = app.callCoordinator.resolveListTap(source)) {
                 is ListTapDecision.DialWithLine -> {
-                    app.callCoordinator.placeCall(source.number, decision.lineId, source.displayName)
+                    placeWithMicFirstNeed(source.number) {
+                        app.callCoordinator.placeCall(source.number, decision.lineId, source.displayName)
+                    }
                 }
                 ListTapDecision.AskUser -> {
                     pendingLinePick = PendingLinePick(source.number, source.displayName)
@@ -1766,7 +1805,9 @@ private fun EvenStevenMainScreen(
             },
             onCallViaLine = { chosenLine ->
                 selectContact(null)
-                app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+                placeWithMicFirstNeed(contact.number) {
+                    app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+                }
             },
             onOpenInDialpad = {
                 selectContact(null)
@@ -1924,7 +1965,9 @@ private fun EvenStevenMainScreen(
                 onCallPeer = { accountId, target, displayName ->
                     applyNav(snapshotNav().closeMessageThread())
                     composerStore.clear(threadKey)
-                    app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
+                    placeWithMicFirstNeed(target) {
+                        app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
+                    }
                 },
                 onDeleteMessage = { msgId ->
                     if (!isCarrier) {
