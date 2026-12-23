@@ -82,10 +82,11 @@ class SipSwapTest {
     fun `resume alone only beside a call that is really on hold`() {
         assertTrue(SipSwapPolicy.mayResumeBeside(null))
         assertTrue(SipSwapPolicy.mayResumeBeside(call("b", held)))
-        assertTrue(SipSwapPolicy.mayResumeBeside(call("b", LocalHoldState.UNCERTAIN, CallPhase.ON_HOLD)))
         assertTrue(SipSwapPolicy.mayResumeBeside(call("b", phase = CallPhase.ON_HOLD, remoteHold = true)))
         assertTrue(SipSwapPolicy.mayResumeBeside(call("b", isConference = true)))
         assertFalse(SipSwapPolicy.mayResumeBeside(call("b")))
+        // The hold was sent but never confirmed: that call may still be sending.
+        assertFalse(SipSwapPolicy.mayResumeBeside(call("b", LocalHoldState.UNCERTAIN, CallPhase.ON_HOLD)))
         assertFalse(SipSwapPolicy.mayResumeBeside(call("b", LocalHoldState.PENDING_HOLD)))
         assertFalse(SipSwapPolicy.mayResumeBeside(call("b", LocalHoldState.PENDING_RESUME)))
         assertFalse(SipSwapPolicy.mayResumeBeside(call("b", phase = CallPhase.CONNECTING)))
@@ -140,6 +141,17 @@ class SipSwapTest {
         assertEquals(emptyList<Action>(), tracker.onSipHoldConfirmed("a", true))
     }
 
+    @Test
+    fun `a SIM call also pauses the call that a swap is just resuming`() {
+        val resuming = call("b", LocalHoldState.PENDING_RESUME, CallPhase.ON_HOLD)
+        assertTrue(
+            UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(
+                resuming.phase, resuming.isOnHold, resumePending = true
+            )
+        )
+        assertFalse(UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(CallPhase.ON_HOLD, true))
+    }
+
     /** The coordinator needs an Android runtime: see [CrossTransportCoordinatorOrderingTest]. */
     @Test
     fun `the coordinator uses the plan for Swap and Resume and arms the resume before the hold`() {
@@ -164,5 +176,9 @@ class SipSwapTest {
         val resume = body("private fun resumeSwappedSipCall(", "\n    }\n")
         val front = resume.indexOf("bringSipCallToFront(callId)")
         assertTrue(front >= 0 && front < resume.indexOf("setSipHold(callId, false)"))
+
+        // The microphone mute is one for all calls: both ways to the front carry it along.
+        assertTrue(body("private fun bringSipCallToFront(", "\n    }\n").contains("next.copy(isMuted = front.isMuted)"))
+        assertTrue(source.contains("_sipSecondaryLeg.value?.copy(isMuted = info.isMuted)"))
     }
 }

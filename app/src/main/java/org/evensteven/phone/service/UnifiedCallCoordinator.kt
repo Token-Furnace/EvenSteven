@@ -671,7 +671,10 @@ class UnifiedCallCoordinator(
                 if (sip != null && UnifiedCallActionPlanner.CrossTransportSwapPolicy.resumeSipAfterCellularEnd(
                         cellularEnded = previousId != null && cell == null,
                         sipIsOnHold = sip.isOnHold
-                    )
+                    ) &&
+                    // #1056: not beside another SIP call the user is talking on.
+                    (sip.isConference ||
+                        UnifiedCallActionPlanner.SipSwapPolicy.mayResumeBeside(_sipSecondaryLeg.value))
                 ) {
                     setSipHold(sip.callId, false)
                 }
@@ -3231,7 +3234,10 @@ class UnifiedCallCoordinator(
     private fun pauseActiveSipCallIfAny() {
         crossTransportHolds.cancelSipSwaps()
         val sip = _sipActiveCall.value ?: return
-        if (UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(sip.phase, sip.isOnHold)) {
+        if (UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(
+                sip.phase, sip.isOnHold, resumePending = sip.localHold == LocalHoldState.PENDING_RESUME
+            )
+        ) {
             // A second SIM call can come in before our own hold for the first is confirmed.
             val userIsParkingIt = sip.localHold == LocalHoldState.PENDING_HOLD && sipParkedByApp != sip.callId
             if (setSipHold(sip.callId, true) && !userIsParkingIt) sipParkedByApp = sip.callId
@@ -4396,9 +4402,12 @@ class UnifiedCallCoordinator(
             // Promote surviving secondary SIP leg to primary so it remains controllable.
             // #844: in one step, never through "no call": the user may be talking on
             // that leg, and a waiting SIM call would ring in full at the ear.
-            val promoted = _sipSecondaryLeg.value
+            // #1056: the engines mute the microphone for all calls, so the mute the user
+            // sees moves along. A stale one would show "muted" while the microphone is on.
+            val promoted = _sipSecondaryLeg.value?.copy(isMuted = info.isMuted)
             _sipActiveCall.value = promoted
             if (promoted != null) {
+                captionPipelines[promoted.callId]?.setNearMuted(promoted.isMuted)
                 _sipSecondaryLeg.value = null
                 SipForegroundService.showOngoingCallNotification(appContext, promoted)
                 return

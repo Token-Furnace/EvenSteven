@@ -110,11 +110,13 @@ object UnifiedCallActionPlanner {
         /**
          * May the front call be resumed by itself, beside [other]? Not while the
          * other call talks, is still being set up, or waits for a hold or resume to
-         * be confirmed. A call held by its far end cannot be held by us as well, so
+         * be confirmed. A hold that was never confirmed (UNCERTAIN) is no hold: that
+         * call may still be sending. A call held by its far end cannot be held by us as well, so
          * it does not block the way back to the front call.
          */
         fun mayResumeBeside(other: UnifiedCallInfo?): Boolean =
-            other == null || other.isConference || (other.isOnHold && !other.holdPending)
+            other == null || other.isConference ||
+                (other.isOnHold && !other.holdPending && other.localHold != LocalHoldState.UNCERTAIN)
     }
 
     /**
@@ -254,8 +256,12 @@ object UnifiedCallActionPlanner {
         }
     }
 
-    fun shouldPauseSipOnCellularIncoming(sipPhase: CallPhase?, sipIsOnHold: Boolean): Boolean =
-        sipPhase == CallPhase.ACTIVE && !sipIsOnHold
+    /** A call whose resume is only waiting for its confirmation (#1056) is about to talk: pause it too. */
+    fun shouldPauseSipOnCellularIncoming(
+        sipPhase: CallPhase?,
+        sipIsOnHold: Boolean,
+        resumePending: Boolean = false
+    ): Boolean = resumePending || (sipPhase == CallPhase.ACTIVE && !sipIsOnHold)
 
     fun shouldStopCustomRingback(cellPhase: CallPhase?): Boolean =
         cellPhase != CallPhase.DIALING && cellPhase != CallPhase.CONNECTING
