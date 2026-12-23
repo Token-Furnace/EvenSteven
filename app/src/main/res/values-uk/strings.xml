@@ -544,6 +544,7 @@
     <string name="messages_mms_add_picture">Додати фото</string>
     <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
     <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
+    <string name="messages_mms_group_reply_sender_only">Групове повідомлення, але ваш власний номер невідомий. Відповідь отримає лише відправник.</string>
     <string name="messages_mms_picture_unavailable">Зображення недоступне</string>
     <string name="messages_mms_picture_message">Фотоповідомлення</string>
     <string name="messages_mms_picture_not_downloaded">Фотоповідомлення не завантажено</string>
@@ -592,7 +593,7 @@
     <string name="remote_control_banner_subtitle">Керування через %1$s</string>
     <string name="remote_control_banner_tap_to_end">Торкніться, щоб завершити сеанс</string>
     <string name="remote_control_banner_cd">Дистанційне керування активне. Торкніться, щоб завершити сеанс.</string>
-    <string name="remote_control_settings_title">Дистанційне керування (#489)</string>
+    <string name="remote_control_settings_title">Дистанційне керування</string>
     <string name="remote_control_settings_subtitle">Коли увімкнено, сполучений контролер може читати та керувати цим застосунком. Сеанси завершуються після 5 хвилин бездіяльності. Вимкнення завершує будь-який активний сеанс.</string>
     <string name="remote_control_paired_keys">Сполучені ключі контролера: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->

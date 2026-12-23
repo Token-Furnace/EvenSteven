@@ -22,3 +22,9 @@ fun moonshineBackends(context: Context, sink: CaptionSink): List<Transcriber> =
 
 /** Whether this build carries the real Moonshine engine (honest settings availability). */
 fun moonshineEngineBundled(): Boolean = true
+
+/** Whether the Moonshine model files are present (bundled in the APK or staged). */
+fun moonshineModelPresent(context: Context): Boolean {
+    val files = MoonshineModelFiles(context.applicationContext)
+    return files.isStaged() || files.isBundled()
+}

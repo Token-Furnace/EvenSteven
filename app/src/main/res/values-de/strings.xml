@@ -532,6 +532,7 @@
     <string name="messages_mms_add_picture">Bild hinzufügen</string>
     <string name="messages_mms_tap_to_retry">Tippen, um erneut herunterzuladen</string>
     <string name="messages_mms_picture_not_sent">Bild konnte nicht gesendet werden</string>
+    <string name="messages_mms_group_reply_sender_only">Gruppennachricht, aber deine eigene Nummer ist unbekannt. Eine Antwort geht nur an den Absender.</string>
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>
     <string name="messages_mms_picture_not_downloaded">Bildnachricht nicht heruntergeladen</string>
@@ -580,7 +581,7 @@
     <string name="remote_control_banner_subtitle">Gesteuert über %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tippen, um Sitzung zu beenden</string>
     <string name="remote_control_banner_cd">Fernsteuerung ist aktiv. Tippen, um die Sitzung zu beenden.</string>
-    <string name="remote_control_settings_title">Fernsteuerung (#489)</string>
+    <string name="remote_control_settings_title">Fernsteuerung</string>
     <string name="remote_control_settings_subtitle">Wenn aktiviert, kann ein gekoppelter Controller diese App lesen und steuern. Sitzungen enden nach 5 Minuten Inaktivität. Ausschalten beendet jede aktive Sitzung.</string>
     <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->

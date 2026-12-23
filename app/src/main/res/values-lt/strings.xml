@@ -544,6 +544,7 @@
     <string name="messages_mms_add_picture">Pridėti paveikslėlį</string>
     <string name="messages_mms_tap_to_retry">Bakstelėkite ir bandykite atsisiųsti dar kartą</string>
     <string name="messages_mms_picture_not_sent">Nepavyko išsiųsti paveikslėlio</string>
+    <string name="messages_mms_group_reply_sender_only">Grupės žinutė, bet jūsų numeris nežinomas. Atsakymą gaus tik siuntėjas.</string>
     <string name="messages_mms_picture_unavailable">Paveikslėlis nepasiekiamas</string>
     <string name="messages_mms_picture_message">Vaizdo žinutė</string>
     <string name="messages_mms_picture_not_downloaded">Vaizdo žinutė neatsisiųsta</string>
@@ -592,7 +593,7 @@
     <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tap to end session</string>
     <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control (#489)</string>
+    <string name="remote_control_settings_title">Remote control</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->

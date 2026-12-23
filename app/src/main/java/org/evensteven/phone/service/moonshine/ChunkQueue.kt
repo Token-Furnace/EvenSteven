@@ -31,8 +31,9 @@ class ChunkQueue(private val capacityChunks: Int = 18) {
     private val droppedSamples = AtomicLong(0)
 
     /** Drain thread. Never blocks; evicts the oldest chunk on overflow. */
-    fun offer(pcm: ShortArray, capturedAtMs: Long, generation: Long) {
-        while (count.get() >= capacityChunks) {
+    fun offer(pcm: ShortArray, capturedAtMs: Long, generation: Long, capacity: Int = capacityChunks) {
+        val limit = if (capacity > 0) capacity else capacityChunks
+        while (count.get() >= limit) {
             val evicted = queue.poll() ?: break
             count.decrementAndGet()
             overflowEvents.incrementAndGet()

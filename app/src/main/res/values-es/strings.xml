@@ -532,6 +532,7 @@
     <string name="messages_mms_add_picture">Añadir imagen</string>
     <string name="messages_mms_tap_to_retry">Toca para reintentar la descarga</string>
     <string name="messages_mms_picture_not_sent">No se pudo enviar la imagen</string>
+    <string name="messages_mms_group_reply_sender_only">Mensaje de grupo, pero no se conoce tu propio número. La respuesta llega solo al remitente.</string>
     <string name="messages_mms_picture_unavailable">Imagen no disponible</string>
     <string name="messages_mms_picture_message">Mensaje con imagen</string>
     <string name="messages_mms_picture_not_downloaded">Imagen no descargada</string>
@@ -580,7 +581,7 @@
     <string name="remote_control_banner_subtitle">Controlado vía %1$s</string>
     <string name="remote_control_banner_tap_to_end">Toca para terminar la sesión</string>
     <string name="remote_control_banner_cd">El control remoto está activo. Toca para terminar la sesión.</string>
-    <string name="remote_control_settings_title">Control remoto (#489)</string>
+    <string name="remote_control_settings_title">Control remoto</string>
     <string name="remote_control_settings_subtitle">Cuando está activado, un controlador emparejado puede leer y manejar esta app. Las sesiones vencen tras 5 minutos de inactividad. Desactivarlo termina cualquier sesión activa.</string>
     <string name="remote_control_paired_keys">Claves de controlador emparejadas: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
