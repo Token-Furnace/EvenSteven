@@ -470,13 +470,27 @@ class MessagesSimLossPersistenceTest {
     @Test
     fun chooseLineButtonIsInsideTheNewMessageDialog() {
         val slot = messagesTab.substringAfter("NewMessageDialogUi(").substringAfter("belowError = {", "")
-        assertTrue(slot.substringBefore("LinePickerDialog(").contains("messages_choose_line_new_message"))
+        assertTrue(slot.substringBefore("\n    )\n").contains("messages_choose_line_new_message"))
     }
 
     @Test
     fun blockedRetryLeavesTheFailedRow() {
         val retry = messagesTab.substringAfter("onRetryMessage = retry@").substringBefore("shown.get()")
         assertTrue(retry.indexOf("if (gate is Blocked)") in 0 until retry.indexOf(".takeFailed("))
+    }
+
+    @Test
+    fun retryEndsAnEarlierNotSentReasonButKeepsTheDraft() {
+        val blocked = reduceThreadUiState(ThreadUiState(draft = "next"), ThreadUiEvent.SendFailed("SIM gone. Not sent"))
+        val started = reduceThreadUiState(blocked, ThreadUiEvent.SendSucceeded(clearDraftOnSuccess = false))
+        val settled = reduceThreadUiState(started, ThreadUiEvent.SendSettled("old", SendOutcome.Dispatched()))
+        assertNull(settled.sendError)
+        assertEquals("next", settled.draft)
+        val retry = messagesTab.substringAfter("onRetryMessage = retry@").substringBefore("shown.get()")
+        assertTrue(
+            retry.indexOf("SendSucceeded(clearDraftOnSuccess = false)") in
+                retry.indexOf(".takeFailed(")..retry.indexOf("onSend(")
+        )
     }
 
     @Test

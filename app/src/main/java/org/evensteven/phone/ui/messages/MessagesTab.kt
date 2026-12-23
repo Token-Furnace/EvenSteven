@@ -620,6 +620,8 @@ fun MessageThreadSheet(
                     } else {
                         onDeleteMessage(item.id)
                     }
+                    // An earlier "not sent" must not outlive this attempt; the draft stays.
+                    threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendSucceeded(clearDraftOnSuccess = false))
                     val sentFrom = sendAccountId()
                     onSend(
                         sentFrom,
