@@ -862,4 +862,7 @@
     <string name="exit_prompt_title">EvenSteven peatus ootamatult</string>
     <string name="exit_prompt_body">Lühike aruanne aitab selle parandada. Saad seda enne saatmist lugeda.</string>
     <string name="exit_prompt_not_now">Mitte praegu</string>
+    <string name="in_call_more">Rohkem</string>
+    <string name="video_self_view">Sinu video</string>
+    <string name="video_move_self_view">Teisalda oma video</string>
 </resources>

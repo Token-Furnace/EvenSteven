@@ -862,4 +862,7 @@
     <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
     <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
     <string name="exit_prompt_not_now">Ei nyt</string>
+    <string name="in_call_more">Lisää</string>
+    <string name="video_self_view">Oma videosi</string>
+    <string name="video_move_self_view">Siirrä omaa videotasi</string>
 </resources>

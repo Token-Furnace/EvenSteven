@@ -865,4 +865,7 @@
     <string name="exit_prompt_title">EvenSteven se cerró inesperadamente</string>
     <string name="exit_prompt_body">Un breve informe ayuda a solucionarlo. Puedes leerlo antes de que se envíe nada.</string>
     <string name="exit_prompt_not_now">Ahora no</string>
+    <string name="in_call_more">Más</string>
+    <string name="video_self_view">Tu vídeo</string>
+    <string name="video_move_self_view">Mover tu vídeo</string>
 </resources>

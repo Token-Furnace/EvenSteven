@@ -881,4 +881,7 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
+    <string name="in_call_more">More</string>
+    <string name="video_self_view">Your video</string>
+    <string name="video_move_self_view">Move your video</string>
 </resources>

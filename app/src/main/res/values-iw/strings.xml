@@ -881,4 +881,7 @@
     <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
     <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
     <string name="exit_prompt_not_now">לא עכשיו</string>
+    <string name="in_call_more">עוד</string>
+    <string name="video_self_view">הווידאו שלך</string>
+    <string name="video_move_self_view">הזזת הווידאו שלך</string>
 </resources>

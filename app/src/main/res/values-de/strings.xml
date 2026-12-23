@@ -862,4 +862,7 @@
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>
+    <string name="in_call_more">Mehr</string>
+    <string name="video_self_view">Ihr Video</string>
+    <string name="video_move_self_view">Ihr Video verschieben</string>
 </resources>

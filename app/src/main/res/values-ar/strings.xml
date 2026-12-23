@@ -902,4 +902,7 @@
     <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
     <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
     <string name="exit_prompt_not_now">ليس الآن</string>
+    <string name="in_call_more">المزيد</string>
+    <string name="video_self_view">الفيديو الخاص بك</string>
+    <string name="video_move_self_view">نقل الفيديو الخاص بك</string>
 </resources>

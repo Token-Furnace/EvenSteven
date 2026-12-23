@@ -872,4 +872,7 @@
     <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
     <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
     <string name="exit_prompt_not_now">Ne tagad</string>
+    <string name="in_call_more">Vairāk</string>
+    <string name="video_self_view">Jūsu video</string>
+    <string name="video_move_self_view">Pārvietot jūsu video</string>
 </resources>

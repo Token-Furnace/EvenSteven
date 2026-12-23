@@ -895,4 +895,7 @@
     <string name="exit_prompt_title">EvenSteven неожиданно остановился</string>
     <string name="exit_prompt_body">Короткий отчёт поможет это исправить. Вы сможете прочитать его до отправки.</string>
     <string name="exit_prompt_not_now">Не сейчас</string>
+    <string name="in_call_more">Ещё</string>
+    <string name="video_self_view">Ваше видео</string>
+    <string name="video_move_self_view">Переместить ваше видео</string>
 </resources>

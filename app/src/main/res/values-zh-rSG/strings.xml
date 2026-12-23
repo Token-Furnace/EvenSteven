@@ -852,4 +852,7 @@
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份简短的报告有助于修复问题。发送前您可以先阅读。</string>
     <string name="exit_prompt_not_now">以后再说</string>
+    <string name="in_call_more">更多</string>
+    <string name="video_self_view">你的视频</string>
+    <string name="video_move_self_view">移动你的视频</string>
 </resources>

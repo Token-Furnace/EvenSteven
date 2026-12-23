@@ -13,9 +13,8 @@ import org.junit.Test
  * CrossTransportCoordinatorOrderingTest, InCallStrictErrorSurfaceTest). The
  * fix itself is manifest-only, so the pins prove the shipped lock is gone and
  * the no-recreate contract holds:
- *  - `screenOrientation="fullSensor"`: the device sensor decides, any of the
- *    four orientations (portrait + landscape, both directions) - the sensor is
- *    used even if the user locked sensor-based rotation;
+ *  - `screenOrientation="fullUser"`: all four orientations, but only as far as
+ *    the user's own auto-rotate setting allows - a rotation lock is respected;
  *  - the old `screenOrientation="portrait"` lock is gone from InCallActivity;
  *  - `configChanges="orientation|screenSize|screenLayout"` keeps the activity
  *    alive across the rotation (docs: orientation must ship with screenLayout
@@ -41,10 +40,10 @@ class InCallRotationLockTest {
             .substringBefore("<!-- Default Phone App InCallService")
 
     @Test
-    fun incallActivity_manifestAllowsSensorRotation() {
+    fun incallActivity_manifestFollowsTheUsersRotationSetting() {
         assertTrue(
-            "InCallActivity must follow the device sensor for any orientation",
-            incallActivityBlock.contains("android:screenOrientation=\"fullSensor\"")
+            "InCallActivity must follow the system rotation setting",
+            incallActivityBlock.contains("android:screenOrientation=\"fullUser\"")
         )
         assertTrue(
             "InCallActivity must no longer be portrait-locked",

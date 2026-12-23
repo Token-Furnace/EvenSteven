@@ -862,4 +862,7 @@
     <string name="exit_prompt_title">EvenSteven ئويلىمىغان يەردىن توختاپ قالدى</string>
     <string name="exit_prompt_body">قىسقا دوكلات ئۇنى تۈزىتىشكە ياردەم بېرىدۇ. ئەۋەتىشتىن بۇرۇن ئۇنى ئوقۇيالايسىز.</string>
     <string name="exit_prompt_not_now">ھازىر ئەمەس</string>
+    <string name="in_call_more">تېخىمۇ كۆپ</string>
+    <string name="video_self_view">سىزنىڭ سىنىڭىز</string>
+    <string name="video_move_self_view">سىنىڭىزنى يۆتكەش</string>
 </resources>

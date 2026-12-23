@@ -244,7 +244,7 @@ private fun CaptionLineItem(line: CaptionLine, stale: Boolean) {
  * EvenStevenApp's screen-off receiver).
  */
 @Composable
-private fun rememberKeyguardLocked(): Boolean {
+internal fun rememberKeyguardLocked(): Boolean {
     val context = LocalContext.current
     val keyguard = remember(context) {
         context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
