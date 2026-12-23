@@ -4692,11 +4692,12 @@ class UnifiedCallCoordinator(
         return pipeline
     }
 
-    /** The speed check only covers Moonshine; ML Kit is never judged by it. */
-    private fun captionSpeed(): CaptionSpeed = when (settingsRepository.captionsEngine()) {
-        CaptionsEngine.AUTO, CaptionsEngine.MOONSHINE -> captionSpeeds()?.speed() ?: CaptionSpeed.UNKNOWN
-        CaptionsEngine.MLKIT_BASIC, CaptionsEngine.MLKIT_ADVANCED -> CaptionSpeed.UNKNOWN
-    }
+    private fun captionSpeed(): CaptionSpeed =
+        if (settingsRepository.captionsEngine() in CaptionSpeeds.ENGINES) {
+            captionSpeeds()?.speed() ?: CaptionSpeed.UNKNOWN
+        } else {
+            CaptionSpeed.UNKNOWN
+        }
 
     /** Main thread. */
     private fun onCaptionsFellBehind(callKey: String) {

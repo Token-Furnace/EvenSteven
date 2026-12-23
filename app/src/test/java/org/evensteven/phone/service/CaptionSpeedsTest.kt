@@ -1,5 +1,11 @@
 package org.evensteven.phone.service
 
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.CaptionSpeedRecord
 import org.junit.Assert.assertEquals
@@ -10,7 +16,10 @@ import org.junit.Test
 class CaptionSpeedsTest {
     private val stored = HashMap<String, CaptionSpeedRecord>()
     private var key: String? = "engine 1"
-    private var inCall = false
+    private val inCall = MutableStateFlow(false)
+    private val captionsOn = MutableStateFlow(true)
+    private val modelReady = MutableStateFlow(false)
+    private val waits = mutableListOf<Long>()
     private var runs = 0
     private var result: (cancelled: () -> Boolean) -> CaptionSpeed = { CaptionSpeed.FAST }
     private val work = ArrayDeque<() -> Unit>()
@@ -25,33 +34,80 @@ class CaptionSpeedsTest {
         },
         stored = { stored[it] ?: CaptionSpeedRecord() },
         store = { record, engineKey -> stored[engineKey] = record },
-        inCall = { inCall },
+        busy = { inCall.value },
         background = work::addLast,
+        pause = { waits += it },
     )
 
     private fun runWork() = generateSequence { work.removeFirstOrNull() }.forEach { it() }
 
+    /** Runs the automatic check like the app does; [then] changes something and settles. */
+    private fun automatic(then: suspend (settle: suspend () -> Unit) -> Unit = {}) = runBlocking {
+        val settle: suspend () -> Unit = { repeat(100) { yield() } }
+        val job: Job = launch { speeds.checkByItself(captionsOn, modelReady, inCall) }
+        settle()
+        then(settle)
+        job.cancelAndJoin()
+    }
+
     @Test
-    fun switchingCaptionsOnChecksOnlyOnce() {
-        speeds.checkIfUnknown()
-        assertTrue(speeds.checking.value)
-        speeds.checkAgain()
-        runWork()
-        assertFalse(speeds.checking.value)
-        speeds.checkIfUnknown()
-        runWork()
+    fun appStartWithCaptionsOnChecksOnceAndNotAtOnce() {
+        automatic()
         assertEquals(1, runs)
+        assertEquals(listOf(CaptionSpeeds.APP_START_WAIT_MS), waits)
         assertEquals(CaptionSpeed.FAST, speeds.speed())
-        speeds.checkAgain()
-        runWork()
-        assertEquals(2, runs)
+        assertFalse(speeds.checking.value)
+        automatic()
+        assertEquals("a known speed is not measured again", 1, runs)
+    }
+
+    @Test
+    fun captionsOffChecksNothingUntilTheyAreSwitchedOn() {
+        captionsOn.value = false
+        automatic { settle ->
+            assertEquals(0, runs)
+            captionsOn.value = true
+            settle()
+            assertEquals(1, runs)
+            assertEquals(listOf(CaptionSpeeds.FIRST_WAIT_MS), waits)
+        }
+    }
+
+    @Test
+    fun aModelThatArrivesLaterIsCheckedAndTheTriesAreBounded() {
+        result = { if (modelReady.value) CaptionSpeed.SLOW else CaptionSpeed.UNKNOWN }
+        automatic { settle ->
+            assertEquals(1 + CaptionSpeeds.RETRY_WAITS_MS.size, runs)
+            modelReady.value = true
+            settle()
+            assertEquals(CaptionSpeed.SLOW, speeds.speed())
+        }
+    }
+
+    @Test
+    fun noAutomaticCheckDuringACallButAfterIt() {
+        inCall.value = true
+        automatic { settle ->
+            assertEquals(0, runs)
+            assertTrue(waits.isEmpty())
+            inCall.value = false
+            settle()
+            assertEquals(1, runs)
+        }
+    }
+
+    @Test
+    fun anEngineThatFailsDoesNotEndTheAutomaticCheck() {
+        result = { if (runs < 3) error("native") else CaptionSpeed.FAST }
+        automatic()
+        assertEquals(CaptionSpeed.FAST, speeds.speed())
     }
 
     @Test
     fun aCallStopsTheCheckAndKeepsTheOldResult() {
         stored["engine 1"] = CaptionSpeedRecord(CaptionSpeed.SLOW)
         result = { cancelled ->
-            inCall = true
+            inCall.value = true
             if (cancelled()) CaptionSpeed.UNKNOWN else CaptionSpeed.FAST
         }
         speeds.checkAgain()
@@ -64,20 +120,17 @@ class CaptionSpeedsTest {
 
     @Test
     fun oneSlowCallOnlyAsksForANewCheck() {
-        speeds.checkIfUnknown()
-        runWork()
+        automatic()
         speeds.fellBehind()
         assertEquals(CaptionSpeed.UNKNOWN, speeds.speed())
-        speeds.checkIfUnknown()
-        runWork()
+        automatic()
         assertEquals(2, runs)
         assertEquals(CaptionSpeed.FAST, speeds.speed())
     }
 
     private fun slowCallThenCheck() {
         speeds.fellBehind()
-        speeds.checkIfUnknown()
-        runWork()
+        automatic()
     }
 
     @Test

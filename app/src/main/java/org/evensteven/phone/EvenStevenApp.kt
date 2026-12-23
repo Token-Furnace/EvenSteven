@@ -67,6 +67,7 @@ import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.CaptionSpeeds
+import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
 import org.evensteven.phone.service.NearWriteUps
 import org.evensteven.phone.service.captionSpeedCheck
 import org.evensteven.phone.service.nearWriteUpEngine
@@ -76,11 +77,8 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.ServiceLoader
@@ -91,6 +89,7 @@ import org.evensteven.phone.feature.createAppFeatureManager
 import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
@@ -111,6 +110,9 @@ class EvenStevenApp : Application() {
     /** #834: whether this phone captions both sides live. */
     lateinit var captionSpeeds: CaptionSpeeds
         private set
+    private val captionSpeedThread = Executors.newSingleThreadExecutor { work ->
+        thread(start = false, isDaemon = true, name = "caption-speed", priority = Thread.MIN_PRIORITY) { work.run() }
+    }
     lateinit var voipMessageRepository: VoipMessageRepository
         private set
     lateinit var providerMessages: ProviderMessageService
@@ -479,8 +481,9 @@ class EvenStevenApp : Application() {
             check = captionSpeedCheck(this),
             stored = settingsRepository::captionSpeed,
             store = settingsRepository::setCaptionSpeed,
-            inCall = nearWriteUps::inAnyCall,
-            background = { work -> thread(name = "caption-speed", priority = Thread.MIN_PRIORITY) { work() } },
+            // A write-up uses the same engine: next to it every phone looks slow.
+            busy = { nearWriteUps.inAnyCall() || nearWriteUps.isWritingUp },
+            background = { work -> captionSpeedThread.execute(work) },
         )
         voipMessageRepository = VoipMessageRepository(this)
         sipAccountRepository.getAccounts().forEach { acc ->
@@ -616,14 +619,15 @@ class EvenStevenApp : Application() {
             nearAudioStore = { nearWriteUps.store },
             captionSpeeds = { captionSpeeds },
         )
-        // #834: measure when captions are switched on and after a call that
-        // fell behind, not in the next call.
-        MainScope().launch {
-            val switchedOn = settingsRepository.settings.map { it.captionsEnabled }.distinctUntilChanged().drop(1)
-            val callEnded = callCoordinator.callState.map { !it.hasActiveCall }.distinctUntilChanged().drop(1)
-            merge(switchedOn, callEnded)
-                .filter { it && settingsRepository.isCaptionsEnabled() }
-                .collect { captionSpeeds.checkIfUnknown() }
+        // #834: measure before a call needs it, never in the call.
+        CoroutineScope(captionSpeedThread.asCoroutineDispatcher()).launch {
+            captionSpeeds.checkByItself(
+                wanted = settingsRepository.settings.map {
+                    it.captionsEnabled && it.captionsEngine in CaptionSpeeds.ENGINES
+                },
+                modelReady = MoonshineModelProvisioner.state.map { it == MoonshineModelProvisioner.State.Ready },
+                inCall = callCoordinator.callState.map { it.hasActiveCall },
+            )
         }
 
         // #750: refused and failed calls show once, whichever screen asked.

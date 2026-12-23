@@ -1,10 +1,16 @@
 package org.evensteven.phone.service
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.CaptionSpeedRecord
+import org.evensteven.phone.model.CaptionsEngine
 
 /**
  * Whether this phone captions both sides live (#834): the stored result of the
@@ -15,9 +21,10 @@ class CaptionSpeeds(
     private val check: CaptionSpeedCheck?,
     private val stored: (engineKey: String) -> CaptionSpeedRecord,
     private val store: (CaptionSpeedRecord, engineKey: String) -> Unit,
-    /** Also true while a call only rings. */
-    private val inCall: () -> Boolean,
+    /** In a call, also while it only rings, or other work that would make the phone look slow. */
+    private val busy: () -> Boolean,
     private val background: (() -> Unit) -> Unit,
+    private val pause: suspend (ms: Long) -> Unit = ::delay,
 ) {
     // Loads the native library: only for users of captions.
     private val engineKey: String? by lazy { check?.cacheKey }
@@ -53,39 +60,71 @@ class CaptionSpeeds(
         new(old).let { if (it != old) store(it, key) }
     }
 
-    /** Captions were switched on, or a call ended: find out before the next call. */
-    fun checkIfUnknown() = start(onlyIfUnknown = true)
+    /**
+     * Finds out by itself while [wanted] (captions are on, with the engine this
+     * check is about): at app start, when captions are switched on, when the
+     * model becomes ready and after each call. Collect it in the background.
+     */
+    suspend fun checkByItself(wanted: Flow<Boolean>, modelReady: Flow<Boolean>, inCall: Flow<Boolean>) {
+        if (check == null) return
+        var appStart = true
+        combine(wanted, modelReady, inCall, ::Triple).distinctUntilChanged().collectLatest { (on, _, calling) ->
+            val firstWaitMs = if (appStart) APP_START_WAIT_MS else FIRST_WAIT_MS
+            appStart = false
+            // The end of the call starts this again.
+            if (on && !calling) checkUntilKnown(firstWaitMs)
+        }
+    }
 
-    fun checkAgain() = start(onlyIfUnknown = false)
-
-    private fun start(onlyIfUnknown: Boolean) {
-        if (check == null || !_checking.compareAndSet(expect = false, update = true)) return
-        background {
-            try {
-                val key = engineKey
-                if (key != null && !inCall() && !(onlyIfUnknown && speed() != CaptionSpeed.UNKNOWN)) {
-                    val result = check.run(inCall)
-                    // UNKNOWN is no result: a call, heat or an error ended the check.
-                    // Only a user's own check forgets the slow calls: a phone that passes
-                    // every check but not its calls must end as SLOW.
-                    if (result != CaptionSpeed.UNKNOWN) {
-                        change {
-                            val forget = !onlyIfUnknown && result == CaptionSpeed.FAST
-                            CaptionSpeedRecord(result, if (forget) 0 else it.callsBehind)
-                        }
-                    }
-                }
-            } finally {
-                _checking.value = false
+    /** A hot phone or one without the model gives no result, so a few tries, each later than the one before. */
+    private suspend fun checkUntilKnown(firstWaitMs: Long) {
+        for (waitMs in listOf(firstWaitMs) + RETRY_WAITS_MS) {
+            if (speed() != CaptionSpeed.UNKNOWN) return
+            pause(waitMs)
+            if (_checking.compareAndSet(expect = false, update = true)) {
+                // An engine that fails is one try less, not the end of the app.
+                runCatching { check(onlyIfUnknown = true) }
             }
         }
     }
 
+    fun checkAgain() {
+        if (check == null || !_checking.compareAndSet(expect = false, update = true)) return
+        background { check(onlyIfUnknown = false) }
+    }
+
+    /** The caller has set [checking]. */
+    private fun check(onlyIfUnknown: Boolean) {
+        try {
+            val key = engineKey ?: return
+            if (busy() || (onlyIfUnknown && speed() != CaptionSpeed.UNKNOWN)) return
+            val result = check?.run(busy) ?: return
+            // UNKNOWN is no result: a call, heat or an error ended the check.
+            if (result == CaptionSpeed.UNKNOWN) return
+            // Only a user's own check forgets the slow calls: a phone that passes
+            // every check but not its calls must end as SLOW.
+            change {
+                val forget = !onlyIfUnknown && result == CaptionSpeed.FAST
+                CaptionSpeedRecord(result, if (forget) 0 else it.callsBehind)
+            }
+        } finally {
+            _checking.value = false
+        }
+    }
+
     companion object {
+        /** The settings this check is about; ML Kit is never judged by it. */
+        val ENGINES = setOf(CaptionsEngine.AUTO, CaptionsEngine.MOONSHINE)
+
         /**
          * Calls that fell behind, with no good one between them, until the phone
          * itself is taken as slow. Two can be one bad day; more would ask too often.
          */
         const val CALLS_BEHIND_FOR_SLOW = 3
+
+        /** The app often starts because a call comes in. */
+        const val APP_START_WAIT_MS = 30_000L
+        const val FIRST_WAIT_MS = 2_000L
+        val RETRY_WAITS_MS = listOf(1L, 5L, 15L, 60L).map { it * 60_000L }
     }
 }

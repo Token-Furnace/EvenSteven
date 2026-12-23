@@ -62,6 +62,8 @@ class NearWriteUps(
     /** Ringing counts. The mode also covers mobile calls and calls of other apps. */
     fun inAnyCall(): Boolean = inCall() || audioManager.mode != AudioManager.MODE_NORMAL
 
+    val isWritingUp: Boolean get() = runner.isRunning
+
     /** Open one only for [org.evensteven.phone.model.NearCaptions.SAVE_FOR_LATER]. Not on the main thread. */
     val store: NearAudioStore get() = files
 
