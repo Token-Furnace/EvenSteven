@@ -35,7 +35,23 @@ class CallFailureVerdictTest {
             )
         )
         assertEquals("Call not connected", verdict.plainMessage)
-        assertEquals("Number not valid · code 1", verdict.exactCode)
+        assertEquals("Number not valid · SIP 404", verdict.exactCode)
+    }
+
+    @Test
+    fun simSmallLine_isTheNetworksSipCode_onlyWhenAndroidSaysItIsOne() {
+        fun sim(label: String?, ims: Int?, extra: Int?) =
+            chainToFailureVerdict(CauseChain(telecomCode = 1, telecomLabel = label, imsCode = ims, imsExtra = extra))
+        // As received on the S25, 22 and 23 December 2026.
+        assertEquals("Call not connected", sim("Call ended.", 332, 403).plainMessage)
+        assertEquals("Call ended. · SIP 403", sim("Call ended.", 332, 403).exactCode)
+        assertEquals("Line busy.", sim("Line busy.", 338, 486).plainMessage)
+        assertEquals("SIP 486", sim("Line busy.", 338, 486).exactCode)
+        // Not a SIP code: another IMS code, a success, or no extra code.
+        assertEquals("code 1", sim("Call ended.", 510, 404).exactCode)
+        assertEquals("code 1", sim("Call ended.", 338, 200).exactCode)
+        assertEquals("code 1", sim("Call ended.", 338, null).exactCode)
+        assertEquals("code 1", sim("Call ended.", null, 404).exactCode)
     }
 
     @Test

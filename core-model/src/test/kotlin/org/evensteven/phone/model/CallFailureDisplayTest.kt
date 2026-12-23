@@ -231,4 +231,16 @@ class CallFailureDisplayTest {
         assertEquals("Service Unavailable", CallFailureDisplay.mainLine(fields, CallTransportType.SIP, "Call not connected"))
         assertEquals("SIP 503 · Q.850 34", CallFailureDisplay.smallLine(fields, CallTransportType.SIP))
     }
+
+    @Test
+    fun simRow_showsTheNetworksSipCode_likeTheDialog() {
+        val fields = CallFailureFields(
+            telecomCode = 1, telecomLabel = "Number not valid", imsCode = 1515, imsExtra = 404,
+        )
+        assertEquals("Number not valid · SIP 404", CallFailureDisplay.smallLine(fields, CallTransportType.CELLULAR))
+        assertEquals("SIP 500", CallFailureDisplay.codeLine(
+            fields.copy(imsCode = 351, imsExtra = 500), CallTransportType.CELLULAR))
+        assertEquals("code 1", CallFailureDisplay.codeLine(
+            fields.copy(imsCode = 510, imsExtra = 404), CallTransportType.CELLULAR))
+    }
 }

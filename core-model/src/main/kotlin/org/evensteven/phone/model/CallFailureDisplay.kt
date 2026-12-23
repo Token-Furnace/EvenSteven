@@ -144,8 +144,8 @@ object CallFailureDisplay {
      * (RFC 3326 §2; never derived from the SIP code per RFC 3398 §7.2.4.1).
      * With neither status nor phrase reported, the reported telecom
      * constant "code N" (review m3: a FAILED row never shows no reason).
-     * CELLULAR: the reported telecom constant "code N" (interim family
-     * format, unchanged). Null only when there is nothing to report
+     * CELLULAR: "SIP <status>" when the mobile network sent one
+     * ([networkSipStatus]), else the reported telecom constant "code N". Null only when there is nothing to report
      * (no fields, or a phrase-only SIP snapshot).
      */
     fun codeLine(fields: CallFailureFields?, transport: CallTransportType): String? {
@@ -163,12 +163,24 @@ object CallFailureDisplay {
                 }
             }
             CallTransportType.CELLULAR -> {
-                val code = fields?.telecomCode ?: 0
-                // Interim "code N" family format (unchanged pending ruling).
-                "code $code"
+                networkSipStatus(fields?.imsCode, fields?.imsExtra)?.let { "SIP $it" }
+                    ?: "code ${fields?.telecomCode ?: 0}"
             }
         }
     }
+
+    /**
+     * The SIP status the mobile network sent for a SIM call, or null. Android
+     * gives it as the extra code of ImsReasonInfo for its SIP codes (321
+     * CODE_SIP_REDIRECTED to 362 CODE_SIP_GLOBAL_ERROR) and for 1515
+     * CODE_UNOBTAINABLE_NUMBER, as seen on the S25: "332, 403, Forbidden".
+     * Other IMS codes use the extra code for something else.
+     * RFC 3261 §7.2: 3xx to 6xx are the final responses that aren't a success.
+     */
+    fun networkSipStatus(imsCode: Int?, imsExtra: Int?): Int? =
+        imsExtra?.takeIf {
+            it in 300..699 && ((imsCode != null && imsCode in IMS_SIP_FIRST..IMS_SIP_LAST) || imsCode == IMS_UNOBTAINABLE_NUMBER)
+        }
 
     // ---- "Call not connected" (#833, approved by Shri and Steve 2026-12-23) ----
 
@@ -176,6 +188,8 @@ object CallFailureDisplay {
     private const val IMS_FORBIDDEN = 332
     private const val IMS_NOT_FOUND = 333
     private const val IMS_UNOBTAINABLE_NUMBER = 1515
+    private const val IMS_SIP_FIRST = 321
+    private const val IMS_SIP_LAST = 362
 
     /**
      * True when what was reported doesn't tell the user why the call failed:

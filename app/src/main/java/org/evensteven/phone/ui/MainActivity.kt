@@ -2130,7 +2130,8 @@ private fun hasPermission(context: Context, permission: String): Boolean =
  *   small line under it = the code: "SIP <code>" plus " · Q.850 <cause>"
  *   only when a Q.850-protocol Reason header carried that cause
  *   (RFC 3326 §2; RFC 3398 §7.2.4.1 mapping context - echoed, never
- *   derived from the SIP code); SIM "code N" telecom constant interim.
+ *   derived from the SIP code); SIM: the network's own "SIP <code>" when it sent
+ *   one (CallFailureDisplay.networkSipStatus), else the telecom constant "code N".
  * The SIP code-line label (telecomLabel "SIP <code>" [+ · Q.850 suffix])
  * is never treated as a phrase: label == description is the code-only
  * shape and falls through to the no-reason main line above.
@@ -2148,7 +2149,9 @@ internal fun chainToFailureVerdict(chain: CauseChain, notConnected: String): Fai
             q850Cause?.let { append(" · Q.850 $it") }
         }
     }
-    val reportedCodeLine = sipCodeLine ?: "code ${chain.telecomCode}"
+    val reportedCodeLine = sipCodeLine
+        ?: CallFailureDisplay.networkSipStatus(chain.imsCode, chain.imsExtra)?.let { "SIP $it" }
+        ?: "code ${chain.telecomCode}"
     val phrase = if (chain.sipStatus != null) {
         // SIP end: reason phrase exactly as received (description), unless
         // description is just the code-line label repeated (code-only end).
