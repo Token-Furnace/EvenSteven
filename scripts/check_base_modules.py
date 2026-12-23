@@ -21,6 +21,15 @@ libmediastreamer2.so libmsaaudio.so libmsamr.so libmsandroidcamera2.so
 libmswebrtc.so libortp.so libsrtp2.so libturbojpeg.so""".split())
 
 
+# #1091: the Linphone AAR ships libmediastreamer2.so at 6.8-10.2 MB per ABI
+# (arm64-v8a 7873520, armeabi-v7a 6771768, x86 7447760, x86_64 10182056).
+# The CMake link stand-in for it is a ~2 KB empty ELF; when AGP staged that
+# file under the real library's name the merge kept it and SIP calls died.
+# Anything far below the smallest real library is the stand-in, whatever ABI.
+REAL_MS2_MIN_BYTES = 1_000_000
+STUB_LIBS = {"libmediastreamer2.so"}
+
+
 def check(path, require_cellular_base=False):
     prefix = "base/" if path.suffix == ".aab" else ""
     seen = set()
@@ -37,6 +46,10 @@ def check(path, require_cellular_base=False):
             if name in seen:
                 raise ValueError(f"Duplicate base library {name}")
             seen.add(name)
+            if parts[2] in STUB_LIBS and entry.file_size < REAL_MS2_MIN_BYTES:
+                raise ValueError(
+                    f"{name} is only {entry.file_size} bytes: the empty CMake link "
+                    f"stand-in was packaged instead of the real library (#1091)")
             if require_cellular_base and parts[2] not in BASE:
                 offenders.append(name)
     if offenders:

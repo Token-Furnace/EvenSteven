@@ -39,6 +39,23 @@ class BaseModuleTests(unittest.TestCase):
     def test_apk(self):
         self.assertEqual(1, self.check_entries("lib/armeabi-v7a/liblinphone.so", suffix=".apk"))
 
+    def test_stub_libmediastreamer2_rejected(self):
+        # #1091: the empty CMake link stand-in must never ship as the real library.
+        name = "base/lib/arm64-v8a/libmediastreamer2.so"
+        with self.assertRaisesRegex(ValueError, "stand-in"):
+            self.check_entries(name)
+
+    def test_real_size_libmediastreamer2_allowed(self):
+        import check_base_modules
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "app.aab"
+            with ZipFile(artifact, "w") as archive:
+                archive.writestr("base/lib/arm64-v8a/libc++_shared.so", b"placeholder")
+                archive.writestr(
+                    "base/lib/arm64-v8a/libmediastreamer2.so",
+                    b"x" * check_base_modules.REAL_MS2_MIN_BYTES)
+            self.assertEqual(2, check(artifact))
+
     def test_sqlcipher_allowed_in_base(self):
         # #851: the encrypted event log is base storage, so its native core is
         # allowlisted for the shipped base ABIs (reviewed in the :eventlog PR).

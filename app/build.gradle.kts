@@ -512,6 +512,11 @@ android {
             } else {
                 listOf("lib/x86/**", "lib/x86_64/**")
             }
+            // #1091: the CMake link stand-in for libmediastreamer2.so is named
+            // libmediastreamer2_linkstub.so so it can never shadow the real
+            // AAR library; AGP still stages it with the other CMake outputs,
+            // so exclude exactly that name from every ABI.
+            excludes += listOf("lib/*/libmediastreamer2_linkstub.so")
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
