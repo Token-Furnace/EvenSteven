@@ -122,13 +122,16 @@ object CallFailureDisplay {
      *
      * SIP: the SIP reason phrase exactly as received (e.g. "Busy Here").
      * No phrase -> null (the bare status belongs on the code line only).
+     * Without a SIP status, this app's own reason ("Connection lost") comes first.
      * CELLULAR: the Android DisconnectCause label, else description, as
      * the OS supplied it, else the ImsReasonInfo extra message. The reason string is never main-line text
      * (Android: not-for-display/logging; raw details view only).
      */
     fun reasonMain(fields: CallFailureFields?, transport: CallTransportType): String? =
         when (transport) {
-            CallTransportType.SIP -> fields?.sipPhrase?.takeIf { it.isNotBlank() }
+            CallTransportType.SIP ->
+                fields?.telecomDescription?.takeIf { fields.sipStatus == null && it.isNotBlank() }
+                    ?: fields?.sipPhrase?.takeIf { it.isNotBlank() }
             CallTransportType.CELLULAR -> fields?.let {
                 it.telecomLabel?.takeIf { it.isNotBlank() }
                     ?: it.telecomDescription?.takeIf { it.isNotBlank() }

@@ -4231,7 +4231,8 @@ class UnifiedCallCoordinator(
                 disconnectCause = cause,
                 mediaLost = mediaLostEnd,
                 provisionalCodes = sipProvisional[callKey]?.provisionalCodes,
-                waitMs = sipWaitMs(callKey)
+                waitMs = sipWaitMs(callKey),
+                localReasonText = localReasonText
             )
             val accountId = (secondaryInfo.lineId as? CallLineId.Sip)?.accountId.orEmpty()
             val primaryInfo = _sipActiveCall.value
@@ -4319,7 +4320,8 @@ class UnifiedCallCoordinator(
             disconnectCause = cause,
             mediaLost = mediaLostEnd,
             provisionalCodes = sipProvisional[callKey]?.provisionalCodes,
-            waitMs = sipWaitMs(callKey)
+            waitMs = sipWaitMs(callKey),
+            localReasonText = localReasonText
         )
 
         val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()

@@ -3444,6 +3444,30 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun classifyEnded_connectionLostMidCall_rowSaysSoLikeTheMessage() {
+        // Emulator, 23 December 2026: the message said "Connection lost", the
+        // Recents row "Call not connected", although the call had connected.
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(connectedAtMs = 100_000L), 165_000L, endReason = SipEndReason.parse("Call ended"),
+            mediaLost = true, disconnectCause = DisconnectCause.ERROR, localReasonText = "Connection lost"
+        )
+        assertEquals("Connection lost", ended.failureReasonMain)
+        assertEquals("Connection lost", CallFailureDisplay.mainLine(
+            ended.failureFields, CallTransportType.SIP, "Call not connected"))
+        assertEquals("code 1", ended.failureCodeLine)
+    }
+
+    @Test
+    fun classifyEnded_finalSipCode_keepsTheReportedPhraseOverOurOwnText() {
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(connectedAtMs = 0L), 165_000L, endReason = SipEndReason.parse("SIP 486 Busy Here"),
+            localReasonText = "Connection lost"
+        )
+        assertEquals("Busy Here", ended.failureReasonMain)
+        assertNull(ended.failureFields?.telecomDescription)
+    }
+
+    @Test
     fun classifyEnded_outgoingNoFinalTimeout_failed() {
         val info = outgoingSip()
         // Engine ended text carries no final response code (generic "Call ended").
