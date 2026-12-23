@@ -160,9 +160,11 @@ phones have been used daily for a few days without a release-blocking bug:
    reason for a failed call (#833), per-account ringtone (#844).
 2. SIP video calling.
 3. Call screening with spam lists and per-line settings (#957, #958).
-4. Texting, including SIM texting and the failed-message and screen fixes
-   (#41, #803, #804, #962, #973, #974, #964; ship gates in
-   [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)).
+4. Solid texting between SIM and SIP lines in both directions: accurate
+   multi-part texts, pictures, and failures that are shown (#41, #42, #450,
+   #738, #747, #803, #804, #925, #935, #950, #952, #962, #964, #973, #974,
+   #1014; ship gates in [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md),
+   which links the test matrix).
 5. SIP call transcription, including the live API stream (#834).
 6. Lines and texts survive app updates (#1002, #1003).
 7. Calling over Tailscale, SOCKS5 and relay (#52, #53, #377, #365, #366).
