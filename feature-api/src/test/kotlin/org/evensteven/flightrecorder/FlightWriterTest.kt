@@ -49,7 +49,15 @@ class FlightWriterTest {
 
     private fun readLines(d: File): List<String> =
         (d.listFiles() ?: emptyArray()).filter { it.name.endsWith(".jsonl") }
-            .sortedBy { it.name }.flatMap { it.readLines() }
+            .sortedBy { it.name }.flatMap {
+                // the writer may delete the oldest segment between listing and reading it
+                try {
+                    it.readLines()
+                } catch (e: java.io.FileNotFoundException) {
+                    if (it.exists()) throw e
+                    emptyList()
+                }
+            }
 
     private fun waitFor(block: () -> Boolean) {
         var waited = 0

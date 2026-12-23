@@ -59,6 +59,7 @@
     <string name="select_line">回線を選択</string>
     <string name="choose_line_title">発信する回線を選択</string>
     <string name="choose_line_for_number">%1$s への発信回線:</string>
+    <string name="choose_line">回線を選択</string>
     <string name="no_lines_available">利用可能なSIMまたはSIPアカウントがありません</string>
     <string name="section_sim_cards">SIMカード</string>
     <string name="section_sip_accounts">SIPアカウント</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">%1$s で発信</string>
     <string name="emergency_override_hint">緊急番号 — モバイル回線で発信されます</string>
 
-    <string name="route_error_title">発信をブロック（厳格モード）</string>
     <string name="route_err_empty_number">電話番号またはSIPアドレスを入力してください。</string>
     <string name="route_err_no_line">発信回線が選択されていません。先にSIMまたはSIPを選択してください。</string>
     <string name="route_err_sim_unavailable">選択したSIM「%1$s」は利用できません。別回線への自動切替を行わず中止しました。</string>
+    <string name="messages_sim_unavailable">SIM「%1$s」は利用できないか、取り外されています。テキストは送信されず、別のSIMやSIPにフォールバックすることはありません。</string>
     <string name="route_err_sim_permission">SIM発信には電話権限（CALL_PHONE）が必要です。</string>
     <string name="route_err_bluetooth_permission">Bluetooth音声ルートは拒否されました：BLUETOOTH_CONNECT権限が必要です。</string>
-    <string name="route_error_title_bluetooth">Bluetoothオーディオが接続されていません</string>
     <string name="route_err_bluetooth_not_connected">Bluetoothオーディオルートが適用されませんでした (%1$s)。通話はBluetoothなしで続行します。</string>
     <string name="route_err_sip_missing">選択したSIPアカウントが見つかりません。SIMへフォールバックせず中止しました。</string>
     <string name="route_err_sip_disabled">SIPアカウント「%1$s」は無効です。SIMへフォールバックせず中止しました。</string>
@@ -93,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">%1$s からの通話を拒否しました: この回線は暗号化が必須ですが、発信者が対応していません。</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
     <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
+    <string name="dialpad_line_offline">%1$s はオフラインです</string>
+    <string name="dialpad_sim_no_service">%1$s は圏外です</string>
+    <string name="dialpad_sim_airplane">%1$s: 機内モードがオンです</string>
+    <string name="dialpad_sim_absent">%1$s は利用できません</string>
+    <string name="dialpad_call_failed_offline">通話を開始できませんでした: %1$s がオフラインになりました</string>
 
     <string name="decline">拒否</string>
     <string name="answer">応答</string>
@@ -136,7 +141,7 @@
     <string name="provider_custom_name">カスタムSIP</string>
 
     <string name="settings_title">回線と設定</string>
-    <string name="settings_subtitle">SIMカード、SIPアカウント、厳格ルーティング、外観</string>
+    <string name="settings_subtitle">SIMカード、SIPアカウント、外観</string>
     <string name="sim_rename_title">SIMカードの名前を変更</string>
     <string name="sim_rename_hint">カスタム名（例：個人 / 仕事）</string>
     <string name="sim_none_detected">有効なSIM回線がありません</string>

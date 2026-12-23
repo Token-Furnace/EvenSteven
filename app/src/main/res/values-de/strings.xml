@@ -59,6 +59,7 @@
     <string name="select_line">Leitung wählen</string>
     <string name="choose_line_title">Leitung für Anruf wählen</string>
     <string name="choose_line_for_number">%1$s anrufen über:</string>
+    <string name="choose_line">Leitung wählen</string>
     <string name="no_lines_available">Keine SIM-Karten oder SIP-Konten verfügbar</string>
     <string name="section_sim_cards">SIM-Karten</string>
     <string name="section_sip_accounts">SIP-Konten</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">Über %1$s</string>
     <string name="emergency_override_hint">Notrufnummer — wird über Mobilfunk gewählt</string>
 
-    <string name="route_error_title">Anruf blockiert (Strikter Modus)</string>
     <string name="route_err_empty_number">Bitte Telefonnummer oder SIP-Adresse eingeben.</string>
     <string name="route_err_no_line">Keine Leitung ausgewählt. Bitte zuerst SIM oder SIP wählen.</string>
     <string name="route_err_sim_unavailable">Gewählte SIM „%1$s“ ist nicht verfügbar. Anruf abgebrochen, kein Leitungswechsel.</string>
+    <string name="messages_sim_unavailable">SIM „%1$s“ ist nicht verfügbar oder wurde entfernt. Ihr Text wurde nicht gesendet und wird NICHT auf eine andere SIM oder SIP umgeleitet.</string>
     <string name="route_err_sim_permission">Berechtigung CALL_PHONE für SIM-Anrufe fehlt.</string>
     <string name="route_err_bluetooth_permission">Bluetooth-Audio-Route abgelehnt: Berechtigung BLUETOOTH_CONNECT fehlt.</string>
-    <string name="route_error_title_bluetooth">Bluetooth-Audio nicht verbunden</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth-Audio-Route wurde nicht angewendet (%1$s). Der Anruf läuft ohne Bluetooth weiter.</string>
     <string name="route_err_sip_missing">Gewähltes SIP-Konto existiert nicht mehr. Kein Fallback auf SIM.</string>
     <string name="route_err_sip_disabled">SIP-Konto „%1$s“ ist deaktiviert. Kein Fallback auf SIM.</string>
@@ -93,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">Anruf von %1$s abgelehnt: Diese Leitung verlangt Verschlüsselung, der Anrufer hat keine angeboten.</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
+    <string name="dialpad_line_offline">%1$s ist offline</string>
+    <string name="dialpad_sim_no_service">%1$s hat kein Netz</string>
+    <string name="dialpad_sim_airplane">%1$s: Flugmodus ist eingeschaltet</string>
+    <string name="dialpad_sim_absent">%1$s ist nicht verfügbar</string>
+    <string name="dialpad_call_failed_offline">Anruf konnte nicht gestartet werden: %1$s ist jetzt offline</string>
 
     <string name="decline">Ablehnen</string>
     <string name="answer">Annehmen</string>
@@ -137,7 +142,7 @@
     <string name="provider_custom_name">Benutzerdefinierter SIP</string>
 
     <string name="settings_title">Leitungen &amp; Einstellungen</string>
-    <string name="settings_subtitle">SIM-Karten, SIP-Konten, striktes Routing, Design</string>
+    <string name="settings_subtitle">SIM-Karten, SIP-Konten, Design</string>
     <string name="sim_rename_title">SIM-Karte umbenennen</string>
     <string name="sim_rename_hint">Eigener Name (z. B. Privat / Arbeit)</string>
     <string name="sim_none_detected">Keine aktiven SIM-Leitungen</string>

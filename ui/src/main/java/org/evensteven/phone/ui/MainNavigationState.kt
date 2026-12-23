@@ -22,7 +22,8 @@ data class PendingLinePick(
     val number: String,
     val displayName: String,
     val filterKind: LineTransportKind? = null,
-    val withVideo: Boolean = false
+    val withVideo: Boolean = false,
+    val fromIntent: Boolean = false
 )
 
 enum class MainFabAction {
@@ -46,7 +47,7 @@ data class MainNavigationState(
             activeMessageThreadKey = event.openMessageThreadKey
         )
         event.openLinePicker -> copy(
-            pendingLinePick = PendingLinePick(event.dialNumber, event.dialNumber)
+            pendingLinePick = PendingLinePick(event.dialNumber, event.dialNumber, fromIntent = true)
         )
         else -> copy(
             dialpadNumber = event.dialNumber,
