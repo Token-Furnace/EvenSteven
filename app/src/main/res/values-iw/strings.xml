@@ -93,6 +93,7 @@
     <string name="sip_incoming_unencrypted_refused">השיחה מ-%1$s נדחתה: קו זה מחייב הצפנה והמתקשר לא הציע אותה.</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
     <string name="call_fail_title_failed">השיחה נכשלה</string>
+    <string name="call_again">התקשרות חוזרת</string>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
     <string name="dialpad_line_offline">%1$s לא מקוון</string>
     <string name="dialpad_sim_no_service">אין שירות עבור %1$s</string>

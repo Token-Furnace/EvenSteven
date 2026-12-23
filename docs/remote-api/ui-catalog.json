@@ -22,7 +22,7 @@
     },
     {
       "area": "dialer-shell",
-      "entries": 73
+      "entries": 74
     },
     {
       "area": "history-favorites",
@@ -53,7 +53,7 @@
       "entries": 8
     }
   ],
-  "entryCount": 878,
+  "entryCount": 879,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -5259,6 +5259,34 @@
       "area": "settings-accounts-network"
     },
     {
+      "id": "call_failure_call_again",
+      "parent": "call_failure_dialog",
+      "kind": "button",
+      "role": "confirm",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_again",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click: closes the message and calls the same number on the same line"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:89",
+      "dataSource": "onCallAgain",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:52",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "call_failure_dialog is shown and trying again is not certainly pointless (offersCallAgain, #833)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:89",
+      "area": "dialer-shell"
+    },
+    {
       "id": "call_failure_close",
       "parent": "call_failure_dialog",
       "kind": "button",
@@ -5274,16 +5302,16 @@
         "click: closes the message; never redials"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:85",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:105",
       "dataSource": "onDismiss",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:49",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:51",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "call_failure_dialog is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:85",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:105",
       "area": "dialer-shell"
     },
     {
@@ -5395,9 +5423,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2021",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2029",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2021",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2029",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -5405,7 +5433,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2021",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2029",
       "area": "settings-main"
     },
     {
@@ -5424,9 +5452,9 @@
         "click -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2044",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2044",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -5434,7 +5462,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2044",
       "area": "settings-main"
     },
     {
@@ -5453,9 +5481,9 @@
         "click -> report dialog, review step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2028",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2028",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -5463,7 +5491,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2028",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2036",
       "area": "settings-main"
     },
     {
@@ -11212,9 +11240,9 @@
         "onDismissRequest -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2020",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2028",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2020",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2028",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -11222,7 +11250,7 @@
         "parityNote": "n/a"
       },
       "conditions": "opted in, crash or freeze recorded, no call",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2020",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2028",
       "area": "settings-main"
     },
     {
@@ -11244,16 +11272,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:51",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:53",
       "dataSource": "FailureVerdict",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:48",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:50",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "A failed outgoing call; never incoming, user-cancelled or normally ended calls (#833)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:51",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:53",
       "area": "dialer-shell"
     },
     {

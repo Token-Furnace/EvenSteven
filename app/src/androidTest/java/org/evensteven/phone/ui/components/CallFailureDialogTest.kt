@@ -47,6 +47,7 @@ class CallFailureDialogTest {
     private fun setDialog(
         verdict: FailureVerdict,
         onDismiss: () -> Unit = {},
+        onCallAgain: (() -> Unit)? = null,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -54,6 +55,7 @@ class CallFailureDialogTest {
                     CallFailureDialog(
                         verdict = verdict,
                         onDismiss = onDismiss,
+                        onCallAgain = onCallAgain,
                     )
                 }
             }
@@ -143,6 +145,27 @@ class CallFailureDialogTest {
     fun retryButton_absent_ShriNoRetryFirstFix() {
         setDialog(failure())
         assertEquals("NO Retry button on the first fix (Shri recorded)", 0, nodeCount(str(R.string.retry_button)))
+    }
+
+    @Test
+    fun callAgain_absentUnlessOffered() {
+        setDialog(failure())
+        assertEquals(0, nodeCount(str(R.string.call_again)))
+    }
+
+    @Test
+    fun callAgain_callsOnlyWhenTapped_andCloseNeverCalls() {
+        var calls = 0
+        var dismisses = 0
+        setDialog(failure(), onDismiss = { dismisses++ }, onCallAgain = { calls++ })
+        composeRule.onNodeWithText(str(R.string.close)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("close never calls", 0, calls)
+        assertEquals(1, dismisses)
+        composeRule.onNodeWithText(str(R.string.call_again)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("one tap, one call", 1, calls)
+        assertEquals(1, dismisses)
     }
 
     // ---- b-fix3 red-on-old-code behavioural pins ----

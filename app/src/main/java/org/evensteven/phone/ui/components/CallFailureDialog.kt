@@ -32,9 +32,11 @@ import org.evensteven.phone.R
  * is killed; the earlier few-seconds acceptance is superseded by this retest.
  *
  * Shri recorded disposition (board a0f3468f, supersedes neutral-Retry): NO
- * Retry button on the first fix - "Call again" is a later step, pending Shri
- * ruling; Close only. NEVER auto-redial/auto-retry: Close/back invoke onDismiss
- * only.
+ * Retry button on the first fix. NEVER auto-redial/auto-retry: Close/back invoke
+ * onDismiss only.
+ *
+ * "Call again" (second step, approved by Shri and Steve 2026-12-23): shown only
+ * when [onCallAgain] is given, see offersCallAgain. It acts only when tapped.
  *
  * Title (#816, b-fix3 s20 retest defect 1): one neutral title for every
  * blame. It never duplicates the main line and never says that the phone
@@ -46,7 +48,8 @@ import org.evensteven.phone.R
 @Composable
 fun CallFailureDialog(
     verdict: FailureVerdict,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onCallAgain: (() -> Unit)? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -81,14 +84,29 @@ fun CallFailureDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("call_failure_close")
-            ) {
-                Text(stringResource(R.string.close))
+            if (onCallAgain != null) {
+                TextButton(
+                    onClick = onCallAgain,
+                    modifier = Modifier.testTag("call_failure_call_again")
+                ) {
+                    Text(stringResource(R.string.call_again))
+                }
+            } else {
+                CloseButton(onDismiss)
             }
-        }
+        },
+        dismissButton = onCallAgain?.let { { CloseButton(onDismiss) } }
     )
+}
+
+@Composable
+private fun CloseButton(onDismiss: () -> Unit) {
+    TextButton(
+        onClick = onDismiss,
+        modifier = Modifier.testTag("call_failure_close")
+    ) {
+        Text(stringResource(R.string.close))
+    }
 }
 
 /** The same message in one line, for a toast or banner. The code goes before the reason, so it is never cut off. */

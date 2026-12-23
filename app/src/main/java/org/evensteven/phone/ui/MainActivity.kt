@@ -2007,7 +2007,15 @@ private fun EvenStevenMainScreen(
         android.util.Log.i("EvenStevenCallFailure", "dialog codes-only echo=${verdict.rawChainEcho}")
         CallFailureDialog(
             verdict = verdict,
-            onDismiss = { app.callCoordinator.consumeLastCallFailure() }
+            onDismiss = { app.callCoordinator.consumeLastCallFailure() },
+            // #833: same number, same line, only on tap. A line that is gone gives
+            // a notice from placeCall, never a switch to another line.
+            onCallAgain = app.callCoordinator.callAgainTarget(chain)?.let { target ->
+                {
+                    app.callCoordinator.consumeLastCallFailure()
+                    placeCallAndCloseDialpad(target.number, target.lineId, target.displayName, target.withVideo)
+                }
+            }
         )
     }
 }

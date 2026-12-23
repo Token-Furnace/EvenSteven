@@ -61,7 +61,7 @@ class B833BusyCarryPinsTest {
     fun voip_markDisconnected_ownershipGateBeforePublishAndPatternExtracts486() {
         val vcs = read("app/src/main/java/org/evensteven/phone/telecom/VoipConnectionService.kt")
         val gateIdx = vcs.indexOf("if (!sipCallId.isNullOrBlank())")
-        val publishIdx = vcs.indexOf("reportCallFailure(chain)")
+        val publishIdx = vcs.indexOf("reportCallFailure(chain, ")
         assertTrue("ownership gate precedes publish in markDisconnected", gateIdx >= 0 && publishIdx > gateIdx)
         assertTrue("publish refused guard logged",
             vcs.contains("voip_disconnect_cause publish refused"))
@@ -86,8 +86,8 @@ class B833BusyCarryPinsTest {
             .findAll(ucc).map { it.value }.toList()
         assertTrue("only the gate and consume write the slot, found $writes",
             writes.size == 2 && writes.count { it == "_lastCallFailure.value = null" } == 1)
-        val cellular = ucc.substringAfter("onCellularCallFailure = { chain ->").substringBefore("callLogRepository.noteCallFailure(chain)")
-        assertTrue("SIM ends report through the gate", cellular.contains("reportCallFailure(chain)"))
+        val cellular = ucc.substringAfter("onCellularCallFailure = { chain, target ->").substringBefore("callLogRepository.noteCallFailure(chain)")
+        assertTrue("SIM ends report through the gate", cellular.contains("reportCallFailure(chain, target)"))
         val noFinal = ucc.substringAfter("private fun publishNoFinalResponseClass(").substringBefore("override fun onCallEnded(")
         assertTrue("no-answer-from-server ends report through the gate", noFinal.contains("reportCallFailure("))
     }
