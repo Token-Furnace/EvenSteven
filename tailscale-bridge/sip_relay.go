@@ -1380,8 +1380,9 @@ func (s *sipRelayInstance) registerInboundAdoption(sess adoptableSession, raw []
 	if len(s.adoptOrder) <= maxAdoptEntries {
 		return
 	}
+	// Never the entry just added: its answer is still to come.
 	oldest := 0
-	for i, e := range s.adoptOrder {
+	for i, e := range s.adoptOrder[:len(s.adoptOrder)-1] {
 		if !e.invite {
 			oldest = i
 			break

@@ -415,8 +415,11 @@ func rewriteSocksTurnOutboundHeaders(headers, localClientAddr, localProxyAddr, h
 			}
 			colon := strings.IndexByte(line, ':')
 			prefix, val, others := line[:colon+1], line[colon+1:], ""
-			if comma := strings.IndexByte(val, ','); comma >= 0 {
-				val, others = val[:comma], val[comma:] // others: earlier hops too
+			// A comma inside a quoted parameter does not end the value
+			// (RFC 3261 section 25.1: quoted-string).
+			if vias := splitHeaderValues(val); len(vias) > 0 {
+				end := strings.Index(val, vias[0]) + len(vias[0])
+				val, others = val[:end], val[end:] // others: earlier hops too
 			}
 			val = undoLoopbackReceived(val)
 			val = replaceLoopbackHostPort(val, localClientAddr, localProxyAddr, headerAddr)

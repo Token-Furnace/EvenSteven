@@ -322,3 +322,37 @@ func TestOnlyTopViaLosesReceived(t *testing.T) {
 		}
 	}
 }
+
+// TestNewRequestIsKeptWhenFull: the answer to a BYE is adopted although the list
+// is full of earlier calls.
+func TestNewRequestIsKeptWhenFull(t *testing.T) {
+	inst := &sipRelayInstance{}
+	sess := newFramedSession(nil, nil)
+	add := func(method, id string) {
+		msg := inboundMsg(method+" sip:101@relay.invalid SIP/2.0", "SIP/2.0/TLS 203.0.113.9:5061;branch=z9hG4bK-"+id, method, "")
+		inst.registerInboundAdoption(sess, []byte(strings.Replace(msg, "Call-ID: in-1", "Call-ID: "+id, 1)))
+	}
+	for i := 0; i < maxAdoptEntries; i++ {
+		add("INVITE", fmt.Sprintf("c-%d", i))
+	}
+	add("BYE", "live")
+	ok := inboundMsg("SIP/2.0 200 OK", "SIP/2.0/TCP 127.0.0.1:1;branch=z9hG4bK-live", "BYE", "")
+	if inst.lookupAdoptedSession([]byte(strings.Replace(ok, "Call-ID: in-1", "Call-ID: live", 1))) == nil {
+		t.Fatal("the new request was dropped")
+	}
+	if n := len(inst.adoptOrder); n != maxAdoptEntries {
+		t.Fatalf("%d entries, want %d", n, maxAdoptEntries)
+	}
+}
+
+// TestQuotedCommaStaysInTopVia: a quoted comma does not end the top Via
+// (RFC 3261 section 25.1).
+func TestQuotedCommaStaysInTopVia(t *testing.T) {
+	below := ", SIP/2.0/TCP 192.0.2.7:5060;branch=z9hG4bK-below"
+	got := rewriteSocksTurnOutboundHeaders(`Via: SIP/2.0/TCP 203.0.113.9:5061;x="a,b";received=127.0.0.1;rport=5060;branch=z9hG4bK-in-1`+below,
+		"127.0.0.1:40000", "127.0.0.1:5060", "198.51.100.10:5061")
+	want := `Via: SIP/2.0/TLS 203.0.113.9:5061;x="a,b";rport;branch=z9hG4bK-in-1` + below
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
