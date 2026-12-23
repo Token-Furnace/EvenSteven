@@ -18,6 +18,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +68,16 @@ internal fun SpamListsSettings(canAdd: Boolean) {
     val addError by store.addError.collectAsState()
     val adding by store.adding.collectAsState()
     val addRefusal by store.addRefusal.collectAsState()
+    val saveFailed by store.saveFailed.collectAsState()
+    // Read again on resume: access may have been given or taken in system settings.
+    fun contactsAccess() =
+        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+    var canReadContacts by remember { mutableStateOf(contactsAccess()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val stop = onEachResume(lifecycle) { canReadContacts = contactsAccess() }
+        onDispose { stop() }
+    }
     val homeCode = remember(context) { CallerCountry.callingCode(homeCountry(context)) }
     // A plain thread, so leaving Settings does not stop a download.
     fun background(work: () -> Unit) { thread(name = "spam-list-settings") { work() } }
@@ -76,7 +90,8 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         lists = lists,
         canAdd = canAdd,
         // Not a contact must be certain before a list applies (ScreeningRules).
-        canReadContacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
+        canReadContacts = canReadContacts,
+        saveFailed = saveFailed,
         homeCountryCode = homeCode,
         pendingAdd = pendingAdd,
         addError = addError,
@@ -107,6 +122,13 @@ internal fun SpamListsSettings(canAdd: Boolean) {
             }
         },
     )
+}
+
+/** Runs [action] each time [lifecycle] resumes, until the returned function is called. */
+internal fun onEachResume(lifecycle: Lifecycle, action: () -> Unit): () -> Unit {
+    val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) action() }
+    lifecycle.addObserver(observer)
+    return { lifecycle.removeObserver(observer) }
 }
 
 /** Drill-down level for suggested lists (#958): one level visible at a time. */
@@ -160,6 +182,7 @@ internal fun SpamListsSection(
     onDismissAdd: () -> Unit = {},
     canAdd: Boolean = true,
     canReadContacts: Boolean = true,
+    saveFailed: Boolean = false,
 ) {
     var address by remember { mutableStateOf("") }
     var asking by remember { mutableStateOf<SpamListOffer?>(null) }
@@ -196,6 +219,10 @@ internal fun SpamListsSection(
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         SettingsSectionHeader(title = stringResource(R.string.spam_lists_title))
         Note(stringResource(R.string.spam_lists_intro))
+        // A failed add already says so beside the add controls.
+        if (saveFailed && addError != SpamListError.SAVE_FAILED) {
+            Text(stringResource(R.string.spam_list_error_save), color = MaterialTheme.colorScheme.error)
+        }
         lists.forEach { list ->
             SubscribedList(list, canAdd, canReadContacts, onSetBlock, onUpdateNow, onRemove)
         }
@@ -424,6 +451,7 @@ private fun addErrorText(error: SpamListError) = when (error) {
     SpamListError.NOT_A_LIST -> R.string.spam_list_zero_valid
     SpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_unsupported_countries
     SpamListError.TOO_LARGE -> R.string.spam_list_add_too_large
+    SpamListError.SAVE_FAILED -> R.string.spam_list_error_save
     else -> R.string.spam_list_add_failed
 }
 
@@ -434,6 +462,7 @@ private fun errorText(error: SpamListError) = when (error) {
     SpamListError.SHRANK -> R.string.spam_list_error_shrank
     SpamListError.GREW -> R.string.spam_list_error_grew
     SpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_error_unsupported
+    SpamListError.SAVE_FAILED -> R.string.spam_list_error_save
 }
 
 @Composable

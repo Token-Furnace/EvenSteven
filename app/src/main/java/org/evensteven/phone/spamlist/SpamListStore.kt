@@ -23,12 +23,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Why the last refresh kept the older copy. The name is stored. */
-internal enum class SpamListError { NETWORK, SERVER, TOO_LARGE, NOT_A_LIST, INCOMPLETE, SHRANK, GREW, UNSUPPORTED_COUNTRY }
+internal enum class SpamListError { NETWORK, SERVER, TOO_LARGE, NOT_A_LIST, INCOMPLETE, SHRANK, GREW, UNSUPPORTED_COUNTRY, SAVE_FAILED }
 
-/** Size and format errors: the same download would fail the same way at every app start. */
+/** Size and format errors: the same download would fail the same way at every app start. Disk errors are not. */
 private val FAILS_AGAIN = setOf(
     SpamListError.TOO_LARGE, SpamListError.NOT_A_LIST, SpamListError.SHRANK, SpamListError.GREW,
-    SpamListError.UNSUPPORTED_COUNTRY,
+    SpamListError.UNSUPPORTED_COUNTRY, SpamListError.INCOMPLETE,
 )
 
 internal data class SubscribedSpamList(
@@ -109,6 +109,10 @@ internal class SpamListStore(
     /** A rule that applied only once the download had finished. */
     val addRefusal: StateFlow<SpamListRefusal?> = _addRefusal.asStateFlow()
 
+    private val _saveFailed = MutableStateFlow(false)
+    /** The last write of the saved lists failed, so that change was not made. */
+    val saveFailed: StateFlow<Boolean> = _saveFailed.asStateFlow()
+
     /** Latest refresh started per list: an older download that finishes late is dropped. */
     private val refreshes = ConcurrentHashMap<String, Int>()
 
@@ -175,7 +179,8 @@ internal class SpamListStore(
             synchronized(this) {
                 numbers = copies
                 copies.forEach { (id, list) -> runCatching { replace(copyOf(id), list.toText()) } }
-                save(lists)
+                // Best effort: [saveFailed] tells the user when this write fails too.
+                runCatching { save(lists) }
             }
         }
     }
@@ -211,11 +216,10 @@ internal class SpamListStore(
         // Kept lists first get their places: a restore never deletes a typed address.
         val lists = restored.distinctBy { it.offer.url }.take(MAX_LISTS - kept.size) + kept
         try {
-            replace(index(), JSONArray(lists.map(::toJson)).toString())
+            save(lists)
         } catch (e: IOException) {
             return false
         }
-        _lists.value = lists
         val ids = lists.map { it.id }.toSet()
         before.filterNot { it.id in ids }.forEach { copyOf(it.id).delete() }
         numbers = numbers.filterKeys { it in ids }
@@ -340,7 +344,7 @@ internal class SpamListStore(
         return try {
             AddOutcome.Installed(installSnapshot(offer, parsed, etag, lastModified, skipped))
         } catch (e: IOException) {
-            refuseAdd(SpamListError.INCOMPLETE)
+            refuseAdd(SpamListError.SAVE_FAILED)
         }
     }
 
@@ -366,18 +370,27 @@ internal class SpamListStore(
         // Copy first, then index: an IO failure leaves no phantom subscription.
         replace(copyOf(list.id), parsed.toText())
         numbers = numbers + (list.id to parsed)
-        save(_lists.value + list)
+        try {
+            save(_lists.value + list)
+        } catch (e: IOException) {
+            numbers = numbers - list.id
+            copyOf(list.id).delete()
+            throw e
+        }
         return list
     }
 
     @Synchronized
     fun remove(id: String) {
-        save(_lists.value.filterNot { it.id == id })
+        // Not removed unless the index could be written; [saveFailed] says so.
+        runCatching { save(_lists.value.filterNot { it.id == id }) }.getOrElse { return }
         numbers = numbers - id
         copyOf(id).delete()
     }
 
-    fun setBlock(id: String, block: Boolean) = update(id) { it.copy(block = block) }
+    fun setBlock(id: String, block: Boolean) {
+        update(id) { it.copy(block = block) }
+    }
 
     /**
      * [userAsked] is for a refresh the user started: the list may really have
@@ -409,7 +422,8 @@ internal class SpamListStore(
         val id = list.id
         // RFC 9110 section 15.4.5: 304 means our stored copy is still current.
         if (response.code == HttpURLConnection.HTTP_NOT_MODIFIED && id in numbers) {
-            return update(id) { it.copy(updatedMs = nowMs(), error = null) }
+            update(id) { it.copy(updatedMs = nowMs(), error = null) }
+            return
         }
         val body = response.body
         if (response.code != HttpURLConnection.HTTP_OK || body == null) return fail(id, SpamListError.SERVER)
@@ -467,18 +481,29 @@ internal class SpamListStore(
     private fun store(id: String, parsed: SpamList, response: SpamListResponse, skipped: Int) {
         // Removed while the download ran.
         if (_lists.value.none { it.id == id }) return
+        val old = numbers[id]
         try {
             replace(copyOf(id), parsed.toText())
         } catch (e: IOException) {
-            return fail(id, SpamListError.INCOMPLETE)
+            fail(id, SpamListError.SAVE_FAILED)
+            return
         }
         numbers = numbers + (id to parsed)
-        update(id) {
+        val saved = update(id) {
             it.copy(
                 count = parsed.size, coveredCount = parsed.coveredCount, hasCopy = true, updatedMs = nowMs(), error = null,
                 etag = response.etag, lastModified = response.lastModified,
                 skipped = skipped,
             )
+        }
+        if (saved) return
+        // The index still describes the old copy, so put that back.
+        if (old == null) {
+            numbers = numbers - id
+            copyOf(id).delete()
+        } else {
+            numbers = numbers + (id to old)
+            runCatching { replace(copyOf(id), old.toText()) }
         }
     }
 
@@ -487,15 +512,25 @@ internal class SpamListStore(
         if (!superseded) fail(id, error)
     }
 
-    private fun fail(id: String, error: SpamListError) = update(id) { it.copy(error = error) }
+    private fun fail(id: String, error: SpamListError) {
+        update(id) { it.copy(error = error) }
+    }
 
     @Synchronized
-    private fun update(id: String, change: (SubscribedSpamList) -> SubscribedSpamList) =
-        save(_lists.value.map { if (it.id == id) change(it) else it })
+    private fun update(id: String, change: (SubscribedSpamList) -> SubscribedSpamList): Boolean =
+        runCatching { save(_lists.value.map { if (it.id == id) change(it) else it }) }.isSuccess
 
+    /** Writes the index first: when that fails the lists in memory stay as they were. */
+    @Throws(IOException::class)
     private fun save(lists: List<SubscribedSpamList>) {
+        try {
+            replace(index(), JSONArray(lists.map(::toJson)).toString())
+        } catch (e: IOException) {
+            _saveFailed.value = true
+            throw e
+        }
         _lists.value = lists
-        runCatching { replace(index(), JSONArray(lists.map(::toJson)).toString()) }
+        _saveFailed.value = false
     }
 
     /** Written beside the target and renamed, so a crash leaves the old file whole. */

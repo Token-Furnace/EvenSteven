@@ -551,6 +551,7 @@
     <string name="spam_list_error_shrank">Новы спіс меншы за палову ранейшага памеру, таму выкарыстоўваецца ранейшая копія. Націсніце «Абнавіць зараз», каб прыняць яго.</string>
     <string name="spam_list_error_grew">Новы спіс значна большы за ранейшы, таму ўсё яшчэ выкарыстоўваецца ранейшая копія. Націсніце «Абнавіць зараз», каб прыняць яго.</string>
     <string name="spam_list_error_unsupported">У новым спісе няма нумароў з падтрыманай краіны (US, CA, CL, CO, PY). Ранейшая копія, калі ёсць, усё яшчэ выкарыстоўваецца.</string>
+    <string name="spam_list_error_save">Не ўдалося захаваць спіс на гэтым тэлефоне. Праверце вольнае месца і паўтарыце спробу.</string>
     <string name="screening_reason_spam_list">Заблакіравана: у спам-спісе</string>
     <string name="spam_warning">Магчымы спам: у спісе %1$s</string>
     <string name="spam_list_duplicate">Гэты спіс ужо дададзены.</string>

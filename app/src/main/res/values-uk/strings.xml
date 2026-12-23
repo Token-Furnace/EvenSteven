@@ -551,6 +551,7 @@
     <string name="spam_list_error_shrank">Новий список менший за половину попереднього розміру, тому використовується попередня копія. Натисніть «Оновити зараз», щоб прийняти його.</string>
     <string name="spam_list_error_grew">Новий список значно більший за попередній, тому використовується попередня копія. Натисніть «Оновити зараз», щоб прийняти його.</string>
     <string name="spam_list_error_unsupported">У новому списку немає номерів із підтримуваної країни (US, CA, CL, CO, PY). Попередня копія, якщо вона є, далі використовується.</string>
+    <string name="spam_list_error_save">Не вдалося зберегти список на цьому телефоні. Перевірте вільне місце та повторіть спробу.</string>
     <string name="screening_reason_spam_list">Заблоковано: у спам-списку</string>
     <string name="spam_warning">Можливий спам: у списку %1$s</string>
     <string name="spam_list_duplicate">Цей список уже додано.</string>

@@ -551,6 +551,7 @@
     <string name="spam_list_error_shrank">הרשימה החדשה קטנה מחצי מהגודל הקודם, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
     <string name="spam_list_error_grew">הרשימה החדשה גדולה בהרבה מהקודמת, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
     <string name="spam_list_error_unsupported">ברשימה החדשה אין מספרים ממדינה נתמכת (US, CA, CL, CO, PY). העותק הקודם, אם קיים, עדיין בשימוש.</string>
+    <string name="spam_list_error_save">לא ניתן היה לשמור את הרשימה בטלפון הזה. בדקו את שטח האחסון הפנוי ונסו שוב.</string>
     <string name="screening_reason_spam_list">נחסמה: ברשימת ספאם</string>
     <string name="spam_warning">ייתכן ספאם: ברשימה %1$s</string>
     <string name="spam_list_duplicate">הרשימה הזו כבר נוספה.</string>

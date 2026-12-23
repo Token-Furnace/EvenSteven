@@ -533,6 +533,7 @@
     <string name="spam_list_error_shrank">新列表的大小不到原来的一半，因此仍使用先前的副本。点按“立即更新”即可接受新列表。</string>
     <string name="spam_list_error_grew">新列表比原来大得多，因此仍使用先前的副本。点按“立即更新”即可接受新列表。</string>
     <string name="spam_list_error_unsupported">新列表中没有受支持国家/地区（US, CA, CL, CO, PY）的号码。如有先前的副本，仍继续使用。</string>
+    <string name="spam_list_error_save">无法在此手机上保存列表。请检查可用存储空间后重试。</string>
     <string name="screening_reason_spam_list">已拦截：在骚扰号码列表中</string>
     <string name="spam_warning">疑似骚扰电话：在列表 %1$s 中</string>
     <string name="spam_list_duplicate">此列表已添加。</string>

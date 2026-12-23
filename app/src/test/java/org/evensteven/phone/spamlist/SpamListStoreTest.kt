@@ -6,6 +6,8 @@ import org.evensteven.phone.data.backup.BackupFailure
 import org.evensteven.phone.data.backup.SpamRestoreResult
 import org.evensteven.phone.data.backup.spamListsPart
 import org.evensteven.phone.data.backup.spamRestoreResult
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -311,6 +313,7 @@ class SpamListStoreTest {
             SpamListError.TOO_LARGE to { throw TooLargeException() },
             SpamListError.NOT_A_LIST to { ok("<html>sign in</html>") },
             SpamListError.UNSUPPORTED_COUNTRY to { ok("+442079460958\n") },
+            SpamListError.INCOMPLETE to { ok("[\"$number\",") },
         )
         for ((error, response) in failures) {
             answer = response
@@ -330,6 +333,55 @@ class SpamListStoreTest {
         open().refresh(id)
         asked = null
         open().refreshAll()
+        assertEquals(id, asked?.id)
+    }
+
+    /** A directory where the new file is written makes that write fail, as a full disk would. */
+    private fun blockWrites(name: String) = java.io.File(folder.root, "$name.new").apply { assertTrue(mkdirs()) }
+
+    @Test fun anIndexThatCannotBeWrittenChangesNothingAndSaysSo() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        val before = store.lists.value
+        val blocked = blockWrites("lists.json")
+        store.setBlock(id, true)
+        assertTrue(store.saveFailed.value)
+        assertEquals(before, store.lists.value)
+        store.remove(id)
+        assertEquals(before, store.lists.value)
+        assertNotNull(store.find(number, "1"))
+        assertFalse(store.restoreBackup(org.json.JSONArray(), withPrivate = true))
+        assertEquals(before, store.lists.value)
+        // The new download is not installed when the index cannot record it.
+        answer = { ok("+12025550199\n") }
+        store.refresh(id, userAsked = true)
+        assertNotNull(store.find(number, "1"))
+        assertNotNull(open().find(number, "1"))
+        assertTrue(blocked.delete())
+        store.setBlock(id, true)
+        assertFalse(store.saveFailed.value)
+        assertTrue(open().lists.value.single().block)
+    }
+
+    @Test fun anAddThatCannotBeSavedInstallsNothingAndSaysWhy() {
+        blockWrites("lists.json")
+        val store = open()
+        assertEquals(AddOutcome.Refused(SpamListError.SAVE_FAILED), store.beginAdd(offer))
+        assertEquals(SpamListError.SAVE_FAILED, store.addError.value)
+        assertTrue(store.lists.value.isEmpty())
+        assertNull(store.find(number, "1"))
+        assertFalse(folder.root.listFiles()!!.any { it.name.endsWith(".txt") })
+    }
+
+    @Test fun aCopyThatCannotBeWrittenIsRetriedAtTheNextStart() {
+        val id = open().run { add(offer)!!.id }
+        val blocked = blockWrites("$id.txt")
+        open().refresh(id)
+        assertEquals(SpamListError.SAVE_FAILED, open().lists.value.single().error)
+        assertTrue(blocked.delete())
+        asked = null
+        open().refreshMissing()
         assertEquals(id, asked?.id)
     }
 

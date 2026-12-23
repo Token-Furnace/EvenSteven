@@ -563,6 +563,7 @@
     <string name="spam_list_error_shrank">القائمة الجديدة أقل من نصف الحجم، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
     <string name="spam_list_error_grew">القائمة الجديدة أكبر بكثير من القديمة، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
     <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (US, CA, CL, CO, PY). لا تزال أي نسخة سابقة مستخدمة.</string>
+    <string name="spam_list_error_save">تعذّر على هذا الهاتف حفظ القائمة. تحقق من مساحة التخزين المتاحة وحاول مرة أخرى.</string>
     <string name="screening_reason_spam_list">محظورة: في قائمة أرقام مزعجة</string>
     <string name="spam_warning">مكالمة مزعجة محتملة: في القائمة %1$s</string>
     <string name="spam_list_duplicate">هذه القائمة مضافة من قبل.</string>

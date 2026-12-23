@@ -539,6 +539,7 @@
     <string name="spam_list_error_shrank">Uus loend on vähem kui poole väiksema mahuga, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
     <string name="spam_list_error_grew">Uus loend on palju suurem kui varasem, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
     <string name="spam_list_error_unsupported">Uues loendis pole toetatud riigi (US, CA, CL, CO, PY) numbreid. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
+    <string name="spam_list_error_save">Loendit ei õnnestunud sellesse telefoni salvestada. Kontrolli vaba salvestusruumi ja proovi uuesti.</string>
     <string name="screening_reason_spam_list">Blokeeritud: rämpskõnede loendis</string>
     <string name="spam_warning">Võimalik rämpskõne: loendis %1$s</string>
     <string name="spam_list_duplicate">See loend on juba lisatud.</string>

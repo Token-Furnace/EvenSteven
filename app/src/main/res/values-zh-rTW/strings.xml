@@ -533,6 +533,7 @@
     <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
     <string name="spam_list_error_grew">新清單比原來大得多，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
     <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（US, CA, CL, CO, PY）的號碼。如有先前的副本，仍繼續使用。</string>
+    <string name="spam_list_error_save">無法在這支手機上儲存清單。請檢查可用儲存空間後再試一次。</string>
     <string name="screening_reason_spam_list">已封鎖：在騷擾號碼清單中</string>
     <string name="spam_warning">疑似騷擾來電：在清單 %1$s 中</string>
     <string name="spam_list_duplicate">此清單已新增。</string>

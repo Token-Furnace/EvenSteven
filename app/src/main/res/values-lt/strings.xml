@@ -551,6 +551,7 @@
     <string name="spam_list_error_shrank">Naujas sąrašas yra mažesnis nei pusė ankstesnio dydžio, todėl vis dar naudojama ankstesnė kopija. Palieskite „Atnaujinti dabar“, kad jį priimtumėte.</string>
     <string name="spam_list_error_grew">Naujas sąrašas yra daug didesnis nei ankstesnis, todėl vis dar naudojama ankstesnė kopija. Palieskite „Atnaujinti dabar“, kad jį priimtumėte.</string>
     <string name="spam_list_error_unsupported">Naujame sąraše nėra palaikomos šalies (US, CA, CL, CO, PY) numerių. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
+    <string name="spam_list_error_save">Šiame telefone nepavyko išsaugoti sąrašo. Patikrinkite laisvą vietą ir bandykite dar kartą.</string>
     <string name="screening_reason_spam_list">Užblokuota: brukalų sąraše</string>
     <string name="spam_warning">Galimas brukalas: sąraše %1$s</string>
     <string name="spam_list_duplicate">Šis sąrašas jau pridėtas.</string>
