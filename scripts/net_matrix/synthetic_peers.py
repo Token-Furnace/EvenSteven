@@ -5,13 +5,17 @@ Provides:
 - RFC 1928/1929 SOCKS5 proxy (optional TLS wrapper, fault injection, zero password logging)
 - RFC 5766/8656 TURN relay (UDP or TCP/TLS framed, Allocate/Refresh/CreatePermission/
   ChannelBind/Send/Data/ChannelData, optional long-term auth, refuse fault, counts)
-- Framed SIP/TLS registrar + SDP + UDP RTP echo server (tracks re-INVITE & RX/TX counts)
+- Framed SIP/TLS registrar + SDP + UDP RTP echo server (tracks re-INVITE & RX/TX counts).
+  Answers an SDES-SRTP offer with SDES-SRTP (RFC 4568, RFC 3711) and re-encrypts the echo
 - Captive portal HTTP responder (302 redirect on /generate_204)
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import ctypes
+import ctypes.util
 from dataclasses import dataclass, field
 import hashlib
 import hmac
@@ -675,6 +679,128 @@ def _read_sip_frame(conn: socket.socket, buf: bytearray) -> bytes | None:
         buf.extend(chunk)
 
 
+def _aes_ctr(key: bytes, iv: bytes, data: bytes) -> bytes:
+    """AES-128 counter mode through the system libcrypto (the standard library has no AES)."""
+    global _LIBCRYPTO
+    if _LIBCRYPTO is None:
+        lib = ctypes.CDLL(ctypes.util.find_library("crypto") or "libcrypto.so.3")
+        lib.EVP_CIPHER_CTX_new.restype = ctypes.c_void_p
+        lib.EVP_CIPHER_CTX_free.argtypes = [ctypes.c_void_p]
+        lib.EVP_aes_128_ctr.restype = ctypes.c_void_p
+        lib.EVP_EncryptInit_ex.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
+        lib.EVP_EncryptUpdate.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int), ctypes.c_char_p, ctypes.c_int]
+        _LIBCRYPTO = lib
+    lib = _LIBCRYPTO
+    ctx = lib.EVP_CIPHER_CTX_new()
+    try:
+        out = ctypes.create_string_buffer(len(data) + 16)
+        n = ctypes.c_int(0)
+        if lib.EVP_EncryptInit_ex(ctx, lib.EVP_aes_128_ctr(), None, key, iv) != 1 or \
+                lib.EVP_EncryptUpdate(ctx, out, ctypes.byref(n), data, len(data)) != 1:
+            raise RuntimeError("libcrypto AES-CTR failed")
+        return out.raw[: n.value]
+    finally:
+        lib.EVP_CIPHER_CTX_free(ctx)
+
+
+_LIBCRYPTO: Any = None
+
+# RFC 4568 section 6.2: suite name -> length of the authentication tag in bytes.
+SRTP_SUITES = {"AES_CM_128_HMAC_SHA1_80": 10, "AES_CM_128_HMAC_SHA1_32": 4}
+
+
+def _rtp_header_len(pkt: bytes) -> int:
+    """RFC 3550 section 5.1 fixed header + CSRC list + optional extension (5.3.1)."""
+    if len(pkt) < 12 or pkt[0] >> 6 != 2:
+        raise ValueError("not RTP version 2")
+    n = 12 + 4 * (pkt[0] & 0x0F)
+    if pkt[0] & 0x10:
+        if len(pkt) < n + 4:
+            raise ValueError("short RTP extension")
+        n += 4 + 4 * struct.unpack_from("!H", pkt, n + 2)[0]
+    if len(pkt) < n:
+        raise ValueError("short RTP header")
+    return n
+
+
+class SrtpStream:
+    """One direction of SRTP with the default transforms of RFC 3711 (one SSRC, no MKI)."""
+
+    def __init__(self, master: bytes, tag_len: int) -> None:
+        if len(master) != 30:
+            raise ValueError("SDES key must be 16 bytes key + 14 bytes salt")
+        self.master = master
+        self.tag_len = tag_len
+        # RFC 3711 section 4.3.1: "x = key_id XOR master_salt", key_id = <label> || r with r = 0.
+        self._enc, self._auth, self._salt = (self._derive(label, n) for label, n in ((0, 16), (1, 20), (2, 14)))
+        self._roc = 0
+        self._last_seq: int | None = None
+
+    def _derive(self, label: int, n: int) -> bytes:
+        x = int.from_bytes(self.master[16:], "big") ^ (label << 48)
+        return _aes_ctr(self.master[:16], (x << 16).to_bytes(16, "big"), b"\x00" * n)
+
+    def _roc_for(self, seq: int) -> int:
+        """RFC 3711 section 3.3.1 / appendix A: guess the rollover counter of this packet."""
+        last = self._last_seq
+        if last is None:
+            return self._roc
+        if last < 0x8000:
+            return self._roc - 1 if seq - last > 0x8000 and self._roc else self._roc
+        return self._roc + 1 if last - 0x8000 > seq else self._roc
+
+    def _accept(self, seq: int, roc: int) -> None:
+        if self._last_seq is None or (roc, seq) > (self._roc, self._last_seq):
+            self._roc, self._last_seq = roc, seq
+
+    def _crypt(self, pkt: bytes, hlen: int, roc: int) -> bytes:
+        seq, ssrc = struct.unpack_from("!H", pkt, 2)[0], struct.unpack_from("!I", pkt, 8)[0]
+        # RFC 3711 section 4.1.1: IV = (k_s * 2^16) XOR (SSRC * 2^64) XOR (i * 2^16)
+        iv = (int.from_bytes(self._salt, "big") << 16) ^ (ssrc << 64) ^ (((roc << 16) | seq) << 16)
+        return pkt[:hlen] + _aes_ctr(self._enc, iv.to_bytes(16, "big"), pkt[hlen:])
+
+    def _tag(self, body: bytes, roc: int) -> bytes:
+        # RFC 3711 section 4.2: M = Authenticated Portion || ROC
+        return hmac.new(self._auth, body + struct.pack("!I", roc), hashlib.sha1).digest()[: self.tag_len]
+
+    def protect(self, pkt: bytes) -> bytes:
+        seq = struct.unpack_from("!H", pkt, 2)[0]
+        roc = self._roc_for(seq)
+        body = self._crypt(pkt, _rtp_header_len(pkt), roc)
+        self._accept(seq, roc)
+        return body + self._tag(body, roc)
+
+    def unprotect(self, pkt: bytes) -> bytes | None:
+        """Plain RTP, or None when the authentication tag is wrong."""
+        body, tag = pkt[: -self.tag_len], pkt[-self.tag_len :]
+        try:
+            hlen = _rtp_header_len(body)
+        except ValueError:
+            return None
+        seq = struct.unpack_from("!H", body, 2)[0]
+        roc = self._roc_for(seq)
+        if not hmac.compare_digest(tag, self._tag(body, roc)):
+            return None
+        self._accept(seq, roc)
+        return self._crypt(body, hlen, roc)
+
+
+@dataclass
+class _EchoCall:
+    """Accepted audio of one Call-ID."""
+
+    echo: bool  # False while the offer is on hold or does not want to receive
+    srtp: _EchoSrtp | None = None
+
+
+@dataclass
+class _EchoSrtp:
+    suite: str
+    rx: SrtpStream  # keyed by the offer
+    tx: SrtpStream  # keyed by our answer
+    ssrc: int = field(default_factory=lambda: secrets.randbits(32))
+
+
 class SyntheticSipEchoServer:
     """Framed SIP/TLS (or TCP) registrar + INVITE/re-INVITE + UDP RTP echo server."""
 
@@ -693,8 +819,11 @@ class SyntheticSipEchoServer:
         self.rtp_port = self._rtp.getsockname()[1]
         self._stop = threading.Event()
         self._lock = threading.Lock()
-        self.stats = {"registers": 0, "invites": 0, "reinvites": 0, "byes": 0, "rtp_rx_packets": 0, "rtp_tx_packets": 0}
+        self.stats = {"registers": 0, "invites": 0, "reinvites": 0, "byes": 0, "rtp_rx_packets": 0, "rtp_tx_packets": 0,
+                      "srtp_calls": 0, "srtp_auth_fail": 0, "rtp_invalid": 0, "rtcp_ignored": 0, "rtp_rx_peak": 0}
+        self._calls: dict[str, _EchoCall] = {}
         self._seen_calls: set[str] = set()
+        self._srtp_calls: set[str] = set()
         self._t_sip = threading.Thread(target=self._serve_sip, daemon=True)
         self._t_rtp = threading.Thread(target=self._serve_rtp, daemon=True)
 
@@ -721,14 +850,113 @@ class SyntheticSipEchoServer:
                 continue
             except OSError:
                 break
-            with self._lock:
-                self.stats["rtp_rx_packets"] += 1
+            out = self._echo_packet(data)
+            if out is None:
+                continue
+            with self._lock:  # count before sending: the receiver may read the counters at once
+                self.stats["rtp_tx_packets"] += 1
             try:
-                self._rtp.sendto(data, peer)
-                with self._lock:
-                    self.stats["rtp_tx_packets"] += 1
+                self._rtp.sendto(out, peer)
             except OSError:
                 pass
+
+    def _echo_packet(self, data: bytes) -> bytes | None:
+        """Echo of one packet; with SRTP calls up, only a packet that authenticates is answered."""
+        # RFC 5761 section 4: RTCP packet types 192-223 share the port when RTP and RTCP are multiplexed.
+        if len(data) >= 2 and 192 <= data[1] <= 223:
+            with self._lock:
+                self.stats["rtcp_ignored"] += 1
+            return None
+        with self._lock:
+            try:
+                _rtp_header_len(data)
+            except ValueError:
+                self.stats["rtp_invalid"] += 1
+                return None
+            secured = [(c, c.srtp) for c in self._calls.values() if c.srtp is not None]
+            for call, srtp in secured:
+                plain = srtp.rx.unprotect(data)
+                if plain is None:
+                    continue
+                self._count_rx(plain)
+                if not call.echo:
+                    return None
+                return srtp.tx.protect(plain[:8] + struct.pack("!I", srtp.ssrc) + plain[12:])
+            if secured:
+                self.stats["srtp_auth_fail"] += 1
+                return None
+            if not self._calls:  # late packets after BYE are not media of a call
+                self.stats["rtp_invalid"] += 1
+                return None
+            self._count_rx(data)
+            # Plain packets do not say which call they belong to: with one call on hold, echo none.
+            return data if all(c.echo for c in self._calls.values()) else None
+
+    def _count_rx(self, plain: bytes) -> None:
+        self.stats["rtp_rx_packets"] += 1
+        if plain[1] & 0x7F == 0:  # PCMU: remember the loudest sample seen
+            peak = max((_ulaw_abs(b) for b in plain[_rtp_header_len(plain):]), default=0)
+            self.stats["rtp_rx_peak"] = max(self.stats["rtp_rx_peak"], peak)
+
+    def _answer_sdp(self, cid: str, offer: str) -> str | None:
+        """SDP answer for the offer (RFC 3264); None when it cannot be answered. Caller holds the lock.
+
+        A refused re-INVITE leaves the call as it was (RFC 3261 section 14.1).
+        """
+        head = f"v=0\r\no=- 1 1 IN IP4 {self.host}\r\ns=echo\r\nc=IN IP4 {self.host}\r\nt=0 0\r\n"
+        parts = re.split(r"(?m)^(?=m=)", offer.replace("\r\n", "\n"))
+        if offer.strip() and len(parts) == 1:
+            return None  # a body without any stream is no offer
+        old = self._calls.get(cid)
+        out, call = "", None
+        for sec in parts[1:]:
+            fields = sec.split("\n", 1)[0][2:].split()
+            if len(fields) < 4:
+                return None
+            kind, port, proto, *pts = fields
+            if kind != "audio" or call is not None or port == "0":
+                # RFC 3264 section 6: a refused stream keeps its m= line, with port zero.
+                out += f"m={kind} 0 {proto} {' '.join(pts)}\r\n"
+                continue
+            # RFC 3264 section 6.1: sendonly is answered with recvonly and the reverse, inactive with inactive.
+            # The attribute of the stream overrides the one of the session (RFC 4566 section 6).
+            wish = next((m.group(1) for m in (re.search(r"(?m)^a=(sendrecv|sendonly|recvonly|inactive)\s*$", x)
+                                              for x in (sec, parts[0])) if m), "sendrecv")
+            direction = {"sendonly": "recvonly", "recvonly": "sendonly"}.get(wish, wish)
+            call = _EchoCall(echo=wish == "sendrecv")
+            pt = "0" if "0" in pts else pts[0]
+            rtpmap = re.search(rf"(?m)^a=rtpmap:{re.escape(pt)} .+$", sec)
+            out += f"m=audio {self.rtp_port} {proto} {pt}\r\n"
+            out += (rtpmap.group(0).strip() if rtpmap else "a=rtpmap:0 PCMU/8000") + "\r\n"
+            for tag, suite, key in re.findall(r"(?m)^a=crypto:(\d+) (\S+) inline:([A-Za-z0-9+/=]+)", sec):
+                try:
+                    offered = base64.b64decode(key, validate=True)
+                    if suite not in SRTP_SUITES or len(offered) != 30:
+                        continue
+                except ValueError:
+                    continue  # an unusable key: try the next crypto line
+                if old and old.srtp and old.srtp.rx.master == offered and old.srtp.suite == suite:
+                    call.srtp = old.srtp  # same key: the packet counters go on
+                else:
+                    n = SRTP_SUITES[suite]
+                    call.srtp = _EchoSrtp(suite, SrtpStream(offered, n), SrtpStream(secrets.token_bytes(30), n))
+                # RFC 4568 section 5.1.2: the answer repeats the accepted tag and suite with our own key.
+                out += f"a=crypto:{tag} {suite} inline:{base64.b64encode(call.srtp.tx.master).decode()}\r\n"
+                break
+            if call.srtp is None and "SAVP" in proto:
+                return None
+            out += f"a={direction}\r\n"
+        if len(parts) == 1:  # INVITE without an offer: the 200 carries ours
+            call = _EchoCall(echo=True)
+            out = f"m=audio {self.rtp_port} RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=sendrecv\r\n"
+        if call is None:
+            self._calls.pop(cid, None)
+        else:
+            self._calls[cid] = call
+            if call.srtp and cid not in self._srtp_calls:
+                self._srtp_calls.add(cid)
+                self.stats["srtp_calls"] += 1
+        return head + out
 
     def _serve_sip(self) -> None:
         while not self._stop.is_set():
@@ -758,7 +986,7 @@ class SyntheticSipEchoServer:
                 cid_h = re.search(r"(?im)^Call-ID:\s*([^\r\n]+)", text)
                 cseq_h = re.search(r"(?im)^CSeq:[^\r\n]+", text)
                 cid = cid_h.group(1).strip() if cid_h else "none"
-                body = ""
+                body, status = "", "200 OK"
                 if method == "REGISTER":
                     with self._lock:
                         self.stats["registers"] += 1
@@ -769,17 +997,18 @@ class SyntheticSipEchoServer:
                         else:
                             self._seen_calls.add(cid)
                             self.stats["invites"] += 1
-                    body = (
-                        "v=0\r\no=- 1 1 IN IP4 " + self.host + "\r\ns=echo\r\n"
-                        "c=IN IP4 " + self.host + "\r\nt=0 0\r\n"
-                        f"m=audio {self.rtp_port} RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n"
-                    )
+                        answer = self._answer_sdp(cid, text.partition("\r\n\r\n")[2])
+                    if answer is None:
+                        status = "488 Not Acceptable Here"
+                    else:
+                        body = answer
                 elif method == "BYE":
                     with self._lock:
                         self.stats["byes"] += 1
+                        self._calls.pop(cid, None)
                 elif method == "ACK":
                     continue
-                hdrs = ["SIP/2.0 200 OK", *via]
+                hdrs = [f"SIP/2.0 {status}", *via]
                 if from_h:
                     hdrs.append(from_h.group(0))
                 if to_h:
@@ -791,7 +1020,13 @@ class SyntheticSipEchoServer:
                     hdrs.append(f"Call-ID: {cid}")
                 if cseq_h:
                     hdrs.append(cseq_h.group(0))
-                if body:
+                if method == "REGISTER":
+                    # RFC 3261 section 10.3 step 8: the 200 lists the current bindings.
+                    hdrs += [h.strip() for h in re.findall(r"(?im)^(?:Contact|Expires):[^\r\n]+", text)]
+                elif method == "INVITE" and body:
+                    # RFC 3261 section 12.1.1: a 2xx that creates a dialog MUST carry a Contact.
+                    proto = "tls" if self.tls_context is not None else "tcp"
+                    hdrs.append(f"Contact: <sip:echo@{self.host}:{self.port};transport={proto}>")
                     hdrs.append("Content-Type: application/sdp")
                 hdrs.append(f"Content-Length: {len(body.encode('utf-8'))}")
                 conn.sendall(("\r\n".join(hdrs) + "\r\n\r\n" + body).encode("utf-8"))
@@ -802,6 +1037,12 @@ class SyntheticSipEchoServer:
                 conn.close()
             except OSError:
                 pass
+
+
+def _ulaw_abs(b: int) -> int:
+    """Absolute linear value of one G.711 mu-law byte."""
+    b = ~b & 0xFF
+    return ((((b & 0x0F) << 3) + 0x84) << ((b >> 4) & 7)) - 0x84
 
 
 class CaptivePortalServer:
@@ -905,6 +1146,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         while True:
             time.sleep(1.0)
+            # Faults from outside: "touch STATE_DIR/kill-socks" drops every proxied connection once;
+            # while STATE_DIR/turn-refuse exists, TURN Allocate is refused.
+            if (state / "kill-socks").exists():
+                (state / "kill-socks").unlink()
+                socks.kill_active()
+            turn.refuse_allocate = args.turn_refuse or (state / "turn-refuse").exists()
             (state / "stats.json").write_text(
                 json.dumps({"socks_events": socks.events[-50:], "turn": turn.stats, "sip": sip.stats, "portal_hits": portal.hits}, indent=2),
                 encoding="utf-8",
