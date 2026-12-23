@@ -135,9 +135,9 @@ class ProviderMessageService(
 
     /** Same message, same reference: it goes out again only if the provider refused it. */
     fun retry(messageId: String) {
-        worker.execute {
-            val message = repository.getMessage(messageId) ?: return@execute
-            if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@execute
+        onWorker {
+            val message = repository.getMessage(messageId) ?: return@onWorker
+            if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@onWorker
             // A user resend is a fresh attempt: drop any durable mark first.
             sendAttemptLog.finished(messageId)
             // A cached port answers a repeat clientRef from its outcomes cache
@@ -150,6 +150,13 @@ class ProviderMessageService(
         }
     }
 
+    /** A full disk must end the task, not the app. */
+    private fun onWorker(task: () -> Unit) {
+        worker.execute {
+            runCatching(task).onFailure { log("provider task failed category=${it.javaClass.simpleName}") }
+        }
+    }
+
     /** Deleted messages take their pictures with them. */
     fun forget(messageIds: List<String>) = messageIds.filter(::hasMedia).forEach(media::delete)
 
@@ -157,9 +164,9 @@ class ProviderMessageService(
 
     /** "Tap to retry" on a picture, whatever its age. */
     fun retryPictures(messageId: String) {
-        worker.execute {
-            val message = repository.getMessage(messageId) ?: return@execute
-            val port = cachedPortOf(message.accountId) ?: return@execute
+        onWorker {
+            val message = repository.getMessage(messageId) ?: return@onWorker
+            val port = cachedPortOf(message.accountId) ?: return@onWorker
             media.items(messageId).filterNot { it.isReady }.forEach { item ->
                 port.media(item.ref)?.takeIf { it.isNotEmpty() }?.let { savePicture(message.accountId, item.ref, it) }
             }

@@ -517,17 +517,23 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      */
     fun receiveSipText(text: IncomingSipText, announce: (VoipMessage, SipTextKept) -> Unit) {
         val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
+        // Held on the disk means announced before.
+        if (sipSpool.has(rowId)) return
         if (!onMainThread) {
             statusLock.lock()
         } else if (queued.get() != 0 || !statusLock.tryLock()) {
-            // No database read here, so a repeat is only recognised among the held texts.
-            if (sipSpool.has(rowId)) return
+            // Reads do not wait for the writer. An old text that is not copied yet is not found here.
+            val known = runCatching {
+                SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) } == null
+            }.getOrDefault(false)
+            if (known) return
             val held = sipSpool.put(rowId, text)
             // Queued first: what [announce] queues (read, when the thread is open) comes after it.
             withoutFreezing {
                 statusLock.withLock { if (held) storeHeldSipTexts() else keepSipTextLocked(text) }
             }
-            announce(sipMessage(text, rowId, text.remoteAddress), if (held) SipTextKept.HELD else SipTextKept.MEMORY_ONLY)
+            val remote = NanpNumber.sameContact(text.remoteAddress, remoteAddresses(text.accountId))
+            announce(sipMessage(text, rowId, remote), if (held) SipTextKept.HELD else SipTextKept.MEMORY_ONLY)
             return
         }
         val result = try {

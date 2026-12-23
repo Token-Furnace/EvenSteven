@@ -40,6 +40,7 @@ data class IncomingSipText(
 class SipTextSpool(private val dir: File) {
 
     /** False when the text is not safely on the disk. */
+    @Synchronized // one ".part" file per row
     fun put(rowId: String, text: IncomingSipText): Boolean = try {
         check(dir.isDirectory || dir.mkdirs()) { "no folder" }
         val plain = ByteArrayOutputStream().also { bytes ->
