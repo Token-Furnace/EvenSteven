@@ -1,5 +1,7 @@
 package org.evensteven.phone.sip
 
+import java.util.Locale
+
 /**
  * Issue #489: pure, SDK-free mapping helpers for the debug event-stream
  * extensions of [org.evensteven.phone.model.SipCallStatsSnapshot].
@@ -89,4 +91,37 @@ internal object LinphoneStatsMapping {
      */
     fun previewSize(width: Int, height: Int): Pair<Int, Int>? =
         if (width > 0 && height > 0) width to height else null
+
+    /** SDP codec name -> Android MIME type, only for codecs Linphone runs on MediaCodec. */
+    fun mediaCodecMime(codec: String): String? =
+        when (codec.uppercase(Locale.ROOT)) {
+            "H264" -> "video/avc"
+            "H265" -> "video/hevc"
+            else -> null
+        }
+
+    /**
+     * #834: one periodic video line. Carries no peer, address or call identifier.
+     * `new_frame` says whether anything decoded since the previous line. The two
+     * rates are the SDK's averages: the decoder one can read high or go stale,
+     * and the other is measured at the camera, not after encoding or sending.
+     */
+    fun videoStatsLine(
+        codec: String,
+        newFrame: Boolean?,
+        receivedFps: Float,
+        captureFps: Float,
+        receivedSize: Pair<Int, Int>?,
+        sentSize: Pair<Int, Int>?,
+        decoder: String,
+        encoder: String,
+    ): String {
+        fun fps(value: Float) = String.format(Locale.ROOT, "%.1f", value.coerceAtLeast(0f))
+        fun size(value: Pair<Int, Int>?) = value?.let { "${it.first}x${it.second}" } ?: "unknown"
+        return "Video stats: codec=${codec.ifBlank { "unknown" }} " +
+            "new_frame=${newFrame?.let { if (it) "yes" else "no" } ?: "unknown"} " +
+            "decoder_fps=${fps(receivedFps)} capture_fps=${fps(captureFps)} " +
+            "received=${size(receivedSize)} sent=${size(sentSize)} " +
+            "decoder=$decoder encoder=$encoder"
+    }
 }
