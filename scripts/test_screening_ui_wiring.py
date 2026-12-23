@@ -145,9 +145,10 @@ class ScreeningUiWiring(unittest.TestCase):
         self.assertIn("settings.screeningExplicitDeny", SHEET)
         self.assertIn("settings.screeningExplicitAllow", SHEET)
         self.assertIn("R.string.screening_disclaimer", SCREENING_UI)
-        # Mutual exclusion on add, in both directions.
-        self.assertEqual(
-            2, SCREENING_UI.count("filterNot { screeningNumberKey(it) == key }"))
+        # Mutual exclusion in both directions; behaviour: ScreeningNumberKeyTest.
+        self.assertIn(
+            "return if (block) deny.without() + entry to allow.without() "
+            "else deny.without() to allow.without() + entry", SCREENING_UI)
         # Foreign prefixes stay storage/logic-only: no field/access in UI code
         # (the word may appear in the section's explanatory comment only).
         self.assertNotIn("val foreignPrefixes", SCREENING_UI)
