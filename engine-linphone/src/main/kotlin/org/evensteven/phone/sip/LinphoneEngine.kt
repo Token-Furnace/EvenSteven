@@ -177,6 +177,11 @@ class LinphoneEngine(
     // core listener does not receive these; they are Call-scoped. Attached
     // when a call enters [calls] and detached at termination.
     private val callListeners = HashMap<String, CallListener>()
+    // #834: keys with a running periodic video-stats log.
+    private val videoStatsLogKeys = HashSet<String>()
+    // Keys asked to report their next decoded frame, and those that did.
+    private val videoFrameAskedKeys = HashSet<String>()
+    private val videoFrameSeenKeys = HashSet<String>()
     // Per-call SOCKS+TURN binding pinned at call creation/incoming INVITE (#49/#52/#53)
     // so mid-call account edits cannot orphan re-INVITE or fail-closed TURN teardown.
     private val callSocksTurnBindingByKey = HashMap<String, Pair<String, SocksTurnBinding>>()
@@ -1358,6 +1363,49 @@ class LinphoneEngine(
         mainHandler.postDelayed(task, TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS)
     }
 
+    // #834: redraw counts keep rising on a frozen picture, so log what the
+    // engine itself measured. Runs until the call is gone; quiet without video.
+    private fun scheduleVideoStatsLog(key: String) {
+        mainHandler.postDelayed({
+            val call = calls[key]
+            if (closedFlag || key in endedKeys || call == null) {
+                videoStatsLogKeys.remove(key)
+                videoFrameAskedKeys.remove(key)
+                videoFrameSeenKeys.remove(key)
+                return@postDelayed
+            }
+            runCatching { logVideoStats(key, call) }
+            scheduleVideoStatsLog(key)
+        }, VIDEO_STATS_LOG_INTERVAL_MS)
+    }
+
+    private fun logVideoStats(key: String, call: Call) {
+        val asked = videoFrameAskedKeys.remove(key)
+        val seen = videoFrameSeenKeys.remove(key)
+        if (call.state != Call.State.StreamsRunning) return
+        val params = call.currentParams ?: return
+        if (!params.isVideoEnabled) return
+        // The SDK's frame rate can stay at its last value after decoding stops
+        // (VP8), so also ask whether any frame decodes before the next line.
+        call.requestNotifyNextVideoFrameDecoded()
+        videoFrameAskedKeys.add(key)
+        val codec = params.usedVideoPayloadType?.mimeType.orEmpty()
+        val received = params.receivedVideoDefinition
+        val sent = params.sentVideoDefinition
+        log(
+            LinphoneStatsMapping.videoStatsLine(
+                codec = codec,
+                newFrame = if (asked) seen else null,
+                receivedFps = params.receivedFramerate,
+                captureFps = params.sentFramerate,
+                receivedSize = received?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+                sentSize = sent?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+                decoder = VideoCodecComponent.describe(codec, encoder = false),
+                encoder = VideoCodecComponent.describe(codec, encoder = true),
+            )
+        )
+    }
+
     private fun keepaliveTick() {
         // Prune bookkeeping for accounts removed since the last tick.
         keepaliveLastTrafficMs.keys.retainAll(accounts.keys)
@@ -2062,7 +2110,6 @@ class LinphoneEngine(
 
     private fun watchVideoUpgrade(key: String, call: Call) {
         videoUpgradeWatch.start(key, videoPacketsReceived(call))
-        runCatching { call.requestNotifyNextVideoFrameDecoded() }
         val task = object : Runnable {
             override fun run() {
                 if (closedFlag || key in endedKeys || calls[key] !== call) return
@@ -2072,8 +2119,12 @@ class LinphoneEngine(
                     running = call.state == Call.State.StreamsRunning
                 )
                 when (verdict) {
-                    LinphoneVideoUpgradeWatch.Verdict.WAIT ->
+                    LinphoneVideoUpgradeWatch.Verdict.WAIT -> {
+                        // Asked again each tick: a request made before the
+                        // video stream exists is not remembered by it.
+                        runCatching { call.requestNotifyNextVideoFrameDecoded() }
                         mainHandler.postDelayed(this, LinphoneVideoUpgradeWatch.TICK_MS)
+                    }
                     LinphoneVideoUpgradeWatch.Verdict.LANDED -> {
                         cancelVideoUpgradeWatch(key)
                         pendingVideoUpgradeKeys.remove(key)
@@ -2118,6 +2169,7 @@ class LinphoneEngine(
         val callListener = object : CallListenerStub() {
             override fun onNextVideoFrameDecoded(call: Call) {
                 if (closedFlag || key in endedKeys || calls[key] !== call) return
+                videoFrameSeenKeys.add(key)
                 videoUpgradeWatch.onFrameDecoded(key)
             }
 
@@ -3672,7 +3724,10 @@ class LinphoneEngine(
                 }
                 // #845: a settled stream is where early-media/ringback restarts
                 // can leave the file input unattached; re-assert it once.
-                if (state == Call.State.StreamsRunning) labAudioResync(key)
+                if (state == Call.State.StreamsRunning) {
+                    labAudioResync(key)
+                    if (videoStatsLogKeys.add(key)) scheduleVideoStatsLog(key)
+                }
             }
 
             Call.State.UpdatedByRemote -> {
@@ -3998,6 +4053,7 @@ class LinphoneEngine(
         // #831 D5: settle time before the debug capture probe reads the mic, so
         // it starts after the SDK's own capture stream is up (StreamsRunning).
         private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
+        private const val VIDEO_STATS_LOG_INTERVAL_MS = 5_000L
         // Issue #755: the recovery ladder moved to TransportLivenessPolicy
         // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) and the fast
         // attempt count to .REREGISTER_FAST_ATTEMPTS (6) — one source for

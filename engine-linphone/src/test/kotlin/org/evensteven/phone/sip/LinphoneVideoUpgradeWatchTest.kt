@@ -74,4 +74,13 @@ class LinphoneVideoUpgradeWatchTest {
         assertTrue(engine.contains("if (!remoteVideoAlreadyOn) watchVideoUpgrade(key, call)"))
         assertTrue(engine.substringAfter("private fun finishCall(").contains("cancelVideoUpgradeWatch(key)"))
     }
+
+    @Test
+    fun oneDecodedFrameCallbackFeedsTheStatsLogAndTheWatch() {
+        val callbacks = engine.split("override fun onNextVideoFrameDecoded(")
+        assertEquals(2, callbacks.size)
+        val body = callbacks[1].substringBefore("\n            }")
+        assertTrue(body.contains("videoFrameSeenKeys.add(key)"))
+        assertTrue(body.contains("videoUpgradeWatch.onFrameDecoded(key)"))
+    }
 }
