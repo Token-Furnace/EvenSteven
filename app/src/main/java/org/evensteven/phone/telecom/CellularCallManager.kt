@@ -1862,7 +1862,8 @@ class CellularCallManager(
      * notification refresh; discards when the callId is not the ringing primary
      * (wrong call, answered, ended or late).
      */
-    internal fun applyScamVerdict(callId: String, verdict: ScamCallCheckVerdict): Boolean {
+    internal fun applyScamVerdict(callId: String, verdict: ScamCallCheckVerdict, carry: org.evensteven.phone.model.ScamCallCheckCarry): Boolean {
+        if (!org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.verifyCarry(callId, carry)) return false
         val primary = _snapshot.value.primary
         if (primary?.callId != callId || primary.phase != CallPhase.INCOMING) return false
         scamVerdicts[callId] = verdict

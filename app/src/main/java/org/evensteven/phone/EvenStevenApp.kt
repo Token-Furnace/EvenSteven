@@ -388,6 +388,14 @@ class EvenStevenApp : Application() {
                         org.evensteven.phone.scamcheck.ScamCallCheckSurface.RISK_SUSPICIOUS,
                         lookup.reportCount,
                         lookup.canonicalLink.ifEmpty { null },
+                        org.evensteven.phone.model.ScamCallCheckCarry(
+                            lifetimeToken = lookup.lifetimeToken,
+                            generation = lookup.lookupGeneration,
+                            resolvedLineKey = lookup.resolvedLineKey,
+                            callerIdentity = lookup.callerIdentityClass,
+                            consentGeneration = lookup.consentGeneration,
+                            consentLine = lookup.consentLine,
+                        ),
                     )
                 }
             }

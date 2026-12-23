@@ -147,7 +147,13 @@ class ScamCallCheckEngine(
             entry.listener.onLookupUnavailable(entry.callId)
             return
         }
-        entry.listener.onLookupResult(entry.callId, lookup)
+        entry.listener.onLookupResult(
+            entry.callId,
+            lookup.copy(
+                lifetimeToken = entry.token,
+                lookupGeneration = entry.generation,
+            ),
+        )
     }
 
     private data class Pending(

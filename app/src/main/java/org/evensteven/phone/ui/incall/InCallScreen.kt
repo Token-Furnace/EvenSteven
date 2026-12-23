@@ -9,6 +9,8 @@ import android.view.HapticFeedbackConstants
 import android.view.TextureView
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -626,10 +628,25 @@ internal fun PixelInCallScreen(
             // only while that same call rings and the verdict is suspicious.
             // Answer/end leave INCOMING, so the phase gate clears it at once;
             // the verdict rides the callId-bound call info, so the next call
-            // starts clean. Not in compact landscape incoming (#678 layout).
-            if (!compactIncoming && org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)) {
-                Spacer(Modifier.height(10.dp))
-                ScamCallCheckChip(call = call)
+            // starts clean. Not in compact landscape incoming (#678 layout):
+            // the visual chip is skipped there, but the accessible warning stays
+            // present as a contentDescription text equivalent, reachable to
+            // TalkBack without displacing the answer/decline controls (zero-size
+            // bounds pin).
+            if (org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)) {
+                if (compactIncoming) {
+                    val warningDesc = scamCheckWarningContentDescription(call)
+                    Box(
+                        modifier = Modifier
+                            .size(0.dp)
+                            .semantics(mergeDescendants = false) {
+                                contentDescription = warningDesc
+                            },
+                    )
+                } else {
+                    Spacer(Modifier.height(10.dp))
+                    ScamCallCheckChip(call = call)
+                }
             }
 
             // ZRTP SAS verification prompt banner

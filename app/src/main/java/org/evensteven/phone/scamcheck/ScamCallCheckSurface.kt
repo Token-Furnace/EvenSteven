@@ -74,7 +74,13 @@ object ScamCallCheckSurface {
      * Wrong call, answered, ended or late results are discarded here (the
      * engine's own stale/late discards stay in the engine slice).
      */
-    fun receive(callId: String, riskLevel: String?, reportCount: Int?, canonicalUrl: String?) {
+    fun receive(
+        callId: String,
+        riskLevel: String?,
+        reportCount: Int?,
+        canonicalUrl: String?,
+        carry: org.evensteven.phone.model.ScamCallCheckCarry,
+    ) {
         val verdict = ScamCallCheckVerdict(
             riskLevel = riskLevel,
             reportCount = reportCount,
@@ -82,8 +88,8 @@ object ScamCallCheckSurface {
         )
         Handler(Looper.getMainLooper()).post {
             val coordinator = EvenStevenApp.instance.callCoordinator
-            coordinator.cellularCallManager.applyScamVerdict(callId, verdict)
-            coordinator.applyScamCallCheckVerdict(callId, verdict)
+            coordinator.cellularCallManager.applyScamVerdict(callId, verdict, carry)
+            coordinator.applyScamCallCheckVerdict(callId, verdict, carry)
         }
     }
 }

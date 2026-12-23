@@ -4709,7 +4709,8 @@ class UnifiedCallCoordinator(
      * are discarded) and refreshes the incoming notification so the notice
      * reaches lock screen while ringing.
      */
-    internal fun applyScamCallCheckVerdict(callId: String, verdict: org.evensteven.phone.model.ScamCallCheckVerdict): Boolean {
+    internal fun applyScamCallCheckVerdict(callId: String, verdict: org.evensteven.phone.model.ScamCallCheckVerdict, carry: org.evensteven.phone.model.ScamCallCheckCarry): Boolean {
+        if (!org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.verifyCarry(callId, carry)) return false
         val primary = _sipActiveCall.value
         if (primary?.callId != callId || primary.phase != CallPhase.INCOMING) return false
         val updated = primary.copy(scamVerdict = verdict)

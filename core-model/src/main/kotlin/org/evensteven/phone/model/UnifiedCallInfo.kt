@@ -18,6 +18,21 @@ data class ScamCallCheckVerdict(
     val canonicalUrl: String? = null
 )
 
+/**
+ * ES-PEI23 stale-display carry: every lifetime fact a queued ScamCallCheck
+ * result was resolved under, revalidated against the call instance's current
+ * gate before any display. A mismatch discards silently, no display or state
+ * change.
+ */
+data class ScamCallCheckCarry(
+    val lifetimeToken: Long = 0L,
+    val generation: Long = -1L,
+    val resolvedLineKey: String? = null,
+    val callerIdentity: String? = null,
+    val consentGeneration: Long = -1L,
+    val consentLine: String? = null,
+)
+
 data class UnifiedCallInfo(
     val callId: String,
     val transportType: CallTransportType,

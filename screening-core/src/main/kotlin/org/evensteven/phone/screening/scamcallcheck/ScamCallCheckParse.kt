@@ -19,6 +19,18 @@ data class ScamCallCheckLookup(
     /** Attribution carried through to wherever the result is shown. */
     val attributionLabel: String = "ScamCallCheck",
     val attributionDomain: String = "scamcallcheck.com",
+    /** ES-PEI23 stale-display carry: lifetime capture token of the call instance this result belongs to. */
+    val lifetimeToken: Long = 0L,
+    /** ES-PEI23 stale-display carry: engine lookup generation this result belongs to. */
+    val lookupGeneration: Long = -1L,
+    /** ES-PEI23 stale-display carry: resolved line key at lookup start. */
+    val resolvedLineKey: String? = null,
+    /** ES-PEI23 stale-display carry: caller identity class at lookup start (no name). */
+    val callerIdentityClass: String? = null,
+    /** ES-PEI23 stale-display carry: consent line whose consent must still hold. */
+    val consentLine: String? = null,
+    /** ES-PEI23 stale-display carry: consent resolution generation at lookup start. */
+    val consentGeneration: Long = -1L,
 )
 
 sealed class ScamCallCheckParseOutcome {

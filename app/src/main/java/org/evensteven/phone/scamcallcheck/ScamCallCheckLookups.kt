@@ -28,12 +28,16 @@ object ScamCallCheckLookups {
     private val lock = Any()
     private val startedLines = mutableMapOf<String, MutableSet<String>>()
     private val startedCalls = mutableMapOf<String, CallGate>()
+    private val consentSeq = java.util.concurrent.atomic.AtomicLong()
     private class CallGate(
         var started: Boolean,
         var identity: String?,
         var generation: Long = 0L,
         var ringing: Boolean = true,
         var consentLine: String? = null,
+        var token: Long = 0L,
+        var callerClass: String? = null,
+        var consentGen: Long = -1L,
     )
 
     /**
@@ -113,6 +117,7 @@ object ScamCallCheckLookups {
             return
         }
         val consentLine = lineKey
+        val consentGeneration = consentSeq.incrementAndGet()
         // Exactly-once per callId AFTER consent, atomic check-and-start: the
         // first eligible start sends; concurrent duplicate callbacks, concurrent
         // snapshot refreshes and late identity refinement (handle -> subscription
@@ -126,10 +131,16 @@ object ScamCallCheckLookups {
                 // still shares the single result - never a second GET.
                 gate.identity = lineKey
                 gate.consentLine = lineKey
+                gate.callerClass = caller.identity?.let { it.javaClass.simpleName }
+                gate.consentGen = consentGeneration
                 if (gate.started) return
                 gate.started = true
             } else {
-                startedCalls[callId] = CallGate(started = true, identity = lineKey).also { it.consentLine = lineKey }
+                startedCalls[callId] = CallGate(started = true, identity = lineKey).also {
+                    it.consentLine = lineKey
+                    it.callerClass = caller.identity?.let { c -> c.javaClass.simpleName }
+                    it.consentGen = consentGeneration
+                }
             }
         }
         val skip = ScamCallCheckNumbers.skip(caller, screeningConfig)
@@ -145,8 +156,22 @@ object ScamCallCheckLookups {
         // and its gate current when the GET fires. The executor fetch rechecks
         // generation + consent + ringing + deadline immediately before the GET;
         // end/remove callbacks alone are never sufficient.
+        val carryWrapper = object : ScamCallCheckListener {
+            override fun onLookupResult(cid: String, lk: ScamCallCheckLookup) {
+                listener.onLookupResult(
+                    cid,
+                    lk.copy(
+                        resolvedLineKey = lineKey,
+                        callerIdentityClass = caller.identity?.let { it.javaClass.simpleName },
+                        consentLine = consentLine,
+                        consentGeneration = consentGeneration,
+                    ),
+                )
+            }
+            override fun onLookupUnavailable(cid: String) = listener.onLookupUnavailable(cid)
+        }
         val generation = engine().startLookup(
-            callId, digits, listener,
+            callId, digits, carryWrapper,
             recheck = { consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging) },
             token = token,
         )
@@ -155,6 +180,9 @@ object ScamCallCheckLookups {
             if (gate != null) {
                 gate.generation = generation
                 gate.ringing = true
+                gate.token = token
+                gate.callerClass = caller.identity?.let { it.javaClass.simpleName }
+                gate.consentGen = consentGeneration
             }
         }
     }
@@ -185,6 +213,23 @@ object ScamCallCheckLookups {
     private fun resolvedConsentLine(callId: String): String? = synchronized(lock) {
         startedCalls[callId]?.consentLine
     }
+
+    /**
+     * ES-PEI23 stale-display revalidation: every carried lifetime fact of a
+     * queued result must still match this call instance's current gate and live
+     * consent, else the result is stale and must display nothing.
+     */
+    internal fun verifyCarry(callId: String, carry: org.evensteven.phone.model.ScamCallCheckCarry): Boolean = synchronized(lock) {
+        val gate = startedCalls[callId] ?: return false
+        if (gate.token != carry.lifetimeToken) return false
+        if (gate.generation != carry.generation) return false
+        if (gate.identity != carry.resolvedLineKey) return false
+        if (gate.consentLine != carry.consentLine) return false
+        if (gate.callerClass != carry.callerIdentity) return false
+        if (gate.consentGen != carry.consentGeneration) return false
+        if (!gate.ringing) return false
+        true
+    } && consentStill(carry.consentLine)
 
     /** Test accessor: gate per callId (internal pin support). */
     internal fun startedIdentities(callId: String): Set<String> =
