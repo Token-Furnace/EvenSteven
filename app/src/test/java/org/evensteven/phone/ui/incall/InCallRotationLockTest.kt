@@ -16,7 +16,7 @@ import org.junit.Test
  *  - `screenOrientation="fullUser"`: all four orientations, but only as far as
  *    the user's own auto-rotate setting allows - a rotation lock is respected;
  *  - the old `screenOrientation="portrait"` lock is gone from InCallActivity;
- *  - `configChanges="orientation|screenSize|screenLayout"` keeps the activity
+ *  - `configChanges="orientation|screenSize|screenLayout|smallestScreenSize"` keeps the activity
  *    alive across the rotation (docs: orientation must ship with screenLayout
  *    and screenSize for API 13+), so no mid-call recreate can unbind the video
  *    windows or reset in-call state;
@@ -126,17 +126,10 @@ class InCallRotationLockTest {
 
     @Test
     fun rotateOffer_releasesTheLockWhenTheActivityStops() {
+        // Behaviour is proved in VideoCallScreenTest; a state-driven release would not run while stopped.
         assertTrue(
-            "the rotate offer must follow the activity lifecycle",
-            rotateOffer.contains("LifecycleEventObserver")
-        )
-        assertTrue(
-            "the rotate offer must release on stop",
-            rotateOffer.contains("Lifecycle.Event.ON_STOP")
-        )
-        assertTrue(
-            "the rotate offer must re-apply on start",
-            rotateOffer.contains("Lifecycle.Event.ON_START")
+            "the rotate offer must release from the lifecycle event itself",
+            rotateOffer.contains("LifecycleStartEffect(") && rotateOffer.contains("onStopOrDispose")
         )
     }
 }

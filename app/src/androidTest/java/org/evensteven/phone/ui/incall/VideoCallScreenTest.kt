@@ -518,4 +518,45 @@ class VideoCallScreenTest {
         val popup = rule.onNodeWithTag("incall_rotate_popup").assertIsDisplayed().getBoundsInRoot()
         assertTrue("popup $popup covers End call $end", popup.right <= end.left)
     }
+
+    @Test
+    fun shortWindowKeepsTheOfferUsableAndClearOfEndCall() {
+        show(aid = true, width = 320.dp, height = 240.dp, offer = popupOffer())
+        val end = rule.onNodeWithTag("incall_hangup_button").assertIsDisplayed().getBoundsInRoot()
+        val popup = rule.onNodeWithTag("incall_rotate_popup").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("popup $popup covers End call $end", popup.bottom <= end.top || popup.right <= end.left)
+        rule.onNodeWithTag("incall_rotate_yes").performScrollTo().assertIsDisplayed()
+    }
+
+    private fun shell(command: String) =
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).let {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { s -> s.readBytes().decodeToString().trim() }
+        }
+
+    /** The real orientation hold: on for the visible stage only, never against the user's rotation lock. */
+    @Test
+    fun orientationIsHeldOnlyWhileTheVideoIsVisibleAndRotationIsAllowed() {
+        val before = shell("settings get system accelerometer_rotation")
+        val scenario = rule.activityRule.scenario
+        val active = call
+        fun requested(): Int { var o = -99; scenario.onActivity { o = it.requestedOrientation }; return o }
+        fun await(expected: Int) = rule.waitUntil(5_000) { requested() == expected }
+        try {
+            shell("settings put system accelerometer_rotation 1")
+            show(aid = false)
+            await(ActivityInfo.SCREEN_ORIENTATION_LOCKED)
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            assertEquals("stopped", ActivityInfo.SCREEN_ORIENTATION_FULL_USER, requested())
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            await(ActivityInfo.SCREEN_ORIENTATION_LOCKED)
+            rule.runOnUiThread { call = call.copy(phase = CallPhase.ON_HOLD, localHold = LocalHoldState.HELD) }
+            await(ActivityInfo.SCREEN_ORIENTATION_FULL_USER)
+            rule.runOnUiThread { call = active }
+            await(ActivityInfo.SCREEN_ORIENTATION_LOCKED)
+            shell("settings put system accelerometer_rotation 0")
+            await(ActivityInfo.SCREEN_ORIENTATION_FULL_USER)
+        } finally {
+            shell("settings put system accelerometer_rotation $before")
+        }
+    }
 }

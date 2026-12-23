@@ -511,7 +511,8 @@ internal fun VideoCallOverlay(
         // it covers neither End call nor the bar at any window or font size;
         // the popup sits centre-screen in portrait (well above the bottom
         // bar) and at the left edge in landscape (well left of the side bar).
-        val offerOnLeft = sideBar || selfViewCorner.right
+        // A very short window has no room above the bar: stay away from End call's side.
+        val offerOnLeft = sideBar || selfViewCorner.right || areaHeight < 200.dp
         AnimatedVisibility(
             visible = rotateOffer.buttonVisible,
             enter = fadeIn(tween(CONTROLS_FADE_IN_MS)),
@@ -534,8 +535,9 @@ internal fun VideoCallOverlay(
                 .absolutePadding(
                     left = if (sideBar) 12.dp else 16.dp,
                     right = if (sideBar) BAR_CLEARANCE else 16.dp,
-                    // Equal, so it stays centred; a tall popup scrolls instead of covering End call.
-                    top = if (sideBar) 8.dp else BAR_CLEARANCE,
+                    // Equal, so it stays centred, unless the window is short; a tall popup
+                    // scrolls instead of covering End call.
+                    top = if (sideBar || areaHeight < 400.dp) 8.dp else BAR_CLEARANCE,
                     bottom = if (sideBar) 8.dp else BAR_CLEARANCE,
                 )
         ) {

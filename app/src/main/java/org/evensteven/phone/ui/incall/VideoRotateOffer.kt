@@ -26,8 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
 /**
@@ -146,25 +147,8 @@ internal fun rememberVideoRotateOffer(
         onDispose { resolver.unregisterContentObserver(observer) }
     }
 
-    // The window is not ours while the activity is stopped (screen off, Home):
-    // release the lock, the sensor and the ticker, and re-apply on start.
+    val active = enabled && autoRotate
     val lifecycleOwner = LocalLifecycleOwner.current
-    var started by remember(lifecycleOwner) {
-        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-    }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> started = true
-                Lifecycle.Event.ON_STOP -> started = false
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val active = enabled && autoRotate && started
 
     val listener = remember(context, machineState) {
         object : OrientationEventListener(context, SensorManager.SENSOR_DELAY_NORMAL) {
@@ -185,21 +169,23 @@ internal fun rememberVideoRotateOffer(
         }
     }
 
-    DisposableEffect(active, activity, callId) {
+    // Not a DisposableEffect on a "started" state: Compose does not recompose
+    // while the activity is stopped, so that release would never run. This one
+    // is called from the lifecycle event itself. Every start is a fresh offer,
+    // because the window may have turned while it was not ours.
+    LifecycleStartEffect(active, activity, callId, lifecycleOwner = lifecycleOwner) {
         val act = activity
         if (active && act != null) {
-            val shownNow = currentShownOrientation(context)
-            val now = SystemClock.elapsedRealtime()
-            val synced = VideoRotateLogic.onShownChanged(machineState.value, shownNow, now)
-            if (synced != machineState.value) machineState.value = synced
+            machineState.value = RotateOfferState(shown = currentShownOrientation(context))
             // Hold exactly what is on screen: no orientation table involved.
             act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
             listener.enable()
         }
-        onDispose {
+        onStopOrDispose {
             if (active && act != null) {
                 listener.disable()
                 act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                machineState.value = RotateOfferState(shown = machineState.value.shown)
             }
         }
     }
@@ -220,17 +206,19 @@ internal fun rememberVideoRotateOffer(
         }
     }
 
-    LaunchedEffect(active, callId, accessibilityAid) {
+    LaunchedEffect(active, callId, accessibilityAid, lifecycleOwner) {
         if (!active) return@LaunchedEffect
-        while (true) {
-            val current = machineState.value
-            val ticked = VideoRotateLogic.tick(
-                current,
-                SystemClock.elapsedRealtime(),
-                accessibilityAid,
-            )
-            if (ticked != current) machineState.value = ticked
-            delay(100L)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val current = machineState.value
+                val ticked = VideoRotateLogic.tick(
+                    current,
+                    SystemClock.elapsedRealtime(),
+                    accessibilityAid,
+                )
+                if (ticked != current) machineState.value = ticked
+                delay(100L)
+            }
         }
     }
 
@@ -247,7 +235,7 @@ internal fun rememberVideoRotateOffer(
         machineState.value = next
     }
 
-    // While the offer is not allowed (rotation lock, stopped activity) show
+    // While the offer is not allowed (rotation lock, hold) show
     // nothing: the faded-out exit animation still runs, but no stale phase
     // can keep an offer on screen or accept a tap.
     val state = if (active) machineState.value else machineState.value.copy(phase = RotateOfferPhase.NONE)

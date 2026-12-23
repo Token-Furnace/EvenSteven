@@ -354,7 +354,7 @@ internal fun PixelInCallScreen(
     // orientation and the floating offer reacts to the physical one. The
     // sensor glue is disabled when a test fixes the offer state instead.
     val rotateOfferHandle = rememberVideoRotateOffer(
-        callId = call.callId, enabled = showVideoStage && rotateOfferOverride == null,
+        callId = call.callId, enabled = showVideoStage && !call.isOnHold && rotateOfferOverride == null,
         accessibilityAid = a11yEnabled,
     )
     val rotateOffer = rotateOfferOverride ?: rotateOfferHandle.state
