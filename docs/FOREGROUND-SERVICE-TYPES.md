@@ -87,7 +87,9 @@ relies on them for its typed paths.
   call's service would be worse, so the service logs
   `microphone_type_refused state=<state> mask=<decimal>` and asserts the
   same mask without that bit. `onAppVisible` (called when the main or the
-  call screen resumes) asks for the full mask again.
+  call screen resumes, also while dialing) asks for the full mask again.
+  If the running service already has the microphone type, a refused
+  update changes only the notification and keeps the type.
 - **Structured failure log.** A failed intended mask logs one line,
   `fgs_start_failed state=<state> mask=<decimal> cause=<ExceptionSimpleName>`,
   and records the same `state=`/`mask=`/`cause=` triple in

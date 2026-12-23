@@ -649,7 +649,8 @@ class SipForegroundService : Service() {
         fun onAppVisible(context: Context) {
             val service = activeInstance ?: return
             val call = EvenStevenApp.instance.callCoordinator.sipActiveCall ?: return
-            if (call.phase != CallPhase.ACTIVE && call.phase != CallPhase.ON_HOLD) return
+            // Also while dialing or connecting: after the answer the screen may already be off.
+            if (call.phase == CallPhase.INCOMING || call.phase == CallPhase.ENDED) return
             if (FgsTypePolicy.hasMicrophone(service.activeFgsType)) return
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
                 PackageManager.PERMISSION_GRANTED
@@ -723,7 +724,7 @@ class SipForegroundService : Service() {
                     .apply { if (markerSuffix.isNotEmpty()) setContentText(markerSuffix) }
                     .setContentIntent(openIntent)
                     .setStyle(Notification.CallStyle.forOngoingCall(caller, hangupIntent))
-                    .setUsesChronometer(true)
+                    .setUsesChronometer(call.connectedAtMs > 0L)
                     .setOngoing(true)
                     .build()
                 val hasCameraPerm = ContextCompat.checkSelfPermission(
@@ -753,7 +754,13 @@ class SipForegroundService : Service() {
                 if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasMicrophone(fgsType)) {
                     // Android 14+ refuses the microphone type while the app is off screen (a call answered
                     // with the screen off). Keep the call's service; onAppVisible asks for it again.
-                    Log.w(TAG, "microphone_type_refused state=$fgsState mask=$fgsType")
+                    Log.w(TAG, "microphone_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
+                    if (FgsTypePolicy.hasMicrophone(service.activeFgsType)) {
+                        // An update of a call that already has the microphone (hold, captions, recording):
+                        // starting again without it would silence the call. Change only the notification.
+                        runCatching { nm.notify(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif) }
+                        return
+                    }
                     fgsType = FgsTypePolicy.withoutMicrophone(fgsType)
                     attempt = runCatching {
                         service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)

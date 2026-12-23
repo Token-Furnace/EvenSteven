@@ -93,6 +93,8 @@ class ForegroundServiceTypes(unittest.TestCase):
         self.assertIn("is SecurityException && FgsTypePolicy.hasMicrophone(fgsType)", block)
         self.assertIn("microphone_type_refused state=", block)
         self.assertEqual(block.count("service.startForeground("), 2)
+        # A running microphone type is never given up by a later update.
+        self.assertIn("if (FgsTypePolicy.hasMicrophone(service.activeFgsType))", block)
         self.assertIn("recordFgsFailure(service, fgsState", block)
         self.assertNotIn("retrying", block)
         # 5. No activeInstance: plain-notification downgrade in showOngoingCallNotification.
