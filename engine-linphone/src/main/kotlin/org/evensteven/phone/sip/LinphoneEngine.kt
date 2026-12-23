@@ -2698,6 +2698,9 @@ class LinphoneEngine(
             armRequestedRouteRetryOnMismatch(
                 key ?: call?.let(::keyOf), route, mayRetry, appliedIsBluetooth, commDeviceIsBluetooth
             )
+            if (call != null && playerCheckWasPending && route != AudioRoute.BLUETOOTH) {
+                schedulePlayerRebuild(call, BluetoothAudioRoutePolicy.PLAYER_REBUILD_MAX_WAITS)
+            }
             return
         }
         // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
@@ -3022,6 +3025,11 @@ class LinphoneEngine(
         clearFailedBefore: Boolean
     ): BluetoothAudioRoutePolicy.Release {
         val wasBluetooth = bluetoothCommDeviceActive()
+        // The headset may still be connecting: withdraw this app's choice of it,
+        // or the call moves to Bluetooth after the user left it.
+        if (headsetCommDeviceSelected && route != AudioRoute.BLUETOOTH && !wasBluetooth) {
+            clearSelectedCommDevice()
+        }
         // A selected phone device must follow the route, or it would hold the call there.
         if (phoneCommDeviceSelected && route != AudioRoute.BLUETOOTH && !wasBluetooth) {
             if (!selectPhoneCommDevice(route)) clearSelectedCommDevice()
@@ -3079,8 +3087,9 @@ class LinphoneEngine(
             if (call.state != Call.State.StreamsRunning) return@Runnable
             val output = call.outputAudioDevice ?: return@Runnable
             val onBluetooth = toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH
-            // The old tracks are only freed once the SCO link carries audio.
-            if (onBluetooth && !bluetoothCommDeviceActive() && waitsLeft > 0) {
+            // Until Android has followed the switch, the old tracks are not freed
+            // and a player that looks alive may still be moved and die.
+            if (onBluetooth != bluetoothCommDeviceActive() && waitsLeft > 0) {
                 schedulePlayerRebuild(call, waitsLeft - 1)
             } else if (voiceCallPlayerRunning()) {
                 log("audio player alive after switch to ${toAudioDeviceKind(output.type)}, no rebuild")
@@ -3125,11 +3134,13 @@ class LinphoneEngine(
      * the call is not on Bluetooth.
      */
     private fun rebuildPlayerStream(call: Call, output: AudioDevice) {
-        val standIn = core.extendedAudioDevices.firstOrNull {
+        val others = core.extendedAudioDevices.filter {
             it.hasCapability(AudioDevice.Capabilities.CapabilityPlay) &&
-                toAudioDeviceKind(it.type) in setOf(AudioDeviceKind.EARPIECE, AudioDeviceKind.SPEAKER) &&
                 toAudioDeviceKind(it.type) != toAudioDeviceKind(output.type)
-        } ?: return
+        }
+        val standIn = others.firstOrNull {
+            toAudioDeviceKind(it.type) in setOf(AudioDeviceKind.EARPIECE, AudioDeviceKind.SPEAKER)
+        } ?: others.firstOrNull() ?: return
         log("audio player rebuild after switch to ${toAudioDeviceKind(output.type)}")
         when (toAudioDeviceKind(output.type)) {
             AudioDeviceKind.EARPIECE -> selectPhoneCommDevice(AudioRoute.EARPIECE)
@@ -3532,7 +3543,8 @@ class LinphoneEngine(
         // rebuild window that skipped its stopBluetoothSco(), so do it here.
         // A hold inside the window skips it too, so the last call always does this.
         val lastCall = calls.keys.none { it != key && it !in endedKeys }
-        if (playerRebuildKey == key && (cancelPlayerRebuild() || lastCall)) {
+        if (if (lastCall) playerRebuildKey != null else playerRebuildKey == key && cancelPlayerRebuild()) {
+            cancelPlayerRebuild()
             MediastreamerAndroidContext.stopBluetooth()
             playerRebuildKey = null
         }
